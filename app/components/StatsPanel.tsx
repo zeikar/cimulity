@@ -24,7 +24,7 @@ export function StatsPanel({ samples }: StatsPanelProps) {
         // (fixed bottom:16px, left:16px, which can grow tall on narrow viewports).
         top: '64px',
         right: '16px',
-        bottom: '120px',
+        bottom: 'calc(120px + var(--status-bar-h))',
         width: '252px',
         overflowY: 'auto',
         padding: '12px',

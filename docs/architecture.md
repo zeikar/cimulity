@@ -73,7 +73,8 @@ cimulity/
 │   │   ├── GameCanvas.tsx        # PixiJS mount point
 │   │   ├── GameHUD.tsx           # HUD overlay
 │   │   ├── DataViewPanel.tsx     # Traffic/Jobs data-view toggle + legend
-│   │   └── Toolbar.tsx           # Tool selection UI
+│   │   ├── Toolbar.tsx           # Tool selection UI
+│   │   └── StatusBar.tsx         # Bottom bar: intro, GitHub link, hub credit
 │   ├── hooks/                    # Derived-state helpers for the HUD/stats panel
 │   │   ├── laborStatus.ts        # Employment/unemployment HUD text from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net-flow/funded-%/warning HUD text from budget scalars

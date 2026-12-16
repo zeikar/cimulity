@@ -118,7 +118,7 @@ export function Toolbar({ currentTool, onToolChange, paused, speedMultiplier, on
     <div
       style={{
         position: 'fixed',
-        bottom: '16px',
+        bottom: 'calc(16px + var(--status-bar-h))',
         left: '16px',
         display: 'flex',
         flexDirection: 'column',

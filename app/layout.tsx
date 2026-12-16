@@ -33,6 +33,22 @@ const jsonLd = {
   sameAs: ["https://github.com/zeikar/cimulity"],
 };
 
+// Page views on the published site only, in zeikar.dev's own GA4 property. A browser that once opened zeikar.dev/?internal is tagged so the property's internal-traffic filter drops it.
+const GA_SNIPPET = `
+  if (location.hostname === "zeikar.dev") {
+    var gaScript = document.createElement("script");
+    gaScript.async = true;
+    gaScript.src = "https://www.googletagmanager.com/gtag/js?id=G-TL9N5ZKRN2";
+    document.head.appendChild(gaScript);
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { dataLayer.push(arguments); };
+    gtag("js", new Date());
+    var gaInternal = false;
+    try { gaInternal = localStorage.getItem("ga_internal") === "1"; } catch (e) {}
+    gtag("config", "G-TL9N5ZKRN2", gaInternal ? { traffic_type: "internal" } : {});
+  }
+`;
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://zeikar.dev"),
   title: "Cimulity",
@@ -67,6 +83,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: GA_SNIPPET }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

@@ -11,6 +11,7 @@ import { GameCanvas } from './components/GameCanvas';
 import { GameHUD } from './components/GameHUD';
 import { TileInfoPanel } from './components/TileInfoPanel';
 import { Toolbar } from './components/Toolbar';
+import { StatusBar } from './components/StatusBar';
 import { Tool } from '@/game/tools';
 import type { DataView } from '@/game/render/dataView';
 import { STARTING_FUNDS, EMPTY_CITY_HAPPINESS } from '@/game/core/World';
@@ -194,6 +195,7 @@ export default function Home() {
         onPauseToggle={handlePauseClick}
         onSpeedChange={handleSpeedClick}
       />
+      <StatusBar />
     </div>
   );
 }
