@@ -235,6 +235,17 @@ export class GameSession {
     this.pointerHandler?.refreshHover();
   }
 
+  /** Mark the tile whose info is open, with the whole building on it; call again after a tick, which can merge or remove that building. */
+  setSelectedTile(tile: TileCoord | null): void {
+    this.pixiApp?.setSelectedTile(tile, tile ? this.footprintAt(tile) : undefined);
+  }
+
+  /** Cells of the building on `tile`, if one stands there. */
+  private footprintAt({ x, y }: TileCoord): ReadonlyArray<TileCoord> | undefined {
+    const owner = this.world?.getMap().getBuildings().getBuildingAt(x, y) ?? this.world?.getStructureMap().getStructureAt(x, y);
+    return owner?.footprint;
+  }
+
   setDataView(view: DataView): void {
     // Always record the latest request so start() can flush it once PixiApp is live.
     this.pendingDataView = view;
@@ -522,10 +533,7 @@ export class GameSession {
         pixiApp.setHoverTile(tile, footprintCells);
         this.callbacks.onTileHover?.(tile);
       },
-      onTileClick: (tile) => {
-        pixiApp.setSelectedTile(tile);
-        this.callbacks.onTileClick(tile);
-      },
+      onTileClick: (tile) => this.callbacks.onTileClick(tile),
       onFpsUpdate: (fps) => this.callbacks.onFpsUpdate(fps),
       onCameraUpdate: (x, y, zoom) => this.callbacks.onCameraUpdate(x, y, zoom),
     });
@@ -569,8 +577,7 @@ export class GameSession {
 
     // Setup input handlers
     const refreshHover = (tile: TileCoord | null) => {
-      const owner = tile && (world.getMap().getBuildings().getBuildingAt(tile.x, tile.y) ?? world.getStructureMap().getStructureAt(tile.x, tile.y));
-      pixiApp.setHoverTile(tile, owner?.footprint);
+      pixiApp.setHoverTile(tile, tile ? this.footprintAt(tile) : undefined);
     };
 
     const pointerHandler = new PointerHandler(canvas, camera, world, {
@@ -584,7 +591,6 @@ export class GameSession {
         // Single-tile execution goes through the dispatcher, same as drags
         this.act(tile, tile, screen, (held) => executeClick(held, tile, world));
         refreshHover(tile);
-        pixiApp.setSelectedTile(tile);
         this.callbacks.onTileClick(tile);
         // SELECT clicks emit an info snapshot and where the pointer was;
         // other tools clear the panel.

@@ -232,10 +232,10 @@ export class PixiApp {
   }
 
   /**
-   * Update selected tile highlight
+   * Update selected tile highlight, with the footprint of what stands there, if anything does.
    */
-  setSelectedTile(tile: TileCoord | null): void {
-    this.selectionRenderer?.setSelected(tile);
+  setSelectedTile(tile: TileCoord | null, footprintCells?: ReadonlyArray<TileCoord>): void {
+    this.selectionRenderer?.setSelected(footprintCells ?? (tile ? [tile] : []));
   }
 
   /**

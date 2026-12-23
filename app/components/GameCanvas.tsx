@@ -50,6 +50,8 @@ export interface GameCanvasProps {
   onCommandsReady?: () => void;
   /** Controlled overlay view; synced to the engine on mount and on every change. */
   dataView?: DataView;
+  /** The tile whose info is open; it is marked on the map. A new object after every tick, because its building can change. */
+  selected?: TileCoord | null;
 }
 
 export function GameCanvas({
@@ -73,6 +75,7 @@ export function GameCanvas({
   commandMuteRef,
   onCommandsReady,
   dataView = 'none',
+  selected = null,
 }: GameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<GameSession | null>(null);
@@ -157,6 +160,10 @@ export function GameCanvas({
   useEffect(() => {
     sessionRef.current?.setDataView(dataView);
   }, [dataView]);
+
+  useEffect(() => {
+    sessionRef.current?.setSelectedTile(selected);
+  }, [selected]);
 
   useEffect(() => {
     if (!containerRef.current) return;

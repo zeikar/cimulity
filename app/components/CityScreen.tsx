@@ -201,6 +201,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onPauseChange={handlePauseSync}
         onMuteChange={setMuted}
         dataView={dataView}
+        selected={inspect?.info ?? null}
       />
       {/* One column, so its parts cannot overlap. Its empty parts let the pointer through to the map. */}
       <div

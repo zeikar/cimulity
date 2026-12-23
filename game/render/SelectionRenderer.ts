@@ -43,7 +43,7 @@ export class SelectionRenderer {
   private currentHover: TileCoord | null = null;
   private currentHoverFootprint: ReadonlyArray<TileCoord> | undefined = undefined;
   private lastHoverFootprintSig: string | null = null;
-  private currentSelected: TileCoord | null = null;
+  private currentSelected: ReadonlyArray<TileCoord> = [];
   private currentDragPreview: DragPreviewInput = {
     standardTiles: [],
     rejectedTiles: [],
@@ -92,12 +92,12 @@ export class SelectionRenderer {
   }
 
   /**
-   * Update selection highlight
+   * Update selection highlight: one line round all of `cells`, none when empty.
    */
-  setSelected(tile: TileCoord | null): void {
-    if (this.coordsEqual(this.currentSelected, tile)) return;
+  setSelected(cells: ReadonlyArray<TileCoord>): void {
+    if (cells.length === this.currentSelected.length && cells.every((cell, i) => this.coordsEqual(cell, this.currentSelected[i]))) return;
 
-    this.currentSelected = tile;
+    this.currentSelected = cells;
     this.renderSelected();
   }
 
@@ -191,8 +191,7 @@ export class SelectionRenderer {
 
   private renderSelected(): void {
     this.selectedGraphics.clear();
-    if (!this.currentSelected) return;
-    this.drawOutline(this.selectedGraphics, [this.currentSelected], [OUTLINE_EDGE, { color: 0xffff00, width: 2, alpha: 0.7 }]);
+    this.drawOutline(this.selectedGraphics, this.currentSelected, [OUTLINE_EDGE, { color: 0xffff00, width: 2, alpha: 0.7 }]);
   }
 
   private renderDragPreview(): void {
