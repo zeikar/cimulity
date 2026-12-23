@@ -19,7 +19,7 @@ export interface DragPreviewInput {
   standardTiles: TileCoord[];
   rejectedTiles: TileCoord[];
   /** Cells belonging to buildings whose entire footprint will be removed by
-   *  this drag (BULLDOZE only). Merged with rejectedTiles into a single
+   *  this action (bulldoze, or a zone of another type). Merged with rejectedTiles into a single
    *  deduped reject-tinted layer at render time. */
   affectedFootprintTiles: TileCoord[];
   muted: boolean;

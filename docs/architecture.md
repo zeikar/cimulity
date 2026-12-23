@@ -29,8 +29,9 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │                    Engine Layer                              │       ┌────────────────────────────────┐
 │  - CommandDispatcher                                         │──────▶│        Tools Layer             │
 │      • pathForTool (snapRoad / rectDrag)                     │ calls │  (pure helpers, not a serial   │
-│      • executeClick / executeDrag / previewDrag              │       │   node — invoked BY Engine)    │
-│      • applyCommands — only path for tool-driven core writes │       │  - Tool enum                   │
+│      • executeClick / executeDrag                            │       │   node — invoked BY Engine)    │
+│      • planAction — cost, footprint and refusal beforehand   │       │  - Tool enum                   │
+│      • applyCommands — only path for tool-driven core writes │       │                                │
 │        removal-only: min(total, money), never rejected       │       │                                │
 │  - GameSession (composition root: Pixi + input + dispatch)   │◀──────│  - RoadTool/BulldozeTool path  │
 │  - devApi (window.__cimulity dev hooks; dev-only core seed)  │ cmds  │    rules                       │
@@ -282,8 +283,8 @@ Each tick (`World.tick`, 1 tick = 1 day):
 
 - **Rising**: `nextMilestone` returns the same tier or one higher, never more. The next tier needs its population AND at least one of every structure type the current tier unlocked. Population alone is not enough, because zoning first and placing the power plant last fills a whole city in one growth pass.
 - **Never falling**: the tier is the highest one ever reached. Losing population or demolishing a required building takes nothing away, so a player can never be locked out of the building that would repair the city. Only `World.reset` returns it to 0. Because it cannot be derived from the map, it is saved as the required field `ms` (0..3) and restored exactly as stored.
-- **Lock**: the first line of `classifyStructurePlacement` in `ToolActions.ts` rejects a type whose `requiredMilestone` is above the current tier. Click, drag, and both previews all go through that classifier; `applyCommands` has no lock of its own. Roads, zones, terrain tools, and bulldoze have no tier.
-- **UI**: `TickUpdate` carries `milestone` and `missingForNext`. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or a new city. The same branch clears the hover preview, because a footprint under a still pointer would otherwise stay red after its tool unlocks. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
+- **Lock**: the first line of `classifyStructurePlacement` in `ToolActions.ts` refuses a type whose `requiredMilestone` is above the current tier. Click, drag, and `planAction` all go through that classifier; `applyCommands` has no lock of its own. Roads, zones, terrain tools, and bulldoze have no tier.
+- **UI**: `TickUpdate` carries `milestone` and `missingForNext`. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or a new city. After every tick the session plans the action under the pointer again, so a footprint turns from red once its tool unlocks or the money is there, even under a still mouse. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
 - **Dev**: `window.__cimulity.world.setMilestone(3)` unlocks everything. The placement lock reads it at once, the HUD and toolbar catch up at the next tick or placement, and the message and its sound appear only on a running tick.
 
 ### Traffic & Labor Market

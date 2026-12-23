@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { buildToolCommands, buildToolPreview, structureFootprint } from './ToolActions';
+import { buildToolCommands, buildToolPreview, structureFootprint, firstRefusal } from './ToolActions';
 import { executeClick } from '../engine/CommandDispatcher';
 import { Tool } from './Tool';
 import { World } from '../core/World';
@@ -1507,5 +1507,19 @@ describe('buildToolPreview - PARK', () => {
     const preview = buildToolPreview(Tool.PARK, [{ x: 2, y: 2 }], world);
     expect(preview.rejected).toEqual([{ x: 2, y: 2 }]);
     expect(preview.pathTiles).toEqual([{ x: 2, y: 2 }]);
+  });
+});
+
+describe('firstRefusal', () => {
+  it('names the first refused tile of a path, and passes over tiles that are fine or already done', () => {
+    world.getMap().setTile(1, 0, createTile(1, 0, TileType.ROAD));
+    world.getMap().setTile(2, 0, createTile(2, 0, TileType.ZONE_COMMERCIAL));
+    world.getMap().setTile(3, 0, createTile(3, 0, TileType.PARK));
+    const path = [0, 1, 2, 3].map((x) => ({ x, y: 0 }));
+    expect(firstRefusal(Tool.ROAD, path, world)).toBe('zone');
+    expect(firstRefusal(Tool.ROAD, path.slice(0, 2), world)).toBeNull();
+    expect(firstRefusal(Tool.ZONE_COMMERCIAL, path, world)).toBe('road');
+    expect(firstRefusal(Tool.ZONE_COMMERCIAL, path.slice(2), world)).toBe('building');
+    expect(firstRefusal(Tool.BULLDOZE, path, world)).toBeNull();
   });
 });

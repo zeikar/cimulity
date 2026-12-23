@@ -21,7 +21,7 @@ Cimulity is a SimCity-style city builder built with Next.js, TypeScript, and Pix
 MVP-1 is playable and in active development. It is an open-ended sandbox: population milestones give the city goals, but there is no win/lose condition, and the treasury floors at 0 instead of going into debt.
 
 **Map and tools**
-- 64x64 isometric map with camera pan/zoom, hover/select, and drag previews
+- 64x64 isometric map with camera pan/zoom, hover/select, and previews that also mark the buildings a zone or bulldozer would remove
 - Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land and every placed structure needs it too
 - Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, parks, and central stations
 - Four population tiers unlock the buildings. Each step up also needs one of every building the current tier unlocked, and the city rises at most one tier per growth pass (every 8 ticks):
@@ -47,7 +47,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
 
 **Display**
 - The page opens on a home screen with Continue, New Game, and Load Game. A new game gets a random map, shown before you start; draw another, or type a seed, because the same seed always makes the same map. Cities are saved in this browser only
-- HUD shows the current tier and progress to the next one, with the buildings still missing or a short tip. Locked tools are dimmed but selectable: holding one explains what unlocks it, and its footprint previews red. Reaching a tier shows a message that lists the new buildings
+- HUD shows the current tier and progress to the next one, with the buildings still missing or a short tip. Locked tools are dimmed but selectable: holding one explains what unlocks it, and its footprint previews red, as it does for anything that cannot be built there or paid for. Reaching a tier shows a message that lists the new buildings
 - HUD shows projected net flow (income minus upkeep) and the percentage of last month's upkeep actually funded, plus a warning line for growth-freezing shortfalls or a low treasury runway
 - Happiness KPI (0–1): land value, jobs, and budget weighted, minus a congestion penalty; emptied homes count as land value 0. Its HUD row shows how much faster or slower homes grow (`move-in +12%`), `no move-ins` when R demand is 0, or the plain score while a power plant, water tower or service is missing or upkeep went unpaid
 - Toggleable statistics panel (population/money/happiness/congestion/unemployment sparklines) and a data-view overlay (None/Traffic/Jobs)

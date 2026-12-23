@@ -26,7 +26,7 @@ Data flows in one direction only, and each layer's job is fixed:
 
 Concretely:
 - **Tools are mutation-free.** A tool's path rule + command builder may *read* `World`/`Map` (e.g. `buildToolCommands(tool, tiles, world)` reads `world.getMap()` to decide intent), but never writes to them. The *only* place tool output reaches core is `applyCommands` in [game/engine/CommandDispatcher.ts](game/engine/CommandDispatcher.ts). Adding a new tool means adding a path branch in `pathForTool` and a command builder — not reaching into core mutation from the tool.
-- **Clicks and drags share one path.** Single-tile clicks go through `executeClick`, drags through `executeDrag`/`previewDrag` — both end in `applyCommands`. Don't add a separate click mutation route.
+- **Clicks and drags share one path.** Single-tile clicks go through `executeClick`, drags through `executeDrag` — both end in `applyCommands`, and `planAction` says beforehand what either would do. Don't add a separate click mutation route.
 - **`GameSession`** ([game/engine/GameSession.ts](game/engine/GameSession.ts)) is the composition root that wires Pixi + input handlers + dispatch. React holds only mount/unmount + display state and passes stable forwarder callbacks (avoid stale prop closures here).
 - The `World` is a **process-wide singleton** via [game/core/worldStore.ts](game/core/worldStore.ts) so placed tiles survive HMR/Fast Refresh. Don't `new World()` in components.
 

@@ -183,6 +183,28 @@ export const CENTRAL_STATION_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
 
+/** Build price of one structure, by type. Exhaustive for the same reason as structureUpkeep below. */
+export function structureCost(type: StructureType): number {
+  switch (type) {
+    case 'power_plant':
+      return POWER_PLANT_COST;
+    case 'water_tower':
+      return WATER_TOWER_COST;
+    case 'police_station':
+      return POLICE_STATION_COST;
+    case 'fire_station':
+      return FIRE_STATION_COST;
+    case 'hospital':
+      return HOSPITAL_COST;
+    case 'school':
+      return SCHOOL_COST;
+    case 'park':
+      return PARK_COST;
+    case 'central_station':
+      return CENTRAL_STATION_COST;
+  }
+}
+
 /**
  * Monthly upkeep for one structure, by type. Mirrors structureFootprintSize's exhaustive-switch
  * shape (StructureMap.ts) so adding a StructureType forces an upkeep decision at compile time too.

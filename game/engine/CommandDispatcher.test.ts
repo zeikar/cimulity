@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { executeClick, executeDrag, previewDrag, previewClick, applyCommands } from './CommandDispatcher';
+import { executeClick, executeDrag, planAction, applyCommands } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
 import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, POWER_PLANT_UPKEEP, STARTING_FUNDS, TAX_PER_POP, DAYS_PER_MONTH, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN } from '../core/World';
-import { TileType, createTile } from '../core/Tile';
+import { TileType, createTile, isZoneType } from '../core/Tile';
+import type { BuildingType } from '../core/Building';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
 import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
 import { MILESTONES, requiredMilestone } from '../core/milestones';
 import { structureFootprintSize } from '../core/StructureMap';
+import { createRng } from '../core/prng';
 
 /** Everything unlocked, so these tests exercise placement rules rather than the milestone locks. */
 function unlocked(world: World): World {
@@ -36,21 +38,21 @@ describe('CommandDispatcher tile tools', () => {
     expect(executeClick(Tool.ZONE_RESIDENTIAL, { x: 1, y: 1 }, world).changedTiles).toEqual([]);
   });
 
-  it('previewDrag returns ToolPreview struct for terrain tools without mutating', () => {
+  it('planAction preview, returns ToolPreview struct for terrain tools without mutating', () => {
     const world = makeWorld();
-    const preview = previewDrag(Tool.TERRAIN_UP, { x: 0, y: 0 }, { x: 1, y: 1 }, world);
+    const preview = planAction(Tool.TERRAIN_UP, { x: 0, y: 0 }, { x: 1, y: 1 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
     expect(preview.rejected).toEqual([]);
     expect(preview.allOrNothingBlocked).toBe(false);
     expect(world.getTerrain().getVertexHeight(0, 0)).toBe(1);
   });
 
-  it('previewDrag(ROAD) on a 3-tile path with one water tile flags allOrNothingBlocked and reports rejection without mutation', () => {
+  it('planAction(ROAD) on a 3-tile path with one water tile flags allOrNothingBlocked and reports rejection without mutation', () => {
     const world = makeWorld(8);
     // Sink one corner of tile (1,0) to SEA_LEVEL so it becomes water; (0,0) and (2,0) remain dry.
     world.getTerrain().unsafeSetVertexHeight(1, 0, SEA_LEVEL);
     const heightBefore = world.getTerrain().getVertexHeight(1, 0);
-    const preview = previewDrag(Tool.ROAD, { x: 0, y: 0 }, { x: 2, y: 0 }, world);
+    const preview = planAction(Tool.ROAD, { x: 0, y: 0 }, { x: 2, y: 0 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]);
     expect(preview.rejected).toContainEqual({ x: 1, y: 0 });
     expect(preview.allOrNothingBlocked).toBe(true);
@@ -58,12 +60,12 @@ describe('CommandDispatcher tile tools', () => {
     expect(world.getTerrain().getVertexHeight(1, 0)).toBe(heightBefore);
   });
 
-  it('previewDrag(ZONE_RESIDENTIAL) on a 2x2 rect with one water tile reports rejection without all-or-nothing block', () => {
+  it('planAction(ZONE_RESIDENTIAL) on a 2x2 rect with one water tile reports rejection without all-or-nothing block', () => {
     const world = makeWorld(8);
     // Sink one corner of tile (1,1) to SEA_LEVEL → tile (1,1) is water, (0,0)/(1,0)/(0,1) remain dry.
     world.getTerrain().unsafeSetVertexHeight(2, 2, SEA_LEVEL);
     const heightBefore = world.getTerrain().getVertexHeight(2, 2);
-    const preview = previewDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 0 }, { x: 1, y: 1 }, world);
+    const preview = planAction(Tool.ZONE_RESIDENTIAL, { x: 0, y: 0 }, { x: 1, y: 1 }, world).preview;
     expect(preview.pathTiles.length).toBe(4);
     expect(preview.rejected).toContainEqual({ x: 1, y: 1 });
     expect(preview.allOrNothingBlocked).toBe(false);
@@ -471,14 +473,14 @@ describe('CommandDispatcher POLICE_STATION placement + service dirty-marking', (
   });
 });
 
-describe('previewClick POLICE_STATION', () => {
+describe('planAction preview of POLICE_STATION', () => {
   function makeWorld8(): World {
     return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('POLICE_STATION over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.POLICE_STATION, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.POLICE_STATION, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.pathTiles).toContainEqual({ x: 2, y: 2 });
     expect(preview.pathTiles).toContainEqual({ x: 3, y: 3 });
@@ -489,7 +491,7 @@ describe('previewClick POLICE_STATION', () => {
   it('POLICE_STATION on non-flat ground → whole 2×2 footprint is rejected', () => {
     const world = makeWorld8();
     world.getTerrain().unsafeSetVertexHeight(3, 3, 0); // SEA_LEVEL — makes the footprint non-flat
-    const preview = previewClick(Tool.POLICE_STATION, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.POLICE_STATION, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.rejected).toHaveLength(4);
   });
@@ -520,14 +522,14 @@ describe('CommandDispatcher FIRE_STATION placement + service dirty-marking', () 
   });
 });
 
-describe('previewClick FIRE_STATION', () => {
+describe('planAction preview of FIRE_STATION', () => {
   function makeWorld8(): World {
     return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('FIRE_STATION over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.FIRE_STATION, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.FIRE_STATION, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.pathTiles).toContainEqual({ x: 2, y: 2 });
     expect(preview.pathTiles).toContainEqual({ x: 3, y: 3 });
@@ -538,7 +540,7 @@ describe('previewClick FIRE_STATION', () => {
   it('FIRE_STATION on non-flat ground → whole 2×2 footprint is rejected', () => {
     const world = makeWorld8();
     world.getTerrain().unsafeSetVertexHeight(3, 3, 0); // SEA_LEVEL — makes the footprint non-flat
-    const preview = previewClick(Tool.FIRE_STATION, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.FIRE_STATION, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.rejected).toHaveLength(4);
   });
@@ -617,14 +619,14 @@ describe('CommandDispatcher HOSPITAL placement + dirty-marking', () => {
   });
 });
 
-describe('previewClick HOSPITAL', () => {
+describe('planAction preview of HOSPITAL', () => {
   function makeWorld8(): World {
     return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('HOSPITAL over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.HOSPITAL, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.HOSPITAL, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.pathTiles).toContainEqual({ x: 2, y: 2 });
     expect(preview.pathTiles).toContainEqual({ x: 3, y: 3 });
@@ -635,20 +637,20 @@ describe('previewClick HOSPITAL', () => {
   it('HOSPITAL on non-flat ground → whole 2×2 footprint is rejected', () => {
     const world = makeWorld8();
     world.getTerrain().unsafeSetVertexHeight(3, 3, 0); // SEA_LEVEL — makes the footprint non-flat
-    const preview = previewClick(Tool.HOSPITAL, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.HOSPITAL, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.rejected).toHaveLength(4);
   });
 });
 
-describe('previewClick WATER_TOWER', () => {
+describe('planAction preview of WATER_TOWER', () => {
   function makeWorld8(): World {
     return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('WATER_TOWER over a valid flat cell → pathTiles has 1 footprint cell, rejected empty', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.WATER_TOWER, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.WATER_TOWER, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toEqual([
       { x: 2, y: 2 },
     ]);
@@ -659,7 +661,7 @@ describe('previewClick WATER_TOWER', () => {
   it('WATER_TOWER on non-flat ground → pathTiles has 1 cell AND rejected equals that 1 cell', () => {
     const world = makeWorld8();
     world.getTerrain().unsafeSetVertexHeight(3, 3, 0); // SEA_LEVEL — makes cell (2,2) non-flat
-    const preview = previewClick(Tool.WATER_TOWER, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.WATER_TOWER, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     const expectedFootprint = [
       { x: 2, y: 2 },
     ];
@@ -691,7 +693,7 @@ describe('CommandDispatcher applyCommands invariant throws', () => {
   });
 });
 
-describe('previewClick', () => {
+describe('planAction preview of a click', () => {
   function makeWorld8(): World {
     return unlocked(new World(8, 8, { regenerate: false }));
   }
@@ -699,7 +701,7 @@ describe('previewClick', () => {
   it('POWER_PLANT over a valid flat 2×2 → pathTiles has 4 footprint cells, rejected empty', () => {
     const world = makeWorld8();
     // Default world is flat grass — the structure-placement classifier accepts anchor (2,2).
-    const preview = previewClick(Tool.POWER_PLANT, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.POWER_PLANT, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toEqual([
       { x: 2, y: 2 },
       { x: 3, y: 2 },
@@ -715,7 +717,7 @@ describe('previewClick', () => {
     const world = makeWorld8();
     // Sink one corner of the footprint below SEA_LEVEL so the slab is not flat+dry.
     world.getTerrain().unsafeSetVertexHeight(3, 3, SEA_LEVEL);
-    const preview = previewClick(Tool.POWER_PLANT, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.POWER_PLANT, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     const expectedFootprint = [
       { x: 2, y: 2 },
       { x: 3, y: 2 },
@@ -728,7 +730,7 @@ describe('previewClick', () => {
 
   it('ROAD over a buildable tile → pathTiles length 1, rejected empty', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.ROAD, { x: 3, y: 3 }, world);
+    const preview = planAction(Tool.ROAD, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 3, y: 3 }]);
     expect(preview.rejected).toEqual([]);
   });
@@ -737,7 +739,7 @@ describe('previewClick', () => {
     const world = makeWorld8();
     // Sink one corner of tile (3,3) to SEA_LEVEL so canBuildRoadAt rejects.
     world.getTerrain().unsafeSetVertexHeight(3, 3, SEA_LEVEL);
-    const preview = previewClick(Tool.ROAD, { x: 3, y: 3 }, world);
+    const preview = planAction(Tool.ROAD, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 3, y: 3 }]);
     expect(preview.rejected).toEqual([{ x: 3, y: 3 }]);
   });
@@ -747,14 +749,14 @@ describe('previewClick', () => {
     // Pre-place a road so classifyRoadTile returns 'skip' (not 'reject').
     executeClick(Tool.ROAD, { x: 3, y: 3 }, world);
     expect(world.getMap().getTile(3, 3)?.type).toBe(TileType.ROAD);
-    const preview = previewClick(Tool.ROAD, { x: 3, y: 3 }, world);
+    const preview = planAction(Tool.ROAD, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 3, y: 3 }]);
     expect(preview.rejected).toEqual([]);
   });
 
   it('SELECT → empty preview', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.SELECT, { x: 3, y: 3 }, world);
+    const preview = planAction(Tool.SELECT, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual([]);
     expect(preview.rejected).toEqual([]);
     expect(preview.allOrNothingBlocked).toBe(false);
@@ -763,7 +765,7 @@ describe('previewClick', () => {
 
   it('out-of-bounds tile → empty preview', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.ROAD, { x: 99, y: 99 }, world);
+    const preview = planAction(Tool.ROAD, { x: 99, y: 99 }, { x: 99, y: 99 }, world).preview;
     expect(preview.pathTiles).toEqual([]);
     expect(preview.rejected).toEqual([]);
     expect(preview.allOrNothingBlocked).toBe(false);
@@ -781,7 +783,7 @@ describe('previewClick', () => {
       { x: 3, y: 3 },
     ];
     // Hover over the SE cell — should expand to the full footprint via buildToolPreview.
-    const preview = previewClick(Tool.BULLDOZE, { x: 3, y: 3 }, world);
+    const preview = planAction(Tool.BULLDOZE, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual(expect.arrayContaining(expectedFootprint));
     expect(preview.pathTiles).toHaveLength(4);
     // No mutation: structure still present.
@@ -790,21 +792,21 @@ describe('previewClick', () => {
 
   it('BULLDOZE over empty ground → pathTiles is [tile] (1 cell)', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.BULLDOZE, { x: 3, y: 3 }, world);
+    const preview = planAction(Tool.BULLDOZE, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 3, y: 3 }]);
   });
 });
 
-describe('previewDrag BULLDOZE structure-footprint expansion', () => {
+describe('planAction preview of a drag: BULLDOZE structure-footprint expansion', () => {
   function makeWorld8(): World {
     return unlocked(new World(8, 8, { regenerate: false }));
   }
 
-  it('previewDrag BULLDOZE over a single plant cell → pathTiles equals the full 4-cell footprint', () => {
+  it('planAction preview, BULLDOZE over a single plant cell → pathTiles equals the full 4-cell footprint', () => {
     const world = makeWorld8();
     executeClick(Tool.POWER_PLANT, { x: 2, y: 2 }, world);
     // Drag from one plant cell to itself (mirrors onDragPreview(tile,tile) on pointerdown).
-    const preview = previewDrag(Tool.BULLDOZE, { x: 3, y: 3 }, { x: 3, y: 3 }, world);
+    const preview = planAction(Tool.BULLDOZE, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     const expected = [{ x: 2, y: 2 }, { x: 3, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 3 }];
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.pathTiles).toEqual(expect.arrayContaining(expected));
@@ -812,9 +814,9 @@ describe('previewDrag BULLDOZE structure-footprint expansion', () => {
     expect(world.getStructureMap().getStructureAt(2, 2)).not.toBeNull();
   });
 
-  it('previewDrag BULLDOZE over empty ground → pathTiles is [tile]', () => {
+  it('planAction preview, BULLDOZE over empty ground → pathTiles is [tile]', () => {
     const world = makeWorld8();
-    const preview = previewDrag(Tool.BULLDOZE, { x: 1, y: 1 }, { x: 1, y: 1 }, world);
+    const preview = planAction(Tool.BULLDOZE, { x: 1, y: 1 }, { x: 1, y: 1 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 1, y: 1 }]);
   });
 });
@@ -1182,14 +1184,14 @@ describe('CommandDispatcher SCHOOL placement + dirty-marking', () => {
   });
 });
 
-describe('previewClick SCHOOL', () => {
+describe('planAction preview of SCHOOL', () => {
   function makeWorld8(): World {
     return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('SCHOOL over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
     const world = makeWorld8();
-    const preview = previewClick(Tool.SCHOOL, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.SCHOOL, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.pathTiles).toContainEqual({ x: 2, y: 2 });
     expect(preview.pathTiles).toContainEqual({ x: 3, y: 3 });
@@ -1200,7 +1202,7 @@ describe('previewClick SCHOOL', () => {
   it('SCHOOL on non-flat ground → whole 2×2 footprint is rejected', () => {
     const world = makeWorld8();
     world.getTerrain().unsafeSetVertexHeight(3, 3, 0); // SEA_LEVEL — makes the footprint non-flat
-    const preview = previewClick(Tool.SCHOOL, { x: 2, y: 2 }, world);
+    const preview = planAction(Tool.SCHOOL, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview;
     expect(preview.pathTiles).toHaveLength(4);
     expect(preview.rejected).toHaveLength(4);
   });
@@ -1592,8 +1594,8 @@ describe('1x1 structures on slopes', () => {
 
     expect(executeClick(tool, { x: 2, y: 2 }, world).changedTiles).toEqual([]);
     expect(executeDrag(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).changedTiles).toEqual([]);
-    expect(previewClick(tool, { x: 2, y: 2 }, world).rejected).toEqual([{ x: 2, y: 2 }]);
-    expect(previewDrag(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).rejected).toEqual([{ x: 2, y: 2 }]);
+    expect(planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview.rejected).toEqual([{ x: 2, y: 2 }]);
+    expect(planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).preview.rejected).toEqual([{ x: 2, y: 2 }]);
     expect(world.getMoney()).toBe(before);
   });
 
@@ -1644,11 +1646,10 @@ describe('milestone locks', () => {
     expect(world.getStructureMap().getAllStructures()).toEqual([]);
     expect(world.getMap().getTile(2, 2)?.type).toBe(TileType.GRASS);
     expect(world.getMoney()).toBe(STARTING_FUNDS);
-    expect(previewClick(tool, at, world).rejected).toHaveLength(w * h);
-    // Drag previews carry the anchor only, so the anchor is the whole previewed footprint.
-    const drag = previewDrag(tool, at, { x: 4, y: 4 }, world);
+    expect(planAction(tool, at, at, world).preview.rejected).toHaveLength(w * h);
+    const drag = planAction(tool, at, { x: 4, y: 4 }, world).preview;
     expect(drag.rejected).toEqual(drag.pathTiles);
-    expect(drag.rejected).toEqual([at]);
+    expect(drag.rejected).toHaveLength(w * h);
   });
 
   it.each(LOCKED)('$type at its tier: click, drag and both previews work, even with nobody living there', ({ tool, type, cost }) => {
@@ -1657,8 +1658,8 @@ describe('milestone locks', () => {
     expect(world.getPopulation()).toBe(0);
     const { w, h } = structureFootprintSize(type);
 
-    expect(previewClick(tool, at, world).rejected).toEqual([]);
-    expect(previewDrag(tool, at, at, world).rejected).toEqual([]);
+    expect(planAction(tool, at, at, world).preview.rejected).toEqual([]);
+    expect(planAction(tool, at, at, world).preview.rejected).toEqual([]);
     expect(executeClick(tool, at, world).changedTiles).toHaveLength(w * h);
     expect(executeDrag(tool, { x: 5, y: 5 }, { x: 7, y: 7 }, world).changedTiles).toHaveLength(w * h);
     expect(world.getMoney()).toBe(STARTING_FUNDS - 2 * cost);
@@ -1693,7 +1694,7 @@ describe('central_station structure', () => {
   it('is demolished whole for one bulldoze charge, and the preview shows all of it', () => {
     const world = withStation();
     const before = world.getMoney();
-    expect(previewClick(Tool.BULLDOZE, { x: 3, y: 3 }, world).pathTiles).toEqual(CELLS);
+    expect(planAction(Tool.BULLDOZE, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview.pathTiles).toEqual(CELLS);
     executeDrag(Tool.BULLDOZE, { x: 2, y: 2 }, { x: 3, y: 3 }, world);
     expect(world.getMoney()).toBe(before - BULLDOZE_COST);
     expect(world.getStructureMap().getAllStructures()).toEqual([]);
@@ -1702,8 +1703,8 @@ describe('central_station structure', () => {
 
   it('previews its whole footprint, red where it cannot stand', () => {
     const world = withStation();
-    expect(previewClick(Tool.CENTRAL_STATION, { x: 5, y: 5 }, world)).toMatchObject({ rejected: [], pathTiles: { length: 4 } });
-    expect(previewClick(Tool.CENTRAL_STATION, { x: 3, y: 3 }, world).rejected).toHaveLength(4);
+    expect(planAction(Tool.CENTRAL_STATION, { x: 5, y: 5 }, { x: 5, y: 5 }, world).preview).toMatchObject({ rejected: [], pathTiles: { length: 4 } });
+    expect(planAction(Tool.CENTRAL_STATION, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview.rejected).toHaveLength(4);
   });
 
   it('raises land value around it, and demolishing it takes that back at once', () => {
@@ -1723,5 +1724,142 @@ describe('central_station structure', () => {
   it.each([Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN, Tool.POWER_PLANT])('refuses %s on it', (tool) => {
     const world = withStation();
     expect(executeClick(tool, { x: 3, y: 3 }, world).changedTiles).toEqual([]);
+  });
+});
+
+describe('planAction reasons', () => {
+  const at = { x: 2, y: 2 };
+  const plan = (tool: Tool, world: World, end = at) => planAction(tool, at, end, world);
+  const ramp = (world: World) => {
+    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
+    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+  };
+  const wedge = (world: World) => world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+  const flood = (world: World) => world.getTerrain().unsafeSetVertexHeight(3, 3, SEA_LEVEL);
+  const zone = (world: World) => void executeClick(Tool.ZONE_RESIDENTIAL, at, world);
+  const road = (world: World) => void executeClick(Tool.ROAD, at, world);
+  const park = (world: World) => void executeClick(Tool.PARK, at, world);
+  const home = (world: World) => {
+    zone(world);
+    world.getMap().getBuildings().addBuilding({ type: 'residential', footprint: [at], anchor: at, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: 1 } });
+  };
+
+  it.each([
+    ['locked', Tool.POLICE_STATION, (w: World) => w.setMilestone(0)],
+    ['building', Tool.POLICE_STATION, home],
+    ['building', Tool.PARK, park],
+    ['zone', Tool.PARK, zone],
+    ['road', Tool.PARK, road],
+    ['water', Tool.PARK, flood],
+    ['slope', Tool.PARK, ramp],
+    ['building', Tool.ROAD, home],
+    ['building', Tool.ROAD, park],
+    ['zone', Tool.ROAD, zone],
+    ['water', Tool.ROAD, flood],
+    ['slope', Tool.ROAD, wedge],
+    ['same', Tool.ROAD, road],
+    ['building', Tool.ZONE_COMMERCIAL, park],
+    ['road', Tool.ZONE_COMMERCIAL, road],
+    ['water', Tool.ZONE_COMMERCIAL, flood],
+    ['slope', Tool.ZONE_COMMERCIAL, wedge],
+    ['same', Tool.ZONE_RESIDENTIAL, home],
+    ['nothing', Tool.BULLDOZE, () => {}],
+    ['occupied', Tool.TERRAIN_UP, road],
+    ['occupied', Tool.TERRAIN_DOWN, zone],
+    ['occupied', Tool.TERRAIN_LEVEL, park],
+    ['ground', Tool.TERRAIN_LEVEL, () => {}],
+    ['money', Tool.ROAD, (w: World) => w.setMoney(9)],
+    ['money', Tool.PARK, (w: World) => w.setMoney(99)],
+  ] as const)('%s for %s', (reason, tool, prepare) => {
+    const world = makeWorld(8);
+    prepare(world);
+    expect(plan(tool, world)).toMatchObject({ tool, tiles: 1, reason });
+    expect(executeClick(tool, at, world).changedTiles).toEqual([]);
+  });
+
+  it('off-map for a footprint that sticks out', () => {
+    expect(planAction(Tool.POLICE_STATION, { x: 7, y: 7 }, { x: 7, y: 7 }, makeWorld(8)).reason).toBe('off-map');
+  });
+
+  it('ground for land at its highest and its lowest', () => {
+    const world = makeWorld(8);
+    for (const [vx, vy] of [[2, 2], [3, 2], [2, 3], [3, 3]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, MAX_ELEVATION);
+    expect(plan(Tool.TERRAIN_UP, world).reason).toBe('ground');
+    for (const [vx, vy] of [[2, 2], [3, 2], [2, 3], [3, 3]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, SEA_LEVEL);
+    expect(plan(Tool.TERRAIN_DOWN, world).reason).toBe('ground');
+  });
+
+  it('without the money the whole footprint is red and no building is marked for removal', () => {
+    const world = makeWorld(8);
+    home(world);
+    world.setMoney(4);
+    const rezone = planAction(Tool.ZONE_COMMERCIAL, at, { x: 4, y: 2 }, world);
+    expect(rezone).toMatchObject({ reason: 'money', cost: 15, money: 4, removes: 0 });
+    expect(rezone.preview.rejected).toEqual(rezone.preview.pathTiles);
+    expect(rezone.preview.affectedBuildingIds.size).toBe(0);
+    expect(planAction(Tool.POLICE_STATION, { x: 4, y: 4 }, { x: 4, y: 4 }, world).preview.rejected).toHaveLength(4);
+  });
+
+  it('a building under a zone of another type is marked, under the same type it is not', () => {
+    const world = makeWorld(8);
+    home(world);
+    expect(plan(Tool.ZONE_COMMERCIAL, world).preview.affectedBuildingIds.size).toBe(1);
+    expect(plan(Tool.ZONE_RESIDENTIAL, world).preview.affectedBuildingIds.size).toBe(0);
+  });
+
+  it('a zone drag counts the tiles it skips; bulldoze counts placed buildings once', () => {
+    const world = makeWorld(8);
+    executeClick(Tool.ROAD, { x: 3, y: 2 }, world);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 4, y: 2 }, world)).toMatchObject({ tiles: 3, changes: 2, cost: 10, reason: null });
+    executeClick(Tool.POLICE_STATION, { x: 5, y: 5 }, world);
+    expect(planAction(Tool.BULLDOZE, { x: 5, y: 5 }, { x: 6, y: 6 }, world)).toMatchObject({ tiles: 4, changes: 1, cost: BULLDOZE_COST, removes: 1, reason: null });
+  });
+});
+
+describe('planAction agrees with what then happens', () => {
+  it('over 2,000 random clicks and drags with random money', () => {
+    const size = 24;
+    const world = unlocked(new World(size, size));
+    const next = createRng(7);
+    const pick = (n: number) => Math.floor(next() * n);
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+    const structures = () => world.getStructureMap().getAllStructures().length;
+    const reasons = new Set<string | null>();
+    let removed = 0;
+
+    for (let i = 0; i < 2000; i++) {
+      const tool = tools[pick(tools.length)];
+      const start = { x: pick(size), y: pick(size) };
+      const end = i % 2 === 0 ? start : { x: Math.min(size - 1, start.x + pick(5)), y: Math.min(size - 1, start.y + pick(5)) };
+      const money = [0, 40, 900, 100_000][pick(4)];
+      world.setMilestone(pick(MILESTONES.length));
+      world.setMoney(money);
+
+      const before = serializeWorld(world);
+      const plan = planAction(tool, start, end, world);
+      expect(serializeWorld(world)).toBe(before);
+
+      const stood = structures();
+      const result = i % 2 === 0 ? executeClick(tool, start, world) : executeDrag(tool, start, end, world);
+      const label = `${i}: ${tool} ${plan.reason}`;
+      expect(plan.reason === null, label).toBe(result.changedTiles.length > 0);
+      const spent = money - world.getMoney();
+      if (plan.reason !== null) expect(spent, label).toBe(0);
+      else expect(spent, label).toBe(tool === Tool.BULLDOZE ? Math.min(plan.cost, money) : plan.cost);
+      const went = result.removedBuildingIds.length + (tool === Tool.BULLDOZE ? stood - structures() : 0);
+      expect(plan.removes, label).toBe(went);
+      reasons.add(plan.reason);
+      removed += went;
+      if (i % 10 !== 0) continue;
+      world.tick(); // Turns dirt back into grass.
+      // Random roads and plants power next to nothing, so put the buildings there by hand.
+      for (const { x, y, type } of world.getMap().iterateTiles()) {
+        if (!isZoneType(type)) continue;
+        const cell = { x, y };
+        world.getMap().getBuildings().addBuilding({ type: type.replace('zone_', '') as BuildingType, footprint: [cell], anchor: cell, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y, w: 1, h: 1 } });
+      }
+    }
+    expect(removed).toBeGreaterThan(20);
+    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'road', 'same', 'slope', 'water', 'zone'].sort());
   });
 });

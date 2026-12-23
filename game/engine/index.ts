@@ -2,7 +2,8 @@
  * Engine module public API exports
  */
 
-export { executeClick, executeDrag, previewDrag, previewClick } from './CommandDispatcher';
+export { executeClick, executeDrag, planAction } from './CommandDispatcher';
+export type { ActionPlan } from './CommandDispatcher';
 export { GameSession, tickUpdate } from './GameSession';
 export type { GameSessionCallbacks, TickUpdate } from './GameSession';
 export { inspectTile } from './inspectTile';

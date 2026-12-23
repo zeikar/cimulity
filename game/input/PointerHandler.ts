@@ -109,6 +109,11 @@ export class PointerHandler {
       this.canvas.releasePointerCapture(pointerId);
     }
 
+    // Clear drag preview regardless of commit/cancel, before the drag callback: that one may show a new preview.
+    if (this.dragStartTile) {
+      this.callbacks.onDragPreview?.(this.dragStartTile, null);
+    }
+
     if (commit) {
       // Fire drag callback only for a true multi-tile drag (start != end).
       // A single-tile pointer-up is left for the subsequent click to select.
@@ -117,14 +122,11 @@ export class PointerHandler {
         this.dragEndTile &&
         !this.tilesEqual(this.dragStartTile, this.dragEndTile)
       ) {
+        // The pointer rests here now, so the next hover is the next other tile.
+        this.lastHoverTile = this.dragEndTile;
         this.callbacks.onTileDrag?.(this.dragStartTile, this.dragEndTile);
         this.justDragged = true; // Mark that we just completed a drag
       }
-    }
-
-    // Clear drag preview regardless of commit/cancel.
-    if (this.dragStartTile) {
-      this.callbacks.onDragPreview?.(this.dragStartTile, null);
     }
 
     // Reset drag state.

@@ -11,13 +11,14 @@
 import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
-import { buildToolCommands, buildToolPreview, structureFootprint } from '../tools';
-import { ROAD_COST, ZONE_COST, BULLDOZE_COST, POWER_PLANT_COST, WATER_TOWER_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST } from '../core/World';
+import { buildToolCommands, buildToolPreview, firstRefusal, isStructuredCell, structureFootprint } from '../tools';
+import { ROAD_COST, ZONE_COST, BULLDOZE_COST, structureCost } from '../core/World';
+import { isStructureType } from '../core/StructureMap';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import { SEA_LEVEL, tilesTouchingVertex } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
-import type { ToolCommand, ToolResult, ToolPreview } from '../tools';
+import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
 
 /**
  * Single place tool→path mapping lives. Each drag tool owns its own path
@@ -68,17 +69,7 @@ function pathForTool(
  */
 function commandCost(cmd: ToolCommand): number {
   if (cmd.kind === 'vertex-edit') return 0;
-  if (cmd.kind === 'place-structure') {
-    if (cmd.structureType === 'power_plant') return POWER_PLANT_COST;
-    if (cmd.structureType === 'water_tower') return WATER_TOWER_COST;
-    if (cmd.structureType === 'police_station') return POLICE_STATION_COST;
-    if (cmd.structureType === 'fire_station') return FIRE_STATION_COST;
-    if (cmd.structureType === 'hospital') return HOSPITAL_COST;
-    if (cmd.structureType === 'school') return SCHOOL_COST;
-    if (cmd.structureType === 'park') return PARK_COST;
-    if (cmd.structureType === 'central_station') return CENTRAL_STATION_COST;
-    return 0;
-  }
+  if (cmd.kind === 'place-structure') return structureCost(cmd.structureType);
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   const t = cmd.tile.type;
   if (t === TileType.ROAD) return ROAD_COST;
@@ -419,72 +410,66 @@ export function executeDrag(
   return applyCommands(buildToolCommands(tool, tiles, world, start), world);
 }
 
-export function previewDrag(
-  tool: Tool,
-  start: TileCoord,
-  end: TileCoord,
-  world: World
-): ToolPreview {
-  const tiles = pathForTool(tool, start, end).filter(
-    (t) => world.getMap().getTile(t.x, t.y)
-  );
-  if (tiles.length === 0) {
-    return { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set<number>() };
-  }
-  return buildToolPreview(tool, tiles, world);
+/** What an action would do, worked out before it is done. */
+export interface ActionPlan {
+  readonly tool: Tool;
+  /** Every tile is rejected when `reason` is 'money'. */
+  readonly preview: ToolPreview;
+  /** Tiles on the path. */
+  readonly tiles: number;
+  /** Commands, or vertex writes for a terrain tool. */
+  readonly changes: number;
+  readonly cost: number;
+  /** Treasury when planned, so a sentence with both numbers is consistent. */
+  readonly money: number;
+  /** Zone buildings plus placed buildings the action takes away. */
+  readonly removes: number;
+  /** Null exactly when the action changes something. */
+  readonly reason: Refusal | 'money' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
+}
+
+/** Why a path without a refused tile still gives no commands. */
+function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): ActionPlan['reason'] {
+  if (tool === Tool.BULLDOZE) return 'nothing';
+  if (tool !== Tool.TERRAIN_UP && tool !== Tool.TERRAIN_DOWN && tool !== Tool.TERRAIN_LEVEL) return 'same';
+  const map = world.getMap();
+  return tiles.every(({ x, y }) => isStructuredCell(world, map.getTile(x, y)!, x, y)) ? 'occupied' : 'ground';
 }
 
 /**
- * Pure hover preview for a single-tile click at `tile`.
- *
- * Returns the tool's target footprint (the structure's footprint for POWER_PLANT,
- * WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, and CENTRAL_STATION; 1×1 otherwise) with rejection
- * derived from the existing buildToolPreview classifier — the whole footprint turns red when the
- * classifier rejects the anchor.
- * Never mutates core; never calls buildToolCommands or applyCommands.
+ * Plan a click (`start` equals `end`) or a drag without doing it. It builds the very commands
+ * that executeClick and executeDrag apply, so what it says is what happens. Pure.
+ * SELECT never acts, so the session does not ask for its plan.
  */
-export function previewClick(
-  tool: Tool,
-  tile: TileCoord,
-  world: World
-): ToolPreview {
-  const empty: ToolPreview = { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set<number>() };
+export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: World): ActionPlan {
+  const tiles = pathForTool(tool, start, end).filter((t) => world.getMap().getTile(t.x, t.y));
+  const commands = tiles.length === 0 ? [] : buildToolCommands(tool, tiles, world, start);
+  const cost = commands.reduce((sum, c) => sum + commandCost(c), 0);
+  const money = world.getMoney();
 
-  // OOB tiles and SELECT produce no preview.
-  if (world.getMap().getTile(tile.x, tile.y) === null) return empty;
-  if (tool === Tool.SELECT) return empty;
+  let preview = buildToolPreview(tool, tiles, world);
+  if (isStructureType(tool) && tiles.length > 0) {
+    // The path is the anchor alone, and one refused cell refuses the whole building.
+    const footprint = structureFootprint(start, tool);
+    preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
+  }
 
-  // A click has exactly one target tile, so pass the single hovered tile as
-  // the tile list (vs a drag path which passes a multi-tile span).
-  // buildToolPreview handles footprint expansion for BULLDOZE (structure cells),
-  // so base.pathTiles is already the correct visual footprint for all tools
-  // except POWER_PLANT / WATER_TOWER / POLICE_STATION / FIRE_STATION / HOSPITAL / SCHOOL / PARK / CENTRAL_STATION placement
-  // (which buildToolPreview returns as [anchor] only — the visual slab must be derived from
-  // structureFootprint).
-  const base = buildToolPreview(tool, [tile], world);
-
-  // Footprint: POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, and CENTRAL_STATION use
-  // their anchor-derived slab; everything else (including BULLDOZE-over-structure which
-  // buildToolPreview already expanded) uses base.pathTiles directly — no duplication
-  // of expansion logic.
-  const footprint: TileCoord[] =
-    tool === Tool.POWER_PLANT ? structureFootprint(tile, 'power_plant') :
-    tool === Tool.WATER_TOWER ? structureFootprint(tile, 'water_tower') :
-    tool === Tool.POLICE_STATION ? structureFootprint(tile, 'police_station') :
-    tool === Tool.FIRE_STATION ? structureFootprint(tile, 'fire_station') :
-    tool === Tool.HOSPITAL ? structureFootprint(tile, 'hospital') :
-    tool === Tool.SCHOOL ? structureFootprint(tile, 'school') :
-    tool === Tool.PARK ? structureFootprint(tile, 'park') :
-    tool === Tool.CENTRAL_STATION ? structureFootprint(tile, 'central_station') :
-    base.pathTiles;
-
-  // Whole footprint is red when the classifier signals any rejection.
-  const rejected: TileCoord[] = base.rejected.length > 0 ? footprint : [];
+  let reason: ActionPlan['reason'] = null;
+  if (tiles.length === 0) reason = 'off-map';
+  else if (commands.length === 0) reason = firstRefusal(tool, tiles, world) ?? whyNoCommands(tool, tiles, world);
+  else if (cost > money && !commands.every(isRemovalCommand)) {
+    reason = 'money';
+    preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
+  }
 
   return {
-    pathTiles: footprint,
-    rejected,
-    allOrNothingBlocked: base.allOrNothingBlocked,
-    affectedBuildingIds: base.affectedBuildingIds,
+    tool,
+    preview,
+    tiles: tiles.length,
+    changes: commands.reduce((n, c) => n + (c.kind === 'vertex-edit' ? c.writes.length : 1), 0),
+    cost,
+    money,
+    removes: preview.affectedBuildingIds.size + commands.filter((c) => c.kind === 'remove-structure').length,
+    reason,
   };
 }

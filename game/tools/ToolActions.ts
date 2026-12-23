@@ -13,27 +13,16 @@ import type { TileCoord } from '../types/coordinates';
 import type { World } from '../core/World';
 import type { ToolCommand } from './ToolCommand';
 import type { StructureType } from '../core/StructureMap';
-import { structureFootprintSize } from '../core/StructureMap';
+import { isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { requiredMilestone } from '../core/milestones';
 
 /**
- * POWER_PLANT and WATER_TOWER tiles are structured — terrain tools refuse to edit
- * vertices under them, just like under a road/zone. Invariant: structure tile ⟺
- * StructureMap occupancy (enforced by save validation + dispatcher); checking
- * tile.type is sufficient. Covers all structure tile types: POWER_PLANT, WATER_TOWER,
- * POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, CENTRAL_STATION.
+ * Terrain tools refuse to edit the vertices of these cells: roads, zones and placed
+ * buildings. The tile type is enough for the last, because a structure tile always has its
+ * StructureMap entry (save validation and the dispatcher see to it).
  */
-function isStructuredCell(world: World, tile: Tile, x: number, y: number): boolean {
-  if (tile.type === TileType.ROAD) return true;
-  if (isZoneType(tile.type)) return true;
-  if (tile.type === TileType.POWER_PLANT) return true;
-  if (tile.type === TileType.WATER_TOWER) return true;
-  if (tile.type === TileType.POLICE_STATION) return true;
-  if (tile.type === TileType.FIRE_STATION) return true;
-  if (tile.type === TileType.HOSPITAL) return true;
-  if (tile.type === TileType.SCHOOL) return true;
-  if (tile.type === TileType.PARK) return true;
-  if (tile.type === TileType.CENTRAL_STATION) return true;
+export function isStructuredCell(world: World, tile: Tile, x: number, y: number): boolean {
+  if (tile.type === TileType.ROAD || isZoneType(tile.type) || isStructureType(tile.type)) return true;
   return world.getMap().getBuildings().getBuildingAt(x, y) !== null;
 }
 
@@ -60,22 +49,27 @@ function wouldBreakStructuredTile(
 /** Narrow union of the three placeable zone tile types. */
 type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
 
-type PlaceClassification = 'emit' | 'skip' | 'reject';
+/** Why a tile cannot take what the tool would put there. */
+export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'water' | 'slope';
+
+type PlaceClassification = 'emit' | 'skip' | Refusal;
+
+function isRefusal(c: PlaceClassification): c is Refusal {
+  return c !== 'emit' && c !== 'skip';
+}
+
+function groundRefusal(world: World, x: number, y: number): Refusal {
+  return world.isWater(x, y) ? 'water' : 'slope';
+}
 
 function classifyRoadTile(world: World, x: number, y: number): PlaceClassification {
-  const tile = world.getMap().getTile(x, y);
-  if (!tile) return 'reject';
+  const map = world.getMap();
+  const tile = map.getTile(x, y);
+  if (!tile) return 'off-map';
   if (tile.type === TileType.ROAD) return 'skip';
-  if (isZoneType(tile.type)) return 'reject';
-  if (tile.type === TileType.POWER_PLANT) return 'reject';
-  if (tile.type === TileType.WATER_TOWER) return 'reject';
-  if (tile.type === TileType.POLICE_STATION) return 'reject';
-  if (tile.type === TileType.FIRE_STATION) return 'reject';
-  if (tile.type === TileType.HOSPITAL) return 'reject';
-  if (tile.type === TileType.SCHOOL) return 'reject';
-  if (tile.type === TileType.PARK) return 'reject';
-  if (tile.type === TileType.CENTRAL_STATION) return 'reject';
-  if (!world.canBuildRoadAt(x, y)) return 'reject';
+  if (isZoneType(tile.type)) return map.getBuildings().getBuildingAt(x, y) ? 'building' : 'zone';
+  if (isStructureType(tile.type)) return 'building';
+  if (!world.canBuildRoadAt(x, y)) return groundRefusal(world, x, y);
   return 'emit';
 }
 
@@ -83,218 +77,108 @@ function classifyZoneTile(
   world: World, x: number, y: number, zoneType: ZoneTileType
 ): PlaceClassification {
   const tile = world.getMap().getTile(x, y);
-  if (!tile) return 'reject';
-  if (tile.type === TileType.POWER_PLANT) return 'reject';
-  if (tile.type === TileType.WATER_TOWER) return 'reject';
-  if (tile.type === TileType.POLICE_STATION) return 'reject';
-  if (tile.type === TileType.FIRE_STATION) return 'reject';
-  if (tile.type === TileType.HOSPITAL) return 'reject';
-  if (tile.type === TileType.SCHOOL) return 'reject';
-  if (tile.type === TileType.PARK) return 'reject';
-  if (tile.type === TileType.CENTRAL_STATION) return 'reject';
+  if (!tile) return 'off-map';
+  if (isStructureType(tile.type)) return 'building';
+  if (tile.type === TileType.ROAD) return 'road';
   if (tile.type === zoneType) return 'skip';
-  const paintable =
-    tile.type === TileType.GRASS ||
-    tile.type === TileType.DIRT ||
-    isZoneType(tile.type);
-  if (!paintable) return 'reject';
-  if (!world.canBuildAt(x, y, 1, 1)) return 'reject';
+  if (!world.canBuildAt(x, y, 1, 1)) return groundRefusal(world, x, y);
   return 'emit';
+}
+
+const ZONE_TILE: Partial<Record<Tool, ZoneTileType>> = {
+  [Tool.ZONE_RESIDENTIAL]: TileType.ZONE_RESIDENTIAL,
+  [Tool.ZONE_COMMERCIAL]: TileType.ZONE_COMMERCIAL,
+  [Tool.ZONE_INDUSTRIAL]: TileType.ZONE_INDUSTRIAL,
+};
+
+/** The one mapping from a tool to its placement rule. Bulldoze and terrain tools refuse no tile. */
+function classifyTile(tool: Tool, world: World, x: number, y: number): PlaceClassification {
+  if (tool === Tool.ROAD) return classifyRoadTile(world, x, y);
+  const zoneType = ZONE_TILE[tool];
+  if (zoneType) return classifyZoneTile(world, x, y, zoneType);
+  if (isStructureType(tool)) return classifyStructurePlacement(world, x, y, tool);
+  return 'emit';
+}
+
+/** The first refusal along the path, or null. */
+export function firstRefusal(tool: Tool, tiles: readonly TileCoord[], world: World): Refusal | null {
+  for (const { x, y } of tiles) {
+    const c = classifyTile(tool, world, x, y);
+    if (isRefusal(c)) return c;
+  }
+  return null;
 }
 
 export interface ToolPreview {
   /**
    * The caller-provided drag path tiles — copied verbatim from the `tiles`
    * argument. The builder does NOT filter for in-bounds; that is the caller's
-   * responsibility. `previewDrag` in CommandDispatcher.ts performs in-bounds
+   * responsibility. `planAction` in CommandDispatcher.ts performs in-bounds
    * filtering BEFORE invoking this builder.
    */
   readonly pathTiles: TileCoord[];
-  /** Subset of pathTiles that classify as `reject` for the active tool. */
+  /** Subset of pathTiles that the active tool refuses. */
   readonly rejected: TileCoord[];
   /** True iff the tool is transactional (ROAD) AND `rejected.length > 0`. */
   readonly allOrNothingBlocked: boolean;
-  /** Building IDs whose entire footprint will be REMOVED by this preview when
-   *  the click commits. Populated only for BULLDOZE, and only for cells whose
-   *  current tile is a zone type (i.e. mirrors Map.setTileAndReconcile's
-   *  building-removal precondition, NOT the broader buildBulldozeCommands
-   *  clearable set). Empty for non-bulldoze tools and for bulldoze paths that
-   *  don't touch a removable, owned zone cell. */
+  /** Buildings the action would remove with their whole footprint: under bulldoze, or under a
+   *  zone of another type. The same tiles Map.setTileAndReconcile removes a building for. */
   readonly affectedBuildingIds: ReadonlySet<number>;
 }
 
 export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World): ToolPreview {
-  const pathTiles = [...tiles];
-  let rejected: TileCoord[];
-  let allOrNothingBlocked: boolean;
   const affectedBuildingIds: Set<number> = new Set<number>();
 
-  switch (tool) {
-    case Tool.ROAD: {
-      rejected = tiles.filter(({ x, y }) => classifyRoadTile(world, x, y) === 'reject');
-      allOrNothingBlocked = rejected.length > 0;
-      break;
-    }
-    case Tool.ZONE_RESIDENTIAL: {
-      rejected = tiles.filter(({ x, y }) => classifyZoneTile(world, x, y, TileType.ZONE_RESIDENTIAL) === 'reject');
-      allOrNothingBlocked = false;
-      break;
-    }
-    case Tool.ZONE_COMMERCIAL: {
-      rejected = tiles.filter(({ x, y }) => classifyZoneTile(world, x, y, TileType.ZONE_COMMERCIAL) === 'reject');
-      allOrNothingBlocked = false;
-      break;
-    }
-    case Tool.ZONE_INDUSTRIAL: {
-      rejected = tiles.filter(({ x, y }) => classifyZoneTile(world, x, y, TileType.ZONE_INDUSTRIAL) === 'reject');
-      allOrNothingBlocked = false;
-      break;
-    }
-    case Tool.BULLDOZE: {
-      rejected = [];
-      allOrNothingBlocked = false;
-      const map = world.getMap();
-      // Expanded pathTiles: raw drag cells, but power-plant cells are replaced by
-      // their full structure footprint so the ghost covers all cells the bulldoze
-      // will destroy. Dedup by key so overlapping drags don't double-list cells.
-      const seenPathKeys = new Set<string>();
-      const expandedPathTiles: TileCoord[] = [];
-      const addPathTile = (coord: TileCoord): void => {
-        const key = `${coord.x},${coord.y}`;
-        if (seenPathKeys.has(key)) return;
-        seenPathKeys.add(key);
-        expandedPathTiles.push(coord);
-      };
-      for (const { x, y } of tiles) {
-        const currentTile = map.getTile(x, y);
-        if (!currentTile) continue;
-        // Structure tiles (POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, CENTRAL_STATION): expand to full structure
-        // footprint so the drag preview covers all cells the bulldoze will destroy, not just
-        // the hovered cell.
-        if (
-          currentTile.type === TileType.POWER_PLANT ||
-          currentTile.type === TileType.WATER_TOWER ||
-          currentTile.type === TileType.POLICE_STATION ||
-          currentTile.type === TileType.FIRE_STATION ||
-          currentTile.type === TileType.HOSPITAL ||
-          currentTile.type === TileType.SCHOOL ||
-          currentTile.type === TileType.PARK ||
-          currentTile.type === TileType.CENTRAL_STATION
-        ) {
-          const structure = world.getStructureMap().getStructureAt(x, y);
-          if (structure !== null) {
-            for (const cell of structure.footprint) addPathTile(cell);
-          } else {
-            addPathTile({ x, y });
-          }
-          continue;
+  if (tool === Tool.BULLDOZE) {
+    const map = world.getMap();
+    // Expanded pathTiles: raw drag cells, but power-plant cells are replaced by
+    // their full structure footprint so the ghost covers all cells the bulldoze
+    // will destroy. Dedup by key so overlapping drags don't double-list cells.
+    const seenPathKeys = new Set<string>();
+    const expandedPathTiles: TileCoord[] = [];
+    const addPathTile = (coord: TileCoord): void => {
+      const key = `${coord.x},${coord.y}`;
+      if (seenPathKeys.has(key)) return;
+      seenPathKeys.add(key);
+      expandedPathTiles.push(coord);
+    };
+    for (const { x, y } of tiles) {
+      const currentTile = map.getTile(x, y);
+      if (!currentTile) continue;
+      // Structure tiles: expand to the full footprint so the preview covers all cells the
+      // bulldoze will destroy, not just the hovered cell.
+      if (isStructureType(currentTile.type)) {
+        const structure = world.getStructureMap().getStructureAt(x, y);
+        if (structure !== null) {
+          for (const cell of structure.footprint) addPathTile(cell);
+        } else {
+          addPathTile({ x, y });
         }
-        addPathTile({ x, y });
-        // Mirror Map.setTileAndReconcile's building-removal precondition:
-        // only zone tiles trigger building removal, NOT road tiles.
-        // affectedBuildingIds: zone buildings only; structures (power plants) are removed at dispatch time and do not surface here.
-        if (!isZoneType(currentTile.type)) continue;
-        const building = map.getBuildings().getBuildingAt(x, y);
-        if (building !== null) {
-          affectedBuildingIds.add(building.id);
-        }
+        continue;
       }
-      return { pathTiles: expandedPathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    case Tool.POWER_PLANT: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.POWER_PLANT, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'power_plant') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
+      addPathTile({ x, y });
+      // Mirror Map.setTileAndReconcile's building-removal precondition:
+      // only zone tiles trigger building removal, NOT road tiles.
+      // affectedBuildingIds: zone buildings only; structures (power plants) are removed at dispatch time and do not surface here.
+      if (!isZoneType(currentTile.type)) continue;
+      const building = map.getBuildings().getBuildingAt(x, y);
+      if (building !== null) {
+        affectedBuildingIds.add(building.id);
       }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
     }
-    case Tool.WATER_TOWER: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.WATER_TOWER, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'water_tower') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
-      }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    case Tool.POLICE_STATION: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.POLICE_STATION, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'police_station') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
-      }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    case Tool.FIRE_STATION: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.FIRE_STATION, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'fire_station') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
-      }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    case Tool.HOSPITAL: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.HOSPITAL, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'hospital') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
-      }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    case Tool.SCHOOL: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.SCHOOL, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'school') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
-      }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    case Tool.PARK: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.PARK, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'park') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
-      }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    case Tool.CENTRAL_STATION: {
-      // `tiles[0]` IS the NW anchor — `pathForTool(Tool.CENTRAL_STATION, start, end)` returns
-      // `[start]`, so the preview path has exactly one tile.
-      if (tiles.length > 0 && classifyStructurePlacement(world, tiles[0].x, tiles[0].y, 'central_station') === 'reject') {
-        rejected = [tiles[0]];
-      } else {
-        rejected = [];
-      }
-      allOrNothingBlocked = false;
-      return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
-    }
-    default:
-      rejected = [];
-      allOrNothingBlocked = false;
+    return { pathTiles: expandedPathTiles, rejected: [], allOrNothingBlocked: false, affectedBuildingIds };
   }
 
-  return { pathTiles, rejected, allOrNothingBlocked, affectedBuildingIds };
+  // For a placed building `tiles` is its NW anchor alone; planAction draws the footprint.
+  const rejected: TileCoord[] = [];
+  for (const tile of tiles) {
+    const c = classifyTile(tool, world, tile.x, tile.y);
+    if (isRefusal(c)) rejected.push(tile);
+    if (c !== 'emit' || !(tool in ZONE_TILE)) continue;
+    const building = world.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
+    if (building !== null) affectedBuildingIds.add(building.id);
+  }
+  return { pathTiles: [...tiles], rejected, allOrNothingBlocked: tool === Tool.ROAD && rejected.length > 0, affectedBuildingIds };
 }
 
 /**
@@ -307,43 +191,22 @@ export function buildToolCommands(
   world: World,
   dragStart: TileCoord
 ): ToolCommand[] {
+  const zoneType = ZONE_TILE[tool];
+  if (zoneType) return buildZoneCommands(zoneType, tiles, world);
+  if (isStructureType(tool)) return buildStructureCommands(tool, dragStart, world);
   switch (tool) {
-    case Tool.SELECT:
-      // Selection doesn't modify tiles
-      return [];
     case Tool.ROAD:
       return buildRoadCommands(tiles, world);
     case Tool.BULLDOZE:
       return buildBulldozeCommands(tiles, world);
-    case Tool.ZONE_RESIDENTIAL:
-      return buildZoneCommands(TileType.ZONE_RESIDENTIAL, tiles, world);
-    case Tool.ZONE_COMMERCIAL:
-      return buildZoneCommands(TileType.ZONE_COMMERCIAL, tiles, world);
-    case Tool.ZONE_INDUSTRIAL:
-      return buildZoneCommands(TileType.ZONE_INDUSTRIAL, tiles, world);
     case Tool.TERRAIN_UP:
       return buildTerrainUpCommands(tiles, world);
     case Tool.TERRAIN_DOWN:
       return buildTerrainDownCommands(tiles, world);
     case Tool.TERRAIN_LEVEL:
       return buildTerrainLevelCommands(tiles, world, dragStart);
-    case Tool.POWER_PLANT:
-      return buildPowerPlantCommands(dragStart, world);
-    case Tool.WATER_TOWER:
-      return buildWaterTowerCommands(dragStart, world);
-    case Tool.POLICE_STATION:
-      return buildPoliceStationCommands(dragStart, world);
-    case Tool.FIRE_STATION:
-      return buildFireStationCommands(dragStart, world);
-    case Tool.HOSPITAL:
-      return buildHospitalCommands(dragStart, world);
-    case Tool.SCHOOL:
-      return buildSchoolCommands(dragStart, world);
-    case Tool.PARK:
-      return buildParkCommands(dragStart, world);
-    case Tool.CENTRAL_STATION:
-      return buildCentralStationCommands(dragStart, world);
     default:
+      // SELECT modifies nothing.
       return [];
   }
 }
@@ -353,7 +216,7 @@ function buildRoadCommands(tiles: TileCoord[], world: World): ToolCommand[] {
   let anyRejected = false;
   for (const { x, y } of tiles) {
     const c = classifyRoadTile(world, x, y);
-    if (c === 'reject') { anyRejected = true; continue; }
+    if (isRefusal(c)) { anyRejected = true; continue; }
     if (c === 'skip') continue;
     commands.push({ kind: 'tile', x, y, tile: createTile(x, y, TileType.ROAD) });
   }
@@ -380,17 +243,7 @@ function buildBulldozeCommands(tiles: TileCoord[], world: World): ToolCommand[] 
     if (!currentTile) continue;
 
     // Structure tile: emit one remove-structure per structure (dedup by id).
-    // Applies to all structure tile types (POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, CENTRAL_STATION are all registered in StructureMap).
-    if (
-      currentTile.type === TileType.POWER_PLANT ||
-      currentTile.type === TileType.WATER_TOWER ||
-      currentTile.type === TileType.POLICE_STATION ||
-      currentTile.type === TileType.FIRE_STATION ||
-      currentTile.type === TileType.HOSPITAL ||
-      currentTile.type === TileType.SCHOOL ||
-      currentTile.type === TileType.PARK ||
-      currentTile.type === TileType.CENTRAL_STATION
-    ) {
+    if (isStructureType(currentTile.type)) {
       const s = world.getStructureMap().getStructureAt(x, y);
       // Defensive: by invariant s is never null when tile is a structure type.
       // If null, skip — the dispatcher's invariant check enforces correctness for production.
@@ -450,63 +303,31 @@ function classifyStructurePlacement(
   x: number,
   y: number,
   type: StructureType,
-): 'emit' | 'reject' {
-  if (requiredMilestone(type) > world.getMilestone()) return 'reject';
+): 'emit' | Refusal {
+  if (requiredMilestone(type) > world.getMilestone()) return 'locked';
   const map = world.getMap();
   const { w, h } = structureFootprintSize(type);
-  // Reject if anchor or SE corner of the footprint is out of bounds.
-  if (!map.getTile(x, y) || !map.getTile(x + w - 1, y + h - 1)) return 'reject';
-  // Check all footprint cells via the shared helper.
-  for (const { x: cx, y: cy } of structureFootprint({ x, y }, type)) {
-    const tile = map.getTile(cx, cy);
-    if (!tile || tile.type !== TileType.GRASS) return 'reject';
-    if (map.getBuildings().getBuildingAt(cx, cy) !== null) return 'reject';
-    if (world.getStructureMap().getStructureAt(cx, cy) !== null) return 'reject';
+  const cells = structureFootprint({ x, y }, type);
+  if (cells.some((c) => !map.getTile(c.x, c.y))) return 'off-map';
+  for (const { x: cx, y: cy } of cells) {
+    if (map.getBuildings().getBuildingAt(cx, cy) !== null) return 'building';
+    if (world.getStructureMap().getStructureAt(cx, cy) !== null) return 'building';
+    const { type: ground } = map.getTile(cx, cy)!;
+    if (ground === TileType.ROAD) return 'road';
+    if (isZoneType(ground)) return 'zone';
+    // Dirt: something was cleared here and the next tick turns it back into grass.
+    if (ground !== TileType.GRASS) return 'building';
   }
+  if (cells.some((c) => world.isWater(c.x, c.y))) return 'water';
   // isFlatArea, not canBuildAt: canBuildAt lets a 1x1 stand on a coplanar slope, which
   // mapSerialization rejects, and one such structure makes the whole save unloadable.
-  if (!world.getTerrain().isFlatArea(x, y, w, h, (cx, cy) => world.isWater(cx, cy))) return 'reject';
+  if (!world.getTerrain().isFlatArea(x, y, w, h, (cx, cy) => world.isWater(cx, cy))) return 'slope';
   return 'emit';
 }
 
-function buildPowerPlantCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'power_plant') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'power_plant' }];
-}
-
-function buildWaterTowerCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'water_tower') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'water_tower' }];
-}
-
-function buildPoliceStationCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'police_station') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'police_station' }];
-}
-
-function buildFireStationCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'fire_station') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'fire_station' }];
-}
-
-function buildHospitalCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'hospital') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'hospital' }];
-}
-
-function buildSchoolCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'school') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'school' }];
-}
-
-function buildParkCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'park') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'park' }];
-}
-
-function buildCentralStationCommands(tile: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, tile.x, tile.y, 'central_station') === 'reject') return [];
-  return [{ kind: 'place-structure', x: tile.x, y: tile.y, structureType: 'central_station' }];
+function buildStructureCommands(type: StructureType, { x, y }: TileCoord, world: World): ToolCommand[] {
+  if (classifyStructurePlacement(world, x, y, type) !== 'emit') return [];
+  return [{ kind: 'place-structure', x, y, structureType: type }];
 }
 
 function buildZoneCommands(zoneType: ZoneTileType, tiles: TileCoord[], world: World): ToolCommand[] {

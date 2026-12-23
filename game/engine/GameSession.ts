@@ -16,7 +16,7 @@ import { CameraController } from '../input/CameraController';
 import { ToolManager } from '../input/ToolManager';
 import { Tool } from '../tools/Tool';
 import { KeyboardHandler } from '../input/KeyboardHandler';
-import { executeClick, executeDrag, previewDrag, previewClick } from './CommandDispatcher';
+import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import { inspectTile } from './inspectTile';
 import type { TileInfo } from './inspectTile';
 import { GameLoop, DEFAULT_SPEED_MULTIPLIER } from '../core/GameLoop';
@@ -188,6 +188,8 @@ export class GameSession {
   // Buffers the requested view so setDataView() calls before pixiApp exists survive.
   private pendingDataView: DataView = 'none';
   private disposed = false;
+  /** Start and end of the action whose footprint is showing; null while none is. */
+  private planned: { start: TileCoord; end: TileCoord } | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSyncedMoney: number | null = null;
   private lastSyncedElapsedDays: number | null = null;
@@ -200,7 +202,7 @@ export class GameSession {
   setTool(tool: Tool): void {
     this.toolManager.setTool(tool);
     // Clear the stale hover ghost from the previous tool; next mouse-move repaints for the new tool.
-    this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
+    this.clearPlan();
   }
 
   setDataView(view: DataView): void {
@@ -240,6 +242,14 @@ export class GameSession {
     const muted = !this.soundPlayer.isMuted();
     this.soundPlayer.setMuted(muted);
     this.callbacks.onMuteChange?.(muted);
+  }
+
+  /** After a click or drag that ended on `tile`. */
+  private finish(tool: Tool, result: ToolResult, tile: TileCoord): void {
+    this.markIfChanged(tool, result);
+    // Once something was built, a new plan on the same tile would at once refuse to build over it.
+    if (result.changedTiles.length > 0) this.clearPlan();
+    else this.showPlan(tile, tile);
   }
 
   // Redraw tiles and play the tool's sound only if a command actually changed core state,
@@ -351,7 +361,8 @@ export class GameSession {
     this.lastSyncedMoney = m;
     this.lastSyncedElapsedDays = this.world ? this.world.getElapsedDays() : 0;
     this.lastSyncedMilestone = this.world ? this.world.getMilestone() : 0;
-    // Step 6: clear selected/hover.
+    // Step 6: clear selected/hover and the footprint.
+    this.clearPlan();
     this.pixiApp?.setSelectedTile(null);
     this.pixiApp?.setHoverTile(null, undefined);
     // Step 7: mark renderer dirty.
@@ -383,11 +394,20 @@ export class GameSession {
     this.saveNow();
   }
 
-  /**
-   * Translates a ToolPreview into a SelectionRenderer setDragPreview call.
-   * Shared by drag preview and single-tile hover preview so there is one
-   * mapping between the two.
-   */
+  /** Show what the current tool would do from `start` to `end`: the hovered or pressed tile, or a drag. */
+  private showPlan(start: TileCoord, end: TileCoord): void {
+    const tool = this.toolManager.getCurrentTool();
+    if (tool === Tool.SELECT) return;
+    this.planned = { start, end };
+    this.applyToolPreview(planAction(tool, start, end, this.world!).preview, tool);
+  }
+
+  private clearPlan(): void {
+    this.planned = null;
+    this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
+  }
+
+  /** Translates a ToolPreview into a SelectionRenderer setDragPreview call. */
   private applyToolPreview(preview: ToolPreview, tool: Tool): void {
     const selectionRenderer = this.pixiApp?.getSelectionRenderer();
     if (!selectionRenderer) return;
@@ -502,22 +522,15 @@ export class GameSession {
     const pointerHandler = new PointerHandler(canvas, camera, world, {
       onTileHover: (tile) => {
         refreshHover(tile);
-        const tool = this.toolManager.getCurrentTool();
-        if (tile === null) {
-          pixiApp.getSelectionRenderer()?.clearDragPreview();
-        } else {
-          this.applyToolPreview(previewClick(tool, tile, world), tool);
-        }
+        if (tile === null) this.clearPlan();
+        else this.showPlan(tile, tile);
         this.callbacks.onTileHover?.(tile);
       },
       onTileClick: (tile, screen) => {
         // Single-tile execution goes through the dispatcher, same as drags
         const tool = this.toolManager.getCurrentTool();
-        this.markIfChanged(tool, executeClick(tool, tile, world));
+        this.finish(tool, executeClick(tool, tile, world), tile);
         refreshHover(tile);
-        // Reapply the hover ghost for the post-click world state (e.g. a freshly
-        // placed road now classifies differently on the next hover pass).
-        this.applyToolPreview(previewClick(tool, tile, world), tool);
         pixiApp.setSelectedTile(tile);
         this.callbacks.onTileClick(tile);
         // SELECT clicks emit a one-shot info snapshot anchored at the cursor;
@@ -530,16 +543,12 @@ export class GameSession {
       onTileDrag: (start, end) => {
         // Resolve path with the current tool at drag time
         const tool = this.toolManager.getCurrentTool();
-        this.markIfChanged(tool, executeDrag(tool, start, end, world));
+        this.finish(tool, executeDrag(tool, start, end, world), end);
         refreshHover(end);
       },
       onDragPreview: (start, end) => {
-        const tool = this.toolManager.getCurrentTool();
-        if (end === null) {
-          pixiApp.getSelectionRenderer()?.clearDragPreview();
-          return;
-        }
-        this.applyToolPreview(previewDrag(tool, start, end, world), tool);
+        if (end === null) this.clearPlan();
+        else this.showPlan(start, end);
       },
     });
     this.pointerHandler = pointerHandler;
@@ -597,11 +606,11 @@ export class GameSession {
       if (this.lastSyncedMilestone !== null && milestone > this.lastSyncedMilestone) {
         this.callbacks.onMilestone?.(milestone);
         this.soundPlayer.play('milestone');
-        // Hover only fires when the pointer changes tile, so under a still mouse the
-        // footprint of a tool that just unlocked would stay red.
-        this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
       }
       this.lastSyncedMilestone = milestone;
+      // Hover only fires when the pointer changes tile, and a tick can bring in the money or
+      // unlock the tool under a still mouse.
+      if (this.planned) this.showPlan(this.planned.start, this.planned.end);
     });
     // Closes the race window between `sessionRef.current = session` and `await session.start()`.
     // Flush any pause/speed commands received before the loop existed.
