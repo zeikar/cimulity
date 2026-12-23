@@ -14,9 +14,10 @@ import { TileType } from '@/game/core/Tile';
 import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
 import { southSkirtVertices, eastSkirtVertices } from './DiamondOOBSkirt';
 import { planDiamondShading } from './diamondShading';
+import { BRIGHTEST, shadeColor } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
-import { getGrassTexture, getWaterTexture, getRoadTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture } from './faceTexture';
+import { getGrassTexture, getWaterTexture, getRoadTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getSunlitTexture } from './faceTexture';
 import { contourPolygon, SAND_MAX_HEIGHT, ROCK_MIN_HEIGHT, type ContourVertex, type ContourSide } from './heightContour';
 import { maxRoadHalfWidthForDiamond } from './roadHalfWidth';
 
@@ -34,18 +35,6 @@ const TERRAIN_TEXTURE_PX_PER_CELL = 16;
 // tile boundaries.
 function terrainCornerUv(vx: number, vy: number): Uv {
   return { u: vx * TERRAIN_TEXTURE_PX_PER_CELL, v: vy * TERRAIN_TEXTURE_PX_PER_CELL };
-}
-
-// Extra darken applied to rough (ambiguous-slope) tiles on top of Lambert
-// shading, as a readability cue. Baked into the flat fill colour AND carried
-// into the textured-grass tint so textured rough tiles keep the same cue.
-const ROUGH_SHAPE_DARKEN = 0.85;
-
-function darken(color: number, factor: number): number {
-  const r = Math.round(((color >> 16) & 0xff) * factor);
-  const g = Math.round(((color >> 8)  & 0xff) * factor);
-  const b = Math.round( (color        & 0xff) * factor);
-  return (r << 16) | (g << 8) | b;
 }
 
 function fillTri(
@@ -66,7 +55,7 @@ function fillTri(
 
 // Same triangle path as fillTri, but filled with a texture skewed onto the
 // triangle (textureSpace 'global' so the matrix maps texture-px -> local-px) and
-// tinted — for grass, tint = white × Lambert factor so the texture shows dimmed.
+// tinted with `color` (white for art that carries its own colour) times `brightness`.
 function fillTexturedTri(
   gfx: Graphics,
   a: ScreenCoord,
@@ -76,26 +65,28 @@ function fillTexturedTri(
   uvB: Uv,
   uvC: Uv,
   texture: Texture,
-  tint: number,
+  color: number,
+  brightness: number,
 ): void {
+  const sunlit = brightness > 1 ? getSunlitTexture(texture) : null;
   gfx.beginPath();
   gfx.moveTo(a.x, a.y);
   gfx.lineTo(b.x, b.y);
   gfx.lineTo(c.x, c.y);
   gfx.closePath();
   gfx.fill({
-    texture,
+    texture: sunlit ?? texture,
     matrix: terrainTriFillMatrix(a, b, c, uvA, uvB, uvC),
-    color: tint,
+    color: shadeColor(color, sunlit ? brightness / BRIGHTEST : brightness),
     textureSpace: 'global',
   });
 }
 
 // One shaded surface triangle. Land tiles with a terrain texture (grass or park,
 // passed as `landTex`) draw it, water triangles draw the water texture (both
-// dimmed by the Lambert factor); everything else — untextured land tiles and the
+// times `brightness`); everything else — untextured land tiles and the
 // headless / load-failure fallback (texture === null) — keeps the existing flat
-// Lambert-shaded colour fill, byte-identical to before. UVs come from the shared
+// shaded colour fill. UVs come from the shared
 // tile-vertex grid, so the textures are seamless across tile boundaries.
 function shadeTri(
   gfx: Graphics,
@@ -110,22 +101,19 @@ function shadeTri(
   flatColor: number,
   landTex: Texture | null,
   waterTex: Texture | null,
-  roughFactor: number,
   landTintBase: number,
 ): void {
   if (isWater) {
     if (waterTex) {
-      fillTexturedTri(gfx, a, b, c, uvA, uvB, uvC, waterTex, darken(0xffffff, brightness));
+      fillTexturedTri(gfx, a, b, c, uvA, uvB, uvC, waterTex, 0xffffff, brightness);
     } else {
-      fillTri(gfx, a, b, c, darken(WATER_COLOR, brightness), 1.0);
+      fillTri(gfx, a, b, c, shadeColor(WATER_COLOR, brightness), 1.0);
     }
   } else if (landTex) {
-    // flatColor already bakes the rough darken; the textured tint starts from
-    // landTintBase (white for grass/park/dirt; zone hue for undeveloped zone tiles),
-    // so apply roughFactor here to keep the rough cue on the textured land.
-    fillTexturedTri(gfx, a, b, c, uvA, uvB, uvC, landTex, darken(landTintBase, brightness * roughFactor));
+    // White for grass/park/dirt; the zone hue for undeveloped zone tiles.
+    fillTexturedTri(gfx, a, b, c, uvA, uvB, uvC, landTex, landTintBase, brightness);
   } else {
-    fillTri(gfx, a, b, c, darken(flatColor, brightness), 1.0);
+    fillTri(gfx, a, b, c, shadeColor(flatColor, brightness), 1.0);
   }
 }
 
@@ -136,7 +124,7 @@ function shadeTri(
 // linear across a triangle, so the contour is a straight line → the band/grass
 // boundary runs PARALLEL to the slope, not along the shading diagonal. `skip`
 // (the per-triangle water flag, set only for sand) drops fully-submerged
-// triangles so sand never lands on water tiles. Uses the triangle's own Lambert
+// triangles so sand never lands on water tiles. Uses the triangle's own
 // brightness so the band dims with the slope like the grass; white tint (the
 // terrain art carries its own colour).
 function drawTerrainContour(
@@ -164,10 +152,9 @@ function drawTerrainContour(
     };
   };
   const verts = poly.map(resolve);
-  const tint = darken(0xffffff, brightness);
   // Triangle-fan the 3- or 4-vertex band polygon.
   for (let k = 1; k < verts.length - 1; k++) {
-    fillTexturedTri(gfx, verts[0].p, verts[k].p, verts[k + 1].p, verts[0].uv, verts[k].uv, verts[k + 1].uv, tex, tint);
+    fillTexturedTri(gfx, verts[0].p, verts[k].p, verts[k + 1].p, verts[0].uv, verts[k].uv, verts[k + 1].uv, tex, 0xffffff, brightness);
   }
 }
 
@@ -343,7 +330,7 @@ interface UvAxis {
  * vRaw=0 (band centre) maps to texH/2 (the dashed centre line in the texture)
  * and ±crossHalf maps to the texture edges. Without this remap, a 16px-wide band
  * sampled the same 16px slice from the 48px texture, missing the centre line
- * entirely. `tint` is white × Lambert brightness (mirrors grass).
+ * entirely. `brightness` shades it like the grass.
  */
 function fillBandQuad(
   gfx: Graphics,
@@ -351,7 +338,7 @@ function fillBandQuad(
   axis: UvAxis,
   crossHalf: number,
   roadTex: Texture | null,
-  tint: number,
+  brightness: number,
 ): void {
   const [p0, p1, p2, p3] = quad;
   if (roadTex) {
@@ -367,8 +354,8 @@ function fillBandQuad(
       };
     };
     const u0 = uvOf(p0), u1 = uvOf(p1), u2 = uvOf(p2), u3 = uvOf(p3);
-    fillTexturedTri(gfx, p0, p1, p2, u0, u1, u2, roadTex, tint);
-    fillTexturedTri(gfx, p0, p2, p3, u0, u2, u3, roadTex, tint);
+    fillTexturedTri(gfx, p0, p1, p2, u0, u1, u2, roadTex, 0xffffff, brightness);
+    fillTexturedTri(gfx, p0, p2, p3, u0, u2, u3, roadTex, 0xffffff, brightness);
   } else {
     fillTri(gfx, p0, p1, p2, TILE_COLORS.road, 1.0);
     fillTri(gfx, p0, p2, p3, TILE_COLORS.road, 1.0);
@@ -383,7 +370,7 @@ function bandAxis(d: RoadDiamond, dir: ArmDir): UvAxis {
 /**
  * Draw all asphalt bands for a road tile over the already-drawn grass base.
  * Reads the mask via roadAutoTile (the gated pure classifier) and emits band
- * geometry per kind. `brightness` is the flat-tile Lambert factor (1.0 for a
+ * geometry per kind. `brightness` is the mean of the tile's two triangles (1.0 for a
  * flat road) so the asphalt dims with slope like the grass under it.
  */
 function drawRoadBands(
@@ -394,8 +381,6 @@ function drawRoadBands(
   roadTex: Texture | null,
   brightness: number,
 ): void {
-  const tint = darken(0xffffff, brightness);
-
   if (desc.kind === 'diagonal') {
     // Two adjacent arms forming a staircase elbow → single chamfer band, no hub.
     // Texture x-axis follows the centerline between the two edge midpoints.
@@ -410,7 +395,7 @@ function drawRoadBands(
     const diagCrossHalf = Math.max(...dQuad.map(
       p => Math.abs((p.x - axis.origin.x) * dNrm.x + (p.y - axis.origin.y) * dNrm.y)
     ));
-    fillBandQuad(gfx, dQuad, axis, diagCrossHalf, roadTex, tint);
+    fillBandQuad(gfx, dQuad, axis, diagCrossHalf, roadTex, brightness);
     return;
   }
 
@@ -419,7 +404,7 @@ function drawRoadBands(
   // only kind whose two opposite bands already form a continuous line through C,
   // so it needs no hub.
   for (const arm of desc.arms) {
-    fillBandQuad(gfx, bandQuad(d, arm as ArmDir, halfW), bandAxis(d, arm as ArmDir), halfW, roadTex, tint);
+    fillBandQuad(gfx, bandQuad(d, arm as ArmDir, halfW), bandAxis(d, arm as ArmDir), halfW, roadTex, brightness);
   }
 
   if (desc.kind !== 'straight') {
@@ -449,10 +434,10 @@ function drawRoadBands(
     // so unlike the old square the hub provably cannot bleed past the tile boundary.
     //
     // HUB-TINT matches the arm bands so hub + arms dim together on slopes:
-    //   textured  → darken(TILE_COLORS.road, brightness)  (== the arms' white ×
-    //               Lambert tint applied over the #4a4a4a asphalt texture)
+    //   textured  → shadeColor(TILE_COLORS.road, brightness)  (== the arms' white ×
+    //               brightness applied over the #4a4a4a asphalt texture)
     //   null tex  → raw TILE_COLORS.road at alpha 1.0      (== flat arm fallback)
-    // On flat ground brightness === 1 so darken(...,1) is a no-op.
+    // On flat ground brightness === 1 so shadeColor(...,1) is a no-op.
     const C = d.center;
     const { top, right, bottom, left } = d.corners;
     const rIns = Math.min(
@@ -463,7 +448,7 @@ function drawRoadBands(
     );
     const s = Math.min(0.95, (halfW / rIns) * HUB_COVERAGE);
     const toward = (corner: ScreenCoord) => add(C, scale(sub(corner, C), s));
-    const hubColor = roadTex ? darken(TILE_COLORS.road, brightness) : TILE_COLORS.road;
+    const hubColor = roadTex ? shadeColor(TILE_COLORS.road, brightness) : TILE_COLORS.road;
     const ht = toward(top), hr = toward(right), hb = toward(bottom), hl = toward(left);
     fillTri(gfx, ht, hr, hb, hubColor, 1);
     fillTri(gfx, ht, hb, hl, hubColor, 1);
@@ -474,24 +459,11 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const h = input.renderHeight ?? 0;
   const c = input.cornerHeights ?? { topH: h, rightH: h, bottomH: h, leftH: h };
   const color = tileFillColor(input.type, input.level, input.tileElevation);
-  // rough = ambiguous slope shape; the 0.85 base-fill darken is an EXTRA visual cue
-  // on top of Lambert shading. But cornerHeights = MIN-of-4-neighbors can collapse a
-  // "rough" tile (e.g. an isolated peak with all 4 cardinals lower → slopeMask=15)
-  // to a flat-rendered diamond — every corner at the same lower elevation. In that
-  // case the tile shows as a flat patch but the unconditional 0.85 darken made it
-  // visibly darker than its (truly flat) neighbors. Skip the darken when the rendered
-  // surface is itself flat (all 4 corner heights equal) — Lambert is already 1.0 there.
-  const renderedFlat = c.topH === c.rightH && c.rightH === c.bottomH && c.bottomH === c.leftH;
-  const isRough = input.shape === 'rough' && !renderedFlat;
   // A road tile's diamond BASE renders as ordinary grass — opaque asphalt bands
   // draw ON TOP (see drawRoadBands). So the base flat-fill colour is the grass
   // colour, never road-gray; the asphalt shape is what makes the road read.
   const isRoad = input.type === TileType.ROAD;
-  const baseTypeColor = isRoad ? TILE_COLORS.grass : color;
-  const fillColor = isRough ? darken(baseTypeColor, ROUGH_SHAPE_DARKEN) : baseTypeColor;
-  // Same rough cue, as a multiplier — carried into the textured-grass tint
-  // (which starts from white) so textured rough tiles match the flat path.
-  const roughFactor = isRough ? ROUGH_SHAPE_DARKEN : 1;
+  const fillColor = isRoad ? TILE_COLORS.grass : color;
 
   // Per-triangle "all-3 corners submerged" check: a triangle whose 3 corners
   // are all at or below SEA_LEVEL renders as water, even when the tile's own
@@ -544,10 +516,10 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const pavingFill: Texture | null = isStructureType(input.type) && input.type !== 'park' ? getYardTexture('commercial') : null;
   const landFill: Texture | null = grassFill ?? parkFill ?? dirtFill ?? pavingFill ?? (isZoneTile ? getGrassTexture() : null);
   // White for grass/park/dirt (art carries colour); zone tiles use the
-  // level-aware zone fill colour (baseTypeColor) so the tint matches the
+  // level-aware zone fill colour (fillColor) so the tint matches the
   // flat-path at the same zone level — using the raw base zone hue (zoneTint)
-  // would ignore level lightening baked into baseTypeColor / tileFillColor().
-  const landTintBase: number = isZoneTile ? baseTypeColor : 0xffffff;
+  // would ignore level lightening baked into fillColor / tileFillColor().
+  const landTintBase: number = isZoneTile ? fillColor : 0xffffff;
   const waterFill: Texture | null = getWaterTexture();
   const sandFill: Texture | null = getSandTexture();
   const rockFill: Texture | null = getRockTexture();
@@ -571,15 +543,15 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   gfx.closePath();
   gfx.fill({ color: baseFillColor });
 
-  // Per-triangle brightness + fold-line stroke from the shading plan helper.
-  // See diamondShading.ts for the diagonal/brightness/stroke rules.
+  // Per-triangle brightness from the shading plan helper.
+  // See diamondShading.ts for the diagonal/brightness rules.
   // Triangles draw OVER the base fill at alpha 1.0 to fully cover it where the
   // brightness factor differs from 1.0 (the base fill stays visible only as the
   // seam-safety bleed; for brightness === 1.0 the overdraw is bit-identical).
   const plan = planDiamondShading(c);
   if (plan.diagonal === 'tb') {
-    shadeTri(gfx, bottom, left,  top, uvBottom, uvLeft,  uvTop, plan.brightnessWest, tbWestWater, fillColor, landFill, waterFill, roughFactor, landTintBase);
-    shadeTri(gfx, bottom, right, top, uvBottom, uvRight, uvTop, plan.brightnessEast, tbEastWater, fillColor, landFill, waterFill, roughFactor, landTintBase);
+    shadeTri(gfx, bottom, left,  top, uvBottom, uvLeft,  uvTop, plan.brightnessWest, tbWestWater, fillColor, landFill, waterFill, landTintBase);
+    shadeTri(gfx, bottom, right, top, uvBottom, uvRight, uvTop, plan.brightnessEast, tbEastWater, fillColor, landFill, waterFill, landTintBase);
     if (isTerrainBand && sandFill) {
       drawTerrainContour(gfx, sandFill, tbWestWater, plan.brightnessWest, SAND_MAX_HEIGHT, 'below', bottom, uvBottom, c.bottomH, left,  uvLeft,  c.leftH,  top, uvTop, c.topH);
       drawTerrainContour(gfx, sandFill, tbEastWater, plan.brightnessEast, SAND_MAX_HEIGHT, 'below', bottom, uvBottom, c.bottomH, right, uvRight, c.rightH, top, uvTop, c.topH);
@@ -588,15 +560,9 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       drawTerrainContour(gfx, rockFill, false, plan.brightnessWest, ROCK_MIN_HEIGHT, 'above', bottom, uvBottom, c.bottomH, left,  uvLeft,  c.leftH,  top, uvTop, c.topH);
       drawTerrainContour(gfx, rockFill, false, plan.brightnessEast, ROCK_MIN_HEIGHT, 'above', bottom, uvBottom, c.bottomH, right, uvRight, c.rightH, top, uvTop, c.topH);
     }
-    if (plan.strokeFold) {
-      gfx.beginPath();
-      gfx.moveTo(top.x, top.y);
-      gfx.lineTo(bottom.x, bottom.y);
-      gfx.stroke({ color: 0x000000, width: 1, alpha: 0.18 });
-    }
   } else {
-    shadeTri(gfx, left, top,    right, uvLeft, uvTop,    uvRight, plan.brightnessNorth, lrNorthWater, fillColor, landFill, waterFill, roughFactor, landTintBase);
-    shadeTri(gfx, left, bottom, right, uvLeft, uvBottom, uvRight, plan.brightnessSouth, lrSouthWater, fillColor, landFill, waterFill, roughFactor, landTintBase);
+    shadeTri(gfx, left, top,    right, uvLeft, uvTop,    uvRight, plan.brightnessNorth, lrNorthWater, fillColor, landFill, waterFill, landTintBase);
+    shadeTri(gfx, left, bottom, right, uvLeft, uvBottom, uvRight, plan.brightnessSouth, lrSouthWater, fillColor, landFill, waterFill, landTintBase);
     if (isTerrainBand && sandFill) {
       drawTerrainContour(gfx, sandFill, lrNorthWater, plan.brightnessNorth, SAND_MAX_HEIGHT, 'below', left, uvLeft, c.leftH, top,    uvTop,    c.topH,    right, uvRight, c.rightH);
       drawTerrainContour(gfx, sandFill, lrSouthWater, plan.brightnessSouth, SAND_MAX_HEIGHT, 'below', left, uvLeft, c.leftH, bottom, uvBottom, c.bottomH, right, uvRight, c.rightH);
@@ -605,18 +571,12 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       drawTerrainContour(gfx, rockFill, false, plan.brightnessNorth, ROCK_MIN_HEIGHT, 'above', left, uvLeft, c.leftH, top,    uvTop,    c.topH,    right, uvRight, c.rightH);
       drawTerrainContour(gfx, rockFill, false, plan.brightnessSouth, ROCK_MIN_HEIGHT, 'above', left, uvLeft, c.leftH, bottom, uvBottom, c.bottomH, right, uvRight, c.rightH);
     }
-    if (plan.strokeFold) {
-      gfx.beginPath();
-      gfx.moveTo(left.x, left.y);
-      gfx.lineTo(right.x, right.y);
-      gfx.stroke({ color: 0x000000, width: 1, alpha: 0.18 });
-    }
   }
 
   // Road asphalt bands — drawn ON TOP of the grass base per the autotile mask.
   // INSIDE drawDiamond (not an early-return path) so the OOB skirt below still
   // runs for map-edge road tiles exactly as for any other tile. Uses DEFORMED
-  // corners so bands follow ramps. brightness averages the two triangle Lambert
+  // corners so bands follow ramps. brightness averages the two triangle
   // factors (== 1.0 on flat tiles) so the asphalt dims with slope like the grass.
   if (isRoad) {
     const desc = roadAutoTile(input.roadNeighbors ?? (() => false));
@@ -643,9 +603,9 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     if (touchesDeveloped) {
       // Fill the ENTIRE tile diamond with concrete using the same diagonal-split
       // + fillTri idiom as the grass shading above, so deformed/ramp tiles don't
-      // overflow. bandBrightness carries the Lambert dimming so the concrete dims
+      // overflow. bandBrightness carries the shade so the concrete goes
       // with slope like the asphalt above it.
-      const concreteColor = darken(SIDEWALK_COLOR, bandBrightness);
+      const concreteColor = shadeColor(SIDEWALK_COLOR, bandBrightness);
       if (plan.diagonal === 'tb') {
         fillTri(gfx, bottom, left,  top,   concreteColor, 1.0);
         fillTri(gfx, bottom, right, top,   concreteColor, 1.0);
@@ -668,7 +628,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       gfx.moveTo(verts[0].x, verts[0].y);
       for (let i = 1; i < verts.length; i++) gfx.lineTo(verts[i].x, verts[i].y);
       gfx.closePath();
-      gfx.fill({ color: darken(color, 0.72) });
+      gfx.fill({ color: shadeColor(color, 0.72) });
     }
     if (eastOOB) {
       const verts = eastSkirtVertices(tile, right, bottom);
@@ -676,7 +636,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       gfx.moveTo(verts[0].x, verts[0].y);
       for (let i = 1; i < verts.length; i++) gfx.lineTo(verts[i].x, verts[i].y);
       gfx.closePath();
-      gfx.fill({ color: darken(color, 0.55) });
+      gfx.fill({ color: shadeColor(color, 0.55) });
     }
   }
 }

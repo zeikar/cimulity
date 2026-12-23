@@ -1,17 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import {
   LIGHT_DIR_WORLD,
-  AMBIENT,
-  DIFFUSE,
+  BRIGHTEST,
+  DARKEST,
   SHADOW_LENGTH_SCALE,
-  dot,
   cross,
   sub,
   normalize,
   upwardTriangleNormal,
   faceBrightness,
+  shadeColor,
   shadowOffsetScreen,
 } from './lighting';
+import { SHADOW_ALPHA } from './polygon/cubeDropShadow';
 
 describe('LIGHT_DIR_WORLD', () => {
   it('x component is negative (light from the west, screen ~10 o\'clock)', () => {
@@ -27,18 +28,6 @@ describe('LIGHT_DIR_WORLD', () => {
     const [x, y, z] = LIGHT_DIR_WORLD;
     const mag = Math.sqrt(x * x + y * y + z * z);
     expect(Math.abs(mag - 1)).toBeLessThan(1e-9);
-  });
-});
-
-describe('AMBIENT + DIFFUSE', () => {
-  it('sum equals 1.0 exactly', () => {
-    expect(AMBIENT + DIFFUSE).toBe(1.0);
-  });
-});
-
-describe('dot', () => {
-  it('dot([1,2,3], [4,5,6]) === 32', () => {
-    expect(dot([1, 2, 3], [4, 5, 6])).toBe(32);
   });
 });
 
@@ -98,57 +87,27 @@ describe('upwardTriangleNormal', () => {
 });
 
 describe('faceBrightness', () => {
-  it('flat-up [0,0,1] → 1.0 exactly', () => {
-    expect(faceBrightness([0, 0, 1])).toBeCloseTo(1.0, 9);
+  it('is exactly 1 on flat ground', () => {
+    expect(faceBrightness([0, 0, 1])).toBe(1);
   });
-  it('NW-up normalize([-1,-1,1]) → 1.0 (clamped, out-aligns light)', () => {
-    expect(faceBrightness(normalize([-1, -1, 1]))).toBeCloseTo(1.0, 9);
+  it('grows with the slope towards the light and falls away from it, within its limits', () => {
+    const slope = (rise: number) => faceBrightness(normalize([-rise, 0, 1]));
+    expect(slope(0.2)).toBeGreaterThan(1);
+    expect(slope(0.4)).toBeGreaterThan(slope(0.2));
+    expect(slope(-0.4)).toBeLessThan(slope(-0.2));
+    expect(slope(5)).toBe(BRIGHTEST);
+    expect(slope(-5)).toBe(DARKEST);
   });
-  it('SE-up normalize([1,1,1]) → AMBIENT (negative dot, clamped)', () => {
-    expect(faceBrightness(normalize([1, 1, 1]))).toBeCloseTo(AMBIENT, 9);
+  it('stays lighter than the shadow of a building', () => {
+    expect(DARKEST).toBeGreaterThan(1 - SHADOW_ALPHA);
   });
-  it('gentle SE-up normalize([0.1,0.1,1]) is strictly between AMBIENT and 1.0', () => {
-    const b = faceBrightness(normalize([0.1, 0.1, 1]));
-    expect(b).toBeGreaterThan(AMBIENT);
-    expect(b).toBeLessThan(1.0);
-  });
-  it('gentle SE-up normalize([0.1,0.1,1]) ≈ 0.9728', () => {
-    // Anchored on current AMBIENT=0.75, DIFFUSE=0.25, LIGHT_DIR=(-1,0,1)/√2:
-    // n ≈ (0.0990, 0.0990, 0.9901); dot·LIGHT_DIR ≈ 0.6301;
-    // lambert = 0.6301 / FLAT_DOT(0.7071) ≈ 0.8911;
-    // brightness = 0.75 + 0.25·0.8911 ≈ 0.9728.
-    expect(faceBrightness(normalize([0.1, 0.1, 1]))).toBeCloseTo(0.9728, 3);
-  });
-  it('back-facing normalize([1,1,-1]) → AMBIENT', () => {
-    expect(faceBrightness(normalize([1, 1, -1]))).toBeCloseTo(AMBIENT, 9);
-  });
-  it('pure-west > pure-east (west faces light, east faces away)', () => {
-    const west = faceBrightness(normalize([-1, 0, 0]));
-    const east = faceBrightness(normalize([1, 0, 0]));
-    expect(west).toBeGreaterThan(east);
-  });
-  it('pure-west = 1.0 exact (aligns with light horizontal, clamped at ceiling)', () => {
-    expect(faceBrightness(normalize([-1, 0, 0]))).toBe(1.0);
-  });
-  it('pure-north === pure-south (both perpendicular to light horizontal, both clamp to AMBIENT)', () => {
-    // Light vector y=0 means N/S slope normals get equal (zero) dot with light's horizontal component;
-    // both clamp to AMBIENT. This is the intentional consequence of the screen-10-o'clock light direction.
-    const north = faceBrightness(normalize([0, -1, 0]));
-    const south = faceBrightness(normalize([0, 1, 0]));
-    expect(north).toBe(south);
-    expect(north).toBeCloseTo(AMBIENT, 9);
-  });
-  it('pure-east → AMBIENT exact', () => {
-    expect(faceBrightness(normalize([1, 0, 0]))).toBeCloseTo(AMBIENT, 9);
-  });
-  it('pure-south → AMBIENT exact', () => {
-    expect(faceBrightness(normalize([0, 1, 0]))).toBeCloseTo(AMBIENT, 9);
-  });
-  it('non-unit [0,0,5] yields same brightness as [0,0,1]', () => {
-    expect(faceBrightness([0, 0, 5])).toBeCloseTo(faceBrightness([0, 0, 1]), 9);
-  });
-  it('degenerate zero normal → same brightness as (0,0,1)', () => {
-    expect(faceBrightness([0, 0, 0])).toBeCloseTo(faceBrightness([0, 0, 1]), 9);
+});
+
+describe('shadeColor', () => {
+  it('scales each channel and stops at white', () => {
+    expect(shadeColor(0x804020, 0.5)).toBe(0x402010);
+    expect(shadeColor(0xf08040, 1.25)).toBe(0xffa050);
+    expect(shadeColor(0x123456, 1)).toBe(0x123456);
   });
 });
 

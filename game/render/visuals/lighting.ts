@@ -12,10 +12,6 @@ export type Vec3 = readonly [number, number, number];
 // Vector math
 // ---------------------------------------------------------------------------
 
-export function dot(a: Vec3, b: Vec3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
 export function cross(a: Vec3, b: Vec3): Vec3 {
   return [
     a[1] * b[2] - a[2] * b[1],
@@ -80,19 +76,16 @@ export function upwardTriangleNormal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
  * Currently `(-1, 0, 1.0)` normalized: world **pure-west and above** — which iso-projects
  * to **screen ~10 o'clock** (visually "upper-left / NW on screen"). The deliberate `y = 0`
  * choice was a design decision: the screen-NW look matched user intuition better than the
- * earlier `[-1, -1, 1.5]` (true world-NW, projected to screen 12 o'clock); the trade-off
- * is that world N/S slope normals get equal brightness (their y component is multiplied
- * by `LIGHT_DIR_WORLD[1] = 0`). E-W contrast is the dominant visual cue.
+ * earlier `[-1, -1, 1.5]` (true world-NW, projected to screen 12 o'clock).
  *
- * Terrain shading derives from this vector via `faceBrightness()`; drop-shadow
- * direction derives from it via `shadowOffsetScreen()`. Building walls do not: they use
- * fixed factors (0.74 left, 1.0 right in `buildingKit.ts`), so the brighter wall and the
- * shadow both point right on screen.
+ * Drop-shadow direction derives from it via `shadowOffsetScreen()`. Slopes are lit from
+ * SLOPE_LIGHT, close to it. Building walls use fixed factors (0.74 left, 1.0 right in
+ * `buildingKit.ts`), so the brighter wall and the shadow both point right on screen.
  */
 export const LIGHT_DIR_WORLD: Vec3 = normalizeStrict([-1, 0, 1.0], 'LIGHT_DIR_WORLD');
 
 /**
- * World-Z-per-elevation-unit. Controls how steep slopes appear to the Lambert model.
+ * World-Z-per-elevation-unit. Controls how steep slopes appear to the lighting model.
  *
  * Iso projection: a 1-tile horizontal span = `TILE_WIDTH = 64` screen px;
  * 1 elevation unit = `ELEVATION_HEIGHT = 12` screen px. Pure screen-aspect would be
@@ -104,15 +97,21 @@ export const LIGHT_DIR_WORLD: Vec3 = normalizeStrict([-1, 0, 1.0], 'LIGHT_DIR_WO
 export const LIGHTING_Z_SCALE = 0.4;
 
 /**
- * Lambert split: brightness = AMBIENT + DIFFUSE * lambert, with `AMBIENT + DIFFUSE = 1.0`.
- *
- * Floor (slope facing fully away from light): `AMBIENT`. Raised from `0.55` to `0.75`
- * so the worst-case darkening is 25% instead of 45% — flat-looking tiles whose corners
- * got pulled down by lower neighbors no longer drop to half brightness.
+ * Where the light on slopes comes from on the map, as a unit vector [east, south]: an eighth of a
+ * half turn to the south of LIGHT_DIR_WORLD. From exactly west it would leave the north and south
+ * slopes as bright as flat ground; from here none of the eight directions a slope or a corner can
+ * face is square to it.
  */
-export const AMBIENT = 0.75;
+export const SLOPE_LIGHT: readonly [number, number] = [-Math.cos(Math.PI / 8), Math.sin(Math.PI / 8)];
 
-export const DIFFUSE = 0.25;
+/** Brightness that a slope of 45 degrees (in the lighting model) towards the light gains, or loses away from it. */
+export const SLOPE_CONTRAST = 0.55;
+
+/** No darker than this, however steep: a building's shadow on flat ground is at 0.65. */
+export const DARKEST = 0.75;
+
+/** No brighter than this: more would wash out the light colours of the ground, sand first. */
+export const BRIGHTEST = 1.25;
 
 /**
  * Stylized shadow-length scale, applied as a multiplier on the physically-derived
@@ -123,39 +122,23 @@ export const DIFFUSE = 0.25;
  */
 export const SHADOW_LENGTH_SCALE = 0.0825;
 
-// FLAT_DOT: dot of straight-up normal with the light direction.
-// Math.max(0, ...) is load-bearing — a horizontal/downward light produces
-// dot <= 0, which the assertion below turns into a thrown error.
-const FLAT_DOT = Math.max(0, dot([0, 0, 1], LIGHT_DIR_WORLD));
-
-// Module-load guard: catches a horizontal or downward light configuration.
-// Combined with normalizeStrict, both zero-vector AND horizontal-vector edge
-// cases throw at import time.
-if (FLAT_DOT <= 0) {
-  throw new Error(
-    'LIGHT_DIR_WORLD must have a positive z component (light from above) so flat terrain is lit.',
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Shading
 // ---------------------------------------------------------------------------
 
 /**
- * Computes brightness in [0, 1] for a surface with the given world-space
- * unit normal using a normalized Lambert model.
- *
- * Diffuse term is normalized by the flat-up dot product (FLAT_DOT) so flat
- * terrain (normal=(0,0,1)) maps to brightness 1.0 exactly — preserves
- * today's flat-tile color. Slopes facing away from the light clamp at
- * AMBIENT; slopes that out-align the up direction clamp at 1.0 (flat is the
- * 'fully lit' ceiling).
+ * Brightness of a terrain top triangle with this normal: 1 on flat ground, more on a slope that
+ * faces the light and less on one that faces away, by its steepness.
  */
-export function faceBrightness(normal: Vec3): number {
-  const n = normalize(normal);
-  const lambert = Math.max(0, dot(n, LIGHT_DIR_WORLD)) / FLAT_DOT;
-  const raw = AMBIENT + DIFFUSE * lambert;
-  return Math.min(1, raw);
+export function faceBrightness([nx, ny, nz]: Vec3): number {
+  const towardsLight = (nx * SLOPE_LIGHT[0] + ny * SLOPE_LIGHT[1]) / nz;
+  return Math.min(BRIGHTEST, Math.max(DARKEST, 1 + SLOPE_CONTRAST * towardsLight));
+}
+
+/** `color` times `brightness`, each channel at most 255. */
+export function shadeColor(color: number, brightness: number): number {
+  const channel = (shift: number) => Math.min(255, Math.round(((color >> shift) & 0xff) * brightness));
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
 // ---------------------------------------------------------------------------

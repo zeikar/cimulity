@@ -2,8 +2,9 @@
  * Loads the ground, yard and decoration textures. Buildings are flat vector drawings and use none.
  */
 
-import { Assets, type Texture } from 'pixi.js';
+import { Assets, Texture } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
+import { BRIGHTEST } from '../lighting';
 
 // next.config sets basePath '/cimulity' in production; mirror it here via the
 // inlined env var so runtime asset URLs resolve under GitHub Pages (Next does
@@ -39,6 +40,8 @@ let tree0Texture: Texture | null = null;
 let tree1Texture: Texture | null = null;
 let benchTexture: Texture | null = null;
 let flowerbedTexture: Texture | null = null;
+/** Ground texture → the same one BRIGHTEST times as bright, for slopes in the light: a tint can only darken. */
+const sunlit = new Map<Texture, Texture>();
 
 function loadTexture(url: string): Promise<Texture | null> {
   // No asset loader without a browser (headless vitest mounts visuals directly).
@@ -53,6 +56,24 @@ function loadTexture(url: string): Promise<Texture | null> {
       console.warn(`[faceTexture] failed to load ${url}`, err);
       return null;
     });
+}
+
+function addSunlit(texture: Texture): void {
+  const { resource, width, height } = texture.source;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.drawImage(resource, 0, 0);
+  // Not `filter`: Safari has none on a canvas.
+  context.globalCompositeOperation = 'lighter';
+  context.globalAlpha = BRIGHTEST - 1;
+  context.drawImage(resource, 0, 0);
+  const bright = Texture.from(canvas);
+  bright.source.scaleMode = 'nearest';
+  bright.source.wrapMode = 'repeat';
+  sunlit.set(texture, bright);
 }
 
 /**
@@ -76,6 +97,15 @@ export async function preloadFaceTextures(): Promise<void> {
   jobs.push(loadTexture(BENCH_URL).then((t) => { benchTexture = t; }));
   jobs.push(loadTexture(FLOWERBED_URL).then((t) => { flowerbedTexture = t; }));
   await Promise.all(jobs);
+  // Only what can lie on a slope. A second city finds the same textures, already done.
+  for (const texture of [grassTexture, roadTexture, dirtTexture, sandTexture, rockTexture]) {
+    if (texture && !sunlit.has(texture)) addSunlit(texture);
+  }
+}
+
+/** The texture BRIGHTEST times as bright, or null if it has no such copy. */
+export function getSunlitTexture(texture: Texture): Texture | null {
+  return sunlit.get(texture) ?? null;
 }
 
 /** Grass terrain texture (COLOUR), or null until loaded (caller draws flat grass then). */

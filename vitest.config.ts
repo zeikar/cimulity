@@ -64,7 +64,6 @@ export default defineConfig({
         'game/render/visuals/polygon/terrainTriFillMatrix.ts',
         'game/render/visuals/lighting.ts',
         'game/core/Terrain.ts',
-        'game/core/terrainSlope.ts',
         'game/core/prng.ts',
         'game/core/seed.ts',
         'game/core/valueNoise.ts',

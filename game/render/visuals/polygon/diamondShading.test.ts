@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { planDiamondShading } from './diamondShading';
 import type { CornerHeights } from '../../terrain/tileCornerHeights';
-import { faceBrightness, upwardTriangleNormal, LIGHTING_Z_SCALE, AMBIENT } from '../lighting';
+import { faceBrightness, upwardTriangleNormal, LIGHTING_Z_SCALE, shadeColor } from '../lighting';
+import { channels, GROUND, ZONED } from '../../groundTestColors';
 
 const ch = (topH: number, rightH: number, bottomH: number, leftH: number): CornerHeights => ({
   topH, rightH, bottomH, leftH,
@@ -23,19 +24,17 @@ const brightnessOf = (a: Vec3, b: Vec3, c: Vec3): number =>
 
 describe('planDiamondShading', () => {
   describe('flat tile (all corners equal)', () => {
-    it('h=0 — no shading, no stroke', () => {
+    it('h=0 — no shading', () => {
       const plan = planDiamondShading(ch(0, 0, 0, 0));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBe(1.0);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('h=5 — no shading, no stroke', () => {
+    it('h=5 — no shading', () => {
       const plan = planDiamondShading(ch(5, 5, 5, 5));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBe(1.0);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -43,7 +42,7 @@ describe('planDiamondShading', () => {
     });
   });
 
-  // Planar cardinal slopes — both halves shade equally, fold is fake (no stroke).
+  // Planar cardinal slopes — both halves shade equally.
   // tbDiff = lrDiff = 1 → tie → TB split.
   describe('cardinal slopes (planar)', () => {
     it('slope_e — high W, low E', () => {
@@ -51,7 +50,6 @@ describe('planDiamondShading', () => {
       // planar: 2+1 === 2+1
       const plan = planDiamondShading(ch(2, 1, 1, 2));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,1), corner(0,1,2), corner(0,0,2)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,1), corner(1,0,1), corner(0,0,2)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -60,7 +58,6 @@ describe('planDiamondShading', () => {
     it('slope_w — high E, low W', () => {
       const plan = planDiamondShading(ch(1, 2, 2, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,2), corner(0,1,1), corner(0,0,1)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,2), corner(1,0,2), corner(0,0,1)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -69,7 +66,6 @@ describe('planDiamondShading', () => {
     it('slope_n — high S, low N', () => {
       const plan = planDiamondShading(ch(1, 1, 2, 2));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,2), corner(0,1,2), corner(0,0,1)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,2), corner(1,0,1), corner(0,0,1)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -78,7 +74,6 @@ describe('planDiamondShading', () => {
     it('slope_s — high N, low S', () => {
       const plan = planDiamondShading(ch(2, 2, 1, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,1), corner(0,1,1), corner(0,0,2)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,1), corner(1,0,2), corner(0,0,2)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -87,45 +82,41 @@ describe('planDiamondShading', () => {
   });
 
   // Diagonal-drop slopes — one corner dropped via a diagonal neighbor.
-  // Non-planar → stroke. Adaptive split puts the dropped corner in ONE triangle
+  // Non-planar. Adaptive split puts the dropped corner in ONE triangle
   // so only that triangle shades; the other stays at maxH.
   describe('diagonal-drop slopes (non-planar)', () => {
-    it('slope_ne — rightH dropped → TB split, east shades, stroke', () => {
+    it('slope_ne — rightH dropped → TB split, east shades', () => {
       // tbDiff=|2-2|=0, lrDiff=|2-1|=1 → TB
       const plan = planDiamondShading(ch(2, 1, 2, 2));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       // West triangle: bottom=(1,1,2), left=(0,1,2), top=(0,0,2) — all at max, brightness 1.0
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,2), corner(1,0,1), corner(0,0,2)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('slope_nw — topH dropped → LR split, north shades, stroke', () => {
+    it('slope_nw — topH dropped → LR split, north shades', () => {
       // tbDiff=|1-2|=1, lrDiff=|2-2|=0 → LR
       const plan = planDiamondShading(ch(1, 2, 2, 2));
       expect(plan.diagonal).toBe('lr');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBe(1.0);
       expect(plan.brightnessNorth).toBeCloseTo(brightnessOf(corner(0,1,2), corner(0,0,1), corner(1,0,2)), 9);
       // South triangle: left=(0,1,2), bottom=(1,1,2), right=(1,0,2) — all at max, brightness 1.0
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('slope_se — bottomH dropped → LR split, south shades, stroke', () => {
+    it('slope_se — bottomH dropped → LR split, south shades', () => {
       const plan = planDiamondShading(ch(2, 2, 1, 2));
       expect(plan.diagonal).toBe('lr');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBe(1.0);
       // North triangle: left=(0,1,2), top=(0,0,2), right=(1,0,2) — all at max, brightness 1.0
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBeCloseTo(brightnessOf(corner(0,1,2), corner(1,1,1), corner(1,0,2)), 9);
     });
-    it('slope_sw — leftH dropped → TB split, west shades, stroke', () => {
+    it('slope_sw — leftH dropped → TB split, west shades', () => {
       const plan = planDiamondShading(ch(2, 2, 2, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,2), corner(0,1,1), corner(0,0,2)), 9);
       // East triangle: bottom=(1,1,2), right=(1,0,2), top=(0,0,2) — all at max, brightness 1.0
       expect(plan.brightnessEast).toBe(1.0);
@@ -138,39 +129,35 @@ describe('planDiamondShading', () => {
   // Adaptive split puts the fold PERPENDICULAR to the peak corner so the
   // peak ends up in one triangle (the other has 3 low corners).
   describe('tents (one-corner-high, non-planar)', () => {
-    it('top-high (peak N) → LR split, both shade, stroke perpendicular to peak', () => {
+    it('top-high (peak N) → LR split, both shade, fold perpendicular to peak', () => {
       // tbDiff=|2-1|=1, lrDiff=|1-1|=0 → LR (fold runs L-R, peak above the line)
       const plan = planDiamondShading(ch(2, 1, 1, 1));
       expect(plan.diagonal).toBe('lr');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBe(1.0);
       expect(plan.brightnessNorth).toBeCloseTo(brightnessOf(corner(0,1,1), corner(0,0,2), corner(1,0,1)), 9);
       expect(plan.brightnessSouth).toBeCloseTo(brightnessOf(corner(0,1,1), corner(1,1,1), corner(1,0,1)), 9);
     });
-    it('bottom-high (peak S) → LR split, both shade, stroke', () => {
+    it('bottom-high (peak S) → LR split, both shade', () => {
       const plan = planDiamondShading(ch(1, 1, 2, 1));
       expect(plan.diagonal).toBe('lr');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBe(1.0);
       expect(plan.brightnessNorth).toBeCloseTo(brightnessOf(corner(0,1,1), corner(0,0,1), corner(1,0,1)), 9);
       expect(plan.brightnessSouth).toBeCloseTo(brightnessOf(corner(0,1,1), corner(1,1,2), corner(1,0,1)), 9);
     });
-    it('left-high (peak W) → TB split, both shade, stroke', () => {
+    it('left-high (peak W) → TB split, both shade', () => {
       // tbDiff=|1-1|=0, lrDiff=|2-1|=1 → TB
       const plan = planDiamondShading(ch(1, 1, 1, 2));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,1), corner(0,1,2), corner(0,0,1)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,1), corner(1,0,1), corner(0,0,1)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('right-high (peak E) → TB split, both shade, stroke', () => {
+    it('right-high (peak E) → TB split, both shade', () => {
       const plan = planDiamondShading(ch(1, 2, 1, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,1), corner(0,1,1), corner(0,0,1)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,1), corner(1,0,2), corner(0,0,1)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -179,39 +166,35 @@ describe('planDiamondShading', () => {
   });
 
   // Planar axis-aligned cliffs — 2-step drop along one cardinal direction.
-  // Both halves shade strongly but the quad is still PLANAR so no stroke.
+  // Both halves shade strongly but the quad is still PLANAR.
   describe('cliffs (planar 2-step drops)', () => {
-    it('south-facing cliff (3,3,1,1) — TB tie, both shade, no stroke', () => {
+    it('south-facing cliff (3,3,1,1) — TB tie, both shade', () => {
       const plan = planDiamondShading(ch(3, 3, 1, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,1), corner(0,1,1), corner(0,0,3)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,1), corner(1,0,3), corner(0,0,3)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('north-facing cliff (1,1,3,3) — TB tie, both shade, no stroke', () => {
+    it('north-facing cliff (1,1,3,3) — TB tie, both shade', () => {
       const plan = planDiamondShading(ch(1, 1, 3, 3));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,3), corner(0,1,3), corner(0,0,1)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,3), corner(1,0,1), corner(0,0,1)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('east-facing cliff (3,1,1,3) — TB tie, both shade, no stroke', () => {
+    it('east-facing cliff (3,1,1,3) — TB tie, both shade', () => {
       const plan = planDiamondShading(ch(3, 1, 1, 3));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,1), corner(0,1,3), corner(0,0,3)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,1), corner(1,0,1), corner(0,0,3)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('west-facing cliff (1,3,3,1) — TB tie, both shade, no stroke', () => {
+    it('west-facing cliff (1,3,3,1) — TB tie, both shade', () => {
       const plan = planDiamondShading(ch(1, 3, 3, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,3), corner(0,1,1), corner(0,0,1)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,3), corner(1,0,3), corner(0,0,1)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -220,14 +203,13 @@ describe('planDiamondShading', () => {
   });
 
   // Multi-drop rough cases — corner heights with mixed drops in several directions.
-  // Non-planar → stroke. Per-triangle shading falls out of the brightness calculation.
+  // Non-planar. Per-triangle shading falls out of the brightness calculation.
   describe('rough / multi-drop tiles', () => {
-    it('saddle (2,1,3,2) — TB tie picks TB, both halves shade, stroke', () => {
+    it('saddle (2,1,3,2) — TB tie picks TB, both halves shade', () => {
       // tbDiff=|2-3|=1, lrDiff=|2-1|=1 → tie → TB
       // non-planar: 2+3=5 ≠ 2+1=3
       const plan = planDiamondShading(ch(2, 1, 3, 2));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,3), corner(0,1,2), corner(0,0,2)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,3), corner(1,0,1), corner(0,0,2)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -236,28 +218,25 @@ describe('planDiamondShading', () => {
     it('two adjacent corners high (2,2,1,1) — same as slope_s (planar)', () => {
       const plan = planDiamondShading(ch(2, 2, 1, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(false);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,1), corner(0,1,1), corner(0,0,2)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,1), corner(1,0,2), corner(0,0,2)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('two opposite corners high (2,1,2,1) — planar saddle, both shade, no stroke', () => {
+    it('two opposite corners high (2,1,2,1) — saddle, both shade', () => {
       // tbDiff=0, lrDiff=0 → TB
-      // topH+bottomH = 2+2 = 4; leftH+rightH = 1+1 = 2. NOT planar → stroke.
+      // topH+bottomH = 2+2 = 4; leftH+rightH = 1+1 = 2. NOT planar.
       const plan = planDiamondShading(ch(2, 1, 2, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,2), corner(0,1,1), corner(0,0,2)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,2), corner(1,0,1), corner(0,0,2)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
       expect(plan.brightnessSouth).toBe(1.0);
     });
-    it('three-corner ridge (2,2,2,1) — TB split, west shades only, stroke', () => {
+    it('three-corner ridge (2,2,2,1) — TB split, west shades only', () => {
       // Same as slope_sw. tbDiff=0, lrDiff=1 → TB.
       const plan = planDiamondShading(ch(2, 2, 2, 1));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,2), corner(0,1,1), corner(0,0,2)), 9);
       // East triangle: bottom=(1,1,2), right=(1,0,2), top=(0,0,2) — all at max, brightness 1.0
       expect(plan.brightnessEast).toBe(1.0);
@@ -283,7 +262,6 @@ describe('planDiamondShading', () => {
       // smaller-diff would say LR (lrDiff=0 vs tbDiff=8) but LR lies outside.
       const plan = planDiamondShading(ch(0, 8, 8, 8));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,8), corner(0,1,8), corner(0,0,0)), 9);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,8), corner(1,0,8), corner(0,0,0)), 9);
       expect(plan.brightnessNorth).toBe(1.0);
@@ -294,7 +272,6 @@ describe('planDiamondShading', () => {
       // westMean has leftH=0; eastMean has all at 8 → east brightness = 1.0
       const plan = planDiamondShading(ch(8, 8, 8, 0));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBeCloseTo(brightnessOf(corner(1,1,8), corner(0,1,0), corner(0,0,8)), 9);
       // East triangle: bottom=(1,1,8), right=(1,0,8), top=(0,0,8) — all at max, brightness 1.0
       expect(plan.brightnessEast).toBe(1.0);
@@ -305,7 +282,6 @@ describe('planDiamondShading', () => {
       // Mirror of leftH=0 case.
       const plan = planDiamondShading(ch(8, 0, 8, 8));
       expect(plan.diagonal).toBe('tb');
-      expect(plan.strokeFold).toBe(true);
       // West triangle: bottom=(1,1,8), left=(0,1,8), top=(0,0,8) — all at max, brightness 1.0
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBeCloseTo(brightnessOf(corner(1,1,8), corner(1,0,0), corner(0,0,8)), 9);
@@ -318,7 +294,6 @@ describe('planDiamondShading', () => {
       // tbDiff=8 → LR.
       const plan = planDiamondShading(ch(8, 8, 0, 8));
       expect(plan.diagonal).toBe('lr');
-      expect(plan.strokeFold).toBe(true);
       expect(plan.brightnessWest).toBe(1.0);
       expect(plan.brightnessEast).toBe(1.0);
       // North triangle: left=(0,1,8), top=(0,0,8), right=(1,0,8) — all at max, brightness 1.0
@@ -339,73 +314,47 @@ describe('planDiamondShading', () => {
     });
   });
 
-  describe('lighting contract anchors (literal expectations)', () => {
-    it('flat ch(1,1,1,1) — brightnessWest === 1.0 exact', () => {
-      const plan = planDiamondShading(ch(1, 1, 1, 1));
-      expect(plan.brightnessWest).toBe(1.0);
-    });
-    it('south-facing planar ch(2,2,1,1) — both triangles ≈ 0.9821', () => {
-      // Light = (-1, 0, 1)/√2. With LIGHTING_Z_SCALE = 0.4 the surface normal
-      // becomes normalize([0, 0.4, 1]) ≈ (0, 0.3714, 0.9285).
-      // dot·LIGHT_DIR = 0.9285·0.7071 ≈ 0.6566; /FLAT_DOT(0.7071) ≈ 0.9286;
-      // brightness = 0.75 + 0.25·0.9286 ≈ 0.9821.
-      const plan = planDiamondShading(ch(2, 2, 1, 1));
-      expect(plan.brightnessWest).toBeCloseTo(0.9821, 3);
-      expect(plan.brightnessEast).toBeCloseTo(0.9821, 3);
-    });
-    it('north-facing planar ch(1,1,2,2) — both triangles ≈ 0.9821 (equal to south under y=0 light)', () => {
-      // Normal normalize([0, -0.4, 1]) ≈ (0, -0.3714, 0.9285).
-      // dot·LIGHT_DIR same as south case — the y component is multiplied by
-      // light.y = 0, so sign flip on y doesn't change the result.
-      // Brightness identical to south-facing fixture above.
-      const plan = planDiamondShading(ch(1, 1, 2, 2));
-      expect(plan.brightnessWest).toBeCloseTo(0.9821, 3);
-      expect(plan.brightnessEast).toBeCloseTo(0.9821, 3);
-    });
-  });
+  // What a player must see without the grid: that the ground is not flat, whichever way it falls.
+  describe('one-step slopes and corners on every ground', () => {
+    const shapes: [string, CornerHeights][] = [
+      ['west', ch(1, 2, 2, 1)], ['south', ch(2, 2, 1, 1)], ['north', ch(1, 1, 2, 2)], ['east', ch(2, 1, 1, 2)],
+      ['top corner up', ch(2, 1, 1, 1)], ['right corner up', ch(1, 2, 1, 1)], ['bottom corner up', ch(1, 1, 2, 1)], ['left corner up', ch(1, 1, 1, 2)],
+      ['top corner down', ch(1, 2, 2, 2)], ['right corner down', ch(2, 1, 2, 2)], ['bottom corner down', ch(2, 2, 1, 2)], ['left corner down', ch(2, 2, 2, 1)],
+    ];
+    const { grass, sand, rock, dirt, road, water } = GROUND;
+    const natural = { grass, sand, rock, dirt, road, ...ZONED };
+    const luma = (color: number) => channels(color).reduce((sum, c, i) => sum + c * [0.299, 0.587, 0.114][i], 0);
+    /** Of the triangle that says most about the shape. */
+    const brightness = (c: CornerHeights) => {
+      const plan = planDiamondShading(c);
+      return [plan.brightnessWest, plan.brightnessEast, plan.brightnessNorth, plan.brightnessSouth]
+        .reduce((most, b) => (Math.abs(b - 1) > Math.abs(most - 1) ? b : most));
+    };
 
-  describe('light-direction sanity (W-facing > E-facing, N === S)', () => {
-    it('N-facing ch(1,1,2,2) === S-facing ch(2,2,1,1) (light.y = 0 → N/S collapse)', () => {
-      const north = planDiamondShading(ch(1, 1, 2, 2));
-      const south = planDiamondShading(ch(2, 2, 1, 1));
-      expect(north.brightnessWest).toBeCloseTo(south.brightnessWest, 9);
-      expect(north.brightnessEast).toBeCloseTo(south.brightnessEast, 9);
+    it.each(shapes)('%s: at least 6 percent lighter or darker than flat', (_, corners) => {
+      for (const [name, color] of Object.entries(natural)) {
+        const ratio = luma(shadeColor(color, brightness(corners))) / luma(color);
+        expect(Math.max(ratio, 1 / ratio), name).toBeGreaterThanOrEqual(1.06);
+      }
     });
-    it('west-slope ch(1,2,2,1) brighter than east-slope ch(2,1,1,2)', () => {
-      const west = planDiamondShading(ch(1, 2, 2, 1));
-      const east = planDiamondShading(ch(2, 1, 1, 2));
-      // west-slope has lower topH/bottomH so triangles face NW; east-slope faces SE
-      expect(west.brightnessWest).toBeGreaterThan(east.brightnessWest);
+
+    it('lights the west and south slopes and shades the north and east ones, each by its own amount', () => {
+      const [west, south, north, east] = shapes.map(([, corners]) => brightness(corners));
+      expect(west / south).toBeGreaterThan(1.06);
+      expect(south).toBeGreaterThan(1.06);
+      expect(north).toBeLessThan(1 / 1.06);
+      expect(north / east).toBeGreaterThan(1.06);
     });
-    it('planar same-normal ch(2,1,1,2) — brightnessWest === brightnessEast (strict)', () => {
-      // Both triangles share the same planar normal → identical brightness
-      const plan = planDiamondShading(ch(2, 1, 1, 2));
-      expect(plan.brightnessWest).toBe(plan.brightnessEast);
-    });
-    it('flat symmetry ch(1,1,1,1) — all four brightness === 1.0', () => {
-      const plan = planDiamondShading(ch(1, 1, 1, 1));
-      expect(plan.brightnessWest).toBe(1.0);
-      expect(plan.brightnessEast).toBe(1.0);
-      expect(plan.brightnessNorth).toBe(1.0);
-      expect(plan.brightnessSouth).toBe(1.0);
-    });
-    it('top-peak tent ch(2,1,1,1) — brightnessSouth > brightnessNorth, north triangle darkens', () => {
-      // LR split. North triangle contains the top peak; with LIGHTING_Z_SCALE=12/64 the
-      // normal is mostly +z with a mild SE tilt (no longer pure-SE as it was at scale=1.0),
-      // so lambert is positive — brightness sits above AMBIENT but still below the
-      // all-flat south triangle. Sanity check: just assert the ordering + that the north
-      // triangle is actually shaded.
-      const plan = planDiamondShading(ch(2, 1, 1, 1));
-      expect(plan.brightnessSouth).toBeGreaterThan(plan.brightnessNorth);
-      expect(plan.brightnessNorth).toBeLessThan(1.0);
-      expect(plan.brightnessNorth).toBeGreaterThan(AMBIENT);
-    });
-    it('bottom-peak tent ch(1,1,2,1) — both brightnessNorth and brightnessSouth ≈ 1.0', () => {
-      // South triangle: normal has z-flip applied → NW-up → fully lit (clamped to 1.0).
-      // North triangle: all-low corners → flat normal → 1.0.
-      const plan = planDiamondShading(ch(1, 1, 2, 1));
-      expect(plan.brightnessNorth).toBeCloseTo(1.0, 9);
-      expect(plan.brightnessSouth).toBeCloseTo(1.0, 9);
+
+    it.each(shapes)('%s: keeps the hue of its ground, so that it cannot pass for water or a zone', (_, corners) => {
+      const hue = (color: number) => channels(color).map((c, _, all) => c / (all[0] + all[1] + all[2]));
+      const apart = (a: number, b: number) => Math.hypot(...hue(a).map((c, i) => c - hue(b)[i]));
+      for (const [name, color] of Object.entries(natural)) {
+        const shaded = shadeColor(color, brightness(corners));
+        for (const [other, flat] of Object.entries({ ...natural, water })) {
+          if (other !== name) expect(apart(shaded, color), `${name} and ${other}`).toBeLessThan(apart(shaded, flat));
+        }
+      }
     });
   });
 });

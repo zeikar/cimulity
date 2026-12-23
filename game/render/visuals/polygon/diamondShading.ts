@@ -7,7 +7,7 @@ import type { ScreenCoord } from '@/game/types/coordinates';
 export type Diagonal = 'tb' | 'lr';
 
 /**
- * Decided layout for one tile's per-triangle brightness + fold-line stroke.
+ * Decided layout for one tile's per-triangle brightness.
  *
  * Exactly one of `{brightnessWest, brightnessEast}` (when `diagonal === 'tb'`) or
  * `{brightnessNorth, brightnessSouth}` (when `diagonal === 'lr'`) is meaningful;
@@ -20,8 +20,6 @@ export interface ShadingPlan {
   brightnessEast: number;
   brightnessNorth: number;
   brightnessSouth: number;
-  /** True iff the quad is non-planar — draw the diagonal as an explicit stroke. */
-  strokeFold: boolean;
 }
 
 /**
@@ -31,7 +29,7 @@ export interface ShadingPlan {
  * that it pokes "inward" against the other three. For such concave quads
  * the only safe split diagonal is the one whose endpoints include the
  * concave vertex — the OTHER diagonal lies outside the polygon body and
- * would let shading/strokes paint into neighbor tiles.
+ * would let shading paint into neighbor tiles.
  */
 function concaveVertex(c: CornerHeights): 'top' | 'right' | 'bottom' | 'left' | null {
   const tile = { x: 0, y: 0 };
@@ -70,13 +68,7 @@ function concaveVertex(c: CornerHeights): 'top' | 'right' | 'bottom' | 'left' | 
  *      three down) gets a fold PERPENDICULAR to the peak. Tie → TB.
  * - Per-triangle brightness is `faceBrightness(upwardTriangleNormal(...))` from
  *   `lighting.ts`, computed in world/tile space (NOT screen space) so the model
- *   is rotation-friendly. Diagonal choice + concave override + strokeFold rules
- *   unchanged.
- * - Fold stroke: drawn iff the quad is non-planar
- *   (`topH + bottomH !== leftH + rightH`). Planar quads (cardinal slopes,
- *   axis-aligned cliffs) have no real fold so no stroke. Non-planar quads
- *   always get a stroke so the geometry reads uniformly across cases
- *   (one-corner-high tents AND diagonal-drop slopes).
+ *   is rotation-friendly.
  */
 export function planDiamondShading(c: CornerHeights): ShadingPlan {
   const concave = concaveVertex(c);
@@ -90,7 +82,6 @@ export function planDiamondShading(c: CornerHeights): ShadingPlan {
     const lrDiff = Math.abs(c.leftH - c.rightH);
     useTB = tbDiff <= lrDiff;
   }
-  const strokeFold = c.topH + c.bottomH !== c.leftH + c.rightH;
 
   // World-space tile corners at origin (0, 0). Axes: +x east, +y south, +z up.
   const tTop:    Vec3 = [0, 0, c.topH    * LIGHTING_Z_SCALE];
@@ -105,7 +96,6 @@ export function planDiamondShading(c: CornerHeights): ShadingPlan {
       brightnessEast: faceBrightness(upwardTriangleNormal(tBottom, tRight, tTop)),
       brightnessNorth: 1.0,
       brightnessSouth: 1.0,
-      strokeFold,
     };
   }
   return {
@@ -114,6 +104,5 @@ export function planDiamondShading(c: CornerHeights): ShadingPlan {
     brightnessEast: 1.0,
     brightnessNorth: faceBrightness(upwardTriangleNormal(tLeft, tTop, tRight)),
     brightnessSouth: faceBrightness(upwardTriangleNormal(tLeft, tBottom, tRight)),
-    strokeFold,
   };
 }

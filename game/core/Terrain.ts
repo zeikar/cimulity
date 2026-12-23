@@ -1,5 +1,3 @@
-import { slopeMaskFor, terrainShapeFor, TerrainShape } from "./terrainSlope";
-
 export type HeightMode = "vertex-smooth";
 
 export type BaseTerrain = "grass" | "water" | "sand" | "rock";
@@ -247,26 +245,6 @@ export class Terrain {
     this.data.baseTiles[y][x] = base;
     this.onMutate?.();
     return true;
-  }
-
-  /**
-   * Visual slope label. Uses derived tile ceilings and remains a render cue only;
-   * player placement buildability is checked by the coplanar predicate; this mask is render-only.
-   */
-  getSlopeMask(x: number, y: number): number {
-    if (!this.inBounds(x, y)) return 0;
-    const center = this.getTileElevation(x, y);
-    const n = this.inBounds(x, y - 1) ? this.getTileElevation(x, y - 1) : center;
-    const e = this.inBounds(x + 1, y) ? this.getTileElevation(x + 1, y) : center;
-    const s = this.inBounds(x, y + 1) ? this.getTileElevation(x, y + 1) : center;
-    const w = this.inBounds(x - 1, y) ? this.getTileElevation(x - 1, y) : center;
-    return slopeMaskFor(center, n, e, s, w);
-  }
-
-  /** Returns "flat" for OOB; otherwise maps the visual slope mask to a named shape. */
-  getTerrainShape(x: number, y: number): TerrainShape {
-    if (!this.inBounds(x, y)) return "flat";
-    return terrainShapeFor(this.getSlopeMask(x, y));
   }
 
   /**

@@ -284,7 +284,6 @@ export class TileRenderer {
     const tileElevation = terrain.getTileElevation(x, y);
     const renderHeight = terrain.getRenderHeight(x, y);
     const cornerHeights = tileCornerHeights(terrain, x, y);
-    const shape = terrain.getTerrainShape(x, y);
     // Road auto-tiling reads orthogonal/diagonal neighbour types to pick a band
     // shape; developedNeighbors drives the road-tile sidewalk apron. Both probes
     // are ROAD-tiles-only — avoid closure churn on grass/dirt/park/zone/service.
@@ -294,7 +293,7 @@ export class TileRenderer {
     const developedNeighbors = type === TileType.ROAD
       ? (dx: number, dy: number) => { const t = map.getTile(x + dx, y + dy)?.type; return t !== undefined && isDevelopedLand(t); }
       : undefined;
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, shape, mapBounds, roadNeighbors, developedNeighbors };
+    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, mapBounds, roadNeighbors, developedNeighbors };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.terrainContainer);
