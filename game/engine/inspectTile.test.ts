@@ -321,6 +321,8 @@ describe('inspectTile', () => {
       density: 1,
       abandoned: false,
       capacity: 35,
+      tax: 1050,
+      upkeep: 840,
       lotWidth: 1,
       maxDensity: 1,
       blockers: ['full'],
@@ -394,7 +396,7 @@ describe('inspectTile', () => {
       structureRect: { x: 1, y: 1, w: 1, h: 1 },
     });
     const abandonedInfo = inspectTile(world, { x: 1, y: 1 });
-    expect(abandonedInfo!.building!.abandoned).toBe(true);
+    expect(abandonedInfo!.building).toMatchObject({ abandoned: true, tax: 0, upkeep: 0 });
 
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_COMMERCIAL));
     world.getMap().getBuildings().addBuilding({
@@ -410,6 +412,21 @@ describe('inspectTile', () => {
     });
     const activeInfo = inspectTile(world, { x: 2, y: 2 });
     expect(activeInfo!.building!.abandoned).toBe(false);
+  });
+
+  it('tax and upkeep of all buildings add up to what the city settles', () => {
+    const world = makeWorld();
+    for (const [x, level] of [[0, 1], [2, 3], [4, 5]] as const) {
+      world.getMap().setTile(x, 2, createTile(x, 2, TileType.ZONE_RESIDENTIAL));
+      world.getMap().getBuildings().addBuilding({
+        type: 'residential', footprint: [{ x, y: 2 }], anchor: { x, y: 2 }, level, density: 0, age: 0,
+        abandoned: false, frontage: 'S', structureRect: { x, y: 2, w: 1, h: 1 },
+      });
+    }
+    const buildings = [0, 2, 4].map((x) => inspectTile(world, { x, y: 2 })!.building!);
+    expect(buildings.map(({ tax, upkeep }) => [tax, upkeep])).toEqual([[150, 0], [450, 180], [750, 600]]);
+    expect(buildings.reduce((sum, { tax }) => sum + tax, 0)).toBe(world.monthlyTaxIncome());
+    expect(buildings.reduce((sum, { upkeep }) => sum + upkeep, 0)).toBe(world.monthlyUpkeep());
   });
 
   it('surfaces a placed structure occupying the tile', () => {

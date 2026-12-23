@@ -25,7 +25,7 @@ const land: TileInfo = {
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, lotWidth: 1, maxDensity: 1, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, lotWidth: 1, maxDensity: 1, blockers, ...building },
   };
 }
 
@@ -87,7 +87,7 @@ describe('tileText on a building', () => {
       { label: 'School', value: '24%', passed: false },
     ]);
     expect(checks!.landValue).toEqual({ label: 'Land value, 65% needed', value: '58%', passed: false });
-    expect(facts).toEqual([{ label: 'Lost to traffic', value: '8%' }, { label: 'Density', value: 'Low, up to High' }, { label: 'Lot width', value: '2 tiles' }]);
+    expect(facts).toEqual([{ label: 'Lost to traffic', value: '8%' }, { label: 'Density', value: 'Low, up to High' }, { label: 'Lot width', value: '2 tiles' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
   });
 
   it('tells power from water', () => {
@@ -103,8 +103,13 @@ describe('tileText on a building', () => {
   });
 
   it('leaves out traffic that takes nothing, and never calls a small loss 0%', () => {
-    expect(tileText(home([], { density: 1 }), TOWN).facts).toEqual([{ label: 'Density', value: 'Medium' }, { label: 'Lot width', value: '1 tile' }]);
+    expect(tileText(home([], { density: 1 }), TOWN).facts).toEqual([{ label: 'Density', value: 'Medium' }, { label: 'Lot width', value: '1 tile' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
     expect(tileText(home([], {}, { congestionPenalty: 0.002 }), TOWN).facts[0]).toEqual({ label: 'Lost to traffic', value: '1%' });
+  });
+
+  it('shows the tax and upkeep of a tower, and none for an abandoned building', () => {
+    expect(tileText(home([], { level: 5, tax: 6000, upkeep: 4800 }), TOWN).facts.slice(-2)).toEqual([{ label: 'Tax income', value: '6,000 a month' }, { label: 'Upkeep', value: '4,800 a month' }]);
+    expect(tileText(home(['abandoned'], { abandoned: true, tax: 0, upkeep: 0 }), TOWN).facts.slice(-2)).toEqual([{ label: 'Tax income', value: '0 a month' }, { label: 'Upkeep', value: '0 a month' }]);
   });
 
   it('holds an abandoned building to the level it has', () => {

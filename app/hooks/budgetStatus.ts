@@ -44,15 +44,16 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
   // projection of what might happen later. A live consequence always outranks a forecast.
   if (underfunded) {
     // It says how long the freeze lasts, since net flow may already be positive while last
-    // month's shortfall still holds growth.
-    warning = "Last month's upkeep was not fully paid, so buildings do not grow. Pay one month in full to end it.";
+    // month's shortfall still holds growth. It does not say "add homes": an unpaid month always
+    // leaves no money, and a zone tile costs some, while bulldozing works without any.
+    warning = `Upkeep only ${fundedPercent}% paid: no growth until a full month is paid. Bulldoze spare services.`;
   } else if (netFlow < 0 && money < -netFlow) {
     // The settlement adds income, then pays min(upkeep, money): it comes up short whenever the
     // treasury can't absorb one month's deficit, not only once it is already empty.
-    warning = 'Upkeep is higher than tax income. The next payment will fall short, and buildings will stop growing.';
+    warning = 'The next month goes unpaid and stops growth. Add homes or cut spare services.';
   } else if (runwayMonths !== null && runwayMonths <= RUNWAY_WARNING_MONTHS) {
     const monthWord = runwayMonths === 1 ? 'month' : 'months';
-    warning = `Upkeep is higher than tax income. The money runs out in about ${runwayMonths} ${monthWord}.`;
+    warning = `The money runs out in about ${runwayMonths} ${monthWord}. Add homes or cut spare services.`;
   }
 
   return { netFlow, fundedPercent, underfunded, runwayMonths, warning };

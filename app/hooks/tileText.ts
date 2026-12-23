@@ -119,7 +119,7 @@ function growthLine(info: TileInfo, { type, level, blockers }: TileBuildingInfo,
 }
 
 function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'note'> {
-  const { type, level, density, maxDensity, lotWidth, abandoned } = building;
+  const { type, level, density, maxDensity, lotWidth, abandoned, tax, upkeep } = building;
   const needed = abandoned ? LEVEL_THRESHOLDS[level] : landValueForNextStep(level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
   const loss = trafficLoss(info);
@@ -141,6 +141,8 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
       ...(loss === null ? [] : [{ label: 'Lost to traffic', value: loss }]),
       { label: 'Density', value: density < maxDensity ? `${DENSITY_NAMES[density]}, up to ${DENSITY_NAMES[maxDensity]}` : DENSITY_NAMES[density] },
       { label: 'Lot width', value: `${lotWidth} tile${lotWidth === 1 ? '' : 's'}` },
+      { label: 'Tax income', value: `${formatNumber(tax)} a month` },
+      { label: 'Upkeep', value: `${formatNumber(upkeep)} a month` },
     ],
   };
 }

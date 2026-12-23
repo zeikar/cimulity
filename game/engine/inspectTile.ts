@@ -14,7 +14,7 @@
  * eagerly by the dispatcher.
  */
 
-import type { World } from '../core/World';
+import { DAYS_PER_MONTH, TAX_PER_POP, buildingUpkeep, type World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import type { Building, BuildingType } from '../core/Building';
@@ -36,6 +36,9 @@ export interface TileBuildingInfo {
   readonly abandoned: boolean;
   /** Workforce/population units this building contributes — buildingCapacity(b), pure geometry. */
   readonly capacity: number;
+  /** What it pays and what serving it costs in a month; both 0 while abandoned. */
+  readonly tax: number;
+  readonly upkeep: number;
   /** Lot width along the frontage axis — the same measure maxDensityForLot/structureDepthCap gate on. */
   readonly lotWidth: number;
   /** Highest density tier this lot's width allows (1 unmerged, 2 once assembled >=2 wide). */
@@ -127,12 +130,15 @@ function emptyZoneState(world: World, coord: TileCoord, type: BuildingType): Emp
  */
 function buildingInfo(world: World, building: Building): TileBuildingInfo {
   const lot = lotBboxOf(building.footprint);
+  const capacity = buildingCapacity(building);
   return {
     type: building.type,
     level: building.level,
     density: building.density,
     abandoned: building.abandoned,
-    capacity: buildingCapacity(building),
+    capacity,
+    tax: building.abandoned ? 0 : capacity * TAX_PER_POP * DAYS_PER_MONTH,
+    upkeep: buildingUpkeep(building),
     lotWidth: lotWidthAlongFrontage(lot, building.frontage),
     maxDensity: maxDensityForLot(lot, building.frontage),
     blockers: growthBlockers(world, building),
