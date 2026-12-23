@@ -43,6 +43,10 @@ const store = globalThis as unknown as {
   __cimulitySeed?: number;
   /** The save text this tab last read or wrote. */
   __cimulitySaved?: string;
+  /** When this tab opened the city, as it wrote it to the index. */
+  __cimulityOpened?: number;
+  /** Set once another tab has opened the city after this one, and until this tab opens a city again. */
+  __cimulityLost?: boolean;
 };
 
 /** City 1 keeps the plain key, so a city saved before the home screen existed stays playable. */
@@ -304,13 +308,35 @@ export function getWorld(): World {
   return store.__cimulityWorld;
 }
 
-/** Persist the current city. Returns false when storage is full or blocked. */
+/**
+ * Whether another tab opened the current city after this one did. The newest tab has it: this one, which
+ * holds an older copy, must not write any more, not even after the other tab deleted the city.
+ */
+function cityLost(): boolean {
+  const opened = readIndex().cities[store.__cimulityCity ?? 1]?.opened;
+  if (typeof opened === 'number' && opened > (store.__cimulityOpened ?? Infinity)) store.__cimulityLost = true;
+  return store.__cimulityLost ?? false;
+}
+
+/** Calls `onLost` once another tab has opened the current city. Returns what stops the watch. */
+export function watchForOtherTab(onLost: () => void): () => void {
+  const check = () => { if (cityLost()) onLost(); };
+  window.addEventListener('storage', check);
+  // A page that comes back from the browser's cache heard nothing meanwhile.
+  document.addEventListener('visibilitychange', check);
+  return () => {
+    window.removeEventListener('storage', check);
+    document.removeEventListener('visibilitychange', check);
+  };
+}
+
+/** Persist the current city. Returns false when storage is full or blocked. A city that another tab has is left alone. */
 export function saveWorld(world: World): boolean {
   try {
     if (typeof localStorage === 'undefined') return false;
+    if (cityLost()) return true;
     const text = serializeWorld(world);
-    // Nothing changed here, but another tab may have played this city on: do not put the old copy back.
-    // With no save left there is nothing to protect, and this tab may hold the only copy.
+    // Nothing to write, unless the save is gone: this tab may hold the only copy.
     if (text === store.__cimulitySaved && readSave() !== null) return true;
     let city = store.__cimulityCity ?? 1;
     const isNew = city === 0;
@@ -319,9 +345,10 @@ export function saveWorld(world: World): boolean {
     store.__cimulitySaved = text;
     if (isNew) {
       store.__cimulityCity = city;
+      const opened = store.__cimulityOpened = Date.now();
       updateIndex((index) => {
         index.next = city + 1;
-        index.cities[city] = { seed: store.__cimulitySeed, opened: Date.now() };
+        index.cities[city] = { seed: store.__cimulitySeed, opened };
       });
     }
     return true;
@@ -399,6 +426,8 @@ function install(world: World, city: number): void {
   store.__cimulityWorldGuard = WORLD_SINGLETON_GUARD;
   store.__cimulityCity = city;
   store.__cimulitySaved = undefined;
+  store.__cimulityOpened = undefined;
+  store.__cimulityLost = false;
 }
 
 /** Every saved city, last opened first; null when the browser blocks storage. */
@@ -427,8 +456,14 @@ export function openCity(city: number): boolean {
   if (world === null) return false;
   install(world, city);
   store.__cimulitySaved = serializeWorld(world);
-  updateIndex((index) => { index.cities[city] = { ...index.cities[city], opened: Date.now() }; });
+  const opened = store.__cimulityOpened = Date.now();
+  updateIndex((index) => { index.cities[city] = { ...index.cities[city], opened }; });
   return true;
+}
+
+/** Load the current city again as another tab saved it last, which takes it back from that tab. */
+export function reopenCity(): boolean {
+  return openCity(store.__cimulityCity ?? 1);
 }
 
 /** Generate a city, make it the current one, and save it at once. Returns whether it could be saved. */

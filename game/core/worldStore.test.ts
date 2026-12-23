@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -60,6 +60,10 @@ function resetSingleton(): void {
   delete (globalThis as any).__cimulitySeed;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulitySaved;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulityOpened;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulityLost;
 }
 
 // ---- test lifecycle ----
@@ -544,5 +548,91 @@ describe('cities', () => {
     expect(saveWorld(getWorld())).toBe(true);
     expect(fakeStorage._data[`${STORAGE_KEY}:2`]).toBe(other);
     expect(listCities()!.find((c) => c.number === 3)).toMatchObject({ seed: 77 });
+  });
+});
+
+describe('one city in two tabs', () => {
+  /** Runs `act` as another tab: the same storage, but its own World and city. */
+  function inTab(tab: Record<string, unknown>, act: () => void): void {
+    const all = globalThis as unknown as Record<string, unknown>;
+    const mine = Object.keys(all).filter((key) => key.startsWith('__cimulity')).map((key) => [key, all[key]]);
+    resetSingleton();
+    Object.assign(all, tab);
+    act();
+    for (const key of Object.keys(all)) if (key.startsWith('__cimulity')) tab[key] = all[key];
+    resetSingleton();
+    Object.assign(all, Object.fromEntries(mine));
+  }
+  const saveMoney = (money: number) => {
+    getWorld().setMoney(money);
+    return saveWorld(getWorld());
+  };
+  const savedMoney = () => JSON.parse(fakeStorage._data[STORAGE_KEY]).m;
+  let other: Record<string, unknown>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    other = {};
+    newCity(1);
+    saveMoney(100);
+    vi.advanceTimersByTime(1000);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('only the tab that opened it last writes it', () => {
+    inTab(other, () => { openCity(1); });
+    // Before the newer tab has written anything itself; and nothing is wrong that Menu should warn about.
+    expect(saveMoney(1)).toBe(true);
+    expect(savedMoney()).toBe(100);
+    inTab(other, () => { saveMoney(200); });
+    saveMoney(1);
+    expect(savedMoney()).toBe(200);
+  });
+
+  it('taking it back loads what the other tab saved, and stops that one', () => {
+    inTab(other, () => { openCity(1); saveMoney(200); });
+    saveMoney(1);
+    vi.advanceTimersByTime(1000);
+    expect(reopenCity()).toBe(true);
+    expect(getWorld().getMoney()).toBe(200);
+    saveMoney(300);
+    inTab(other, () => { saveMoney(2); });
+    expect(savedMoney()).toBe(300);
+  });
+
+  it('a city that the other tab opened and then deleted stays deleted', () => {
+    inTab(other, () => { openCity(1); });
+    saveMoney(1);
+    inTab(other, () => { deleteCity(1); });
+    saveMoney(2);
+    expect(listCities()).toEqual([]);
+    expect(reopenCity()).toBe(false);
+  });
+
+  it('does not mind another city in another tab', () => {
+    inTab(other, () => { newCity(2); saveMoney(200); });
+    saveMoney(150);
+    expect(savedMoney()).toBe(150);
+  });
+
+  it('tells the older tab once it hears of it', () => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    vi.stubGlobal('document', page);
+    const onLost = vi.fn();
+    const stop = watchForOtherTab(onLost);
+    saveMoney(150);
+    page.dispatchEvent(new Event('storage'));
+    expect(onLost).not.toHaveBeenCalled();
+    inTab(other, () => { openCity(1); });
+    page.dispatchEvent(new Event('storage'));
+    page.dispatchEvent(new Event('visibilitychange'));
+    expect(onLost).toHaveBeenCalledTimes(2);
+    stop();
+    page.dispatchEvent(new Event('storage'));
+    expect(onLost).toHaveBeenCalledTimes(2);
   });
 });

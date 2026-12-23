@@ -79,6 +79,7 @@ cimulity/
 │   ├── components/               # React components
 │   │   ├── HomeScreen.tsx        # Continue, New Game, Load Game
 │   │   ├── MapPicture.tsx        # A map picture drawn as the diamond the game shows
+│   │   ├── OtherTabScreen.tsx    # Instead of the game once another tab opened the city
 │   │   ├── CityScreen.tsx        # The running game: canvas, and the column of panels over it
 │   │   ├── GameCanvas.tsx        # PixiJS mount point
 │   │   ├── TopBar.tsx            # City figures, pause, speed, Data, Stats, Mute, Menu
@@ -105,7 +106,7 @@ cimulity/
 │   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
 │   │   ├── migrationStatus.ts    # "Homes fill" text, and whether happiness has slowed homes for a while
 │   │   └── sampleStats.ts        # Time series for Stats and the warnings that wait: append, same-tick replace, restart
-│   ├── page.tsx                  # Home screen or game
+│   ├── page.tsx                  # Home screen, game or OtherTabScreen
 │   ├── layout.tsx                # Root layout
 │   ├── manifest.ts               # PWA manifest
 │   └── globals.css               # Colour tokens and global styles
@@ -335,7 +336,7 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 
 ### Home Screen and City Saves
 
-`app/page.tsx` renders `HomeScreen` or `CityScreen`, **never both**. Starting or loading a city mounts the game and `Menu` unmounts it, so no simulation, autosave, or keyboard shortcut runs behind the menu. Every page load lands on the home screen. React reaches the saved cities only through `worldStore`.
+`app/page.tsx` renders `HomeScreen`, `CityScreen` or `OtherTabScreen`, **always one alone**. Starting or loading a city mounts the game and leaving it unmounts it, so no simulation, autosave, or keyboard shortcut runs behind the other two. Every page load lands on the home screen. React reaches the saved cities only through `worldStore`.
 
 | `localStorage` key | Content |
 |---|---|
@@ -345,7 +346,8 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 
 - **The save keys are the truth.** `listCities` scans them and loads each save with the real `deserializeWorldInto`, so "damaged" and the population shown are exact. The index holds only what no save does; losing it costs seeds and dates, never a city.
 - **City numbers are not reused**, or a forgotten tab could save a deleted city over a new one. A new city gets its number at its first save that works and is number 0 until then, so an unsaved city never holds a number another tab could be given.
-- **An unchanged city is not written.** `saveWorld` compares with the text this tab last read or wrote, so a paused tab cannot put an old copy over a city played on in another tab. If the save is gone, it is written back. The same city *running* in two tabs still overwrites itself.
+- **The newest tab has the city.** Opening a city writes the time to `opened` in the index. A tab that finds a later time there than its own never writes that city again (`cityLost`, checked in every `saveWorld`), and `watchForOtherTab` puts `OtherTabScreen` in place of its game, where the player can load the current copy and so take the city back. Reacting to a write of the save itself would be wrong: the old tab usually writes first.
+- **An unchanged city is not written**: `saveWorld` compares with the text this tab last read or wrote. If the save is gone, it is written back.
 - **`MAX_CITIES` is 6** because the largest save that could be built is 341 KiB, and the browser's limit of about 5 MiB is shared by every page on the domain.
 - **Seeds** are 32-bit and shown as 8 hex digits; `parseSeed` hashes any other text. A seed rebuilds the starting map, not the city.
 
