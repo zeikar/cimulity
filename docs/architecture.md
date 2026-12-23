@@ -2,7 +2,7 @@
 
 The codebase follows a strict layered architecture to maintain clean separation of concerns.
 
-> **Boundary principle:** input translates browser events into tile coords + active tool → engine (`CommandDispatcher`) orchestrates: it calls tools (pure helpers) to resolve paths and build commands, then applies those commands to core. **Tool-driven** core mutation only happens through engine dispatch. Other sanctioned core writes — simulation (`World.tick`), save hydration (`mapSerialization`), New City reset (`GameSession.resetWorld`), dev-only seeding (`devApi`) — are separate documented paths. Render reads core. React is the shell.
+> **Boundary principle:** input translates browser events into tile coords + active tool → engine (`CommandDispatcher`) orchestrates: it calls tools (pure helpers) to resolve paths and build commands, then applies those commands to core. **Tool-driven** core mutation only happens through engine dispatch. Other sanctioned core writes — simulation (`World.tick`), save hydration (`mapSerialization`), starting a city from the home screen (`worldStore.newCity`), dev-only resets and seeding (`GameSession.resetWorld`, `devApi`) — are separate documented paths. Render reads core. React is the shell.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -10,6 +10,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │  - HUD mirrors (fps, camera, sim) + toolbar control state    │
 │    (tool, speed, pause, mute) + buffered toolbar commands    │
 │  - GameCanvas, GameHUD, Toolbar, MilestoneBanner             │
+│  - HomeScreen or CityScreen (the game), never both           │
 └────────────────────┬────────────────────────────────────────┘
                      │ Callbacks & Events
                      ↓
@@ -48,7 +49,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │    capacity inputs, read by sim, render, persistence)        │
 │  - LandValueMap (derived land-value field)                   │
 │  - GameLoop (fixed-timestep tick driver; pause + speed)      │
-│  - worldStore (process-wide singleton + localStorage save)   │
+│  - worldStore (process-wide singleton + saved cities)        │
 │  - mapSerialization (versioned save envelope + hydration)    │
 │    (save scheduling lives in GameSession)                    │
 └────────────────────┬────────────────────────────────────────┘
@@ -71,20 +72,24 @@ The codebase follows a strict layered architecture to maintain clean separation 
 cimulity/
 ├── app/                          # Next.js App Router
 │   ├── components/               # React components
+│   │   ├── HomeScreen.tsx        # Continue, New Game, Load Game
+│   │   ├── MapPicture.tsx        # A map picture drawn as the diamond the game shows
+│   │   ├── CityScreen.tsx        # The running game: canvas, HUD, toolbar, Menu button
 │   │   ├── GameCanvas.tsx        # PixiJS mount point
 │   │   ├── GameHUD.tsx           # HUD overlay
 │   │   ├── DataViewPanel.tsx     # Traffic/Jobs data-view toggle + legend
 │   │   ├── Toolbar.tsx           # Tool selection UI (locked tools dimmed, still selectable)
 │   │   ├── MilestoneBanner.tsx   # Tier-reached message, or why the held tool is locked
 │   │   └── StatusBar.tsx         # Bottom bar: intro, GitHub link, hub credit
-│   ├── hooks/                    # Derived-state helpers for the HUD/stats panel
+│   ├── hooks/                    # Derived-state helpers for the HUD, stats panel and home screen
+│   │   ├── citySummary.ts        # Every home-screen sentence about a saved city
 │   │   ├── laborStatus.ts        # Employment/unemployment HUD text from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net-flow/funded-%/warning HUD text from budget scalars
 │   │   ├── milestoneStatus.ts    # Every milestone/locked-tool sentence: HUD goal, tooltip, banner
 │   │   ├── migrationStatus.ts    # Happiness row text: what happiness does to home growth
 │   │   ├── sampleStats.ts        # Stats-panel time-series sampling reducer
 │   │   └── useStatsHistory.ts    # React hook wrapping sampleStats for the stats panel
-│   ├── page.tsx                  # Main game page
+│   ├── page.tsx                  # Home screen or game
 │   ├── layout.tsx                # Root layout
 │   ├── manifest.ts               # PWA manifest
 │   └── globals.css               # Global styles
@@ -130,13 +135,16 @@ cimulity/
 │   │   ├── trafficAssignment.ts  # Loads commute flows onto road tiles → 0..255 congestion
 │   │   ├── TrafficMap.ts         # Dirty/lazy traffic-congestion holder
 │   │   ├── GameLoop.ts           # Fixed-timestep loop
-│   │   ├── worldStore.ts         # Process-wide singleton + localStorage
+│   │   ├── seed.ts               # Map seeds as text: parse, format, random
+│   │   ├── worldStore.ts         # Process-wide singleton + saved cities in localStorage
 │   │   └── mapSerialization.ts   # Versioned save format
 │   │
 │   ├── render/                   # Rendering layer (draws from core)
 │   │   ├── PixiApp.ts            # PixiJS lifecycle + culling
 │   │   ├── Camera.ts             # Camera system
 │   │   ├── cameraConstraints.ts  # Bounds + centering math
+│   │   ├── startTile.ts          # Where the camera opens
+│   │   ├── mapPicture.ts         # A whole map as pixels, for the home screen
 │   │   ├── IsoTransform.ts       # Coordinate transforms
 │   │   ├── viewportCulling.ts    # Visible-tile bounds
 │   │   ├── TileRenderer.ts       # Tile + building mounting
@@ -193,6 +201,7 @@ tileY = (screenY/16 - screenX/32) / 2
 - **Pan**: Move cursor within 32px of any canvas edge; speed scales with proximity (up to 600px/s)
 - **Zoom**: Mouse wheel zooms around cursor position (not center)
 - **Constraints**: Pan limited to map boundaries, zoom 0.25x - 2x
+- **Opening position**: `startTile` picks the centre of the best 17x17 window: the one with the most built tiles, or on an empty map the one with the most flat land, preferring the middle. A window resize keeps the middle of the view in place
 - **Algorithm**: scalar position + zoom arithmetic for screen↔world conversion; Pixi container `position` + `scale` applied for rendering
 
 ```typescript
@@ -224,7 +233,7 @@ Each tick (`World.tick`, 1 tick = 1 day):
 2. Recomputes utility and coverage maps if dirty or on their own cadence: `PowerMap` (binary road-BFS reachability from power plants), `WaterMap` (same pattern for water towers), `ServiceCoverageMap` (police), `FireCoverageMap` (fire), `HospitalCoverageMap` (hospital), and `SchoolCoverageMap` (school) — all four coverage maps use `propagateServiceCoverage` + the same constants, each hard-coding its own source type, graded 0..255 intensity, MAX across stations via min-distance. These are not persisted. In the same step, `TrafficMap` recomputes if dirty, or force-recomputes every `TRAFFIC_INTERVAL` (16) ticks — traffic is a simulation input now (it feeds land value and happiness, see below), so there is no "unread, skip the cadence recompute" guard. A traffic recompute always force-refreshes `LaborMarketMap` first (see "Traffic & Labor Market" below), since traffic loads the labor market's matched commute flows. Traffic resolves before land value (step 3 reads the congestion snapshot produced here), and both maps are then frozen read-only for the rest of the tick.
 3. Recomputes land value if dirty, or unconditionally on `LAND_VALUE_INTERVAL` cadence (defense-in-depth). **Land value depends on coverage and traffic being fresh** (it reads the four coverage maps and the `TrafficMap` computed in step 2); a coverage or traffic change marks land value dirty, so all three are always in sync.
 4. Heals all `DIRT` tiles back to `GRASS`
-5. On a month-boundary day (`day % DAYS_PER_MONTH === 0`), settles a month at the pre-growth population: tax income (`TAX_PER_POP` per resident) minus structure and road upkeep (per-`StructureType` `*_UPKEEP` constants via `structureUpkeep`, plus `ROAD_UPKEEP` per road tile), through `earn`/`trySpend` — the treasury floors at 0 and unpayable upkeep is forgone, not carried as debt. The settlement also records how much of that upkeep it actually paid, as a per-mille ratio `r = due > 0 ? paid/due : 1` (`paid` is the clamped charge; one uniform ratio covers structures AND roads, no priority order between them) — persisted as `sf` in the save envelope, full (`1000`) on New City. Because this settlement precedes the growth pass below, a tick that is both a month boundary and a growth tick is already gated by that same month's payment.
+5. On a month-boundary day (`day % DAYS_PER_MONTH === 0`), settles a month at the pre-growth population: tax income (`TAX_PER_POP` per resident) minus structure and road upkeep (per-`StructureType` `*_UPKEEP` constants via `structureUpkeep`, plus `ROAD_UPKEEP` per road tile), through `earn`/`trySpend` — the treasury floors at 0 and unpayable upkeep is forgone, not carried as debt. The settlement also records how much of that upkeep it actually paid, as a per-mille ratio `r = due > 0 ? paid/due : 1` (`paid` is the clamped charge; one uniform ratio covers structures AND roads, no priority order between them) — persisted as `sf` in the save envelope, full (`1000`) in a new city. Because this settlement precedes the growth pass below, a tick that is both a month boundary and a growth tick is already gated by that same month's payment.
 6. On growth ticks (`tickCount % ZONE_GROWTH_INTERVAL === 0`), first recomputes happiness and derives this pass's home growth pace from it (`migrationPace`, see "Feedback into land value and happiness" below), then runs an **abandonment sweep** over every building (added service-v8 / save v18 — `Building.abandoned: boolean`): if land value at the anchor no longer supports the building's level, it flips `abandoned = true`; if a previously-abandoned building's anchor land value now supports its level again, it flips back to `false`. The value it reads is the anchor's **uncongested** land value (`LandValueMap.getUncongestedValue`), not the congested `getValue` every growth gate below reads, and the verdict reads neither congestion nor the service-funding ratio; why is documented once at the sweep in `World.tick`. Either flip freezes the building for the rest of this tick — recorded in a `frozenThisTick` set, not the live `abandoned` field, so a building that just re-occupied is still skipped by growth/merge below. That freeze skip sits after `age += 1`, so a derelict with road and power keeps aging and does not re-earn its cooldown from zero on recovery. Abandoned buildings are excluded from population, jobs, demand, and the labor market; the sweep runs before demand is (re)computed so this tick's growth pass already sees demand net of the buildings that just went derelict. The render layer shows a derelict tint with dark windows.
 
    The pass then walks zone tiles in two branches — **both require frontage road access**, though neither requires the tile itself to touch a road, and both skip any building frozen this tick:
@@ -271,7 +280,7 @@ Each tick (`World.tick`, 1 tick = 1 day):
 - **Rising**: `nextMilestone` returns the same tier or one higher, never more. The next tier needs its population AND at least one of every structure type the current tier unlocked. Population alone is not enough, because zoning first and placing the power plant last fills a whole city in one growth pass.
 - **Never falling**: the tier is the highest one ever reached. Losing population or demolishing a required building takes nothing away, so a player can never be locked out of the building that would repair the city. Only `World.reset` returns it to 0. Because it cannot be derived from the map, it is saved as the required field `ms` (0..3) and restored exactly as stored.
 - **Lock**: the first line of `classifyStructurePlacement` in `ToolActions.ts` rejects a type whose `requiredMilestone` is above the current tier. Click, drag, and both previews all go through that classifier; `applyCommands` has no lock of its own. Roads, zones, terrain tools, and bulldoze have no tier.
-- **UI**: `TickUpdate` carries `milestone` and `missingForNext`. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or New City. The same branch clears the hover preview, because a footprint under a still pointer would otherwise stay red after its tool unlocks. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
+- **UI**: `TickUpdate` carries `milestone` and `missingForNext`. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or a new city. The same branch clears the hover preview, because a footprint under a still pointer would otherwise stay red after its tool unlocks. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
 - **Dev**: `window.__cimulity.world.setMilestone(3)` unlocks everything. The placement lock reads it at once, the HUD and toolbar catch up at the next tick or placement, and the message and its sound appear only on a running tick.
 
 ### Traffic & Labor Market
@@ -293,23 +302,39 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 - **Dirty/lazy pattern**: both holders mirror the coverage-map holders (`recompute(...)`/`clear()`), but `getTrafficMap()` and `getLaborMarket()` *drain* dirtiness on read (recompute-if-dirty before returning) — the coverage getters do not. `CommandDispatcher` mark-only-dirties both traffic and labor (no eager drain — the getters already drain lazily) whenever a tool-driven edit invalidates power/water/service coverage (any structure or road change) or removes a building — a bulldozed building changes the origin/destination set, so it feeds the same invalidation path.
 - **Data-view overlay** (`game/render/dataView.ts`, `dataViewColors.ts`, `game/render/overlays/DataViewOverlay.ts`, `app/components/DataViewPanel.tsx`): render-only — reads `world.getTrafficMap()` and `world.getLaborMarket().getFlows()`, never mutates core, respecting the layer boundary; its drain-on-read contract is unchanged by the feedback wiring above. A HUD panel toggles None/Traffic/Jobs. Traffic draws a green→yellow→red diamond over each loaded (congestion > 0) road tile; Jobs draws a red→yellow→green employment-share diamond over each building's footprint cells (grey = "no data," i.e. abandoned or zero-worker/zero-capacity; a road-less but occupied building is red, not grey, since it represents real unemployment/unfillable capacity rather than missing data).
 
+### Home Screen and City Saves
+
+`app/page.tsx` renders `HomeScreen` or `CityScreen`, **never both**. Starting or loading a city mounts the game and `Menu` unmounts it, so no simulation, autosave, or keyboard shortcut runs behind the menu. Every page load lands on the home screen. React reaches the saved cities only through `worldStore`.
+
+| `localStorage` key | Content |
+|---|---|
+| `cimulity:save:v21` | City 1 |
+| `cimulity:save:v21:2`, `:3`, ... | The other cities, same format |
+| `cimulity:cities:v21` | Index: `{ next, cities: { "2": { seed, opened } } }` |
+
+- **The save keys are the truth.** `listCities` scans them and loads each save with the real `deserializeWorldInto`, so "damaged" and the population shown are exact. The index holds only what no save does; losing it costs seeds and dates, never a city.
+- **City numbers are not reused**, or a forgotten tab could save a deleted city over a new one. A new city gets its number at its first save that works and is number 0 until then, so an unsaved city never holds a number another tab could be given.
+- **An unchanged city is not written.** `saveWorld` compares with the text this tab last read or wrote, so a paused tab cannot put an old copy over a city played on in another tab. The same city *running* in two tabs still overwrites itself.
+- **`MAX_CITIES` is 6** because the largest save that could be built is 341 KiB, and the browser's limit of about 5 MiB is shared by every page on the domain.
+- **Seeds** are 32-bit and shown as 8 hex digits; `parseSeed` hashes any other text. A seed rebuilds the starting map, not the city.
+
 ### Sound
 
 `game/audio/` is a leaf layer: only `GameSession` calls it, and it imports nothing from the other layers. It knows sound names, not tools; `TOOL_SOUNDS` in `GameSession.ts` maps one to the other. The sounds are synthesized from the table in `sounds.ts`, so there are no audio files.
 
-- **Two trigger points, both in `GameSession`**: `markIfChanged`, once per click or drag that changed tiles, and the milestone branch of the game-loop callback, next to `onMilestone`. Loading, autosave, New City, dev seeding, zone growth, and abandonment pass through neither, so they are silent. A refused placement is silent too: the result cannot tell "refused" from "nothing to do".
+- **Two trigger points, both in `GameSession`**: `markIfChanged`, once per click or drag that changed tiles, and the milestone branch of the game-loop callback, next to `onMilestone`. Loading or starting a city, autosave, dev seeding, zone growth, and abandonment pass through neither, so they are silent. A refused placement is silent too: the result cannot tell "refused" from "nothing to do".
 - **Drop rule**: a sound that cannot start now is dropped, never queued, because played late it would belong to nothing on screen. Browsers allow audio only after a user gesture, so gestures create or resume the `AudioContext` and `play` never does. A hidden tab suspends it.
-- **Muted means no `AudioContext`**: muting closes the context, which also cuts a playing sound, and none is created until sound is turned on again. The engine owns the flag and React mirrors it through `onMuteChange`, as with pause. It is stored in `localStorage['cimulity:muted']`, apart from the city save, so New City and new save versions leave it alone.
+- **Muted means no `AudioContext`**: muting closes the context, which also cuts a playing sound, and none is created until sound is turned on again. The engine owns the flag and React mirrors it through `onMuteChange`, as with pause. It is stored in `localStorage['cimulity:muted']`, apart from the city saves, so starting or deleting a city and new save versions leave it alone.
 
 ### Procedural terrain generation
 
 Pipeline: `createRng(seed)` → `fbm2d` (raw noise) → `shapeHeightmap` (gamma + median filter + quantize) → `buildWaterMask` (exact-count selection over the noise field to drive elevation clamping). `generateTerrain` still returns tile-shaped `{ elevations, waterMask }`; `World.reset({ regenerate: true })` projects those tile heights into `(height + 1) × (width + 1)` shared `vertexHeights` by taking the minimum touching tile height at each vertex. Water is derived from vertices: a tile is water if any of its four corner vertices is `<= SEA_LEVEL`. Terrain tools edit vertices, not tile cells: each Raise/Lower click targets the clicked tile's four vertices, drag rectangles edit the deduped vertex rectangle, and each vertex write is applied in deterministic row-major order if it passes the player slope cap of 3. A Level/Flatten tool targets the drag-start tile's 4-corner minimum and, for each vertex in the deduped rect, picks the value closest to that target between `[min(h, target), max(h, target)]` for which `canPlayerSetVertexHeight` returns true (so multi-pass convergence on cliffs falls out of the 8-neighbor `MAX_PLAYER_SLOPE_DELTA = 3` cap). Structured-tile protection is two-layer: structured source cells contribute no vertices, and any shared vertex whose write would break an adjacent structured tile's flatness is dropped per-vertex. A successful Lower or Level write that makes any corner of a DIRT tile reach sea level converts that DIRT tile to GRASS.
 
-Default seed: `DEFAULT_NEWCITY_SEED = 0xC15A1E11`.
+Default seed: `DEFAULT_NEWCITY_SEED = 0xC15A1E11`, for worlds made without a seed, such as the dev resets. A city started from the home screen always passes its own.
 
-Invocation rule: `new World(W, H)` and `World.reset({ regenerate: true })` invoke the generator. Save-hydration callsites (`worldStore.getWorld` when a save exists, `deserializeWorldInto` for native v21 saves) construct/reset with `{ regenerate: false }` so the generator does NOT run on load.
+Invocation rule: `new World(W, H)` and `World.reset({ regenerate: true })` invoke the generator. `worldStore.newCity` calls `World.regenerateTerrain(seed)`, and `seedPicture` calls `generateTerrain` directly to draw a seed without a World. Changing the generator therefore changes the map every shared seed makes; saved cities keep theirs. Save-hydration callsites (`openCity` and `listCities` in `worldStore`, `worldStore.getWorld` when a save exists, `deserializeWorldInto` for native v21 saves) construct/reset with `{ regenerate: false }` so the generator does NOT run on load.
 
-Failure fallback: `worldStore.getWorld` invokes `world.reset({ regenerate: true })` if `deserializeWorldInto` fails on a corrupt save, producing a fresh procedural map.
+Failure fallback: a save that `deserializeWorldInto` rejects is refused by `openCity`, listed as damaged, and left alone until the player deletes it. `worldStore.getWorld` still replaces a rejected save with a fresh procedural map, but it reads a save only when no usable `World` is stashed, which after the home screen means a development hot reload that discarded it.
 
 HMR guard: `hasCurrentWorldApi` requires `regenerateTerrain` on the world singleton — stale pre-change singletons are discarded and a new one is created.
 

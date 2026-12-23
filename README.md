@@ -33,10 +33,10 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
   | Town | 300 | One each of those five | Park |
   | City | 800 | Park | Central station |
 
-  Roads, zones, terrain tools, and bulldoze are never locked. A tier once reached is kept until New City, even if the population falls or a required building is demolished
+  Roads, zones, terrain tools, and bulldoze are never locked. A tier once reached is kept for the life of the city, even if the population falls or a required building is demolished
 
 **Simulation**
-- Fixed-timestep loop with speed/pause controls, autosave, and New City reset
+- Fixed-timestep loop with speed/pause controls, autosave, and up to 6 saved cities
 - Zone growth needs power to spawn or grow at all; structure growth, level-up, and the density bump additionally need water, all four service coverages at the anchor, and enough anchor land value. The density bump also needs demand well above the balanced level, except within 8 tiles of a central station, where any demand above the ordinary growth threshold is enough. Homes wait less between growth steps in a happy city and more in an unhappy one (0.5x to 1.5x pace), but are never slowed while the city runs a deficit
 - Land value = road proximity (0.40) + zone-mix diversity (0.10) + service coverage (0.50, avg of the four), plus park or central station proximity (+0.25 max; within 4 tiles of a park or 8 of a station, strongest one wins) and minus road congestion (−0.20 max); both are amenities, not coverage services
 - Population, workforce, and job capacity derive from each building's built structure area, level, and density tier; a fully built-out lot can merge with an equally built-out, aligned neighbour of the same zone (capacity-conserving at equal density tiers, capacity-gaining across mixed tiers), unlocking the top density tier
@@ -46,6 +46,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
 - Money is monthly tax income minus structure and road upkeep, and placing anything spends from it. A month that can't pay its upkeep in full freezes building growth (level-up, structure growth, density, merges) until a month is paid in full again; new buildings still spawn, nothing is abandoned over it, and an empty treasury never blocks demolition
 
 **Display**
+- The page opens on a home screen with Continue, New Game, and Load Game. A new game gets a random map, shown before you start; draw another, or type a seed, because the same seed always makes the same map. Cities are saved in this browser only
 - HUD shows the current tier and progress to the next one, with the buildings still missing or a short tip. Locked tools are dimmed but selectable: holding one explains what unlocks it, and its footprint previews red. Reaching a tier shows a message that lists the new buildings
 - HUD shows projected net flow (income minus upkeep) and the percentage of last month's upkeep actually funded, plus a warning line for growth-freezing shortfalls or a low treasury runway
 - Happiness KPI (0–1): land value, jobs, and budget weighted, minus a congestion penalty; emptied homes count as land value 0. Its HUD row shows how much faster or slower homes grow (`move-in +12%`), `no move-ins` when R demand is 0, or the plain score while a power plant, water tower or service is missing or upkeep went unpaid
@@ -76,6 +77,7 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 - **Terrain**: R raise, F lower, G level/flatten
 - **Time**: Space pause/resume, 1/2/3 speed
 - **Sound**: M mute/unmute
+- **Menu** (top-right) saves and returns to the home screen
 - **Panels**: **[Stats]** (top-right) toggles the sparkline panel. **[Data]** opens the data-view selector; its None/Traffic/Jobs buttons switch the overlay, and closing the selector leaves the chosen overlay active
 
 ## Tech Stack
@@ -107,6 +109,7 @@ See [docs/architecture.md](docs/architecture.md) for the full layer diagram, dir
 - [x] **Central station** - The City reward (2×2, keyboard N, cost 3,000, upkeep 600 a month): lets fully grown buildings within 8 tiles densify on balanced demand, and raises land value there like a wide-reaching park
 - [x] **Happiness/statistics** - Happiness KPI (0..1) that sets how fast homes grow, and a statistics panel with population/money/happiness/congestion/unemployment sparklines
 - [x] **Sound effects** - Four synthesized sounds (build, place a building, demolish, reach a tier) and a Mute button (keyboard M)
+- [x] **Home screen** - Continue, New Game with a map picture and a seed, and Load Game for up to 6 cities
 - [x] **Land-value model** - Road weight rebalanced 0.7→0.40, diversity 0.3→0.10; the four coverage services now contribute a combined service term (weight 0.50, average of the four normalised coverages) atop the additive park/central-station bonus (+0.25) and a subtractive road-congestion penalty (−0.20 max). Services play a dual role: hard-gate level-up at the anchor AND feed land value.
 
 ## Contributing

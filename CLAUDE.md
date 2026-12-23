@@ -22,7 +22,7 @@ npx vitest run -t "snaps to a perfect 45"         # single test by name (substri
 
 Data flows in one direction only, and each layer's job is fixed:
 
-`input` (events → tile coords + active tool) → `engine` (`CommandDispatcher` orchestrates: calls `tools` helpers for path + commands, then writes via `applyCommands` — the only path for tool-driven core mutation) → `core` (also mutated by `World.tick` simulation, save hydration, `GameSession.resetWorld`, and dev-only `devApi` seeding) → `render` (draws from core). React is just the shell.
+`input` (events → tile coords + active tool) → `engine` (`CommandDispatcher` orchestrates: calls `tools` helpers for path + commands, then writes via `applyCommands` — the only path for tool-driven core mutation) → `core` (also mutated by `World.tick` simulation, save hydration, starting a city with `worldStore.newCity`, and dev-only `devApi` seeding and resets) → `render` (draws from core). React is just the shell.
 
 Concretely:
 - **Tools are mutation-free.** A tool's path rule + command builder may *read* `World`/`Map` (e.g. `buildToolCommands(tool, tiles, world)` reads `world.getMap()` to decide intent), but never writes to them. The *only* place tool output reaches core is `applyCommands` in [game/engine/CommandDispatcher.ts](game/engine/CommandDispatcher.ts). Adding a new tool means adding a path branch in `pathForTool` and a command builder — not reaching into core mutation from the tool.
@@ -41,12 +41,12 @@ All content in this repository — code, comments, identifiers, JSDoc, commit me
 The game has no production users. No save-format migrations, no legacy storage-key paths, no transitional code arms unless **explicitly requested**.
 
 When a schema/format changes:
-- Bump the storage key (e.g. `cimulity:save:vN`) so stale saves are never read.
-- Reject any non-current save version in `deserializeWorldInto` — `worldStore` falls back to a fresh procedural world.
+- Bump every storage name in `worldStore` together, so stale saves are never read: `cimulity:save:vN` (City 1), `cimulity:save:vN:2` and up (the other cities), and the index `cimulity:cities:vN`. Up to six old cities then stay behind as unread data; decide in that change whether to delete them.
+- Reject any non-current save version in `deserializeWorldInto` — the home screen lists a rejected save as damaged and never overwrites it.
 - Remove the previous code path in the same change. No deprecation period, no dual-read arms.
 
 If a plan-review (Codex or otherwise) flags "missing migration from vN-1 → vN" as a blocker, treat it as out of scope unless the user asks for it.
 
 ## Testing
 
-Tests are `*.test.ts` colocated next to source under `game/` and `app/`. The coverage gate (80% lines/statements/functions/branches) is **deliberately scoped** to the pure-logic files listed in [vitest.config.ts](vitest.config.ts) (core simulation/save state, tools and CommandDispatcher, pure render-layer geometry/math, and the UI stats-sampling reducer). Pixi render glue, DOM input handlers, `SoundPlayer`, and `GameSession` are intentionally excluded — verify those by gameplay/manual testing, not headless mocks. New pure logic should land in (or alongside) the gated files and stay above threshold.
+Tests are `*.test.ts` colocated next to source under `game/` and `app/`. The coverage gate (80% lines/statements/functions/branches) is **deliberately scoped** to the pure-logic files listed in [vitest.config.ts](vitest.config.ts) (core simulation/save state, tools and CommandDispatcher, pure render-layer geometry/math, and the UI stats-sampling and text helpers). Pixi render glue, DOM input handlers, `SoundPlayer`, and `GameSession` are intentionally excluded — verify those by gameplay/manual testing, not headless mocks. New pure logic should land in (or alongside) the gated files and stay above threshold.

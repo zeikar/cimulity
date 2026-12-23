@@ -34,11 +34,23 @@ Probe with curl first. If down, start in the background with `Bash run_in_backgr
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000 || echo "down"
 ```
 
-### Step 2 — Navigate + wait for dev API
+### Step 2 — Navigate, open a city, wait for dev API
+
+The page opens on the home screen, and `window.__cimulity` exists only in a city. With no saved city, start one on the fixed seed `C15A1E11`; otherwise press `Continue`. Seeding a scene changes that city, and autosave keeps the change.
 
 ```js
-// mcp__plugin_playwright_playwright__browser_navigate { url: "http://localhost:3000" }
-// then:
+// mcp__plugin_playwright_playwright__browser_run_code_unsafe, after browser_navigate { url: "http://localhost:3000" }
+async (page) => {
+  const start = page.getByRole('button', { name: 'Start', exact: true });
+  const resume = page.getByRole('button', { name: /^Continue/ });
+  await start.or(resume).waitFor();
+  if (await resume.isVisible()) return resume.click();
+  await page.fill('#seed', 'C15A1E11');
+  await start.click();
+}
+```
+
+```js
 // mcp__plugin_playwright_playwright__browser_evaluate { function: ... }
 async () => {
   for (let i = 0; i < 30; i++) {
@@ -149,7 +161,7 @@ Also: do NOT shut down the user's dev server. If the skill started one in Step 1
 
 When code changes during a session (HMR-detected), the renderer may keep stale cached `GraphicsContext` objects (e.g. `CubeBuildingVisual.cache`). For visual changes that affect geometry/colors:
 
-1. Either **hard-reload** the page (`browser_navigate http://localhost:3000`) — fresh `GameSession`, fresh `installDevApi`, fresh renderer caches.
+1. Either **hard-reload** the page (`browser_navigate http://localhost:3000`) and press `Continue` (Step 2) — fresh `GameSession`, fresh `installDevApi`, fresh renderer caches.
 2. Or call `api.dev.resetFlat()` then re-seed — wipes BuildingMap (which forces all building visuals to unmount + remount).
 
 A pure HMR update without a reload often won't show the change because the existing display objects still hold the old `GraphicsContext`.
@@ -166,7 +178,7 @@ A pure HMR update without a reload often won't show the change because the exist
 | `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`. |
 | `.dev.markDirty()` | Force full renderer redraw on next frame. |
 | `.dev.resetFlat()` | Empty, flat, all-grass map at Settlement. |
-| `.dev.resetWorld()` | Full New City reset: generated terrain, Settlement. |
+| `.dev.resetWorld()` | Empty the open city: default generated terrain, Settlement. |
 | `.world.setMilestone(n)` | Set the population tier, 0 (Settlement) to 3 (City, everything unlocked). |
 
 Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by [GameSession.start](../../../game/engine/GameSession.ts). Uninstalled on `GameSession.dispose()` and stripped in production.
@@ -174,7 +186,7 @@ Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by
 ## Anti-patterns
 
 - **Direct mutation of `window.__cimulityWorld`** in tests when `__cimulity.dev.seedScene` would do — the dev API takes care of `markDirty()` + id-floor automatically.
-- **Forgetting to reset the camera** before screenshotting. The default camera is at `(600, -590)` looking outside the seeded test area. Always call `dev.setCameraTile(...)` before the screenshot.
+- **Forgetting to reset the camera** before screenshotting. The camera opens on the city, or on flat land when the map is empty, not on the seeded test area. Always call `dev.setCameraTile(...)` before the screenshot.
 - **Trusting HMR for renderer cache changes**. If your change is in `CubeBuildingVisual` / `cubeGeometry.ts` / `palette.ts` / `DiamondTileVisual.ts`, hard-reload the page after the edit — the renderer's display-object map + the visual's `GraphicsContext` cache survive HMR.
 - **Screenshotting without `clearExisting: false`** when iterating on a single scene. Each `seedScene` call wipes prior buildings; if you want to add to an existing scene, pass `clearExisting: false`.
 - **Asserting pixel-exact equality** between before/after screenshots. Iso draw order can shift by 1px across HMR; compare visually or use a tolerance-based diff if regression testing.

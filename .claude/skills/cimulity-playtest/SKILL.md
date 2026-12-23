@@ -20,7 +20,7 @@ description: Drive a Playwright browser to actually PLAY Cimulity through real i
 
 ## Hard constraints
 
-- **The Playwright MCP has ONE browser.** Never run two playtest agents concurrently — they fight over the same tab. Run personas **sequentially**, and confirm the previous one is actually stopped (Step 5) before starting the next. Each persona resets the world at the **start** of its own session, never at the end. `window.__kit` is a shared mutable global with no session ownership, so a genuine collision would corrupt coordinate maths silently, with no way to detect it afterwards — which is why the rule is "never concurrent", not "be careful".
+- **The Playwright MCP has ONE browser.** Never run two playtest agents concurrently — they fight over the same tab. Run personas **sequentially**, and confirm the previous one is actually stopped (Step 5) before starting the next. Each persona starts its own city at the **start** of its session (Step 2) and never resets it at the end. `window.__kit` is a shared mutable global with no session ownership, so a genuine collision would corrupt coordinate maths silently, with no way to detect it afterwards — which is why the rule is "never concurrent", not "be careful".
 - The canvas has **no accessibility tree**: `browser_click` cannot target tiles. Use `browser_run_code_unsafe` → `page.mouse.click(x, y)`. The HUD (toolbar, panels, stat readouts) *is* real DOM and can be read with `innerText`.
 - **A new city starts as a Settlement with most buildings locked** (see "Milestones" under the rules below). Play through the locks when judging progression. To test something later in the game, call `window.__cimulity.world.setMilestone(3)` to unlock everything, **while the game is running**: the placement lock lifts at once, but while paused the HUD, toolbar and message do not update. Then click `Dismiss` on the milestone message (or wait 10 seconds) before any screenshot. `resetWorld`, `resetFlat` and `regenerateTerrain` go back to Settlement, so call it after them, and say in the report that you used it.
 - `window.__cimulity.dev` exposes only `seedScene / setCameraTile / markDirty / resetWorld / saveNow / regenerateTerrain / resetFlat`. There is **no `executeClick`** — placement must go through real input, which is the point.
@@ -36,9 +36,14 @@ npm run dev > /tmp/cimulity-dev.log 2>&1 &
 
 Verify the page title is `Cimulity` after navigating — a 200 on :3000 may be a different app.
 
-## Step 2 — Install the play kit
+## Step 2 — Start a city, then install the play kit
 
-Navigate, wait for the dev API, then inject helpers once per page load:
+The page opens on the home screen, and `window.__cimulity` exists only in a city. Its buttons are ordinary DOM, so `browser_click` works there:
+
+- **A persona starts a new city:** `Menu` if a city is open, `New Game`, then `Start`. With no saved city the page is already on New Game. Put the seed in your report. The previous persona's city stays saved. If `New Game` is dimmed, all 6 city places are in use: ask the dispatcher which city to delete.
+- **After a page reload,** press `Continue` to go on with the same city.
+
+Then wait for the dev API and inject the helpers, once per visit to a city:
 
 ```js
 // browser_run_code_unsafe
@@ -96,6 +101,8 @@ async (page) => {
                  capacity: lm.getJobsCapacity(), filled: lm.getJobsFilled() };
       },
     };
+    // The camera opens on the city or on flat land, not on the tile `cam` assumes.
+    window.__kit.recentre(32, 32);
     return true;
   });
 }
@@ -248,13 +255,13 @@ Only after the world is confirmed static should you take measurements from it, o
 
 **Say in the prompt that no other playtest is running.** Once you have stopped the previous session, tell the next one so explicitly. A run-3 agent saw a stale system reminder still listing the already-stopped run-2 agent, correctly applied the one-browser rule, and halted mid-session to ask — burning its budget on a collision that did not exist. One sentence ("you are the only agent on the browser; any earlier playtest has been stopped") prevents it.
 
-**Do NOT edit source or switch git branches while a playtest is in flight.** This is the most destructive mistake available to the dispatcher, and it is silent. Editing a component the running page has loaded makes Next.js Fast Refresh hot-swap it against a stale scope; the resulting `ReferenceError` cascades into a "performing full reload", and on reload `worldStore` re-hydrates from the **localStorage autosave** — so the agent's built city is replaced by whatever was last saved, while money and population keep ticking from that older state. Nothing appears on screen. The agent sees its roads and structures reverted to grass with a bank balance that kept growing, has no way to tell a game bug from a harness artifact, and its numbers are worthless from that point. Observed once, and it cost a whole session plus a false "the game corrupts saves" bug report. Land your edits first, or wait.
+**Do NOT edit source or switch git branches while a playtest is in flight.** This is the most destructive mistake available to the dispatcher, and it is silent. Editing a component the running page has loaded makes Next.js Fast Refresh hot-swap it against a stale scope; the resulting `ReferenceError` cascades into a "performing full reload", which throws the agent back to the home screen, and `Continue` loads the **localStorage autosave** — so the agent's built city is replaced by whatever was last saved, and money and population go on from that older state. No message explains it. The agent sees its roads and structures reverted to grass with a bank balance that kept growing, has no way to tell a game bug from a harness artifact, and its numbers are worthless from that point. Observed once, and it cost a whole session plus a false "the game corrupts saves" bug report. Land your edits first, or wait.
 
 **Findings that only reproduce on the dev server are not product findings.** Before recording any crash or corruption an agent reports, hard-reload a clean page and try to reproduce it. A `ReferenceError` naming a variable that demonstrably exists in the source, or a placement that fails only on a world that survived a Fast Refresh reload, is harness noise — file it as a harness hazard, never as a game bug, or the record fills with things no player can hit.
 
 ## Gotchas
 
-- After a hot reload the page's `__kit` is gone — re-inject it.
+- After a page reload `__kit` is gone: press `Continue`, then re-inject it. Re-inject it after `Menu` too, because the old kit holds the previous city's dev API.
 - `getTrafficMap()` and `getLaborMarket()` drain their dirty flags on read. Harmless, but it means reading them is not perfectly passive.
 - `dirt` heals to grass each tick; pause before inspecting terrain edits.
 - `seedScene` refuses structure tiles (power plant, water tower, services, park, central station) by design — place those with their tools once their milestone is reached, which is what this skill does anyway.
