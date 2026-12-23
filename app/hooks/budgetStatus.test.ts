@@ -24,7 +24,7 @@ describe('budgetStatus', () => {
   ])(
     'money=%i income=%i upkeep=%i perMille=%i → netFlow=%i fundedPercent=%i underfunded=%s',
     (money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille, netFlow, fundedPercent, underfunded, runwayMonths, warning) => {
-      const result = budgetStatus({ money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille });
+      const result = budgetStatus({ population: 100, money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille });
       // Full-object assertion: catches a transposed return literal that a partial
       // check on runwayMonths/warning alone would miss.
       expect(result).toEqual({
@@ -36,13 +36,22 @@ describe('budgetStatus', () => {
       });
     },
   );
+
+  it('blames having no people for a city without any, and gives no advice that would not help', () => {
+    const empty = (money: number, serviceFundingPerMille = 1000) => budgetStatus({ population: 0, money, monthlyIncome: 0, monthlyUpkeep: 200, serviceFundingPerMille }).warning;
+    expect(empty(2401)).toBeNull();
+    expect(empty(2400)).toBe('Nobody lives here to pay tax: the money runs out in about 12 months.');
+    expect(empty(200)).toBe('Nobody lives here to pay tax: the money runs out in about 1 month.');
+    expect(empty(199)).toBe('Nobody lives here to pay tax, so the upkeep goes unpaid.');
+    expect(empty(5000, 500)).toBe('Nobody lives here to pay tax, so the upkeep goes unpaid.');
+  });
 });
 
 // budgetStatus.ts keeps a local copy of the full-funding per-mille so the helper stays free of
 // game/core imports; this pins the copy to the core constant.
 describe('budgetStatus — full-funding constant', () => {
   it('reads exactly FUNDING_FULL_PER_MILLE as fully funded and one less as underfunded', () => {
-    const base = { money: 0, monthlyIncome: 0, monthlyUpkeep: 0 };
+    const base = { population: 100, money: 0, monthlyIncome: 0, monthlyUpkeep: 0 };
     expect(budgetStatus({ ...base, serviceFundingPerMille: FUNDING_FULL_PER_MILLE }).underfunded).toBe(false);
     expect(budgetStatus({ ...base, serviceFundingPerMille: FUNDING_FULL_PER_MILLE - 1 }).underfunded).toBe(true);
   });

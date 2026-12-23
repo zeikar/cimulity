@@ -1,6 +1,6 @@
-// budgetStatus: display-only derived arithmetic over the four budget scalars
-// (money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille) that World
-// already tracks. Lives beside laborStatus.ts — no game/core imports, no
+// budgetStatus: display-only derived arithmetic over the population and the four
+// budget scalars (money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille) that
+// World already tracks. Lives beside laborStatus.ts — no game/core imports, no
 // React, no side effects.
 
 // Mirrors game/core/serviceFunding.FUNDING_FULL_PER_MILLE. Duplicated (not
@@ -13,6 +13,7 @@ const FUNDING_FULL_PER_MILLE = 1000;
 const RUNWAY_WARNING_MONTHS = 12;
 
 export type BudgetInput = {
+  population: number;
   money: number;
   monthlyIncome: number;
   monthlyUpkeep: number;
@@ -28,7 +29,7 @@ export type BudgetStatus = {
 };
 
 export function budgetStatus(input: BudgetInput): BudgetStatus {
-  const { money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille } = input;
+  const { population, money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille } = input;
   const netFlow = monthlyIncome - monthlyUpkeep;
   // WHY "funded N%", not a service level: this is the share of last month's
   // upkeep bill actually PAID (see fundingPerMille in game/core/serviceFunding.ts),
@@ -38,22 +39,30 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
   // Ceil, so any money left reads at least one month; 0 only once the treasury is already empty.
   const runwayMonths = netFlow < 0 ? Math.ceil(money / -netFlow) : null;
 
+  const months = `${runwayMonths} ${runwayMonths === 1 ? 'month' : 'months'}`;
+  const runsOut = runwayMonths !== null && runwayMonths <= RUNWAY_WARNING_MONTHS;
+  // The settlement adds income, then pays min(upkeep, money): it comes up short whenever the
+  // treasury can't absorb one month's deficit, not only once it is already empty.
+  const nextUnpaid = netFlow < 0 && money < -netFlow;
+
   let warning: string | null = null;
-  // WHY underfunded wins over the runway forecast: underfunded is a LIVE consequence
-  // (growth is frozen right now, as of the last settlement), while runwayMonths is a
-  // projection of what might happen later. A live consequence always outranks a forecast.
-  if (underfunded) {
+  if (population === 0) {
+    // It gives no advice: the line below it on the card names what the first home waits for. Nor does it say that growth
+    // stops, because new homes appear in an unpaid month too.
+    if (underfunded || nextUnpaid) warning = 'Nobody lives here to pay tax, so the upkeep goes unpaid.';
+    else if (runsOut) warning = `Nobody lives here to pay tax: the money runs out in about ${months}.`;
+  } else if (underfunded) {
+    // WHY underfunded wins over the runway forecast: underfunded is a LIVE consequence
+    // (growth is frozen right now, as of the last settlement), while runwayMonths is a
+    // projection of what might happen later. A live consequence always outranks a forecast.
     // It says how long the freeze lasts, since net flow may already be positive while last
     // month's shortfall still holds growth. It does not say "add homes": an unpaid month always
     // leaves no money, and a zone tile costs some, while bulldozing works without any.
     warning = `Upkeep only ${fundedPercent}% paid: no growth until a full month is paid. Bulldoze spare services.`;
-  } else if (netFlow < 0 && money < -netFlow) {
-    // The settlement adds income, then pays min(upkeep, money): it comes up short whenever the
-    // treasury can't absorb one month's deficit, not only once it is already empty.
+  } else if (nextUnpaid) {
     warning = 'The next month goes unpaid and stops growth. Add homes or cut spare services.';
-  } else if (runwayMonths !== null && runwayMonths <= RUNWAY_WARNING_MONTHS) {
-    const monthWord = runwayMonths === 1 ? 'month' : 'months';
-    warning = `The money runs out in about ${runwayMonths} ${monthWord}. Add homes or cut spare services.`;
+  } else if (runsOut) {
+    warning = `The money runs out in about ${months}. Add homes or cut spare services.`;
   }
 
   return { netFlow, fundedPercent, underfunded, runwayMonths, warning };

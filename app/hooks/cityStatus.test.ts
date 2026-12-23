@@ -163,6 +163,12 @@ describe('a city that spent its money before the first home', () => {
     expect(city.run(120, () => expect(city.card).toMatchObject(BROKE)).population).toBe(0);
   });
 
+  it('says why the money runs out while there is still some, and what to do for people', () => {
+    const city = new City().build(PLANT);
+    city.world.setMoney(1475);
+    expect(city.run(1).card).toMatchObject({ notice: { tone: 'bad', text: 'Nobody lives here to pay tax: the money runs out in about 8 months.' }, needs: NO_HOMES, advice: null });
+  });
+
   it('stays silent while people can still come without money', () => {
     const soon = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 12]);
     soon.world.setMoney(0);
