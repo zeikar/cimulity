@@ -17,7 +17,7 @@ const SMOKE = 0xe4e0d8;
 const SMOKE_SHADED = 0xb9b4ac;
 export const SMOKE_SWATCHES: readonly number[] = [SMOKE, SMOKE_SHADED];
 
-export const MAX_CHIMNEYS = 160;
+export const MAX_CHIMNEYS = 400;
 /** Seconds a puff lasts, and how many of them are in the air above one chimney. */
 const LIFE = 5.4;
 const PUFFS = 5;
@@ -91,9 +91,10 @@ export function puffsAbove({ x, y, radius, seed }: SmokingChimney, clock: number
   });
 }
 
-/** Ten corners, and the quads that fill them. */
+/** Ten corners, and the quads that fill them. A city draws 2,000 discs a frame, so they all use the same points. */
 const ROUND = Array.from({ length: 10 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 5), y: Math.sin((i * Math.PI) / 5) * 0.9 }));
-const FILL = [[0, 1, 2, 3], [0, 3, 4, 5], [0, 5, 6, 7], [0, 7, 8, 9]].map((corners) => corners.map((i) => ROUND[i]));
+const corners = ROUND.map((corner) => ({ ...corner }));
+const FILL = [[0, 1, 2, 3], [0, 3, 4, 5], [0, 5, 6, 7], [0, 7, 8, 9]].map((quad) => quad.map((i) => corners[i]));
 
 /**
  * Round like the bushes of the building kit: a shaded disc and a lighter one towards the light. The lighter ones come
@@ -101,7 +102,11 @@ const FILL = [[0, 1, 2, 3], [0, 3, 4, 5], [0, 5, 6, 7], [0, 7, 8, 9]].map((corne
  */
 export function drawPuffs(out: QuadWriter, puffs: readonly Puff[], opacity: number): void {
   const disc = (cx: number, cy: number, r: number, color: number, solid: number) => {
-    for (const corners of FILL) out.quad(corners.map(({ x, y }) => ({ x: cx + x * r, y: cy + y * r })), color, 1, solid);
+    ROUND.forEach(({ x, y }, i) => {
+      corners[i].x = cx + x * r;
+      corners[i].y = cy + y * r;
+    });
+    for (const quad of FILL) out.quad(quad, color, 1, solid);
   };
   for (const { x, y, radius, opacity: own } of puffs) disc(x, y, radius, SMOKE_SHADED, own * opacity);
   for (const { x, y, radius, opacity: own } of puffs) disc(x - radius * 0.14, y - radius * 0.2, radius * 0.78, SMOKE, own * opacity);
