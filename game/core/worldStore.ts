@@ -26,11 +26,9 @@ const MAP_HEIGHT = 64;
 // First save under this key always creates fresh data (no silent overwrite of stale data).
 const STORAGE_KEY = 'cimulity:save:v21';
 
-// Bumped to service-v21: the growth pass now ends with the milestone check, a behavioural change
-// `hasCurrentWorldApi` cannot detect on its own. The new public methods (getMilestone,
-// setMilestone) are probed below so a singleton that predates them is discarded even if the
-// sentinel were somehow stale.
-const WORLD_SINGLETON_GUARD = 'service-v21' as const;
+// Bumped to service-v22: happiness now sets how long homes wait between growth steps in
+// World.tick, a behavioural change `hasCurrentWorldApi` cannot detect because no method was added.
+const WORLD_SINGLETON_GUARD = 'service-v22' as const;
 
 const store = globalThis as unknown as {
   __cimulityWorld?: World;
@@ -60,7 +58,7 @@ function readSave(): string | null {
  * `GameMap`, `BuildingMap`, or `StructureMap` — stale HMR singletons missing
  * the method break the app.**
  *
- * Checked methods (as of service-v21):
+ * Checked methods (as of service-v22):
  *   World: getMoney, trySpend, setMoney, getDate, getElapsedDays, setElapsedDays,
  *          getMap, getLandValue, markLandValueDirty, recomputeLandValueIfDirty,
  *          recomputeLandValue, getHappiness, getTerrain, installTerrain, getTerrainRevision,

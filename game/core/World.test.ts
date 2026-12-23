@@ -2673,7 +2673,7 @@ describe('World.tick() — school coverage periodic cadence', () => {
 });
 
 // ---------------------------------------------------------------------------
-// World.getHappiness() — display-only city KPI
+// World.getHappiness() — city happiness score
 // ---------------------------------------------------------------------------
 
 describe('World.getHappiness() — range and empty-city default', () => {

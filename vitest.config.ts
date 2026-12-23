@@ -30,6 +30,7 @@ export default defineConfig({
         'game/core/Map.ts',
         'game/core/serviceFunding.ts',
         'game/core/milestones.ts',
+        'game/core/migrationPace.ts',
         'game/core/downtown.ts',
         'game/core/World.ts',
         'game/core/Tile.ts',

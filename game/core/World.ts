@@ -34,6 +34,7 @@ import {
 } from './zoneGrowth';
 import { lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL } from './growthConstants';
+import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { isDowntown } from './downtown';
@@ -294,7 +295,10 @@ export class World {
   private landValue: LandValueMap | null = null;
   /** True when the influence map inputs have changed since last recompute. */
   private landValueDirty: boolean = false;
-  /** Derived display-only KPI; dirty/lazy like land value. NOT persisted. Read only by the HUD/tests — never feeds growth/demand/level-up. */
+  /**
+   * Derived score; dirty/lazy like land value. NOT persisted. Besides the HUD it feeds one rule:
+   * how long homes wait between growth steps (migrationPace.ts). It never feeds demand or abandonment.
+   */
   private happiness: number = EMPTY_CITY_HAPPINESS;
   private happinessDirty: boolean = false;
   private demand: Demand | null = null;
@@ -848,7 +852,8 @@ export class World {
   }
 
   /**
-   * City-wide happiness scalar in [0, 1]. Display-only KPI — never feeds growth/demand/level-up.
+   * City-wide happiness scalar in [0, 1]. The simulation does not read it through here: the growth
+   * pass recomputes its own value (see tick()).
    * Lazy: recomputes only when inputs (land value, money, buildings, structures, roads, traffic,
    * labor) have changed since last read.
    */
@@ -1065,6 +1070,9 @@ export class World {
    *      paid upkeep in full, no building structure-grows, levels up, gains density, or
    *      merges. Spawn is exempt — new buildings widen the tax base the city recovers
    *      through — and aging and the abandonment sweep run as usual.
+   *      Homes wait longer or shorter between structure-grow and level-up steps depending on
+   *      happiness (migrationPace.ts). Happiness never decides whether a home may grow, and no
+   *      other building, spawn, density, merge or abandonment rule reads it.
    *      Growth reads `landValue` as a frozen snapshot recomputed at the start of this
    *      tick (when dirty or on cadence). The growth pass mutates Building.level/density/age
    *      but NOT `landValue` or any influence input. If a future rule mutates influence
@@ -1198,6 +1206,11 @@ export class World {
       // abandonment sweep below (its verdict must read only inputs `abandoned` cannot change,
       // and abandoning shrinks the tax base that pays upkeep — see its comment).
       const upkeepFunded = this.serviceFunding === FUNDING_FULL_PER_MILLE;
+
+      // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
+      // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
+      this.recomputeHappiness();
+      const pace = migrationPace(this.happiness, this.monthlyTaxIncome() - this.monthlyUpkeep());
 
       // Abandonment sweep: runs BEFORE demand/growth so the same-tick growth reads
       // demand that already excludes the just-derelict, and so a building that
@@ -1336,7 +1349,9 @@ export class World {
         // `landValue >= undefined` is always false, which would silently make max-level
         // structure-grow dead code below (the trap this reorder exists to avoid).
         const threshold = LEVEL_THRESHOLDS[Math.min(existing.level + 1, ZONE_MAX_LEVEL)];
-        const cooldown = GROWTH_COOLDOWN_INTERVALS + stagger(existing.id);
+        const baseCooldown = GROWTH_COOLDOWN_INTERVALS + stagger(existing.id);
+        // Homes only: slowing jobs would keep unemployment, and so unhappiness, in place.
+        const cooldown = existing.type === 'residential' ? homeCooldown(baseCooldown, pace) : baseCooldown;
         // Power gates spawn AND existing-building aging/growth (the isBuildingPowered check above
         // runs before age++). Water gates the level-up / structure-grow / density / merge
         // MUTATIONS — an unwatered but powered building still ages, it just can't grow
@@ -1492,8 +1507,8 @@ export class World {
     }
 
     // Mark happiness dirty at the END of the tick — after tax settlement (money changed) and
-    // after growth/merge (building levels changed). Happiness is a display OUTPUT read lazily
-    // after the tick; land value is a growth INPUT recomputed fresh before the growth pass above.
+    // after growth/merge (building levels changed) — so a read between ticks sees both. The
+    // growth pass above recomputes its own value and does not depend on this flag.
     this.markHappinessDirty();
 
     return { changedTiles, changed: changedTiles.length, changedBuildingIds };
