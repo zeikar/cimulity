@@ -48,7 +48,7 @@ describe('milestoneStatus', () => {
 
   it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {
     const labor = laborStatus({ employed: 0, unemployed: 35, jobsCapacity: 0 });
-    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, congestion: 0, unemploymentRate: labor.rate }));
+    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, congestion: 0, unemploymentRate: labor.rate, slowed: false }));
     const missing = { missingForNext: missingForNext(1, []), missingForGrowth: missingForGrowth([]) };
     expect(status(35, 1, { ...missing, laborWarning: laborWarning(labor, samples) })).toMatchObject({
       notice: { tone: 'warn', text: '100% of workers have no job. Zone commercial or industrial land.' },

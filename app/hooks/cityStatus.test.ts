@@ -235,3 +235,34 @@ describe('buildings that no road touches', () => {
     }
   });
 });
+
+describe('the unhappy advice', () => {
+  /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`. */
+  const adviceOver600Ticks = (step: number) => {
+    const world = new World(64, 64, { regenerate: false });
+    world.setMoney(60_000);
+    world.setMilestone(3);
+    for (const y of [20, 25, 30, 35]) executeDrag(ROAD, { x: 20, y }, { x: 44, y }, world);
+    for (const x of [20, 32, 44]) executeDrag(ROAD, { x, y: 20 }, { x, y: 35 }, world);
+    for (const [tool, x, y] of [[POWER_PLANT, 21, 18], [Tool.WATER_TOWER, 23, 19], [Tool.POLICE_STATION, 25, 18], [Tool.FIRE_STATION, 27, 18], [Tool.HOSPITAL, 29, 18], [Tool.SCHOOL, 31, 18], [Tool.CENTRAL_STATION, 45, 25]] as const) executeClick(tool, { x, y }, world);
+    for (const [tool, x, y] of [[HOMES, 21, 21], [HOMES, 21, 26], [SHOPS, 33, 21], [INDUSTRY, 33, 31]] as const) executeDrag(tool, { x, y }, { x: x + 10, y: y + 3 }, world);
+    let samples: StatsSample[] = [];
+    const advice: string[] = [];
+    let turns = 0;
+    for (let tick = 1; tick <= 600; tick++) {
+      world.tick();
+      if (tick % step !== 0) continue;
+      const sim = tickUpdate(world);
+      samples = nextHistory(samples, sampleOf(sim));
+      if (samples.length > 1 && samples[samples.length - 2].slowed !== samples[samples.length - 1].slowed) turns++;
+      const text = cityStatus(sim, samples).milestone.advice;
+      if (text !== null && text !== advice[advice.length - 1]) advice.push(text);
+    }
+    expect(turns).toBeGreaterThan(8);
+    return advice;
+  };
+
+  it.each([1, 3])('stays while the slowdown comes and goes, with a look every %i ticks', (step) => {
+    expect(adviceOver600Ticks(step)).toEqual(['Out of flat land? Level hills and shores, then zone more blocks.', 'Unhappy cities fill slowly: add jobs, services and parks.']);
+  });
+});

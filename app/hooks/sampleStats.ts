@@ -1,4 +1,4 @@
-// sampleStats: pure reducer for the statistics panel's time series.
+// sampleStats: pure reducer for the time series behind the statistics panel and the warnings that wait until something lasts.
 //
 // Display only, never saved: it starts again with each visit to a city.
 
@@ -11,6 +11,8 @@ export type StatsSample = {
   happiness: number;
   congestion: number;
   unemploymentRate: number;
+  /** See MigrationStatus. */
+  slowed: boolean;
 };
 
 /**

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GROWTH_COOLDOWN_INTERVALS } from '@/game/core/growthConstants';
 import { homeCooldown, migrationPace } from '@/game/core/migrationPace';
-import { migrationStatus } from './migrationStatus';
+import { SPELL_TICKS, migrationStatus, slowedLately } from './migrationStatus';
+import type { StatsSample } from './sampleStats';
 
 const city = { happiness: 0.7, monthlyNet: 0, residentialDemand: 0.1, growthBuildingsStanding: true, underfunded: false };
 
@@ -34,5 +35,33 @@ describe('migrationStatus', () => {
     expect(migrationStatus({ ...city, happiness: 0.3, residentialDemand: 0 })).toEqual(idle);
     expect(migrationStatus({ ...city, happiness: 0.3, growthBuildingsStanding: false })).toEqual(idle);
     expect(migrationStatus({ ...city, happiness: 0.3, underfunded: true })).toEqual(idle);
+  });
+});
+
+describe('slowedLately', () => {
+  /** Ticks at which the answer changes, with one sample every `step` ticks. `slow` says at which ticks happiness slows homes. */
+  const changes = (slow: (tick: number) => boolean, to: number, step = 1) => {
+    const samples: StatsSample[] = [];
+    const at: number[] = [];
+    for (let tick = 0, last = false; tick <= to; tick += step) {
+      samples.push({ tick, population: 0, money: 0, happiness: 0, congestion: 0, unemploymentRate: 0, slowed: slow(tick) });
+      if (slowedLately(samples) !== last) at.push(tick);
+      last = slowedLately(samples);
+    }
+    return at;
+  };
+
+  it('comes when a slowdown has lasted, and goes when it has been over for as long', () => {
+    expect(slowedLately([])).toBe(false);
+    expect(changes((tick) => tick >= 10 && tick < 110, 200)).toEqual([10 + SPELL_TICKS, 110 + SPELL_TICKS]);
+  });
+
+  it('ignores shorter spells of either kind', () => {
+    expect(changes((tick) => tick % 40 < SPELL_TICKS, 400)).toEqual([]);
+    expect(changes((tick) => tick < 100 || tick % 40 < 20, 240)).toEqual([SPELL_TICKS]);
+  });
+
+  it('counts ticks, not samples', () => {
+    expect(changes((tick) => tick >= 9 && tick < 108, 200, 3)).toEqual([42, 141]);
   });
 });

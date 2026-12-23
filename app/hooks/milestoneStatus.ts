@@ -48,7 +48,7 @@ export type MilestoneInput = {
   jobsCapacity: number;
   budgetWarning: string | null;
   laborWarning: string | null;
-  /** Happiness slows homes; see migrationStatus. */
+  /** Happiness has slowed homes for a while; see slowedLately in migrationStatus.ts. */
   slowed: boolean;
 };
 
