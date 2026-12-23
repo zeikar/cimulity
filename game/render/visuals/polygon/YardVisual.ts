@@ -16,6 +16,14 @@ function terrainCornerUv(vx: number, vy: number) {
 }
 
 /**
+ * Half a step above its own tile, below the next one. With equal keys the later mount would win,
+ * and culling can mount a tile again while its yard stays.
+ */
+function yardZIndex({ x, y }: { x: number; y: number }, terrain: Terrain): number {
+  return computeTerrainZIndex(terrain.getRenderHeight(x, y), x, y) + 0.5;
+}
+
+/**
  * Yard polygon: flat diamond at the cell's render height, fill = building's
  * zone color desaturated 40% toward white, no height. Lives in the
  * terrainContainer so the building (in buildingContainer) sits on top.
@@ -28,7 +36,7 @@ export function mountYardCell(
 ): Graphics {
   const gfx = new Graphics();
   drawYardDiamond(gfx, cell, type, terrain);
-  gfx.zIndex = computeTerrainZIndex(terrain.getRenderHeight(cell.x, cell.y), cell.x, cell.y);
+  gfx.zIndex = yardZIndex(cell, terrain);
   parent.addChild(gfx);
   return gfx;
 }
@@ -41,7 +49,7 @@ export function updateYardCell(
 ): void {
   gfx.clear();
   drawYardDiamond(gfx, cell, type, terrain);
-  gfx.zIndex = computeTerrainZIndex(terrain.getRenderHeight(cell.x, cell.y), cell.x, cell.y);
+  gfx.zIndex = yardZIndex(cell, terrain);
 }
 
 function drawYardDiamond(
