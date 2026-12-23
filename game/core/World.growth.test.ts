@@ -840,8 +840,9 @@ describe('World.tick() — central station density', () => {
 
   /**
    * A served level-5 home due for density, with its nearest station cell `distance` tiles
-   * from its anchor. The home and the shop are both `width` lots wide. The shop holds `shopLevel * 5` jobs per lot for the home's 25 workers per lot: at level 5 the city
-   * is balanced, so residential demand is the migration floor, far below DENSITY_DEMAND_BAR.
+   * from its anchor. The home and the shop are both `width` tiles wide. The shop holds
+   * `shopLevel * 5` jobs per tile for the home's 25 workers per tile: at level 5 the city is
+   * balanced, so residential demand is the migration floor, far below DENSITY_DEMAND_BAR.
    */
   function balancedCity(distance: number, shopLevel = 5, width = 1): World {
     const world = new World(20, 6, { regenerate: false });
