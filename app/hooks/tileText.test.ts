@@ -5,6 +5,7 @@ import { TOOL_INFO } from './toolInfo';
 import { LEVEL_THRESHOLDS } from '@/game/core/growthConstants';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { World } from '@/game/core/World';
+import type { StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
 import { executeClick, executeDrag, inspectTile } from '@/game/engine';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
@@ -15,7 +16,7 @@ const VILLAGE = 1;
 const TOWN = 2;
 
 const land: TileInfo = {
-  x: 29, y: 38, type: TileType.GRASS, level: 0, powered: false, watered: false,
+  x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
   landValue: 0.315, congestionPenalty: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null,
@@ -24,7 +25,7 @@ const land: TileInfo = {
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, age: 0, abandoned: false, capacity: 25, lotWidth: 1, maxDensity: 1, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, lotWidth: 1, maxDensity: 1, blockers, ...building },
   };
 }
 
@@ -73,15 +74,32 @@ describe('tileText on a building', () => {
 
   it('checks each need against its threshold', () => {
     const { checks, facts } = tileText(home(['school', 'land-value'], { maxDensity: 2, lotWidth: 2 }, {
-      watered: false, coverage: 64 / 255, serviceCovered: true, schoolCoverage: 63 / 255, landValue: 0.585, congestionPenalty: 0.085,
+      watered: false, landValue: 0.585, congestionPenalty: 0.085,
+      coverage: 64 / 255, serviceCovered: true, fireCoverage: 0.1, fireServiceCovered: false,
+      hospitalCoverage: 0.9, hospitalServiceCovered: true, schoolCoverage: 63 / 255, schoolServiceCovered: false,
     }), TOWN);
     expect(checks!.utilities).toEqual([{ label: 'Power', value: 'yes', passed: true }, { label: 'Water', value: 'no', passed: false }]);
     expect(checks!.servicesHeading).toBe('Services, 25% needed');
-    expect(checks!.services.map(({ label }) => label)).toEqual(['Police', 'Fire', 'Hospital', 'School']);
-    expect(checks!.services[0]).toMatchObject({ value: '25%', passed: true });
-    expect(checks!.services[3]).toMatchObject({ value: '24%', passed: false });
+    expect(checks!.services).toEqual([
+      { label: 'Police', value: '25%', passed: true },
+      { label: 'Fire', value: '10%', passed: false },
+      { label: 'Hospital', value: '90%', passed: true },
+      { label: 'School', value: '24%', passed: false },
+    ]);
     expect(checks!.landValue).toEqual({ label: 'Land value, 65% needed', value: '58%', passed: false });
     expect(facts).toEqual([{ label: 'Lost to traffic', value: '8%' }, { label: 'Density', value: 'Low, up to High' }, { label: 'Lot width', value: '2 tiles' }]);
+  });
+
+  it('tells power from water', () => {
+    expect(tileText(home(['power'], {}, { powered: false }), TOWN).checks!.utilities).toEqual([{ label: 'Power', value: 'no', passed: false }, { label: 'Water', value: 'yes', passed: true }]);
+  });
+
+  it('marks each service by its own cover', () => {
+    const flags = ['serviceCovered', 'fireServiceCovered', 'hospitalServiceCovered', 'schoolServiceCovered'] as const;
+    for (const flag of flags) {
+      const { checks } = tileText(home([], {}, { [flag]: true }), TOWN);
+      expect(checks!.services.map(({ passed }) => passed)).toEqual(flags.map((other) => other === flag));
+    }
   });
 
   it('leaves out traffic that takes nothing, and never calls a small loss 0%', () => {
@@ -110,7 +128,7 @@ describe('tileText on everything else', () => {
     ['cleared ground on a slope', { type: TileType.DIRT, ground: 'slope' }, { title: 'Cleared ground', lines: [{ tone: 'plain', text: 'Buildings need flat ground. Use Level.' }] }],
     ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Raise the ground to build here.' }], facts: [] }],
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }] }],
-    ['a busy road', { type: TileType.ROAD, traffic: 0.5 }, { lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] }],
+    ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] }],
     ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }], facts: [{ label: 'Land value', value: '31%' }] }],
     ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Join the road to a power plant.' }] }],
     ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Buildings need flat ground. Bulldoze, then use Level.' }] }],
@@ -138,9 +156,10 @@ describe('tileText on everything else', () => {
   });
 
   it('quotes the reach of each structure', () => {
-    const effect = (type: 'power_plant' | 'school' | 'park' | 'central_station') => tileText({ ...land, structure: { type, connected: true } }, 3).lines[0].text;
+    const effect = (type: StructureType) => tileText({ ...land, structure: { type, connected: true } }, 3).lines[0].text;
     expect(effect('power_plant')).toBe('Powers buildings beside every road connected to it.');
-    expect(effect('school')).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away beside the road, and 12 in the row behind.');
+    expect(effect('water_tower')).toBe('Brings water to buildings beside every road connected to it.');
+    for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away beside the road, and 12 in the row behind.');
     expect(effect('park')).toBe('Raises land value within 4 tiles, most right beside it. Buildings need high land value for levels 4 and 5.');
     expect(effect('central_station')).toBe('Fully grown buildings within 8 tiles can grow denser on ordinary demand. It raises land value there like a park. Expect more traffic.');
   });

@@ -33,7 +33,6 @@ export interface TileBuildingInfo {
   readonly type: BuildingType;
   readonly level: number;
   readonly density: 0 | 1 | 2;
-  readonly age: number;
   readonly abandoned: boolean;
   /** Workforce/population units this building contributes — buildingCapacity(b), pure geometry. */
   readonly capacity: number;
@@ -62,8 +61,6 @@ export interface TileInfo {
   readonly x: number;
   readonly y: number;
   readonly type: TileType;
-  /** Zone growth level for zone tiles; 0 otherwise. */
-  readonly level: number;
   readonly powered: boolean;
   readonly watered: boolean;
   /** Police-service coverage in [0, 1]. */
@@ -134,7 +131,6 @@ function buildingInfo(world: World, building: Building): TileBuildingInfo {
     type: building.type,
     level: building.level,
     density: building.density,
-    age: building.age,
     abandoned: building.abandoned,
     capacity: buildingCapacity(building),
     lotWidth: lotWidthAlongFrontage(lot, building.frontage),
@@ -183,7 +179,6 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     x: coord.x,
     y: coord.y,
     type: tile.type,
-    level: tile.level,
     powered,
     watered,
     coverage: coverageRaw / 255,

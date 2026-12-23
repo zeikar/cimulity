@@ -17,13 +17,12 @@ describe('inspectTile', () => {
     expect(inspectTile(world, { x: 0, y: 99 })).toBeNull();
   });
 
-  it('reports tile type and zone level', () => {
+  it('reports tile type and coordinates', () => {
     const world = makeWorld();
-    world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL, 3));
+    world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
     const info = inspectTile(world, { x: 2, y: 2 });
     expect(info).not.toBeNull();
     expect(info!.type).toBe(TileType.ZONE_RESIDENTIAL);
-    expect(info!.level).toBe(3);
     expect(info!.x).toBe(2);
     expect(info!.y).toBe(2);
   });
@@ -320,7 +319,6 @@ describe('inspectTile', () => {
       type: 'residential',
       level: 5,
       density: 1,
-      age: 5,
       abandoned: false,
       capacity: 35,
       lotWidth: 1,
