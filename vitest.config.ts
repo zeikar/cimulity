@@ -84,6 +84,7 @@ export default defineConfig({
         'app/hooks/laborStatus.ts',
         'app/hooks/budgetStatus.ts',
         'app/hooks/milestoneStatus.ts',
+        'app/hooks/migrationStatus.ts',
         'game/render/visuals/polygon/windowLights.ts',
         'game/render/visuals/polygon/windowGeometry.ts',
         'game/render/roadAutoTile.ts',

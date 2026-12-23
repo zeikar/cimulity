@@ -55,6 +55,17 @@ export function missingForNext(milestone: number, structures: Iterable<Structure
 }
 
 /**
+ * Whether the city has at least one of every building a home needs before it can grow: the
+ * power plant, the water tower and the four services. Checked at every tier, unlike
+ * `missingForNext`, because a Town or City can lose them again.
+ */
+export function growthBuildingsStanding(structures: Iterable<Structure>): boolean {
+  const standing = new Set<StructureType>();
+  for (const s of structures) standing.add(s.type);
+  return [...MILESTONES[0].unlocks, ...MILESTONES[1].unlocks].every((type) => standing.has(type));
+}
+
+/**
  * The tier after this check: the same one, or one higher. Never lower, because re-locking
  * would trap a city that shrank by losing the very building it now needs. Population alone
  * is not enough, since zoning first and powering last fills a whole city in one growth pass.

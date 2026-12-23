@@ -28,7 +28,7 @@ import type { GameLoopTickInfo, SpeedMultiplier } from '../core/GameLoop';
 import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
-import { missingForNext } from '../core/milestones';
+import { growthBuildingsStanding, missingForNext } from '../core/milestones';
 import type { StructureType } from '../core/StructureMap';
 
 // Drag-preview colors sourced from the shared palette so there's one source of truth.
@@ -51,7 +51,7 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 16 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 17 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -81,11 +81,14 @@ export interface TickUpdate {
   milestone: number;
   /** Buildings the next tier still waits for; empty at the last tier. */
   missingForNext: readonly StructureType[];
+  /** Whether at least one of every building that homes need to grow stands; see growthBuildingsStanding in milestones.ts. */
+  growthBuildingsStanding: boolean;
 }
 
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'growthBuildingsStanding'> {
   const milestone = world?.getMilestone() ?? 0;
-  return { milestone, missingForNext: missingForNext(milestone, world?.getStructureMap().iterStructures() ?? []) };
+  const structures = world?.getStructureMap().getAllStructures() ?? [];
+  return { milestone, missingForNext: missingForNext(milestone, structures), growthBuildingsStanding: growthBuildingsStanding(structures) };
 }
 
 export interface GameSessionCallbacks {

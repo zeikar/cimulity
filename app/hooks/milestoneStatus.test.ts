@@ -13,42 +13,53 @@ describe('milestoneStatus', () => {
     [1, 150, 'Village', 'Town', 0.5, '150 / 300', 'To grow past level 1, buildings need water and all four services.'],
     [2, 200, 'Town', 'City', 0.25, '200 / 800', 'Zone more blocks, and give them all four services.'],
   ])('tier %i at %i people with everything built', (milestone, population, tier, name, progress, count, hint) => {
-    expect(milestoneStatus(population, milestone, [], 0)).toEqual({ tier, goal: { name, progress, count }, hint });
+    expect(milestoneStatus(population, milestone, [], 0, false)).toEqual({ tier, goal: { name, progress, count }, hint });
   });
 
   it('lists only what is missing, and that explains a full bar', () => {
-    expect(milestoneStatus(0, 0, missingForNext(0, []), 0).hint).toBe('Village also needs: Power Plant.');
-    expect(milestoneStatus(130, 1, ALL_SERVICES, 0).hint).toBe('Town also needs: Water Tower, Police, Fire, Hospital, School.');
-    expect(milestoneStatus(315, 1, ['fire_station', 'school'], 0)).toEqual({
+    expect(milestoneStatus(0, 0, missingForNext(0, []), 0, false).hint).toBe('Village also needs: Power Plant.');
+    expect(milestoneStatus(130, 1, ALL_SERVICES, 0, false).hint).toBe('Town also needs: Water Tower, Police, Fire, Hospital, School.');
+    expect(milestoneStatus(315, 1, ['fire_station', 'school'], 0, false)).toEqual({
       tier: 'Village',
       goal: { name: 'Town', progress: 1, count: '315 / 300' },
       hint: 'Town also needs: Fire, School.',
     });
-    expect(milestoneStatus(900, 2, ['park'], 0).hint).toBe('City also needs: Park.');
+    expect(milestoneStatus(900, 2, ['park'], 0, false).hint).toBe('City also needs: Park.');
   });
 
   it('one warning hides the advice but keeps the goal and the missing list', () => {
-    expect(milestoneStatus(130, 1, [], 1)).toMatchObject({ goal: { count: '130 / 300' }, hint: null });
-    expect(milestoneStatus(130, 1, ['school'], 1)).toMatchObject({ goal: { count: '130 / 300' }, hint: 'Town also needs: School.' });
+    expect(milestoneStatus(130, 1, [], 1, false)).toMatchObject({ goal: { count: '130 / 300' }, hint: null });
+    expect(milestoneStatus(130, 1, ['school'], 1, false)).toMatchObject({ goal: { count: '130 / 300' }, hint: 'Town also needs: School.' });
   });
 
   it('two warnings hide the goal and the hint', () => {
-    expect(milestoneStatus(130, 1, ['school'], 2)).toEqual({ tier: 'Village', goal: null, hint: null });
+    expect(milestoneStatus(130, 1, ['school'], 2, false)).toEqual({ tier: 'Village', goal: null, hint: null });
   });
 
   it('shows the lower number when population falls below the current tier', () => {
-    expect(milestoneStatus(40, 2, [], 0)).toMatchObject({ tier: 'Town', goal: { progress: 0.05, count: '40 / 800' } });
+    expect(milestoneStatus(40, 2, [], 0, false)).toMatchObject({ tier: 'Town', goal: { progress: 0.05, count: '40 / 800' } });
+  });
+
+  it('from Town on, a slowed city gets the unhappy advice; the missing list and warnings still outrank it', () => {
+    const unhappy = 'Unhappy cities fill slowly: add jobs, services and parks.';
+    expect(unhappy.length).toBeLessThanOrEqual(70);
+    expect(milestoneStatus(500, 2, [], 0, true).hint).toBe(unhappy);
+    expect(milestoneStatus(1200, CITY, [], 0, true)).toEqual({ tier: 'City', goal: null, hint: unhappy });
+    expect(milestoneStatus(500, 2, ['park'], 0, true).hint).toBe('City also needs: Park.');
+    expect(milestoneStatus(500, 2, [], 1, true).hint).toBeNull();
+    expect(milestoneStatus(1200, CITY, [], 1, true).hint).toBeNull();
+    expect(milestoneStatus(150, 1, [], 0, true).hint).toBe('To grow past level 1, buildings need water and all four services.');
   });
 
   it('has no goal at City', () => {
-    expect(milestoneStatus(1200, CITY, [], 0)).toEqual({ tier: 'City', goal: null, hint: null });
+    expect(milestoneStatus(1200, CITY, [], 0, false)).toEqual({ tier: 'City', goal: null, hint: null });
   });
 
   it('keeps every hint within the two lines the HUD has room for', () => {
     for (let milestone = 0; milestone < CITY; milestone++) {
       for (const missing of [[], missingForNext(milestone, [])]) {
-        expect(milestoneStatus(0, milestone, missing, 0).hint!.length).toBeLessThanOrEqual(70);
-        expect(milestoneStatus(1, milestone, missing, 0).hint!.length).toBeLessThanOrEqual(70);
+        expect(milestoneStatus(0, milestone, missing, 0, false).hint!.length).toBeLessThanOrEqual(70);
+        expect(milestoneStatus(1, milestone, missing, 0, false).hint!.length).toBeLessThanOrEqual(70);
       }
     }
   });

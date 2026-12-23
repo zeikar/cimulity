@@ -28,6 +28,11 @@ const ADVICE: readonly string[] = [
 /** Replaces the first advice while nobody lives here: the usual cause is a road that misses the plant, not missing jobs. */
 const EMPTY_CITY_ADVICE = 'People move in where a road links the zones to a power plant.';
 
+/** Replaces the tier advice from Town on, where every building it names is unlocked. */
+const UNHAPPY_ADVICE = 'Unhappy cities fill slowly: add jobs, services and parks.';
+/** First tier whose advice gives way to it. */
+const UNHAPPY_ADVICE_FROM = 2;
+
 const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and all four services reach them, and services reach two tiles from a road. Need flat ground? The Level tool is free.',
   'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
@@ -58,11 +63,14 @@ export function milestoneStatus(
   milestone: number,
   missing: readonly StructureType[],
   warningCount: number,
+  slowed: boolean,
 ): MilestoneStatus {
   const tier = MILESTONES[milestone].name;
   const next = MILESTONES[milestone + 1];
-  if (next === undefined || warningCount >= 2) return { tier, goal: null, hint: null };
-  const advice = milestone === 0 && population === 0 ? EMPTY_CITY_ADVICE : ADVICE[milestone];
+  if (warningCount >= 2) return { tier, goal: null, hint: null };
+  const unhappyAdvice = slowed && milestone >= UNHAPPY_ADVICE_FROM ? UNHAPPY_ADVICE : null;
+  if (next === undefined) return { tier, goal: null, hint: warningCount === 0 ? unhappyAdvice : null };
+  const advice = unhappyAdvice ?? (milestone === 0 && population === 0 ? EMPTY_CITY_ADVICE : ADVICE[milestone]);
   return {
     tier,
     goal: {

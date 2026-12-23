@@ -51,6 +51,8 @@ export interface GameHUDProps {
   cameraZoom: number;
   demand: DemandVector;
   happiness: number;
+  /** Shown right of the bar; see migrationStatus. */
+  happinessText: string;
   currentTool?: Tool;
   speedMultiplier: 1 | 2 | 3;
   paused: boolean;
@@ -79,6 +81,7 @@ export function GameHUD({
   population,
   demand,
   happiness,
+  happinessText,
   money,
   date,
   cameraX,
@@ -161,7 +164,7 @@ export function GameHUD({
           <strong>I:</strong> <BarBlocks value={demand.industrial} color="#ffeb3b" /> {demand.industrial.toFixed(2)}
         </div>
         <div>
-          <strong>Happiness:</strong> <BarBlocks value={happiness} color="#ff9800" /> {happiness.toFixed(2)}
+          <strong>Happiness:</strong> <BarBlocks value={happiness} color="#ff9800" /> {happinessText}
         </div>
 
         {/* Population, workforce, and jobsCapacity all sum buildingCapacity() over disjoint building sets (World.getPopulation over all buildings; labor over R vs. C/I), so population === workforce + jobsCapacity by construction; workforce is the residential-only figure. */}
