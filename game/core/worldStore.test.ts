@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, keepAsNewCity } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -64,6 +64,8 @@ function resetSingleton(): void {
   delete (globalThis as any).__cimulityOpened;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulityLost;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulityUnsaved;
 }
 
 // ---- test lifecycle ----
@@ -610,6 +612,47 @@ describe('one city in two tabs', () => {
     saveMoney(2);
     expect(listCities()).toEqual([]);
     expect(reopenCity()).toBe(false);
+  });
+
+  it('and so it does when the older tab was frozen meanwhile', () => {
+    inTab(other, () => { openCity(1); deleteCity(1); });
+    saveMoney(1);
+    expect(listCities()).toEqual([]);
+  });
+
+  it('the newest tab has it even when the clock was set back, or did not move', () => {
+    for (const back of [0, 60_000]) {
+      openCity(1);
+      vi.setSystemTime(Date.now() - back);
+      inTab(other, () => { openCity(1); saveMoney(200); });
+      saveMoney(1);
+      expect(savedMoney()).toBe(200);
+    }
+  });
+
+  it('keeps play that could not be saved as a city of its own', () => {
+    const setItem = fakeStorage.setItem;
+    const full = (key: string, value: string) => {
+      if (key !== 'cimulity:cities:v21') throw new Error('QuotaExceededError');
+      setItem(key, value);
+    };
+    fakeStorage.setItem = full;
+    expect(saveMoney(500)).toBe(false);
+    fakeStorage.setItem = setItem;
+    expect(saveMoney(150)).toBe(true);
+    expect(hasUnsavedPlay()).toBe(false);
+
+    fakeStorage.setItem = full;
+    saveMoney(500);
+    inTab(other, () => { openCity(1); });
+    // Menu must still ask before it leaves.
+    expect(saveWorld(getWorld())).toBe(false);
+    expect(hasUnsavedPlay()).toBe(true);
+    keepAsNewCity();
+    expect(hasUnsavedPlay()).toBe(true);
+    fakeStorage.setItem = setItem;
+    expect(saveMoney(600)).toBe(true);
+    expect(listCities()!.map((c) => [c.number, c.seed, c.world!.getMoney()]).sort()).toEqual([[1, 1, 150], [2, 1, 600]]);
   });
 
   it('does not mind another city in another tab', () => {

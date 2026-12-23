@@ -47,6 +47,8 @@ const store = globalThis as unknown as {
   __cimulityOpened?: number;
   /** Set once another tab has opened the city after this one, and until this tab opens a city again. */
   __cimulityLost?: boolean;
+  /** Set while the last write of the city failed, so that this tab holds the only copy of its latest play. */
+  __cimulityUnsaved?: boolean;
 };
 
 /** City 1 keeps the plain key, so a city saved before the home screen existed stays playable. */
@@ -330,19 +332,37 @@ export function watchForOtherTab(onLost: () => void): () => void {
   };
 }
 
+/** Whether the city holds play that this tab tried to save and could not. */
+export function hasUnsavedPlay(): boolean {
+  return store.__cimulityUnsaved ?? false;
+}
+
+/** Go on with this tab's copy of a city that another tab has. It gets a number of its own once it can be saved. */
+export function keepAsNewCity(): void {
+  const seed = readIndex().cities[store.__cimulityCity ?? 1]?.seed;
+  const world = getWorld();
+  install(world, 0);
+  store.__cimulitySeed = seed as number | undefined; // listCities checks it.
+  saveWorld(world);
+}
+
 /** Persist the current city. Returns false when storage is full or blocked. A city that another tab has is left alone. */
 export function saveWorld(world: World): boolean {
   try {
     if (typeof localStorage === 'undefined') return false;
-    if (cityLost()) return true;
+    if (cityLost()) return !hasUnsavedPlay();
     const text = serializeWorld(world);
     // Nothing to write, unless the save is gone: this tab may hold the only copy.
-    if (text === store.__cimulitySaved && readSave() !== null) return true;
+    if (text === store.__cimulitySaved && readSave() !== null) {
+      store.__cimulityUnsaved = false;
+      return true;
+    }
     let city = store.__cimulityCity ?? 1;
     const isNew = city === 0;
     if (isNew) city = Math.max(readIndex().next, 1 + Math.max(0, ...cityNumbers()));
     localStorage.setItem(cityKey(city), text);
     store.__cimulitySaved = text;
+    store.__cimulityUnsaved = false;
     if (isNew) {
       store.__cimulityCity = city;
       const opened = store.__cimulityOpened = Date.now();
@@ -353,7 +373,8 @@ export function saveWorld(world: World): boolean {
     }
     return true;
   } catch {
-    // Quota exceeded / private mode. Autosave ignores it; the home screen and Menu tell the player.
+    // Quota exceeded / private mode. Autosave ignores it; the home screen, Menu and OtherTabScreen tell the player.
+    store.__cimulityUnsaved = true;
     return false;
   }
 }
@@ -428,6 +449,7 @@ function install(world: World, city: number): void {
   store.__cimulitySaved = undefined;
   store.__cimulityOpened = undefined;
   store.__cimulityLost = false;
+  store.__cimulityUnsaved = false;
 }
 
 /** Every saved city, last opened first; null when the browser blocks storage. */
@@ -456,8 +478,12 @@ export function openCity(city: number): boolean {
   if (world === null) return false;
   install(world, city);
   store.__cimulitySaved = serializeWorld(world);
-  const opened = store.__cimulityOpened = Date.now();
-  updateIndex((index) => { index.cities[city] = { ...index.cities[city], opened }; });
+  updateIndex((index) => {
+    const last = index.cities[city]?.opened;
+    // Always later than the tab before, also when the clock was set back.
+    const opened = store.__cimulityOpened = Math.max(Date.now(), Number.isSafeInteger(last) ? (last as number) + 1 : 0);
+    index.cities[city] = { ...index.cities[city], opened };
+  });
   return true;
 }
 
@@ -482,8 +508,6 @@ export function deleteCity(city: number): void {
   } catch {
     return; // Storage is blocked; the list shows no cities then.
   }
-  updateIndex((index) => {
-    index.next = Math.max(index.next, city + 1);
-    delete index.cities[city];
-  });
+  // Its entry stays: a tab that was frozen meanwhile must still find that the city was opened after it, or it would write it back.
+  updateIndex((index) => { index.next = Math.max(index.next, city + 1); });
 }
