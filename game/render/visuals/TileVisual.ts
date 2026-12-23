@@ -39,8 +39,8 @@ export interface TileVisualInput {
    * Developed-land neighbourhood probe: supplied by the renderer for ROAD
    * tiles only; true iff the neighbour at (dx, dy) is DEVELOPED land = a zone
    * tile OR any player-placed structure tile (POWER_PLANT, WATER_TOWER,
-   * POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK); OOB → false.
-   * Drives the road-tile sidewalk apron. Pure read, never mutates core.
+   * POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, CENTRAL_STATION);
+   * OOB → false. Drives the road-tile sidewalk apron. Pure read, never mutates core.
    */
   developedNeighbors?: (dx: number, dy: number) => boolean;
 }

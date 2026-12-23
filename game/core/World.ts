@@ -132,31 +132,19 @@ export const BULLDOZE_COST = 2;
  */
 export const POWER_PLANT_COST = 1000;
 /**
- * Cost to place a water tower (2×2). Slightly cheaper than POWER_PLANT_COST=1000
- * so "place power + water before zoning" is affordable from STARTING_FUNDS=10000.
+ * Cost to place a water tower (1×1). It and the four 2×2 services below unlock together at
+ * Village (milestones.ts) and share one price. A Village's 60 residents pay 1,800/month in
+ * tax, more than the 1,000/month upkeep of the power plant plus all five, so the city can
+ * keep saving for the next one.
  */
 export const WATER_TOWER_COST = 800;
-/**
- * Cost to place a police station (2×2). Matches WATER_TOWER_COST=800 so "place
- * power + water + police before zoning" stays affordable from STARTING_FUNDS=10000.
- */
+/** Cost to place a police station (2×2). */
 export const POLICE_STATION_COST = 800;
-/**
- * Cost to place a fire station (2×2). Matches POLICE_STATION_COST=800 so "place
- * power + water + police + fire before zoning" stays affordable from STARTING_FUNDS=10000.
- */
+/** Cost to place a fire station (2×2). */
 export const FIRE_STATION_COST = 800;
-/**
- * Cost to place a hospital (2×2). Mirrors FIRE_STATION_COST=800 / POLICE_STATION_COST=800 so
- * "place power + water + police + fire + hospital before zoning" stays affordable from
- * STARTING_FUNDS=10000. Tunable independently as balance requires.
- */
+/** Cost to place a hospital (2×2). */
 export const HOSPITAL_COST = 800;
-/**
- * Cost to place a school (2×2). Mirrors HOSPITAL_COST=800 / FIRE_STATION_COST=800 so
- * "place power + water + police + fire + hospital + school before zoning" stays affordable from
- * STARTING_FUNDS=10000. Tunable independently as balance requires.
- */
+/** Cost to place a school (2×2). */
 export const SCHOOL_COST = 800;
 /** Cost to place a 1×1 park — cheaper than the 800 service blocks; a small amenity; tunable. */
 export const PARK_COST = 100;
@@ -168,12 +156,13 @@ export const CENTRAL_STATION_COST = 3000;
  * rather than a second up-front tax. One of each structure except the late-game
  * central station (this constant plus WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP,
  * FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP) runs 1020/month; at
- * TAX_PER_POP × DAYS_PER_MONTH that breaks even at population 34 — comfortably inside the
- * runway STARTING_FUNDS=10000 still leaves after the ~5100 the same loadout costs to place. This and every other *_UPKEEP constant below
- * (plus ROAD_UPKEEP per road tile) must stay a whole integer: earn()/trySpend() silently ignore
- * a non-integer amount. Below that break-even point, once the treasury is drained a month's tax
- * income no longer covers the loadout's upkeep, and the resulting funding shortfall freezes
- * structure-grow, level-up, density, and merge city-wide until a month settles fully paid again.
+ * TAX_PER_POP × DAYS_PER_MONTH that breaks even at population 34 — already passed when Village
+ * (60 residents) unlocks the first of them after the plant. This and every other *_UPKEEP
+ * constant below (plus ROAD_UPKEEP per road tile) must stay a whole integer: earn()/trySpend()
+ * silently ignore a non-integer amount. Below that break-even point, once the treasury is
+ * drained a month's tax income no longer covers the loadout's upkeep, and the resulting funding
+ * shortfall freezes structure-grow, level-up, density, and merge city-wide until a month settles
+ * fully paid again.
  */
 export const POWER_PLANT_UPKEEP = 200;
 /** Monthly upkeep for a water tower: WATER_TOWER_COST=800 / 5. */
