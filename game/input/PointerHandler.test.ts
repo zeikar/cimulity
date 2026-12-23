@@ -113,7 +113,9 @@ describe('PointerHandler — gestures', () => {
   function setup(tool: 'draws' | 'pans', pickDrawn?: PointerCallbacks['pickDrawn']) {
     const world = new World(20, 20, { regenerate: false });
     const canvas = makeStubCanvas();
-    const camera = { ...makeIdentityCamera(), pan: vi.fn(), zoomAround: vi.fn(), getZoom: () => 2 };
+    /** How far the map was scrolled. */
+    const scroll = { x: 0, y: 0 };
+    const camera = { screenToWorld: (s: ScreenCoord) => ({ x: s.x + scroll.x, y: s.y + scroll.y }), pan: vi.fn(), zoomAround: vi.fn(), getZoom: () => 2 };
     const calls = { onTileHover: vi.fn(), onTileClick: vi.fn(), onTileDrag: vi.fn(), onDragPreview: vi.fn(), onCameraMove: vi.fn() };
     const handler = new PointerHandler(canvas, camera as unknown as Camera, world, { ...calls, pickDrawn, dragPans: () => tool === 'pans' });
     const at = (x: number, y: number): [number, number] => {
@@ -126,7 +128,7 @@ describe('PointerHandler — gestures', () => {
       expect(calls.onTileClick).not.toHaveBeenCalled();
       expect(calls.onTileDrag).not.toHaveBeenCalled();
     };
-    return { handler, canvas, camera, calls, at, mouse, touch, builtNothing };
+    return { handler, canvas, camera, scroll, calls, at, mouse, touch, builtNothing };
   }
 
   it('a tap clicks its tile once and leaves no hover behind', () => {
@@ -173,6 +175,35 @@ describe('PointerHandler — gestures', () => {
     calls.onTileHover.mockClear();
     handler.refreshHover();
     expect(calls.onTileHover).not.toHaveBeenCalled();
+  });
+
+  it('follows the map that scrolls under a still mouse, and reports only other tiles', () => {
+    const { handler, scroll, calls, at, mouse } = setup('draws');
+    const scrollTo = (x: number, y: number) => {
+      scroll.x = at(x, y)[0] - at(5, 5)[0];
+      scroll.y = at(x, y)[1] - at(5, 5)[1];
+      handler.followMap();
+    };
+    scrollTo(6, 5);
+    expect(calls.onTileHover).not.toHaveBeenCalled();
+    scrollTo(5, 5);
+    mouse('pointermove', at(5, 5), { buttons: 0 });
+    for (const x of [5, 7, 7]) scrollTo(x, 5);
+    expect(calls.onTileHover.mock.calls).toEqual([[{ x: 5, y: 5 }], [{ x: 7, y: 5 }]]);
+
+    mouse('pointerdown', at(5, 5));
+    mouse('pointermove', at(6, 5));
+    for (const x of [7, 9, 9]) scrollTo(x, 5);
+    expect(calls.onDragPreview.mock.calls.slice(1)).toEqual([[{ x: 7, y: 5 }, { x: 8, y: 5 }], [{ x: 7, y: 5 }, { x: 10, y: 5 }]]);
+    mouse('pointerup', at(6, 5));
+    expect(calls.onTileDrag.mock.lastCall?.slice(0, 2)).toEqual([{ x: 7, y: 5 }, { x: 10, y: 5 }]);
+    expect(calls.onTileHover).toHaveBeenCalledTimes(2);
+
+    // Pressed and released with a still hand while the map scrolls: a click, not a drawing.
+    mouse('pointerdown', at(5, 5));
+    scrollTo(12, 5);
+    mouse('pointerup', at(5, 5));
+    expect(calls.onTileClick.mock.lastCall?.[0]).toEqual({ x: 9, y: 5 });
   });
 
   it('a mouse click does not report its own tile as a new hover', () => {

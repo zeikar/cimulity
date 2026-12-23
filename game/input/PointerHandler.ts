@@ -119,6 +119,17 @@ export class PointerHandler {
     this.callbacks.onTileHover(this.lastHoverTile);
   }
 
+  /** The map moved under a resting pointer, which is now on another tile, as if it had moved there itself. */
+  followMap(): void {
+    if (this.restingAt === null) return;
+    if (this.gesture?.kind === 'draw') {
+      // A press with a still hand is a click on its tile, however far the map scrolls before the release.
+      if (!this.tilesEqual(this.gesture.start, this.gesture.end)) this.drawTo(this.restingAt);
+    } else if (this.pointers.size === 0) {
+      this.hoverAt(this.restingAt);
+    }
+  }
+
   /** What was pressed or drawn was meant for another tool: the release builds and clicks nothing. */
   dropAction(): void {
     if (this.gesture?.kind === 'draw') this.gesture = null;
@@ -169,14 +180,24 @@ export class PointerHandler {
       else this.moveGesture(event.pointerId, point);
       return;
     }
-    if (this.gesture) return;
-
-    const tile = this.canvasToTile(point.x, point.y);
-    if (!this.tilesEqual(tile, this.lastHoverTile)) {
-      this.lastHoverTile = tile;
-      this.callbacks.onTileHover(tile);
-    }
+    if (!this.gesture) this.hoverAt(point);
   };
+
+  private hoverAt(point: ScreenCoord): void {
+    const tile = this.canvasToTile(point.x, point.y);
+    if (this.tilesEqual(tile, this.lastHoverTile)) return;
+    this.lastHoverTile = tile;
+    this.callbacks.onTileHover(tile);
+  }
+
+  private drawTo(point: ScreenCoord): void {
+    if (this.gesture?.kind !== 'draw') return;
+    const tile = this.canvasToTile(point.x, point.y);
+    if (!tile || this.tilesEqual(tile, this.gesture.end)) return;
+    this.gesture.end = tile;
+    // Emit raw drag endpoints; path resolution lives in the dispatcher
+    this.callbacks.onDragPreview?.(this.gesture.start, tile);
+  }
 
   private moveGesture(pointerId: number, point: ScreenCoord): void {
     const gesture = this.gesture;
@@ -205,12 +226,8 @@ export class PointerHandler {
       gesture.last = point;
       this.camera.pan(dx, dy);
       this.callbacks.onCameraMove?.();
-    } else if (gesture?.kind === 'draw') {
-      const tile = this.canvasToTile(point.x, point.y);
-      if (!tile || this.tilesEqual(tile, gesture.end)) return;
-      gesture.end = tile;
-      // Emit raw drag endpoints; path resolution lives in the dispatcher
-      this.callbacks.onDragPreview?.(gesture.start, tile);
+    } else {
+      this.drawTo(point);
     }
   }
 

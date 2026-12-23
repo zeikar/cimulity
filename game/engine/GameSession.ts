@@ -602,7 +602,10 @@ export class GameSession {
     this.pointerHandler = pointerHandler;
 
     const cameraController = new CameraController(canvas, camera, {
-      onCameraUpdate: (x, y, zoom) => this.callbacks.onCameraUpdate(x, y, zoom),
+      onCameraUpdate: (x, y, zoom) => {
+        pointerHandler.followMap();
+        this.callbacks.onCameraUpdate(x, y, zoom);
+      },
       isPanning: () => pointerHandler.isPanning(),
     });
     this.cameraController = cameraController;
