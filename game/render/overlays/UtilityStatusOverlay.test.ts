@@ -50,7 +50,7 @@ describe('UtilityStatusOverlay', () => {
     tiles.destroy();
   });
 
-  it('marks an empty zone tile on a slope, whatever reaches it', () => {
+  it('marks an empty zone tile on a slope, whatever reaches it, above everything that could hide it', () => {
     const world = new World(8, 8, { regenerate: false });
     executeDrag(Tool.ROAD, { x: 0, y: 3 }, { x: 7, y: 3 }, world);
     executeClick(Tool.POWER_PLANT, { x: 0, y: 1 }, world);
@@ -59,20 +59,18 @@ describe('UtilityStatusOverlay', () => {
     const buildings = new Container();
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);
-    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry);
+    const above = new Container();
+    const overlay = new UtilityStatusOverlay(above, buildings, registry);
     const icons = () => {
       overlay.render(world, tiles.getDepthOrder());
-      return buildings.children.length;
+      return { slope: above.children.length, ground: buildings.children.length };
     };
     // Tile 3 is flat and powered, 5 is a ramp, and the uneven ground between takes no zone.
-    expect(icons()).toBe(1);
-    const width = buildings.children[0].getLocalBounds().width;
+    expect(icons()).toEqual({ slope: 1, ground: 0 });
     executeDrag(Tool.BULLDOZE, { x: 0, y: 3 }, { x: 7, y: 3 }, world);
-    expect(icons()).toBe(2);
-    expect(buildings.children.filter((icon) => icon.getLocalBounds().width === width)).toHaveLength(1);
+    expect(icons()).toEqual({ slope: 1, ground: 1 });
     executeClick(Tool.BULLDOZE, { x: 5, y: 4 }, world);
-    expect(icons()).toBe(1);
-    expect(buildings.children[0].getLocalBounds().width).not.toBe(width);
+    expect(icons()).toEqual({ slope: 0, ground: 1 });
     overlay.destroy();
     tiles.destroy();
   });

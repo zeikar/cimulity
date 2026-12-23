@@ -28,8 +28,10 @@
  * badge until a tower reaches it. Power plants and water towers are structures, not
  * buildings/zones — they never get a badge.
  *
- * A roof badge warns about its own building, so nothing covers it. An empty-zone icon lies on the
- * ground: it is drawn among the buildings, and one in front of it covers it.
+ * A roof badge warns about its own building, so nothing covers it. The road and power icons of an
+ * empty zone lie on the ground: they are drawn among the buildings, and one in front of them covers
+ * them. Nothing covers a slope icon either: it can be a single tile that the player has to find, and
+ * no building has such a badge that it could be taken for.
  */
 
 import { Graphics, Container } from 'pixi.js';
@@ -270,16 +272,16 @@ export class UtilityStatusOverlay {
       let gfx = this.zoneIconsByTile.get(idx);
       if (!gfx) {
         gfx = new Graphics();
-        this.buildingContainer.addChild(gfx);
         this.zoneIconsByTile.set(idx, gfx);
       }
       if (this.zoneGlyphKindByTile.get(idx) !== kind) {
+        (kind === 'slope' ? this.container : this.buildingContainer).addChild(gfx);
         drawGlyph(gfx, kind);
         this.zoneGlyphKindByTile.set(idx, kind);
       }
-      // Float the icon near the tile's surface center.
-      const renderHeight = terrain.getRenderHeight(x, y);
-      const s = tileToScreenWithHeight({ x, y }, renderHeight);
+      // Float the icon near the tile's surface center, which on a slope lies between its corners.
+      const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(x, y);
+      const s = tileToScreenWithHeight({ x, y }, (topH + rightH + bottomH + leftH) / 4);
       gfx.position.set(s.x, s.y + halfTileH - 6);
       gfx.zIndex = depth.zIndexAt(x, y);
     }
