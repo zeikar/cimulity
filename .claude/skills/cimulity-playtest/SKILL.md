@@ -130,7 +130,7 @@ for (let x = 28; x <= 36; x++) {
 
 Three rules that eliminate it:
 
-1. **Only click near the centre.** After `recentre(cx, cy)`, restrict clicks to roughly **±8 tiles** of that centre; anything further, recentre first. A safe target is ≥ 60 px inside every canvas edge — verify with `__kit.isSafe(sx, sy)`.
+1. **Only click near the centre.** After `recentre(cx, cy)`, restrict clicks to roughly **±8 tiles** of that centre; anything further, recentre first. A safe target is ≥ 60 px inside every canvas edge and not under a panel (at 1280x720 the toolbar already covers tile +8,+8) — verify with `__kit.isSafe(sx, sy)`.
 2. **Never trust a cached camera — read the live one.** `__kit.screenOf` below derives from `pixiApp.getCamera().getPosition()` each call, so it cannot go stale.
 3. **Park the mouse at the centre when you finish a batch** (`page.mouse.move(centreX, centreY)`), otherwise a pan started by your last click keeps running while you think you are idle.
 
@@ -143,7 +143,8 @@ window.__kit.camLive = () => {
 };
 window.__kit.isSafe = (sx, sy) => {
   const r = document.querySelector('canvas').getBoundingClientRect();
-  return sx > 60 && sy > 60 && sx < r.width - 60 && sy < r.height - 60;
+  return sx > 60 && sy > 60 && sx < r.width - 60 && sy < r.height - 60
+    && document.elementFromPoint(sx, sy)?.tagName === 'CANVAS';
 };
 ```
 
