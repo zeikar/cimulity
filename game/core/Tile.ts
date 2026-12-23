@@ -31,7 +31,7 @@ export interface Tile {
   readonly x: number;
   readonly y: number;
   readonly type: TileType;
-  readonly level: number; // Zone growth level; non-zone tiles are always 0
+  readonly level: number; // Lightens a zone's ground. Always 0 in play and after loading (a building has its own level); only devApi.seedScene sets it
 }
 
 /**

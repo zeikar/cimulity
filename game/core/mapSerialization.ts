@@ -492,7 +492,9 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   for (let i = 0; i < size; i++) {
     const x = i % w;
     const y = Math.floor(i / w);
-    map.setTile(x, y, createTile(x, y, data.t[i], data.l[i]));
+    // Not data.l[i]: in play a zone tile stays at level 0 whatever stands on it, and only the building has a level.
+    // The field stays in the save because a tab with an older version of the game still asks for it.
+    map.setTile(x, y, createTile(x, y, data.t[i]));
   }
 
   const buildings = map.getBuildings();

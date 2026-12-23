@@ -79,6 +79,11 @@ describe('end-to-end integration: spawn → save → load', () => {
 
     // Byte-equal round-trip.
     expect(serializeWorld(loaded)).toBe(serialized);
+
+    // The ground is that of the played city, although the save still lists the building's level for its tile.
+    expect(b.level).toBe(1);
+    expect(JSON.parse(serialized).l[2 * 6 + 2]).toBe(1);
+    expect([...loaded.getMap().iterateTiles()]).toEqual([...original.getMap().iterateTiles()]);
   });
 
   it('multi-tile round-trip: 1×2 building footprint + frontage N survive serialize/deserialize', () => {
