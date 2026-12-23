@@ -27,6 +27,9 @@
  * unwatered-but-powered zone still spawns a level-1 building — that building then carries a drop
  * badge until a tower reaches it. Power plants and water towers are structures, not
  * buildings/zones — they never get a badge.
+ *
+ * A roof badge warns about its own building, so nothing covers it. An empty-zone icon lies on the
+ * ground: it is drawn among the buildings, and one in front of it covers it.
  */
 
 import { Graphics, Container } from 'pixi.js';
@@ -34,6 +37,7 @@ import type { World } from '@/game/core/World';
 import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
 import { requiredMilestone } from '@/game/core/milestones';
+import type { DepthOrder } from '../depthOrder';
 import type { VisibleTileBounds } from '../viewportCulling';
 import { isBuildingVisible, iterateVisibleTiles } from '../viewportCulling';
 import type { VisualRegistry } from '../visuals/visualRegistry';
@@ -146,6 +150,7 @@ function buildingToVisualInput(building: Building, renderHeight: number, powered
 
 export class UtilityStatusOverlay {
   private container: Container;
+  private buildingContainer: Container;
   private registry: VisualRegistry;
   private iconsByBuildingId: Map<number, Graphics> = new Map();
   // Tracks which glyph is currently drawn per building so we can redraw on kind change.
@@ -155,12 +160,13 @@ export class UtilityStatusOverlay {
   private zoneIconsByTile: Map<number, Graphics> = new Map();
   private zoneGlyphKindByTile: Map<number, GlyphKind> = new Map();
 
-  constructor(container: Container, registry: VisualRegistry) {
+  constructor(container: Container, buildingContainer: Container, registry: VisualRegistry) {
     this.container = container;
+    this.buildingContainer = buildingContainer;
     this.registry = registry;
   }
 
-  render(world: World, visibleBounds?: VisibleTileBounds): void {
+  render(world: World, depth: DepthOrder, visibleBounds?: VisibleTileBounds): void {
     const pw = world.getPowerMap();
     const wm = world.getWaterMap();
     const map = world.getMap();
@@ -249,7 +255,7 @@ export class UtilityStatusOverlay {
       let gfx = this.zoneIconsByTile.get(idx);
       if (!gfx) {
         gfx = new Graphics();
-        this.container.addChild(gfx);
+        this.buildingContainer.addChild(gfx);
         this.zoneIconsByTile.set(idx, gfx);
       }
       if (this.zoneGlyphKindByTile.get(idx) !== kind) {
@@ -260,6 +266,7 @@ export class UtilityStatusOverlay {
       const renderHeight = terrain.getRenderHeight(x, y);
       const s = tileToScreenWithHeight({ x, y }, renderHeight);
       gfx.position.set(s.x, s.y + halfTileH - 6);
+      gfx.zIndex = depth.zIndexAt(x, y);
     }
 
     for (const [idx, gfx] of this.zoneIconsByTile) {
@@ -282,6 +289,6 @@ export class UtilityStatusOverlay {
     this.glyphKindByBuildingId.clear();
     this.zoneIconsByTile.clear();
     this.zoneGlyphKindByTile.clear();
-    // container is owned by PixiApp — not destroyed here.
+    // Both containers are owned by PixiApp — not destroyed here.
   }
 }

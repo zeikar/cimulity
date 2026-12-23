@@ -133,7 +133,7 @@ export class PixiApp {
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
     // Apply any view requested before init() completed.
     this.dataViewOverlay.setActiveView(this.pendingDataView);
-    this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, registry);
+    this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry);
     this.selectionRenderer = new SelectionRenderer(this.selectionContainer);
 
     // Before the first render, so no tile is drawn without its texture.
@@ -165,7 +165,7 @@ export class PixiApp {
         this.dataViewOverlay.render(this.world, visibleBounds);
       }
       if (this.utilityOverlay && this.world) {
-        this.utilityOverlay.render(this.world, visibleBounds);
+        this.utilityOverlay.render(this.world, depth, visibleBounds);
       }
       if (this.selectionRenderer && this.world) {
         const rev = this.world.getTerrainRevision();
