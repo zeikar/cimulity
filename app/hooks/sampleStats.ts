@@ -2,6 +2,8 @@
 //
 // Display only, never saved: it starts again with each visit to a city.
 
+import type { BuildingType } from '@/game/core/Building';
+
 export const STATS_HISTORY_CAPACITY = 240;
 
 export type StatsSample = {
@@ -13,6 +15,8 @@ export type StatsSample = {
   unemploymentRate: number;
   /** See MigrationStatus. */
   slowed: boolean;
+  /** See wantedTypes. */
+  wanted: readonly BuildingType[];
 };
 
 /**
@@ -30,4 +34,17 @@ export function nextHistory(
   if (last === undefined || sample.tick < last.tick) return [sample];
   if (sample.tick === last.tick) return [...prev.slice(0, -1), sample];
   return [...prev, sample].slice(-capacity);
+}
+
+/**
+ * The last sample of the last spell in which `value` stayed the same for `ticks`, so that a sentence about it neither
+ * comes nor goes for a short one. Counted in ticks, because at 3x a sample can cover several.
+ */
+export function lastSpell(samples: readonly StatsSample[], value: (sample: StatsSample) => unknown, ticks: number): StatsSample | undefined {
+  let end = samples.length - 1;
+  for (let i = end; i >= 0; i--) {
+    if (value(samples[i]) !== value(samples[end])) end = i;
+    if (samples[end].tick - samples[i].tick >= ticks) return samples[end];
+  }
+  return undefined;
 }

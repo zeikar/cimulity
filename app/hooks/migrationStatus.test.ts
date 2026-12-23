@@ -44,7 +44,7 @@ describe('slowedLately', () => {
     const samples: StatsSample[] = [];
     const at: number[] = [];
     for (let tick = 0, last = false; tick <= to; tick += step) {
-      samples.push({ tick, population: 0, money: 0, happiness: 0, congestion: 0, unemploymentRate: 0, slowed: slow(tick) });
+      samples.push({ tick, population: 0, money: 0, happiness: 0, congestion: 0, unemploymentRate: 0, slowed: slow(tick), wanted: [] });
       if (slowedLately(samples) !== last) at.push(tick);
       last = slowedLately(samples);
     }

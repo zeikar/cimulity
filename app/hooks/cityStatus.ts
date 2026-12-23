@@ -1,6 +1,9 @@
 // cityStatus: everything the game's panels derive from one TickUpdate and the samples so far.
 // Pure and in one place, so the tests play the same card as the player sees.
 
+import type { BuildingType } from '@/game/core/Building';
+import { wantedTypes } from '@/game/core/nextStep';
+import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import { budgetStatus } from './budgetStatus';
 import type { BudgetStatus } from './budgetStatus';
@@ -10,7 +13,18 @@ import { migrationStatus, slowedLately } from './migrationStatus';
 import type { MigrationStatus } from './migrationStatus';
 import { milestoneStatus } from './milestoneStatus';
 import type { MilestoneStatus } from './milestoneStatus';
+import { lastSpell } from './sampleStats';
 import type { StatsSample } from './sampleStats';
+
+/** Demand moves at every growth pass, and nobody could follow advice that changed with it. */
+const WANTED_TICKS = 2 * ZONE_GROWTH_INTERVAL;
+
+function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] {
+  const now = samples[samples.length - 1].wanted;
+  const lately = lastSpell(samples, ({ wanted }) => wanted.join(), WANTED_TICKS)?.wanted ?? now;
+  // From homes to jobs or back the old advice would do harm.
+  return lately.some((type) => now.includes(type)) ? lately : now;
+}
 
 function migrationOf(sim: TickUpdate): MigrationStatus {
   const { netFlow, underfunded } = budgetStatus(sim);
@@ -19,13 +33,13 @@ function migrationOf(sim: TickUpdate): MigrationStatus {
 
 export function sampleOf(sim: TickUpdate): StatsSample {
   const { tick, population, money, happiness, congestion } = sim;
-  return { tick, population, money, happiness, congestion, unemploymentRate: laborStatus(sim).rate, slowed: migrationOf(sim).slowed };
+  return { tick, population, money, happiness, congestion, unemploymentRate: laborStatus(sim).rate, slowed: migrationOf(sim).slowed, wanted: wantedTypes(sim.demand) };
 }
 
 /** `samples` end with the present. */
 export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { labor: LaborStatus; budget: BudgetStatus; migration: MigrationStatus; milestone: MilestoneStatus } {
   const labor = laborStatus(sim);
   const budget = budgetStatus(sim);
-  const milestone = milestoneStatus({ ...sim, budgetWarning: budget.warning, laborWarning: laborWarning(labor, samples, sim.nextStep), slowed: slowedLately(samples) });
+  const milestone = milestoneStatus({ ...sim, budgetWarning: budget.warning, laborWarning: laborWarning(labor, samples, sim.nextStep), slowed: slowedLately(samples), wanted: wantedLately(samples) });
   return { labor, budget, migration: migrationOf(sim), milestone };
 }

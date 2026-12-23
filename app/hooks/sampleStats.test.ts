@@ -8,7 +8,7 @@ const s = (tick: number, population = 0, money = 0, happiness = 0, congestion = 
   happiness,
   congestion,
   unemploymentRate,
-  slowed: false,
+  slowed: false, wanted: [],
 });
 
 describe('nextHistory', () => {

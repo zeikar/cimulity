@@ -6,6 +6,7 @@
 import type { World } from './World';
 import type { BuildingType } from './Building';
 import { GROWTH_DEMAND_THRESHOLD } from './Demand';
+import type { DemandVector } from './Demand';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
 
@@ -24,6 +25,13 @@ export interface NextStep {
 }
 
 const TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
+
+/** Empty while homes are too far from open jobs for either to need more of the other. */
+export function wantedTypes(demand: DemandVector): BuildingType[] {
+  // Demand for the others can be a trace left over beside the one that holds the city back.
+  const least = Math.max(...TYPES.map((type) => demand[type])) / 3;
+  return TYPES.filter((type) => demand[type] > GROWTH_DEMAND_THRESHOLD && demand[type] >= least);
+}
 
 function missingPower(world: World): NextStep['what'] {
   const plants = world.getStructureMap().getAllStructures().filter(({ type }) => type === 'power_plant');
@@ -60,10 +68,7 @@ export function nextStep(world: World): NextStep | null {
     return { firstHome: false, what: haveRoad ? missingPower(world) : 'road', types: ['residential'], partly: false };
   }
 
-  const demand = world.getDemand();
-  // Demand for the others can be a trace left over beside the one that holds the city back.
-  const least = Math.max(...TYPES.map((type) => demand[type])) / 3;
-  const wanted = TYPES.filter((type) => demand[type] > GROWTH_DEMAND_THRESHOLD && demand[type] >= least);
+  const wanted = wantedTypes(world.getDemand());
   const steps = wanted.map((type) => {
     const stands = buildings.some((b) => b.type === type);
     return { firstHome: false, what: stepFor(world, type, stands), types: [type], partly: stands };

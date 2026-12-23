@@ -238,6 +238,39 @@ describe('the advice to a Settlement with people', () => {
   });
 });
 
+describe('the advice from Village on, with every building in place', () => {
+  const BUILT: Action[] = [STREET, PLANT, [Tool.WATER_TOWER, 14, 9], [Tool.POLICE_STATION, 16, 8], [Tool.FIRE_STATION, 18, 8], [Tool.HOSPITAL, 20, 8], [Tool.SCHOOL, 22, 8]];
+  const MORE_HOMES = 'Shops and industry need workers: zone more homes near services.';
+  const MORE_JOBS = 'Homes need jobs: zone more shops and industry near services.';
+  const BLOCKS = 'Zone more blocks, and give them all four services.';
+
+  it.each<[string, Action[], string, Action[]]>([
+    ['too few homes', [[HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]], MORE_HOMES, [[HOMES, 20, 11, 23, 11]]],
+    ['too few jobs', [[HOMES, 10, 11, 16, 12], [SHOPS, 17, 11, 19, 12], [INDUSTRY, 20, 11, 22, 12]], MORE_JOBS, [[SHOPS, 24, 11], [INDUSTRY, 25, 11]]],
+    ['no shops', [[HOMES, 10, 11, 13, 12], [INDUSTRY, 16, 11, 19, 12]], 'To grow, zone more shops near services.', [[SHOPS, 14, 11]]],
+    ['all in balance', [[HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12]], BLOCKS, [[HOMES, 18, 11, 20, 11]]],
+  ])('%s: names what is wanted, and following it brings people', (_, zones, sentence, advised) => {
+    const city = new City(1).build(...BUILT, ...zones).run(3 * ZONE_GROWTH_INTERVAL);
+    expect(city.card).toMatchObject({ notice: null, needs: null, advice: sentence });
+    const { population } = city;
+    expect(city.build(...advised).run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThanOrEqual(population + 5 * advised.length);
+  });
+
+  it('keeps a sentence while it is still true, and drops it at once when the opposite is wanted', () => {
+    const world = new City(1).build(...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12]).run(2 * ZONE_GROWTH_INTERVAL).world;
+    const [homes, jobs, all] = [{ residential: 1, commercial: 0, industrial: 0 }, { residential: 0, commercial: 0.5, industrial: 0.5 }, { residential: 0.1, commercial: 0.1, industrial: 0.1 }];
+    let samples: StatsSample[] = [];
+    const spells = [[homes, 20], [all, 8], [homes, 8], [all, 20], [homes, 20], [jobs, 1]] as const;
+    const advice = spells.flatMap(([demand, ticks]) => Array(ticks).fill(demand)).map((demand, tick) => {
+      const sim = { ...tickUpdate(world), tick, demand };
+      samples = nextHistory(samples, sampleOf(sim));
+      return cityStatus(sim, samples).milestone.advice;
+    });
+    const changes = advice.flatMap((text, tick) => (text === advice[tick - 1] ? [] : [[tick, text]]));
+    expect(changes).toEqual([[0, MORE_HOMES], [36 + 16, BLOCKS], [56 + 16, MORE_HOMES], [76, MORE_JOBS]]);
+  });
+});
+
 describe('buildings that no road touches', () => {
   const SERVICES: Action[] = [[Tool.POLICE_STATION, 12, 30], [Tool.FIRE_STATION, 15, 30], [Tool.HOSPITAL, 18, 30], [Tool.SCHOOL, 21, 30]];
   const TOWER: Action = [Tool.WATER_TOWER, 14, 9];
@@ -290,6 +323,7 @@ describe('buildings that no road touches', () => {
 });
 
 describe('the unhappy advice', () => {
+  const MORE_JOBS = 'Homes need jobs: zone more shops and industry near services.';
   /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`. */
   const adviceOver600Ticks = (step: number) => {
     const world = new World(64, 64, { regenerate: false });
@@ -316,6 +350,6 @@ describe('the unhappy advice', () => {
   };
 
   it.each([1, 3])('stays while the slowdown comes and goes, with a look every %i ticks', (step) => {
-    expect(adviceOver600Ticks(step)).toEqual(['Out of flat land? Level hills and shores, then zone more blocks.', 'Unhappy cities fill slowly: add jobs, services and parks.']);
+    expect(adviceOver600Ticks(step)).toEqual([MORE_JOBS, 'Out of flat land? Level hills and shores, then zone more blocks.', MORE_JOBS, 'Unhappy cities fill slowly: add jobs, services and parks.']);
   });
 });

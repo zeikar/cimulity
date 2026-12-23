@@ -3,20 +3,17 @@
 
 import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
+import { structureCost } from '@/game/core/World';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
 import type { Tool } from '@/game/tools';
 import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
 
-/** One per tier from Village to Metropolis; a Settlement gets its next step instead. The goal card has room for two lines of 35 characters, so keep each within that. */
-const ADVICE: readonly string[] = [
-  'To grow past level 1, buildings need water and all four services.',
-  'Zone more blocks, and give them all four services.',
-  'Out of flat land? Level hills and shores, then zone more blocks.',
-  // Shown once all six stations stand; until then the line that counts them takes this place.
-  'Enough stations stand: now zone more blocks for more people.',
-];
+/** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
+const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
+const ZONE_BLOCKS_AT_CITY = 'Out of flat land? Level hills and shores, then zone more blocks.';
+const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
@@ -37,6 +34,9 @@ const REWARD: readonly string[] = [
 export type MilestoneInput = {
   population: number;
   milestone: number;
+  money: number;
+  /** What demand asks for; see wantedTypes. */
+  wanted: readonly BuildingType[];
   happiness: number;
   /** How many stand. */
   centralStations: number;
@@ -63,7 +63,7 @@ export type MilestoneStatus = {
   notice: { tone: 'bad' | 'warn'; text: string } | null;
   /** What the first home or else the next tier still waits for; the latter also explains a full bar that does not advance. */
   needs: string | null;
-  /** Only when there is nothing more pressing to say. */
+  /** What to do meanwhile: only without a notice, and with `needs` only while the money for that is short. */
   advice: string | null;
 };
 
@@ -81,12 +81,20 @@ function missingLine(milestone: number, missing: readonly StructureType[]): stri
 /** People without a job and jobs without people: more land cannot help either of them. */
 const APART = 'Workers without a job have no road to the open jobs: join them.';
 
-function zoneMore(types: readonly BuildingType[], jobsStand: boolean): string {
+function zoneMore(types: readonly BuildingType[], jobsStand: boolean, where = 'beside a road'): string {
   const homes = types.includes('residential');
   // Workplaces alone are wanted for want of jobs, but shops alone also for want of shops.
-  if (!homes && types.includes('industrial')) return jobsStand ? 'Homes need jobs: zone more shops and industry beside a road.' : 'Homes need jobs: zone commercial and industrial too.';
-  if (homes && types.length === 1) return 'Shops and industry need workers: zone more homes beside a road.';
-  return `To grow, zone more ${listNames(types.map((type) => DEMAND_NOUNS[type]))} beside a road.`;
+  if (!homes && types.includes('industrial')) return jobsStand ? `Homes need jobs: zone more shops and industry ${where}.` : 'Homes need jobs: zone commercial and industrial too.';
+  if (homes && types.length === 1) return `Shops and industry need workers: zone more homes ${where}.`;
+  return `To grow, zone more ${listNames(types.map((type) => DEMAND_NOUNS[type]))} ${where}.`;
+}
+
+/** The next step from Village on: what demand asks for most. */
+function growMore({ milestone, wanted, centralStations }: MilestoneInput): string {
+  if (wanted.length === 0) return APART;
+  if (wanted.length < 3) return zoneMore(wanted, true, 'near services');
+  if (milestone === METROPOLIS - 1) return ZONE_BLOCKS_AT_CITY;
+  return milestone === METROPOLIS && centralStations >= MILESTONES[METROPOLIS + 1].centralStations! ? ENOUGH_STATIONS : ZONE_BLOCKS;
 }
 
 export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand: boolean): string {
@@ -137,10 +145,12 @@ function missingHappiness({ population, milestone, happiness }: MilestoneInput):
   return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): add jobs and parks.`;
 }
 
-function missingStations({ milestone, centralStations }: MilestoneInput): string | null {
+function missingStations({ milestone, centralStations, money }: MilestoneInput): { text: string; tooDear: boolean } | null {
   const next = MILESTONES[milestone + 1];
   if (next?.centralStations === undefined || centralStations >= next.centralStations) return null;
-  return `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). See busy roads in Data.`;
+  const cost = structureCost('central_station', centralStations);
+  const tooDear = cost > money;
+  return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${tooDear ? `The next costs ${formatNumber(cost)}.` : 'See busy roads in Data.'}`, tooDear };
 }
 
 function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
@@ -148,25 +158,25 @@ function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
 }
 
 function adviceOf(input: MilestoneInput): string | null {
-  const { milestone, nextStep, employed, unemployed, jobsCapacity } = input;
+  const { population, milestone, nextStep, employed, unemployed, jobsCapacity } = input;
   if (nextStep?.what === 'zone' && unemployed > 0 && jobsCapacity > employed) return APART;
   if (nextStep !== null) return stepText(nextStep, jobsCapacity > 0);
-  return isUnhappy(input) ? UNHAPPY_ADVICE : ADVICE[milestone - 1] ?? null;
+  if (isUnhappy(input)) return UNHAPPY_ADVICE;
+  return goalOf(population, milestone) === null ? null : growMore(input);
 }
 
 export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const { population, milestone, missingForNext, nextStep } = input;
   const notice = noticeOf(input);
+  const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
   // The stations are a goal for hours, so they give way to the unhappy advice, which a notice hides.
-  const needs = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext)
-    ?? missingHappiness(input)
-    ?? (notice === null && isUnhappy(input) ? null : missingStations(input));
+  const stations = first !== null || (notice === null && isUnhappy(input)) ? null : missingStations(input);
   return {
     tier: MILESTONES[milestone].name,
     goal: goalOf(population, milestone),
     notice,
-    needs,
-    advice: notice === null && needs === null ? adviceOf(input) : null,
+    needs: first ?? stations?.text ?? null,
+    advice: notice === null && first === null && (stations === null || stations.tooDear) ? adviceOf(input) : null,
   };
 }
 

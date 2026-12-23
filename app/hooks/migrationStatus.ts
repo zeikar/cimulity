@@ -3,6 +3,7 @@
 
 import { migrationPace } from '@/game/core/migrationPace';
 import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
+import { lastSpell } from './sampleStats';
 import type { StatsSample } from './sampleStats';
 
 /** Any milder slowdown adds at most one growth pass to a wait: too little to advise on. */
@@ -37,15 +38,7 @@ export function migrationStatus({ happiness, monthlyNet, residentialDemand, grow
   return { text, slowed: percent <= ADVICE_PERCENT };
 }
 
-/**
- * Whether the last spell that lasted SPELL_TICKS was a slowdown, so that the advice neither comes nor
- * goes for a short one. Counted in ticks, because at 3x a sample can cover several. `samples` end with the present.
- */
+/** Whether the last lasting spell was a slowdown. `samples` end with the present. */
 export function slowedLately(samples: readonly StatsSample[]): boolean {
-  let end = samples.length - 1;
-  for (let i = end; i >= 0; i--) {
-    if (samples[i].slowed !== samples[end].slowed) end = i;
-    if (samples[end].tick - samples[i].tick >= SPELL_TICKS) return samples[end].slowed;
-  }
-  return false;
+  return lastSpell(samples, ({ slowed }) => slowed, SPELL_TICKS)?.slowed ?? false;
 }
