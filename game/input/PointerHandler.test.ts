@@ -228,6 +228,23 @@ describe('PointerHandler — gestures', () => {
     }
   });
 
+  it('a drawing follows the map also from its start tile, once the hand has moved', () => {
+    const { handler, scroll, calls, at, mouse } = setup('draws');
+    const [x, y] = at(5, 5);
+    const scrollTo = (tileX: number) => {
+      scroll.x = at(tileX, 5)[0] - x;
+      scroll.y = at(tileX, 5)[1] - y;
+      handler.followMap();
+    };
+    mouse('pointerdown', [x, y]);
+    mouse('pointermove', [x + 9, y]);
+    expect(calls.onDragPreview).toHaveBeenCalledTimes(1);
+    for (const tileX of [7, 5, 3]) scrollTo(tileX);
+    expect(calls.onDragPreview.mock.calls.slice(1).map(([, end]) => end.x)).toEqual([7, 5, 3]);
+    mouse('pointerup', [x + 9, y]);
+    expect(calls.onTileDrag.mock.lastCall?.slice(0, 2)).toEqual([{ x: 5, y: 5 }, { x: 3, y: 5 }]);
+  });
+
   it('a mouse click does not report its own tile as a new hover', () => {
     const { calls, at, mouse } = setup('draws');
     mouse('pointermove', at(5, 5), { buttons: 0 });
