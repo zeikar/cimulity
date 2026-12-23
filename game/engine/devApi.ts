@@ -65,14 +65,14 @@ export interface DevApi {
     markDirty(): void;
     /**
      * Full "New City" reset — delegates to `GameSession.resetWorld()` so the
-     * save key, debounced save timer, HUD sync, selection/hover, and GameLoop
+     * save key, pending save timer, HUD sync, selection/hover, and GameLoop
      * accumulator are all cleaned up alongside `world.reset()`. Use this in
      * e2e tests when you need a guaranteed-fresh world (a plain `world.reset()`
      * leaves session state behind, including a localStorage save that would
      * re-hydrate on the next page reload).
      */
     resetWorld(): void;
-    /** Forces an immediate save (debounce-bypass). Use after seedScene(...) so a hard-reload sees the seeded state in localStorage. */
+    /** Forces an immediate save (bypasses the save delay). Use after seedScene(...) so a hard-reload sees the seeded state in localStorage. */
     saveNow(): void;
     /**
      * Destructive reset — clears world state and regenerates terrain with the given seed (or default).
@@ -96,7 +96,7 @@ export interface DevApi {
 export interface DevApiHooks {
   /** Triggers the full `GameSession.resetWorld()` flow. */
   resetWorld: () => void;
-  /** Bypasses the debounce and writes the world to localStorage immediately. */
+  /** Bypasses the save delay and writes the world to localStorage immediately. */
   saveNow: () => void;
   /** Triggers the full `GameSession.regenerateTerrain()` flow. */
   regenerateTerrain: (seed?: number) => void;
@@ -234,7 +234,7 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
       },
       resetWorld(): void {
         // Delegate to GameSession.resetWorld() — clears the localStorage save,
-        // debounced save timer, HUD sync, selection/hover, GameLoop accumulator,
+        // pending save timer, HUD sync, selection/hover, GameLoop accumulator,
         // and resets pause/speed defaults. A bare `world.reset()` would leak
         // session state and a stale save would re-hydrate on next page reload.
         hooks.resetWorld();

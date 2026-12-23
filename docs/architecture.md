@@ -49,7 +49,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │  - GameLoop (fixed-timestep tick driver; pause + speed)      │
 │  - worldStore (process-wide singleton + localStorage save)   │
 │  - mapSerialization (versioned save envelope + hydration)    │
-│    (debounced save scheduling lives in GameSession)          │
+│    (save scheduling lives in GameSession)                    │
 └────────────────────┬────────────────────────────────────────┘
                      │ Reads state
                      ↓

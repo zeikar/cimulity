@@ -184,7 +184,7 @@ export class GameSession {
   }
 
   // Redraw tiles only if a tool command actually changed core state,
-  // and debounce-persist so rapid drags coalesce into one write.
+  // and persist after a short delay so rapid drags coalesce into one write.
   private markIfChanged(result: ToolResult): void {
     if (result.changedTiles.length === 0) return;
     this.pixiApp?.getTileRenderer()?.markDirty();
@@ -224,14 +224,16 @@ export class GameSession {
   }
 
   private scheduleSave(): void {
-    if (this.saveTimer) clearTimeout(this.saveTimer);
+    // Never restart a pending timer: at 2x and 3x ticks arrive at least every 500 ms, so
+    // restarting on each one would hold the save off for as long as the game runs.
+    if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       if (this.world) saveWorld(this.world);
     }, 500);
   }
 
-  /** Bypasses the debounce and writes the world to localStorage immediately. */
+  /** Bypasses the save delay and writes the world to localStorage immediately. */
   saveNow(): void {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -492,7 +494,7 @@ export class GameSession {
         }
         this.scheduleSave();
       }
-      // Tax-only/date-only change still persists, debounced. Guard by changedTiles.length to avoid
+      // Tax-only/date-only change still persists. Guard by changedTiles.length to avoid
       // double-schedule (WorldTickResult contract from Task 4: changed === changedTiles.length).
       if (agg.changedTiles.length === 0 && (economyDirty || calendarDirty)) {
         this.scheduleSave();
@@ -591,8 +593,8 @@ export class GameSession {
   dispose(): void {
     this.disposed = true;
 
-    // Flush a pending debounced save so a quick refresh/navigation within
-    // the debounce window doesn't drop the last mutation.
+    // Flush a pending save so a quick refresh/navigation within
+    // the save delay doesn't drop the last mutation.
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
