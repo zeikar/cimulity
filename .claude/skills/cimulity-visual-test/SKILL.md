@@ -85,6 +85,7 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 - It shows the milestone message at the top left. Click `Dismiss` (or wait 20 seconds) before taking a screenshot.
 - `dev.resetWorld()`, `dev.resetFlat()` and `dev.regenerateTerrain()` go back to Settlement (0), so call it after them.
 - Missing-water badges are only drawn from Village (1) up, so a badge check needs at least `setMilestone(1)`.
+- An empty zone tile shows one mark on the ground: an orange ramp on a slope, else a road where none reaches it, else a bolt.
 
 **Standard "all zone types × multiple levels" scene** (use as template):
 

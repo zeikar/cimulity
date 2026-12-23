@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, keepAsNewCity } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, isCityDeleted, keepAsNewCity } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -618,6 +618,27 @@ describe('one city in two tabs', () => {
     inTab(other, () => { openCity(1); deleteCity(1); });
     saveMoney(1);
     expect(listCities()).toEqual([]);
+  });
+
+  it('a city that the other tab deleted without opening it stays deleted, and can go on as a new one', () => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    vi.stubGlobal('document', page);
+    const onLost = vi.fn();
+    watchForOtherTab(onLost);
+    expect(isCityDeleted()).toBe(false);
+    vi.setSystemTime(0); // Not even a clock that was set back lets this tab win.
+    inTab(other, () => { deleteCity(1); });
+    page.dispatchEvent(new Event('storage'));
+    expect(onLost).toHaveBeenCalledOnce();
+    expect(isCityDeleted()).toBe(true);
+    saveMoney(700);
+    expect(listCities()).toEqual([]);
+
+    keepAsNewCity();
+    expect(isCityDeleted()).toBe(false);
+    saveMoney(800);
+    expect(listCities()!.map((c) => [c.number, c.seed, c.world!.getMoney()])).toEqual([[2, 1, 800]]);
   });
 
   it('the newest tab has it even when the clock was set back, or did not move', () => {

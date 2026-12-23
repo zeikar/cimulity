@@ -45,7 +45,7 @@ const store = globalThis as unknown as {
   __cimulitySaved?: string;
   /** When this tab opened the city, as it wrote it to the index. */
   __cimulityOpened?: number;
-  /** Set once another tab has opened the city after this one, and until this tab opens a city again. */
+  /** Set once another tab has opened or deleted the city after this one opened it, and until this tab opens a city again. */
   __cimulityLost?: boolean;
   /** Set while the last write of the city failed, so that this tab holds the only copy of its latest play. */
   __cimulityUnsaved?: boolean;
@@ -311,8 +311,8 @@ export function getWorld(): World {
 }
 
 /**
- * Whether another tab opened the current city after this one did. The newest tab has it: this one, which
- * holds an older copy, must not write any more, not even after the other tab deleted the city.
+ * Whether another tab opened or deleted the current city after this one opened it. The newest tab has it: this
+ * one, which holds an older copy, must not write any more.
  */
 function cityLost(): boolean {
   const opened = readIndex().cities[store.__cimulityCity ?? 1]?.opened;
@@ -320,7 +320,7 @@ function cityLost(): boolean {
   return store.__cimulityLost ?? false;
 }
 
-/** Calls `onLost` once another tab has opened the current city. Returns what stops the watch. */
+/** Calls `onLost` once another tab has opened or deleted the current city. Returns what stops the watch. */
 export function watchForOtherTab(onLost: () => void): () => void {
   const check = () => { if (cityLost()) onLost(); };
   window.addEventListener('storage', check);
@@ -332,12 +332,17 @@ export function watchForOtherTab(onLost: () => void): () => void {
   };
 }
 
+/** For a city that another tab has: whether that tab deleted it, so that this one holds the only copy. */
+export function isCityDeleted(): boolean {
+  return readSave() === null;
+}
+
 /** Whether the city holds play that this tab tried to save and could not. */
 export function hasUnsavedPlay(): boolean {
   return store.__cimulityUnsaved ?? false;
 }
 
-/** Go on with this tab's copy of a city that another tab has. It gets a number of its own once it can be saved. */
+/** Go on with this tab's copy of a city that another tab has or deleted. It gets a number of its own once it can be saved. */
 export function keepAsNewCity(): void {
   const seed = readIndex().cities[store.__cimulityCity ?? 1]?.seed;
   const world = getWorld();
@@ -478,13 +483,16 @@ export function openCity(city: number): boolean {
   if (world === null) return false;
   install(world, city);
   store.__cimulitySaved = serializeWorld(world);
-  updateIndex((index) => {
-    const last = index.cities[city]?.opened;
-    // Always later than the tab before, also when the clock was set back.
-    const opened = store.__cimulityOpened = Math.max(Date.now(), Number.isSafeInteger(last) ? (last as number) + 1 : 0);
-    index.cities[city] = { ...index.cities[city], opened };
-  });
+  updateIndex((index) => { store.__cimulityOpened = takeFromOtherTabs(index, city); });
   return true;
+}
+
+/** Writes down a time later than that of every tab that has the city, also when the clock was set back; see cityLost. */
+function takeFromOtherTabs(index: CityIndex, city: number): number {
+  const last = index.cities[city]?.opened;
+  const opened = Math.max(Date.now(), Number.isSafeInteger(last) ? (last as number) + 1 : 0);
+  index.cities[city] = { ...index.cities[city], opened };
+  return opened;
 }
 
 /** Load the current city again as another tab saved it last, which takes it back from that tab. */
@@ -503,11 +511,14 @@ export function newCity(seed: number): boolean {
 }
 
 export function deleteCity(city: number): void {
+  // First, and the entry stays: a tab that plays the city, or was frozen meanwhile, must find that it lost it, or it would write it back.
+  updateIndex((index) => {
+    index.next = Math.max(index.next, city + 1);
+    takeFromOtherTabs(index, city);
+  });
   try {
     localStorage.removeItem(cityKey(city));
   } catch {
-    return; // Storage is blocked; the list shows no cities then.
+    // Storage is blocked; the list shows no cities then.
   }
-  // Its entry stays: a tab that was frozen meanwhile must still find that the city was opened after it, or it would write it back.
-  updateIndex((index) => { index.next = Math.max(index.next, city + 1); });
 }
