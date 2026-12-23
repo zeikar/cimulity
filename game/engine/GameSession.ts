@@ -139,6 +139,8 @@ export interface GameSessionCallbacks {
    */
   onSpeedChange?: (multiplier: SpeedMultiplier) => void;
   onPauseChange?: (paused: boolean) => void;
+  /** Fires at start with the stored choice, then on every toggle. */
+  onMuteChange?: (muted: boolean) => void;
 }
 
 export class GameSession {
@@ -208,6 +210,12 @@ export class GameSession {
     const next = !this.gameLoop.isPaused();
     this.gameLoop.setPaused(next);
     this.callbacks.onPauseChange?.(next);
+  }
+
+  toggleMuted(): void {
+    const muted = !this.soundPlayer.isMuted();
+    this.soundPlayer.setMuted(muted);
+    this.callbacks.onMuteChange?.(muted);
   }
 
   // Redraw tiles and play the tool's sound only if a command actually changed core state,
@@ -393,8 +401,10 @@ export class GameSession {
       },
       onSpeedChange: (tier) => this.setSpeedMultiplier(tier),
       onPauseToggle: () => this.togglePaused(),
+      onMuteToggle: () => this.toggleMuted(),
     });
     this.keyboardHandler = keyboardHandler;
+    this.callbacks.onMuteChange?.(this.soundPlayer.isMuted());
     // Reuse the process-wide World so HMR/Fast Refresh keeps placed tiles
     const world = getWorld();
     this.world = world;

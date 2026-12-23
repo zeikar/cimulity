@@ -11,6 +11,7 @@ export interface KeyboardCallbacks {
   onToolChange: (tool: Tool) => void;
   onSpeedChange?: (tier: SpeedTier) => void;
   onPauseToggle?: () => void;
+  onMuteToggle?: () => void;
 }
 
 // Tool shortcuts: t=road, b=bulldoze, s=select, q/w/e=R/C/I zones, p=power plant,
@@ -77,7 +78,7 @@ export class KeyboardHandler {
     // Normalize single-char keys so caps lock / shift don't break shortcuts; multi-char keys (Space, Escape) stay as-is.
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
 
-    // Order: pause → speed → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
+    // Order: pause → speed → mute → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
     if (key === ' ') {
       event.preventDefault();
       this.callbacks.onPauseToggle?.();
@@ -88,6 +89,13 @@ export class KeyboardHandler {
     if (speed !== undefined) {
       event.preventDefault();
       this.callbacks.onSpeedChange?.(speed);
+      return;
+    }
+
+    if (key === 'm') {
+      event.preventDefault();
+      // Holding the key would flip the sound on and off many times a second.
+      if (!event.repeat) this.callbacks.onMuteToggle?.();
       return;
     }
 

@@ -34,10 +34,14 @@ export interface GameCanvasProps {
   onSpeedChange?: (multiplier: 1 | 2 | 3) => void;
   /** Engine → React mirror callback for the authoritative paused flag. */
   onPauseChange?: (paused: boolean) => void;
+  /** Engine → React mirror callback for the authoritative mute flag. */
+  onMuteChange?: (muted: boolean) => void;
   /** Page-supplied ref; GameCanvas populates with a speed commander after mount. */
   commandSpeedRef?: React.RefObject<((m: 1 | 2 | 3) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a pause-toggle commander after mount. */
   commandPauseRef?: React.RefObject<(() => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a mute-toggle commander after mount. */
+  commandMuteRef?: React.RefObject<(() => void) | null>;
   /** Fires AFTER commandSpeedRef/commandPauseRef are populated, so the page can drain any pre-mount Toolbar clicks. */
   onCommandsReady?: () => void;
   /** Controlled overlay view; synced to the engine on mount and on every change. */
@@ -57,8 +61,10 @@ export function GameCanvas({
   resetNonce = 0,
   onSpeedChange,
   onPauseChange,
+  onMuteChange,
   commandSpeedRef,
   commandPauseRef,
+  commandMuteRef,
   onCommandsReady,
   dataView = 'none',
 }: GameCanvasProps) {
@@ -78,6 +84,7 @@ export function GameCanvas({
     onToolChange,
     onSpeedChange,
     onPauseChange,
+    onMuteChange,
   });
 
   // Stable forwarders: identity never changes; read callbacksRef at call time.
@@ -94,6 +101,7 @@ export function GameCanvas({
     onToolChange: (tool: Tool) => callbacksRef.current.onToolChange?.(tool),
     onSpeedChange: (multiplier: 1 | 2 | 3) => callbacksRef.current.onSpeedChange?.(multiplier),
     onPauseChange: (paused: boolean) => callbacksRef.current.onPauseChange?.(paused),
+    onMuteChange: (muted: boolean) => callbacksRef.current.onMuteChange?.(muted),
   });
 
   // Track current tool so the mount effect can read the initial tool without
@@ -117,6 +125,7 @@ export function GameCanvas({
       onToolChange,
       onSpeedChange,
       onPauseChange,
+      onMuteChange,
     };
     currentToolRef.current = currentTool;
     dataViewRef.current = dataView;
@@ -167,6 +176,9 @@ export function GameCanvas({
     if (commandPauseRef) {
       commandPauseRef.current = () => sessionRef.current?.togglePaused();
     }
+    if (commandMuteRef) {
+      commandMuteRef.current = () => sessionRef.current?.toggleMuted();
+    }
     // Notify the page that the command refs are live, so it can drain any pre-mount
     // Toolbar clicks queued in pendingCommandsRef. Calls into the refs above resolve
     // to GameSession.setSpeedMultiplier/togglePaused, which queue internally until
@@ -185,10 +197,11 @@ export function GameCanvas({
       window.removeEventListener('resize', handleResize);
       if (commandSpeedRef) commandSpeedRef.current = null;
       if (commandPauseRef) commandPauseRef.current = null;
+      if (commandMuteRef) commandMuteRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, onCommandsReady]);
 
   return (
     <div

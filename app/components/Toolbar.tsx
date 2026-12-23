@@ -16,6 +16,8 @@ export interface ToolbarProps {
   speedMultiplier: 1 | 2 | 3;
   onPauseToggle: () => void;
   onSpeedChange: (tier: 1 | 2 | 3) => void;
+  muted: boolean;
+  onMuteToggle: () => void;
 }
 
 interface ToolButton {
@@ -73,7 +75,7 @@ const TOOL_GROUPS = CATEGORY_ORDER.map(cat => ({
   tools: (Object.values(Tool) as Tool[]).filter(t => TOOL_CATEGORY[t] === cat).map(t => TOOL_BUTTONS[t]),
 }));
 
-export function Toolbar({ currentTool, onToolChange, milestone, paused, speedMultiplier, onPauseToggle, onSpeedChange }: ToolbarProps) {
+export function Toolbar({ currentTool, onToolChange, milestone, paused, speedMultiplier, onPauseToggle, onSpeedChange, muted, onMuteToggle }: ToolbarProps) {
   function renderGroup({ label, tools }: { label: string; tools: ToolButton[] }) {
     return (
       <div key={label} style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
@@ -149,7 +151,7 @@ export function Toolbar({ currentTool, onToolChange, milestone, paused, speedMul
       <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
         {TOOL_GROUPS.map(group => renderGroup(group))}
       </div>
-      {/* Row 2: Time controls */}
+      {/* Row 2: Time and sound controls */}
       <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
         <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '11px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
           Time
@@ -219,6 +221,43 @@ export function Toolbar({ currentTool, onToolChange, milestone, paused, speedMul
             </span>
           </button>
         ))}
+        <div style={{ width: '1px', backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'stretch' }} />
+        <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '11px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+          Sound
+        </span>
+        <button
+          onClick={onMuteToggle}
+          // The label stays "Mute" in both states: with "Unmute", a screen reader would say "Unmute, pressed".
+          aria-pressed={muted}
+          title={muted ? 'Turn sound on (M)' : 'Turn sound off (M)'}
+          style={{
+            padding: '6px 12px',
+            backgroundColor: muted ? 'rgba(74, 158, 61, 0.8)' : 'rgba(60, 60, 60, 0.8)',
+            color: 'white',
+            border: muted ? '2px solid rgba(74, 158, 61, 1)' : '2px solid transparent',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontFamily: 'monospace',
+            fontSize: '14px',
+            fontWeight: muted ? 'bold' : 'normal',
+            transition: 'all 0.2s ease',
+          }}
+          onMouseEnter={(e) => {
+            if (!muted) {
+              e.currentTarget.style.backgroundColor = 'rgba(80, 80, 80, 0.8)';
+            }
+          }}
+          onMouseLeave={(e) => {
+            if (!muted) {
+              e.currentTarget.style.backgroundColor = 'rgba(60, 60, 60, 0.8)';
+            }
+          }}
+        >
+          Mute
+          <span style={{ opacity: 0.6, marginLeft: '8px', fontSize: '12px' }}>
+            [M]
+          </span>
+        </button>
       </div>
     </div>
   );

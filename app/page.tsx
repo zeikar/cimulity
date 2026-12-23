@@ -40,12 +40,14 @@ export default function Home() {
   const [resetNonce, setResetNonce] = useState(0);
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 3>(1);
   const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
   // React state is the single source of truth for the active data-view overlay.
   // useState's setter is already stable so no useCallback is needed.
   const [dataView, setDataView] = useState<DataView>('none');
 
   const speedCommandRef = useRef<((m: 1 | 2 | 3) => void) | null>(null);
   const pauseCommandRef = useRef<(() => void) | null>(null);
+  const muteCommandRef = useRef<(() => void) | null>(null);
   /**
    * Toolbar clicks that arrive before GameCanvas populates the command refs
    * are buffered here and drained inside `handleCommandsReady` (which
@@ -97,6 +99,8 @@ export default function Home() {
       pendingCommandsRef.current.pauseToggles++;
     }
   }, []);
+
+  const handleMuteClick = useCallback(() => muteCommandRef.current?.(), []);
 
   const handleCommandsReady = useCallback(() => {
     const pending = pendingCommandsRef.current;
@@ -150,9 +154,11 @@ export default function Home() {
         resetNonce={resetNonce}
         commandSpeedRef={speedCommandRef}
         commandPauseRef={pauseCommandRef}
+        commandMuteRef={muteCommandRef}
         onCommandsReady={handleCommandsReady}
         onSpeedChange={handleSpeedSync}
         onPauseChange={handlePauseSync}
+        onMuteChange={setMuted}
         dataView={dataView}
       />
       <button
@@ -216,6 +222,8 @@ export default function Home() {
         speedMultiplier={speedMultiplier}
         onPauseToggle={handlePauseClick}
         onSpeedChange={handleSpeedClick}
+        muted={muted}
+        onMuteToggle={handleMuteClick}
       />
       <StatusBar />
     </div>

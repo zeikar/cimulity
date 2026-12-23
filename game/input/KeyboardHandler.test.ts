@@ -40,7 +40,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fire(key: string, target: unknown = null, modifiers: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean } = {}) {
+function fire(key: string, target: unknown = null, modifiers: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean } = {}) {
   const event = { key, target, preventDefault: vi.fn(), ...modifiers };
   for (const l of listeners) l(event);
   return event;
@@ -256,5 +256,17 @@ describe('KeyboardHandler', () => {
     const event = fire('g', null, { ctrlKey: true });
     expect(onToolChange).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('m toggles mute once per press, not while the key is held, and never with a modifier', () => {
+    const onMuteToggle = vi.fn<() => void>();
+    new KeyboardHandler({ onToolChange, onMuteToggle });
+    expect(fire('m').preventDefault).toHaveBeenCalled();
+    fire('M');
+    expect(onMuteToggle).toHaveBeenCalledTimes(2);
+    fire('m', null, { repeat: true });
+    fire('m', null, { metaKey: true });
+    expect(onMuteToggle).toHaveBeenCalledTimes(2);
+    expect(onToolChange).not.toHaveBeenCalled();
   });
 });
