@@ -1509,22 +1509,19 @@ export class World {
       // A merge is densification — only an assembled lot reaches the top density tier
       // (`maxDensityForLot`) — so it shares the upkeep-funding freeze with the other rungs.
       if (upkeepFunded) {
-        const candidates = [...buildings.iterBuildings()];
+        // Checked once per building, not once per pair: no merge below changes any of these.
+        const candidates = [...buildings.iterBuildings()].filter((b) =>
+          !frozenThisTick.has(b.id) && // derelict / just-re-occupied — no merge this tick
+          hasFrontageRoadAccess(b, this) &&
+          isBuildingPowered(b, pw) &&
+          isBuildingWatered(b, wm));
         const usedThisTick = new Set<number>();
         for (let i = 0; i < candidates.length; i++) {
           const a = candidates[i];
           if (usedThisTick.has(a.id)) continue;
-          if (frozenThisTick.has(a.id)) continue; // derelict / just-re-occupied — no merge this tick
-          if (!hasFrontageRoadAccess(a, this)) continue;
-          if (!isBuildingPowered(a, pw)) continue;
-          if (!isBuildingWatered(a, wm)) continue;
           for (let j = i + 1; j < candidates.length; j++) {
             const b = candidates[j];
             if (usedThisTick.has(b.id)) continue;
-            if (frozenThisTick.has(b.id)) continue; // derelict / just-re-occupied — no merge this tick
-            if (!hasFrontageRoadAccess(b, this)) continue;
-            if (!isBuildingPowered(b, pw)) continue;
-            if (!isBuildingWatered(b, wm)) continue;
             if (!canMerge(a, b, demandVec)) continue;
 
             const shape = mergedBuildingShape(a, b);
