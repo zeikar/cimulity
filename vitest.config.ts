@@ -41,6 +41,8 @@ export default defineConfig({
         'game/tools/ToolActions.ts',
         'game/engine/CommandDispatcher.ts',
         'game/engine/inspectTile.ts',
+        'game/audio/sounds.ts',
+        'game/audio/mutePreference.ts',
         'game/render/IsoTransform.ts',
         'game/render/cameraConstraints.ts',
         'game/render/viewportCulling.ts',
