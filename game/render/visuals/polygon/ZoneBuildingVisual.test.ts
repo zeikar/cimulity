@@ -36,6 +36,31 @@ describe('ZoneBuildingVisual', () => {
     visual.dispose();
   });
 
+  it('draws an abandoned building the same with or without power, and unlike any lived-in one', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const drawing = (state: Partial<BuildingVisualInput>) =>
+      (visual.mount({ ...input, ...state }, parent) as Graphics).context;
+    const abandoned = drawing({ abandoned: true });
+    expect(drawing({ abandoned: true, powered: false })).toBe(abandoned);
+    expect(abandoned).not.toBe(drawing({}));
+    expect(abandoned).not.toBe(drawing({ powered: false }));
+    visual.dispose();
+  });
+
+  it('batches both drawings, and lets go of them when the building is unmounted', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const body = visual.mount(input, parent);
+    const drawings = (parent.children as Graphics[]).map((g) => g.context);
+    expect(drawings.map((d) => d.batchMode)).toEqual(['batch', 'batch']);
+    visual.unmount(body);
+    for (const event of ['update', 'unload'] as const) {
+      expect(drawings.map((d) => d.listenerCount(event))).toEqual([0, 0]);
+    }
+    visual.dispose();
+  });
+
   it('puts the badge on the middle of the roof, at the height the building stands on', () => {
     // The middle of a one-tile lot is 16 px below its back corner; a level 5 ridge is 52 px up.
     const badge = new ZoneBuildingVisual().getBadgePoint({ ...input, level: 5, renderHeight: 2 });

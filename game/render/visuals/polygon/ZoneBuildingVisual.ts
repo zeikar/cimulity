@@ -17,6 +17,12 @@ function conditionOf(input: BuildingVisualInput): Condition {
   return input.powered ? 'normal' : 'unpowered';
 }
 
+/** `destroy` alone leaves Pixi's listeners on the shared context, which then keeps the Graphics in memory. */
+function destroySharing(graphics: Graphics): void {
+  graphics.context = new GraphicsContext();
+  graphics.destroy();
+}
+
 /**
  * Draws zone buildings. Buildings in the same state with the same look share one drawing,
  * so the cache is bounded by the reachable states, not by the number of buildings.
@@ -66,8 +72,10 @@ export class ZoneBuildingVisual implements BuildingVisual {
   }
 
   unmount(body: Container): void {
-    this.shadowOf.get(body)?.destroy();
-    body.destroy();
+    const shadow = this.shadowOf.get(body);
+    if (!(body instanceof Graphics) || shadow === undefined) return;
+    destroySharing(shadow);
+    destroySharing(body);
   }
 
   getBadgePoint(input: BuildingVisualInput): Point {
