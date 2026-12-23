@@ -1777,6 +1777,22 @@ describe('planAction reasons', () => {
     expect(executeClick(tool, at, world).changedTiles).toEqual([]);
   });
 
+  it('a zone drag over a block that is zoned already does not send the player to bulldoze its road or park', () => {
+    const world = makeWorld(8);
+    executeClick(Tool.ROAD, at, world);
+    executeClick(Tool.PARK, { x: 3, y: 2 }, world);
+    executeDrag(Tool.ZONE_RESIDENTIAL, at, { x: 4, y: 4 }, world);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 4, y: 4 }, world).reason).toBe('same');
+    expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 4, y: 4 }, at, world).reason).toBe('same');
+    expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 3, y: 2 }, { x: 4, y: 4 }, world).reason).toBe('same');
+    // Nothing on these paths has the zone, so what stands there is in the way.
+    expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 3, y: 2 }, world).reason).toBe('road');
+    // Hilly or wet ground can still be zoned once it is reshaped, and a road needs its whole path.
+    world.getTerrain().unsafeSetVertexHeight(6, 5, 2);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 4, y: 4 }, { x: 5, y: 4 }, world).reason).toBe('slope');
+    expect(planAction(Tool.ROAD, at, { x: 4, y: 2 }, world).reason).toBe('building');
+  });
+
   it('off-map for a footprint that sticks out', () => {
     expect(planAction(Tool.POLICE_STATION, { x: 7, y: 7 }, { x: 7, y: 7 }, makeWorld(8)).reason).toBe('off-map');
   });

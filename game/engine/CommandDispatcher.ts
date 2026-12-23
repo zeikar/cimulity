@@ -428,11 +428,21 @@ export interface ActionPlan {
   readonly reason: Refusal | 'money' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
 }
 
-/** Why a path without a refused tile still gives no commands. */
+/** Why a path gives no commands. */
 function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): ActionPlan['reason'] {
+  const map = world.getMap();
+  const refusal = firstRefusal(tool, tiles, world);
+  if (refusal === 'road' || refusal === 'building') {
+    // A zone goes around these, so on a block that is zoned already they are not in the way: "bulldoze it first" would be bad advice.
+    const zoned = tiles.some(({ x, y }) => {
+      const { type } = map.getTile(x, y)!;
+      return isZoneType(type) && String(type) === tool;
+    });
+    if (zoned) return 'same';
+  }
+  if (refusal !== null) return refusal;
   if (tool === Tool.BULLDOZE) return 'nothing';
   if (tool !== Tool.TERRAIN_UP && tool !== Tool.TERRAIN_DOWN && tool !== Tool.TERRAIN_LEVEL) return 'same';
-  const map = world.getMap();
   return tiles.every(({ x, y }) => isStructuredCell(world, map.getTile(x, y)!, x, y)) ? 'occupied' : 'ground';
 }
 
@@ -456,7 +466,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
 
   let reason: ActionPlan['reason'] = null;
   if (tiles.length === 0) reason = 'off-map';
-  else if (commands.length === 0) reason = firstRefusal(tool, tiles, world) ?? whyNoCommands(tool, tiles, world);
+  else if (commands.length === 0) reason = whyNoCommands(tool, tiles, world);
   else if (cost > money && !commands.every(isRemovalCommand)) {
     reason = 'money';
     preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
