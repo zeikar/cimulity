@@ -10,7 +10,7 @@ import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
 import { BUTTON } from './ui';
 
 const MESSAGE_MS = 20_000;
-const CARD = 'pointer-events-auto min-h-0 overflow-y-auto rounded-md bg-panel px-3 py-2.5 text-[13px]';
+const CARD = 'pointer-events-auto min-h-0 touch-pan-y overflow-y-auto rounded-md bg-panel px-3 py-2.5 text-[13px]';
 
 export interface GoalCardProps {
   status: MilestoneStatus;

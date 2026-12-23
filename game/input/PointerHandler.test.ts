@@ -1,6 +1,6 @@
 /**
  * PointerHandler integration test — pins the canvas → world → tile picking path
- * through the elevation-aware inverse.
+ * through the elevation-aware inverse, and which gesture clicks, draws, or moves the map.
  *
  * PointerHandler is intentionally NOT in the coverage gate; this test catches
  * wiring regressions between camera.screenToWorld, screenToTileWithTerrain, and
@@ -16,11 +16,11 @@ import { getWorld } from '../core/worldStore';
 import { tileToScreenWithHeight, ISO_CONFIG } from '../render/IsoTransform';
 import type { Camera } from '../render/Camera';
 import type { ScreenCoord } from '../types/coordinates';
-import type { World } from '../core/World';
+import { World } from '../core/World';
 
 type EventCallback = (e: Event) => void;
 
-/** Minimal event-target stub sufficient for PointerHandler's attach/detach/click. */
+/** Minimal event-target stub sufficient for PointerHandler's attach/detach and gestures. */
 function makeStubCanvas(left = 0, top = 0): HTMLCanvasElement {
   const listeners: Map<string, EventCallback[]> = new Map();
   return {
@@ -36,12 +36,17 @@ function makeStubCanvas(left = 0, top = 0): HTMLCanvasElement {
     getBoundingClientRect() {
       return { left, top, right: left + 2000, bottom: top + 2000, width: 2000, height: 2000, x: left, y: top };
     },
+    setPointerCapture() {},
     dispatchEvent(event: Event) {
       const arr = listeners.get(event.type) ?? [];
       for (const cb of arr) cb(event);
       return true;
     },
   } as unknown as HTMLCanvasElement;
+}
+
+function send(canvas: HTMLCanvasElement, type: string, x: number, y: number, over: Partial<PointerEvent> = {}): void {
+  canvas.dispatchEvent({ type, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', ...over } as PointerEvent);
 }
 
 /** Identity camera: world coords == canvas coords (no pan/zoom). */
@@ -86,11 +91,9 @@ describe('PointerHandler — elevation-aware picking', () => {
     const cursorX = liftedTop.x;
     const cursorY = liftedTop.y + ISO_CONFIG.TILE_HEIGHT / 2;
 
-    // Dispatch a synthetic click. clientX/Y equal canvas coords since rect.left/top = 0.
-    const clickEvent = { type: 'click', clientX: cursorX, clientY: cursorY } as MouseEvent;
-    vi.spyOn(clickEvent, 'clientX', 'get').mockReturnValue(cursorX);
-    vi.spyOn(clickEvent, 'clientY', 'get').mockReturnValue(cursorY);
-    (canvas as unknown as { dispatchEvent: (e: Event) => void }).dispatchEvent(clickEvent);
+    // clientX/Y equal canvas coords since rect.left/top = 0.
+    send(canvas, 'pointerdown', cursorX, cursorY);
+    send(canvas, 'pointerup', cursorX, cursorY);
 
     expect(clickedTile).not.toBeNull();
     expect(clickedTile!.x).toBe(5);
@@ -102,5 +105,167 @@ describe('PointerHandler — elevation-aware picking', () => {
         setTileCorners(world, nx, ny, 0);
       }
     }
+  });
+});
+
+describe('PointerHandler — gestures', () => {
+  /** Flat ground and an identity camera, so tile (x, y) lies at a fixed place on the canvas. */
+  function setup(tool: 'draws' | 'pans') {
+    const world = new World(20, 20, { regenerate: false });
+    const canvas = makeStubCanvas();
+    const camera = { ...makeIdentityCamera(), pan: vi.fn(), zoomAround: vi.fn(), getZoom: () => 2 };
+    const calls = { onTileHover: vi.fn(), onTileClick: vi.fn(), onTileDrag: vi.fn(), onDragPreview: vi.fn(), onCameraMove: vi.fn() };
+    const handler = new PointerHandler(canvas, camera as unknown as Camera, world, { ...calls, dragPans: () => tool === 'pans' });
+    const at = (x: number, y: number): [number, number] => {
+      const top = tileToScreenWithHeight({ x, y }, world.getTerrain().getRenderHeight(x, y));
+      return [top.x, top.y + ISO_CONFIG.TILE_HEIGHT / 2];
+    };
+    const mouse = (type: string, [x, y]: [number, number], over: Partial<PointerEvent> = {}) => send(canvas, type, x, y, over);
+    const touch = (type: string, id: number, [x, y]: [number, number]) => send(canvas, type, x, y, { pointerId: id, pointerType: 'touch' });
+    const builtNothing = () => {
+      expect(calls.onTileClick).not.toHaveBeenCalled();
+      expect(calls.onTileDrag).not.toHaveBeenCalled();
+    };
+    return { handler, camera, calls, at, mouse, touch, builtNothing };
+  }
+
+  it('a tap clicks its tile once and leaves no hover behind', () => {
+    const { calls, at, touch } = setup('draws');
+    touch('pointerdown', 7, at(5, 5));
+    touch('pointerup', 7, at(5, 5));
+    expect(calls.onTileClick.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: at(5, 5)[0], y: at(5, 5)[1] }]]);
+    expect(calls.onTileDrag).not.toHaveBeenCalled();
+    expect(calls.onTileHover.mock.lastCall).toEqual([null]);
+  });
+
+  it('a mouse click does not report its own tile as a new hover', () => {
+    const { calls, at, mouse } = setup('draws');
+    mouse('pointermove', at(5, 5), { buttons: 0 });
+    mouse('pointerdown', at(5, 5));
+    mouse('pointerup', at(5, 5));
+    mouse('pointermove', at(5, 5), { buttons: 0 });
+    expect(calls.onTileHover.mock.calls).toEqual([[{ x: 5, y: 5 }]]);
+    mouse('pointermove', at(6, 5), { buttons: 0 });
+    expect(calls.onTileHover.mock.lastCall).toEqual([{ x: 6, y: 5 }]);
+    mouse('pointerleave', at(6, 5));
+    expect(calls.onTileHover.mock.lastCall).toEqual([null]);
+  });
+
+  it('a drag with a drawing tool previews, then builds on release and does not move the map', () => {
+    const { handler, camera, calls, at, mouse } = setup('draws');
+    mouse('pointerdown', at(5, 5));
+    mouse('pointermove', at(8, 5));
+    expect(handler.isPanning()).toBe(false);
+    expect(calls.onDragPreview.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: 5, y: 5 }], [{ x: 5, y: 5 }, { x: 8, y: 5 }]]);
+    expect(calls.onTileDrag).not.toHaveBeenCalled();
+    mouse('pointerup', at(8, 5));
+    expect(calls.onTileDrag.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: 8, y: 5 }, expect.anything()]]);
+    expect(calls.onTileClick).not.toHaveBeenCalled();
+    expect(camera.pan).not.toHaveBeenCalled();
+  });
+
+  it('a second finger cancels the drawing, and both then move and zoom the map', () => {
+    const { handler, camera, calls, at, touch, builtNothing } = setup('draws');
+    touch('pointerdown', 1, at(5, 5));
+    touch('pointermove', 1, [100, 200]);
+    touch('pointerdown', 2, [200, 200]);
+    expect(calls.onTileHover.mock.lastCall).toEqual([null]);
+    expect(handler.isPanning()).toBe(true);
+    const previews = calls.onDragPreview.mock.calls.length;
+    touch('pointermove', 2, [250, 220]);
+    expect(camera.pan).toHaveBeenLastCalledWith(25, 10);
+    const ratio = Math.hypot(150, 20) / 100;
+    expect(camera.zoomAround).toHaveBeenLastCalledWith(2 * (ratio - 1), { x: 175, y: 210 });
+    expect(calls.onCameraMove).toHaveBeenCalledTimes(1);
+    touch('pointerup', 1, [100, 200]);
+    touch('pointerup', 2, [250, 220]);
+    expect(calls.onDragPreview.mock.calls).toHaveLength(previews);
+    expect(handler.isPanning()).toBe(false);
+    builtNothing();
+  });
+
+  it('the finger that stays after a pinch moves the map and builds nothing', () => {
+    const { camera, at, touch, builtNothing } = setup('draws');
+    touch('pointerdown', 1, at(5, 5));
+    touch('pointerdown', 2, at(9, 5));
+    touch('pointerup', 1, at(5, 5));
+    const [x, y] = at(9, 5);
+    touch('pointermove', 2, [x + 3, y + 1]);
+    expect(camera.pan).toHaveBeenLastCalledWith(3, 1);
+    touch('pointerup', 2, [x + 3, y + 1]);
+    builtNothing();
+  });
+
+  it('two of three fingers go on pinching when the third lifts', () => {
+    const { camera, touch, builtNothing } = setup('draws');
+    touch('pointerdown', 1, [100, 200]);
+    touch('pointerdown', 2, [200, 200]);
+    touch('pointerdown', 3, [300, 200]);
+    touch('pointerup', 1, [100, 200]);
+    touch('pointermove', 3, [400, 200]);
+    expect(camera.zoomAround).toHaveBeenLastCalledWith(2, { x: 300, y: 200 });
+    touch('pointerup', 2, [200, 200]);
+    touch('pointerup', 3, [400, 200]);
+    builtNothing();
+  });
+
+  it('with Select, 7 px still clicks and 9 px moves the map instead', () => {
+    const { camera, calls, at, mouse } = setup('pans');
+    const [x, y] = at(5, 5);
+    mouse('pointerdown', [x, y]);
+    mouse('pointermove', [x + 7, y]);
+    mouse('pointerup', [x + 7, y]);
+    expect(calls.onTileClick).toHaveBeenCalledTimes(1);
+    expect(camera.pan).not.toHaveBeenCalled();
+    mouse('pointerdown', [x, y]);
+    mouse('pointermove', [x + 9, y]);
+    mouse('pointerup', [x + 9, y]);
+    expect(camera.pan.mock.calls).toEqual([[9, 0]]);
+    expect(calls.onTileClick).toHaveBeenCalledTimes(1);
+    expect(calls.onTileDrag).not.toHaveBeenCalled();
+  });
+
+  it('a press with a placed building shows its footprint; sliding away or a second finger clears it and builds nothing', () => {
+    const { calls, at, touch, builtNothing } = setup('pans');
+    const [x, y] = at(5, 5);
+    touch('pointerdown', 1, [x, y]);
+    expect(calls.onDragPreview.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: 5, y: 5 }]]);
+    touch('pointermove', 1, [x, y + 7]);
+    expect(calls.onTileHover).not.toHaveBeenCalled();
+    touch('pointermove', 1, [x, y + 8]);
+    expect(calls.onTileHover.mock.calls).toEqual([[null]]);
+    touch('pointerup', 1, [x, y + 8]);
+
+    touch('pointerdown', 1, [x, y]);
+    touch('pointerdown', 2, [x + 40, y]);
+    expect(calls.onTileHover).toHaveBeenCalledTimes(2);
+    touch('pointerup', 2, [x + 40, y]);
+    touch('pointerup', 1, [x, y]);
+    builtNothing();
+  });
+
+  it('a cancelled gesture, or one whose release was lost, builds nothing', () => {
+    const { handler, calls, at, mouse, touch, builtNothing } = setup('draws');
+    touch('pointerdown', 1, at(5, 5));
+    touch('pointermove', 1, at(8, 5));
+    touch('pointercancel', 1, at(8, 5));
+    expect(calls.onTileHover.mock.lastCall).toEqual([null]);
+    touch('pointerup', 1, at(8, 5));
+
+    mouse('pointerdown', at(5, 5));
+    mouse('pointermove', at(8, 5), { buttons: 0 });
+    mouse('pointerup', at(8, 5));
+    builtNothing();
+    handler.detach();
+  });
+
+  it('ignores the right button and presses beside the map', () => {
+    const { at, mouse, builtNothing } = setup('draws');
+    mouse('pointerdown', at(5, 5), { button: 2 });
+    mouse('pointerup', at(5, 5), { button: 2 });
+    mouse('pointerdown', [1900, 10]);
+    mouse('pointermove', at(5, 5));
+    mouse('pointerup', at(5, 5));
+    builtNothing();
   });
 });

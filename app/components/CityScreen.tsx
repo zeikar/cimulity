@@ -210,7 +210,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
       />
       {/* One column, so its parts cannot overlap. Its empty parts let the pointer through to the map. */}
       <div
-        className="pointer-events-none fixed inset-0 flex h-dvh flex-col font-mono text-[14px] leading-[1.3] text-white select-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-focus"
+        className="pointer-events-none fixed inset-0 flex h-dvh touch-none flex-col font-mono text-[14px] leading-[1.3] text-white select-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-focus"
         // A mouse click must not leave the focus on a button, or Space would press it again instead of pausing.
         onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
       >

@@ -68,8 +68,10 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000) to play!
 
 ### Controls
-- **Pan**: Move cursor to any screen edge to scroll (speed scales with proximity to edge), but not over a button or panel
+- **Pan**: Move cursor to any screen edge to scroll (speed scales with proximity to edge), but not over a button or panel. With Select or a placed building (P, A, C, D, H, L, K, N) in hand, drag the map
 - **Zoom**: Mouse wheel (zooms around cursor)
+- **Build**: Click a tile, or drag with a road, zone, terrain tool or Bulldoze; it builds on release
+- **Touch**: Tap to click; one finger drags as the mouse does; two fingers always move and zoom the map. Holding a finger down shows what a placed building would cover; slide away to leave it
 - **Select Tile**: Left-click on any tile
 - **Hover**: Move mouse over tiles to see highlight
 - **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police, D fire, H hospital, L school, K park, N central station

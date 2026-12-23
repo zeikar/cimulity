@@ -32,6 +32,7 @@ import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { missingForGrowth, missingForNext } from '../core/milestones';
+import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 
 // Drag-preview colors sourced from the shared palette so there's one source of truth.
@@ -566,15 +567,18 @@ export class GameSession {
         this.act(start, end, screen, (tool) => executeDrag(tool, start, end, world));
         refreshHover(end);
       },
-      onDragPreview: (start, end) => {
-        if (end === null) this.clearPlan();
-        else this.showPlan(start, end);
+      onDragPreview: (start, end) => this.showPlan(start, end),
+      dragPans: () => {
+        const tool = this.toolManager.getCurrentTool();
+        return tool === Tool.SELECT || isStructureType(tool);
       },
+      onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });
     this.pointerHandler = pointerHandler;
 
     const cameraController = new CameraController(canvas, camera, {
       onCameraUpdate: (x, y, zoom) => this.callbacks.onCameraUpdate(x, y, zoom),
+      isPanning: () => pointerHandler.isPanning(),
     });
     this.cameraController = cameraController;
 

@@ -160,7 +160,7 @@ await page.mouse.move(x1, y1, { steps: 8 }); // intermediate moves drive the dra
 await page.mouse.up();
 ```
 
-A click is suppressed after a drag (`justDragged`), so do not mix the two on one gesture.
+A press that travels 8 px or more with Select or a placed building in hand moves the map instead of clicking, so press and release such a tool at one point.
 
 **Elevation caveat:** the formula above is exact on flat ground. On generated terrain a raised tile's screen centre shifts UP by its height, so clicks drift. Either call `dev.resetFlat()` for a clean balance test, or click-then-verify with `__kit.selected()` and nudge `sy` upward until the intended tile is hit.
 

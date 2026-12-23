@@ -6,6 +6,8 @@ import type { Camera } from '../render/Camera';
 
 export interface CameraControlCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
+  /** True while a drag or two fingers move the map themselves. */
+  isPanning: () => boolean;
 }
 
 export class CameraController {
@@ -40,8 +42,9 @@ export class CameraController {
   }
 
   private handlePointerMove = (event: PointerEvent): void => {
-    // Pointing at a control means using it, not moving the map.
-    if (event.target instanceof Element && event.target.closest('button, a, aside, [role=toolbar]')) {
+    // Pointing at a control means using it, not moving the map, and a finger has no way past the edge.
+    const onControl = event.target instanceof Element && event.target.closest('button, a, aside, [role=toolbar]');
+    if (onControl || event.pointerType === 'touch' || this.callbacks.isPanning()) {
       this.stopEdgePan();
       return;
     }

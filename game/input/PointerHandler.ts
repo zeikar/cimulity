@@ -1,5 +1,5 @@
 /**
- * Pointer event handler with camera-aware coordinate translation
+ * Mouse and touch on the map: hover, click, drawing with a build tool, and moving or zooming the map.
  */
 
 import type { Camera } from '../render/Camera';
@@ -8,13 +8,28 @@ import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { World } from '../core/World';
 
 export interface PointerCallbacks {
+  /** Null also when a gesture ends without building: nothing is under the pointer any more, hover or footprint. */
   onTileHover: (tile: TileCoord | null) => void;
   /** `screen` is the viewport-relative click position, for opening the inspector panel away from it. */
   onTileClick: (tile: TileCoord, screen: ScreenCoord) => void;
   /** `screen` is where the drag ended, like that of a click. */
   onTileDrag?: (start: TileCoord, end: TileCoord, screen: ScreenCoord) => void;
-  onDragPreview?: (start: TileCoord, end: TileCoord | null) => void;
+  /** On every press (`start` equals `end`) and while drawing. */
+  onDragPreview?: (start: TileCoord, end: TileCoord) => void;
+  /** True while the tool in hand does not build by dragging, so that a drag moves the map. */
+  dragPans?: () => boolean;
+  /** The camera was moved by a drag or a pinch. */
+  onCameraMove?: () => void;
 }
+
+type Gesture =
+  | { kind: 'draw'; start: TileCoord; end: TileCoord }
+  /** `tile` was pressed and is clicked on release; null once this moves the map, or if the press missed the map. */
+  | { kind: 'pan'; last: ScreenCoord; moved: boolean; tile: TileCoord | null }
+  | { kind: 'pinch'; ids: [number, number] };
+
+/** A press that travels less than this many pixels is a click. */
+const CLICK_SLOP = 8;
 
 export class PointerHandler {
   private canvas: HTMLCanvasElement;
@@ -22,12 +37,9 @@ export class PointerHandler {
   private world: World;
   private callbacks: PointerCallbacks;
   private lastHoverTile: TileCoord | null = null;
-
-  // Drag state
-  private isDragging: boolean = false;
-  private dragStartTile: TileCoord | null = null;
-  private dragEndTile: TileCoord | null = null;
-  private justDragged: boolean = false; // Flag to suppress click after drag
+  /** Every finger or button that is down, and where, in canvas coordinates. */
+  private pointers = new Map<number, ScreenCoord>();
+  private gesture: Gesture | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -49,7 +61,11 @@ export class PointerHandler {
     this.canvas.addEventListener('pointerup', this.handlePointerUp);
     this.canvas.addEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
-    this.canvas.addEventListener('click', this.handleClick);
+  }
+
+  /** True from the press on, so that edge panning does not start under a drag that moves the map. */
+  isPanning(): boolean {
+    return this.gesture?.kind === 'pan' || this.gesture?.kind === 'pinch';
   }
 
   /**
@@ -74,125 +90,132 @@ export class PointerHandler {
     return tile ? tileCoord : null;
   }
 
+  private toCanvas(event: PointerEvent): ScreenCoord {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  /** Nothing is hovered or about to be built; the next hover reports its tile again. */
+  private clearHover(): void {
+    this.lastHoverTile = null;
+    this.callbacks.onTileHover(null);
+  }
+
   private handlePointerDown = (event: PointerEvent): void => {
     // Only handle left mouse button
     if (event.button !== 0) return;
 
-    // Reset drag flag on new pointer down
-    this.justDragged = false;
+    const point = this.toCanvas(event);
+    this.pointers.set(event.pointerId, point);
+    // Capture so pointerup fires even if the pointer leaves the canvas.
+    this.canvas.setPointerCapture(event.pointerId);
 
-    const rect = this.canvas.getBoundingClientRect();
-    const canvasX = event.clientX - rect.left;
-    const canvasY = event.clientY - rect.top;
-
-    const tile = this.canvasToTile(canvasX, canvasY);
-    if (tile) {
-      this.isDragging = true;
-      this.dragStartTile = tile;
-      this.dragEndTile = tile;
-      // Capture so pointerup fires even if the pointer leaves the canvas.
-      this.canvas.setPointerCapture(event.pointerId);
-      // Drag takes over the shared preview layer immediately so the hover ghost
-      // doesn't linger until the first pointermove.
-      this.callbacks.onDragPreview?.(tile, tile);
+    if (this.pointers.size > 1) {
+      // A second finger means that the first was never meant to build.
+      this.clearHover();
+      this.moveMapWithRemaining();
+      return;
     }
+
+    const tile = this.canvasToTile(point.x, point.y);
+    if (this.callbacks.dragPans?.()) {
+      this.gesture = { kind: 'pan', last: point, moved: false, tile };
+    } else if (tile) {
+      this.gesture = { kind: 'draw', start: tile, end: tile };
+    }
+    // Touch has no hover, so this is its only look at the footprint before paying.
+    if (tile) this.callbacks.onDragPreview?.(tile, tile);
   };
 
-  /**
-   * Single source of drag-end cleanup so pointerup and pointercancel cannot
-   * drift apart.  A cancelled drag does NOT commit (no onTileDrag).
-   */
-  private endDrag(event: PointerEvent, commit: boolean): void {
-    const { pointerId } = event;
-    if (!this.isDragging) return;
-
-    // Release pointer capture before resetting drag state.
-    if (this.canvas.hasPointerCapture?.(pointerId)) {
-      this.canvas.releasePointerCapture(pointerId);
-    }
-
-    // Clear drag preview regardless of commit/cancel, before the drag callback: that one may show a new preview.
-    if (this.dragStartTile) {
-      this.callbacks.onDragPreview?.(this.dragStartTile, null);
-    }
-
-    if (commit) {
-      // Fire drag callback only for a true multi-tile drag (start != end).
-      // A single-tile pointer-up is left for the subsequent click to select.
-      if (
-        this.dragStartTile &&
-        this.dragEndTile &&
-        !this.tilesEqual(this.dragStartTile, this.dragEndTile)
-      ) {
-        // The pointer rests here now, so the next hover is the next other tile.
-        this.lastHoverTile = this.dragEndTile;
-        this.callbacks.onTileDrag?.(this.dragStartTile, this.dragEndTile, { x: event.clientX, y: event.clientY });
-        this.justDragged = true; // Mark that we just completed a drag
-      }
-    }
-
-    // Reset drag state.
-    this.isDragging = false;
-    this.dragStartTile = null;
-    this.dragEndTile = null;
+  /** The fingers still down go on moving the map; they build nothing until all are up. */
+  private moveMapWithRemaining(): void {
+    const [first, second] = this.pointers;
+    if (second) this.gesture = { kind: 'pinch', ids: [first[0], second[0]] };
+    else if (first) this.gesture = { kind: 'pan', last: first[1], moved: true, tile: null };
+    else this.gesture = null;
   }
 
-  private handlePointerUp = (event: PointerEvent): void => {
-    this.endDrag(event, /* commit= */ true);
-  };
-
-  private handlePointerCancel = (event: PointerEvent): void => {
-    // An interrupted drag (e.g. touch cancel, OS gesture) — release capture and
-    // clear the preview but do NOT commit the drag.
-    this.endDrag(event, /* commit= */ false);
-  };
-
-  private handlePointerLeave = (): void => {
-    // A captured drag owns the preview layer; pointerup/pointercancel clears it.
-    if (this.isDragging) return;
-    if (this.lastHoverTile !== null) {
-      this.lastHoverTile = null;
-      this.callbacks.onTileHover(null);
-    }
-  };
-
   private handlePointerMove = (event: PointerEvent): void => {
-    const rect = this.canvas.getBoundingClientRect();
-    const canvasX = event.clientX - rect.left;
-    const canvasY = event.clientY - rect.top;
-
-    const tile = this.canvasToTile(canvasX, canvasY);
-
-    // Handle dragging: straight line from start to current tile
-    if (this.isDragging && tile && this.dragStartTile) {
-      this.dragEndTile = tile;
-
-      // Emit raw drag endpoints; path resolution lives in the dispatcher
-      this.callbacks.onDragPreview?.(this.dragStartTile, this.dragEndTile);
+    const point = this.toCanvas(event);
+    if (this.pointers.has(event.pointerId)) {
+      // The release never came, as after a context menu: without this the map would stick to the mouse.
+      if (event.pointerType === 'mouse' && event.buttons === 0) this.handlePointerCancel(event);
+      else this.moveGesture(event.pointerId, point);
+      return;
     }
+    if (this.gesture) return;
 
-    // Handle hover (only if not dragging or tile changed)
-    if (!this.isDragging && !this.tilesEqual(tile, this.lastHoverTile)) {
+    const tile = this.canvasToTile(point.x, point.y);
+    if (!this.tilesEqual(tile, this.lastHoverTile)) {
       this.lastHoverTile = tile;
       this.callbacks.onTileHover(tile);
     }
   };
 
-  private handleClick = (event: MouseEvent): void => {
-    // Suppress click if we just completed a drag
-    if (this.justDragged) {
-      this.justDragged = false;
+  private moveGesture(pointerId: number, point: ScreenCoord): void {
+    const gesture = this.gesture;
+    if (gesture?.kind === 'pinch') {
+      const [a, b] = gesture.ids.map((id) => this.pointers.get(id)!);
+      this.pointers.set(pointerId, point);
+      const [a2, b2] = gesture.ids.map((id) => this.pointers.get(id)!);
+      const middle = { x: (a2.x + b2.x) / 2, y: (a2.y + b2.y) / 2 };
+      const ratio = Math.hypot(a2.x - b2.x, a2.y - b2.y) / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      this.camera.pan(middle.x - (a.x + b.x) / 2, middle.y - (a.y + b.y) / 2);
+      this.camera.zoomAround(this.camera.getZoom() * (ratio - 1), middle);
+      this.callbacks.onCameraMove?.();
       return;
     }
 
-    const rect = this.canvas.getBoundingClientRect();
-    const canvasX = event.clientX - rect.left;
-    const canvasY = event.clientY - rect.top;
-
-    const tile = this.canvasToTile(canvasX, canvasY);
-    if (tile) {
-      this.callbacks.onTileClick(tile, { x: event.clientX, y: event.clientY });
+    this.pointers.set(pointerId, point);
+    if (gesture?.kind === 'pan') {
+      const dx = point.x - gesture.last.x;
+      const dy = point.y - gesture.last.y;
+      if (!gesture.moved) {
+        if (Math.hypot(dx, dy) < CLICK_SLOP) return;
+        gesture.moved = true;
+        gesture.tile = null;
+        this.clearHover();
+      }
+      gesture.last = point;
+      this.camera.pan(dx, dy);
+      this.callbacks.onCameraMove?.();
+    } else if (gesture?.kind === 'draw') {
+      const tile = this.canvasToTile(point.x, point.y);
+      if (!tile || this.tilesEqual(tile, gesture.end)) return;
+      gesture.end = tile;
+      // Emit raw drag endpoints; path resolution lives in the dispatcher
+      this.callbacks.onDragPreview?.(gesture.start, tile);
     }
+  }
+
+  private handlePointerUp = (event: PointerEvent): void => {
+    if (!this.pointers.delete(event.pointerId)) return;
+    const gesture = this.gesture;
+    this.moveMapWithRemaining();
+    if (gesture === null || gesture.kind === 'pinch') return;
+
+    const start = gesture.kind === 'draw' ? gesture.start : gesture.tile;
+    if (start === null) return;
+    const end = gesture.kind === 'draw' ? gesture.end : start;
+    const screen = { x: event.clientX, y: event.clientY };
+    // The pointer rests here now, so the next hover is the next other tile.
+    this.lastHoverTile = end;
+    if (this.tilesEqual(start, end)) this.callbacks.onTileClick(start, screen);
+    else this.callbacks.onTileDrag?.(start, end, screen);
+    // A lifted finger rests nowhere.
+    if (event.pointerType === 'touch') this.clearHover();
+  };
+
+  /** An interrupted gesture (e.g. a system gesture) builds nothing. */
+  private handlePointerCancel = (event: PointerEvent): void => {
+    if (!this.pointers.delete(event.pointerId)) return;
+    this.moveMapWithRemaining();
+    this.clearHover();
+  };
+
+  private handlePointerLeave = (): void => {
+    // A captured drag owns the preview layer; its end clears it.
+    if (this.gesture === null && this.lastHoverTile !== null) this.clearHover();
   };
 
   private tilesEqual(a: TileCoord | null, b: TileCoord | null): boolean {
@@ -207,6 +230,5 @@ export class PointerHandler {
     this.canvas.removeEventListener('pointerup', this.handlePointerUp);
     this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
-    this.canvas.removeEventListener('click', this.handleClick);
   }
 }

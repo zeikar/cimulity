@@ -17,7 +17,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
                      ↓
 ┌─────────────────────────────────────────────────────────────┐
 │                    Input Layer                               │
-│  - PointerHandler (hover / click / drag / drag-preview;      │
+│  - PointerHandler (hover / click / draw, drag-pan and pinch; │
 │    runs camera + iso picking against the map)                │
 │  - CameraController (edge-pan / wheel zoom — mutates Camera) │
 │  - KeyboardHandler (tool, speed tier, pause, mute)           │
@@ -377,6 +377,7 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 - **Colours** are the `@theme` tokens in `app/globals.css`: green is chosen or fine, amber is missing or locked, red is losing money or refused.
 - **Strip and bubble**: `GameSession` passes the `ActionPlan` of the hovered tile or drag to React (`onAction`) and plans it again after every tick, so price and lock stay true under a still mouse. A click or drag that changes nothing sends its plan and the pointer's position (`onRefused`). The session clears the plan after a change, because a new one on the same tile would at once refuse to build over what now stands there.
 - **Tool pictures**: `toolMiniatures.ts` draws them with the `BuildingKit` of the real buildings, on one tile and with few, large details. When a building's recipe changes its look, change its miniature too.
+- **Gestures**: `PointerHandler` tracks every pointer that is down and holds one gesture: `draw` (road, zones, terrain, Bulldoze), `pan` (Select and placed buildings) or `pinch`. A press that travels under 8 px is a click on the tile it began on; there is no `click` listener. A second finger turns any gesture into a pinch, and nothing builds until all fingers are up. Edge panning ignores fingers and rests while a gesture moves the map. The column of panels has `touch-action: none`, so the browser never scrolls or zooms the page; scrolling panel bodies allow `pan-y`.
 - **Focus**: `mousedown` on a button is prevented, so a mouse click leaves no focus behind and Space goes on pausing. A button reached with Tab gets Space itself.
 
 ### React StrictMode Safety
