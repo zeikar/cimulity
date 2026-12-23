@@ -31,6 +31,7 @@ import {
   HOSPITAL_UPKEEP,
   SCHOOL_UPKEEP,
   PARK_UPKEEP,
+  CENTRAL_STATION_UPKEEP,
   structureUpkeep,
   ROAD_COST,
   POWER_PLANT_COST,
@@ -40,6 +41,7 @@ import {
   HOSPITAL_COST,
   SCHOOL_COST,
   PARK_COST,
+  CENTRAL_STATION_COST,
 } from './World';
 import { GROWTH_COOLDOWN_INTERVALS, LEVEL_THRESHOLDS, stagger } from './growthConstants';
 import { buildingCapacity } from './buildingCapacity';
@@ -3137,7 +3139,7 @@ describe('traffic cadence constants', () => {
 
 describe('budget constants', () => {
   it('every *_UPKEEP value is a non-negative integer', () => {
-    for (const upkeep of [ROAD_UPKEEP, POWER_PLANT_UPKEEP, WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP, FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP]) {
+    for (const upkeep of [ROAD_UPKEEP, POWER_PLANT_UPKEEP, WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP, FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP, CENTRAL_STATION_UPKEEP]) {
       expect(Number.isInteger(upkeep)).toBe(true);
       expect(upkeep).toBeGreaterThanOrEqual(0);
     }
@@ -3156,15 +3158,16 @@ describe('budget constants', () => {
     expect(HOSPITAL_UPKEEP).toBe(HOSPITAL_COST / 5);
     expect(SCHOOL_UPKEEP).toBe(SCHOOL_COST / 5);
     expect(PARK_UPKEEP).toBe(PARK_COST / 5);
+    expect(CENTRAL_STATION_UPKEEP).toBe(CENTRAL_STATION_COST / 5);
     expect(ROAD_UPKEEP).toBe(ROAD_COST / 5);
   });
 
   it('structureUpkeep() returns the matching constant for each StructureType', () => {
-    // NOTE: five of the seven upkeep constants (water_tower/police/fire/hospital/school) are
+    // NOTE: five of the eight upkeep constants (water_tower/police/fire/hospital/school) are
     // all 160 by design — a shared service-building tier. This test cannot tell those five
     // branches apart from one another (a switch that returned the wrong 160-valued constant
-    // for one of them would still pass); only the power_plant (200) and park (20) branches
-    // are genuinely discriminated here.
+    // for one of them would still pass); only the power_plant (200), park (20) and
+    // central_station (600) branches are genuinely discriminated here.
     expect(structureUpkeep('power_plant')).toBe(POWER_PLANT_UPKEEP);
     expect(structureUpkeep('water_tower')).toBe(WATER_TOWER_UPKEEP);
     expect(structureUpkeep('police_station')).toBe(POLICE_STATION_UPKEEP);
@@ -3172,6 +3175,7 @@ describe('budget constants', () => {
     expect(structureUpkeep('hospital')).toBe(HOSPITAL_UPKEEP);
     expect(structureUpkeep('school')).toBe(SCHOOL_UPKEEP);
     expect(structureUpkeep('park')).toBe(PARK_UPKEEP);
+    expect(structureUpkeep('central_station')).toBe(600);
   });
 
   it('BUDGET_W_STOCK and BUDGET_W_FLOW sum to exactly 1', () => {

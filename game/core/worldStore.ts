@@ -21,18 +21,16 @@ import { serializeWorld, deserializeWorldInto } from './mapSerialization';
 
 const MAP_WIDTH = 64;
 const MAP_HEIGHT = 64;
-// Storage key bumped to 'cimulity:save:v20' to match WORLD_SAVE_VERSION = 20.
-// Legacy saves at ':v19 and earlier' remain in localStorage untouched but are never read.
+// Storage key bumped to 'cimulity:save:v21' to match WORLD_SAVE_VERSION = 21.
+// Legacy saves at ':v20 and earlier' remain in localStorage untouched but are never read.
 // First save under this key always creates fresh data (no silent overwrite of stale data).
-const STORAGE_KEY = 'cimulity:save:v20';
+const STORAGE_KEY = 'cimulity:save:v21';
 
-// Bumped to service-v20: the monthly settlement now records the service-funding ratio and the
-// growth pass gates structure-grow/level-up/density/merge on it — a behavioural change
-// `hasCurrentWorldApi` cannot detect on its own. A retained singleton would keep growing
-// unconditionally regardless of unpaid upkeep. The new public methods (getServiceFundingPerMille,
-// setServiceFundingPerMille, monthlyTaxIncome, monthlyUpkeep) are probed below so a singleton that
-// predates them is discarded even if the sentinel were somehow stale.
-const WORLD_SINGLETON_GUARD = 'service-v20' as const;
+// Bumped to service-v21: the growth pass now ends with the milestone check, a behavioural change
+// `hasCurrentWorldApi` cannot detect on its own. The new public methods (getMilestone,
+// setMilestone) are probed below so a singleton that predates them is discarded even if the
+// sentinel were somehow stale.
+const WORLD_SINGLETON_GUARD = 'service-v21' as const;
 
 const store = globalThis as unknown as {
   __cimulityWorld?: World;
@@ -62,7 +60,7 @@ function readSave(): string | null {
  * `GameMap`, `BuildingMap`, or `StructureMap` — stale HMR singletons missing
  * the method break the app.**
  *
- * Checked methods (as of service-v20):
+ * Checked methods (as of service-v21):
  *   World: getMoney, trySpend, setMoney, getDate, getElapsedDays, setElapsedDays,
  *          getMap, getLandValue, markLandValueDirty, recomputeLandValueIfDirty,
  *          recomputeLandValue, getHappiness, getTerrain, installTerrain, getTerrainRevision,
@@ -78,6 +76,7 @@ function readSave(): string | null {
  *          getLaborMarket, markLaborDirty, recomputeLaborIfDirty, recomputeLabor,
  *          getEmployed, getUnemployed, getJobsCapacity,
  *          getServiceFundingPerMille, setServiceFundingPerMille, monthlyTaxIncome, monthlyUpkeep,
+ *          getMilestone, setMilestone,
  *          getStructureMap
  *   GameMap: getBuildings, setTileAndReconcile
  *   BuildingMap: getBuildingAt, getBuilding, iterBuildings, getAllBuildings,
@@ -106,6 +105,10 @@ function hasCurrentWorldApi(world: World): boolean {
     typeof world.monthlyTaxIncome !== 'function' ||
     typeof world.monthlyUpkeep !== 'function'
   ) {
+    return false;
+  }
+  // Milestone API (added service-v21): the persisted highest tier the placement locks read.
+  if (typeof world.getMilestone !== 'function' || typeof world.setMilestone !== 'function') {
     return false;
   }
   // GameMap (added in Task 10): atomic tile/building reconcile + buildings access.

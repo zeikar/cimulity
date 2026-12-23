@@ -50,6 +50,7 @@ const TILE_TYPE_LABELS: Record<TileType, string> = {
   [TileType.HOSPITAL]: 'Hospital',
   [TileType.SCHOOL]: 'School',
   [TileType.PARK]: 'Park',
+  [TileType.CENTRAL_STATION]: 'Central Station',
 };
 
 const STRUCTURE_TYPE_LABELS: Record<StructureType, string> = {
@@ -60,6 +61,7 @@ const STRUCTURE_TYPE_LABELS: Record<StructureType, string> = {
   hospital: 'Hospital',
   school: 'School',
   park: 'Park',
+  central_station: 'Central Station',
 };
 
 const BUILDING_TYPE_LABELS: Record<BuildingType, string> = {

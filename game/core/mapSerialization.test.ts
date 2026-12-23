@@ -4,17 +4,17 @@ import { TileType, createTile } from './Tile';
 import { serializeWorld, deserializeWorldInto, WORLD_SAVE_VERSION } from './mapSerialization';
 
 describe('WORLD_SAVE_VERSION', () => {
-  it('is 20', () => {
-    expect(WORLD_SAVE_VERSION).toBe(20);
+  it('is 21', () => {
+    expect(WORLD_SAVE_VERSION).toBe(21);
   });
 });
 
-describe('v20 serialization', () => {
-  it('WORLD_SAVE_VERSION is 20 and serializeWorld emits vertex-smooth terrain', () => {
+describe('v21 serialization', () => {
+  it('WORLD_SAVE_VERSION is 21 and serializeWorld emits vertex-smooth terrain', () => {
     const world = new World(4, 4, { regenerate: false });
     const parsed = JSON.parse(serializeWorld(world));
-    expect(WORLD_SAVE_VERSION).toBe(20);
-    expect(parsed.v).toBe(20);
+    expect(WORLD_SAVE_VERSION).toBe(21);
+    expect(parsed.v).toBe(21);
     expect(parsed.terrain.mode).toBe('vertex-smooth');
     expect(parsed.terrain.vertexHeights).toHaveLength(5);
     expect('tileElevations' in parsed.terrain).toBe(false);
@@ -424,12 +424,15 @@ describe('v20 serialization', () => {
     expect(target.getMap().getTile(0, 0)?.type).toBe(TileType.ROAD);
   });
 
-  it('rejects v18 and v19 saves (only v20 is native)', () => {
+  it('rejects v18 to v20 saves (only v21 is native)', () => {
     const obj = JSON.parse(serializeWorld(new World(4, 4, { regenerate: false })));
     obj.v = 18;
     expect(deserializeWorldInto(new World(4, 4, { regenerate: false }), JSON.stringify(obj))).toBe(false);
 
     obj.v = 19;
+    expect(deserializeWorldInto(new World(4, 4, { regenerate: false }), JSON.stringify(obj))).toBe(false);
+
+    obj.v = 20;
     expect(deserializeWorldInto(new World(4, 4, { regenerate: false }), JSON.stringify(obj))).toBe(false);
   });
 });
@@ -979,7 +982,7 @@ describe('v16 police station persistence', () => {
 
     const json1 = serializeWorld(src);
     const parsed = JSON.parse(json1);
-    expect(parsed.v).toBe(20);
+    expect(parsed.v).toBe(21);
 
     const dst = new World(W, W, { regenerate: false });
     expect(deserializeWorldInto(dst, json1)).toBe(true);
@@ -1080,7 +1083,7 @@ describe('v16 fire station persistence', () => {
 
     const json1 = serializeWorld(src);
     const parsed = JSON.parse(json1);
-    expect(parsed.v).toBe(20);
+    expect(parsed.v).toBe(21);
 
     const dst = new World(W, W, { regenerate: false });
     expect(deserializeWorldInto(dst, json1)).toBe(true);
@@ -1181,7 +1184,7 @@ describe('v16 hospital station persistence', () => {
 
     const json1 = serializeWorld(src);
     const parsed = JSON.parse(json1);
-    expect(parsed.v).toBe(20);
+    expect(parsed.v).toBe(21);
 
     const dst = new World(W, W, { regenerate: false });
     expect(deserializeWorldInto(dst, json1)).toBe(true);
@@ -1282,7 +1285,7 @@ describe('v16 school station persistence', () => {
 
     const json1 = serializeWorld(src);
     const parsed = JSON.parse(json1);
-    expect(parsed.v).toBe(20);
+    expect(parsed.v).toBe(21);
 
     const dst = new World(W, W, { regenerate: false });
     expect(deserializeWorldInto(dst, json1)).toBe(true);
@@ -1377,7 +1380,7 @@ describe('v17 park persistence', () => {
 
     const json1 = serializeWorld(src);
     const parsed = JSON.parse(json1);
-    expect(parsed.v).toBe(20);
+    expect(parsed.v).toBe(21);
 
     const dst = new World(W, W, { regenerate: false });
     expect(deserializeWorldInto(dst, json1)).toBe(true);
@@ -1414,5 +1417,63 @@ describe('v17 park persistence', () => {
     // Break flatness: vertex (6,6) — SE outer corner of the 1×1 slab — to height 3.
     base.terrain.vertexHeights[6][6] = 3;
     expect(deserializeWorldInto(new World(W, W, { regenerate: false }), JSON.stringify(base))).toBe(false);
+  });
+});
+
+describe('v21 milestone persistence', () => {
+  const blank = () => new World(8, 8, { regenerate: false });
+
+  it('restores the milestone exactly as stored, even with nobody left in the city', () => {
+    const src = blank();
+    src.setMilestone(3);
+    const json = serializeWorld(src);
+    expect(JSON.parse(json).ms).toBe(3);
+
+    const dst = blank();
+    expect(deserializeWorldInto(dst, json)).toBe(true);
+    expect(dst.getPopulation()).toBe(0);
+    expect(dst.getMilestone()).toBe(3);
+  });
+
+  it('does not raise the milestone from the loaded structures', () => {
+    const src = makeWorldWithStation();
+    src.setMilestone(0);
+    const dst = blank();
+    expect(deserializeWorldInto(dst, serializeWorld(src))).toBe(true);
+    expect(dst.getMilestone()).toBe(0);
+  });
+
+  it.each([undefined, 4, -1, 1.5, '1'])('rejects ms = %s without mutating the target', (ms) => {
+    const base = JSON.parse(serializeWorld(blank()));
+    base.ms = ms; // undefined is dropped by JSON.stringify, which is the missing-field case
+    const target = blank();
+    target.setMilestone(2);
+    expect(deserializeWorldInto(target, JSON.stringify(base))).toBe(false);
+    expect(target.getMilestone()).toBe(2);
+  });
+});
+
+const STATION_CELLS = [{ x: 2, y: 2 }, { x: 3, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 3 }];
+
+function makeWorldWithStation(): World {
+  const world = new World(8, 8, { regenerate: false });
+  for (const { x, y } of STATION_CELLS) world.getMap().setTile(x, y, createTile(x, y, TileType.CENTRAL_STATION));
+  world.getStructureMap().addStructure({ type: 'central_station', footprint: STATION_CELLS, anchor: { x: 2, y: 2 } });
+  return world;
+}
+
+describe('v21 central station persistence', () => {
+  it('round-trips a station byte-equal', () => {
+    const json = serializeWorld(makeWorldWithStation());
+    const dst = new World(8, 8, { regenerate: false });
+    expect(deserializeWorldInto(dst, json)).toBe(true);
+    expect(serializeWorld(dst)).toBe(json);
+    expect(dst.getStructureMap().getStructureAt(3, 3)?.type).toBe('central_station');
+  });
+
+  it('rejects an orphan CENTRAL_STATION tile', () => {
+    const base = JSON.parse(serializeWorld(makeWorldWithStation()));
+    base.s = [];
+    expect(deserializeWorldInto(new World(8, 8, { regenerate: false }), JSON.stringify(base))).toBe(false);
   });
 });

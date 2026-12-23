@@ -29,6 +29,7 @@ export default defineConfig({
         'game/core/LandValueMap.ts',
         'game/core/Map.ts',
         'game/core/serviceFunding.ts',
+        'game/core/milestones.ts',
         'game/core/World.ts',
         'game/core/Tile.ts',
         'game/core/mapSerialization.ts',

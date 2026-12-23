@@ -1,7 +1,7 @@
 /**
  * World-envelope (de)serialization.
  *
- * v20 is native; v19 and earlier are rejected; `worldStore` falls back to a fresh
+ * v21 is native; v20 and earlier are rejected; `worldStore` falls back to a fresh
  * procedural world. `t[]` accepts only
  * the current `TileType` enum; coherence (water ⇒ GRASS && no building footprint) is checked after
  * staging validation and before commit. `serializeWorld` does NOT validate coherence —
@@ -21,16 +21,17 @@ import { Terrain, SEA_LEVEL } from './Terrain';
 import { isStructureType, structureFootprintSize } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 import { isValidFundingPerMille } from './serviceFunding';
+import { isValidMilestone } from './milestones';
 
 /**
  * World-envelope version — owned by serializeWorld/deserializeWorldInto.
- * This is the `v` value written to disk. Only native v20 saves are accepted.
+ * This is the `v` value written to disk. Only native v21 saves are accepted.
  *
- * Bumped 19 -> 20 because the envelope gains `sf` (the service-funding per-mille recorded at the
- * monthly settlement); a v19 save carries no funding state to restore, so per CLAUDE.md's
- * "no migration" rule it is rejected outright rather than backfilled with a default.
+ * Bumped 20 -> 21 because the envelope gains `ms` (the highest milestone reached) and `t[]`/`s[]`
+ * gain `central_station`; the highest milestone cannot be derived from a v20 save, so per
+ * CLAUDE.md's "no migration" rule it is rejected outright rather than backfilled with a default.
  */
-export const WORLD_SAVE_VERSION = 20;
+export const WORLD_SAVE_VERSION = 21;
 
 /**
  * Maps a StructureType to its corresponding TileType — single source of truth so
@@ -45,12 +46,13 @@ function structureTileType(type: StructureType): TileType {
     case 'hospital': return TileType.HOSPITAL;
     case 'school': return TileType.SCHOOL;
     case 'park': return TileType.PARK;
+    case 'central_station': return TileType.CENTRAL_STATION;
   }
 }
 
 /** All tile types that belong exclusively to a structure footprint; used by orphan-tile sweep.
  *  Must stay in sync with structureTileType() — every StructureType must have its tile here. */
-const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK]);
+const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION]);
 
 const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
 
@@ -60,7 +62,7 @@ const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
  */
 interface StructureSaveEntry {
   id: number;
-  type: string;             // 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' (v17 native)
+  type: string;             // 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station'
   foot: [number, number][]; // exactly 4 cells for a 2x2 (or 1 cell for 1x1 structures such as water_tower/park)
   anc: [number, number];
 }
@@ -84,7 +86,7 @@ interface BuildingSaveEntry {
 
 /**
  * Serialize the full world state to a JSON string.
- * Always emits `v: WORLD_SAVE_VERSION` (= 20).
+ * Always emits `v: WORLD_SAVE_VERSION` (= 21).
  * Does NOT validate coherence — the in-memory world is serialized as-is.
  *
  * `b[]` and `s[]` are both sorted by id ascending for deterministic byte-equality across round-trips.
@@ -134,6 +136,7 @@ export function serializeWorld(world: World): string {
     m: world.getMoney(),
     d: world.getElapsedDays(),
     sf: world.getServiceFundingPerMille(),
+    ms: world.getMilestone(),
     b,
     s,
     terrain: world.getTerrain().toJSON(),
@@ -150,6 +153,7 @@ interface WorldSaveData {
   m: number;
   d: number;
   sf: number; // service-funding per-mille, integer 0..1000 (see serviceFunding.ts)
+  ms: number; // highest milestone reached, index into MILESTONES (see milestones.ts)
   b: unknown[];
   s: unknown[];
   terrain: unknown;
@@ -339,10 +343,10 @@ function validateStructuresArray(
 }
 
 /**
- * Apply a serialized v20 world envelope onto an existing World instance.
+ * Apply a serialized v21 world envelope onto an existing World instance.
  * @returns true if the full world state was committed; false (without mutating) on any failure.
  *
- * Ordering: parse → shape-guard → v===20 → dims → m/d/sf → t[] → l[] → b[] → s[] → orphan-check → terrain → coherence → commit.
+ * Ordering: parse → shape-guard → v===21 → dims → m/d/sf/ms → t[] → l[] → b[] → s[] → orphan-check → terrain → coherence → commit.
  * Full staging-then-commit: every invariant is checked before any world mutation.
  */
 export function deserializeWorldInto(world: World, json: string): boolean {
@@ -378,6 +382,7 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   if (!Number.isInteger(data.d) || data.d < 0) return false;
   // Service-funding ratio: required integer per-mille in [0, 1000] (isValidFundingPerMille).
   if (!isValidFundingPerMille(data.sf)) return false;
+  if (!isValidMilestone(data.ms)) return false;
 
   // t[]: required array of length w*h with every entry in the current TileType enum.
   const size = w * h;
@@ -414,7 +419,7 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   if (stagingStructures === null) return false;
 
   // Orphan-structure-tile check: every structure tile type (POWER_PLANT, WATER_TOWER,
-  // POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK — see STRUCTURE_TILE_TYPES) in t[] must be covered by a staged structure;
+  // POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, CENTRAL_STATION — see STRUCTURE_TILE_TYPES) in t[] must be covered by a staged structure;
   // an uncovered cell is a coherence violation.
   for (let i = 0; i < size; i++) {
     if (STRUCTURE_TILE_TYPES.has(data.t[i]) && !occupiedIndices.has(i)) return false;
@@ -511,6 +516,8 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   world.setMoney(data.m);
   world.setElapsedDays(data.d);
   world.setServiceFundingPerMille(data.sf);
+  // Exactly as stored, never raised from the loaded population: a tier is only earned in play.
+  world.setMilestone(data.ms);
 
   // Land value and service coverage are not persisted — mark dirty so the first tick after load recomputes.
   // Demand is dirtied via the markLaborDirty() cascade below.

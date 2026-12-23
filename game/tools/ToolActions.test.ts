@@ -3,6 +3,7 @@ import { buildToolCommands, buildToolPreview, structureFootprint } from './ToolA
 import { executeClick } from '../engine/CommandDispatcher';
 import { Tool } from './Tool';
 import { World } from '../core/World';
+import { MILESTONES } from '../core/milestones';
 import { TileType, createTile } from '../core/Tile';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
 
@@ -10,6 +11,8 @@ let world: World;
 
 beforeEach(() => {
   world = new World(8, 8, { regenerate: false });
+  // Everything unlocked: these tests exercise placement rules, not the milestone locks.
+  world.setMilestone(MILESTONES.length - 1);
 });
 
 describe('buildToolCommands - normal tile tools', () => {

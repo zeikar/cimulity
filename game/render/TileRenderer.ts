@@ -35,12 +35,13 @@ import { tileCornerHeights } from './terrain/tileCornerHeights';
 /**
  * Player-placed structure types that count as DEVELOPED land for sidewalk-apron probing.
  * Developed land = a zone tile OR any placed structure (power plant, water tower, police,
- * fire, hospital, school, AND park). WATER/DIRT/GRASS/ROAD remain non-developed.
+ * fire, hospital, school, park, AND central station). WATER/DIRT/GRASS/ROAD remain non-developed.
  * Pure TileType read.
  */
 const DEVELOPED_STRUCTURE_TYPES: ReadonlySet<TileType> = new Set([
   TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION,
   TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK,
+  TileType.CENTRAL_STATION,
 ]);
 
 export function isDevelopedLand(type: TileType): boolean {
@@ -67,6 +68,7 @@ export function buildPixiAppRegistry(): VisualRegistry {
     TileType.HOSPITAL,
     TileType.SCHOOL,
     TileType.PARK,
+    TileType.CENTRAL_STATION,
   ];
   for (const type of allTypes) {
     registry.registerTerrain(type, DiamondTileVisual);

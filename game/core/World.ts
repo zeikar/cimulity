@@ -36,6 +36,7 @@ import { lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL } from './growthConstants';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
+import { isValidMilestone, nextMilestone } from './milestones';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
 
@@ -111,8 +112,8 @@ export const BUDGET_W_FLOW = 0.5;
  * Monthly net-flow deficit, in money units, at which `budgetHealthScore`'s flow term bottoms
  * out at 0. A surplus of any size reads 1. 1000 is 10% of STARTING_FUNDS — ten months of
  * runway from a fresh treasury, and exactly what a power plant + water tower + police + fire
- * + hospital + school loadout (every structure type except the park: 200 + 160×5 = 1000) costs
- * in upkeep with zero tax base.
+ * + hospital + school loadout (every structure type except the park and the central station:
+ * 200 + 160×5 = 1000) costs in upkeep with zero tax base.
  */
 export const BUDGET_DEFICIT_SPAN = 1000;
 /** Initial/empty-city happiness value returned when no residential or jobs buildings exist. */
@@ -158,14 +159,16 @@ export const HOSPITAL_COST = 800;
 export const SCHOOL_COST = 800;
 /** Cost to place a 1×1 park — cheaper than the 800 service blocks; a small amenity; tunable. */
 export const PARK_COST = 100;
+/** Cost to place a central station (2×2) — the last milestone's reward, priced as a late-game project. */
+export const CENTRAL_STATION_COST = 3000;
 /**
  * Monthly upkeep for a power plant: POWER_PLANT_COST=1000 / 5, SC2K's build-to-monthly-upkeep
  * ratio for police/fire stations, reused here for every structure so upkeep is a running drag
- * rather than a second up-front tax. A full one-of-each loadout (this constant plus
- * WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP, FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP,
- * SCHOOL_UPKEEP, PARK_UPKEEP) runs 1020/month; at TAX_PER_POP × DAYS_PER_MONTH that breaks
- * even at population 34 — comfortably inside the runway STARTING_FUNDS=10000 still leaves
- * after the ~5100 the same loadout costs to place. This and every other *_UPKEEP constant below
+ * rather than a second up-front tax. One of each structure except the late-game
+ * central station (this constant plus WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP,
+ * FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP) runs 1020/month; at
+ * TAX_PER_POP × DAYS_PER_MONTH that breaks even at population 34 — comfortably inside the
+ * runway STARTING_FUNDS=10000 still leaves after the ~5100 the same loadout costs to place. This and every other *_UPKEEP constant below
  * (plus ROAD_UPKEEP per road tile) must stay a whole integer: earn()/trySpend() silently ignore
  * a non-integer amount. Below that break-even point, once the treasury is drained a month's tax
  * income no longer covers the loadout's upkeep, and the resulting funding shortfall freezes
@@ -184,6 +187,8 @@ export const HOSPITAL_UPKEEP = 160;
 export const SCHOOL_UPKEEP = 160;
 /** Monthly upkeep for a park: PARK_COST=100 / 5. */
 export const PARK_UPKEEP = 20;
+/** Monthly upkeep for a central station: CENTRAL_STATION_COST=3000 / 5. */
+export const CENTRAL_STATION_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
 
@@ -207,6 +212,8 @@ export function structureUpkeep(type: StructureType): number {
       return SCHOOL_UPKEEP;
     case 'park':
       return PARK_UPKEEP;
+    case 'central_station':
+      return CENTRAL_STATION_UPKEEP;
   }
 }
 
@@ -286,6 +293,11 @@ export class World {
    * density, merge). Nothing derived caches this value, so no dirty mark accompanies a change.
    */
   private serviceFunding: number = FUNDING_FULL_PER_MILLE;
+  /**
+   * Highest milestone ever reached, an index into MILESTONES. Persisted: it survives a falling
+   * population, so it cannot be derived. Raised only by the growth pass in `tick()`.
+   */
+  private milestone: number = 0;
   /** 0-based elapsed days; incremented once per tick() (1 tick = 1 day). */
   private day: number = 0;
   /** Lazily allocated on first getLandValue() call. */
@@ -409,6 +421,10 @@ export class World {
     return this.serviceFunding;
   }
 
+  getMilestone(): number {
+    return this.milestone;
+  }
+
   /** 1-based calendar date derived from elapsed days; day index 0 ⇒ {year:1,month:1,day:1}. */
   getDate(): WorldDate {
     const daysPerYear = DAYS_PER_MONTH * MONTHS_PER_YEAR;
@@ -473,6 +489,16 @@ export class World {
   setServiceFundingPerMille(n: number): boolean {
     if (!isValidFundingPerMille(n)) return false;
     this.serviceFunding = n;
+    return true;
+  }
+
+  /**
+   * Set the milestone directly. For loading, tests and dev only — do not call this in normal
+   * gameplay logic; the growth pass in tick() is the only gameplay writer.
+   */
+  setMilestone(n: number): boolean {
+    if (!isValidMilestone(n)) return false;
+    this.milestone = n;
     return true;
   }
 
@@ -926,8 +952,9 @@ export class World {
   }
 
   /**
-   * Reset to a blank city: clear the map, the tick counter, the calendar, the treasury, and
-   * the service-funding ratio (restored to fully funded, so a fresh city never starts frozen).
+   * Reset to a blank city: clear the map, the tick counter, the calendar, the treasury, the
+   * milestone (back to the first tier), and the service-funding ratio (restored to fully funded,
+   * so a fresh city never starts frozen).
    * Also clears the StructureMap and zeroes the PowerMap backing array so subsequent
    * `isPowered` reads start clean.
    * installTerrain creates a fresh Terrain and bumps terrainRev — SelectionRenderer's
@@ -968,6 +995,7 @@ export class World {
     this.day = 0;
     this.money = STARTING_FUNDS;
     this.serviceFunding = FUNDING_FULL_PER_MILLE;
+    this.milestone = 0;
     this.landValueDirty = false;
 
     if (!regenerate) {
@@ -1052,6 +1080,8 @@ export class World {
    *      but NOT `landValue` or any influence input. If a future rule mutates influence
    *      inputs (roads/zones) MID-TICK, this invariant breaks — recompute or split into
    *      two passes.
+   *      The pass ends with the milestone check, which can raise the tier by one and never
+   *      lowers it. The funding freeze does not apply to it.
    *   7. The traffic → land value → growth → buildings → labor → traffic loop is
    *      therefore ACROSS ticks, never within one: the buildings growth changes only set dirty
    *      flags (markLaborDirty at the end of this tick), which resolve at step 3 of the NEXT
@@ -1461,6 +1491,8 @@ export class World {
         // markLaborDirty cascades to trafficDirty and markDemandDirty — single call is sufficient.
         this.markLaborDirty();
       }
+
+      this.milestone = nextMilestone(this.milestone, this.getPopulation(), this.structures.iterStructures());
     }
 
     // Mark happiness dirty at the END of the tick — after tax settlement (money changed) and

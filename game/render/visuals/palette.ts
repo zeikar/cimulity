@@ -30,6 +30,8 @@ export const TILE_COLORS: Record<TileType, number> = {
   school: 0x8a5cd0,
   /** Park forest-green; a dark pine green, distinct from grass 0x4a9e3d / residential 0x3cc44b / hospital 0x2fae9b. */
   park: 0x1f6b3a,
+  /** Central-station terracotta; distinct from dirt 0x8b6f47 and fire 0xb83232. */
+  central_station: 0xc77b4a,
   zone_residential: 0x3cc44b,
   zone_commercial: 0x2f8fd6,
   zone_industrial: 0xe8c531,

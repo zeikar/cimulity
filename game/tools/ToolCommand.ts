@@ -34,7 +34,7 @@ export interface VertexEditCommand {
 }
 
 /**
- * Place a service structure (power plant, water tower, police station, fire station, hospital, school, or park)
+ * Place a service structure (power plant, water tower, police station, fire station, hospital, school, park, or central station)
  * anchored at its NW corner (x, y). Footprint size is derived from the type
  * via the StructureMap registry.
  */
@@ -44,7 +44,7 @@ export interface PlaceStructureCommand {
   readonly x: number;
   /** NW anchor y */
   readonly y: number;
-  readonly structureType: 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park';
+  readonly structureType: 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station';
 }
 
 /**

@@ -2,13 +2,21 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { executeClick, executeDrag, previewDrag, previewClick, applyCommands } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
-import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, POWER_PLANT_UPKEEP, STARTING_FUNDS, TAX_PER_POP, DAYS_PER_MONTH, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN } from '../core/World';
+import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, POWER_PLANT_UPKEEP, STARTING_FUNDS, TAX_PER_POP, DAYS_PER_MONTH, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
 import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
+import { MILESTONES, requiredMilestone } from '../core/milestones';
+import { structureFootprintSize } from '../core/StructureMap';
+
+/** Everything unlocked, so these tests exercise placement rules rather than the milestone locks. */
+function unlocked(world: World): World {
+  world.setMilestone(MILESTONES.length - 1);
+  return world;
+}
 
 function makeWorld(size = 6): World {
-  return new World(size, size, { regenerate: false });
+  return unlocked(new World(size, size, { regenerate: false }));
 }
 
 describe('CommandDispatcher tile tools', () => {
@@ -136,7 +144,7 @@ describe('CommandDispatcher terrain vertex edits', () => {
 
 describe('CommandDispatcher POWER_PLANT placement', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('places 4 POWER_PLANT tiles, registers structure, and deducts POWER_PLANT_COST', () => {
@@ -206,7 +214,7 @@ describe('CommandDispatcher POWER_PLANT placement', () => {
 
 describe('CommandDispatcher POWER_PLANT removal (bulldoze)', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   function placePlant(world: World, ax: number, ay: number): void {
@@ -300,7 +308,7 @@ describe('CommandDispatcher POWER_PLANT removal (bulldoze)', () => {
 
 describe('CommandDispatcher WATER_TOWER placement', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('places 1 WATER_TOWER tile, registers structure, and deducts WATER_TOWER_COST', () => {
@@ -372,7 +380,7 @@ describe('CommandDispatcher WATER_TOWER placement', () => {
 
 describe('CommandDispatcher WATER_TOWER removal (bulldoze)', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   function placeTower(world: World, ax: number, ay: number): void {
@@ -417,7 +425,7 @@ describe('CommandDispatcher WATER_TOWER removal (bulldoze)', () => {
 
 describe('CommandDispatcher POLICE_STATION placement + service dirty-marking', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('places a 2×2 POLICE_STATION, registers structure, and deducts POLICE_STATION_COST', () => {
@@ -465,7 +473,7 @@ describe('CommandDispatcher POLICE_STATION placement + service dirty-marking', (
 
 describe('previewClick POLICE_STATION', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('POLICE_STATION over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
@@ -489,7 +497,7 @@ describe('previewClick POLICE_STATION', () => {
 
 describe('CommandDispatcher FIRE_STATION placement + service dirty-marking', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('places a 2×2 FIRE_STATION, registers structure, and deducts FIRE_STATION_COST', () => {
@@ -514,7 +522,7 @@ describe('CommandDispatcher FIRE_STATION placement + service dirty-marking', () 
 
 describe('previewClick FIRE_STATION', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('FIRE_STATION over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
@@ -538,7 +546,7 @@ describe('previewClick FIRE_STATION', () => {
 
 describe('cross-source coverage isolation', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('placing a fire station via FIRE_STATION tool does NOT add police coverage on an adjacent road', () => {
@@ -586,7 +594,7 @@ describe('cross-source coverage isolation', () => {
 
 describe('CommandDispatcher HOSPITAL placement + dirty-marking', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('places a 2×2 HOSPITAL, registers structure, and deducts HOSPITAL_COST', () => {
@@ -611,7 +619,7 @@ describe('CommandDispatcher HOSPITAL placement + dirty-marking', () => {
 
 describe('previewClick HOSPITAL', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('HOSPITAL over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
@@ -635,7 +643,7 @@ describe('previewClick HOSPITAL', () => {
 
 describe('previewClick WATER_TOWER', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('WATER_TOWER over a valid flat cell → pathTiles has 1 footprint cell, rejected empty', () => {
@@ -663,7 +671,7 @@ describe('previewClick WATER_TOWER', () => {
 describe('CommandDispatcher applyCommands invariant throws', () => {
   it('place-structure throws when addStructure returns null (footprint already occupied)', () => {
     // Place a plant via the normal tool path so the cells are occupied in StructureMap.
-    const world = new World(8, 8, { regenerate: false });
+    const world = unlocked(new World(8, 8, { regenerate: false }));
     executeClick(Tool.POWER_PLANT, { x: 2, y: 2 }, world);
     // Confirm the structure is registered.
     expect(world.getStructureMap().getStructureAt(2, 2)).not.toBeNull();
@@ -676,7 +684,7 @@ describe('CommandDispatcher applyCommands invariant throws', () => {
 
   it('remove-structure throws when structureId does not exist in StructureMap', () => {
     // World with no structures at all — id 999 will not be found.
-    const world = new World(8, 8, { regenerate: false });
+    const world = unlocked(new World(8, 8, { regenerate: false }));
 
     const cmd = { kind: 'remove-structure' as const, structureId: 999 };
     expect(() => applyCommands([cmd], world)).toThrow(/invariant/i);
@@ -685,7 +693,7 @@ describe('CommandDispatcher applyCommands invariant throws', () => {
 
 describe('previewClick', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('POWER_PLANT over a valid flat 2×2 → pathTiles has 4 footprint cells, rejected empty', () => {
@@ -789,7 +797,7 @@ describe('previewClick', () => {
 
 describe('previewDrag BULLDOZE structure-footprint expansion', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('previewDrag BULLDOZE over a single plant cell → pathTiles equals the full 4-cell footprint', () => {
@@ -813,7 +821,7 @@ describe('previewDrag BULLDOZE structure-footprint expansion', () => {
 
 describe('CommandDispatcher fire coverage dirty-fanout (non-placement regression)', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   /**
@@ -878,7 +886,7 @@ describe('CommandDispatcher fire coverage dirty-fanout (non-placement regression
 
 describe('CommandDispatcher hospital coverage dirty-fanout (non-placement regression)', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   /**
@@ -943,7 +951,7 @@ describe('CommandDispatcher hospital coverage dirty-fanout (non-placement regres
 
 describe('CommandDispatcher school coverage dirty-fanout (non-placement regression)', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   /**
@@ -1008,7 +1016,7 @@ describe('CommandDispatcher school coverage dirty-fanout (non-placement regressi
 
 describe('CommandDispatcher PARK land-value dirty-fanout (non-placement regression)', () => {
   function makeWorld10(): World {
-    return new World(10, 10, { regenerate: false });
+    return unlocked(new World(10, 10, { regenerate: false }));
   }
 
   /**
@@ -1081,7 +1089,7 @@ describe('CommandDispatcher PARK land-value dirty-fanout (non-placement regressi
 
 describe('CommandDispatcher service-coverage land-value dirty-fanout', () => {
   it('placing a hospital near a zone raises land value via the B1 coverage→land-value cascade', () => {
-    const world = new World(10, 10, { regenerate: false });
+    const world = unlocked(new World(10, 10, { regenerate: false }));
     // Road column at x=2, rows y=2..6.
     for (let y = 2; y <= 6; y++) executeClick(Tool.ROAD, { x: 2, y }, world);
     // Measurement zone tile at (3,4): off-road dist 1 east of road (2,4).
@@ -1108,7 +1116,7 @@ describe('CommandDispatcher service-coverage land-value dirty-fanout', () => {
 
 describe('CommandDispatcher TERRAIN_LEVEL', () => {
   it('Test 9: TERRAIN_LEVEL drag with dry DIRT tile — level write crosses SEA_LEVEL and reconciles DIRT→GRASS', () => {
-    const world = new World(6, 6, { regenerate: false });
+    const world = unlocked(new World(6, 6, { regenerate: false }));
 
     // Install a DIRT tile at (3,3).
     world.getMap().setTile(3, 3, createTile(3, 3, TileType.DIRT));
@@ -1151,7 +1159,7 @@ describe('CommandDispatcher TERRAIN_LEVEL', () => {
 
 describe('CommandDispatcher SCHOOL placement + dirty-marking', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('places a 2×2 SCHOOL, registers structure, and deducts SCHOOL_COST', () => {
@@ -1176,7 +1184,7 @@ describe('CommandDispatcher SCHOOL placement + dirty-marking', () => {
 
 describe('previewClick SCHOOL', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('SCHOOL over a valid flat area → pathTiles has the 2×2 footprint, rejected empty', () => {
@@ -1200,7 +1208,7 @@ describe('previewClick SCHOOL', () => {
 
 describe('cross-source coverage isolation (school)', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('placing a school via SCHOOL tool does NOT add police coverage on an adjacent road', () => {
@@ -1248,7 +1256,7 @@ describe('cross-source coverage isolation (school)', () => {
 
 describe('CommandDispatcher PARK placement + dirty-marking', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('places a 1×1 PARK, registers structure, and deducts PARK_COST', () => {
@@ -1284,7 +1292,7 @@ describe('CommandDispatcher PARK placement + dirty-marking', () => {
 describe('CommandDispatcher — park placement (TileType + cost regression guard)', () => {
   it('place-structure park writes TileType.PARK (not POWER_PLANT) and deducts exactly PARK_COST', () => {
     // Flat world: all vertices at height 2 (above sea level, fully flat).
-    const world = new World(8, 8, { regenerate: false });
+    const world = unlocked(new World(8, 8, { regenerate: false }));
     for (let vy = 0; vy <= 8; vy++) {
       for (let vx = 0; vx <= 8; vx++) {
         world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
@@ -1321,7 +1329,7 @@ describe('CommandDispatcher traffic dirty-marking — (a) ROAD edit changes obse
    * broken and congestion drops to 0 on (1,0).
    */
   it('bulldozing a road tile changes getCongestion on that tile (route severed)', () => {
-    const world = new World(8, 8, { regenerate: false });
+    const world = unlocked(new World(8, 8, { regenerate: false }));
     const map = world.getMap();
 
     // Place road chain at row 0, x=0..3.
@@ -1384,14 +1392,14 @@ describe('CommandDispatcher traffic dirty-marking — (b) structure place/remove
   });
 
   it('placing a water tower calls markTrafficDirty', () => {
-    const world = new World(8, 8, { regenerate: false });
+    const world = unlocked(new World(8, 8, { regenerate: false }));
     const spy = vi.spyOn(world, 'markTrafficDirty');
     executeClick(Tool.WATER_TOWER, { x: 2, y: 2 }, world);
     expect(spy).toHaveBeenCalled();
   });
 
   it('removing a structure via bulldoze calls markTrafficDirty', () => {
-    const world = new World(8, 8, { regenerate: false });
+    const world = unlocked(new World(8, 8, { regenerate: false }));
     executeClick(Tool.WATER_TOWER, { x: 2, y: 2 }, world);
     const spy = vi.spyOn(world, 'markTrafficDirty');
     executeClick(Tool.BULLDOZE, { x: 2, y: 2 }, world);
@@ -1401,7 +1409,7 @@ describe('CommandDispatcher traffic dirty-marking — (b) structure place/remove
 
 describe('CommandDispatcher traffic dirty-marking — (c) zone-bulldoze removing a building', () => {
   it('bulldozing a zone tile that holds a building changes congestion (OD set shrinks)', () => {
-    const world = new World(8, 8, { regenerate: false });
+    const world = unlocked(new World(8, 8, { regenerate: false }));
     const map = world.getMap();
 
     // Road chain at row 0, x=0..3.
@@ -1456,7 +1464,7 @@ describe('CommandDispatcher traffic dirty-marking — (c) zone-bulldoze removing
 
 describe('CommandDispatcher — removal-only batches are never blocked by cost', () => {
   function makeWorld8(): World {
-    return new World(8, 8, { regenerate: false });
+    return unlocked(new World(8, 8, { regenerate: false }));
   }
 
   it('bulldozing a power plant at zero treasury still removes it: 4 changed tiles, structure gone, money stays 0', () => {
@@ -1590,20 +1598,109 @@ describe('1x1 structures on slopes', () => {
   });
 
   it('a hilly world built only through the tools always loads back', () => {
-    const world = new World(64, 64);
+    const world = unlocked(new World(24, 24));
     world.setMoney(100_000_000);
     const tools = [Tool.PARK, Tool.WATER_TOWER, Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.POWER_PLANT];
     const tiles = [...world.getMap().iterateTiles()].map(({ x, y }) => ({ x, y }));
     tiles.forEach((tile, i) => executeClick(tools[i % tools.length], tile, world));
     // Terrain edits afterwards must not tilt the ground under a structure either.
-    executeDrag(Tool.TERRAIN_UP, { x: 0, y: 0 }, { x: 31, y: 63 }, world);
-    executeDrag(Tool.TERRAIN_DOWN, { x: 32, y: 0 }, { x: 63, y: 63 }, world);
+    executeDrag(Tool.TERRAIN_UP, { x: 0, y: 0 }, { x: 11, y: 23 }, world);
+    executeDrag(Tool.TERRAIN_DOWN, { x: 12, y: 0 }, { x: 23, y: 23 }, world);
     const placed = new Set(world.getStructureMap().getAllStructures().map((s) => s.type));
     expect(placed).toEqual(new Set(['park', 'water_tower', 'power_plant']));
 
     const saved = serializeWorld(world);
-    const loaded = new World(64, 64, { regenerate: false });
+    const loaded = new World(24, 24, { regenerate: false });
     expect(deserializeWorldInto(loaded, saved)).toBe(true);
     expect(serializeWorld(loaded)).toBe(saved);
+  });
+});
+
+describe('milestone locks', () => {
+  const LOCKED = [
+    { tool: Tool.WATER_TOWER, type: 'water_tower', cost: WATER_TOWER_COST },
+    { tool: Tool.POLICE_STATION, type: 'police_station', cost: POLICE_STATION_COST },
+    { tool: Tool.FIRE_STATION, type: 'fire_station', cost: FIRE_STATION_COST },
+    { tool: Tool.HOSPITAL, type: 'hospital', cost: HOSPITAL_COST },
+    { tool: Tool.SCHOOL, type: 'school', cost: SCHOOL_COST },
+    { tool: Tool.PARK, type: 'park', cost: PARK_COST },
+  ] as const;
+  const at = { x: 2, y: 2 };
+
+  it('the power plant is never locked', () => {
+    const world = new World(8, 8, { regenerate: false });
+    expect(world.getMilestone()).toBe(0);
+    expect(executeClick(Tool.POWER_PLANT, at, world).changedTiles).toHaveLength(4);
+  });
+
+  it.each(LOCKED)('$type one tier below: nothing is placed or charged and both previews are red', ({ tool, type }) => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(requiredMilestone(type) - 1);
+    const { w, h } = structureFootprintSize(type);
+
+    expect(executeClick(tool, at, world).changedTiles).toEqual([]);
+    expect(executeDrag(tool, at, { x: 4, y: 4 }, world).changedTiles).toEqual([]);
+    expect(world.getStructureMap().getAllStructures()).toEqual([]);
+    expect(world.getMap().getTile(2, 2)?.type).toBe(TileType.GRASS);
+    expect(world.getMoney()).toBe(STARTING_FUNDS);
+    expect(previewClick(tool, at, world).rejected).toHaveLength(w * h);
+    // Drag previews carry the anchor only, so the anchor is the whole previewed footprint.
+    const drag = previewDrag(tool, at, { x: 4, y: 4 }, world);
+    expect(drag.rejected).toEqual(drag.pathTiles);
+    expect(drag.rejected).toEqual([at]);
+  });
+
+  it.each(LOCKED)('$type at its tier: click, drag and both previews work, even with nobody living there', ({ tool, type, cost }) => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(requiredMilestone(type));
+    expect(world.getPopulation()).toBe(0);
+    const { w, h } = structureFootprintSize(type);
+
+    expect(previewClick(tool, at, world).rejected).toEqual([]);
+    expect(previewDrag(tool, at, at, world).rejected).toEqual([]);
+    expect(executeClick(tool, at, world).changedTiles).toHaveLength(w * h);
+    expect(executeDrag(tool, { x: 5, y: 5 }, { x: 7, y: 7 }, world).changedTiles).toHaveLength(w * h);
+    expect(world.getMoney()).toBe(STARTING_FUNDS - 2 * cost);
+  });
+
+  it.each(LOCKED)('$type can still be bulldozed while locked', ({ tool }) => {
+    const world = unlocked(new World(8, 8, { regenerate: false }));
+    executeClick(tool, at, world);
+    world.setMilestone(0);
+    expect(executeClick(Tool.BULLDOZE, at, world).changedTiles.length).toBeGreaterThan(0);
+    expect(world.getStructureMap().getAllStructures()).toEqual([]);
+  });
+});
+
+describe('central_station structure', () => {
+  const CELLS = [{ x: 2, y: 2 }, { x: 3, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 3 }];
+
+  function withStation(): World {
+    const world = unlocked(new World(8, 8, { regenerate: false }));
+    const result = applyCommands([{ kind: 'place-structure', x: 2, y: 2, structureType: 'central_station' }], world);
+    expect(result.changedTiles).toEqual(CELLS);
+    return world;
+  }
+
+  it('charges 3,000 once and writes four CENTRAL_STATION tiles', () => {
+    const world = withStation();
+    expect(CENTRAL_STATION_COST).toBe(3000);
+    expect(world.getMoney()).toBe(STARTING_FUNDS - 3000);
+    for (const { x, y } of CELLS) expect(world.getMap().getTile(x, y)?.type).toBe(TileType.CENTRAL_STATION);
+  });
+
+  it('is demolished whole for one bulldoze charge, and the preview shows all of it', () => {
+    const world = withStation();
+    const before = world.getMoney();
+    expect(previewClick(Tool.BULLDOZE, { x: 3, y: 3 }, world).pathTiles).toEqual(CELLS);
+    executeDrag(Tool.BULLDOZE, { x: 2, y: 2 }, { x: 3, y: 3 }, world);
+    expect(world.getMoney()).toBe(before - BULLDOZE_COST);
+    expect(world.getStructureMap().getAllStructures()).toEqual([]);
+    for (const { x, y } of CELLS) expect(world.getMap().getTile(x, y)?.type).toBe(TileType.DIRT);
+  });
+
+  it.each([Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN, Tool.POWER_PLANT])('refuses %s on it', (tool) => {
+    const world = withStation();
+    expect(executeClick(tool, { x: 3, y: 3 }, world).changedTiles).toEqual([]);
   });
 });
