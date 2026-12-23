@@ -4,6 +4,8 @@
  */
 
 import { centralStationCount } from './downtown';
+import type { GameMap } from './Map';
+import { touchesRoad } from './roadGraph';
 import type { Structure, StructureType } from './StructureMap';
 
 export interface Milestone {
@@ -66,15 +68,25 @@ export function missingForNext(milestone: number, structures: Iterable<Structure
   return MILESTONES[milestone].unlocks.filter((type) => !standing.has(type));
 }
 
+/** The power plant, the water tower and the four services: without one of each nothing grows past level 1, and each works through a road. */
+const NEEDED_TO_GROW: readonly StructureType[] = [...MILESTONES[0].unlocks, ...MILESTONES[1].unlocks];
+
 /**
- * What the city lacks of the buildings without which nothing can grow past level 1: the
- * power plant, the water tower and the four services. The same at every tier, unlike
+ * What the city lacks of the buildings without which nothing can grow past level 1. The same at every tier, unlike
  * `missingForNext`, because a city of any later tier can lose them again.
  */
 export function missingForGrowth(structures: Iterable<Structure>): StructureType[] {
   const standing = new Set<StructureType>();
   for (const s of structures) standing.add(s.type);
-  return [...MILESTONES[0].unlocks, ...MILESTONES[1].unlocks].filter((type) => !standing.has(type));
+  return NEEDED_TO_GROW.filter((type) => !standing.has(type));
+}
+
+/** Those of the same buildings that stand but do nothing, because no road touches any of their kind. They still count for the next tier. */
+export function offRoad(map: GameMap, structures: readonly Structure[]): StructureType[] {
+  return NEEDED_TO_GROW.filter((type) => {
+    const standing = structures.filter((s) => s.type === type);
+    return standing.length > 0 && !standing.some(({ footprint }) => touchesRoad(map, footprint));
+  });
 }
 
 /**

@@ -39,9 +39,10 @@ export type MilestoneInput = {
   happiness: number;
   /** How many stand. */
   centralStations: number;
-  /** See missingForNext and missingForGrowth in milestones.ts. */
+  /** See missingForNext, missingForGrowth and offRoad in milestones.ts. */
   missingForNext: readonly StructureType[];
   missingForGrowth: readonly StructureType[];
+  offRoad: readonly StructureType[];
   nextStep: NextStep | null;
   /** 0 means that no shop or industry stands. */
   jobsCapacity: number;
@@ -99,14 +100,17 @@ function stepText({ firstHome, what, types }: NextStep, jobsStand: boolean): str
  * Jobs come before services: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds.
  */
-function noticeOf({ milestone, missingForNext, missingForGrowth, nextStep, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
+function noticeOf({ milestone, missingForNext, missingForGrowth, offRoad, nextStep, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
   if (laborWarning !== null) return { tone: 'warn', text: laborWarning };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
-  return lost.length === 0 ? null : { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
+  if (offRoad.length === 0) return lost.length === 0 ? null : { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
+  const text = `No road touches: ${buildingList(offRoad)}.`;
+  if (lost.length === 0) return { tone: 'bad', text: `${text} ${offRoad.length === 1 ? 'It does' : 'They do'} nothing yet.` };
+  return { tone: 'bad', text: `Missing: ${buildingList(lost)}. ${text}` };
 }
 
 function goalOf(population: number, milestone: number): MilestoneStatus['goal'] {

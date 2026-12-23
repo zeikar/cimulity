@@ -3,6 +3,7 @@ import { cityStatus, sampleOf } from './cityStatus';
 import type { MilestoneStatus } from './milestoneStatus';
 import { nextHistory } from './sampleStats';
 import type { StatsSample } from './sampleStats';
+import { missingForGrowth } from '@/game/core/milestones';
 import { createRng } from '@/game/core/prng';
 import { World, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import { executeClick, executeDrag, tickUpdate } from '@/game/engine';
@@ -181,5 +182,56 @@ describe('the advice to a Settlement with people', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 12, 10]);
     expect(city.card).toMatchObject({ needs: null, advice: APART });
     expect(city.build([BULLDOZE, 10, 8]).card).toMatchObject({ needs: 'Village also needs: Power Plant.', advice: null });
+  });
+});
+
+describe('buildings that no road touches', () => {
+  const SERVICES: Action[] = [[Tool.POLICE_STATION, 12, 30], [Tool.FIRE_STATION, 15, 30], [Tool.HOSPITAL, 18, 30], [Tool.SCHOOL, 21, 30]];
+  const TOWER: Action = [Tool.WATER_TOWER, 14, 9];
+  /** A Village with people and jobs for them, a plant at the road and nothing else. */
+  const village = (milestone = 1) => new City(milestone).build(STREET, PLANT, [HOMES, 12, 11, 20, 14], [SHOPS, 21, 11, 25, 14], [INDUSTRY, 26, 11, 30, 14]).run(3 * ZONE_GROWTH_INTERVAL);
+  const bad = (text: string) => ({ tone: 'bad', text });
+
+  it('are named until a road joins them, and still count for the next tier', () => {
+    const city = village().build(TOWER, SERVICES[0]);
+    expect(city.card).toMatchObject({ notice: bad('No road touches: Police. It does nothing yet.'), needs: 'Town also needs: Fire, Hospital, School.' });
+    city.build(...SERVICES.slice(1));
+    expect(city.card).toEqual({ tier: 'Village', goal: expect.anything(), notice: bad('No road touches: Police, Fire, Hospital, School. They do nothing yet.'), needs: null, advice: null });
+    expect(city.build([ROAD, 12, 29, 16, 29]).card.notice).toEqual(bad('No road touches: Hospital, School. They do nothing yet.'));
+    expect(city.build([ROAD, 17, 29, 22, 29]).card.notice).toBeNull();
+    expect(city.build([BULLDOZE, 12, 29, 22, 29]).card.notice).toEqual(bad('No road touches: Police, Fire, Hospital, School. They do nothing yet.'));
+  });
+
+  it('are fine as long as one of their kind works, and parks and stations need no road', () => {
+    const city = village(3).build(TOWER, [Tool.WATER_TOWER, 35, 35], [POWER_PLANT, 32, 32], ...SERVICES.map(([tool], i): Action => [tool, 16 + 2 * i, 8]), ...SERVICES, [Tool.PARK, 5, 5], [Tool.CENTRAL_STATION, 3, 20]);
+    expect(city.card.notice).toBeNull();
+    expect(city.build([BULLDOZE, 16, 8]).card.notice).toEqual(bad('No road touches: Police. It does nothing yet.'));
+  });
+
+  it('share the line with the lost ones, and leave it to money and jobs', () => {
+    const city = village(3).build(TOWER, ...SERVICES, [BULLDOZE, 10, 8]);
+    expect(city.card.notice).toEqual(bad('Missing: Power Plant. No road touches: Police, Fire, Hospital, School.'));
+    const idle = new City(1).build(STREET, PLANT, [HOMES, 12, 11, 20, 14], ...SERVICES).run(ZONE_GROWTH_INTERVAL);
+    expect(idle.card.notice?.text).toMatch(/^No road touches/);
+    expect(idle.run(2 * ZONE_GROWTH_INTERVAL).card.notice?.text).toMatch(/of workers have no job/);
+    const poor = new City(1).build(STREET, PLANT, [HOMES, 12, 11], ...SERVICES).run(ZONE_GROWTH_INTERVAL);
+    expect(poor.card.notice?.text).toMatch(/^No road touches/);
+    poor.world.setMoney(0);
+    expect(poor.run(30).card.notice?.text).toMatch(/^Upkeep only/);
+  });
+
+  it('name the plant of a Settlement whose only road to it is gone', () => {
+    const city = new City().build([POWER_PLANT, 7, 10], [ROAD, 9, 10, 30, 10], [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11, 19, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 9, 10]);
+    expect(city.card.notice).toEqual(bad('No road touches: Power Plant. It does nothing yet.'));
+  });
+
+  it('fit into three lines however many are lost or off the road', () => {
+    const sim = tickUpdate(village(3).build(TOWER).world);
+    const types = missingForGrowth([]);
+    for (let mix = 0; mix < 3 ** types.length; mix++) {
+      const at = (state: number) => types.filter((_, i) => Math.floor(mix / 3 ** i) % 3 === state);
+      const { notice } = cityStatus({ ...sim, missingForGrowth: at(1), offRoad: at(2) }, [sampleOf(sim)]).milestone;
+      expect(cardLines(notice?.text ?? ''), notice?.text).toBeLessThanOrEqual(3);
+    }
   });
 });
