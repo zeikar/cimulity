@@ -7,12 +7,16 @@ import { describe, expect, it } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
 import { World } from '../core/World';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
+import { isBuildingPowered } from '../core/PowerMap';
 import { createRng } from '../core/prng';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
 import { tileToScreen } from '../render/IsoTransform';
 import { visibleTileBounds, type VisibleTileBounds } from '../render/viewportCulling';
-import { BLOCKS, run, servicedTown } from './happinessTestTown';
+import { Tool } from '../tools/Tool';
+import type { ToolResult } from '../tools';
+import { executeClick, executeDrag } from './CommandDispatcher';
+import { BLOCKS, buildings, run, servicedTown } from './happinessTestTown';
 
 const SIZE = 26;
 
@@ -104,5 +108,70 @@ describe('what TileRenderer leaves alone is still right', () => {
       expect(seen.picture()).toEqual(reference.picture());
     }
     expect(grown).toBeGreaterThan(20);
+  });
+
+  /** One action, marked as GameSession marks it; how many zone buildings gained or lost power by it. */
+  function act(world: World, seen: ReturnType<typeof viewer>, execute: () => ToolResult): number {
+    const powered = () => new Map(buildings(world).map((b) => [b.id, isBuildingPowered(b, world.getPowerMap())]));
+    const before = powered();
+    const { changedTiles, affectedTiles, removedBuildingIds } = execute();
+    seen.tiles.markTilesChanged(changedTiles);
+    seen.tiles.markTilesChanged(affectedTiles);
+    seen.tiles.markBuildingsChanged(removedBuildingIds);
+    return [...powered()].filter(([id, on]) => before.has(id) && before.get(id) !== on).length;
+  }
+
+  it('when a power plant or a road is torn down and built again', () => {
+    const world = town();
+    run(world, 200);
+    const seen = viewer(world);
+    const reference = viewer(world);
+    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+    seen.render({ terrain: all, buildings: all });
+    const [plant] = [...world.getStructureMap().iterStructures()].filter((s) => s.type === 'power_plant');
+    // The plant touches the roads round the last block only through these two.
+    const roads = [Tool.BULLDOZE, Tool.ROAD].flatMap((tool) =>
+      [{ x: 21, y: 10 }, { x: 21, y: 11 }].map((at) => [tool, at] as const));
+    let switched = 0;
+    for (const [tool, at] of [[Tool.BULLDOZE, plant.anchor], [Tool.POWER_PLANT, plant.anchor], ...roads] as const) {
+      switched += act(world, seen, () => executeClick(tool, at, world));
+      seen.render({ terrain: all, buildings: all });
+      reference.tiles.markDirty();
+      reference.render({ terrain: all, buildings: all });
+      expect(seen.picture()).toEqual(reference.picture());
+    }
+    // The whole town, four times.
+    expect(switched).toBeGreaterThan(4 * 20);
+  });
+
+  it('while the player builds, tears down and shapes the land', () => {
+    const rand = createRng(2);
+    const at = () => ({ x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) });
+    const world = town();
+    run(world, 100);
+    const view = randomView(rand);
+    const seen = viewer(world);
+    const reference = viewer(world);
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+    const done = new Set<Tool>();
+    let switched = 0;
+    for (let frame = 0; frame < 500; frame++) {
+      if (rand() < 0.2) view.move();
+      // Often enough to keep land free for the other tools.
+      const tool = rand() < 0.4 ? Tool.BULLDOZE : tools[Math.floor(rand() * tools.length)];
+      const start = at();
+      const end = { x: Math.min(SIZE - 1, start.x + Math.floor(rand() * 4)), y: Math.min(SIZE - 1, start.y + Math.floor(rand() * 4)) };
+      switched += act(world, seen, () => {
+        const result = rand() < 0.6 ? executeClick(tool, start, world) : executeDrag(tool, start, end, world);
+        if (result.changedTiles.length > 0) done.add(tool);
+        return result;
+      });
+      seen.render(view.bounds());
+      reference.tiles.markDirty();
+      reference.render(view.bounds());
+      expect(seen.picture()).toEqual(reference.picture());
+    }
+    expect([...done].sort()).toEqual([...tools].sort());
+    expect(switched).toBeGreaterThan(20);
   });
 });

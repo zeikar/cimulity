@@ -292,11 +292,12 @@ export class GameSession {
   // and persist after a short delay so rapid drags coalesce into one write.
   private markIfChanged(tool: Tool, result: ToolResult): void {
     if (result.changedTiles.length === 0) return;
-    this.pixiApp?.getTileRenderer()?.markDirty();
+    // A terrain edit redraws more than these: the renderer sees it by the terrain revision.
     const tr = this.pixiApp?.getTileRenderer();
     if (tr) {
-      tr.markBuildingsChanged(result.removedBuildingIds);
+      tr.markTilesChanged(result.changedTiles);
       tr.markTilesChanged(result.affectedTiles);
+      tr.markBuildingsChanged(result.removedBuildingIds);
     }
     this.scheduleSave();
     const sound = TOOL_SOUNDS[tool];
@@ -611,8 +612,7 @@ export class GameSession {
       const elapsedDays = world.getElapsedDays();
       const calendarDirty = this.lastSyncedElapsedDays !== null && elapsedDays !== this.lastSyncedElapsedDays;
       if (agg.changedTiles.length > 0) {
-        // Incremental update: only re-render the tiles that changed this pump.
-        // Tool-driven changes still call markDirty() for a full redraw.
+        // Only re-render what changed this pump, as markIfChanged does for a tool.
         const tr = this.pixiApp?.getTileRenderer();
         if (tr) {
           tr.markTilesChanged(agg.changedTiles);

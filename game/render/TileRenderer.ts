@@ -15,7 +15,8 @@
  *
  * What a frame draws:
  *   - the view changed: only what came into view; what left is unmounted.
- *   - tiles or buildings were marked as changed: those.
+ *   - tiles or buildings were marked as changed: those, the roads next to such a tile, and the
+ *     buildings that gained or lost power, wherever they stand.
  *   - markDirty() or a terrain edit: everything in view.
  */
 
@@ -101,6 +102,8 @@ interface BuildingEntry {
   displayObject: Container;
   // Tracked so unmount routes through the visual's lifecycle (cleans up shadow sibling Graphics).
   visual: BuildingVisual;
+  /** Drawn with power. */
+  powered: boolean;
 }
 
 export class TileRenderer {
@@ -142,8 +145,8 @@ export class TileRenderer {
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
     const mapBounds: MapBounds = { width: mapWidth, height: map.getHeight() };
-    const buildingsChanged = redrawAll || this.pendingBuildingChanges.length > 0;
-    if (buildingsChanged) this.depth.update(world);
+    const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
+    if (cityChanged) this.depth.update(world);
 
     if (redrawAll || viewChanged) {
       // ---- Terrain ----
@@ -182,14 +185,17 @@ export class TileRenderer {
     } else {
       // ---- Incremental tile pass ----
       if (this.pendingTileChanges.length > 0) {
+        const stale = new Set<number>();
         for (const { x, y } of this.pendingTileChanges) {
-          if (visibleBounds) {
-            const b = visibleBounds.terrain;
-            if (x < b.minX || x >= b.maxX || y < b.minY || y >= b.maxY) continue;
+          for (const near of iterateVisibleTiles({ minX: x - 1, maxX: x + 2, minY: y - 1, maxY: y + 2 })) {
+            // A road is drawn by what lies around it; every other tile by itself.
+            const self = near.x === x && near.y === y;
+            if (self || map.getTile(near.x, near.y)?.type === TileType.ROAD) stale.add(near.y * mapWidth + near.x);
           }
-          const tile = map.getTile(x, y);
-          if (!tile) continue;
-          const index = y * mapWidth + x;
+        }
+        for (const index of stale) {
+          if (!this.tiles.has(index)) continue;
+          const tile = map.getTile(index % mapWidth, Math.floor(index / mapWidth))!;
           this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, mapBounds, map);
         }
         this.pendingTileChanges = [];
@@ -215,11 +221,14 @@ export class TileRenderer {
       }
     }
 
-    // One new building can move the rank of every other, so all of them are refreshed.
-    if (buildingsChanged || viewChanged) {
-      for (const [id, { displayObject }] of this.buildingById) {
-        const rect = map.getBuildings().getBuilding(id)?.structureRect;
-        if (rect) displayObject.zIndex = this.depth.zIndexAt(rect.x, rect.y);
+    // One new building can move the rank of every other, and one cut road can take the power of a
+    // whole district, so all of them are looked at.
+    if (cityChanged || viewChanged) {
+      for (const [id, { displayObject, powered }] of this.buildingById) {
+        const building = map.getBuildings().getBuilding(id);
+        if (building === null) continue;
+        displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
+        if (isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
       }
     }
 
@@ -305,6 +314,7 @@ export class TileRenderer {
   private syncBuilding(building: Building, world: World): void {
     const terrain = world.getTerrain();
     const visual = this.registry.getBuilding(building.type);
+    const powered = isBuildingPowered(building, world.getPowerMap());
     const input = {
       buildingId: building.id,
       type: building.type,
@@ -313,15 +323,16 @@ export class TileRenderer {
       structureRect: building.structureRect,
       renderHeight: terrain.getRenderHeight(building.structureRect.x, building.structureRect.y),
       abandoned: building.abandoned,
-      powered: isBuildingPowered(building, world.getPowerMap()),
+      powered,
     };
 
     const existing = this.buildingById.get(building.id);
     if (!existing) {
       const displayObject = visual.mount(input, this.buildingContainer);
-      this.buildingById.set(building.id, { displayObject, visual });
+      this.buildingById.set(building.id, { displayObject, visual, powered });
     } else {
       visual.update(input, existing.displayObject);
+      existing.powered = powered;
     }
     this.syncYardCellsForBuilding(building, terrain);
   }
@@ -372,7 +383,7 @@ export class TileRenderer {
     this.fullDirty = true;
   }
 
-  /** Accumulate tick-driven per-tile changes for incremental rendering. No-op when coords is empty or fullDirty is already pending. */
+  /** Accumulate tiles that a tick or a tool changed for incremental rendering. No-op when coords is empty or fullDirty is already pending. */
   markTilesChanged(coords: ReadonlyArray<{ x: number; y: number }>): void {
     if (coords.length === 0 || this.fullDirty) return;
     for (const c of coords) this.pendingTileChanges.push(c);
