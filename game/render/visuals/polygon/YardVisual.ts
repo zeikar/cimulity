@@ -137,17 +137,6 @@ function drawYardDiamond(
     gfx.fill({ color });
   }
 
-  // Outline the FULL diamond. Build a fresh diamond path before stroking — in the
-  // textured branch the current path is the last triangle, not the diamond, so a
-  // bare stroke here would trace a triangle (diagonal slash + half-missing border).
-  gfx.beginPath();
-  gfx.moveTo(top.x, top.y);
-  gfx.lineTo(right.x, right.y);
-  gfx.lineTo(bottom.x, bottom.y);
-  gfx.lineTo(left.x, left.y);
-  gfx.closePath();
-  gfx.stroke({ color: 0x000000, width: 1, alpha: 0.35, alignment: 1 });
-
   // Suppress unused-param lint for isWater (kept for parity with DiamondTileVisual idiom):
   void isWater;
 }

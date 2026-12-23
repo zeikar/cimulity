@@ -8,6 +8,7 @@
 
 import { PixiApp } from '../render/PixiApp';
 import type { DataView } from '../render/dataView';
+import type { GridGround } from '../render/gridLines';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave } from '../core/worldStore';
@@ -55,6 +56,13 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.PARK]: TILE_COLORS['park'],
   [Tool.CENTRAL_STATION]: TILE_COLORS['central_station'],
 };
+
+/** The worst ground whose tiles the grid outlines with `tool` in hand. Zones and roads also go on even slopes. */
+function gridFor(tool: Tool): GridGround | null {
+  if (tool === Tool.SELECT) return null;
+  if (isStructureType(tool)) return 'flat';
+  return tool === Tool.TERRAIN_UP || tool === Tool.TERRAIN_DOWN || tool === Tool.TERRAIN_LEVEL ? 'rest' : 'slope';
+}
 
 /** Played once per click or drag that changed tiles. A Record, so a new tool does not compile without a choice. */
 const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
@@ -229,6 +237,7 @@ export class GameSession {
     // React hands back a tool chosen by keyboard, and by then a drag with it may have begun.
     if (tool === this.toolManager.getCurrentTool()) return;
     this.toolManager.setTool(tool);
+    this.pixiApp?.setGrid(gridFor(tool));
     this.pointerHandler?.dropAction();
     this.clearPlan();
     // Select outlines the building drawn under the pointer, the other tools the ground: a still pointer must not keep the old target.
@@ -574,6 +583,7 @@ export class GameSession {
     // Flush data-view selection buffered before start() (e.g. mount effect ran
     // before PixiApp was constructed). Mirrors the pending speed/pause flush below.
     pixiApp.setDataView(this.pendingDataView);
+    pixiApp.setGrid(gridFor(this.toolManager.getCurrentTool()));
 
     // Setup input handlers
     const refreshHover = (tile: TileCoord | null) => {
