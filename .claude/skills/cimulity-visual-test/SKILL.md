@@ -174,6 +174,7 @@ A pure HMR update without a reload often won't show the change because the exist
 |---|---|
 | `.world` | `World` instance — same object exposed at `__cimulityWorld` for HMR. |
 | `.pixiApp` | `PixiApp` — access to `getTileRenderer()`, `getCamera()`, etc. |
+| `.pixiApp.pickBuilding({ x, y })` | Tile of the building drawn at a point in world px (`getCamera().screenToWorld(...)`), or null. This is what Select hits. |
 | `.dev.seedScene(spec)` | Declarative scene seeding. Returns `{ tilesPlaced, buildingsAdded }`. |
 | `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`. |
 | `.dev.markDirty()` | Force full renderer redraw on next frame. |

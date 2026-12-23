@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { Container } from 'pixi.js';
 import { TileRenderer, isDevelopedLand } from './TileRenderer';
 import { VisualRegistry } from './visuals/visualRegistry';
+import { silhouetteOf } from './buildingPick';
 import { World } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import type { TerrainTileVisual, BuildingVisual, TileVisualInput, BuildingVisualInput, MapBounds } from './visuals/TileVisual';
@@ -89,6 +90,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
     update: vi.fn(),
     unmount: vi.fn((o) => o.destroy()),
     getBadgePoint: () => ({ x: 0, y: 0 }),
+    getSilhouette: () => silhouetteOf([]),
   };
   const buildingTypes = ['residential', 'commercial', 'industrial'] as const;
   for (const t of buildingTypes) registry.registerBuilding(t, stubBuilding);
@@ -133,6 +135,7 @@ describe('TileRenderer — structureRect propagation', () => {
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
+      getSilhouette: () => silhouetteOf([]),
     };
     const registry = new VisualRegistry();
     const allTileTypes: TileType[] = [
@@ -340,6 +343,7 @@ describe('road developedNeighbors wiring', () => {
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
+      getSilhouette: () => silhouetteOf([]),
     };
     for (const t of ['residential', 'commercial', 'industrial'] as const) registry.registerBuilding(t, stubBuilding);
     return registry;

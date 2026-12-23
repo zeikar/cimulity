@@ -1,5 +1,6 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { tileToScreenWithHeight } from '@/game/render/IsoTransform';
+import { silhouetteOf, type Silhouette } from '@/game/render/buildingPick';
 import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
 import type { Condition } from './buildingKit';
 import type { Point } from './massingGeometry';
@@ -10,6 +11,7 @@ interface Look {
   faces: GraphicsContext;
   shadow: GraphicsContext;
   badge: Point;
+  silhouette: Silhouette;
 }
 
 function conditionOf(input: BuildingVisualInput): Condition {
@@ -30,8 +32,8 @@ function destroySharing(graphics: Graphics): void {
 export class ZoneBuildingVisual implements BuildingVisual {
   readonly layer = 'building' as const;
   private readonly looks = new Map<string, Look>();
-  /** Drop shadows are siblings of the building, so they can sort below every building. */
-  private readonly shadowOf = new WeakMap<Container, Graphics>();
+  /** Per mounted body. Drop shadows are its siblings, so they can sort below every building. */
+  private readonly mounted = new WeakMap<Container, { shadow: Graphics; look: Look }>();
 
   private look(input: BuildingVisualInput): Look {
     const { type, level, density, buildingId, structureRect: { w, h } } = input;
@@ -41,7 +43,12 @@ export class ZoneBuildingVisual implements BuildingVisual {
     let look = this.looks.get(key);
     if (look === undefined) {
       const kit = drawZoneBuilding({ type, level, density, w, h, variant, condition });
-      look = { faces: paintFaces(kit), shadow: paintShadow(kit.masses), badge: kit.badge };
+      look = {
+        faces: paintFaces(kit),
+        shadow: paintShadow(kit.masses),
+        badge: kit.badge,
+        silhouette: silhouetteOf(kit.shapes),
+      };
       this.looks.set(key, look);
     }
     return look;
@@ -53,28 +60,29 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const shadow = new Graphics(look.shadow);
     shadow.zIndex = SHADOW_Z;
     parent.addChild(shadow, body);
-    this.shadowOf.set(body, shadow);
+    this.mounted.set(body, { shadow, look });
     this.update(input, body);
     return body;
   }
 
   update(input: BuildingVisualInput, body: Container): void {
-    const shadow = this.shadowOf.get(body);
-    if (!(body instanceof Graphics) || shadow === undefined) return;
+    const drawn = this.mounted.get(body);
+    if (!(body instanceof Graphics) || drawn === undefined) return;
     const look = this.look(input);
     if (body.context !== look.faces) {
       body.context = look.faces;
-      shadow.context = look.shadow;
+      drawn.shadow.context = look.shadow;
+      drawn.look = look;
     }
     const { x, y } = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
     body.position.set(x, y);
-    shadow.position.set(x, y);
+    drawn.shadow.position.set(x, y);
   }
 
   unmount(body: Container): void {
-    const shadow = this.shadowOf.get(body);
-    if (!(body instanceof Graphics) || shadow === undefined) return;
-    destroySharing(shadow);
+    const drawn = this.mounted.get(body);
+    if (!(body instanceof Graphics) || drawn === undefined) return;
+    destroySharing(drawn.shadow);
     destroySharing(body);
   }
 
@@ -82,6 +90,12 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const origin = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
     const { badge } = this.look(input);
     return { x: origin.x + badge.x, y: origin.y + badge.y };
+  }
+
+  getSilhouette(body: Container): Silhouette {
+    const drawn = this.mounted.get(body);
+    if (drawn === undefined) throw new Error('ZoneBuildingVisual: not a mounted building');
+    return drawn.look.silhouette;
   }
 
   dispose(): void {

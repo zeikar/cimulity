@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { PointerHandler } from './PointerHandler';
+import { PointerHandler, type PointerCallbacks } from './PointerHandler';
 import { getWorld } from '../core/worldStore';
 import { tileToScreenWithHeight, ISO_CONFIG } from '../render/IsoTransform';
 import type { Camera } from '../render/Camera';
@@ -110,12 +110,12 @@ describe('PointerHandler — elevation-aware picking', () => {
 
 describe('PointerHandler — gestures', () => {
   /** Flat ground and an identity camera, so tile (x, y) lies at a fixed place on the canvas. */
-  function setup(tool: 'draws' | 'pans') {
+  function setup(tool: 'draws' | 'pans', pickDrawn?: PointerCallbacks['pickDrawn']) {
     const world = new World(20, 20, { regenerate: false });
     const canvas = makeStubCanvas();
     const camera = { ...makeIdentityCamera(), pan: vi.fn(), zoomAround: vi.fn(), getZoom: () => 2 };
     const calls = { onTileHover: vi.fn(), onTileClick: vi.fn(), onTileDrag: vi.fn(), onDragPreview: vi.fn(), onCameraMove: vi.fn() };
-    const handler = new PointerHandler(canvas, camera as unknown as Camera, world, { ...calls, dragPans: () => tool === 'pans' });
+    const handler = new PointerHandler(canvas, camera as unknown as Camera, world, { ...calls, pickDrawn, dragPans: () => tool === 'pans' });
     const at = (x: number, y: number): [number, number] => {
       const top = tileToScreenWithHeight({ x, y }, world.getTerrain().getRenderHeight(x, y));
       return [top.x, top.y + ISO_CONFIG.TILE_HEIGHT / 2];
@@ -136,6 +136,18 @@ describe('PointerHandler — gestures', () => {
     expect(calls.onTileClick.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: at(5, 5)[0], y: at(5, 5)[1] }]]);
     expect(calls.onTileDrag).not.toHaveBeenCalled();
     expect(calls.onTileHover.mock.lastCall).toEqual([null]);
+  });
+
+  it('hovers and clicks what is drawn under the pointer, and the ground where nothing is', () => {
+    // A tower on (5, 5) covers everything left of tile (7, 5).
+    const { calls, at, mouse, touch } = setup('pans', ({ x }) => (x < at(7, 5)[0] ? { x: 5, y: 5 } : null));
+    mouse('pointermove', at(3, 5), { buttons: 0 });
+    mouse('pointermove', at(4, 5), { buttons: 0 });
+    mouse('pointermove', at(8, 5), { buttons: 0 });
+    expect(calls.onTileHover.mock.calls).toEqual([[{ x: 5, y: 5 }], [{ x: 8, y: 5 }]]);
+    touch('pointerdown', 7, at(3, 5));
+    touch('pointerup', 7, at(3, 5));
+    expect(calls.onTileClick.mock.lastCall?.[0]).toEqual({ x: 5, y: 5 });
   });
 
   it('a mouse click does not report its own tile as a new hover', () => {

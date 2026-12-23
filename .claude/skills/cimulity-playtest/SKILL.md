@@ -122,6 +122,8 @@ for (let x = 28; x <= 36; x++) {
 }
 ```
 
+**With Select, a click takes the building drawn at that point**, not the ground behind it, so anywhere on a building opens its info, also its roof or tower. A tile hidden behind a taller building cannot be selected; every other tool still acts on the ground tile at that point, so `screenOf` works for them everywhere. `selected()` then gives the back corner of that building, which can differ from the tile you aimed at.
+
 **Verify placement** with `__kit.tileAt(x, y)` rather than trusting the click — a click that lands exactly on a tile edge can resolve to the neighbour.
 
 ### ⚠ Edge-pan drift — the #1 way a session silently goes wrong
@@ -163,7 +165,7 @@ await page.mouse.up();
 
 A press that travels 8 px or more with Select or a placed building in hand moves the map instead of clicking, so press and release such a tool at one point.
 
-**Elevation caveat:** the formula above is exact on flat ground. On generated terrain a raised tile's screen centre shifts UP by its height, so clicks drift. Either call `dev.resetFlat()` for a clean balance test, or click-then-verify with `__kit.selected()` and nudge `sy` upward until the intended tile is hit.
+**Elevation caveat:** the formula above is exact on flat ground. On generated terrain a raised tile's screen centre shifts UP by its height, so clicks drift. Either call `dev.resetFlat()` for a clean balance test, or click-then-verify with `__kit.selected()` and nudge `sy` upward until the intended tile is hit (on open ground; on a building Select reports the building's tile).
 
 **Let time pass:** press `3` for 3× speed and `page.waitForTimeout(...)`. Growth runs on an interval, so a city needs real ticks before buildings appear, level up, or go derelict. Read `__kit.state()` before and after rather than guessing.
 

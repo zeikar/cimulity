@@ -18,7 +18,8 @@ The codebase follows a strict layered architecture to maintain clean separation 
 ┌─────────────────────────────────────────────────────────────┐
 │                    Input Layer                               │
 │  - PointerHandler (hover / click / draw, drag-pan and pinch; │
-│    runs camera + iso picking against the map)                │
+│    runs camera + iso picking of the ground; a callback may   │
+│    answer with the building drawn there instead)             │
 │  - CameraController (edge-pan / wheel zoom — mutates Camera) │
 │  - KeyboardHandler (tool, speed tier, pause, mute)           │
 │  - ToolManager (active tool state)                           │
@@ -170,6 +171,7 @@ cimulity/
 │   │   ├── StructureRenderer.ts  # Power plant through central station
 │   │   ├── DecorationRenderer.ts # Trees, benches, flowerbeds
 │   │   ├── depthOrder.ts         # Back-to-front rank per cell
+│   │   ├── buildingPick.ts       # Which building is drawn under a point (pure)
 │   │   ├── SelectionRenderer.ts  # Hover/selection highlights
 │   │   ├── dataView.ts           # DataView type ('none' | 'traffic' | 'jobs')
 │   │   ├── dataViewColors.ts     # Congestion/employment color ramps + per-building shares
@@ -236,8 +238,11 @@ cameraPos += (worldAfter - worldBefore) * newZoom
 ### Tile Picking Pipeline
 
 ```
-Canvas Click → Camera.screenToWorld() → IsoTransform.screenToTile() → Map.getTile() → Validate bounds
+Pointer → Camera.screenToWorld() → pickDrawn callback → a tile of the building drawn there (Select only)
+                                 ↘ null → IsoTransform.screenToTileWithTerrain() → Map.getTile() → Validate bounds
 ```
+
+With Select, `frontmostAt` in `buildingPick.ts` tests the point against the polygons and lines a building is drawn with, of every zone building and structure mounted now, and takes the one with the highest `zIndex`. So a clock or a roof gives its own building, and the sky beside a chimney gives what is seen there. Trees, badges and shadows are not tested. Every other tool acts on the ground, so for those the callback answers null. Input does not know the renderer: `GameSession` wires the callback to `PixiApp.pickBuilding`. A pick takes about 0.06 ms with 1,000 buildings in view.
 
 ### Simulation Loop
 
@@ -370,7 +375,7 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 ### Rendering Strategy
 
 - **Per-tile Graphics**: each visible tile/building owns its own Pixi `Graphics`. `DiamondTileVisual` and `ZoneBuildingVisual` mount on demand. Buildings that look the same share one `GraphicsContext`, cached by type, level, density, size, look (one of 16, from the building id) and condition (powered, unpowered, abandoned). Building contexts set `batchMode = 'batch'`, because Pixi stops batching on its own at 200 vertices.
-- **Building recipes**: `zoneBuildings` and `civicBuildings` are pure functions that fill a `BuildingKit` with flat-colored polygons; `paintKit` turns them into Pixi drawings. The kit also reports `badge`, the point on the highest roof where `UtilityStatusOverlay` puts the no-power and no-water icons, apart from `top`, the highest point drawn.
+- **Building recipes**: `zoneBuildings` and `civicBuildings` are pure functions that fill a `BuildingKit` with flat-colored polygons; `paintKit` turns them into Pixi drawings. The kit's polygons are also what `buildingPick.ts` tests the pointer against (the central station gives its faces). The kit also reports `badge`, the point on the highest roof where `UtilityStatusOverlay` puts the no-power and no-water icons, apart from `top`, the highest point drawn.
 - **Draw order**: `depthRanks` in `depthOrder.ts` gives every map cell a back-to-front rank, and all cells of one building or structure share it. A single key per rectangle cannot order long buildings beside small ones. `TileRenderer` owns the `DepthOrder`, updates it on a full pass or when buildings change, and passes it on through `PixiApp` to `StructureRenderer` and `DecorationRenderer`. Shadows lie below every rank, and parks just above the shadows.
 - **Viewport culling**: `viewportCulling.visibleTileBounds()` returns **separate `terrain` and `buildings` tile-index ranges** from camera state; the buildings range is expanded by `MAX_BUILDING_LIFT_PX` so tall buildings near the viewport edge aren't clipped. `TileRenderer` mounts only tiles within those bounds, and unmounts/destroys their visuals when they leave the view (they're rebuilt on remount).
 - **Visual registry**: `visuals/visualRegistry.ts` holds two maps — `terrainByType` (TileType → terrain visual instance) and `buildingByType` (BuildingType → building visual instance) — registered at startup. Decouples tile/building data from polygon shapes.

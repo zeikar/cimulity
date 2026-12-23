@@ -21,6 +21,7 @@ import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
 import { DepthOrder } from './depthOrder';
+import type { PickTarget } from './buildingPick';
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
 import { BuildingType } from '../core/Building';
@@ -229,6 +230,19 @@ export class TileRenderer {
   /** Draw order shared by everything in the building container. Valid after render(). */
   getDepthOrder(): DepthOrder {
     return this.depth;
+  }
+
+  /** The zone buildings as they are drawn now, for picking. */
+  *pickTargets(world: World): Generator<PickTarget> {
+    const buildings = world.getMap().getBuildings();
+    for (const [id, { displayObject, visual }] of this.buildingById) {
+      // Null for one demolished since the last frame: still drawn, but gone.
+      const building = buildings.getBuilding(id);
+      if (building === null) continue;
+      // Not the lot's corner: a house can stand three tiles in front of it.
+      const { x, y } = building.structureRect;
+      yield { silhouette: visual.getSilhouette(displayObject), at: displayObject.position, z: displayObject.zIndex, tile: { x, y } };
+    }
   }
 
   private sigOf(b: VisibleTileBounds | undefined): string | null {

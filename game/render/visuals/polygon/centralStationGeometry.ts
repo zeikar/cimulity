@@ -93,3 +93,11 @@ export function centralStationFaces(): CentralStationFaces {
     hall: massingGableFaces(STATION_HALL, 0, STATION_HALL_WALL_PX, STATION_HALL_RISE_PX, 'x'),
   };
 }
+
+/** Every face of the station. Clocks, windows and doors lie inside them. */
+export function centralStationShapes(): { points: Point[] }[] {
+  const { tower, hall } = centralStationFaces();
+  const faces = [tower.left, tower.right, tower.capLeft, tower.capRight, hall.wallSW, hall.wallSE, hall.gable.points, hall.slopeFront];
+  if (hall.slopeBack !== null) faces.push(hall.slopeBack);
+  return faces.map((points) => ({ points }));
+}

@@ -11,6 +11,7 @@ import type { BuildingType } from '@/game/core/Building';
 import type { Rect } from '@/game/core/buildingFootprint';
 import type { CornerHeights } from '../terrain/tileCornerHeights';
 import type { TerrainShape } from '../../core/terrainSlope';
+import type { Silhouette } from '../buildingPick';
 
 export interface MapBounds { width: number; height: number }
 
@@ -76,4 +77,6 @@ export interface BuildingVisual {
   /** Middle of the building's highest roof (stacks, signs and masts excluded), in the coordinate
    * frame `mount()` uses. The overlay puts status badges here without duplicating geometry math. */
   getBadgePoint(building: BuildingVisualInput): { x: number; y: number };
+  /** What `displayObject` covers as it is drawn now, relative to its position. */
+  getSilhouette(displayObject: Container): Silhouette;
 }

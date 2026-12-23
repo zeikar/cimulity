@@ -18,6 +18,8 @@ export interface PointerCallbacks {
   onDragPreview?: (start: TileCoord, end: TileCoord) => void;
   /** True while the tool in hand does not build by dragging, so that a drag moves the map. */
   dragPans?: () => boolean;
+  /** A tile that stands for what is drawn at `point` in world px; null to take the ground there. */
+  pickDrawn?: (point: ScreenCoord) => TileCoord | null;
   /** The camera was moved by a drag or a pinch. */
   onCameraMove?: () => void;
 }
@@ -69,7 +71,8 @@ export class PointerHandler {
   }
 
   /**
-   * Convert canvas coordinates to tile coordinates using elevation-aware picking.
+   * Convert canvas coordinates to tile coordinates: what is drawn there if the callback wants that,
+   * else elevation-aware picking of the ground.
    * Map dims are read per-pick (cheap; guards against HMR/reset dimension changes).
    */
   private canvasToTile(canvasX: number, canvasY: number): TileCoord | null {
@@ -78,6 +81,9 @@ export class PointerHandler {
 
     // 2. Apply camera transform to get world coordinates
     const worldCoord = this.camera.screenToWorld(canvasCoord);
+
+    const drawn = this.callbacks.pickDrawn?.(worldCoord);
+    if (drawn) return drawn;
 
     // 3. Convert world coordinates to tile coordinates (elevation-aware)
     const map = this.world.getMap();

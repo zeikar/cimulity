@@ -16,10 +16,11 @@ import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { mapWorldExtent, cameraBounds, centerOffset } from './cameraConstraints';
 import { tileToScreen } from './IsoTransform';
 import { startTile } from './startTile';
+import { frontmostAt } from './buildingPick';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
-import type { TileCoord } from '../types/coordinates';
+import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
 export interface PixiAppCallbacks {
   onTileHover: (tile: TileCoord | null) => void;
@@ -213,6 +214,12 @@ export class PixiApp {
       mapWidth: map.getWidth(),
       mapHeight: map.getHeight(),
     });
+  }
+
+  /** Tile of the building or structure drawn at `point` in world px, or null where none is. */
+  pickBuilding(point: ScreenCoord): TileCoord | null {
+    if (!this.tileRenderer || !this.structureRenderer) return null;
+    return frontmostAt(point, [...this.tileRenderer.pickTargets(this.world), ...this.structureRenderer.pickTargets(this.world)]);
   }
 
   /**

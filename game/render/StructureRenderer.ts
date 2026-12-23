@@ -4,10 +4,11 @@ import { Container, Graphics } from 'pixi.js';
 import type { World } from '../core/World';
 import type { Structure, StructureType } from '../core/StructureMap';
 import type { DepthOrder } from './depthOrder';
+import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
-import { STATION_MASSES } from './visuals/polygon/centralStationGeometry';
+import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { SHADOW_Z, paintFaces, paintShadow } from './visuals/polygon/paintKit';
 
@@ -15,16 +16,27 @@ interface Entry {
   type: StructureType;
   body: Graphics;
   shadow: Graphics;
+  silhouette: Silhouette;
 }
 
 function draw(structure: Structure): Entry {
   if (structure.type === 'central_station') {
     const body = new Graphics();
     drawCentralStation(body.context, structure.id);
-    return { type: structure.type, body, shadow: new Graphics(paintShadow(STATION_MASSES)) };
+    return {
+      type: structure.type,
+      body,
+      shadow: new Graphics(paintShadow(STATION_MASSES)),
+      silhouette: silhouetteOf(centralStationShapes()),
+    };
   }
   const kit = drawCivicBuilding(structure.type, structure.id);
-  return { type: structure.type, body: new Graphics(paintFaces(kit)), shadow: new Graphics(paintShadow(kit.masses)) };
+  return {
+    type: structure.type,
+    body: new Graphics(paintFaces(kit)),
+    shadow: new Graphics(paintShadow(kit.masses)),
+    silhouette: silhouetteOf(kit.shapes),
+  };
 }
 
 function destroyEntry({ body, shadow }: Entry): void {
@@ -70,6 +82,15 @@ export class StructureRenderer {
       if (visibleIds.has(id)) continue;
       destroyEntry(entry);
       this.byId.delete(id);
+    }
+  }
+
+  /** The structures as they are drawn now, for picking. */
+  *pickTargets(world: World): Generator<PickTarget> {
+    for (const [id, { body, silhouette }] of this.byId) {
+      // Null for one demolished since the last frame: still drawn, but gone.
+      const structure = world.getStructureMap().getStructure(id);
+      if (structure !== null) yield { silhouette, at: body.position, z: body.zIndex, tile: structure.anchor };
     }
   }
 

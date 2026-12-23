@@ -555,8 +555,8 @@ export class GameSession {
 
     // Setup input handlers
     const refreshHover = (tile: TileCoord | null) => {
-      const owner = tile ? world.getMap().getBuildings().getBuildingAt(tile.x, tile.y) : null;
-      pixiApp.setHoverTile(tile, owner ? owner.footprint : undefined);
+      const owner = tile && (world.getMap().getBuildings().getBuildingAt(tile.x, tile.y) ?? world.getStructureMap().getStructureAt(tile.x, tile.y));
+      pixiApp.setHoverTile(tile, owner?.footprint);
     };
 
     const pointerHandler = new PointerHandler(canvas, camera, world, {
@@ -589,6 +589,8 @@ export class GameSession {
         const tool = this.toolManager.getCurrentTool();
         return tool === Tool.SELECT || isStructureType(tool);
       },
+      // Only Select asks what a thing is; every other tool acts on the ground under the pointer.
+      pickDrawn: (point) => this.toolManager.getCurrentTool() === Tool.SELECT ? pixiApp.pickBuilding(point) : null,
       onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });
     this.pointerHandler = pointerHandler;

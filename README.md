@@ -75,8 +75,8 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 - **Zoom**: Mouse wheel (zooms around cursor)
 - **Build**: Click a tile, or drag with a road, zone, terrain tool or Bulldoze; it builds on release
 - **Touch**: Tap to click; one finger drags as the mouse does; two fingers always move and zoom the map. Holding a finger down shows what a placed building would cover; slide away to leave it
-- **Select Tile**: Left-click on any tile
-- **Hover**: Move mouse over tiles to see highlight
+- **Select**: Left-click a building, on its roof or tower too, or any other tile, for its info
+- **Hover**: The tile under the mouse is outlined; with Select, the building drawn there. Every other tool acts on the ground under the mouse, also behind a tall building
 - **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police, D fire, H hospital, L school, K park, N central station
 - **Terrain**: R raise, F lower, G level/flatten
 - **Time**: Space pause/resume, 1/2/3 speed

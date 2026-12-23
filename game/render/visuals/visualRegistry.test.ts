@@ -3,6 +3,7 @@ import { VisualRegistry } from './visualRegistry';
 import { TileType } from '@/game/core/Tile';
 import { buildPixiAppRegistry } from '@/game/render/TileRenderer';
 import type { BuildingType } from '@/game/core/Building';
+import { silhouetteOf } from '../buildingPick';
 import type { TerrainTileVisual, BuildingVisual } from './TileVisual';
 
 function makeTerrainVisual(dispose?: () => void): TerrainTileVisual {
@@ -23,6 +24,7 @@ function makeBuildingVisual(dispose?: () => void): BuildingVisual {
     unmount: vi.fn(),
     dispose,
     getBadgePoint: () => ({ x: 0, y: 0 }),
+    getSilhouette: () => silhouetteOf([]),
   };
 }
 
