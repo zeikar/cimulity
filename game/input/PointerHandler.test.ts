@@ -206,6 +206,28 @@ describe('PointerHandler — gestures', () => {
     expect(calls.onTileClick.mock.lastCall?.[0]).toEqual({ x: 9, y: 5 });
   });
 
+  it('a press while the map scrolls stays a click on its tile, with any tool and a hand that trembles', () => {
+    for (const tool of ['draws', 'pans'] as const) {
+      const { handler, scroll, calls, at, mouse } = setup(tool);
+      const [x, y] = at(5, 5);
+      const scrollOn = () => {
+        scroll.x += at(7, 5)[0] - x;
+        scroll.y += at(7, 5)[1] - y;
+        handler.followMap();
+      };
+      mouse('pointermove', [x, y], { buttons: 0 });
+      mouse('pointerdown', [x, y]);
+      scrollOn();
+      mouse('pointermove', [x + 7, y]);
+      scrollOn();
+      mouse('pointerup', [x + 7, y]);
+      expect(calls.onTileClick.mock.calls.map(([tile]) => tile)).toEqual([{ x: 5, y: 5 }]);
+      expect(calls.onTileDrag).not.toHaveBeenCalled();
+      expect(calls.onDragPreview).toHaveBeenCalledTimes(1);
+      expect(calls.onTileHover).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('a mouse click does not report its own tile as a new hover', () => {
     const { calls, at, mouse } = setup('draws');
     mouse('pointermove', at(5, 5), { buttons: 0 });
@@ -330,9 +352,9 @@ describe('PointerHandler — gestures', () => {
     handler.detach();
   });
 
-  it('a press or drawing that is dropped builds nothing on release, and the pointer hovers again after it', () => {
+  it('a press or drawing that is dropped leaves no outline, builds nothing on release, and the pointer hovers again after it', () => {
     for (const tool of ['draws', 'pans'] as const) {
-      const { handler, calls, at, mouse, builtNothing } = setup(tool);
+      const { handler, camera, calls, at, mouse, builtNothing } = setup(tool);
       const end = at(tool === 'draws' ? 8 : 5, 5);
       mouse('pointerdown', at(5, 5));
       mouse('pointermove', end);
@@ -340,14 +362,20 @@ describe('PointerHandler — gestures', () => {
       handler.dropAction();
       handler.refreshHover();
       mouse('pointermove', [end[0] + 2, end[1]]);
-      expect(calls.onTileHover).not.toHaveBeenCalled();
+      expect(calls.onTileHover.mock.calls).toEqual([[null]]);
       expect(calls.onDragPreview).toHaveBeenCalledTimes(previews);
       mouse('pointerup', end);
       builtNothing();
-      expect(calls.onTileHover.mock.calls).toEqual([[{ x: tool === 'draws' ? 8 : 5, y: 5 }]]);
+      expect(calls.onTileHover.mock.calls).toEqual([[null], [{ x: tool === 'draws' ? 8 : 5, y: 5 }]]);
       mouse('pointerdown', at(5, 5));
       mouse('pointerup', at(5, 5));
       expect(calls.onTileClick).toHaveBeenCalledTimes(1);
+
+      // The map still follows a mouse that was moving it.
+      mouse('pointerdown', at(5, 5));
+      handler.dropAction();
+      mouse('pointermove', [at(5, 5)[0] + 9, at(5, 5)[1]]);
+      expect(camera.pan.mock.calls).toEqual(tool === 'pans' ? [[9, 0]] : []);
     }
   });
 

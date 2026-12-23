@@ -25,7 +25,8 @@ export interface PointerCallbacks {
 }
 
 type Gesture =
-  | { kind: 'draw'; start: TileCoord; end: TileCoord }
+  /** `from` is where the press was, in canvas coordinates. */
+  | { kind: 'draw'; start: TileCoord; end: TileCoord; from: ScreenCoord }
   /** `tile` was pressed and is clicked on release; null once this moves the map, or if the press missed the map. */
   | { kind: 'pan'; last: ScreenCoord; moved: boolean; tile: TileCoord | null }
   | { kind: 'pinch'; ids: [number, number] };
@@ -130,10 +131,12 @@ export class PointerHandler {
     }
   }
 
-  /** What was pressed or drawn was meant for another tool: the release builds and clicks nothing. */
+  /** What was pressed or drawn was meant for another tool: the release builds and clicks nothing, so no outline stays until then. */
   dropAction(): void {
-    if (this.gesture?.kind === 'draw') this.gesture = null;
-    else if (this.gesture?.kind === 'pan') this.gesture.tile = null;
+    if (this.gesture === null) return;
+    if (this.gesture.kind === 'draw') this.gesture = null;
+    else if (this.gesture.kind === 'pan') this.gesture.tile = null;
+    this.clearHover();
   }
 
   private handlePointerDown = (event: PointerEvent): void => {
@@ -157,7 +160,7 @@ export class PointerHandler {
     if (this.callbacks.dragPans?.()) {
       this.gesture = { kind: 'pan', last: point, moved: false, tile };
     } else if (tile) {
-      this.gesture = { kind: 'draw', start: tile, end: tile };
+      this.gesture = { kind: 'draw', start: tile, end: tile, from: point };
     }
     // Touch has no hover, so this is its only look at the footprint before paying.
     if (tile) this.callbacks.onDragPreview?.(tile, tile);
@@ -226,8 +229,10 @@ export class PointerHandler {
       gesture.last = point;
       this.camera.pan(dx, dy);
       this.callbacks.onCameraMove?.();
-    } else {
-      this.drawTo(point);
+    } else if (gesture) {
+      // The map can scroll under a press, so a hand that only trembles is over another tile too.
+      const trembles = Math.hypot(point.x - gesture.from.x, point.y - gesture.from.y) < CLICK_SLOP;
+      if (!trembles || !this.tilesEqual(gesture.start, gesture.end)) this.drawTo(point);
     }
   }
 
