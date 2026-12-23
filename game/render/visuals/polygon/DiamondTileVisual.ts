@@ -12,7 +12,6 @@ import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
 import { roadAutoTile, type RoadDescriptor } from '../../roadAutoTile';
 import { TileType } from '@/game/core/Tile';
 import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
-import { southSkirtVertices, eastSkirtVertices } from './DiamondOOBSkirt';
 import { planDiamondShading } from './diamondShading';
 import { BRIGHTEST, shadeColor } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
@@ -574,9 +573,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   }
 
   // Road asphalt bands — drawn ON TOP of the grass base per the autotile mask.
-  // INSIDE drawDiamond (not an early-return path) so the OOB skirt below still
-  // runs for map-edge road tiles exactly as for any other tile. Uses DEFORMED
-  // corners so bands follow ramps. brightness averages the two triangle
+  // Uses DEFORMED corners so bands follow ramps. brightness averages the two triangle
   // factors (== 1.0 on flat tiles) so the asphalt dims with slope like the grass.
   if (isRoad) {
     const desc = roadAutoTile(input.roadNeighbors ?? (() => false));
@@ -615,29 +612,6 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       }
     }
     drawRoadBands(gfx, roadDiamond, desc, halfW, getRoadTexture(), bandBrightness);
-  }
-
-  // OOB skirt — drop a vertical quad from south/east deformed corners to a
-  // floor below the world for map-edge tiles. Skip when mapBounds is unknown.
-  if (input.mapBounds) {
-    const southOOB = input.y === input.mapBounds.height - 1;
-    const eastOOB  = input.x === input.mapBounds.width  - 1;
-    if (southOOB) {
-      const verts = southSkirtVertices(tile, bottom, left);
-      gfx.beginPath();
-      gfx.moveTo(verts[0].x, verts[0].y);
-      for (let i = 1; i < verts.length; i++) gfx.lineTo(verts[i].x, verts[i].y);
-      gfx.closePath();
-      gfx.fill({ color: shadeColor(color, 0.72) });
-    }
-    if (eastOOB) {
-      const verts = eastSkirtVertices(tile, right, bottom);
-      gfx.beginPath();
-      gfx.moveTo(verts[0].x, verts[0].y);
-      for (let i = 1; i < verts.length; i++) gfx.lineTo(verts[i].x, verts[i].y);
-      gfx.closePath();
-      gfx.fill({ color: shadeColor(color, 0.55) });
-    }
   }
 }
 

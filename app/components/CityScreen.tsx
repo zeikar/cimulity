@@ -18,6 +18,7 @@ import { ToolStrip } from './ToolStrip';
 import { RefusalBubble } from './RefusalBubble';
 import { StatusBar } from './StatusBar';
 import { Tool } from '@/game/tools';
+import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import type { DataView } from '@/game/render/dataView';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 import { inspectTile, tickUpdate } from '@/game/engine';
@@ -180,7 +181,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const size = 'sm:max-h-full sm:w-[272px] sm:self-start';
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#1a1a1a]">
+    <div className="fixed inset-0 overflow-hidden" style={{ backgroundColor: `#${BACKGROUND_COLOR.toString(16)}` }}>
       <GameCanvas
         onTileClick={setSelectedTile}
         onTileInspect={handleTileInspect}

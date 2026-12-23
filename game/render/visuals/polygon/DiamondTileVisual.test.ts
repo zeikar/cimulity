@@ -33,7 +33,6 @@ const baseInput = {
   x: 0,
   y: 0,
   cornerHeights: { topH: 0, rightH: 0, bottomH: 0, leftH: 0 },
-  mapBounds: { width: 4, height: 4 },
 };
 
 describe('DiamondTileVisual integration — tileFillColor receives tileElevation', () => {

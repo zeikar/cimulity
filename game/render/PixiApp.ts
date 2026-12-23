@@ -14,6 +14,8 @@ import { StructureRenderer } from './StructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
+import { MapEdgeRenderer } from './MapEdgeRenderer';
+import { BACKGROUND_COLOR } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { mapWorldExtent, cameraBounds, centerOffset } from './cameraConstraints';
 import { tileToScreen } from './IsoTransform';
@@ -41,8 +43,10 @@ export class PixiApp {
   private decorationRenderer: DecorationRenderer | null = null;
   private dataViewOverlay: DataViewOverlay | null = null;
   private gridRenderer: GridRenderer | null = null;
+  private mapEdgeRenderer: MapEdgeRenderer | null = null;
   private terrainContainer: Container | null = null;
   private gridContainer: Container | null = null;
+  private mapEdgeContainer: Container | null = null;
   private buildingContainer: Container | null = null;
   private dataViewContainer: Container | null = null;
   private overlayContainer: Container | null = null;
@@ -77,7 +81,7 @@ export class PixiApp {
     await this.app.init({
       width,
       height,
-      backgroundColor: 0x1a1a1a,
+      backgroundColor: BACKGROUND_COLOR,
       antialias: true,
       autoStart: true,
       autoDensity: true,
@@ -103,7 +107,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: terrain → grid → building → data view → overlay → selection.
+    // Create explicit layer containers in draw order: terrain → grid → map edge → building → data view → overlay → selection.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     this.terrainContainer = new Container();
     // Elevation-aware iso depth sort: higher cells (and their south/east walls)
@@ -111,6 +115,7 @@ export class PixiApp {
     this.terrainContainer.sortableChildren = true;
 
     this.gridContainer = new Container();
+    this.mapEdgeContainer = new Container();
 
     this.buildingContainer = new Container();
     this.buildingContainer.sortableChildren = true; // buildings sort within their own layer
@@ -128,6 +133,7 @@ export class PixiApp {
 
     this.app.stage.addChild(this.terrainContainer);
     this.app.stage.addChild(this.gridContainer);
+    this.app.stage.addChild(this.mapEdgeContainer);
     this.app.stage.addChild(this.buildingContainer);
     this.app.stage.addChild(this.dataViewContainer);
     this.app.stage.addChild(this.overlayContainer);
@@ -136,6 +142,7 @@ export class PixiApp {
     // Initialize renderers, each bound to its own container.
     this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry);
     this.gridRenderer = new GridRenderer(this.gridContainer);
+    this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
     this.structureRenderer = new StructureRenderer(this.buildingContainer);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
@@ -164,6 +171,7 @@ export class PixiApp {
         this.tileRenderer.render(this.world, visibleBounds);
       }
       this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
+      this.mapEdgeRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.world, depth, visibleBounds);
       }
@@ -325,6 +333,7 @@ export class PixiApp {
 
     this.tileRenderer?.destroy();
     this.gridRenderer?.destroy();
+    this.mapEdgeRenderer?.destroy();
     this.structureRenderer?.destroy();
     this.decorationRenderer?.destroy();
     this.dataViewOverlay?.destroy();
@@ -338,6 +347,7 @@ export class PixiApp {
     // deterministically, before the renderer context is torn down.
     this.terrainContainer?.destroy({ children: true });
     this.gridContainer?.destroy({ children: true });
+    this.mapEdgeContainer?.destroy({ children: true });
     this.buildingContainer?.destroy({ children: true });
     this.dataViewContainer?.destroy({ children: true });
     this.overlayContainer?.destroy({ children: true });
@@ -356,6 +366,7 @@ export class PixiApp {
     this.camera = null;
     this.tileRenderer = null;
     this.gridRenderer = null;
+    this.mapEdgeRenderer = null;
     this.structureRenderer = null;
     this.decorationRenderer = null;
     this.dataViewOverlay = null;
@@ -363,6 +374,7 @@ export class PixiApp {
     this.selectionRenderer = null;
     this.terrainContainer = null;
     this.gridContainer = null;
+    this.mapEdgeContainer = null;
     this.buildingContainer = null;
     this.dataViewContainer = null;
     this.overlayContainer = null;

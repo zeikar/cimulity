@@ -34,7 +34,7 @@ import type { World } from '../core/World';
 import type { Building } from '../core/Building';
 import type { Terrain } from '../core/Terrain';
 import type { GameMap } from '../core/Map';
-import type { BuildingVisual, MapBounds } from './visuals/TileVisual';
+import type { BuildingVisual } from './visuals/TileVisual';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
@@ -144,7 +144,6 @@ export class TileRenderer {
     const currentRev = world.getTerrainRevision();
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
-    const mapBounds: MapBounds = { width: mapWidth, height: map.getHeight() };
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
     if (cityChanged) this.depth.update(world);
 
@@ -156,7 +155,7 @@ export class TileRenderer {
         if (!redrawAll && this.tiles.has(index)) continue;
         const tile = map.getTile(x, y);
         if (!tile) continue;
-        this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, mapBounds, map);
+        this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, map);
       }
       for (const [idx, entry] of this.tiles) {
         const x = idx % mapWidth;
@@ -196,7 +195,7 @@ export class TileRenderer {
         for (const index of stale) {
           if (!this.tiles.has(index)) continue;
           const tile = map.getTile(index % mapWidth, Math.floor(index / mapWidth))!;
-          this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, mapBounds, map);
+          this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, map);
         }
         this.pendingTileChanges = [];
       }
@@ -278,7 +277,7 @@ export class TileRenderer {
    * Terrain visual is never unmounted when a building is created on that tile —
    * both layers coexist (see file-level comment).
    */
-  private syncTile(index: number, x: number, y: number, type: TileType, level: number, terrain: Terrain, mapBounds: MapBounds, map: GameMap): void {
+  private syncTile(index: number, x: number, y: number, type: TileType, level: number, terrain: Terrain, map: GameMap): void {
     const existing = this.tiles.get(index);
     const visual = this.registry.getTerrain(type);
     const tileElevation = terrain.getTileElevation(x, y);
@@ -293,7 +292,7 @@ export class TileRenderer {
     const developedNeighbors = type === TileType.ROAD
       ? (dx: number, dy: number) => { const t = map.getTile(x + dx, y + dy)?.type; return t !== undefined && isDevelopedLand(t); }
       : undefined;
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, mapBounds, roadNeighbors, developedNeighbors };
+    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, roadNeighbors, developedNeighbors };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.terrainContainer);

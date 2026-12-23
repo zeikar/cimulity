@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { tileFillColor, TILE_COLORS, WATER_COLOR, cornersRenderAsWater } from './palette';
+import { tileFillColor, TILE_COLORS, WATER_COLOR, BACKGROUND_COLOR, cornersRenderAsWater } from './palette';
+import { contrast, over } from '../groundTestColors';
 import { TileType } from '@/game/core/Tile';
 import { SEA_LEVEL, MIN_LAND_ELEVATION } from '@/game/core/Terrain';
 
@@ -69,5 +70,18 @@ describe('cornersRenderAsWater', () => {
 
   it('Empty corner list returns false (defensive — no corners means no triangle)', () => {
     expect(cornersRenderAsWater(TileType.GRASS, [])).toBe(false);
+  });
+});
+
+describe('BACKGROUND_COLOR', () => {
+  it('leaves the text of the panels and of the footer a contrast of 4.5', () => {
+    // --color-panel and the text colours in app/globals.css.
+    const panel = over(0x1a1a1a, 0.93, BACKGROUND_COLOR);
+    for (const text of [0xffffff, 0xbdbdbd, 0x8be07c, 0xffb300, 0xff8a80]) {
+      expect(contrast(text, panel)).toBeGreaterThanOrEqual(4.5);
+    }
+    // StatusBar: text-white/60 on bg-black/80.
+    const footer = over(0x000000, 0.8, BACKGROUND_COLOR);
+    expect(contrast(over(0xffffff, 0.6, footer), footer)).toBeGreaterThanOrEqual(4.5);
   });
 });

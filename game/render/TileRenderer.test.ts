@@ -14,7 +14,7 @@ import { VisualRegistry } from './visuals/visualRegistry';
 import { silhouetteOf } from './buildingPick';
 import { World } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
-import type { TerrainTileVisual, BuildingVisual, TileVisualInput, BuildingVisualInput, MapBounds } from './visuals/TileVisual';
+import type { TerrainTileVisual, BuildingVisual, TileVisualInput, BuildingVisualInput } from './visuals/TileVisual';
 import type { CornerHeights } from './terrain/tileCornerHeights';
 
 // Minimal Container stub: TileRenderer only calls addChild / removeChild on the
@@ -50,7 +50,6 @@ interface UpdateRecord {
   y: number;
   renderHeight: number | undefined;
   cornerHeights: CornerHeights | undefined;
-  mapBounds: MapBounds | undefined;
 }
 
 function makeStubTerrainVisual(): TerrainTileVisual & { updates: UpdateRecord[]; mounts: UpdateRecord[] } {
@@ -61,13 +60,13 @@ function makeStubTerrainVisual(): TerrainTileVisual & { updates: UpdateRecord[];
     updates,
     mounts,
     mount: vi.fn((input: TileVisualInput, parent: Container) => {
-      mounts.push({ x: input.x, y: input.y, renderHeight: input.renderHeight, cornerHeights: input.cornerHeights, mapBounds: input.mapBounds });
+      mounts.push({ x: input.x, y: input.y, renderHeight: input.renderHeight, cornerHeights: input.cornerHeights });
       const obj = makeDisplayObject();
       (parent as ReturnType<typeof makeContainer>).addChild(obj);
       return obj;
     }),
     update: vi.fn((input: TileVisualInput) => {
-      updates.push({ x: input.x, y: input.y, renderHeight: input.renderHeight, cornerHeights: input.cornerHeights, mapBounds: input.mapBounds });
+      updates.push({ x: input.x, y: input.y, renderHeight: input.renderHeight, cornerHeights: input.cornerHeights });
     }),
     unmount: vi.fn((obj: Container) => { obj.destroy(); }),
   };
@@ -230,7 +229,7 @@ describe('TileRenderer — terrain revision dirty detection', () => {
     expect(tile11Updates.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('syncTile populates cornerHeights, shape, and mapBounds correctly', () => {
+  it('syncTile populates cornerHeights correctly', () => {
     const world = new World(3, 3, { regenerate: false });
     const terrainContainer = makeContainer();
     const buildingContainer = makeContainer();
@@ -256,13 +255,11 @@ describe('TileRenderer — terrain revision dirty detection', () => {
     expect(r11).toBeDefined();
     expect(r11!.renderHeight).toBe(2);
     expect(r11!.cornerHeights).toEqual({ topH: 2, rightH: 2, bottomH: 2, leftH: 2 });
-    expect(r11!.mapBounds).toEqual({ width: 3, height: 3 });
 
     // Corner tile (0,0): all elevations at MIN_LAND_ELEVATION=1 → flat, all corner heights 1.
     const r00 = terrainVisual.updates.find((r) => r.x === 0 && r.y === 0);
     expect(r00).toBeDefined();
     expect(r00!.cornerHeights).toEqual({ topH: 1, rightH: 1, bottomH: 2, leftH: 1 });
-    expect(r00!.mapBounds).toEqual({ width: 3, height: 3 });
   });
 
   it('does NOT trigger extra full pass when terrainRev is stable across frames', () => {

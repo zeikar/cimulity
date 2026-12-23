@@ -11,6 +11,9 @@ import { SEA_LEVEL } from '@/game/core/Terrain';
 /** Canonical water color — single source of truth for elevation-derived water rendering. */
 export const WATER_COLOR = 0x2e6ba3;
 
+/** Around the map, and behind the canvas until the map is drawn. */
+export const BACKGROUND_COLOR = 0x6f8794;
+
 /** Base fill color per tile type. */
 export const TILE_COLORS: Record<TileType, number> = {
   grass: 0x4a9e3d,

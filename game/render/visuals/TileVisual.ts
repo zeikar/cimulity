@@ -12,8 +12,6 @@ import type { Rect } from '@/game/core/buildingFootprint';
 import type { CornerHeights } from '../terrain/tileCornerHeights';
 import type { Silhouette } from '../buildingPick';
 
-export interface MapBounds { width: number; height: number }
-
 export interface TileVisualInput {
   x: number;
   y: number;
@@ -24,7 +22,6 @@ export interface TileVisualInput {
   /** Pre-projected elevation height. Renderer populates via world.getTerrain().getRenderHeight(x,y). Test fixtures may omit (treated as 0). */
   renderHeight?: number;
   cornerHeights?: CornerHeights;
-  mapBounds?: MapBounds;
   /**
    * Road auto-tile neighbourhood probe: returns true iff the tile at offset
    * (dx, dy) is a ROAD. Supplied by the renderer for ROAD tiles only
