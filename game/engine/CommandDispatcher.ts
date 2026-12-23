@@ -434,11 +434,12 @@ function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): A
   const refusal = firstRefusal(tool, tiles, world);
   if (refusal === 'road' || refusal === 'building') {
     // A zone goes around these, so on a block that is zoned already they are not in the way: "bulldoze it first" would be bad advice.
+    // Ground further along the path that is hilly or wet still is.
     const zoned = tiles.some(({ x, y }) => {
       const { type } = map.getTile(x, y)!;
       return isZoneType(type) && String(type) === tool;
     });
-    if (zoned) return 'same';
+    if (zoned) return tiles.map((t) => firstRefusal(tool, [t], world)).find((r) => r === 'slope' || r === 'water') ?? 'same';
   }
   if (refusal !== null) return refusal;
   if (tool === Tool.BULLDOZE) return 'nothing';

@@ -1790,6 +1790,11 @@ describe('planAction reasons', () => {
     // Hilly or wet ground can still be zoned once it is reshaped, and a road needs its whole path.
     world.getTerrain().unsafeSetVertexHeight(6, 5, 2);
     expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 4, y: 4 }, { x: 5, y: 4 }, world).reason).toBe('slope');
+    // Also when a road and a park come before it on the path.
+    executeDrag(Tool.ZONE_RESIDENTIAL, at, { x: 5, y: 4 }, world);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 5, y: 4 }, world).reason).toBe('slope');
+    world.getTerrain().unsafeSetVertexHeight(6, 5, SEA_LEVEL);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 5, y: 4 }, world).reason).toBe('water');
     expect(planAction(Tool.ROAD, at, { x: 4, y: 2 }, world).reason).toBe('building');
   });
 
