@@ -640,6 +640,7 @@ export class GameSession {
       this.saveTimer = null;
       if (this.world) saveWorld(this.world);
     }
+    const started = this.gameLoop !== null;
     this.gameLoop?.stop();
     this.gameLoop = null;
     this.pointerHandler?.detach();
@@ -649,7 +650,9 @@ export class GameSession {
     // Clear the dev injection BEFORE destroying pixiApp so any in-flight
     // browser-console reference is severed cleanly.
     uninstallDevApi();
-    this.pixiApp?.destroy();
+    // Before the loop exists init() is still pending, and Pixi throws when a half-built
+    // Application is destroyed; start() sees `disposed` and destroys it instead.
+    if (started) this.pixiApp?.destroy();
 
     this.pixiApp = null;
     this.pointerHandler = null;
