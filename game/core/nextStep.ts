@@ -19,6 +19,8 @@ export interface NextStep {
   readonly what: 'zone' | 'slope' | 'road' | 'plant' | 'plant-road' | 'join' | 'wait';
   /** The zones it is about. */
   readonly types: readonly BuildingType[];
+  /** The step is about empty land beside buildings of the same type that stand. */
+  readonly partly: boolean;
 }
 
 const TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -29,7 +31,7 @@ function missingPower(world: World): NextStep['what'] {
   return plants.some(({ footprint }) => touchesRoad(world.getMap(), footprint)) ? 'join' : 'plant-road';
 }
 
-/** What new buildings of this type need. `stands`: some do already, so what is still empty is only left over. */
+/** What new buildings of this type need. `stands`: some do already. */
 function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['what'] {
   const map = world.getMap();
   const empty = [];
@@ -39,28 +41,34 @@ function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['w
     if (flat && world.getPowerMap().isPowered(x, y)) return 'wait';
     empty.push({ flat, besideRoad: touchesRoad(map, [{ x, y }]) });
   }
-  if (stands || empty.length === 0) return 'zone';
   // A building starts on a tile beside a road, so flat ground further back does not help once there is a road.
   const besideRoad = empty.filter((tile) => tile.besideRoad);
+  // Behind buildings that stand, land without a road is only left over.
+  if (empty.length === 0 || (stands && besideRoad.length === 0)) return 'zone';
   if (!(besideRoad.length > 0 ? besideRoad : empty).some(({ flat }) => flat)) return 'slope';
   return besideRoad.length === 0 ? 'road' : missingPower(world);
 }
 
 /** Null once the city has people and is past Settlement. */
 export function nextStep(world: World): NextStep | null {
-  world.recomputePowerIfDirty(); // A loaded city has no power map before its first tick.
   const buildings = [...world.getMap().getBuildings().iterBuildings()];
   const homes = buildings.filter(({ type }) => type === 'residential');
-  if (homes.length === 0) return { firstHome: true, what: stepFor(world, 'residential', false), types: ['residential'] };
+  if (homes.length === 0) return { firstHome: true, what: stepFor(world, 'residential', false), types: ['residential'], partly: false };
   if (world.getMilestone() > 0) return null;
-  if (!homes.some((home) => isBuildingPowered(home, world.getPowerMap()))) return { firstHome: false, what: missingPower(world), types: ['residential'] };
+  if (!homes.some((home) => isBuildingPowered(home, world.getPowerMap()))) {
+    const haveRoad = homes.some(({ footprint }) => touchesRoad(world.getMap(), footprint));
+    return { firstHome: false, what: haveRoad ? missingPower(world) : 'road', types: ['residential'], partly: false };
+  }
 
   const demand = world.getDemand();
   // Demand for the others can be a trace left over beside the one that holds the city back.
   const least = Math.max(...TYPES.map((type) => demand[type])) / 3;
   const wanted = TYPES.filter((type) => demand[type] > GROWTH_DEMAND_THRESHOLD && demand[type] >= least);
-  const steps = wanted.map((type) => ({ firstHome: false, what: stepFor(world, type, buildings.some((b) => b.type === type)), types: [type] }));
+  const steps = wanted.map((type) => {
+    const stands = buildings.some((b) => b.type === type);
+    return { firstHome: false, what: stepFor(world, type, stands), types: [type], partly: stands };
+  });
   return steps.find(({ what }) => what === 'wait')
     ?? steps.find(({ what }) => what !== 'zone')
-    ?? { firstHome: false, what: 'zone', types: wanted };
+    ?? { firstHome: false, what: 'zone', types: wanted, partly: false };
 }

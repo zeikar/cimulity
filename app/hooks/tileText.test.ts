@@ -103,6 +103,11 @@ describe('tileText on a building', () => {
       services: [{ passed: false }, {}, {}, {}],
       landValue: { label: 'Land value, 85% needed', value: '84%', passed: false },
     });
+    expect(tileText(home(['density-demand'], { level: 5 }, { landValue: 0.9 }), TOWN).checks).toMatchObject({
+      servicesHeading: 'Services, 25% needed',
+      services: Array(4).fill({ passed: expect.any(Boolean) }),
+      landValue: { label: 'Land value, 85% needed', passed: true },
+    });
   });
 
   it('tells power from water', () => {

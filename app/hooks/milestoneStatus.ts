@@ -44,6 +44,8 @@ export type MilestoneInput = {
   missingForGrowth: readonly StructureType[];
   offRoad: readonly StructureType[];
   nextStep: NextStep | null;
+  employed: number;
+  unemployed: number;
   /** 0 means that no shop or industry stands. */
   jobsCapacity: number;
   budgetWarning: string | null;
@@ -75,6 +77,9 @@ function missingLine(milestone: number, missing: readonly StructureType[]): stri
   return missing.length === 0 ? null : `${MILESTONES[milestone + 1].name} also needs: ${buildingList(missing)}.`;
 }
 
+/** People without a job and jobs without people: more land cannot help either of them. */
+const APART = 'Workers without a job have no road to the open jobs: join them.';
+
 function zoneMore(types: readonly BuildingType[], jobsStand: boolean): string {
   const homes = types.includes('residential');
   // Workplaces alone are wanted for want of jobs, but shops alone also for want of shops.
@@ -83,15 +88,15 @@ function zoneMore(types: readonly BuildingType[], jobsStand: boolean): string {
   return `To grow, zone more ${listNames(types.map((type) => DEMAND_NOUNS[type]))} beside a road.`;
 }
 
-function stepText({ firstHome, what, types }: NextStep, jobsStand: boolean): string {
-  const zone = ZONE_NAMES[types[0]];
+export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand: boolean): string {
+  const zone = partly ? `Some ${ZONE_NAMES[types[0]]} land` : `The ${ZONE_NAMES[types[0]]} zone`;
   switch (what) {
     case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
-    case 'slope': return `The ${zone} zone is on a slope. Bulldoze it, then use Level.`;
-    case 'road': return `The ${zone} zone needs a road beside it.`;
+    case 'slope': return `${zone} is on a slope. Bulldoze it, then use Level.`;
+    case 'road': return `${zone} needs a road beside it.`;
     case 'plant': return 'Homes need power: build a Power Plant beside the road.';
     case 'plant-road': return "No road touches the Power Plant. Join it to the zone's road.";
-    case 'join': return `The ${zone} zone has no power: join its road to the Power Plant's.`;
+    case 'join': return `${zone} has no power: join its road to the Power Plant's.`;
     case 'wait': return firstHome ? 'People are about to move in.' : 'More buildings are on the way.';
   }
 }
@@ -142,7 +147,8 @@ function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
 }
 
 function adviceOf(input: MilestoneInput): string | null {
-  const { milestone, nextStep, jobsCapacity } = input;
+  const { milestone, nextStep, employed, unemployed, jobsCapacity } = input;
+  if (nextStep?.what === 'zone' && unemployed > 0 && jobsCapacity > employed) return APART;
   if (nextStep !== null) return stepText(nextStep, jobsCapacity > 0);
   return isUnhappy(input) ? UNHAPPY_ADVICE : ADVICE[milestone - 1] ?? null;
 }

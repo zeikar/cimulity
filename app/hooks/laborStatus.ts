@@ -2,6 +2,8 @@
 // unemployed, jobsCapacity) that World already tracks. Display only, no simulation effect.
 
 import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
+import type { NextStep } from '@/game/core/nextStep';
+import { stepText } from './milestoneStatus';
 import type { StatsSample } from './sampleStats';
 import { formatNumber } from './toolInfo';
 
@@ -53,10 +55,11 @@ function lasted(samples: readonly StatsSample[]): boolean {
   return false;
 }
 
-/** `samples` end with the present. */
-export function laborWarning(labor: LaborStatus, samples: readonly StatsSample[]): string | null {
+/** `samples` end with the present. Without `nextStep` it takes for granted that zoned land can fill. */
+export function laborWarning(labor: LaborStatus, samples: readonly StatsSample[], nextStep: NextStep | null = null): string | null {
   if (labor.workforce < WARNING_MIN_WORKFORCE || !lasted(samples)) return null;
   const share = `${labor.ratePercent}% of workers have no job.`;
+  if (labor.openings === 0 && nextStep !== null && nextStep.what !== 'zone') return `${share} ${stepText(nextStep, labor.jobsCapacity > 0)}`;
   if (labor.openings === 0) return `${share} Zone commercial or industrial land.`;
   if (labor.openings === 1) return `${share} 1 job is open, but no road joins it.`;
   return `${share} ${formatNumber(labor.openings)} jobs are open, but no road joins them.`;

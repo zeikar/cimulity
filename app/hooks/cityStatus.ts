@@ -26,6 +26,6 @@ export function sampleOf(sim: TickUpdate): StatsSample {
 export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { labor: LaborStatus; budget: BudgetStatus; migration: MigrationStatus; milestone: MilestoneStatus } {
   const labor = laborStatus(sim);
   const budget = budgetStatus(sim);
-  const milestone = milestoneStatus({ ...sim, budgetWarning: budget.warning, laborWarning: laborWarning(labor, samples), slowed: slowedLately(samples) });
+  const milestone = milestoneStatus({ ...sim, budgetWarning: budget.warning, laborWarning: laborWarning(labor, samples, sim.nextStep), slowed: slowedLately(samples) });
   return { labor, budget, migration: migrationOf(sim), milestone };
 }

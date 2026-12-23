@@ -11,7 +11,7 @@ const ALL_SERVICES = missingForNext(1, []);
 
 /** A city with everything built and nothing wrong. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], nextStep: null, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
