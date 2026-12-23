@@ -33,7 +33,7 @@ import { CENTRAL_STATION_RADIUS } from './downtown';
 import { TileType, isZoneType } from './Tile';
 
 const ROAD_RADIUS = 6;
-const PARK_RADIUS = 4;     // tunable
+export const PARK_RADIUS = 4; // tunable
 const PARK_BOOST_MAX = 0.25; // tunable
 const ROAD_WEIGHT = 0.40;      // tunable
 const DIVERSITY_WEIGHT = 0.10; // tunable

@@ -1,86 +1,49 @@
-// StatsPanel: fixed-position overlay showing five sparkline charts.
-// Rendered only when the [Stats] toggle is open, so it never blocks the canvas
-// when closed. pointerEvents: 'auto' is set here (the HUD root is 'none').
+// StatsPanel: the city's exact numbers and five sparkline charts.
 
-import { StatChart } from './StatChart';
+import type { TickUpdate } from '@/game/engine';
+import type { BudgetStatus } from '@/app/hooks/budgetStatus';
+import type { LaborStatus } from '@/app/hooks/laborStatus';
+import type { MigrationStatus } from '@/app/hooks/migrationStatus';
 import type { StatsSample } from '@/app/hooks/sampleStats';
+import { formatNumber } from '@/app/hooks/toolInfo';
+import { StatChart } from './StatChart';
+import { Panel, Row } from './ui';
 
 interface StatsPanelProps {
+  sim: TickUpdate;
+  budget: BudgetStatus;
+  labor: LaborStatus;
+  migration: MigrationStatus;
   samples: StatsSample[];
+  className: string;
+  onClose: () => void;
 }
 
-// Compact money formatter: rounds to integer with thousands separator.
-function formatMoney(n: number): string {
-  return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
-}
+const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-export function StatsPanel({ samples }: StatsPanelProps) {
+export function StatsPanel({ sim, budget, labor, migration, samples, className, onClose }: StatsPanelProps) {
+  const { date, demand } = sim;
   return (
-    <div
-      style={{
-        position: 'fixed',
-        // Placed below the "Menu" button (fixed top:16px, ~37px tall → ~53px).
-        // Bottom clearance of 120px ensures the panel stays above the Toolbar
-        // (fixed bottom:16px, left:16px, which can grow tall on narrow viewports).
-        top: '64px',
-        right: '16px',
-        bottom: 'calc(120px + var(--status-bar-h))',
-        width: '252px',
-        overflowY: 'auto',
-        padding: '12px',
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
-        borderRadius: '6px',
-        zIndex: 1000,
-        pointerEvents: 'auto',
-      }}
-    >
-      <div
-        style={{
-          fontFamily: 'monospace',
-          fontSize: '12px',
-          color: 'rgba(255,255,255,0.5)',
-          marginBottom: '10px',
-          letterSpacing: '1px',
-        }}
-      >
-        STATISTICS
-      </div>
-      <StatChart
-        label="Population"
-        color="#4caf50"
-        values={samples.map((s) => s.population)}
-        format={(n) => String(Math.round(n))}
-      />
-      <StatChart
-        label="Balance"
-        color="#2196f3"
-        values={samples.map((s) => s.money)}
-        format={formatMoney}
-      />
-      <StatChart
-        label="Happiness"
-        color="#ff9800"
-        values={samples.map((s) => s.happiness)}
-        format={(n) => n.toFixed(2)}
-      />
-      <StatChart
-        label="Congestion"
-        color="#f44336"
-        values={samples.map((s) => s.congestion)}
-        // Same 2-decimal [0, 1] notation as Happiness (not a percent) — congestion is the
-        // exact value happiness subtracts via HAPPINESS_W_TRAFFIC, so matching notation lets
-        // a reader compare magnitudes across the two charts. They do NOT share a drawn scale:
-        // StatChart normalizes every series to its own min/max, so what aligns a congestion
-        // spike with the happiness dip it caused is the shared X (time) axis, not the Y.
-        format={(n) => n.toFixed(2)}
-      />
-      <StatChart
-        label="Unemployment"
-        color="#ba68c8"
-        values={samples.map((s) => s.unemploymentRate)}
-        // Percent (not the 2-decimal notation above) matches the `Without jobs:` HUD row, which states the same quantity.
-        format={(n) => `${Math.round(n * 100)}%`}
-      />
-    </div>
+    <Panel title="Stats" note={`Year ${date.year}, Month ${date.month}, Day ${date.day}`} className={className} onClose={onClose}>
+      <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
+      <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
+      <Row label="Upkeep">{formatNumber(sim.monthlyUpkeep)} a month</Row>
+      <Row label="Upkeep paid last month"><span className={budget.underfunded ? 'text-bad' : ''}>{budget.fundedPercent}%</span></Row>
+      <div className="my-1.5 border-t border-line" />
+      <Row label="Workers">{formatNumber(labor.workforce)}</Row>
+      <Row label="Without a job">{formatNumber(labor.withoutJobs)} ({labor.ratePercent}%)</Row>
+      {/* jobsCapacity includes road-less capacity that can never fill, so open counts unfilled slots rather than hireable vacancies. */}
+      <Row label="Jobs">{formatNumber(labor.jobsCapacity)}, {formatNumber(labor.openings)} open</Row>
+      <Row label="Homes fill">{migration.text}</Row>
+      {/* Population and jobs both sum buildingCapacity(), so population is workers plus jobs, not only the people who live here. */}
+      <p className="pt-0.5 text-[12px] text-dim">Population counts homes and workplaces.</p>
+      <div className="mt-1.5 border-t border-line" />
+      <StatChart label="Population" color="var(--color-zone-r)" values={samples.map((s) => s.population)} format={formatNumber} />
+      <StatChart label="Money" color="var(--color-zone-c)" values={samples.map((s) => s.money)} format={formatNumber} />
+      <StatChart label="Happiness" color="var(--color-warn)" values={samples.map((s) => s.happiness)} format={percent} />
+      {/* Every chart is drawn between its own lowest and highest value, so compare the time of two bumps, not their height. */}
+      <StatChart label="Traffic" color="var(--color-bad)" values={samples.map((s) => s.congestion)} format={percent} />
+      <StatChart label="Unemployment" color="#c792ea" values={samples.map((s) => s.unemploymentRate)} format={percent} />
+    </Panel>
   );
 }

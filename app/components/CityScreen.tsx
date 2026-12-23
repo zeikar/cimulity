@@ -1,29 +1,38 @@
 'use client';
 
 /**
- * The running game: canvas, HUD and toolbar for the city worldStore holds.
+ * The running game: canvas, and one column of panels over it for the city worldStore holds.
  * Mounted once per visit to a city, so every piece of state below starts fresh.
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { nextHistory } from '@/app/hooks/sampleStats';
-import type { StatsSample } from '@/app/hooks/sampleStats';
 import { GameCanvas } from './GameCanvas';
-import { GameHUD } from './GameHUD';
+import { TopBar } from './TopBar';
+import { GoalCard } from './GoalCard';
 import { TileInfoPanel } from './TileInfoPanel';
+import { DataViewPanel } from './DataViewPanel';
+import { StatsPanel } from './StatsPanel';
+import { DebugPanel } from './DebugPanel';
 import { Toolbar } from './Toolbar';
-import { MilestoneBanner } from './MilestoneBanner';
 import { StatusBar } from './StatusBar';
 import { Tool } from '@/game/tools';
 import type { DataView } from '@/game/render/dataView';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 import { tickUpdate } from '@/game/engine';
 import type { TileInfo, TickUpdate } from '@/game/engine';
-import { laborStatus } from '@/app/hooks/laborStatus';
+import { nextHistory } from '@/app/hooks/sampleStats';
+import type { StatsSample } from '@/app/hooks/sampleStats';
+import { laborStatus, laborWarning } from '@/app/hooks/laborStatus';
 import { budgetStatus } from '@/app/hooks/budgetStatus';
 import { migrationStatus } from '@/app/hooks/migrationStatus';
 import { milestoneStatus, lockedToolMessage } from '@/app/hooks/milestoneStatus';
 import { getWorld, saveWorld } from '@/game/core/worldStore';
+
+// Without the debug panel, camera and FPS updates have no reader, so panning must not render React.
+const IS_DEV = process.env.NODE_ENV === 'development';
+
+/** A click this close to the right edge of the map would be under a panel opened there. */
+const RIGHT_PANEL_ZONE = 300;
 
 function sampleOf(update: TickUpdate): StatsSample {
   const { tick, population, money, happiness, congestion } = update;
@@ -33,13 +42,15 @@ function sampleOf(update: TickUpdate): StatsSample {
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
   const [selectedTile, setSelectedTile] = useState<TileCoord | null>(null);
-  // Inspector snapshot + the cursor position that anchors its panel.
-  const [inspect, setInspect] = useState<{ info: TileInfo; anchor: ScreenCoord } | null>(null);
+  /** Tile info, shown on top of Data or Stats. `right` and `low` say where the click was, so that its panel opens away from it. */
+  const [inspect, setInspect] = useState<{ info: TileInfo; right: boolean; low: boolean } | null>(null);
+  const [panel, setPanel] = useState<'data' | 'stats' | null>(null);
+  const middleRef = useRef<HTMLDivElement>(null);
   const [fps, setFps] = useState<number>(0);
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
   const [sim, setSim] = useState<TickUpdate>(() => tickUpdate(getWorld()));
   const [statsSamples, setHistory] = useState<StatsSample[]>(() => [sampleOf(sim)]);
-  // Tier the banner is announcing; null once dismissed or timed out.
+  // Tier the message is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 3>(1);
@@ -64,7 +75,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   }>({ speed: null, pauseToggles: 0 });
 
   const handleCameraUpdate = useCallback((x: number, y: number, zoom: number) => {
-    setCamera({ x, y, zoom });
+    if (IS_DEV) setCamera({ x, y, zoom });
+  }, []);
+
+  const handleFpsUpdate = useCallback((value: number) => {
+    if (IS_DEV) setFps(value);
   }, []);
 
   const handleSimUpdate = useCallback((update: TickUpdate) => {
@@ -73,11 +88,24 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     setHistory((prev) => nextHistory(prev, sampleOf(update)));
   }, []);
 
-  // A SELECT click sends a snapshot + anchor; a non-SELECT click sends null,
-  // which dismisses the panel.
+  // A SELECT click sends a snapshot and where it was; a non-SELECT click sends null, which dismisses the panel.
   const handleTileInspect = useCallback((info: TileInfo | null, screen: ScreenCoord) => {
-    setInspect(info ? { info, anchor: screen } : null);
+    const middle = middleRef.current?.getBoundingClientRect();
+    if (!info || !middle) return setInspect(null);
+    setInspect({ info, right: screen.x > middle.right - RIGHT_PANEL_ZONE, low: screen.y > middle.top + middle.height / 2 });
   }, []);
+
+  /** Closing tile info brings back the Data or Stats panel under it. */
+  const closePanel = () => {
+    if (inspect) setInspect(null);
+    else setPanel(null);
+  };
+
+  const showing = inspect ? 'tile' : panel;
+  const handlePanelButton = (which: 'data' | 'stats') => {
+    setInspect(null);
+    setPanel(showing === which ? null : which);
+  };
 
   // Dismiss the inspector panel when switching to a non-SELECT tool, so a
   // build tool (even without clicking) hides stale tile info. Shared by the
@@ -121,12 +149,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     }
   }, []);
 
-  const labor = laborStatus({ employed: sim.employed, unemployed: sim.unemployed, jobsCapacity: sim.jobsCapacity });
-  const budget = budgetStatus({ money: sim.money, monthlyIncome: sim.monthlyIncome, monthlyUpkeep: sim.monthlyUpkeep, serviceFundingPerMille: sim.serviceFundingPerMille });
-
-  const migration = migrationStatus({ happiness: sim.happiness, monthlyNet: budget.netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.growthBuildingsStanding, underfunded: budget.underfunded });
-
-  const milestone = milestoneStatus(sim.population, sim.milestone, sim.missingForNext, (budget.warning ? 1 : 0) + (labor.warning ? 1 : 0), migration.slowed);
+  const labor = laborStatus(sim);
+  const budget = budgetStatus(sim);
+  const migration = migrationStatus({ happiness: sim.happiness, monthlyNet: budget.netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded: budget.underfunded });
+  const milestone = milestoneStatus({ ...sim, budgetWarning: budget.warning, laborWarning: laborWarning(labor, statsSamples), slowed: migration.slowed });
+  const lockedText = lockedToolMessage(currentTool, sim.population, sim.milestone, sim.missingForNext);
 
   const dismissMilestone = useCallback(() => setReachedMilestone(null), []);
 
@@ -136,17 +163,23 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     }
   };
 
+  // On a phone a sheet at the bottom, from 640px a column at the right.
+  const bottom = 'max-sm:mt-auto';
+  const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
+  const size = 'max-sm:max-h-1/2 max-sm:shrink-0 sm:max-h-full sm:w-[272px] sm:self-start';
+
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', backgroundColor: '#1a1a1a' }}>
+    <div className="fixed inset-0 overflow-hidden bg-[#1a1a1a]">
       <GameCanvas
         onTileClick={setSelectedTile}
         onTileInspect={handleTileInspect}
-        onFpsUpdate={setFps}
+        onFpsUpdate={handleFpsUpdate}
         onCameraUpdate={handleCameraUpdate}
         onTickUpdate={handleSimUpdate}
         onMilestone={setReachedMilestone}
         currentTool={currentTool}
         onToolChange={handleToolChange}
+        onEscape={closePanel}
         commandSpeedRef={speedCommandRef}
         commandPauseRef={pauseCommandRef}
         commandMuteRef={muteCommandRef}
@@ -156,72 +189,53 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onMuteChange={setMuted}
         dataView={dataView}
       />
-      <button
-        onClick={handleMenu}
-        style={{
-          position: 'fixed',
-          top: '16px',
-          right: '16px',
-          padding: '8px 16px',
-          backgroundColor: 'rgba(60, 60, 60, 0.8)',
-          color: 'white',
-          border: '2px solid transparent',
-          borderRadius: '4px',
-          cursor: 'pointer',
-          fontFamily: 'monospace',
-          fontSize: '14px',
-          // Above the HUD, which covers this corner on a phone.
-          zIndex: 1001,
-        }}
+      {/* One column, so its parts cannot overlap. Its empty parts let the pointer through to the map. */}
+      <div
+        className="pointer-events-none fixed inset-0 flex h-dvh flex-col font-mono text-[14px] leading-[1.3] text-white select-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-focus"
+        // A mouse click must not leave the focus on a button, or Space would press it again instead of pausing.
+        onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
       >
-        Menu
-      </button>
-      <GameHUD
-        selectedTile={selectedTile}
-        fps={fps}
-        cameraX={camera.x}
-        cameraY={camera.y}
-        cameraZoom={camera.zoom}
-        tick={sim.tick}
-        dirt={sim.dirt}
-        population={sim.population}
-        money={sim.money}
-        date={sim.date}
-        demand={sim.demand}
-        happiness={sim.happiness}
-        happinessText={migration.text}
-        currentTool={currentTool}
-        speedMultiplier={speedMultiplier}
-        paused={paused}
-        statsSamples={statsSamples}
-        labor={labor}
-        budget={budget}
-        milestone={milestone}
-        dataView={dataView}
-        onDataViewChange={setDataView}
-      />
-      <MilestoneBanner
-        reached={reachedMilestone}
-        lockedText={lockedToolMessage(currentTool, sim.population, sim.milestone, sim.missingForNext)}
-        onDismiss={dismissMilestone}
-      />
-      <TileInfoPanel
-        info={inspect?.info ?? null}
-        anchor={inspect?.anchor ?? null}
-        onClose={() => setInspect(null)}
-      />
-      <Toolbar
-        currentTool={currentTool}
-        onToolChange={handleToolChange}
-        milestone={sim.milestone}
-        paused={paused}
-        speedMultiplier={speedMultiplier}
-        onPauseToggle={handlePauseClick}
-        onSpeedChange={handleSpeedClick}
-        muted={muted}
-        onMuteToggle={handleMuteClick}
-      />
-      <StatusBar />
+        <TopBar
+          sim={sim}
+          tier={milestone.tier}
+          netFlow={budget.netFlow}
+          paused={paused}
+          speedMultiplier={speedMultiplier}
+          muted={muted}
+          panel={showing}
+          dataView={dataView}
+          onPauseToggle={handlePauseClick}
+          onSpeedChange={handleSpeedClick}
+          onMuteToggle={handleMuteClick}
+          onPanel={handlePanelButton}
+          onMenu={handleMenu}
+        />
+        <div ref={middleRef} className="flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:grid-rows-[fit-content(100%)_minmax(0,1fr)] sm:p-2">
+          <GoalCard status={milestone} reached={reachedMilestone} onDismiss={dismissMilestone} panelOpen={showing !== null} />
+          {inspect && <TileInfoPanel info={inspect.info} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
+          {showing === 'data' && <DataViewPanel active={dataView} onSelect={setDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
+          {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
+          {IS_DEV && (
+            <DebugPanel
+              selectedTile={selectedTile}
+              fps={fps}
+              tick={sim.tick}
+              dirt={sim.dirt}
+              cameraX={camera.x}
+              cameraY={camera.y}
+              cameraZoom={camera.zoom}
+              currentTool={currentTool}
+              speedMultiplier={speedMultiplier}
+              paused={paused}
+            />
+          )}
+        </div>
+        <div className="flex shrink-0 flex-col items-center gap-1.5 sm:px-2 sm:pb-2">
+          {lockedText && <p className="pointer-events-auto max-w-full rounded-md bg-panel px-3 py-1.5 text-[13px] text-warn">{lockedText}</p>}
+          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} milestone={sim.milestone} />
+        </div>
+        <StatusBar className="pointer-events-auto hidden roomy:flex" />
+      </div>
     </div>
   );
 }

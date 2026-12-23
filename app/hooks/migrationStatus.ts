@@ -1,5 +1,5 @@
-// migrationStatus: what the HUD's Happiness row says about its effect on homes. Pure, and it
-// calls migrationPace, so the text cannot drift from the simulation.
+// migrationStatus: what Stats says about the effect of happiness on homes. Pure, and it calls
+// migrationPace, so the text cannot drift from the simulation.
 
 import { migrationPace } from '@/game/core/migrationPace';
 
@@ -19,16 +19,15 @@ export type MigrationInput = {
 };
 
 export type MigrationStatus = {
-  /** Shown right of the bar. The HUD row has room for 13 characters. */
+  /** Completes "Homes fill ...". */
   text: string;
   /** Happiness slows homes enough to tell the player what to do about it. */
   slowed: boolean;
 };
 
 export function migrationStatus({ happiness, monthlyNet, residentialDemand, growthBuildingsStanding, underfunded }: MigrationInput): MigrationStatus {
-  if (residentialDemand <= 0) return { text: 'no move-ins', slowed: false };
-  // A percentage while no home can grow would claim an effect that is not there.
-  if (!growthBuildingsStanding || underfunded) return { text: happiness.toFixed(2), slowed: false };
+  if (residentialDemand <= 0 || !growthBuildingsStanding || underfunded) return { text: 'not now', slowed: false };
   const percent = Math.round((migrationPace(happiness, monthlyNet) - 1) * 100);
-  return { text: `move-in ${percent < 0 ? '' : '+'}${percent}%`, slowed: percent <= ADVICE_PERCENT };
+  const text = percent === 0 ? 'at the usual pace' : `${Math.abs(percent)}% ${percent < 0 ? 'slower' : 'faster'}`;
+  return { text, slowed: percent <= ADVICE_PERCENT };
 }

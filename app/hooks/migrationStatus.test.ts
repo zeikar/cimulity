@@ -7,13 +7,13 @@ const city = { happiness: 0.7, monthlyNet: 0, residentialDemand: 0.1, growthBuil
 
 describe('migrationStatus', () => {
   it.each([
-    [0, 'move-in -50%', true],
-    [0.63, 'move-in -14%', true],
-    [0.65, 'move-in -10%', true],
-    [0.66, 'move-in -8%', false],
-    [0.7, 'move-in +0%', false],
-    [0.76, 'move-in +12%', false],
-    [1, 'move-in +50%', false],
+    [0, '50% slower', true],
+    [0.63, '14% slower', true],
+    [0.65, '10% slower', true],
+    [0.66, '8% slower', false],
+    [0.7, 'at the usual pace', false],
+    [0.76, '12% faster', false],
+    [1, '50% faster', false],
   ])('happiness %f reads %s', (happiness, text, slowed) => {
     expect(migrationStatus({ ...city, happiness })).toEqual({ text, slowed });
   });
@@ -26,20 +26,13 @@ describe('migrationStatus', () => {
     }
   });
   it('never reports a slowdown while the city runs a deficit, because there is none', () => {
-    expect(migrationStatus({ ...city, happiness: 0.3, monthlyNet: -1 })).toEqual({ text: 'move-in +0%', slowed: false });
-    expect(migrationStatus({ ...city, happiness: 0.8, monthlyNet: -1 }).text).toBe('move-in +20%');
+    expect(migrationStatus({ ...city, happiness: 0.3, monthlyNet: -1 })).toEqual({ text: 'at the usual pace', slowed: false });
+    expect(migrationStatus({ ...city, happiness: 0.8, monthlyNet: -1 }).text).toBe('20% faster');
   });
-  it('says nobody is coming when R demand is 0, whatever else is wrong', () => {
-    for (const growthBuildingsStanding of [false, true]) for (const underfunded of [false, true]) {
-      expect(migrationStatus({ ...city, happiness: 0.3, residentialDemand: 0, growthBuildingsStanding, underfunded })).toEqual({ text: 'no move-ins', slowed: false });
-    }
-  });
-  it('shows the plain score while no home can grow', () => {
-    const plain = { text: '0.37', slowed: false };
-    expect(migrationStatus({ ...city, happiness: 0.37, growthBuildingsStanding: false })).toEqual(plain);
-    expect(migrationStatus({ ...city, happiness: 0.37, underfunded: true })).toEqual(plain);
-  });
-  it('always fits the 13 characters right of the bar', () => {
-    for (let i = 0; i <= 100; i++) expect(migrationStatus({ ...city, happiness: i / 100 }).text.length).toBeLessThanOrEqual(13);
+  it('says not now while no home can fill, whatever the happiness', () => {
+    const idle = { text: 'not now', slowed: false };
+    expect(migrationStatus({ ...city, happiness: 0.3, residentialDemand: 0 })).toEqual(idle);
+    expect(migrationStatus({ ...city, happiness: 0.3, growthBuildingsStanding: false })).toEqual(idle);
+    expect(migrationStatus({ ...city, happiness: 0.3, underfunded: true })).toEqual(idle);
   });
 });

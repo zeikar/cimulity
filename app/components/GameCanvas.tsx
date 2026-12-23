@@ -19,7 +19,7 @@ import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 export interface GameCanvasProps {
   onTileHover?: (tile: TileCoord | null) => void;
   onTileClick: (tile: TileCoord) => void;
-  /** SELECT-click tile snapshot (null when a non-SELECT tool clicks); `screen` anchors the panel. */
+  /** SELECT-click tile snapshot (null when a non-SELECT tool clicks); `screen` decides the side its panel opens on. */
   onTileInspect?: (info: TileInfo | null, screen: ScreenCoord) => void;
   onFpsUpdate: (fps: number) => void;
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
@@ -28,6 +28,8 @@ export interface GameCanvasProps {
   onMilestone?: (to: number) => void;
   currentTool?: Tool;
   onToolChange?: (tool: Tool) => void;
+  /** Escape while Select was already held. */
+  onEscape?: () => void;
   /** Engine → React mirror callback for the authoritative speed tier. */
   onSpeedChange?: (multiplier: 1 | 2 | 3) => void;
   /** Engine → React mirror callback for the authoritative paused flag. */
@@ -56,6 +58,7 @@ export function GameCanvas({
   onMilestone,
   currentTool = Tool.SELECT,
   onToolChange,
+  onEscape,
   onSpeedChange,
   onPauseChange,
   onMuteChange,
@@ -79,6 +82,7 @@ export function GameCanvas({
     onTickUpdate,
     onMilestone,
     onToolChange,
+    onEscape,
     onSpeedChange,
     onPauseChange,
     onMuteChange,
@@ -96,6 +100,7 @@ export function GameCanvas({
     onTickUpdate: (update: TickUpdate) => callbacksRef.current.onTickUpdate?.(update),
     onMilestone: (to: number) => callbacksRef.current.onMilestone?.(to),
     onToolChange: (tool: Tool) => callbacksRef.current.onToolChange?.(tool),
+    onEscape: () => callbacksRef.current.onEscape?.(),
     onSpeedChange: (multiplier: 1 | 2 | 3) => callbacksRef.current.onSpeedChange?.(multiplier),
     onPauseChange: (paused: boolean) => callbacksRef.current.onPauseChange?.(paused),
     onMuteChange: (muted: boolean) => callbacksRef.current.onMuteChange?.(muted),
@@ -120,6 +125,7 @@ export function GameCanvas({
       onTickUpdate,
       onMilestone,
       onToolChange,
+      onEscape,
       onSpeedChange,
       onPauseChange,
       onMuteChange,

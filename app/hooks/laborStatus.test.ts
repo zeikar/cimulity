@@ -1,34 +1,65 @@
 import { describe, expect, it } from 'vitest';
-import { laborStatus } from './laborStatus';
+import { WARNING_AFTER_TICKS, laborStatus, laborWarning } from './laborStatus';
+import { nextHistory } from './sampleStats';
+import type { StatsSample } from './sampleStats';
+
+const sample = (tick: number, unemploymentRate: number): StatsSample => ({ tick, population: 0, money: 0, happiness: 0, congestion: 0, unemploymentRate });
+/** One sample every `step` ticks up to `to`, all at the same rate. */
+const steady = (rate: number, to = 40, step = 1) => Array.from({ length: Math.floor(to / step) + 1 }, (_, i) => sample(i * step, rate));
 
 describe('laborStatus', () => {
   it.each([
-    // employed, unemployed, jobsCapacity, rate, ratePercent, openings, warning
-    [0, 0, 0, 0, 0, 0, null], // empty city, no NaN
-    [0, 90, 0, 1, 100, 0, null], // workforce under the floor
-    [90, 10, 100, 0.1, 10, 10, null], // rate under the threshold
-    [850, 150, 900, 0.15, 15, 50, null], // healthy large city; employed/withoutJobs/jobsCapacity all differ, so a swap in the return literal cannot pass
-    [80, 20, 80, 0.2, 20, 0, '⚠ Unemployment 20% — every job in the city is taken.'], // every-job-taken at 20% (proves >= on both constants at once)
-    [0, 120, 0, 1, 100, 0, '⚠ Unemployment 100% — the city has no jobs at all.'], // no-jobs-at-all at 100%
-    [230, 1030, 230, 1030 / 1260, 82, 0, '⚠ Unemployment 82% — every job in the city is taken.'], // every-job-taken at 82% (the playtest case)
-    [10, 110, 300, 110 / 120, 92, 290, '⚠ Unemployment 92% — 290 openings exist, but the unemployed cannot reach them.'], // openings sentence naming 290 (job surplus with high unemployment) — the surplus case the label wording exists for
-    [80, 20, 81, 0.2, 20, 1, '⚠ Unemployment 20% — 1 opening exists, but the unemployed cannot reach them.'], // singular opening (openings === 1) must not read "1 openings"
-  ])(
-    'employed=%i unemployed=%i jobsCapacity=%i → ratePercent=%i openings=%i',
-    (employed, unemployed, jobsCapacity, rate, ratePercent, openings, warning) => {
-      const result = laborStatus({ employed, unemployed, jobsCapacity });
-      // Full-object assertion: catches a transposed return literal (e.g. withoutJobs: employed)
-      // that a partial check on ratePercent/openings/warning alone would miss.
-      expect(result).toEqual({
-        workforce: employed + unemployed,
-        employed,
-        withoutJobs: unemployed,
-        jobsCapacity,
-        openings,
-        rate,
-        ratePercent,
-        warning,
-      });
-    },
-  );
+    // employed, unemployed, jobsCapacity, rate, ratePercent, openings
+    [0, 0, 0, 0, 0, 0], // empty city, no NaN
+    [90, 10, 100, 0.1, 10, 10],
+    [850, 150, 900, 0.15, 15, 50], // all fields differ, so a swap in the return literal cannot pass
+    [230, 1030, 230, 1030 / 1260, 82, 0],
+  ])('employed=%i unemployed=%i jobsCapacity=%i', (employed, unemployed, jobsCapacity, rate, ratePercent, openings) => {
+    expect(laborStatus({ employed, unemployed, jobsCapacity })).toEqual({ workforce: employed + unemployed, withoutJobs: unemployed, jobsCapacity, openings, rate, ratePercent });
+  });
+});
+
+describe('laborWarning', () => {
+  const warning = (employed: number, unemployed: number, jobsCapacity: number) => {
+    const labor = laborStatus({ employed, unemployed, jobsCapacity });
+    return laborWarning(labor, steady(labor.rate));
+  };
+
+  it.each([
+    [0, 0, 0, null],
+    [0, 19, 0, null], // too few workers
+    [81, 19, 100, null], // under 20%
+    [0, 20, 0, '100% of workers have no job. Zone commercial or industrial land.'],
+    [80, 20, 80, '20% of workers have no job. Zone commercial or industrial land.'],
+    [38, 12, 50, '24% of workers have no job. 12 jobs are open, but no road joins them.'],
+    [80, 20, 81, '20% of workers have no job. 1 job is open, but no road joins it.'],
+    [100, 1100, 1300, '92% of workers have no job. 1,200 jobs are open, but no road joins them.'],
+  ])('employed=%i unemployed=%i jobsCapacity=%i: %s', (employed, unemployed, jobsCapacity, text) => {
+    expect(warning(employed, unemployed, jobsCapacity)).toBe(text);
+  });
+
+  it('stays away for the 8 ticks homes are ahead of shops, and comes after 16', () => {
+    const labor = laborStatus({ employed: 0, unemployed: 30, jobsCapacity: 0 });
+    let history = steady(0, 10);
+    const shownAt: number[] = [];
+    const run = (from: number, to: number, rate: number) => {
+      for (let tick = from; tick <= to; tick++) {
+        history = nextHistory(history, sample(tick, rate));
+        if (laborWarning(labor, history)) shownAt.push(tick);
+      }
+    };
+    run(11, 18, 1); // the spell
+    run(19, 30, 0);
+    expect(shownAt).toEqual([]);
+    run(31, 60, 1);
+    expect(shownAt[0]).toBe(31 + WARNING_AFTER_TICKS);
+  });
+
+  it('counts ticks, not samples', () => {
+    const labor = laborStatus({ employed: 0, unemployed: 30, jobsCapacity: 0 });
+    expect(laborWarning(labor, steady(1, 15))).toBeNull(); // 16 samples, 15 ticks
+    expect(laborWarning(labor, steady(1, 18, 6))).not.toBeNull(); // 4 samples, 18 ticks
+    // What happened between tick 0 and tick 40 is unknown, so it does not count as high.
+    expect(laborWarning(labor, [sample(0, 0), sample(40, 1)])).toBeNull();
+  });
 });

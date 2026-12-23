@@ -1,24 +1,13 @@
 // milestoneStatus: every player-facing sentence about population milestones and locked
-// tools (HUD goal, toolbar tooltip, banner). Pure, so the wording stays under test.
+// tools (goal card, toolbar tooltip, strip). Pure, so the wording stays under test.
 
 import { MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
 import type { StructureType } from '@/game/core/StructureMap';
 import type { Tool } from '@/game/tools';
+import { TOOL_INFO, formatNumber } from './toolInfo';
 
-/** Short building names, shared with the toolbar so a sentence always names the button to press. */
-export const STRUCTURE_LABELS: Record<StructureType, string> = {
-  power_plant: 'Power Plant',
-  water_tower: 'Water Tower',
-  police_station: 'Police',
-  fire_station: 'Fire',
-  hospital: 'Hospital',
-  school: 'School',
-  park: 'Park',
-  central_station: 'Central Station',
-};
-
-/** One per tier below City. The HUD is sized for two lines of 35 characters, so keep each within that. */
+/** One per tier below City. The goal card has room for two lines of 35 characters, so keep each within that. */
 const ADVICE: readonly string[] = [
   'Homes need jobs: zone commercial and industrial too.',
   'To grow past level 1, buildings need water and all four services.',
@@ -34,22 +23,39 @@ const UNHAPPY_ADVICE = 'Unhappy cities fill slowly: add jobs, services and parks
 const UNHAPPY_ADVICE_FROM = 2;
 
 const REWARD: readonly string[] = [
-  'Build all five near your homes. Buildings only grow past level 1 where power, water and all four services reach them, and services reach two tiles from a road. Need flat ground? The Level tool is free.',
+  'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? The Level tool is free.',
   'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
   'Build one in a district that has all four services, and buildings within 8 tiles can grow denser. Expect more traffic.',
 ];
 
+export type MilestoneInput = {
+  population: number;
+  milestone: number;
+  /** See missingForNext and missingForGrowth in milestones.ts. */
+  missingForNext: readonly StructureType[];
+  missingForGrowth: readonly StructureType[];
+  budgetWarning: string | null;
+  laborWarning: string | null;
+  /** Happiness slows homes; see migrationStatus. */
+  slowed: boolean;
+};
+
 export type MilestoneStatus = {
   tier: string;
-  /** Null at City, and while two warnings already fill the HUD's space above the toolbar. */
+  /** Null at City. */
   goal: { name: string; progress: number; count: string } | null;
-  hint: string | null;
+  /** The most pressing problem. */
+  notice: { tone: 'bad' | 'warn'; text: string } | null;
+  /** What the next tier still waits for; it also explains a full bar that does not advance. */
+  needs: string | null;
+  /** Only when there is nothing more pressing to say. */
+  advice: string | null;
 };
 
 export type MilestoneMessage = { title: string; unlocked: string; body: string };
 
 function buildingList(types: readonly StructureType[]): string {
-  return types.map((type) => STRUCTURE_LABELS[type]).join(', ');
+  return types.map((type) => TOOL_INFO[type].name).join(', ');
 }
 
 /** Null when nothing is missing. */
@@ -57,29 +63,38 @@ function missingLine(milestone: number, missing: readonly StructureType[]): stri
   return missing.length === 0 ? null : `${MILESTONES[milestone + 1].name} also needs: ${buildingList(missing)}.`;
 }
 
-/** `warningCount` is how many of the HUD's budget and labor warnings are showing. */
-export function milestoneStatus(
-  population: number,
-  milestone: number,
-  missing: readonly StructureType[],
-  warningCount: number,
-  slowed: boolean,
-): MilestoneStatus {
-  const tier = MILESTONES[milestone].name;
+/**
+ * Jobs come before services: without them homes stop at 35 people however many services stand,
+ * and with them the same city reaches hundreds.
+ */
+function noticeOf({ milestone, missingForNext, missingForGrowth, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
+  if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
+  if (laborWarning !== null) return { tone: 'warn', text: laborWarning };
+  // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
+  const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
+  return lost.length === 0 ? null : { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
+}
+
+function adviceOf({ population, milestone, slowed }: MilestoneInput): string | null {
+  if (slowed && milestone >= UNHAPPY_ADVICE_FROM) return UNHAPPY_ADVICE;
+  return milestone === 0 && population === 0 ? EMPTY_CITY_ADVICE : ADVICE[milestone] ?? null;
+}
+
+export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
+  const { population, milestone, missingForNext } = input;
   const next = MILESTONES[milestone + 1];
-  if (warningCount >= 2) return { tier, goal: null, hint: null };
-  const unhappyAdvice = slowed && milestone >= UNHAPPY_ADVICE_FROM ? UNHAPPY_ADVICE : null;
-  if (next === undefined) return { tier, goal: null, hint: warningCount === 0 ? unhappyAdvice : null };
-  const advice = unhappyAdvice ?? (milestone === 0 && population === 0 ? EMPTY_CITY_ADVICE : ADVICE[milestone]);
+  const notice = noticeOf(input);
+  const needs = missingLine(milestone, missingForNext);
   return {
-    tier,
-    goal: {
+    tier: MILESTONES[milestone].name,
+    goal: next === undefined ? null : {
       name: next.name,
       progress: Math.min(1, population / next.population),
-      count: `${population} / ${next.population}`,
+      count: `${formatNumber(population)} / ${formatNumber(next.population)}`,
     },
-    // The missing list outranks a warning because it is what explains a full bar that does not advance.
-    hint: missingLine(milestone, missing) ?? (warningCount === 0 ? advice : null),
+    notice,
+    needs,
+    advice: notice === null && needs === null ? adviceOf(input) : null,
   };
 }
 
@@ -109,10 +124,10 @@ export function lockedToolMessage(
 ): string | null {
   const tier = toolLockedUntil(tool, milestone);
   if (tier === null || !isStructureType(tool)) return null;
-  const label = STRUCTURE_LABELS[tool];
+  const label = TOOL_INFO[tool].name;
   const required = requiredMilestone(tool);
   if (required > milestone + 1) return `${label} unlocks at ${tier}, after ${MILESTONES[required - 1].name}.`;
-  const progress = `${label} unlocks at ${tier}: population ${population} / ${MILESTONES[required].population}.`;
+  const progress = `${label} unlocks at ${tier}: population ${formatNumber(population)} / ${formatNumber(MILESTONES[required].population)}.`;
   const needs = missingLine(milestone, missing);
   return needs === null ? progress : `${progress} ${needs}`;
 }

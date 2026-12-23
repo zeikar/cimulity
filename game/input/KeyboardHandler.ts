@@ -9,6 +9,8 @@ type SpeedTier = 1 | 2 | 3;
 
 export interface KeyboardCallbacks {
   onToolChange: (tool: Tool) => void;
+  /** Called before Escape chooses Select. */
+  onEscape?: () => void;
   onSpeedChange?: (tier: SpeedTier) => void;
   onPauseToggle?: () => void;
   onMuteToggle?: () => void;
@@ -80,6 +82,8 @@ export class KeyboardHandler {
 
     // Order: pause → speed → mute → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
     if (key === ' ') {
+      // Space presses a focused button. A mouse click leaves no focus on the game's buttons, so this is a keyboard player.
+      if (event.target instanceof Element && event.target.closest('button, a')) return;
       event.preventDefault();
       this.callbacks.onPauseToggle?.();
       return;
@@ -102,6 +106,7 @@ export class KeyboardHandler {
     const tool = KEY_TO_TOOL[key];
     if (tool) {
       event.preventDefault();
+      if (key === 'Escape') this.callbacks.onEscape?.();
       this.callbacks.onToolChange(tool);
     }
   };

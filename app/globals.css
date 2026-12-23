@@ -1,8 +1,6 @@
 @import "tailwindcss";
 
 :root {
-  /* Height of the bottom status bar (StatusBar.tsx); fixed bottom panels sit above it. */
-  --status-bar-h: 24px;
   --background: #ffffff;
   --foreground: #171717;
 }
@@ -13,6 +11,29 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
+
+/* Green: chosen or fine. Amber: missing or locked. Red: losing money, or refused. A word or a sign always goes with the colour. */
+@theme {
+  --color-panel: rgb(26 26 26 / 0.93);
+  --color-well: rgb(0 0 0 / 0.4);
+  --color-button: #3c3c3c;
+  --color-button-hover: #505050;
+  --color-on: #326e2a;
+  --color-on-hover: #3c8232;
+  --color-held: #5c4300;
+  --color-line: rgb(255 255 255 / 0.14);
+  --color-dim: #bdbdbd;
+  --color-good: #8be07c;
+  --color-warn: #ffb300;
+  --color-bad: #ff8a80;
+  --color-zone-r: #3cc44b;
+  --color-zone-c: #4aa8ee;
+  --color-zone-i: #e8c531;
+  --color-focus: #ffd54a;
+}
+
+/* A window with room for the footer. In rem like Tailwind's own breakpoints: it puts px queries before those, so the wrong one would win. */
+@custom-variant roomy (@media (width >= 40rem) and (height >= 31.25rem));
 
 @media (prefers-color-scheme: dark) {
   :root {

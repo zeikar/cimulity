@@ -43,16 +43,16 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
   // (growth is frozen right now, as of the last settlement), while runwayMonths is a
   // projection of what might happen later. A live consequence always outranks a forecast.
   if (underfunded) {
-    // The funded % sits on its own HUD row; the warning says how long the freeze lasts, since
-    // net flow may already be positive while last month's shortfall still holds growth.
-    warning = "⚠ Last month's upkeep went unpaid — growth frozen until a month is paid in full.";
+    // It says how long the freeze lasts, since net flow may already be positive while last
+    // month's shortfall still holds growth.
+    warning = "Last month's upkeep was not fully paid, so buildings do not grow. Pay one month in full to end it.";
   } else if (netFlow < 0 && money < -netFlow) {
     // The settlement adds income, then pays min(upkeep, money): it comes up short whenever the
     // treasury can't absorb one month's deficit, not only once it is already empty.
-    warning = '⚠ Upkeep exceeds tax income — the next settlement goes unpaid and freezes growth.';
+    warning = 'Upkeep is higher than tax income. The next payment will fall short, and buildings will stop growing.';
   } else if (runwayMonths !== null && runwayMonths <= RUNWAY_WARNING_MONTHS) {
     const monthWord = runwayMonths === 1 ? 'month' : 'months';
-    warning = `⚠ Treasury empty in ~${runwayMonths} ${monthWord} — upkeep exceeds tax income.`;
+    warning = `Upkeep is higher than tax income. The money runs out in about ${runwayMonths} ${monthWord}.`;
   }
 
   return { netFlow, fundedPercent, underfunded, runwayMonths, warning };

@@ -9,7 +9,7 @@ import type { World } from '../core/World';
 
 export interface PointerCallbacks {
   onTileHover: (tile: TileCoord | null) => void;
-  /** `screen` is the viewport-relative click position, used to anchor the inspector panel near the cursor. */
+  /** `screen` is the viewport-relative click position, for opening the inspector panel away from it. */
   onTileClick: (tile: TileCoord, screen: ScreenCoord) => void;
   onTileDrag?: (start: TileCoord, end: TileCoord) => void;
   onDragPreview?: (start: TileCoord, end: TileCoord | null) => void;

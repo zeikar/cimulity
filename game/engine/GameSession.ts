@@ -30,7 +30,7 @@ import type { GameLoopTickInfo, SpeedMultiplier } from '../core/GameLoop';
 import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
-import { growthBuildingsStanding, missingForNext } from '../core/milestones';
+import { missingForGrowth, missingForNext } from '../core/milestones';
 import type { StructureType } from '../core/StructureMap';
 
 // Drag-preview colors sourced from the shared palette so there's one source of truth.
@@ -104,14 +104,14 @@ export interface TickUpdate {
   milestone: number;
   /** Buildings the next tier still waits for; empty at the last tier. */
   missingForNext: readonly StructureType[];
-  /** Whether at least one of every building that homes need to grow stands; see growthBuildingsStanding in milestones.ts. */
-  growthBuildingsStanding: boolean;
+  /** Buildings without which nothing grows past level 1, as far as none stands; see missingForGrowth in milestones.ts. */
+  missingForGrowth: readonly StructureType[];
 }
 
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'growthBuildingsStanding'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
-  return { milestone, missingForNext: missingForNext(milestone, structures), growthBuildingsStanding: growthBuildingsStanding(structures) };
+  return { milestone, missingForNext: missingForNext(milestone, structures), missingForGrowth: missingForGrowth(structures) };
 }
 
 /** The world as the HUD shows it right now. */
@@ -145,12 +145,14 @@ export interface GameSessionCallbacks {
    * Fires on a SELECT-tool click with a snapshot of the inspected tile, or
    * null when a non-SELECT tool clicks (which dismisses the info panel). The
    * snapshot is captured once at click time — it does not live-update.
-   * `screen` is the viewport-relative click position used to anchor the panel.
+   * `screen` is the viewport-relative click position, for opening the panel away from it.
    */
   onTileInspect?: (info: TileInfo | null, screen: ScreenCoord) => void;
   onFpsUpdate: (fps: number) => void;
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   onToolChange?: (tool: Tool) => void;
+  /** Escape while Select is already held: it has no tool to drop, so it closes a panel. */
+  onEscape?: () => void;
   onTickUpdate?: (update: TickUpdate) => void;
   /** Fires once when the running simulation reaches a new tier; loading or starting a city never fires it. */
   onMilestone?: (to: number) => void;
@@ -442,6 +444,9 @@ export class GameSession {
       onToolChange: (tool) => {
         this.setTool(tool);
         this.callbacks.onToolChange?.(tool);
+      },
+      onEscape: () => {
+        if (this.toolManager.getCurrentTool() === Tool.SELECT) this.callbacks.onEscape?.();
       },
       onSpeedChange: (tier) => this.setSpeedMultiplier(tier),
       onPauseToggle: () => this.togglePaused(),

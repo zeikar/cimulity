@@ -8,15 +8,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { MapPicture } from './MapPicture';
 import { StatusBar } from './StatusBar';
+import { BUTTON, ON } from './ui';
 import { citySummary } from '@/app/hooks/citySummary';
 import { formatSeed, parseSeed, randomSeed } from '@/game/core/seed';
 import { MAX_CITIES, deleteCity, listCities, newCity, openCity } from '@/game/core/worldStore';
 import type { SavedCity } from '@/game/core/worldStore';
 import { cityPicture, seedPicture } from '@/game/render/mapPicture';
 
-const BUTTON =
-  'cursor-pointer rounded border-2 border-transparent bg-[rgb(60,60,60)] px-4 py-2 text-left hover:bg-[rgb(80,80,80)] disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50';
-const PRIMARY = `${BUTTON} !bg-[rgb(50,110,42)] font-bold hover:!bg-[rgb(60,130,50)]`;
+const MENU_BUTTON = `${BUTTON} px-4 py-2 text-left disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50`;
+const PRIMARY = `${MENU_BUTTON} ${ON}`;
 
 export function HomeScreen({ onPlay }: { onPlay: () => void }) {
   // Storage cannot be read while the page is prerendered, so the menu waits for the browser.
@@ -32,7 +32,7 @@ export function HomeScreen({ onPlay }: { onPlay: () => void }) {
         </div>
         {inBrowser && <Menu onPlay={onPlay} />}
       </main>
-      <StatusBar />
+      <StatusBar className="fixed inset-x-0 bottom-0 flex" />
     </div>
   );
 }
@@ -101,7 +101,7 @@ function Menu({ onPlay }: { onPlay: () => void }) {
         <>
           {latest && (
             <button ref={primaryRef} className={`${PRIMARY} flex flex-wrap items-center gap-4`} onClick={() => load(latest.number)}>
-              <span className="rounded bg-black/40 p-2"><CityPicture city={latest} width={160} /></span>
+              <span className="rounded bg-well p-2"><CityPicture city={latest} width={160} /></span>
               <span className="min-w-0 flex-1 basis-[240px] font-normal">
                 <strong className="block text-[18px]">Continue</strong>
                 <CityText city={latest} />
@@ -110,7 +110,7 @@ function Menu({ onPlay }: { onPlay: () => void }) {
           )}
           <button
             ref={latest ? undefined : primaryRef}
-            className={latest ? BUTTON : PRIMARY}
+            className={latest ? MENU_BUTTON : PRIMARY}
             aria-disabled={full}
             aria-describedby={full ? 'full-note' : undefined}
             onClick={() => {
@@ -122,8 +122,8 @@ function Menu({ onPlay }: { onPlay: () => void }) {
             New Game
           </button>
           {full && <p id="full-note" className="opacity-80">All {MAX_CITIES} city places are in use. Delete a city under Load Game to start a new one.</p>}
-          <button className={BUTTON} onClick={() => show('load')}>Load Game ({cities?.length})</button>
-          {cities?.some((city) => city.world === null) && <p className="text-[#ff8a80]">A saved city is damaged and cannot be loaded. See Load Game.</p>}
+          <button className={MENU_BUTTON} onClick={() => show('load')}>Load Game ({cities?.length})</button>
+          {cities?.some((city) => city.world === null) && <p className="text-bad">A saved city is damaged and cannot be loaded. See Load Game.</p>}
         </>
       )}
       {view === 'new' && (
@@ -142,21 +142,21 @@ function Menu({ onPlay }: { onPlay: () => void }) {
           {hasCities && (
             <ul className="flex flex-col gap-2">
               {cities.map((city) => (
-                <li key={city.number} className="flex flex-wrap items-center gap-3 rounded bg-black/40 px-3 py-2">
+                <li key={city.number} className="flex flex-wrap items-center gap-3 rounded bg-well px-3 py-2">
                   <CityPicture city={city} width={112} />
                   <span className="min-w-0 flex-1 basis-[240px]"><CityText city={city} /></span>
                   <span className="flex gap-2">
-                    {city.world && <button className={BUTTON} aria-label={`Load City ${city.number}`} onClick={() => load(city.number)}>Load</button>}
-                    <button className={BUTTON} aria-label={`Delete City ${city.number}`} onClick={() => remove(city)}>Delete</button>
+                    {city.world && <button className={MENU_BUTTON} aria-label={`Load City ${city.number}`} onClick={() => load(city.number)}>Load</button>}
+                    <button className={MENU_BUTTON} aria-label={`Delete City ${city.number}`} onClick={() => remove(city)}>Delete</button>
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          <button className={`${BUTTON} self-start`} onClick={() => show('menu')}>Back</button>
+          <button className={`${MENU_BUTTON} self-start`} onClick={() => show('menu')}>Back</button>
         </>
       )}
-      {cities === null && <p className="text-[#ff8a80]">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
+      {cities === null && <p className="text-bad">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
     </div>
   );
 }
@@ -180,14 +180,14 @@ function NewGame({ startRef, seedText, onSeedText, seed, rgba, onStart, onBack }
       </div>
       <div className="flex flex-wrap gap-2">
         <button ref={startRef} type="submit" className={`${PRIMARY} px-8`} disabled={seed === null}>Start</button>
-        <button type="button" className={BUTTON} onClick={() => onSeedText(formatSeed(randomSeed()))}>Random Map</button>
-        {onBack && <button type="button" className={BUTTON} onClick={onBack}>Back</button>}
+        <button type="button" className={MENU_BUTTON} onClick={() => onSeedText(formatSeed(randomSeed()))}>Random Map</button>
+        {onBack && <button type="button" className={MENU_BUTTON} onClick={onBack}>Back</button>}
       </div>
       <div>
         <label htmlFor="seed" className="block">Seed</label>
         <input
           id="seed"
-          className="w-full rounded border-2 border-[rgb(120,120,120)] bg-black/40 px-3 py-2 text-[16px]"
+          className="w-full rounded border-2 border-[rgb(120,120,120)] bg-well px-3 py-2 text-[16px]"
           value={seedText}
           maxLength={40}
           autoComplete="off"

@@ -1,68 +1,22 @@
 'use client';
 
 /**
- * Tile inspector panel — SimCity-style info window shown when the SELECT tool
- * clicks a tile. Renders a one-shot snapshot captured at click time; it does
- * not live-update. Hidden when `info` is null.
+ * Tile inspector panel, shown when the SELECT tool clicks a tile. Renders a one-shot
+ * snapshot captured at click time; it does not live-update.
  */
 
-import { TileType } from '@/game/core/Tile';
+import { TileType, isZoneType } from '@/game/core/Tile';
 import type { BuildingType } from '@/game/core/Building';
-import type { StructureType } from '@/game/core/StructureMap';
 import type { TileInfo } from '@/game/engine';
-import type { ScreenCoord } from '@/game/types/coordinates';
+import { TOOL_INFO } from '@/app/hooks/toolInfo';
+import { Panel, Row } from './ui';
 
-// Cursor offset and panel extents used to keep the panel on-screen.
-const CURSOR_OFFSET = 14;
-// Applied as an explicit border-box `width` below, not just a minimum, so the element
-// can never outgrow what anchoredPosition reserves for it and clip at the viewport edge.
-const EST_WIDTH = 240;
-// Sized for the tallest panel this component renders — a zoned tile with a building,
-// whose Density row wraps to two lines at the pinned EST_WIDTH. Rounded up, because
-// under-estimating is the failure mode: the bottom-edge flip below trusts this number.
-const EST_HEIGHT = 420;
-
-/**
- * Place the panel near the click, flipping to the opposite side of the cursor
- * when it would overflow the viewport, and clamping to a small margin.
- */
-function anchoredPosition(anchor: ScreenCoord): { left: number; top: number } {
-  const vw = typeof window !== 'undefined' ? window.innerWidth : EST_WIDTH;
-  const vh = typeof window !== 'undefined' ? window.innerHeight : EST_HEIGHT;
-  let left = anchor.x + CURSOR_OFFSET;
-  let top = anchor.y + CURSOR_OFFSET;
-  if (left + EST_WIDTH > vw) left = anchor.x - CURSOR_OFFSET - EST_WIDTH;
-  if (top + EST_HEIGHT > vh) top = anchor.y - CURSOR_OFFSET - EST_HEIGHT;
-  return { left: Math.max(8, left), top: Math.max(8, top) };
+/** Every other tile type is also a tool, and is called what its button is called. */
+function tileName(type: TileType): string {
+  if (type === TileType.GRASS) return 'Grass';
+  if (type === TileType.DIRT) return 'Dirt';
+  return isZoneType(type) ? `${TOOL_INFO[type].name} Zone` : TOOL_INFO[type].name;
 }
-
-const TILE_TYPE_LABELS: Record<TileType, string> = {
-  [TileType.GRASS]: 'Grass',
-  [TileType.DIRT]: 'Dirt',
-  [TileType.ROAD]: 'Road',
-  [TileType.ZONE_RESIDENTIAL]: 'Residential Zone',
-  [TileType.ZONE_COMMERCIAL]: 'Commercial Zone',
-  [TileType.ZONE_INDUSTRIAL]: 'Industrial Zone',
-  [TileType.POWER_PLANT]: 'Power Plant',
-  [TileType.WATER_TOWER]: 'Water Tower',
-  [TileType.POLICE_STATION]: 'Police Station',
-  [TileType.FIRE_STATION]: 'Fire Station',
-  [TileType.HOSPITAL]: 'Hospital',
-  [TileType.SCHOOL]: 'School',
-  [TileType.PARK]: 'Park',
-  [TileType.CENTRAL_STATION]: 'Central Station',
-};
-
-const STRUCTURE_TYPE_LABELS: Record<StructureType, string> = {
-  power_plant: 'Power Plant',
-  water_tower: 'Water Tower',
-  police_station: 'Police Station',
-  fire_station: 'Fire Station',
-  hospital: 'Hospital',
-  school: 'School',
-  park: 'Park',
-  central_station: 'Central Station',
-};
 
 const BUILDING_TYPE_LABELS: Record<BuildingType, string> = {
   residential: 'Residential',
@@ -76,120 +30,42 @@ const DENSITY_LABELS: Record<0 | 1 | 2, string> = {
   2: 'High',
 };
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-      <span style={{ opacity: 0.7, flexShrink: 0 }}>{label}</span>
-      {/* minWidth 0 lets the value shrink past its automatic min-content floor and
-          wrap inside the panel's fixed width instead of widening it; textAlign keeps
-          a wrapped second line flush with the right-hand column. */}
-      <span style={{ minWidth: 0, textAlign: 'right' }}>{children}</span>
-    </div>
-  );
-}
-
-export function TileInfoPanel({
-  info,
-  anchor,
-  onClose,
-}: {
-  info: TileInfo | null;
-  anchor: ScreenCoord | null;
-  onClose: () => void;
-}) {
-  if (!info || !anchor) return null;
-
-  const { left, top } = anchoredPosition(anchor);
-
-  const isZone =
-    info.type === TileType.ZONE_RESIDENTIAL ||
-    info.type === TileType.ZONE_COMMERCIAL ||
-    info.type === TileType.ZONE_INDUSTRIAL;
+export function TileInfoPanel({ info, className, onClose }: { info: TileInfo; className: string; onClose: () => void }) {
   // Round once so the branch and the displayed digits always agree — a sub-0.5%
   // penalty must fall back to plain '0%', never a red '-0%'.
   const congestionPercent = Math.round(info.congestionPenalty * 100);
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        left: `${left}px`,
-        top: `${top}px`,
-        width: `${EST_WIDTH}px`,
-        // Never wider than the viewport minus anchoredPosition's 8px clamp on each
-        // side. When this bites, the panel is NARROWER than EST_WIDTH, which only
-        // makes the placement maths below more conservative — it can never clip.
-        maxWidth: 'calc(100vw - 16px)',
-        boxSizing: 'border-box',
-        padding: '12px 16px',
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        color: 'white',
-        fontFamily: 'monospace',
-        fontSize: '13px',
-        borderRadius: '6px',
-        userSelect: 'none',
-        // Above the Toolbar/HUD (zIndex 1000) so it's never painted over.
-        zIndex: 1001,
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '8px',
-        }}
-      >
-        <strong>
-          Tile ({info.x}, {info.y})
-        </strong>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'white',
-            cursor: 'pointer',
-            fontSize: '16px',
-            lineHeight: 1,
-            padding: 0,
-          }}
-        >
-          ×
-        </button>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <Row label="Type">{TILE_TYPE_LABELS[info.type]}</Row>
-        {isZone && <Row label="Zone Level">{info.level}</Row>}
+    <Panel title={`Tile (${info.x}, ${info.y})`} className={className} onClose={onClose}>
+        <Row label="Type">{tileName(info.type)}</Row>
+        {isZoneType(info.type) && <Row label="Zone Level">{info.level}</Row>}
         <Row label="Power">
-          <span style={{ color: info.powered ? '#4caf50' : '#ff6b6b' }}>
+          <span className={info.powered ? 'text-good' : 'text-warn'}>
             {info.powered ? 'Powered' : 'No Power'}
           </span>
         </Row>
         <Row label="Water">
-          <span style={{ color: info.watered ? '#4caf50' : '#ff6b6b' }}>
+          <span className={info.watered ? 'text-good' : 'text-warn'}>
             {info.watered ? 'Watered' : 'No Water'}
           </span>
         </Row>
         <Row label="Police">
-          <span style={{ color: info.isServiceSource || info.serviceCovered ? '#4caf50' : '#ff6b6b' }}>
-            {info.isServiceSource ? 'Police Station' : `${Math.round(info.coverage * 100)}%`}
+          <span className={info.isServiceSource || info.serviceCovered ? 'text-good' : 'text-warn'}>
+            {info.isServiceSource ? 'Police' : `${Math.round(info.coverage * 100)}%`}
           </span>
         </Row>
         <Row label="Fire">
-          <span style={{ color: info.isFireSource || info.fireServiceCovered ? '#4caf50' : '#ff6b6b' }}>
-            {info.isFireSource ? 'Fire Station' : `${Math.round(info.fireCoverage * 100)}%`}
+          <span className={info.isFireSource || info.fireServiceCovered ? 'text-good' : 'text-warn'}>
+            {info.isFireSource ? 'Fire' : `${Math.round(info.fireCoverage * 100)}%`}
           </span>
         </Row>
         <Row label="Hospital">
-          <span style={{ color: info.isHospitalSource || info.hospitalServiceCovered ? '#4caf50' : '#ff6b6b' }}>
+          <span className={info.isHospitalSource || info.hospitalServiceCovered ? 'text-good' : 'text-warn'}>
             {info.isHospitalSource ? 'Hospital' : `${Math.round(info.hospitalCoverage * 100)}%`}
           </span>
         </Row>
         <Row label="School">
-          <span style={{ color: info.isSchoolSource || info.schoolServiceCovered ? '#4caf50' : '#ff6b6b' }}>
+          <span className={info.isSchoolSource || info.schoolServiceCovered ? 'text-good' : 'text-warn'}>
             {info.isSchoolSource ? 'School' : `${Math.round(info.schoolCoverage * 100)}%`}
           </span>
         </Row>
@@ -202,7 +78,7 @@ export function TileInfoPanel({
         <Row label="Land Value">{Math.floor(info.landValue * 100)}%</Row>
         <Row label="Congestion Loss">
           {congestionPercent > 0 ? (
-            <span style={{ color: '#ff6b6b' }}>-{congestionPercent}%</span>
+            <span className="text-warn">-{congestionPercent}%</span>
           ) : (
             '0%'
           )}
@@ -210,7 +86,7 @@ export function TileInfoPanel({
 
         {info.building && (
           <>
-            <div style={{ marginTop: '6px', opacity: 0.7 }}>Building</div>
+            <div className="mt-1.5 text-dim">Building</div>
             <Row label="Kind">{BUILDING_TYPE_LABELS[info.building.type]}</Row>
             <Row label="Level">{info.building.level}</Row>
             {/* Current tier AND the lot's ceiling, always — the ceiling is most actionable
@@ -225,7 +101,7 @@ export function TileInfoPanel({
             <Row label="Capacity">{info.building.capacity}</Row>
             <Row label="Age">{info.building.age}</Row>
             <Row label="Status">
-              <span style={{ color: info.building.abandoned ? '#ff6b6b' : '#4caf50' }}>
+              <span className={info.building.abandoned ? 'text-warn' : 'text-good'}>
                 {info.building.abandoned ? 'Abandoned' : 'Active'}
               </span>
             </Row>
@@ -234,11 +110,10 @@ export function TileInfoPanel({
 
         {info.structure && (
           <>
-            <div style={{ marginTop: '6px', opacity: 0.7 }}>Structure</div>
-            <Row label="Kind">{STRUCTURE_TYPE_LABELS[info.structure.type]}</Row>
+            <div className="mt-1.5 text-dim">Structure</div>
+            <Row label="Kind">{TOOL_INFO[info.structure.type].name}</Row>
           </>
         )}
-      </div>
-    </div>
+    </Panel>
   );
 }

@@ -21,8 +21,8 @@ description: Drive a Playwright browser to actually PLAY Cimulity through real i
 ## Hard constraints
 
 - **The Playwright MCP has ONE browser.** Never run two playtest agents concurrently — they fight over the same tab. Run personas **sequentially**, and confirm the previous one is actually stopped (Step 5) before starting the next. Each persona starts its own city at the **start** of its session (Step 2) and never resets it at the end. `window.__kit` is a shared mutable global with no session ownership, so a genuine collision would corrupt coordinate maths silently, with no way to detect it afterwards — which is why the rule is "never concurrent", not "be careful".
-- The canvas has **no accessibility tree**: `browser_click` cannot target tiles. Use `browser_run_code_unsafe` → `page.mouse.click(x, y)`. The HUD (toolbar, panels, stat readouts) *is* real DOM and can be read with `innerText`.
-- **A new city starts as a Settlement with most buildings locked** (see "Milestones" under the rules below). Play through the locks when judging progression. To test something later in the game, call `window.__cimulity.world.setMilestone(3)` to unlock everything, **while the game is running**: the placement lock lifts at once, but while paused the HUD, toolbar and message do not update. Then click `Dismiss` on the milestone message (or wait 10 seconds) before any screenshot. `resetWorld`, `resetFlat` and `regenerateTerrain` go back to Settlement, so call it after them, and say in the report that you used it.
+- The canvas has **no accessibility tree**: `browser_click` cannot target tiles. Use `browser_run_code_unsafe` → `page.mouse.click(x, y)`. The HUD (toolbar, panels, stat readouts) *is* real DOM and can be read with `innerText`. Panels take the pointer: a click on the bar, the goal card, an open side panel or the toolbar never reaches the map, so `recentre` on what you want to click.
+- **A new city starts as a Settlement with most buildings locked** (see "Milestones" under the rules below). Play through the locks when judging progression. To test something later in the game, call `window.__cimulity.world.setMilestone(3)` to unlock everything, **while the game is running**: the placement lock lifts at once, but while paused the panels, toolbar and message do not update. Then click `Dismiss` on the milestone message (or wait 20 seconds) before any screenshot. `resetWorld`, `resetFlat` and `regenerateTerrain` go back to Settlement, so call it after them, and say in the report that you used it.
 - `window.__cimulity.dev` exposes only `seedScene / setCameraTile / markDirty / resetWorld / saveNow / regenerateTerrain / resetFlat`. There is **no `executeClick`** — placement must go through real input, which is the point.
 
 ## Step 1 — Server
@@ -79,7 +79,7 @@ async (page) => {
         return {
           money: w.getMoney(), pop: w.getPopulation(), happiness: w.getHappiness(),
           tick: num(/Tick:\s*(\d+)/), speed: (t.match(/Speed:\s*(\S+)/) || [])[1],
-          demandR: num(/R:.*?([\d.]+)\n/), demandC: num(/C:.*?([\d.]+)\n/), demandI: num(/I:.*?([\d.]+)\n/),
+          demand: w.getDemand(),
           tool: (t.match(/Tool:\s*([^\n]+)/) || [])[1],
         };
       },
@@ -166,7 +166,7 @@ A click is suppressed after a drag (`justDragged`), so do not mix the two on one
 
 **Let time pass:** press `3` for 3× speed and `page.waitForTimeout(...)`. Growth runs on an interval, so a city needs real ticks before buildings appear, level up, or go derelict. Read `__kit.state()` before and after rather than guessing.
 
-**Overlays:** the `[Data]` button opens the data-view selector (None/Traffic/Jobs); `[Stats]` toggles the sparkline panel. Both are ordinary DOM buttons — click them by text.
+**Overlays:** the `Data` button opens the data-view selector (None/Traffic/Jobs); `Stats` opens the exact numbers and the charts. One panel shows at a time. Both are ordinary DOM buttons — click them by their accessible name, because a narrow window shows only their icons.
 
 ## The rules you need to play competently
 
@@ -178,7 +178,7 @@ You are blind to the visual channel the game teaches through (utility badges, ov
 - **Services (police / fire / hospital / school) also travel the road network**, but with distance decay: up to `SERVICE_RANGE_TILES = 24` road hops, and a tile only counts as covered at `SERVICE_COVERAGE_THRESHOLD_RAW = 64` of 255. So a station 24+ hops away is useless, and one 15 hops away gives partial coverage.
 - **Zones need road frontage to spawn at all** — a lot only forms where a cell's neighbour is a road.
 
-**Growth gates, in order:** power gates the initial spawn → water and all four services (at the building's north-west anchor) gate everything after it: filling the lot, level-ups, density → land value decides which level is *supported*, and congestion subtracts from it. Growth is evaluated every `ZONE_GROWTH_INTERVAL = 8` ticks. A building waits 8 to 14 of those passes between filling steps and level-ups; for homes only, happiness divides that wait by a pace of 0.5 (happiness 0.45 or less) to 1.5 (0.95 or more), 1 at 0.7, and never below 1 while Net/month is negative. The HUD's Happiness row shows it as `move-in +12%`, `no move-ins` when R demand is 0, or the plain score while no home can grow. Density also needs a level 5 building that fills its lot and strong demand, which a balanced city never has. Within 8 tiles of a **central station** any demand above the ordinary growth threshold is enough. The station also raises land value like a park, but over 8 tiles instead of 4; the strongest park or station counts, they never add up.
+**Growth gates, in order:** power gates the initial spawn → water and all four services (at the building's north-west anchor) gate everything after it: filling the lot, level-ups, density → land value decides which level is *supported*, and congestion subtracts from it. Growth is evaluated every `ZONE_GROWTH_INTERVAL = 8` ticks. A building waits 8 to 14 of those passes between filling steps and level-ups; for homes only, happiness divides that wait by a pace of 0.5 (happiness 0.45 or less) to 1.5 (0.95 or more), 1 at 0.7, and never below 1 while net flow (`/mo` in the bar) is negative. Stats shows it as `Homes fill 32% faster`, or `not now` while no home can fill. Density also needs a level 5 building that fills its lot and strong demand, which a balanced city never has. Within 8 tiles of a **central station** any demand above the ordinary growth threshold is enough. The station also raises land value like a park, but over 8 tiles instead of 4; the strongest park or station counts, they never add up.
 
 **Milestones** lock buildings until the city reaches a tier. A tier needs its population AND one of every building the current tier unlocked:
 
@@ -189,7 +189,7 @@ You are blind to the visual channel the game teaches through (utility badges, ov
 | Town | 300 | one each of those five | park |
 | City | 800 | one park | central station |
 
-Roads, zones, terrain tools and bulldoze are never locked. The tier rises by at most one per growth pass and never falls, even if the population does. A locked tool can be selected, but its footprint is red and a click changes nothing and costs nothing; the HUD and a banner say what is missing, both as DOM text. Buildings show no missing-water badge before Village.
+Roads, zones, terrain tools and bulldoze are never locked. The tier rises by at most one per growth pass and never falls, even if the population does. A locked tool can be selected, but its footprint is red and a click changes nothing and costs nothing; the goal card and a line above the toolbar say what is missing, both as DOM text. Buildings show no missing-water badge before Village.
 
 **Structures are placed NW-anchored** — your click is the top-left cell and the footprint extends right/down. Sizes: power plant, police, fire, hospital, school, central station = **2×2**; water tower and park = **1×1**. The whole footprint must be free.
 

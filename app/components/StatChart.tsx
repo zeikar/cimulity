@@ -2,27 +2,19 @@
 // WHY inline SVG instead of a chart library: zero additional deps; this is
 // the only chart in the codebase and the design is deliberately minimal.
 
+// The viewBox; the drawing is stretched to the panel's width.
 const W = 220;
-const H = 56;
+const H = 26;
 
 interface StatChartProps {
   label: string;
   color: string;
   values: number[];
-  format?: (n: number) => string;
+  format: (n: number) => string;
 }
 
 export function StatChart({ label, color, values, format }: StatChartProps) {
   const n = values.length;
-
-  // Current-value display — guard n=0 so we never index values[-1] or call
-  // format on undefined.
-  const valueLabel =
-    n === 0
-      ? '—'
-      : format != null
-        ? format(values[n - 1])
-        : String(values[n - 1]);
 
   // Build the polyline points string only when we have ≥2 points.
   // n<2: i/(n-1) is either NaN (n=1) or undefined (n=0), so skip the polyline.
@@ -45,25 +37,14 @@ export function StatChart({ label, color, values, format }: StatChartProps) {
   }
 
   return (
-    <div style={{ fontFamily: 'monospace', fontSize: '12px', color: 'white', marginBottom: '6px' }}>
-      <div style={{ marginBottom: '2px' }}>
-        <span style={{ color }}>{label}</span>
-        {': '}
-        <span style={{ color }}>{valueLabel}</span>
+    <div className="mt-1 text-[12px]">
+      <div className="flex justify-between gap-2">
+        <span>{label}</span>
+        <strong>{n > 0 && format(values[n - 1])}</strong>
       </div>
-      <svg
-        width={W}
-        height={H}
-        style={{ display: 'block', background: 'rgba(255,255,255,0.05)', borderRadius: '2px' }}
-      >
-        {pointsStr && (
-          <polyline
-            points={pointsStr}
-            fill="none"
-            stroke={color}
-            strokeWidth={1.5}
-          />
-        )}
+      {/* One unit of room above and below, so the line is not cut at its extremes. */}
+      <svg aria-hidden viewBox={`0 -1 ${W} ${H + 2}`} preserveAspectRatio="none" className="block h-7 w-full rounded-[2px] bg-well">
+        {pointsStr && <polyline points={pointsStr} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />}
       </svg>
     </div>
   );

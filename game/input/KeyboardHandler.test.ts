@@ -18,6 +18,13 @@ let onPauseToggle: Mock<() => void>;
 // Sentinel classes so `event.target instanceof HTMLInputElement` works without jsdom.
 class FakeInputElement {}
 class FakeTextAreaElement {}
+/** Stands in for any element; `inside` is the tag its closest() finds. */
+class FakeElement {
+  constructor(private inside: string | null) {}
+  closest(selector: string) {
+    return this.inside !== null && selector.split(', ').includes(this.inside) ? this : null;
+  }
+}
 
 beforeEach(() => {
   listeners = [];
@@ -31,6 +38,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('HTMLInputElement', FakeInputElement);
   vi.stubGlobal('HTMLTextAreaElement', FakeTextAreaElement);
+  vi.stubGlobal('Element', FakeElement);
   onToolChange = vi.fn<(tool: Tool) => void>();
   onSpeedChange = vi.fn<(tier: SpeedTier) => void>();
   onPauseToggle = vi.fn<() => void>();
@@ -54,6 +62,22 @@ describe('KeyboardHandler', () => {
     expect(onToolChange).not.toHaveBeenCalled();
     expect(onSpeedChange).not.toHaveBeenCalled();
     expect(event.preventDefault).toHaveBeenCalled();
+  });
+
+  it('leaves Space to a focused button or link, which it presses', () => {
+    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
+    for (const tag of ['button', 'a']) expect(fire(' ', new FakeElement(tag)).preventDefault).not.toHaveBeenCalled();
+    expect(onPauseToggle).not.toHaveBeenCalled();
+    fire(' ', new FakeElement(null));
+    expect(onPauseToggle).toHaveBeenCalledOnce();
+  });
+
+  it('Escape calls onEscape, then chooses Select; S only chooses Select', () => {
+    const calls: string[] = [];
+    new KeyboardHandler({ onToolChange: (tool) => calls.push(tool), onEscape: () => calls.push('escape') });
+    fire('Escape');
+    fire('s');
+    expect(calls).toEqual(['escape', Tool.SELECT, Tool.SELECT]);
   });
 
   it('1 / 2 / 3 trigger onSpeedChange with correct tiers (not onToolChange) and call preventDefault', () => {

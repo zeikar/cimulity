@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { lockedToolMessage, milestoneMessage, milestoneStatus, toolLockedUntil } from './milestoneStatus';
-import { MILESTONES, missingForNext } from '@/game/core/milestones';
+import type { MilestoneInput } from './milestoneStatus';
+import { laborStatus, laborWarning } from './laborStatus';
+import { MILESTONES, missingForGrowth, missingForNext } from '@/game/core/milestones';
 import { Tool } from '@/game/tools';
 
 const CITY = MILESTONES.length - 1;
 const ALL_SERVICES = missingForNext(1, []);
+
+/** A city with everything built and nothing wrong. */
+const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
+  milestoneStatus({ population, milestone, missingForNext: [], missingForGrowth: [], budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -12,62 +18,78 @@ describe('milestoneStatus', () => {
     [0, 30, 'Settlement', 'Village', 0.5, '30 / 60', 'Homes need jobs: zone commercial and industrial too.'],
     [1, 150, 'Village', 'Town', 0.5, '150 / 300', 'To grow past level 1, buildings need water and all four services.'],
     [2, 200, 'Town', 'City', 0.25, '200 / 800', 'Zone more blocks, and give them all four services.'],
-  ])('tier %i at %i people with everything built', (milestone, population, tier, name, progress, count, hint) => {
-    expect(milestoneStatus(population, milestone, [], 0, false)).toEqual({ tier, goal: { name, progress, count }, hint });
+  ])('tier %i at %i people with everything built', (milestone, population, tier, name, progress, count, advice) => {
+    expect(status(population, milestone)).toEqual({ tier, goal: { name, progress, count }, notice: null, needs: null, advice });
   });
 
-  it('lists only what is missing, and that explains a full bar', () => {
-    expect(milestoneStatus(0, 0, missingForNext(0, []), 0, false).hint).toBe('Village also needs: Power Plant.');
-    expect(milestoneStatus(130, 1, ALL_SERVICES, 0, false).hint).toBe('Town also needs: Water Tower, Police, Fire, Hospital, School.');
-    expect(milestoneStatus(315, 1, ['fire_station', 'school'], 0, false)).toEqual({
+  it('lists only what is missing, in place of the advice, and that explains a full bar', () => {
+    expect(status(0, 0, { missingForNext: missingForNext(0, []) })).toMatchObject({ needs: 'Village also needs: Power Plant.', advice: null });
+    expect(status(130, 1, { missingForNext: ALL_SERVICES }).needs).toBe('Town also needs: Water Tower, Police, Fire, Hospital, School.');
+    expect(status(1315, 1, { missingForNext: ['fire_station', 'school'] })).toEqual({
       tier: 'Village',
-      goal: { name: 'Town', progress: 1, count: '315 / 300' },
-      hint: 'Town also needs: Fire, School.',
+      goal: { name: 'Town', progress: 1, count: '1,315 / 300' },
+      notice: null,
+      needs: 'Town also needs: Fire, School.',
+      advice: null,
     });
-    expect(milestoneStatus(900, 2, ['park'], 0, false).hint).toBe('City also needs: Park.');
+    expect(status(900, 2, { missingForNext: ['park'] }).needs).toBe('City also needs: Park.');
   });
 
-  it('one warning hides the advice but keeps the goal and the missing list', () => {
-    expect(milestoneStatus(130, 1, [], 1, false)).toMatchObject({ goal: { count: '130 / 300' }, hint: null });
-    expect(milestoneStatus(130, 1, ['school'], 1, false)).toMatchObject({ goal: { count: '130 / 300' }, hint: 'Town also needs: School.' });
+  it('shows one notice: money, then jobs, then a lost building; the goal and the missing list stay', () => {
+    const all = { budgetWarning: 'money', laborWarning: 'jobs', missingForGrowth: ['power_plant', 'school'], missingForNext: ['school'] } as const;
+    expect(status(130, 1, all)).toMatchObject({ goal: { count: '130 / 300' }, notice: { tone: 'bad', text: 'money' }, needs: 'Town also needs: School.', advice: null });
+    expect(status(130, 1, { ...all, budgetWarning: null }).notice).toEqual({ tone: 'warn', text: 'jobs' });
+    // School is already named by the line for the next tier.
+    expect(status(130, 1, { ...all, budgetWarning: null, laborWarning: null }).notice).toEqual({ tone: 'bad', text: 'Buildings cannot grow without: Power Plant.' });
+    expect(status(130, 1, { budgetWarning: 'money' }).advice).toBeNull();
   });
 
-  it('two warnings hide the goal and the hint', () => {
-    expect(milestoneStatus(130, 1, ['school'], 2, false)).toEqual({ tier: 'Village', goal: null, hint: null });
+  it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {
+    const labor = laborStatus({ employed: 0, unemployed: 35, jobsCapacity: 0 });
+    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, congestion: 0, unemploymentRate: labor.rate }));
+    const missing = { missingForNext: missingForNext(1, []), missingForGrowth: missingForGrowth([]) };
+    expect(status(35, 1, { ...missing, laborWarning: laborWarning(labor, samples) })).toMatchObject({
+      notice: { tone: 'warn', text: '100% of workers have no job. Zone commercial or industrial land.' },
+      needs: 'Town also needs: Water Tower, Police, Fire, Hospital, School.',
+    });
+  });
+
+  it('a Settlement is not told about buildings it cannot place', () => {
+    expect(status(40, 0, { missingForNext: missingForNext(0, []), missingForGrowth: missingForGrowth([]) }).notice).toBeNull();
+  });
+
+  it('at City there is no goal, and nothing at all while the city is healthy', () => {
+    expect(status(1200, CITY)).toEqual({ tier: 'City', goal: null, notice: null, needs: null, advice: null });
+    expect(status(1200, CITY, { missingForGrowth: ['water_tower'] })).toEqual({
+      tier: 'City', goal: null, notice: { tone: 'bad', text: 'Buildings cannot grow without: Water Tower.' }, needs: null, advice: null,
+    });
   });
 
   it('shows the lower number when population falls below the current tier', () => {
-    expect(milestoneStatus(40, 2, [], 0, false)).toMatchObject({ tier: 'Town', goal: { progress: 0.05, count: '40 / 800' } });
+    expect(status(40, 2)).toMatchObject({ tier: 'Town', goal: { progress: 0.05, count: '40 / 800' } });
   });
 
-  it('from Town on, a slowed city gets the unhappy advice; the missing list and warnings still outrank it', () => {
+  it('from Town on, a slowed city gets the unhappy advice; the missing list and notices still outrank it', () => {
     const unhappy = 'Unhappy cities fill slowly: add jobs, services and parks.';
-    expect(unhappy.length).toBeLessThanOrEqual(70);
-    expect(milestoneStatus(500, 2, [], 0, true).hint).toBe(unhappy);
-    expect(milestoneStatus(1200, CITY, [], 0, true)).toEqual({ tier: 'City', goal: null, hint: unhappy });
-    expect(milestoneStatus(500, 2, ['park'], 0, true).hint).toBe('City also needs: Park.');
-    expect(milestoneStatus(500, 2, [], 1, true).hint).toBeNull();
-    expect(milestoneStatus(1200, CITY, [], 1, true).hint).toBeNull();
-    expect(milestoneStatus(150, 1, [], 0, true).hint).toBe('To grow past level 1, buildings need water and all four services.');
+    const slowed = true;
+    expect(status(500, 2, { slowed }).advice).toBe(unhappy);
+    expect(status(1200, CITY, { slowed })).toMatchObject({ goal: null, advice: unhappy });
+    expect(status(500, 2, { slowed, missingForNext: ['park'] })).toMatchObject({ needs: 'City also needs: Park.', advice: null });
+    expect(status(1200, CITY, { slowed, laborWarning: 'jobs' }).advice).toBeNull();
+    expect(status(150, 1, { slowed }).advice).toBe('To grow past level 1, buildings need water and all four services.');
   });
 
-  it('has no goal at City', () => {
-    expect(milestoneStatus(1200, CITY, [], 0, false)).toEqual({ tier: 'City', goal: null, hint: null });
-  });
-
-  it('keeps every hint within the two lines the HUD has room for', () => {
+  it('keeps every advice and missing list within two lines of the goal card', () => {
     for (let milestone = 0; milestone < CITY; milestone++) {
-      for (const missing of [[], missingForNext(milestone, [])]) {
-        expect(milestoneStatus(0, milestone, missing, 0, false).hint!.length).toBeLessThanOrEqual(70);
-        expect(milestoneStatus(1, milestone, missing, 0, false).hint!.length).toBeLessThanOrEqual(70);
-      }
+      for (const population of [0, 1]) for (const slowed of [false, true]) expect(status(population, milestone, { slowed }).advice!.length).toBeLessThanOrEqual(70);
+      expect(status(0, milestone, { missingForNext: missingForNext(milestone, []) }).needs!.length).toBeLessThanOrEqual(70);
     }
   });
 });
 
 describe('milestoneMessage', () => {
   it.each([
-    [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*The Level tool is free\.$/],
+    [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*The Level tool is free\.$/],
     [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
     [3, 'Your town is now a City!', 'Unlocked: Central Station.', /buildings within 8 tiles can grow denser\. Expect more traffic\.$/],
   ])('tier %i', (to, title, unlocked, body) => {

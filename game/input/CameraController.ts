@@ -33,12 +33,18 @@ export class CameraController {
   }
 
   private attachListeners(): void {
-    this.canvas.addEventListener('pointermove', this.handlePointerMove);
-    this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
+    // On the window, not the canvas: the bar and the footer lie along the edges.
+    window.addEventListener('pointermove', this.handlePointerMove);
+    document.documentElement.addEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
   }
 
   private handlePointerMove = (event: PointerEvent): void => {
+    // Pointing at a control means using it, not moving the map.
+    if (event.target instanceof Element && event.target.closest('button, a, aside, [role=toolbar]')) {
+      this.stopEdgePan();
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
     this.pointerX = event.clientX - rect.left;
     this.pointerY = event.clientY - rect.top;
@@ -133,8 +139,8 @@ export class CameraController {
   }
 
   detach(): void {
-    this.canvas.removeEventListener('pointermove', this.handlePointerMove);
-    this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    document.documentElement.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('wheel', this.handleWheel);
     this.stopEdgePan();
   }

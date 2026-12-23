@@ -1,0 +1,78 @@
+// toolInfo: what the interface says about each tool, in one table: its name, group, price,
+// upkeep and what it does. The numbers come from the constants the simulation uses.
+
+import { PARK_RADIUS } from '@/game/core/LandValueMap';
+import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
+import { isStructureType } from '@/game/core/StructureMap';
+import { BULLDOZE_COST, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep } from '@/game/core/World';
+import { Tool } from '@/game/tools';
+
+/** How far a service covers enough for buildings to grow, in steps along a road from its tile at the building; toolInfo.test.ts measures it. */
+export const SERVICE_REACH = { besideRoad: 18, secondRow: 12 } as const;
+
+export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Buildings' | 'Terrain' | 'Bulldoze';
+
+export interface ToolInfo {
+  name: string;
+  group: ToolGroup;
+  /** Price of a tile, or of a whole building. */
+  cost: number;
+  /** A month, for each of the same. */
+  upkeep: number;
+  /** Price and effect, as the strip above the toolbar says them; empty for Select, which has no strip. */
+  description: string;
+}
+
+export function formatNumber(n: number): string {
+  return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
+function zone(name: string, use: string): ToolInfo {
+  return { name, group: 'Zones', cost: ZONE_COST, upkeep: 0, description: `${ZONE_COST} a tile. ${use} Needs a road and power.` };
+}
+
+function building(tool: Tool, name: string, effect: string): ToolInfo {
+  if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
+  const cost = structureCost(tool);
+  const upkeep = structureUpkeep(tool);
+  return { name, group: 'Buildings', cost, upkeep, description: `${formatNumber(cost)}, then ${formatNumber(upkeep)} a month. ${effect}` };
+}
+
+function terrain(name: string, effect: string): ToolInfo {
+  return { name, group: 'Terrain', cost: 0, upkeep: 0, description: `Free. ${effect}` };
+}
+
+const SERVICE = `Buildings need it to grow past level 1. Reaches ${SERVICE_REACH.besideRoad} tiles along roads.`;
+
+/** In the order of the toolbar. */
+export const TOOL_INFO: Record<Tool, ToolInfo> = {
+  [Tool.SELECT]: { name: 'Select', group: 'Select', cost: 0, upkeep: 0, description: '' },
+  [Tool.ROAD]: {
+    name: 'Road',
+    group: 'Road',
+    cost: ROAD_COST,
+    upkeep: ROAD_UPKEEP,
+    description: `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Carries power, water and services.`,
+  },
+  [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
+  [Tool.ZONE_COMMERCIAL]: zone('Commercial', 'Shops and jobs.'),
+  [Tool.ZONE_INDUSTRIAL]: zone('Industrial', 'Jobs.'),
+  [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', 'Powers buildings beside its roads.'),
+  [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', 'Buildings need water to grow past level 1.'),
+  [Tool.POLICE_STATION]: building(Tool.POLICE_STATION, 'Police', SERVICE),
+  [Tool.FIRE_STATION]: building(Tool.FIRE_STATION, 'Fire', SERVICE),
+  [Tool.HOSPITAL]: building(Tool.HOSPITAL, 'Hospital', SERVICE),
+  [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', SERVICE),
+  [Tool.PARK]: building(Tool.PARK, 'Park', `Raises land value within ${PARK_RADIUS} tiles.`),
+  [Tool.CENTRAL_STATION]: building(Tool.CENTRAL_STATION, 'Central Station', `Fully grown buildings within ${CENTRAL_STATION_RADIUS} tiles can grow denser.`),
+  [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
+  [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
+  [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),
+  [Tool.BULLDOZE]: {
+    name: 'Bulldoze',
+    group: 'Bulldoze',
+    cost: BULLDOZE_COST,
+    upkeep: 0,
+    description: `${BULLDOZE_COST} a tile, or ${BULLDOZE_COST} for a whole placed building. Works without money too.`,
+  },
+};

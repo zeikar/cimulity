@@ -83,6 +83,7 @@ export default defineConfig({
         'game/core/TrafficMap.ts',
         'game/core/LaborMarketMap.ts',
         'app/hooks/sampleStats.ts',
+        'app/hooks/toolInfo.ts',
         'app/hooks/citySummary.ts',
         'app/hooks/laborStatus.ts',
         'app/hooks/budgetStatus.ts',

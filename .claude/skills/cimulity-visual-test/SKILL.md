@@ -81,8 +81,8 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 
 **Unlock the buildings if the scene needs them.** `seedScene` refuses structure tiles, so power plants, services, parks and the central station are placed with their tools, and a new city has all of them locked except the power plant. Call `window.__cimulity.world.setMilestone(3)` first:
 
-- Call it **while the game is running**. While paused, the placement lock lifts but the toolbar, HUD and message do not update.
-- It shows the milestone message at top centre. Click `Dismiss` (or wait 10 seconds) before taking a screenshot.
+- Call it **while the game is running**. While paused, the placement lock lifts but the toolbar, panels and message do not update.
+- It shows the milestone message at the top left. Click `Dismiss` (or wait 20 seconds) before taking a screenshot.
 - `dev.resetWorld()`, `dev.resetFlat()` and `dev.regenerateTerrain()` go back to Settlement (0), so call it after them.
 - Missing-water badges are only drawn from Village (1) up, so a badge check needs at least `setMilestone(1)`.
 

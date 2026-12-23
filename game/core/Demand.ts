@@ -50,8 +50,8 @@ export const COMMERCIAL_CAPACITY_SHARE = 0.25;
 // jobs or levels, so nothing the player painted could change the ratio). Must stay strictly between
 // GROWTH_DEMAND_THRESHOLD (so the R gates stay open when balanced) and DENSITY_DEMAND_THRESHOLD (so
 // migration alone can never densify, except near a central station, where World.tick accepts any
-// demand above GROWTH_DEMAND_THRESHOLD); set at the low end, where it fills exactly one of the HUD's ten
-// blocks. Merges are deliberately outside that band: canMerge keys on built-out parcels and accepts
+// demand above GROWTH_DEMAND_THRESHOLD); set at the low end, so a balanced city shows little demand.
+// Merges are deliberately outside that band: canMerge keys on built-out parcels and accepts
 // this floor, so a balanced city still consolidates land.
 export const MIGRATION_PRESSURE = 0.1;
 

@@ -9,7 +9,8 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │                    React Shell                               │
 │  - HUD mirrors (fps, camera, sim) + toolbar control state    │
 │    (tool, speed, pause, mute) + buffered toolbar commands    │
-│  - GameCanvas, GameHUD, Toolbar, MilestoneBanner             │
+│  - GameCanvas; over it one column: TopBar, GoalCard, one     │
+│    side panel, Toolbar, StatusBar                            │
 │  - HomeScreen or CityScreen (the game), never both           │
 └────────────────────┬────────────────────────────────────────┘
                      │ Callbacks & Events
@@ -77,24 +78,30 @@ cimulity/
 │   ├── components/               # React components
 │   │   ├── HomeScreen.tsx        # Continue, New Game, Load Game
 │   │   ├── MapPicture.tsx        # A map picture drawn as the diamond the game shows
-│   │   ├── CityScreen.tsx        # The running game: canvas, HUD, toolbar, Menu button
+│   │   ├── CityScreen.tsx        # The running game: canvas, and the column of panels over it
 │   │   ├── GameCanvas.tsx        # PixiJS mount point
-│   │   ├── GameHUD.tsx           # HUD overlay
-│   │   ├── DataViewPanel.tsx     # Traffic/Jobs data-view toggle + legend
+│   │   ├── TopBar.tsx            # City figures, pause, speed, Data, Stats, Mute, Menu
+│   │   ├── GoalCard.tsx          # Way to the next tier, or the tier-reached message
+│   │   ├── TileInfoPanel.tsx     # Side panel: the clicked tile
+│   │   ├── DataViewPanel.tsx     # Side panel: Traffic/Jobs data-view toggle + legend
+│   │   ├── StatsPanel.tsx        # Side panel: exact numbers and charts (StatChart.tsx)
 │   │   ├── Toolbar.tsx           # Tool selection UI (locked tools dimmed, still selectable)
-│   │   ├── MilestoneBanner.tsx   # Tier-reached message, or why the held tool is locked
-│   │   └── StatusBar.tsx         # Bottom bar: intro, GitHub link, hub credit
-│   ├── hooks/                    # Derived-state helpers for the HUD, stats panel and home screen
+│   │   ├── DebugPanel.tsx        # Development only: FPS, tick, camera, selected tile
+│   │   ├── StatusBar.tsx         # Bottom bar: intro, GitHub link, hub credit
+│   │   ├── ui.tsx                # Shared button classes, Panel, Row
+│   │   └── icons.tsx             # Glyphs
+│   ├── hooks/                    # Derived-state helpers for the game's panels and the home screen
 │   │   ├── citySummary.ts        # Every home-screen sentence about a saved city
-│   │   ├── laborStatus.ts        # Employment/unemployment HUD text from labor-market scalars
-│   │   ├── budgetStatus.ts       # Net-flow/funded-%/warning HUD text from budget scalars
-│   │   ├── milestoneStatus.ts    # Every milestone/locked-tool sentence: HUD goal, tooltip, banner
-│   │   ├── migrationStatus.ts    # Happiness row text: what happiness does to home growth
+│   │   ├── toolInfo.ts           # Name, group, price, upkeep and description of every tool
+│   │   ├── laborStatus.ts        # Job numbers and the no-jobs warning, from labor-market scalars
+│   │   ├── budgetStatus.ts       # Net flow, funded % and the money warning, from budget scalars
+│   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
+│   │   ├── migrationStatus.ts    # "Homes fill" text: what happiness does to home growth
 │   │   └── sampleStats.ts        # Stats-panel time series: append, same-tick replace, restart
 │   ├── page.tsx                  # Home screen or game
 │   ├── layout.tsx                # Root layout
 │   ├── manifest.ts               # PWA manifest
-│   └── globals.css               # Global styles
+│   └── globals.css               # Colour tokens and global styles
 │
 ├── game/                         # Game engine code
 │   ├── input/                    # Input layer (events → coords + active tool)
@@ -202,7 +209,7 @@ tileY = (screenY/16 - screenX/32) / 2
 
 ### Camera System
 
-- **Pan**: Move cursor within 32px of any canvas edge; speed scales with proximity (up to 600px/s)
+- **Pan**: Move cursor within 32px of any window edge, also over the bar and the footer but not over a button, link, side panel or the toolbar; speed scales with proximity (up to 600px/s)
 - **Zoom**: Mouse wheel zooms around cursor position (not center)
 - **Constraints**: Pan limited to map boundaries, zoom 0.25x - 2x
 - **Opening position**: `startTile` picks the centre of the best 17x17 window: the one with the most built tiles, or on an empty map the one with the most flat land, preferring the middle. In a city it then moves to the middle of what is built in that window. A window resize keeps the middle of the view in place
@@ -304,7 +311,7 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 - **Traffic assignment** (`game/core/trafficAssignment.ts` + `TrafficMap.ts`): consumes the labor market's `CommuteFlow[]` and loads each flow's worker count onto every road tile along the *exact* shortest road path from its origin to its exact destination. Flows are grouped by destination and a single reverse BFS is run per distinct destination (not one shared multi-source BFS) — an overflow flow may have been matched to a farther job than the nearest one, so routing must stay per-destination-exact. Load is normalized against `TRAFFIC_CAPACITY` (`100 * POPULATION_PER_TILE_LEVEL`, still 500 — chained to the same per-structure-tile-per-level commuter unit `buildingCapacity` multiplies, not re-derived from `POPULATION_PER_LEVEL` in parallel, so modelling labor participation later cannot silently decalibrate it) into a `0..255` congestion value per road tile. It is calibrated from the un-normalized trip loads measured in two play-verified cities — a single-corridor city, whose mid-corridor tiles carry the whole employed population and so saturate, versus an ordinary lattice with jobs among the homes, whose busiest street carries only the handful of short commutes that overlap on it. Capacity sits in the gap: the corridor city reads near-saturated — un-clamped at the sizes measured, and clamping only once its employed population passes the capacity — and takes roughly one `LEVEL_THRESHOLDS` band of land-value penalty, enough to FREEZE the level-up, structure-grow, and density rungs for a marginal building along that corridor (the intended bite), while an ordinary layout is merely nudged and stays below every growth-gate margin measured there. Neither reading can abandon anything: congestion is absent from the value the abandonment sweep reads. The measured loads, the rejected alternatives, and the numbers live in the `TRAFFIC_CAPACITY` JSDoc, which is the single source for them. `TrafficMap.getCongestionIndex()` reduces the whole grid to a single congestion-intensity-weighted mean in `[0, 1]` (`Σc_i² / (255 · Σc_i)`, each tile's own congestion doubling as its weight) for the happiness KPI below.
 - **Feedback into land value and happiness**: `LandValueMap.recompute` takes the `TrafficMap` as a fourth argument and subtracts a proximity-weighted congestion penalty (see the land-value formula above); `World`'s happiness formula subtracts `HAPPINESS_W_TRAFFIC * getCongestionIndex()` (0.15) from the three positive terms (land value × 0.5, employment × 0.3, and `HAPPINESS_W_BUDGET` × `budgetHealthScore` at 0.2 — see `World.getHappiness()`); `budgetHealthScore(money, monthlyIncome, monthlyUpkeep)` blends `BUDGET_W_STOCK` × treasury/`STARTING_FUNDS` with `BUDGET_W_FLOW` × a projected monthly net-flow score (1 at any surplus, 0 at a `BUDGET_DEFICIT_SPAN` deficit), both weights 0.5, derived each recompute from the same `monthlyTaxIncome`/`monthlyUpkeep` helpers the settlement uses (step 5 above) and not persisted; the employment term reads only the unemployment rate, clamped against `MIGRATION_UNEMPLOYMENT_CUTOFF`, so a job surplus (unfilled vacancies) reads full marks and only a worker surplus (unemployment) drags it down. The land-value term averages over homes, and an abandoned home counts as 0, because skipping it would raise that average as homes empty (the score as a whole can still rise, when the emptied homes held unemployed workers). Happiness has exactly one edge back into the simulation: `migrationPace` (`game/core/migrationPace.ts`) turns it into a pace of 0.5 to 1.5 (1 at happiness 0.7) that divides the level-up/structure-grow cooldown of homes. It never feeds demand, spawn, density, merges, workplaces, or abandonment, so an unhappy city fills slowly but neither shrinks nor gets stuck; and while monthly upkeep exceeds tax income the pace never drops below 1, because those homes are what outgrows the upkeep before the funding freeze. The dirty-cascade edge is `markTrafficDirty()` → `dirtyLandValueAndHappiness()`, and `markLaborDirty()` routes through `markTrafficDirty()` so that edge fires from one place — giving the full chain `markLaborDirty()` → `markTrafficDirty()` → `dirtyLandValueAndHappiness()`, alongside the parallel `markDemandDirty()`. All cascades fire at **mark time**, never at recompute time, so a drain-on-read call between ticks (e.g. the data-view overlay's `getTrafficMap()`) never silently clears a pending land-value/happiness refresh. Each tick, traffic resolves (dirty-or-cadence, force-refreshing labor inside `recomputeTraffic`) before land value, and both are then frozen read-only snapshots for the rest of the tick (see the tick pipeline above) — so the full loop (traffic → land value → growth → buildings → labor → traffic) runs ACROSS ticks, never within one: growth-pass building changes only set dirty flags at the end of a tick, resolved at the start of the next (one-tick lag). What congestion can do inside that loop is bounded to growth: it gates level-up, structure-grow, and the density bump, and it feeds the happiness KPI and the data-view overlay — but it can never abandon a building, because the abandonment sweep reads the uncongested land value (step 6 above; the argument lives at the sweep in `World.tick`). Congestion therefore FREEZES growth where it bites rather than condemning; the growth-side loop is unchanged, and only its verdict-side edge — dereliction deleting the commuters whose congestion condemned the building — is cut. Level 1 remains a floor on abandonment in its own right (`maxSupportedLevel` floors at 1, so a level-1 building never abandons at any land value).
 - **Dirty/lazy pattern**: both holders mirror the coverage-map holders (`recompute(...)`/`clear()`), but `getTrafficMap()` and `getLaborMarket()` *drain* dirtiness on read (recompute-if-dirty before returning) — the coverage getters do not. `CommandDispatcher` mark-only-dirties both traffic and labor (no eager drain — the getters already drain lazily) whenever a tool-driven edit invalidates power/water/service coverage (any structure or road change) or removes a building — a bulldozed building changes the origin/destination set, so it feeds the same invalidation path.
-- **Data-view overlay** (`game/render/dataView.ts`, `dataViewColors.ts`, `game/render/overlays/DataViewOverlay.ts`, `app/components/DataViewPanel.tsx`): render-only — reads `world.getTrafficMap()` and `world.getLaborMarket().getFlows()`, never mutates core, respecting the layer boundary; its drain-on-read contract is unchanged by the feedback wiring above. A HUD panel toggles None/Traffic/Jobs. Traffic draws a green→yellow→red diamond over each loaded (congestion > 0) road tile; Jobs draws a red→yellow→green employment-share diamond over each building's footprint cells (grey = "no data," i.e. abandoned or zero-worker/zero-capacity; a road-less but occupied building is red, not grey, since it represents real unemployment/unfillable capacity rather than missing data).
+- **Data-view overlay** (`game/render/dataView.ts`, `dataViewColors.ts`, `game/render/overlays/DataViewOverlay.ts`, `app/components/DataViewPanel.tsx`): render-only — reads `world.getTrafficMap()` and `world.getLaborMarket().getFlows()`, never mutates core, respecting the layer boundary; its drain-on-read contract is unchanged by the feedback wiring above. A side panel toggles None/Traffic/Jobs. Traffic draws a green→yellow→red diamond over each loaded (congestion > 0) road tile; Jobs draws a red→yellow→green employment-share diamond over each building's footprint cells (grey = "no data," i.e. abandoned or zero-worker/zero-capacity; a road-less but occupied building is red, not grey, since it represents real unemployment/unfillable capacity rather than missing data).
 
 ### Home Screen and City Saves
 
@@ -356,6 +363,14 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 - **React ↔ Pixi bridge**: `GameCanvas` keeps the latest callbacks in `callbacksRef` and exposes a `stableForwarders` ref whose identity never changes — the mount effect captures forwarders once, so React re-renders never re-mount the Pixi session.
 - **Slope geometry**: `tileCornerHeights(terrain, x, y)` is the single source of truth for the four diamond corner heights; `projectTileCornerScreen(tile, corner, cornerHeight)` in `IsoTransform.ts` is the single source of truth for screen projection. `computeTerrainZIndex(renderHeight, x, y)` lives in `game/render/terrain/terrainZIndex.ts` as a pure helper used by both `DiamondTileVisual` (mount zIndex) and `screenToTileWithTerrain` (same-band tie-break). `DiamondTileVisual` uses corner heights for top fill + outline + per-triangle shading; `screenToTileWithTerrain` uses them for the picking hit-test over a `MAX_ELEVATION`-row neighborhood scan. `polygonContains` uses inclusive boundary semantics. `SelectionRenderer` uses corner heights for hover/select/drag-preview outlines. All five callers read from the same helpers.
 - **Lighting model**: `lighting.ts` defines `LIGHT_DIR_WORLD` (surface-to-light; currently world pure-west `+` above, which iso-projects to screen ~10 o'clock — visually "upper-left / NW on screen") and `faceBrightness(normal)` (`AMBIENT + DIFFUSE * max(0, dot(normal, LIGHT_DIR_WORLD)) / FLAT_DOT`, normalized so flat-up maps to exactly 1.0 — preserves the current flat-tile palette). The `y = 0` component is a design choice: world N/S slope normals get equal brightness; E-W contrast is the dominant cue. `DiamondTileVisual` lifts each triangle's three corners to tile/world space `(x, y, h * LIGHTING_Z_SCALE)`, takes `upwardTriangleNormal` (scoped to terrain top triangles; vertical walls would need a different helper), and shades via `faceBrightness`. Building drop-shadow direction is derived from the same vector via `shadowOffsetScreen(z)` (length scaled by `SHADOW_LENGTH_SCALE` for a stylized look). Building walls do not use it: they have fixed factors, 0.74 left and 1.0 right, in `buildingKit.ts`.
+
+### Panels over the Map
+
+`CityScreen` lays one flex column over the canvas: `TopBar`, a middle row (goal card, and one side panel at a time), the toolbar and the footer. They are siblings in that column, so they cannot overlap and need no fixed positions, estimated heights or z-index. The column lets the pointer through to the map and every panel takes it, so a click never builds on land hidden under a panel.
+
+- **CSS only decides the layout**: React never reads the window size. `CityScreen` only stores on which side of the middle row the player clicked, so tile info opens away from the tile. Write every threshold in rem (`sm:`, `lg:`, `min-[55rem]:`); Tailwind sorts px queries before its rem ones, so a px threshold would lose to a smaller `sm:`.
+- **Colours** are the `@theme` tokens in `app/globals.css`: green is chosen or fine, amber is missing or locked, red is losing money or refused.
+- **Focus**: `mousedown` on a button is prevented, so a mouse click leaves no focus behind and Space goes on pausing. A button reached with Tab gets Space itself.
 
 ### React StrictMode Safety
 

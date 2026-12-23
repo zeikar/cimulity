@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MILESTONES, growthBuildingsStanding, isValidMilestone, missingForNext, nextMilestone, requiredMilestone } from './milestones';
+import { MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone } from './milestones';
 import { TileType } from './Tile';
 import { isStructureType } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
@@ -61,11 +61,12 @@ describe('missingForNext', () => {
   });
 });
 
-describe('growthBuildingsStanding', () => {
+describe('missingForGrowth', () => {
   it('needs the power plant, the water tower and all four services, and nothing else', () => {
     const needed: StructureType[] = ['power_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school'];
-    expect(growthBuildingsStanding(standing(needed))).toBe(true);
-    for (const missing of needed) expect(growthBuildingsStanding(standing(ALL_TYPES.filter((type) => type !== missing)))).toBe(false);
+    expect(missingForGrowth(standing(needed))).toEqual([]);
+    expect(missingForGrowth([])).toEqual(needed);
+    for (const missing of needed) expect(missingForGrowth(standing(ALL_TYPES.filter((type) => type !== missing)))).toEqual([missing]);
   });
 });
 

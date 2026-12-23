@@ -47,12 +47,11 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
 
 **Display**
 - The page opens on a home screen with Continue, New Game, and Load Game. A new game gets a random map, shown before you start; draw another, or type a seed, because the same seed always makes the same map. Cities are saved in this browser only
-- HUD shows the current tier and progress to the next one, with the buildings still missing or a short tip. Locked tools are dimmed but selectable: holding one explains what unlocks it, and its footprint previews red, as it does for anything that cannot be built there or paid for. Reaching a tier shows a message that lists the new buildings
-- HUD shows projected net flow (income minus upkeep) and the percentage of last month's upkeep actually funded, plus a warning line for growth-freezing shortfalls or a low treasury runway
-- Happiness KPI (0–1): land value, jobs, and budget weighted, minus a congestion penalty; emptied homes count as land value 0. Its HUD row shows how much faster or slower homes grow (`move-in +12%`), `no move-ins` when R demand is 0, or the plain score while a power plant, water tower or service is missing or upkeep went unpaid
-- Toggleable statistics panel (population/money/happiness/congestion/unemployment sparklines) and a data-view overlay (None/Traffic/Jobs)
+- A bar at the top shows population and tier, money and projected net flow (income minus upkeep), R/C/I demand, happiness and the date. A goal card shows progress to the next tier with the buildings still missing or a short tip, and the most pressing problem: unpaid or unaffordable upkeep, workers without jobs, or a lost building without which nothing grows. Locked tools are dimmed but selectable: holding one explains what unlocks it, and its footprint previews red, as it does for anything that cannot be built there or paid for. Reaching a tier shows a message that lists the new buildings
+- Happiness KPI (0–1): land value, jobs, and budget weighted, minus a congestion penalty; emptied homes count as land value 0. The bar shows it as a percentage; Stats says how much faster or slower homes fill (`32% faster`), or `not now` when R demand is 0, a power plant, water tower or service is missing, or upkeep went unpaid
+- One side panel at a time, a sheet on a phone: tile info, Stats (exact budget and job numbers, and population/money/happiness/traffic/unemployment sparklines), or Data (the None/Traffic/Jobs overlay)
 - Vector buildings whose shape and roof show use, level and density, with dark windows without power and drained colours when abandoned; dot-art ground, yards and trees; autotiled roads with smooth diagonal ribbons, junction hubs, and sidewalk aprons; park/street decorations plus coastal sand and highland rock bands
-- Four short synthesized sounds: laying roads or zones and shaping terrain, placing a building, demolishing, and reaching a tier. An action that changes nothing is silent. A Mute button in the toolbar turns them off, and the choice is remembered in the browser
+- Four short synthesized sounds: laying roads or zones and shaping terrain, placing a building, demolishing, and reaching a tier. An action that changes nothing is silent. A Mute button in the top bar turns them off, and the choice is remembered in the browser
 
 Next focus: continued tool-feedback polish.
 
@@ -69,16 +68,16 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000) to play!
 
 ### Controls
-- **Pan**: Move cursor to any screen edge to scroll (speed scales with proximity to edge)
+- **Pan**: Move cursor to any screen edge to scroll (speed scales with proximity to edge), but not over a button or panel
 - **Zoom**: Mouse wheel (zooms around cursor)
 - **Select Tile**: Left-click on any tile
 - **Hover**: Move mouse over tiles to see highlight
-- **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police station, D fire station, H hospital, L school, K park, N central station
+- **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police, D fire, H hospital, L school, K park, N central station
 - **Terrain**: R raise, F lower, G level/flatten
 - **Time**: Space pause/resume, 1/2/3 speed
 - **Sound**: M mute/unmute
 - **Menu** (top-right) saves and returns to the home screen
-- **Panels**: **[Stats]** (top-right) toggles the sparkline panel. **[Data]** opens the data-view selector; its None/Traffic/Jobs buttons switch the overlay, and closing the selector leaves the chosen overlay active
+- **Panels** (top-right): **Stats** shows numbers and charts. **Data** opens the data-view selector; its None/Traffic/Jobs buttons switch the overlay, and closing the selector leaves the chosen overlay active. Escape drops the held tool, and with Select held it closes the open panel
 
 ## Tech Stack
 
