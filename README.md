@@ -18,17 +18,27 @@ Cimulity is a SimCity-style city builder built with Next.js, TypeScript, and Pix
 
 ## Project Status
 
-MVP-1 is playable and in active development. It is an open-ended sandbox: there is no win/lose condition, and the treasury floors at 0 instead of going into debt.
+MVP-1 is playable and in active development. It is an open-ended sandbox: population milestones give the city goals, but there is no win/lose condition, and the treasury floors at 0 instead of going into debt.
 
 **Map and tools**
 - 64x64 isometric map with camera pan/zoom, hover/select, and drag previews
-- Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land
-- Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, and parks
+- Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land and every placed structure needs it too
+- Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, parks, and central stations
+- Four population tiers unlock the buildings. Each step up also needs one of every building the current tier unlocked, and the city rises at most one tier per growth pass (every 8 ticks):
+
+  | Tier | Population | Must be standing | Unlocks |
+  |---|---|---|---|
+  | Settlement | 0 | | Power plant |
+  | Village | 60 | Power plant | Water tower, police, fire, hospital, school |
+  | Town | 300 | One each of those five | Park |
+  | City | 800 | Park | Central station |
+
+  Roads, zones, terrain tools, and bulldoze are never locked. A tier once reached is kept until New City, even if the population falls or a required building is demolished
 
 **Simulation**
 - Fixed-timestep loop with speed/pause controls, autosave, and New City reset
-- Zone growth needs power to spawn or grow at all; structure growth, level-up, and the density bump additionally need water, all four service coverages at the anchor, and enough anchor land value
-- Land value = road proximity (0.40) + zone-mix diversity (0.10) + service coverage (0.50, avg of the four), plus park proximity (+0.25 max) and minus road congestion (−0.20 max); a park is an amenity, not a fifth coverage service
+- Zone growth needs power to spawn or grow at all; structure growth, level-up, and the density bump additionally need water, all four service coverages at the anchor, and enough anchor land value. The density bump also needs demand well above the balanced level, except within 8 tiles of a central station, where any demand above the ordinary growth threshold is enough
+- Land value = road proximity (0.40) + zone-mix diversity (0.10) + service coverage (0.50, avg of the four), plus park or central station proximity (+0.25 max; within 4 tiles of a park or 8 of a station, strongest one wins) and minus road congestion (−0.20 max); both are amenities, not coverage services
 - Population, workforce, and job capacity derive from each building's built structure area, level, and density tier; a fully built-out lot can merge with an equally built-out, aligned neighbour of the same zone (capacity-conserving at equal density tiers, capacity-gaining across mixed tiers), unlocking the top density tier
 - An aggregate labor market matches workers to jobs over the road graph; the resulting commute flows load each road tile into a per-tile congestion value
 - R/C/I demand derives from labor-market balance (jobs vs. workers; commercial also tracks its retail share), with a small damped floor (in-migration for R, an external-market pull for C/I) that keeps each bar off exact zero at a fully employed balance
@@ -36,6 +46,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: there 
 - Money is monthly tax income minus structure and road upkeep, and placing anything spends from it. A month that can't pay its upkeep in full freezes building growth (level-up, structure growth, density, merges) until a month is paid in full again; new buildings still spawn, nothing is abandoned over it, and an empty treasury never blocks demolition
 
 **Display**
+- HUD shows the current tier and progress to the next one, with the buildings still missing or a short tip. Locked tools are dimmed but selectable: holding one explains what unlocks it, and its footprint previews red. Reaching a tier shows a message that lists the new buildings
 - HUD shows projected net flow (income minus upkeep) and the percentage of last month's upkeep actually funded, plus a warning line for growth-freezing shortfalls or a low treasury runway
 - Happiness KPI (0–1, display-only): land value, jobs, and budget weighted, minus a congestion penalty
 - Toggleable statistics panel (population/money/happiness/congestion/unemployment sparklines) and a data-view overlay (None/Traffic/Jobs)
@@ -60,7 +71,7 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 - **Zoom**: Mouse wheel (zooms around cursor)
 - **Select Tile**: Left-click on any tile
 - **Hover**: Move mouse over tiles to see highlight
-- **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police station, D fire station, H hospital, L school, K park
+- **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police station, D fire station, H hospital, L school, K park, N central station
 - **Terrain**: R raise, F lower, G level/flatten
 - **Time**: Space pause/resume, 1/2/3 speed
 - **Panels**: **[Stats]** (top-right) toggles the sparkline panel. **[Data]** opens the data-view selector; its None/Traffic/Jobs buttons switch the overlay, and closing the selector leaves the chosen overlay active
@@ -89,10 +100,12 @@ See [docs/architecture.md](docs/architecture.md) for the full layer diagram, dir
 ### MVP-2
 
 - [x] **Services** - Police, fire, hospital, and school coverage all shipped (road-network + distance falloff); the coverage family has four members (police/fire/hospital emergency trio + school education); level-up gates on all four at the anchor
-- [x] **Parks** - Park tile shipped (forest-green, keyboard K, cost 100); raises nearby land value (Chebyshev radius 4, additive +0.25 max, nearest-park strongest-wins); park is a land-value amenity — it is NOT a fifth coverage service (the formula is road 0.40 + diversity 0.10 + service 0.50, plus the additive park +0.25 and a subtractive road-congestion penalty of −0.20 max)
+- [x] **Parks** - Park tile shipped (forest-green, keyboard K, cost 100); raises nearby land value (Chebyshev radius 4, additive +0.25 max; the strongest park or central station wins); park is a land-value amenity — it is NOT a fifth coverage service (the formula is road 0.40 + diversity 0.10 + service 0.50, plus the additive park/central-station +0.25 and a subtractive road-congestion penalty of −0.20 max)
+- [x] **Population milestones** - Settlement, Village (60), Town (300), and City (800) unlock buildings in steps; the highest tier reached is saved with the city
+- [x] **Central station** - The City reward (2×2, keyboard N, cost 3,000, upkeep 600 a month): lets fully grown buildings within 8 tiles densify on balanced demand, and raises land value there like a wide-reaching park
 - [x] **Happiness/statistics** - Display-only happiness KPI (0..1) and a statistics panel with population/money/happiness/congestion/unemployment sparklines; happiness does not yet feed simulation
 - [ ] **Sound effects** - Audio feedback
-- [x] **Land-value model** - Road weight rebalanced 0.7→0.40, diversity 0.3→0.10; the four coverage services now contribute a combined service term (weight 0.50, average of the four normalised coverages) atop the additive park bonus (+0.25) and a subtractive road-congestion penalty (−0.20 max). Services play a dual role: hard-gate level-up at the anchor AND feed land value.
+- [x] **Land-value model** - Road weight rebalanced 0.7→0.40, diversity 0.3→0.10; the four coverage services now contribute a combined service term (weight 0.50, average of the four normalised coverages) atop the additive park/central-station bonus (+0.25) and a subtractive road-congestion penalty (−0.20 max). Services play a dual role: hard-gate level-up at the anchor AND feed land value.
 
 ## Contributing
 

@@ -9,7 +9,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │                    React Shell                               │
 │  - HUD mirrors (fps, camera, sim) + toolbar control state    │
 │    (tool, speed tier, pause) + buffered toolbar commands     │
-│  - GameCanvas, GameHUD, Toolbar                              │
+│  - GameCanvas, GameHUD, Toolbar, MilestoneBanner             │
 └────────────────────┬────────────────────────────────────────┘
                      │ Callbacks & Events
                      ↓
@@ -73,11 +73,13 @@ cimulity/
 │   │   ├── GameCanvas.tsx        # PixiJS mount point
 │   │   ├── GameHUD.tsx           # HUD overlay
 │   │   ├── DataViewPanel.tsx     # Traffic/Jobs data-view toggle + legend
-│   │   ├── Toolbar.tsx           # Tool selection UI
+│   │   ├── Toolbar.tsx           # Tool selection UI (locked tools dimmed, still selectable)
+│   │   ├── MilestoneBanner.tsx   # Tier-reached message, or why the held tool is locked
 │   │   └── StatusBar.tsx         # Bottom bar: intro, GitHub link, hub credit
 │   ├── hooks/                    # Derived-state helpers for the HUD/stats panel
 │   │   ├── laborStatus.ts        # Employment/unemployment HUD text from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net-flow/funded-%/warning HUD text from budget scalars
+│   │   ├── milestoneStatus.ts    # Every milestone/locked-tool sentence: HUD goal, tooltip, banner
 │   │   ├── sampleStats.ts        # Stats-panel time-series sampling reducer
 │   │   └── useStatsHistory.ts    # React hook wrapping sampleStats for the stats panel
 │   ├── page.tsx                  # Main game page
@@ -111,6 +113,8 @@ cimulity/
 │   │   ├── Map.ts                # 2D grid structure
 │   │   ├── World.ts              # World state + tick logic
 │   │   ├── serviceFunding.ts     # Pure service-funding-ratio helpers (fundingPerMille)
+│   │   ├── milestones.ts         # Pure population tiers: thresholds, unlocks, next-tier rule
+│   │   ├── downtown.ts           # Central station radius + isDowntown (density gate)
 │   │   ├── LandValueMap.ts       # Derived land-value field
 │   │   ├── roadGraph.ts          # Shared road-graph primitives (BFS steps, access nodes)
 │   │   ├── laborMarket.ts        # Worker↔job matching over the road graph → commute O-D flows
@@ -148,6 +152,8 @@ cimulity/
 │   │           ├── buildingMassing.ts   # Procedural massing plan (boxes/gables/props) per building
 │   │           ├── massingGeometry.ts   # Fractional-rect → screen-face geometry for massing boxes
 │   │           ├── windowGeometry.ts    # Window frame/glass inset-quad geometry (punched/curtain)
+│   │           ├── centralStationGeometry.ts # Central station hall/tower geometry (pure)
+│   │           ├── drawCentralStation.ts # Pixi drawing for it, called by ServiceStructureVisual
 │   │           └── heightContour.ts     # Height-contour triangle clip (coastal sand / highland rock)
 │   │
 │   └── types/                    # Shared TypeScript types
@@ -218,7 +224,7 @@ Each tick (`World.tick`, 1 tick = 1 day):
    - Building already exists → gated first on `hasFrontageRoadAccess` + power (a building that loses either stops aging entirely; aging itself is likewise not gated on upkeep funding), then, additionally requiring the latest settlement to have paid upkeep in full (`upkeepFunded`, step 5 above — blocked while any upkeep went unpaid), one of three mutually exclusive branches, checked in this order:
      - **structure can still extend** (`canExtendStructure`, checked at ANY level now, not only below max) → grow the `structureRect` one cell along the depth axis, gated on demand above `GROWTH_DEMAND_THRESHOLD`, anchor land value ≥ `LEVEL_THRESHOLDS[min(level+1, ZONE_MAX_LEVEL)]` (the lookahead is clamped so a max-level building's threshold read doesn't land on the undefined index past the array's end), age cooldown, water, AND all four service coverages at the anchor
      - **structure is capped and `level < ZONE_MAX_LEVEL`** → level up, gated on the same demand/land-value/cooldown/water/coverage conditions
-     - **structure is capped and at `ZONE_MAX_LEVEL`** → density bump, gated on demand ≥ `DENSITY_DEMAND_BAR[type]` (the per-type bar, see "Gate summary" below), its own cooldown, `density < maxDensityForLot(lot, frontage)` (a 1-wide lot stops at tier 1; only an assembled ≥2-wide lot, reachable by merging, reaches tier 2 — no SIMULATION path can ever exceed the cap: spawns start at density 0, this gate blocks every increase, and a merge output's cap is never below its inputs' (pinned in `mergePolicy.test.ts`). A save carrying an over-cap density from before this cap existed is rejected at load — both the envelope version (`WORLD_SAVE_VERSION` 18 -> 19 bump) and, independently, `mapSerialization.ts`'s per-building density-vs-lot-width check. The dev-only `devApi` seeding path can still construct an over-cap building directly in memory, same as it can construct any other otherwise-unreachable state), water, the same four service coverages, AND an explicit anchor land-value gate at `LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]` read from the CONGESTED field, exactly like the two rungs above it. That gate does real work now that the sweep reads the uncongested value: a level-5 building whose anchor is suppressed purely by traffic survives the sweep and reaches this branch below the threshold, and this is what holds it. Density is a growth rung, so congestion freezes it the same way it freezes level-up and structure-grow — that reason alone justifies the gate. A second, weaker one: a bump raises the building's worker or job capacity, which CAN deepen the congestion that suppressed the anchor, though only if the labor matcher actually fills that added capacity — added workers and added job slots alike load no roads until they are matched (`laborMarket.ts`)
+     - **structure is capped and at `ZONE_MAX_LEVEL`** → density bump, gated on demand ≥ `DENSITY_DEMAND_BAR[type]` (the per-type bar, see "Gate summary" below) or, when the anchor is within `CENTRAL_STATION_RADIUS` (8) of a central station (`isDowntown`), merely `> GROWTH_DEMAND_THRESHOLD`; its own cooldown, `density < maxDensityForLot(lot, frontage)` (a 1-wide lot stops at tier 1; only an assembled ≥2-wide lot, reachable by merging, reaches tier 2 — no SIMULATION path can ever exceed the cap: spawns start at density 0, this gate blocks every increase, and a merge output's cap is never below its inputs' (pinned in `mergePolicy.test.ts`). A save carrying an over-cap density from before this cap existed is rejected at load — both the envelope version (`WORLD_SAVE_VERSION` 18 -> 19 bump) and, independently, `mapSerialization.ts`'s per-building density-vs-lot-width check. The dev-only `devApi` seeding path can still construct an over-cap building directly in memory, same as it can construct any other otherwise-unreachable state), water, the same four service coverages, AND an explicit anchor land-value gate at `LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]` read from the CONGESTED field, exactly like the two rungs above it. That gate does real work now that the sweep reads the uncongested value: a level-5 building whose anchor is suppressed purely by traffic survives the sweep and reaches this branch below the threshold, and this is what holds it. Density is a growth rung, so congestion freezes it the same way it freezes level-up and structure-grow — that reason alone justifies the gate. A second, weaker one: a bump raises the building's worker or job capacity, which CAN deepen the congestion that suppressed the anchor, though only if the labor matcher actually fills that added capacity — added workers and added job slots alike load no roads until they are matched (`laborMarket.ts`)
 
      Below `ZONE_MAX_LEVEL` this ordering is bit-identical to before (structure-grow already preceded level-up there). The one behavioural change is at max level: a building whose structure can still extend now does that instead of densifying. The gain is keyed on lot WIDTH along the frontage axis, not merge generation count: `structureDepthCap` is `max(MIN_STRUCTURE_DEPTH_CAP, lot width)` = `max(2, width)`, so a 2-wide lot's cap is still `max(2, 2) = 2` (nothing to spend), while every lot 3 wide and up carries a cap above the floor. In practice reaching width 3 still takes a second merge, because `greedyDepthLot` walks only the depth axis and so every unmerged lot is exactly 1 wide along the frontage: a 1+1 merge only reaches width 2 (no headroom yet), and width 3 needs a further 2+1 merge on top of that. Whether the extra headroom is actually spendable still depends on the lot's own depth being greater than that raised cap — a lot no more than 2 cells deep is already structure-capped at 2 regardless of width and gains no room from a width-only merge, as measured on the previous cycle's playtest: its only 4-wide lot was 2 cells deep and never extended in 7797 ticks.
 
@@ -226,20 +232,39 @@ Each tick (`World.tick`, 1 tick = 1 day):
 
    The growth pass reads `landValue` as a frozen snapshot taken at step 3. Power gates initial zone spawn (checked on the seed tile, since no footprint exists yet) *and* every existing-building mutation — an unpowered building does not even age; water gates the mutations themselves at the footprint (binary): structure growth, level-up, density, and merge. Level-up, structure-grow, and the density bump additionally require police, fire, hospital, AND school coverage at the building anchor tile (graded fields gate at the anchor, not the footprint) — those same four coverages also raise land value via the combined service term.
 
-   `LandValueMap` is a derived scalar field (0..1 per tile), recomputed on dirty/interval cadence. Three weighted inputs sum to a 1.0 base, PLUS an additive park boost and a subtractive road-congestion penalty, all clamped:
+   `LandValueMap` is a derived scalar field (0..1 per tile), recomputed on dirty/interval cadence. Three weighted inputs sum to a 1.0 base, PLUS an additive amenity boost and a subtractive road-congestion penalty, all clamped:
    - **Road proximity** (weight 0.40) — Chebyshev distance to nearest road within radius 6 (no BFS, pure distance).
    - **Zone-mix diversity** (weight 0.10) — distinct zone types in the 3×3 neighbourhood, divided by 3.
    - **Service coverage** (weight 0.50) — the average of the four services' normalised coverage (police, fire, hospital, school).
-   - **Park proximity** (additive +0.25 max) — Chebyshev distance to nearest park cell within radius 4, nearest-park strongest-wins; park is a separate land-value amenity, NOT a coverage service.
+   - **Amenity proximity** (additive +0.25 max) — `1 - d / (radius + 1)` for the Chebyshev distance `d` to a park cell within radius 4 or a central station cell within radius 8. The strongest single one wins; a park and a station never add up. Both are land-value amenities, NOT coverage services.
    - **Road congestion** (subtractive −0.20 max) — the strongest distance-weighted congestion among ROAD tiles within radius 6, max-wins across tiles so two jammed roads don't stack; see `CONGESTION_PENALTY_MAX` in `LandValueMap.ts` for the magnitude rationale.
 
-   Final: `clamp(0.40 * road + 0.10 * diversity + 0.50 * service + 0.25 * park - 0.20 * congestion, 0, 1)`.
+   Final: `clamp(0.40 * road + 0.10 * diversity + 0.50 * service + 0.25 * amenity - 0.20 * congestion, 0, 1)`.
 
    **Dual role of services:** the four coverage services hard-gate level-up, structure growth, AND the density bump at the building anchor in `World` (all four must cover the anchor), AND contribute to land value via the combined service term. A coverage-map or traffic change marks land value dirty (dirty cascade).
 
-   Gate summary: upkeep funded (last settlement paid in full) → level-up, structure-grow, density bump, merge; not spawn, not the sweep. power → initial spawn (seed tile) + all existing-building aging/growth/merge; water → structure growth, level-up, density, and merge at the footprint (binary); four coverage services → level-up, structure-grow, AND density bump at anchor (AND-gate); land value (road + diversity + service + park − congestion) → level-up/structure-grow AND the density bump at anchor via `LEVEL_THRESHOLDS`, all three against the same frozen congested snapshot (the density bump gates explicitly at `LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]`; the abandonment sweep is the one reader that instead takes the uncongested value). Density is further gated by demand ≥ `DENSITY_DEMAND_BAR[type]` — the base ratio normalized against each type's labor-derived demand range (R 0.375, C/I 0.1875, derived from `COMMERCIAL_JOB_SHARE` in `Demand.ts`), commercial's retail arm intentionally sharing the C bar, the C/I gate opening just above a 12.5% unemployment rate — its own cooldown, water, and the lot-width tier cap (`maxDensityForLot`); merge by the built-out condition (both sides at `ZONE_MAX_LEVEL`, at their own lot-width density cap, and unable to extend further), demand merely positive (`> GROWTH_DEMAND_THRESHOLD`), cooldown, water, and the equal-`structureRect`-DEPTH shape gate — capacity never decreases across a merge, and gains exactly when the two sides' density tiers differ.
+   Gate summary: upkeep funded (last settlement paid in full) → level-up, structure-grow, density bump, merge; not spawn, not the sweep. power → initial spawn (seed tile) + all existing-building aging/growth/merge; water → structure growth, level-up, density, and merge at the footprint (binary); four coverage services → level-up, structure-grow, AND density bump at anchor (AND-gate); land value (road + diversity + service + amenity − congestion) → level-up/structure-grow AND the density bump at anchor via `LEVEL_THRESHOLDS`, all three against the same frozen congested snapshot (the density bump gates explicitly at `LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]`; the abandonment sweep is the one reader that instead takes the uncongested value). Density is further gated by demand ≥ `DENSITY_DEMAND_BAR[type]` — the base ratio normalized against each type's labor-derived demand range (R 0.375, C/I 0.1875, derived from `COMMERCIAL_JOB_SHARE` in `Demand.ts`), commercial's retail arm intentionally sharing the C bar, the C/I gate opening just above a 12.5% unemployment rate — or, within a central station's reach, by demand merely `> GROWTH_DEMAND_THRESHOLD` (which a balanced city's external drivers clear, so such a city gets density bumps there and nowhere else; every other density gate still applies) — its own cooldown, water, and the lot-width tier cap (`maxDensityForLot`); merge by the built-out condition (both sides at `ZONE_MAX_LEVEL`, at their own lot-width density cap, and unable to extend further), demand merely positive (`> GROWTH_DEMAND_THRESHOLD`), cooldown, water, and the equal-`structureRect`-DEPTH shape gate — capacity never decreases across a merge, and gains exactly when the two sides' density tiers differ.
 
    Any building change in the growth pass (spawn, level-up, density bump, merge, or abandonment flip) calls `markLaborDirty()`, which cascades to `markTrafficDirty()` (traffic loads the labor market's commute flows, and — since traffic now feeds land value and happiness too — that call cascades again to `dirtyLandValueAndHappiness()`) and `markDemandDirty()` (demand is now derived from the labor market — see below); a single call keeps labor, traffic, land value, happiness, and demand all in sync. See "Traffic & Labor Market" below for the full cascade and the resulting across-tick feedback loop.
+
+   The growth tick ends with the milestone check (see "Population Milestones" below), which is not gated on upkeep funding.
+
+### Population Milestones
+
+`game/core/milestones.ts` holds the tiers and `World` holds the current one, as an index into `MILESTONES`:
+
+| Index | Tier | Population | Unlocks |
+|---|---|---|---|
+| 0 | Settlement | 0 | `power_plant` |
+| 1 | Village | 60 | `water_tower`, `police_station`, `fire_station`, `hospital`, `school` |
+| 2 | Town | 300 | `park` |
+| 3 | City | 800 | `central_station` |
+
+- **Rising**: `nextMilestone` returns the same tier or one higher, never more. The next tier needs its population AND at least one of every structure type the current tier unlocked. Population alone is not enough, because zoning first and placing the power plant last fills a whole city in one growth pass.
+- **Never falling**: the tier is the highest one ever reached. Losing population or demolishing a required building takes nothing away, so a player can never be locked out of the building that would repair the city. Only `World.reset` returns it to 0. Because it cannot be derived from the map, it is saved as the required field `ms` (0..3) and restored exactly as stored.
+- **Lock**: the first line of `classifyStructurePlacement` in `ToolActions.ts` rejects a type whose `requiredMilestone` is above the current tier. Click, drag, and both previews all go through that classifier; `applyCommands` has no lock of its own. Roads, zones, terrain tools, and bulldoze have no tier.
+- **UI**: `TickUpdate` carries `milestone` and `missingForNext`. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or New City. The same branch clears the hover preview, because a footprint under a still pointer would otherwise stay red after its tool unlocks. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
+- **Dev**: `window.__cimulity.world.setMilestone(3)` unlocks everything. The placement lock reads it at once, the HUD and toolbar catch up at the next tick or placement, and the message appears only on a running tick.
 
 ### Traffic & Labor Market
 
@@ -266,7 +291,7 @@ Pipeline: `createRng(seed)` → `fbm2d` (raw noise) → `shapeHeightmap` (gamma 
 
 Default seed: `DEFAULT_NEWCITY_SEED = 0xC15A1E11`.
 
-Invocation rule: `new World(W, H)` and `World.reset({ regenerate: true })` invoke the generator. Save-hydration callsites (`worldStore.getWorld` when a save exists, `deserializeWorldInto` for native v20 saves) construct/reset with `{ regenerate: false }` so the generator does NOT run on load.
+Invocation rule: `new World(W, H)` and `World.reset({ regenerate: true })` invoke the generator. Save-hydration callsites (`worldStore.getWorld` when a save exists, `deserializeWorldInto` for native v21 saves) construct/reset with `{ regenerate: false }` so the generator does NOT run on load.
 
 Failure fallback: `worldStore.getWorld` invokes `world.reset({ regenerate: true })` if `deserializeWorldInto` fails on a corrupt save, producing a fresh procedural map.
 
@@ -274,7 +299,7 @@ HMR guard: `hasCurrentWorldApi` requires `regenerateTerrain` on the world single
 
 Dev hook: `window.__cimulity.dev.regenerateTerrain(seed?)` routes through `GameSession.regenerateTerrain` (full destructive-reset cleanup of Pixi containers and input state) before calling `world.regenerateTerrain`.
 
-The render layer derives smooth slope geometry from shared vertex heights: `tileCornerHeights` reads a tile's four corner vertices directly, so adjacent tiles share identical edge/corner coordinates by construction. There is no separate in-bounds wall renderer; multi-step cliffs render as steep continuous ramps with per-triangle shading for depth cues. Map-edge tiles render an OOB skirt (`DiamondOOBSkirt`) so the world doesn't appear to float. Buildability for player-placed Road and Zone tools is coplanar: a tile is placeable iff topH + bottomH === leftH + rightH (single plane), every corner is above sea level, and the tile is not water. Flat tiles are the trivial subset; uniform N-S/E-W ramps qualify; triangle wedges and saddles do not. Simulation building spawn (World.tick) and save-load building-footprint validation deliberately stay strict-flat — building sprites are not tilted-ready — so a coplanar non-flat tile accepts player-placed roads or zones but never spawns a building, and loading a save with a building footprint on a non-flat tile is rejected. `Terrain.getTerrainShape` remains a visual label used for rough-cell darkening; it does not gate building. Buildings (`CubeBuildingVisual`) lift to `terrain.getRenderHeight`, which is the tile's max corner height. Per-triangle terrain shading is driven by a single world-space light vector `LIGHT_DIR_WORLD` in `game/render/visuals/lighting.ts`; future map-rotation work has a single lighting input to update rather than scattered magic numbers.
+The render layer derives smooth slope geometry from shared vertex heights: `tileCornerHeights` reads a tile's four corner vertices directly, so adjacent tiles share identical edge/corner coordinates by construction. There is no separate in-bounds wall renderer; multi-step cliffs render as steep continuous ramps with per-triangle shading for depth cues. Map-edge tiles render an OOB skirt (`DiamondOOBSkirt`) so the world doesn't appear to float. Buildability for player-placed Road and Zone tools is coplanar: a tile is placeable iff topH + bottomH === leftH + rightH (single plane), every corner is above sea level, and the tile is not water. Flat tiles are the trivial subset; uniform N-S/E-W ramps qualify; triangle wedges and saddles do not. Simulation building spawn (World.tick) and save-load building-footprint validation deliberately stay strict-flat — building sprites are not tilted-ready — so a coplanar non-flat tile accepts player-placed roads or zones but never spawns a building, and loading a save with a building footprint on a non-flat tile is rejected. Structure tools (power plant through central station) are strict-flat for the same reason: the loader rejects a structure on any slope, so `classifyStructurePlacement` checks `Terrain.isFlatArea`, not `World.canBuildAt`, which would let a 1×1 park or water tower onto a ramp. `Terrain.getTerrainShape` remains a visual label used for rough-cell darkening; it does not gate building. Buildings (`CubeBuildingVisual`) lift to `terrain.getRenderHeight`, which is the tile's max corner height. Per-triangle terrain shading is driven by a single world-space light vector `LIGHT_DIR_WORLD` in `game/render/visuals/lighting.ts`; future map-rotation work has a single lighting input to update rather than scattered magic numbers.
 
 ### Rendering Strategy
 

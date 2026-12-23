@@ -67,6 +67,13 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 
 `seedScene` calls `BuildingMap.clear()` first (unless `clearExisting: false`), then `setTile` per tile + `addExistingBuilding` per building, then sets `nextIdFloor` above the max seeded id, then `markDirty()`. Returns `{ tilesPlaced, buildingsAdded }` for verification.
 
+**Unlock the buildings if the scene needs them.** `seedScene` refuses structure tiles, so power plants, services, parks and the central station are placed with their tools, and a new city has all of them locked except the power plant. Call `window.__cimulity.world.setMilestone(3)` first:
+
+- Call it **while the game is running**. While paused, the placement lock lifts but the toolbar, HUD and message do not update.
+- It shows the milestone message at top centre. Click `Dismiss` (or wait 10 seconds) before taking a screenshot.
+- `dev.resetWorld()`, `dev.resetFlat()` and `dev.regenerateTerrain()` go back to Settlement (0), so call it after them.
+- Missing-water badges are only drawn from Village (1) up, so a badge check needs at least `setMilestone(1)`.
+
 **Standard "all zone types × multiple levels" scene** (use as template):
 
 ```js
@@ -143,7 +150,7 @@ Also: do NOT shut down the user's dev server. If the skill started one in Step 1
 When code changes during a session (HMR-detected), the renderer may keep stale cached `GraphicsContext` objects (e.g. `CubeBuildingVisual.cache`). For visual changes that affect geometry/colors:
 
 1. Either **hard-reload** the page (`browser_navigate http://localhost:3000`) — fresh `GameSession`, fresh `installDevApi`, fresh renderer caches.
-2. Or call `api.dev.clear()` then re-seed — wipes BuildingMap (which forces all building visuals to unmount + remount).
+2. Or call `api.dev.resetFlat()` then re-seed — wipes BuildingMap (which forces all building visuals to unmount + remount).
 
 A pure HMR update without a reload often won't show the change because the existing display objects still hold the old `GraphicsContext`.
 
@@ -158,7 +165,9 @@ A pure HMR update without a reload often won't show the change because the exist
 | `.dev.seedScene(spec)` | Declarative scene seeding. Returns `{ tilesPlaced, buildingsAdded }`. |
 | `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`. |
 | `.dev.markDirty()` | Force full renderer redraw on next frame. |
-| `.dev.clear()` | `world.reset()` + redraw. |
+| `.dev.resetFlat()` | Empty, flat, all-grass map at Settlement. |
+| `.dev.resetWorld()` | Full New City reset: generated terrain, Settlement. |
+| `.world.setMilestone(n)` | Set the population tier, 0 (Settlement) to 3 (City, everything unlocked). |
 
 Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by [GameSession.start](../../../game/engine/GameSession.ts). Uninstalled on `GameSession.dispose()` and stripped in production.
 

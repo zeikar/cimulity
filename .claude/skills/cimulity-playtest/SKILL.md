@@ -22,6 +22,7 @@ description: Drive a Playwright browser to actually PLAY Cimulity through real i
 
 - **The Playwright MCP has ONE browser.** Never run two playtest agents concurrently — they fight over the same tab. Run personas **sequentially**, and confirm the previous one is actually stopped (Step 5) before starting the next. Each persona resets the world at the **start** of its own session, never at the end. `window.__kit` is a shared mutable global with no session ownership, so a genuine collision would corrupt coordinate maths silently, with no way to detect it afterwards — which is why the rule is "never concurrent", not "be careful".
 - The canvas has **no accessibility tree**: `browser_click` cannot target tiles. Use `browser_run_code_unsafe` → `page.mouse.click(x, y)`. The HUD (toolbar, panels, stat readouts) *is* real DOM and can be read with `innerText`.
+- **A new city starts as a Settlement with most buildings locked** (see "Milestones" under the rules below). Play through the locks when judging progression. To test something later in the game, call `window.__cimulity.world.setMilestone(3)` to unlock everything, **while the game is running**: the placement lock lifts at once, but while paused the HUD, toolbar and message do not update. Then click `Dismiss` on the milestone message (or wait 10 seconds) before any screenshot. `resetWorld`, `resetFlat` and `regenerateTerrain` go back to Settlement, so call it after them, and say in the report that you used it.
 - `window.__cimulity.dev` exposes only `seedScene / setCameraTile / markDirty / resetWorld / saveNow / regenerateTerrain / resetFlat`. There is **no `executeClick`** — placement must go through real input, which is the point.
 
 ## Step 1 — Server
@@ -102,7 +103,7 @@ async (page) => {
 
 ## Step 3 — Play
 
-**Tool keys** (press with `page.keyboard.press`): `s` select · `t` road · `b` bulldoze · `q`/`w`/`e` R/C/I zone · `p` power plant · `a` water tower · `c` police · `d` fire · `h` hospital · `l` school · `k` park · `r`/`f`/`g` raise/lower/level · `Space` pause · `1`/`2`/`3` speed.
+**Tool keys** (press with `page.keyboard.press`): `s` select · `t` road · `b` bulldoze · `q`/`w`/`e` R/C/I zone · `p` power plant · `a` water tower · `c` police · `d` fire · `h` hospital · `l` school · `k` park · `n` central station · `r`/`f`/`g` raise/lower/level · `Space` pause · `1`/`2`/`3` speed.
 
 **Place a tile** — select the tool once, then click tile centres:
 
@@ -170,15 +171,28 @@ You are blind to the visual channel the game teaches through (utility badges, ov
 - **Services (police / fire / hospital / school) also travel the road network**, but with distance decay: up to `SERVICE_RANGE_TILES = 24` road hops, and a tile only counts as covered at `SERVICE_COVERAGE_THRESHOLD_RAW = 64` of 255. So a station 24+ hops away is useless, and one 15 hops away gives partial coverage.
 - **Zones need road frontage to spawn at all** — a lot only forms where a cell's neighbour is a road.
 
-**Growth gates, in order:** power gates the initial spawn → water gates level-ups and density → all four services must cover the anchor for a level-up → land value decides which level is *supported* (and, since this cycle, congestion subtracts from that land value). Growth is evaluated every `ZONE_GROWTH_INTERVAL = 8` ticks.
+**Growth gates, in order:** power gates the initial spawn → water and all four services (at the building's north-west anchor) gate everything after it: filling the lot, level-ups, density → land value decides which level is *supported*, and congestion subtracts from it. Growth is evaluated every `ZONE_GROWTH_INTERVAL = 8` ticks. Density also needs a level 5 building that fills its lot and strong demand, which a balanced city never has. Within 8 tiles of a **central station** any demand above the ordinary growth threshold is enough. The station also raises land value like a park, but over 8 tiles instead of 4; the strongest park or station counts, they never add up.
 
-**Structures are placed NW-anchored** — your click is the top-left cell and the footprint extends right/down. Sizes: power plant, police, fire, hospital, school = **2×2**; water tower and park = **1×1**. The whole footprint must be free.
+**Milestones** lock buildings until the city reaches a tier. A tier needs its population AND one of every building the current tier unlocked:
 
-**Terrain:** roads, zones and structures need FLAT ground (all four tile corners at equal height) above sea level. On generated terrain this is a real constraint; `dev.resetFlat()` removes it.
+| Tier | Population | Must be standing | Unlocks |
+|---|---|---|---|
+| Settlement | 0 | | power plant |
+| Village | 60 | power plant | water tower, police, fire, hospital, school |
+| Town | 300 | one each of those five | park |
+| City | 800 | one park | central station |
 
-**Costs:** road 10 · zone 5 · bulldoze 2 · park 100 · water tower 800 · police / fire / hospital / school 800 each · power plant 1000. You start with `STARTING_FUNDS = 10000`. Income is tax at `TAX_PER_POP = 1` per population per month — **there is no upkeep on anything**, so money only ever grows once population does.
+Roads, zones, terrain tools and bulldoze are never locked. The tier rises by at most one per growth pass and never falls, even if the population does. A locked tool can be selected, but its footprint is red and a click changes nothing and costs nothing; the HUD and a banner say what is missing, both as DOM text. Buildings show no missing-water badge before Village.
 
-Knowing these is not cheating: a human learns them from the tutorial-free UI in a few minutes of clicking, and they can *see* what is powered. Do NOT report "I didn't know roads carry power" as a legibility failure — you were told, and you cannot see the channel that teaches it. Legibility findings must come from what the HUD and tile-info panel *text* tell you when state changes.
+**Structures are placed NW-anchored** — your click is the top-left cell and the footprint extends right/down. Sizes: power plant, police, fire, hospital, school, central station = **2×2**; water tower and park = **1×1**. The whole footprint must be free.
+
+**Terrain:** structures need FLAT ground (all four tile corners at equal height) above sea level. Roads and zones can also go on an even slope, but no building ever spawns on a sloped zone. On generated terrain this is a real constraint; the Level tool (`g`) is free, and `dev.resetFlat()` removes it.
+
+**Costs:** road 10 · zone 5 · bulldoze 2 · park 100 · water tower 800 · police / fire / hospital / school 800 each · power plant 1000 · central station 3000. Terrain tools are free. You start with `STARTING_FUNDS = 10000`.
+
+**Monthly budget (30 ticks):** tax brings in 30 per resident. Upkeep is a fifth of the build price for every structure (power plant 200, water tower and each service 160, park 20, central station 600) plus 2 per road tile; zones cost nothing to keep. The plant, water tower and four services together cost 1000 a month, which takes 34 residents to cover. A month that cannot pay in full stops lot filling, level-ups, density and merges until a month is paid in full again; new buildings still spawn, and money never goes below 0.
+
+Knowing these is not cheating: a human learns them in a few minutes of clicking, with only the HUD hints and milestone messages as a guide, and they can *see* what is powered. Do NOT report "I didn't know roads carry power" as a legibility failure — you were told, and you cannot see the channel that teaches it. Legibility findings must come from what the HUD and tile-info panel *text* tell you when state changes.
 
 ## Step 4 — Judge, then report
 
@@ -243,4 +257,4 @@ Only after the world is confirmed static should you take measurements from it, o
 - After a hot reload the page's `__kit` is gone — re-inject it.
 - `getTrafficMap()` and `getLaborMarket()` drain their dirty flags on read. Harmless, but it means reading them is not perfectly passive.
 - `dirt` heals to grass each tick; pause before inspecting terrain edits.
-- `seedScene` refuses structure tiles (power plant, water tower, stations, park) by design — place those with their tools, which is what this skill does anyway.
+- `seedScene` refuses structure tiles (power plant, water tower, services, park, central station) by design — place those with their tools once their milestone is reached, which is what this skill does anyway.
