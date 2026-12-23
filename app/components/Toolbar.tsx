@@ -5,10 +5,13 @@
  */
 
 import { Tool, ToolCategory, TOOL_CATEGORY, CATEGORY_ORDER } from '@/game/tools';
+import { STRUCTURE_LABELS, toolLockedUntil } from '@/app/hooks/milestoneStatus';
 
 export interface ToolbarProps {
   currentTool: Tool;
   onToolChange: (tool: Tool) => void;
+  /** Current population tier; tools of a later one are dimmed but stay selectable. */
+  milestone: number;
   paused: boolean;
   speedMultiplier: 1 | 2 | 3;
   onPauseToggle: () => void;
@@ -34,15 +37,15 @@ const TOOL_BUTTONS: Record<Tool, ToolButton> = {
   [Tool.ZONE_RESIDENTIAL]: { tool: Tool.ZONE_RESIDENTIAL, label: 'Residential', shortcut: 'Q' },
   [Tool.ZONE_COMMERCIAL]: { tool: Tool.ZONE_COMMERCIAL, label: 'Commercial', shortcut: 'W' },
   [Tool.ZONE_INDUSTRIAL]: { tool: Tool.ZONE_INDUSTRIAL, label: 'Industrial', shortcut: 'E' },
-  [Tool.POWER_PLANT]: { tool: Tool.POWER_PLANT, label: 'Power Plant', shortcut: 'P' },
+  [Tool.POWER_PLANT]: { tool: Tool.POWER_PLANT, label: STRUCTURE_LABELS.power_plant, shortcut: 'P' },
   // 'A' (aqua) is used — 'W' is already Commercial; see KeyboardHandler.ts.
-  [Tool.WATER_TOWER]: { tool: Tool.WATER_TOWER, label: 'Water Tower', shortcut: 'A' },
-  [Tool.POLICE_STATION]: { tool: Tool.POLICE_STATION, label: 'Police', shortcut: 'C' },
-  [Tool.FIRE_STATION]: { tool: Tool.FIRE_STATION, label: 'Fire', shortcut: 'D' },
-  [Tool.HOSPITAL]: { tool: Tool.HOSPITAL, label: 'Hospital', shortcut: 'H' },
-  [Tool.SCHOOL]: { tool: Tool.SCHOOL, label: 'School', shortcut: 'L' },
-  [Tool.PARK]: { tool: Tool.PARK, label: 'Park', shortcut: 'K' },
-  [Tool.CENTRAL_STATION]: { tool: Tool.CENTRAL_STATION, label: 'Central Station', shortcut: 'N' },
+  [Tool.WATER_TOWER]: { tool: Tool.WATER_TOWER, label: STRUCTURE_LABELS.water_tower, shortcut: 'A' },
+  [Tool.POLICE_STATION]: { tool: Tool.POLICE_STATION, label: STRUCTURE_LABELS.police_station, shortcut: 'C' },
+  [Tool.FIRE_STATION]: { tool: Tool.FIRE_STATION, label: STRUCTURE_LABELS.fire_station, shortcut: 'D' },
+  [Tool.HOSPITAL]: { tool: Tool.HOSPITAL, label: STRUCTURE_LABELS.hospital, shortcut: 'H' },
+  [Tool.SCHOOL]: { tool: Tool.SCHOOL, label: STRUCTURE_LABELS.school, shortcut: 'L' },
+  [Tool.PARK]: { tool: Tool.PARK, label: STRUCTURE_LABELS.park, shortcut: 'K' },
+  [Tool.CENTRAL_STATION]: { tool: Tool.CENTRAL_STATION, label: STRUCTURE_LABELS.central_station, shortcut: 'N' },
   [Tool.TERRAIN_UP]: { tool: Tool.TERRAIN_UP, label: 'Raise', shortcut: 'R' },
   [Tool.TERRAIN_DOWN]: { tool: Tool.TERRAIN_DOWN, label: 'Lower', shortcut: 'F' },
   [Tool.TERRAIN_LEVEL]: { tool: Tool.TERRAIN_LEVEL, label: 'Level', shortcut: 'G' },
@@ -70,47 +73,57 @@ const TOOL_GROUPS = CATEGORY_ORDER.map(cat => ({
   tools: (Object.values(Tool) as Tool[]).filter(t => TOOL_CATEGORY[t] === cat).map(t => TOOL_BUTTONS[t]),
 }));
 
-export function Toolbar({ currentTool, onToolChange, paused, speedMultiplier, onPauseToggle, onSpeedChange }: ToolbarProps) {
+export function Toolbar({ currentTool, onToolChange, milestone, paused, speedMultiplier, onPauseToggle, onSpeedChange }: ToolbarProps) {
   function renderGroup({ label, tools }: { label: string; tools: ToolButton[] }) {
     return (
       <div key={label} style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
         <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '11px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
           {label}
         </span>
-        {tools.map(({ tool, label: btnLabel, shortcut }) => (
-          <button
-            key={tool}
-            onClick={() => onToolChange(tool)}
-            title={`${btnLabel} (${shortcut})`}
-            style={{
-              padding: '6px 12px',
-              backgroundColor: currentTool === tool ? 'rgba(74, 158, 61, 0.8)' : 'rgba(60, 60, 60, 0.8)',
-              color: 'white',
-              border: currentTool === tool ? '2px solid rgba(74, 158, 61, 1)' : '2px solid transparent',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontFamily: 'monospace',
-              fontSize: '14px',
-              fontWeight: currentTool === tool ? 'bold' : 'normal',
-              transition: 'all 0.2s ease',
-            }}
-            onMouseEnter={(e) => {
-              if (currentTool !== tool) {
-                e.currentTarget.style.backgroundColor = 'rgba(80, 80, 80, 0.8)';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (currentTool !== tool) {
-                e.currentTarget.style.backgroundColor = 'rgba(60, 60, 60, 0.8)';
-              }
-            }}
-          >
-            {btnLabel}
-            <span style={{ opacity: 0.6, marginLeft: '8px', fontSize: '12px' }}>
-              [{shortcut}]
-            </span>
-          </button>
-        ))}
+        {tools.map(({ tool, label: btnLabel, shortcut }) => {
+          const lockedUntil = toolLockedUntil(tool, milestone);
+          const selected = currentTool === tool;
+          // Amber, not the usual green: a locked tool is held, but it cannot build. The amber
+          // fill is thinner because white text is unreadable on a solid one.
+          const [selectedFill, selectedBorder] = lockedUntil === null
+            ? ['rgba(74, 158, 61, 0.8)', 'rgba(74, 158, 61, 1)']
+            : ['rgba(255, 179, 0, 0.35)', 'rgba(255, 179, 0, 1)'];
+          return (
+            <button
+              key={tool}
+              onClick={() => onToolChange(tool)}
+              title={lockedUntil === null ? `${btnLabel} (${shortcut})` : `${btnLabel} (${shortcut}): unlocks at ${lockedUntil}`}
+              style={{
+                padding: '6px 12px',
+                backgroundColor: selected ? selectedFill : 'rgba(60, 60, 60, 0.8)',
+                color: 'white',
+                border: selected ? `2px solid ${selectedBorder}` : '2px solid transparent',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                fontFamily: 'monospace',
+                fontSize: '14px',
+                fontWeight: selected ? 'bold' : 'normal',
+                opacity: lockedUntil === null || selected ? 1 : 0.55,
+                transition: 'all 0.2s ease',
+              }}
+              onMouseEnter={(e) => {
+                if (currentTool !== tool) {
+                  e.currentTarget.style.backgroundColor = 'rgba(80, 80, 80, 0.8)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (currentTool !== tool) {
+                  e.currentTarget.style.backgroundColor = 'rgba(60, 60, 60, 0.8)';
+                }
+              }}
+            >
+              {btnLabel}
+              <span style={{ opacity: 0.6, marginLeft: '8px', fontSize: '12px' }}>
+                [{shortcut}]
+              </span>
+            </button>
+          );
+        })}
         <div style={{ width: '1px', backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'stretch' }} />
       </div>
     );

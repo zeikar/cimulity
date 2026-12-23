@@ -14,6 +14,7 @@ import type { DataView } from '@/game/render/dataView';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import type { LaborStatus } from '@/app/hooks/laborStatus';
 import type { BudgetStatus } from '@/app/hooks/budgetStatus';
+import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
 import { StatsPanel } from './StatsPanel';
 import { DataViewPanel } from './DataViewPanel';
 
@@ -56,6 +57,7 @@ export interface GameHUDProps {
   statsSamples: StatsSample[];
   labor: LaborStatus;
   budget: BudgetStatus;
+  milestone: MilestoneStatus;
   dataView: DataView;
   onDataViewChange: (v: DataView) => void;
 }
@@ -88,6 +90,7 @@ export function GameHUD({
   statsSamples,
   labor,
   budget,
+  milestone,
   dataView,
   onDataViewChange,
 }: GameHUDProps) {
@@ -122,8 +125,14 @@ export function GameHUD({
           <strong>Date:</strong> Year {date.year}, Month {date.month}, Day {date.day}
         </div>
         <div>
-          <strong>Population:</strong> {population}
+          <strong>Population:</strong> {population} ({milestone.tier})
         </div>
+        {milestone.goal && (
+          <div>
+            <strong>Next:</strong> {milestone.goal.name} <BarBlocks value={milestone.goal.progress} color="#ffb300" /> {milestone.goal.count}
+          </div>
+        )}
+        {milestone.hint && <div style={{ opacity: 0.7 }}>{milestone.hint}</div>}
         <div>
           <strong>Money:</strong> {money}
         </div>

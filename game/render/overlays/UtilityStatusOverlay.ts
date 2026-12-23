@@ -4,7 +4,7 @@
  * glyph-switched by the missing utility with priority POWER > WATER (bolt = no power; drop =
  * powered but no water). One badge avoids the two-stacked-icon collision at cubeTopY - 6.
  * Recompute is owned by World.tick, CommandDispatcher.applyCommands, and the bulk-rebuild
- * drains (save/reset/regenerate).
+ * drains (save/reset/regenerate). No drop is drawn before the water tower unlocks.
  *
  * Empty zones (zoned, no building yet) get AT MOST ONE icon explaining why nothing is growing
  * there, priority ROAD > POWER (mirrors the building badge's one-icon rule). Road comes FIRST
@@ -33,6 +33,7 @@ import { Graphics, Container } from 'pixi.js';
 import type { World } from '@/game/core/World';
 import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
+import { requiredMilestone } from '@/game/core/milestones';
 import type { VisibleTileBounds } from '../viewportCulling';
 import { isBuildingVisible, iterateVisibleTiles } from '../viewportCulling';
 import type { VisualRegistry } from '../visuals/visualRegistry';
@@ -161,6 +162,8 @@ export class UtilityStatusOverlay {
     const wm = world.getWaterMap();
     const map = world.getMap();
     const terrain = world.getTerrain();
+    // Until water towers unlock, a drop is a complaint the player cannot act on.
+    const showDrops = world.getMilestone() >= requiredMilestone('water_tower');
 
     // Build the set of building ids that need an icon this frame.
     const needsIcon = new Set<number>();
@@ -174,7 +177,7 @@ export class UtilityStatusOverlay {
       if (!isBuildingPowered(building, pw)) {
         // Priority: missing power wins regardless of water status.
         kind = 'bolt';
-      } else if (!isBuildingWatered(building, wm)) {
+      } else if (showDrops && !isBuildingWatered(building, wm)) {
         kind = 'drop';
       }
 

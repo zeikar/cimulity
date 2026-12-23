@@ -28,6 +28,8 @@ import type { GameLoopTickInfo, SpeedMultiplier } from '../core/GameLoop';
 import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
+import { missingForNext } from '../core/milestones';
+import type { StructureType } from '../core/StructureMap';
 
 // Drag-preview colors sourced from the shared palette so there's one source of truth.
 const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
@@ -49,7 +51,7 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 14 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 16 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -75,6 +77,15 @@ export interface TickUpdate {
   monthlyUpkeep: number;
   /** Share of last month's upkeep actually paid, as an integer per-mille (1000 = paid in full); see World.getServiceFundingPerMille. */
   serviceFundingPerMille: number;
+  /** Highest population tier ever reached, an index into MILESTONES; never drops until New City. */
+  milestone: number;
+  /** Buildings the next tier still waits for; empty at the last tier. */
+  missingForNext: readonly StructureType[];
+}
+
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext'> {
+  const milestone = world?.getMilestone() ?? 0;
+  return { milestone, missingForNext: missingForNext(milestone, world?.getStructureMap().iterStructures() ?? []) };
 }
 
 export interface GameSessionCallbacks {
@@ -91,6 +102,8 @@ export interface GameSessionCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   onToolChange?: (tool: Tool) => void;
   onTickUpdate?: (update: TickUpdate) => void;
+  /** Fires once when the running simulation reaches a new tier; loading a save or New City never fires it. */
+  onMilestone?: (to: number) => void;
   /**
    * React-state mirror callbacks. Fire after the session has accepted/applied
    * the authoritative pause/speed value — either via the GameLoop on a
@@ -125,6 +138,7 @@ export class GameSession {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSyncedMoney: number | null = null;
   private lastSyncedElapsedDays: number | null = null;
+  private lastSyncedMilestone: number | null = null;
 
   constructor(callbacks: GameSessionCallbacks) {
     this.callbacks = callbacks;
@@ -202,6 +216,7 @@ export class GameSession {
       monthlyIncome: this.world!.monthlyTaxIncome(),
       monthlyUpkeep: this.world!.monthlyUpkeep(),
       serviceFundingPerMille: this.world!.getServiceFundingPerMille(),
+      ...milestoneFields(this.world),
     });
     // Keep tracker in sync; tool mutation already scheduled a save via scheduleSave above.
     this.lastSyncedMoney = money;
@@ -268,9 +283,11 @@ export class GameSession {
       monthlyIncome: this.world ? this.world.monthlyTaxIncome() : 0,
       monthlyUpkeep: this.world ? this.world.monthlyUpkeep() : 0,
       serviceFundingPerMille: this.world ? this.world.getServiceFundingPerMille() : FUNDING_FULL_PER_MILLE,
+      ...milestoneFields(this.world),
     });
     this.lastSyncedMoney = m;
     this.lastSyncedElapsedDays = this.world ? this.world.getElapsedDays() : 0;
+    this.lastSyncedMilestone = this.world ? this.world.getMilestone() : 0;
     // Step 6: clear selected/hover.
     this.pixiApp?.setSelectedTile(null);
     this.pixiApp?.setHoverTile(null, undefined);
@@ -498,9 +515,18 @@ export class GameSession {
         monthlyIncome: world.monthlyTaxIncome(),
         monthlyUpkeep: world.monthlyUpkeep(),
         serviceFundingPerMille: world.getServiceFundingPerMille(),
+        ...milestoneFields(world),
       });
       this.lastSyncedMoney = money;
       this.lastSyncedElapsedDays = elapsedDays;
+      const milestone = world.getMilestone();
+      if (this.lastSyncedMilestone !== null && milestone > this.lastSyncedMilestone) {
+        this.callbacks.onMilestone?.(milestone);
+        // Hover only fires when the pointer changes tile, so under a still mouse the
+        // footprint of a tool that just unlocked would stay red.
+        this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
+      }
+      this.lastSyncedMilestone = milestone;
     });
     // Sync HUD to the world's current state before the first tick, so a
     // hydrated/reused world with persisted DIRT shows the real count instead
@@ -523,9 +549,11 @@ export class GameSession {
       monthlyIncome: world.monthlyTaxIncome(),
       monthlyUpkeep: world.monthlyUpkeep(),
       serviceFundingPerMille: world.getServiceFundingPerMille(),
+      ...milestoneFields(world),
     });
     this.lastSyncedMoney = world.getMoney();
     this.lastSyncedElapsedDays = world.getElapsedDays();
+    this.lastSyncedMilestone = world.getMilestone();
     // Closes the race window between `sessionRef.current = session` and `await session.start()`.
     // Flush any pause/speed commands received before the loop existed.
     // We deliberately do NOT emit onSpeedChange/onPauseChange here — the

@@ -24,6 +24,8 @@ export interface GameCanvasProps {
   onFpsUpdate: (fps: number) => void;
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   onTickUpdate?: (update: TickUpdate) => void;
+  /** Fires once when the simulation reaches a new population tier. */
+  onMilestone?: (to: number) => void;
   currentTool?: Tool;
   onToolChange?: (tool: Tool) => void;
   /** Bump to trigger a "New City" reset on the live session. */
@@ -49,6 +51,7 @@ export function GameCanvas({
   onFpsUpdate,
   onCameraUpdate,
   onTickUpdate,
+  onMilestone,
   currentTool = Tool.SELECT,
   onToolChange,
   resetNonce = 0,
@@ -71,6 +74,7 @@ export function GameCanvas({
     onFpsUpdate,
     onCameraUpdate,
     onTickUpdate,
+    onMilestone,
     onToolChange,
     onSpeedChange,
     onPauseChange,
@@ -86,6 +90,7 @@ export function GameCanvas({
     onCameraUpdate: (x: number, y: number, zoom: number) =>
       callbacksRef.current.onCameraUpdate(x, y, zoom),
     onTickUpdate: (update: TickUpdate) => callbacksRef.current.onTickUpdate?.(update),
+    onMilestone: (to: number) => callbacksRef.current.onMilestone?.(to),
     onToolChange: (tool: Tool) => callbacksRef.current.onToolChange?.(tool),
     onSpeedChange: (multiplier: 1 | 2 | 3) => callbacksRef.current.onSpeedChange?.(multiplier),
     onPauseChange: (paused: boolean) => callbacksRef.current.onPauseChange?.(paused),
@@ -108,6 +113,7 @@ export function GameCanvas({
       onFpsUpdate,
       onCameraUpdate,
       onTickUpdate,
+      onMilestone,
       onToolChange,
       onSpeedChange,
       onPauseChange,
