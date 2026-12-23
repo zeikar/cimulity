@@ -14,6 +14,8 @@ describe('soundVoices', () => {
         expect(v.duration).toBeGreaterThan(v.attack * 4);
         // Exponential ramps throw on 0 and below.
         expect(v.gain).toBeGreaterThan(0);
+        // Nothing limits the output, and the headroom test below leaves noise out.
+        expect(v.gain).toBeLessThanOrEqual(0.35);
         expect(Math.min(v.from, v.to)).toBeGreaterThan(0);
         expect(Math.max(v.from, v.to)).toBeLessThan(2000);
       }
