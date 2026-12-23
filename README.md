@@ -51,8 +51,9 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
 - Happiness KPI (0–1): land value, jobs, and budget weighted, minus a congestion penalty; emptied homes count as land value 0. Its HUD row shows how much faster or slower homes grow (`move-in +12%`), `no move-ins` when R demand is 0, or the plain score while a power plant, water tower or service is missing or upkeep went unpaid
 - Toggleable statistics panel (population/money/happiness/congestion/unemployment sparklines) and a data-view overlay (None/Traffic/Jobs)
 - Dot-art textures: buildings with dynamic window lights (punched/curtain facades) and seeded per-building lot coverage; autotiled roads with smooth diagonal ribbons, junction hubs, and sidewalk aprons; park/street decorations plus coastal sand and highland rock bands
+- Four short synthesized sounds: laying roads or zones and shaping terrain, placing a building, demolishing, and reaching a tier. An action that changes nothing is silent. A Mute button in the toolbar turns them off, and the choice is remembered in the browser
 
-Next focus: sound effects and continued tool-feedback polish.
+Next focus: continued tool-feedback polish.
 
 ## Getting Started
 
@@ -74,6 +75,7 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 - **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police station, D fire station, H hospital, L school, K park, N central station
 - **Terrain**: R raise, F lower, G level/flatten
 - **Time**: Space pause/resume, 1/2/3 speed
+- **Sound**: M mute/unmute
 - **Panels**: **[Stats]** (top-right) toggles the sparkline panel. **[Data]** opens the data-view selector; its None/Traffic/Jobs buttons switch the overlay, and closing the selector leaves the chosen overlay active
 
 ## Tech Stack
@@ -104,7 +106,7 @@ See [docs/architecture.md](docs/architecture.md) for the full layer diagram, dir
 - [x] **Population milestones** - Settlement, Village (60), Town (300), and City (800) unlock buildings in steps; the highest tier reached is saved with the city
 - [x] **Central station** - The City reward (2×2, keyboard N, cost 3,000, upkeep 600 a month): lets fully grown buildings within 8 tiles densify on balanced demand, and raises land value there like a wide-reaching park
 - [x] **Happiness/statistics** - Happiness KPI (0..1) that sets how fast homes grow, and a statistics panel with population/money/happiness/congestion/unemployment sparklines
-- [ ] **Sound effects** - Audio feedback
+- [x] **Sound effects** - Four synthesized sounds (build, place a building, demolish, reach a tier) and a Mute button (keyboard M)
 - [x] **Land-value model** - Road weight rebalanced 0.7→0.40, diversity 0.3→0.10; the four coverage services now contribute a combined service term (weight 0.50, average of the four normalised coverages) atop the additive park/central-station bonus (+0.25) and a subtractive road-congestion penalty (−0.20 max). Services play a dual role: hard-gate level-up at the anchor AND feed land value.
 
 ## Contributing

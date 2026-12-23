@@ -103,7 +103,7 @@ async (page) => {
 
 ## Step 3 — Play
 
-**Tool keys** (press with `page.keyboard.press`): `s` select · `t` road · `b` bulldoze · `q`/`w`/`e` R/C/I zone · `p` power plant · `a` water tower · `c` police · `d` fire · `h` hospital · `l` school · `k` park · `n` central station · `r`/`f`/`g` raise/lower/level · `Space` pause · `1`/`2`/`3` speed.
+**Tool keys** (press with `page.keyboard.press`): `s` select · `t` road · `b` bulldoze · `q`/`w`/`e` R/C/I zone · `p` power plant · `a` water tower · `c` police · `d` fire · `h` hospital · `l` school · `k` park · `n` central station · `r`/`f`/`g` raise/lower/level · `Space` pause · `1`/`2`/`3` speed · `m` mute.
 
 **Place a tile** — select the tool once, then click tile centres:
 

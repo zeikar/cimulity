@@ -8,7 +8,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 ┌─────────────────────────────────────────────────────────────┐
 │                    React Shell                               │
 │  - HUD mirrors (fps, camera, sim) + toolbar control state    │
-│    (tool, speed tier, pause) + buffered toolbar commands     │
+│    (tool, speed, pause, mute) + buffered toolbar commands    │
 │  - GameCanvas, GameHUD, Toolbar, MilestoneBanner             │
 └────────────────────┬────────────────────────────────────────┘
                      │ Callbacks & Events
@@ -18,7 +18,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │  - PointerHandler (hover / click / drag / drag-preview;      │
 │    runs camera + iso picking against the map)                │
 │  - CameraController (edge-pan / wheel zoom — mutates Camera) │
-│  - KeyboardHandler (tool, speed tier, pause)                 │
+│  - KeyboardHandler (tool, speed tier, pause, mute)           │
 │  - ToolManager (active tool state)                           │
 │  - Reads core for picking; never mutates core                │
 └────────────────────┬────────────────────────────────────────┘
@@ -33,6 +33,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │        removal-only: min(total, money), never rejected       │       │                                │
 │  - GameSession (composition root: Pixi + input + dispatch)   │◀──────│  - RoadTool/BulldozeTool path  │
 │  - devApi (window.__cimulity dev hooks; dev-only core seed)  │ cmds  │    rules                       │
+│  - Audio: a leaf layer, GameSession calls its SoundPlayer    │       │                                │
 └────────────────────┬────────────────────────────────────────┘       │  - ToolActions                 │
                      │ State mutations                                 │    .buildToolCommands          │
                      │ (also: World.tick, mapSerialization hydration)  │    (reads World → commands)    │
@@ -92,7 +93,7 @@ cimulity/
 │   ├── input/                    # Input layer (events → coords + active tool)
 │   │   ├── PointerHandler.ts     # Mouse/touch input
 │   │   ├── CameraController.ts   # Edge-pan / wheel zoom
-│   │   ├── KeyboardHandler.ts    # Tool / speed / pause keys
+│   │   ├── KeyboardHandler.ts    # Tool / speed / pause / mute keys
 │   │   └── ToolManager.ts        # Active tool state
 │   │
 │   ├── tools/                    # Tools layer (pure: commands + paths)
@@ -107,6 +108,11 @@ cimulity/
 │   │   ├── CommandDispatcher.ts  # Routes commands to core
 │   │   ├── GameSession.ts        # Composition root
 │   │   └── devApi.ts             # window.__cimulity dev hooks
+│   │
+│   ├── audio/                    # Sound effects (leaf layer, called only by GameSession)
+│   │   ├── sounds.ts             # The four sounds as data
+│   │   ├── mutePreference.ts     # Mute choice in localStorage
+│   │   └── SoundPlayer.ts        # Web Audio playback and browser autoplay rules
 │   │
 │   ├── core/                     # Core layer (state + simulation)
 │   │   ├── Tile.ts               # Tile data model
@@ -266,7 +272,7 @@ Each tick (`World.tick`, 1 tick = 1 day):
 - **Never falling**: the tier is the highest one ever reached. Losing population or demolishing a required building takes nothing away, so a player can never be locked out of the building that would repair the city. Only `World.reset` returns it to 0. Because it cannot be derived from the map, it is saved as the required field `ms` (0..3) and restored exactly as stored.
 - **Lock**: the first line of `classifyStructurePlacement` in `ToolActions.ts` rejects a type whose `requiredMilestone` is above the current tier. Click, drag, and both previews all go through that classifier; `applyCommands` has no lock of its own. Roads, zones, terrain tools, and bulldoze have no tier.
 - **UI**: `TickUpdate` carries `milestone` and `missingForNext`. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or New City. The same branch clears the hover preview, because a footprint under a still pointer would otherwise stay red after its tool unlocks. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
-- **Dev**: `window.__cimulity.world.setMilestone(3)` unlocks everything. The placement lock reads it at once, the HUD and toolbar catch up at the next tick or placement, and the message appears only on a running tick.
+- **Dev**: `window.__cimulity.world.setMilestone(3)` unlocks everything. The placement lock reads it at once, the HUD and toolbar catch up at the next tick or placement, and the message and its sound appear only on a running tick.
 
 ### Traffic & Labor Market
 
@@ -286,6 +292,14 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 - **Feedback into land value and happiness**: `LandValueMap.recompute` takes the `TrafficMap` as a fourth argument and subtracts a proximity-weighted congestion penalty (see the land-value formula above); `World`'s happiness formula subtracts `HAPPINESS_W_TRAFFIC * getCongestionIndex()` (0.15) from the three positive terms (land value × 0.5, employment × 0.3, and `HAPPINESS_W_BUDGET` × `budgetHealthScore` at 0.2 — see `World.getHappiness()`); `budgetHealthScore(money, monthlyIncome, monthlyUpkeep)` blends `BUDGET_W_STOCK` × treasury/`STARTING_FUNDS` with `BUDGET_W_FLOW` × a projected monthly net-flow score (1 at any surplus, 0 at a `BUDGET_DEFICIT_SPAN` deficit), both weights 0.5, derived each recompute from the same `monthlyTaxIncome`/`monthlyUpkeep` helpers the settlement uses (step 5 above) and not persisted; the employment term reads only the unemployment rate, clamped against `MIGRATION_UNEMPLOYMENT_CUTOFF`, so a job surplus (unfilled vacancies) reads full marks and only a worker surplus (unemployment) drags it down. The land-value term averages over homes, and an abandoned home counts as 0, because skipping it would raise that average as homes empty (the score as a whole can still rise, when the emptied homes held unemployed workers). Happiness has exactly one edge back into the simulation: `migrationPace` (`game/core/migrationPace.ts`) turns it into a pace of 0.5 to 1.5 (1 at happiness 0.7) that divides the level-up/structure-grow cooldown of homes. It never feeds demand, spawn, density, merges, workplaces, or abandonment, so an unhappy city fills slowly but neither shrinks nor gets stuck; and while monthly upkeep exceeds tax income the pace never drops below 1, because those homes are what outgrows the upkeep before the funding freeze. The dirty-cascade edge is `markTrafficDirty()` → `dirtyLandValueAndHappiness()`, and `markLaborDirty()` routes through `markTrafficDirty()` so that edge fires from one place — giving the full chain `markLaborDirty()` → `markTrafficDirty()` → `dirtyLandValueAndHappiness()`, alongside the parallel `markDemandDirty()`. All cascades fire at **mark time**, never at recompute time, so a drain-on-read call between ticks (e.g. the data-view overlay's `getTrafficMap()`) never silently clears a pending land-value/happiness refresh. Each tick, traffic resolves (dirty-or-cadence, force-refreshing labor inside `recomputeTraffic`) before land value, and both are then frozen read-only snapshots for the rest of the tick (see the tick pipeline above) — so the full loop (traffic → land value → growth → buildings → labor → traffic) runs ACROSS ticks, never within one: growth-pass building changes only set dirty flags at the end of a tick, resolved at the start of the next (one-tick lag). What congestion can do inside that loop is bounded to growth: it gates level-up, structure-grow, and the density bump, and it feeds the happiness KPI and the data-view overlay — but it can never abandon a building, because the abandonment sweep reads the uncongested land value (step 6 above; the argument lives at the sweep in `World.tick`). Congestion therefore FREEZES growth where it bites rather than condemning; the growth-side loop is unchanged, and only its verdict-side edge — dereliction deleting the commuters whose congestion condemned the building — is cut. Level 1 remains a floor on abandonment in its own right (`maxSupportedLevel` floors at 1, so a level-1 building never abandons at any land value).
 - **Dirty/lazy pattern**: both holders mirror the coverage-map holders (`recompute(...)`/`clear()`), but `getTrafficMap()` and `getLaborMarket()` *drain* dirtiness on read (recompute-if-dirty before returning) — the coverage getters do not. `CommandDispatcher` mark-only-dirties both traffic and labor (no eager drain — the getters already drain lazily) whenever a tool-driven edit invalidates power/water/service coverage (any structure or road change) or removes a building — a bulldozed building changes the origin/destination set, so it feeds the same invalidation path.
 - **Data-view overlay** (`game/render/dataView.ts`, `dataViewColors.ts`, `game/render/overlays/DataViewOverlay.ts`, `app/components/DataViewPanel.tsx`): render-only — reads `world.getTrafficMap()` and `world.getLaborMarket().getFlows()`, never mutates core, respecting the layer boundary; its drain-on-read contract is unchanged by the feedback wiring above. A HUD panel toggles None/Traffic/Jobs. Traffic draws a green→yellow→red diamond over each loaded (congestion > 0) road tile; Jobs draws a red→yellow→green employment-share diamond over each building's footprint cells (grey = "no data," i.e. abandoned or zero-worker/zero-capacity; a road-less but occupied building is red, not grey, since it represents real unemployment/unfillable capacity rather than missing data).
+
+### Sound
+
+`game/audio/` is a leaf layer: only `GameSession` calls it, and it imports nothing from the other layers. It knows sound names, not tools; `TOOL_SOUNDS` in `GameSession.ts` maps one to the other. The sounds are synthesized from the table in `sounds.ts`, so there are no audio files.
+
+- **Two trigger points, both in `GameSession`**: `markIfChanged`, once per click or drag that changed tiles, and the milestone branch of the game-loop callback, next to `onMilestone`. Loading, autosave, New City, dev seeding, zone growth, and abandonment pass through neither, so they are silent. A refused placement is silent too: the result cannot tell "refused" from "nothing to do".
+- **Drop rule**: a sound that cannot start now is dropped, never queued, because played late it would belong to nothing on screen. Browsers allow audio only after a user gesture, so gestures create or resume the `AudioContext` and `play` never does. A hidden tab suspends it.
+- **Muted means no `AudioContext`**: muting closes the context, which also cuts a playing sound, and none is created until sound is turned on again. The engine owns the flag and React mirrors it through `onMuteChange`, as with pause. It is stored in `localStorage['cimulity:muted']`, apart from the city save, so New City and new save versions leave it alone.
 
 ### Procedural terrain generation
 
