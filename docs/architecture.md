@@ -249,7 +249,7 @@ Pointer → Camera.screenToWorld() → pickDrawn callback → a tile of the buil
                                  ↘ null → IsoTransform.screenToTileWithTerrain() → Map.getTile() → Validate bounds
 ```
 
-With Select, `frontmostAt` in `buildingPick.ts` tests the point against the polygons and lines a building is drawn with, of every zone building and structure mounted now, and takes the one with the highest `zIndex`. So a clock or a roof gives its own building, and the sky beside a chimney gives what is seen there. Trees, badges and shadows are not tested. Every other tool acts on the ground, so for those the callback answers null. Input does not know the renderer: `GameSession` wires the callback to `PixiApp.pickBuilding`. Under a still pointer, `PointerHandler.refreshHover` picks again after a tool change and, with Select, on the frame after buildings changed. A pick takes about 0.06 ms with 1,000 buildings in view.
+With Select, `frontmostAt` in `buildingPick.ts` tests the point against the polygons, their edges and the lines a building is drawn with, of every zone building and structure mounted now, and takes the one with the highest `zIndex`. So a clock or a roof gives its own building, and the sky beside a chimney gives what is seen there. Trees, badges and shadows are not tested. Every other tool acts on the ground, so for those the callback answers null. Input does not know the renderer: `GameSession` wires the callback to `PixiApp.pickBuilding`. Under a still pointer, `PointerHandler.refreshHover` picks again after a tool change and, with Select, on the frame after buildings changed. A pick takes about 0.06 ms with 1,000 buildings in view.
 
 ### Simulation Loop
 

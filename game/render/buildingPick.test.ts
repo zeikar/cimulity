@@ -50,6 +50,19 @@ describe('frontmostAt', () => {
     expect(at(5, -22)).toBeNull();
   });
 
+  it('hits the edge drawn around a shape, also where a sharp corner sticks out', () => {
+    // A roof 10 px wide and 20 px high: the tip of its 1 px edge is 0.5 / sin(14 degrees) = 2.06 px above the ridge.
+    const roof = [{ x: 0, y: 0 }, { x: 5, y: -20 }, { x: 10, y: 0 }];
+    const at = (x: number, y: number, outline: boolean) =>
+      frontmostAt({ x: 100 + x, y: 50 + y }, [target({ silhouette: silhouetteOf([{ points: roof, outline }]) })]) !== null;
+    expect(at(5, 0.4, true)).toBe(true);
+    expect(at(5, 0.6, true)).toBe(false);
+    expect(at(5, -21.9, true)).toBe(true);
+    expect(at(5, -22.2, true)).toBe(false);
+    expect(at(5, 0.4, false)).toBe(false);
+    expect(at(5, -21.9, false)).toBe(false);
+  });
+
   it('takes the one drawn last, whatever the order it comes in', () => {
     const back = target({ z: 3, tile: { x: 1, y: 1 } });
     const front = target({ z: 4, tile: { x: 2, y: 2 } });

@@ -13,6 +13,7 @@ import {
 import type { Point } from './massingGeometry';
 import { shadeColor } from './cubePalette';
 import { hash01 } from './buildingKit';
+import { OUTLINE_PX } from '@/game/render/buildingPick';
 
 const WALL = 0xb5654a;
 const ROOF = 0x3f6f5f;
@@ -35,7 +36,7 @@ function fill(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number)
 
 function drawPoly(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number, strokeAlpha: number): void {
   fill(ctx, points, color);
-  ctx.stroke({ color: 0x000000, width: 1, alpha: strokeAlpha });
+  ctx.stroke({ color: 0x000000, width: OUTLINE_PX, alpha: strokeAlpha });
 }
 
 /** Cream surround with glass (or a door) inside it. */

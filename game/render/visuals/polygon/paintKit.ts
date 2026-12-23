@@ -2,6 +2,7 @@ import { GraphicsContext } from 'pixi.js';
 import { SHADOW_ALPHA, SHADOW_COLOR, cubeShadowPolygon } from './cubeDropShadow';
 import { massingBoxFaces, type Point } from './massingGeometry';
 import type { BuildingKit, Mass } from './buildingKit';
+import { OUTLINE_PX } from '@/game/render/buildingPick';
 
 /** Shadows lie on the ground, below every building in the same container. */
 export const SHADOW_Z = -1_000_000;
@@ -18,7 +19,7 @@ export function paintFaces(kit: BuildingKit): GraphicsContext {
       continue;
     }
     ctx.poly(flat(points)).fill({ color });
-    if (outline) ctx.stroke({ color: 0x000000, width: 1, alpha: 0.5 });
+    if (outline) ctx.stroke({ color: 0x000000, width: OUTLINE_PX, alpha: 0.5 });
   }
   return ctx;
 }

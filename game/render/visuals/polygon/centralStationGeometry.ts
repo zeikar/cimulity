@@ -95,9 +95,9 @@ export function centralStationFaces(): CentralStationFaces {
 }
 
 /** Every face of the station. Clocks, windows and doors lie inside them. */
-export function centralStationShapes(): { points: Point[] }[] {
+export function centralStationShapes(): { points: Point[]; outline: true }[] {
   const { tower, hall } = centralStationFaces();
   const faces = [tower.left, tower.right, tower.capLeft, tower.capRight, hall.wallSW, hall.wallSE, hall.gable.points, hall.slopeFront];
   if (hall.slopeBack !== null) faces.push(hall.slopeBack);
-  return faces.map((points) => ({ points }));
+  return faces.map((points) => ({ points, outline: true }));
 }

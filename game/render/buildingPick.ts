@@ -3,8 +3,14 @@
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { polygonContains } from './IsoTransform';
 
-/** A filled polygon, or an open line of `line` px. */
-export type DrawnShape = { readonly points: ReadonlyArray<ScreenCoord>; readonly line?: number };
+/** A filled polygon, with an edge of `OUTLINE_PX` around it if `outline`, or an open line of `line` px. */
+export type DrawnShape = { readonly points: ReadonlyArray<ScreenCoord>; readonly line?: number; readonly outline?: boolean };
+
+/** Half of it lies outside the polygon. */
+export const OUTLINE_PX = 1;
+
+/** Pixi draws a corner pointed as long as its tip is at most this many half widths from the corner. */
+const MITER_LIMIT = 10;
 
 /** What a building covers, in px from where its drawing is placed. The box only saves work. */
 export interface Silhouette {
@@ -25,14 +31,20 @@ export interface PickTarget {
   readonly tile: TileCoord;
 }
 
+/** Half the width of what is stroked along the points. */
+function strokeHalf({ line, outline }: DrawnShape): number {
+  return (line ?? (outline ? OUTLINE_PX : 0)) / 2;
+}
+
 export function silhouetteOf(shapes: ReadonlyArray<DrawnShape>): Silhouette {
   const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-  for (const { points, line = 0 } of shapes) {
-    for (const { x, y } of points) {
-      box.minX = Math.min(box.minX, x - line / 2);
-      box.maxX = Math.max(box.maxX, x + line / 2);
-      box.minY = Math.min(box.minY, y - line / 2);
-      box.maxY = Math.max(box.maxY, y + line / 2);
+  for (const shape of shapes) {
+    const reach = strokeHalf(shape) * MITER_LIMIT;
+    for (const { x, y } of shape.points) {
+      box.minX = Math.min(box.minX, x - reach);
+      box.maxX = Math.max(box.maxX, x + reach);
+      box.minY = Math.min(box.minY, y - reach);
+      box.maxY = Math.max(box.maxY, y + reach);
     }
   }
   return { shapes, ...box };
@@ -46,9 +58,32 @@ function distanceToSegment(p: ScreenCoord, a: ScreenCoord, b: ScreenCoord): numb
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
-function shapeCovers({ points, line }: DrawnShape, p: ScreenCoord): boolean {
-  if (line === undefined) return polygonContains(points, p);
-  return points.some((b, i) => i > 0 && distanceToSegment(p, points[i - 1], b) <= line / 2);
+/** NaN, which is close to nothing, if the two points are one. */
+function distanceToLine(p: ScreenCoord, a: ScreenCoord, b: ScreenCoord): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  return Math.abs(dx * (p.y - a.y) - dy * (p.x - a.x)) / Math.hypot(dx, dy);
+}
+
+function strokeCovers(points: ReadonlyArray<ScreenCoord>, closed: boolean, half: number, p: ScreenCoord): boolean {
+  const n = points.length;
+  return points.some((b, i) => {
+    if (i === 0 && !closed) return false;
+    const a = points[(i + n - 1) % n];
+    if (distanceToSegment(p, a, b) <= half) return true;
+    if (i === n - 1 && !closed) return false;
+    // The pointed corner at b: where both lines would cross if they went on.
+    return Math.hypot(p.x - b.x, p.y - b.y) <= half * MITER_LIMIT
+      && distanceToLine(p, a, b) <= half
+      && distanceToLine(p, b, points[(i + 1) % n]) <= half;
+  });
+}
+
+function shapeCovers(shape: DrawnShape, p: ScreenCoord): boolean {
+  const filled = shape.line === undefined;
+  if (filled && polygonContains(shape.points, p)) return true;
+  const half = strokeHalf(shape);
+  return half > 0 && strokeCovers(shape.points, filled, half, p);
 }
 
 function covers(s: Silhouette, p: ScreenCoord): boolean {
