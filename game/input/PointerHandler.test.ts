@@ -150,6 +150,31 @@ describe('PointerHandler — gestures', () => {
     expect(calls.onTileClick.mock.lastCall?.[0]).toEqual({ x: 5, y: 5 });
   });
 
+  it('picks again under a still mouse when told to, but not once it left or while a finger or button is down', () => {
+    let tower: { x: number; y: number } | null = { x: 5, y: 5 };
+    const { handler, calls, at, mouse, touch } = setup('pans', () => tower);
+    handler.refreshHover();
+    expect(calls.onTileHover).not.toHaveBeenCalled();
+
+    mouse('pointermove', at(3, 5), { buttons: 0 });
+    handler.refreshHover();
+    tower = null;
+    handler.refreshHover();
+    expect(calls.onTileHover.mock.calls).toEqual([[{ x: 5, y: 5 }], [{ x: 5, y: 5 }], [{ x: 3, y: 5 }]]);
+    mouse('pointermove', at(3, 5), { buttons: 0 });
+    mouse('pointerdown', at(3, 5));
+    handler.refreshHover();
+    expect(calls.onTileHover).toHaveBeenCalledTimes(3);
+    mouse('pointerup', at(3, 5));
+
+    mouse('pointerleave', at(3, 5));
+    touch('pointerdown', 7, at(8, 5));
+    touch('pointerup', 7, at(8, 5));
+    calls.onTileHover.mockClear();
+    handler.refreshHover();
+    expect(calls.onTileHover).not.toHaveBeenCalled();
+  });
+
   it('a mouse click does not report its own tile as a new hover', () => {
     const { calls, at, mouse } = setup('draws');
     mouse('pointermove', at(5, 5), { buttons: 0 });

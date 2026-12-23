@@ -39,6 +39,8 @@ export class PointerHandler {
   private world: World;
   private callbacks: PointerCallbacks;
   private lastHoverTile: TileCoord | null = null;
+  /** Where the pointer was last seen, in canvas coordinates; null once it left, and for a finger, which rests nowhere. */
+  private restingAt: ScreenCoord | null = null;
   /** Every finger or button that is down, and where, in canvas coordinates. */
   private pointers = new Map<number, ScreenCoord>();
   private gesture: Gesture | null = null;
@@ -107,11 +109,22 @@ export class PointerHandler {
     this.callbacks.onTileHover(null);
   }
 
+  /**
+   * Pick again where the pointer rests and always report it: another tool picks by another rule, and a
+   * building can grow or merge under a still pointer. Does nothing during a gesture, which owns the preview.
+   */
+  refreshHover(): void {
+    if (this.gesture !== null || this.restingAt === null) return;
+    this.lastHoverTile = this.canvasToTile(this.restingAt.x, this.restingAt.y);
+    this.callbacks.onTileHover(this.lastHoverTile);
+  }
+
   private handlePointerDown = (event: PointerEvent): void => {
     // Only handle left mouse button
     if (event.button !== 0) return;
 
     const point = this.toCanvas(event);
+    this.restingAt = event.pointerType === 'touch' ? null : point;
     this.pointers.set(event.pointerId, point);
     // Capture so pointerup fires even if the pointer leaves the canvas.
     this.canvas.setPointerCapture(event.pointerId);
@@ -143,6 +156,7 @@ export class PointerHandler {
 
   private handlePointerMove = (event: PointerEvent): void => {
     const point = this.toCanvas(event);
+    this.restingAt = event.pointerType === 'touch' ? null : point;
     if (this.pointers.has(event.pointerId)) {
       // The release never came, as after a context menu: without this the map would stick to the mouse.
       if (event.pointerType === 'mouse' && event.buttons === 0) this.handlePointerCancel(event);
@@ -220,6 +234,7 @@ export class PointerHandler {
   };
 
   private handlePointerLeave = (): void => {
+    this.restingAt = null;
     // A captured drag owns the preview layer; its end clears it.
     if (this.gesture === null && this.lastHoverTile !== null) this.clearHover();
   };

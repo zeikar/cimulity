@@ -215,6 +215,7 @@ export class GameSession {
   private disposed = false;
   /** Start and end of the action whose footprint is showing; null while none is. */
   private planned: { start: TileCoord; end: TileCoord } | null = null;
+  private hoverFrame = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSyncedMoney: number | null = null;
   private lastSyncedElapsedDays: number | null = null;
@@ -226,8 +227,9 @@ export class GameSession {
 
   setTool(tool: Tool): void {
     this.toolManager.setTool(tool);
-    // Clear the stale hover ghost from the previous tool; next mouse-move repaints for the new tool.
     this.clearPlan();
+    // Select outlines the building drawn under the pointer, the other tools the ground: a still pointer must not keep the old target.
+    this.pointerHandler?.refreshHover();
   }
 
   setDataView(view: DataView): void {
@@ -615,6 +617,14 @@ export class GameSession {
         if (tr) {
           tr.markTilesChanged(agg.changedTiles);
           tr.markBuildingsChanged(agg.changedBuildingIds);
+        }
+        if (agg.changedBuildingIds.length > 0) {
+          // On the next frame, because picking sees a building only once it is drawn. Only for Select: with
+          // another tool this would bring back the plan that a click has just cleared.
+          cancelAnimationFrame(this.hoverFrame); // They would pile up in a hidden tab.
+          this.hoverFrame = requestAnimationFrame(() => {
+            if (this.toolManager.getCurrentTool() === Tool.SELECT) this.pointerHandler?.refreshHover();
+          });
         }
         this.scheduleSave();
       }
