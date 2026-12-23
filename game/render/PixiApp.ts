@@ -17,7 +17,7 @@ import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
-import { mapWorldExtent, cameraBounds, centerOffset } from './cameraConstraints';
+import { keepOnMap, centerOffset } from './cameraConstraints';
 import { tileToScreen } from './IsoTransform';
 import { startTile } from './startTile';
 import { frontmostAt } from './buildingPick';
@@ -57,7 +57,6 @@ export class PixiApp {
   private world: World;
   private callbacks: PixiAppCallbacks;
   private fpsUpdateInterval: number = 0;
-  private extent: ReturnType<typeof mapWorldExtent> | null = null;
 
   constructor(world: World, callbacks: PixiAppCallbacks) {
     this.world = world;
@@ -95,14 +94,11 @@ export class PixiApp {
 
     // Setup camera with constraints based on map size
     const map = this.world.getMap();
-    this.extent = mapWorldExtent(map.getWidth(), map.getHeight());
+    const { screen } = this.app;
     const constraints: CameraConstraints = {
       minZoom: 0.25,
       maxZoom: 2,
-      boundsProvider: (zoom) =>
-        this.extent
-          ? cameraBounds(this.extent, this.app!.screen.width, this.app!.screen.height, zoom)
-          : { minX: 0, maxX: 0, minY: 0, maxY: 0 },
+      clampPosition: (at, zoom) => keepOnMap(at, zoom, map.getWidth(), map.getHeight(), screen.width, screen.height),
     };
 
     this.camera = new Camera(this.app.stage, constraints);

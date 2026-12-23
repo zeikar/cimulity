@@ -1,67 +1,68 @@
 import { describe, it, expect } from 'vitest';
-import { mapWorldExtent, cameraBounds, centerOffset } from './cameraConstraints';
-import { tileToScreen } from './IsoTransform';
+import { keepOnMap, centerOffset } from './cameraConstraints';
+import { screenToTileRaw, tileToScreen } from './IsoTransform';
 
-describe('mapWorldExtent', () => {
-  it('returns correct bounds for a 64×64 map', () => {
-    expect(mapWorldExtent(64, 64)).toEqual({
-      minX: -2048,
-      maxX: 2048,
-      minY: 0,
-      maxY: 2048,
-    });
+const MAP = 64;
+const VIEWPORTS = [[1440, 900], [390, 844]] as const;
+const ZOOMS = [0.25, 1, 2];
+
+describe('keepOnMap', () => {
+  /** Tile in the middle of the window, with fractions, for a camera put on `tile` and then kept on the map. */
+  const middleFor = (tile: { x: number; y: number }, vpW: number, vpH: number, zoom: number) => {
+    const at = keepOnMap(centerOffset(tileToScreen(tile), vpW, vpH, zoom), zoom, MAP, MAP, vpW, vpH);
+    return screenToTileRaw((vpW / 2 - at.x) / zoom, (vpH / 2 - at.y) / zoom);
+  };
+
+  it.each(ZOOMS)('leaves every view alone whose middle is on the map, at zoom %d', (zoom) => {
+    for (const [vpW, vpH] of VIEWPORTS) {
+      for (const tile of [{ x: 0, y: 0 }, { x: 63, y: 0 }, { x: 0, y: 63 }, { x: 63, y: 63 }, { x: 20.3, y: 41.7 }]) {
+        const at = centerOffset(tileToScreen(tile), vpW, vpH, zoom);
+        const kept = keepOnMap(at, zoom, MAP, MAP, vpW, vpH);
+        expect(kept.x).toBeCloseTo(at.x, 6);
+        expect(kept.y).toBeCloseTo(at.y, 6);
+      }
+    }
   });
 
-  it('returns correct bounds for a rectangular 32×16 map', () => {
-    expect(mapWorldExtent(32, 16)).toEqual({
-      minX: -512,
-      maxX: 1024,
-      minY: 0,
-      maxY: 768,
-    });
-  });
-});
-
-describe('cameraBounds', () => {
-  const extent64 = { minX: -2048, maxX: 2048, minY: 0, maxY: 2048 };
-
-  it('64×64 map at z=0.25, 1280×720 viewport', () => {
-    expect(cameraBounds(extent64, 1280, 720, 0.25)).toEqual({
-      minX: -512,
-      maxX: 1792,
-      minY: -512,
-      maxY: 720,
-    });
+  it.each(ZOOMS)('brings the middle back to the nearest side or corner, at zoom %d', (zoom) => {
+    for (const [vpW, vpH] of VIEWPORTS) {
+      for (const [from, to] of [
+        [{ x: -500, y: 30 }, { x: 0, y: 30 }],
+        [{ x: 70, y: 30 }, { x: 64, y: 30 }],
+        [{ x: 30, y: -1 }, { x: 30, y: 0 }],
+        // The empty space beside the west corner, which a box around the map would allow.
+        [{ x: -30, y: 34 }, { x: 0, y: 34 }],
+        [{ x: 90, y: 90 }, { x: 64, y: 64 }],
+        [{ x: 90, y: -90 }, { x: 64, y: 0 }],
+      ]) {
+        const middle = middleFor(from, vpW, vpH, zoom);
+        expect(middle.x).toBeCloseTo(to.x, 6);
+        expect(middle.y).toBeCloseTo(to.y, 6);
+      }
+    }
   });
 
-  it('64×64 map at z=1, 1280×720 viewport', () => {
-    expect(cameraBounds(extent64, 1280, 720, 1)).toEqual({
-      minX: -2048,
-      maxX: 3328,
-      minY: -2048,
-      maxY: 720,
-    });
+  it('meets the limit without a jump and slides along the side', () => {
+    const zoom = 1;
+    const [vpW, vpH] = VIEWPORTS[0];
+    let at = centerOffset(tileToScreen({ x: 32, y: 2 }), vpW, vpH, zoom);
+    let slid = 0;
+    // To the right, over the north-east side, down along it to the east corner.
+    for (let i = 0; i < 400; i++) {
+      const next = keepOnMap({ x: at.x - 10, y: at.y }, zoom, MAP, MAP, vpW, vpH);
+      expect(Math.hypot(next.x - at.x, next.y - at.y)).toBeLessThanOrEqual(10 + 1e-9);
+      if (next.y < at.y - 1) slid++;
+      at = next;
+    }
+    expect(slid).toBeGreaterThan(100);
+    const corner = centerOffset(tileToScreen({ x: 64, y: 0 }), vpW, vpH, zoom);
+    expect(at.x).toBeCloseTo(corner.x, 6);
+    expect(at.y).toBeCloseTo(corner.y, 6);
   });
 
-  it('64×64 map at z=2, 1280×720 viewport', () => {
-    expect(cameraBounds(extent64, 1280, 720, 2)).toEqual({
-      minX: -4096,
-      maxX: 5376,
-      minY: -4096,
-      maxY: 720,
-    });
-  });
-
-  it('32×16 map at z=1, 1280×720 viewport', () => {
-    // minX = -1024*1 = -1024, maxX = 1280 - (-512)*1 = 1792
-    // minY = -768*1 = -768,   maxY = 720 - 0*1 = 720
-    const extent32x16 = { minX: -512, maxX: 1024, minY: 0, maxY: 768 };
-    expect(cameraBounds(extent32x16, 1280, 720, 1)).toEqual({
-      minX: -1024,
-      maxX: 1792,
-      minY: -768,
-      maxY: 720,
-    });
+  it('knows a map that is not square', () => {
+    const at = keepOnMap(centerOffset(tileToScreen({ x: 40, y: 20 }), 800, 600, 1), 1, 32, 16, 800, 600);
+    expect(at).toEqual(centerOffset(tileToScreen({ x: 32, y: 16 }), 800, 600, 1));
   });
 });
 
@@ -71,19 +72,5 @@ describe('centerOffset', () => {
     expect(centerOffset({ x: 0, y: 1024 }, 1280, 720, 1)).toEqual({ x: 640, y: -664 });
     expect(centerOffset({ x: 0, y: 1024 }, 1280, 720, 0.25)).toEqual({ x: 640, y: 104 });
     expect(centerOffset({ x: 256, y: 384 }, 1280, 720, 1)).toEqual({ x: 384, y: -24 });
-  });
-
-  it('stays inside cameraBounds for every corner tile of the map', () => {
-    const extent = mapWorldExtent(64, 64);
-    for (const zoom of [0.25, 1, 2]) {
-      const bounds = cameraBounds(extent, 1280, 720, zoom);
-      for (const tile of [{ x: 0, y: 0 }, { x: 63, y: 0 }, { x: 0, y: 63 }, { x: 63, y: 63 }]) {
-        const offset = centerOffset(tileToScreen(tile), 1280, 720, zoom);
-        expect(offset.x).toBeGreaterThanOrEqual(bounds.minX);
-        expect(offset.x).toBeLessThanOrEqual(bounds.maxX);
-        expect(offset.y).toBeGreaterThanOrEqual(bounds.minY);
-        expect(offset.y).toBeLessThanOrEqual(bounds.maxY);
-      }
-    }
   });
 });

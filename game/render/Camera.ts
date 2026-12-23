@@ -9,16 +9,8 @@ import type { ScreenCoord } from '../types/coordinates';
 export interface CameraConstraints {
   minZoom: number;
   maxZoom: number;
-  /**
-   * Live, zoom-aware position bounds. The valid _x/_y window changes on every
-   * zoom step, so this is queried after pan AND zoom (not cached at construction).
-   */
-  boundsProvider: (zoom: number) => {
-    minX: number;
-    maxX: number;
-    minY: number;
-    maxY: number;
-  };
+  /** The allowed position nearest to `at`. Asked after every pan and zoom, because it depends on the zoom and the window. */
+  clampPosition: (at: ScreenCoord, zoom: number) => ScreenCoord;
 }
 
 export class Camera {
@@ -45,13 +37,10 @@ export class Camera {
     this.updateTransform();
   }
 
-  /**
-   * Clamp _x/_y into the live bounds for the CURRENT zoom level.
-   */
   private clampPosition(): void {
-    const bounds = this.constraints.boundsProvider(this._zoom);
-    this._x = Math.max(bounds.minX, Math.min(bounds.maxX, this._x));
-    this._y = Math.max(bounds.minY, Math.min(bounds.maxY, this._y));
+    const { x, y } = this.constraints.clampPosition({ x: this._x, y: this._y }, this._zoom);
+    this._x = x;
+    this._y = y;
   }
 
   /**

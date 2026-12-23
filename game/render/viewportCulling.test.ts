@@ -10,7 +10,7 @@ describe('viewportCulling', () => {
   // ─── visibleTileBounds ────────────────────────────────────────────────────
 
   it('centered first-frame zoom=1, vp=1440x900, map=64x64, padding=1 (default)', () => {
-    // mapWorldExtent for 64x64: minX=-2048, maxX=2048, minY=0, maxY=2048.
+    // A 64x64 map covers x -2048 to 2048 and y 0 to 2048.
     // midX = 0, midY = 1024. centerOffset = (720, -574).
     // Camera at (720, -574). Corners (screen -> world via (s - cam)/zoom):
     //   tl world = (-720, 574), tr world = (720, 574)
