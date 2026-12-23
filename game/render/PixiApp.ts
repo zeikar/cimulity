@@ -297,7 +297,6 @@ export class PixiApp {
       this.camera.pan((width - oldWidth) / 2, (height - oldHeight) / 2);
       this.notifyCameraUpdate();
     }
-    this.tileRenderer?.markDirty();
   }
 
   /**

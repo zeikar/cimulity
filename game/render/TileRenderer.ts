@@ -11,8 +11,12 @@
  *
  * When render() receives visibleBounds, only tiles inside visibleBounds.terrain
  * and buildings inside visibleBounds.buildings are kept mounted. Without
- * visibleBounds, mounts every in-bounds tile (fallback). Mode transitions
- * trigger a full rebuild via the signature compare.
+ * visibleBounds, mounts every in-bounds tile (fallback).
+ *
+ * What a frame draws:
+ *   - the view changed: only what came into view; what left is unmounted.
+ *   - tiles or buildings were marked as changed: those.
+ *   - markDirty() or a terrain edit: everything in view.
  */
 
 import { Container, Graphics } from 'pixi.js';
@@ -109,7 +113,7 @@ export class TileRenderer {
   private buildingById: Map<number, BuildingEntry> = new Map();
   /** `${buildingId}:${x}:${y}` → yard Graphics for ALL lot (footprint) cells of a building */
   private yardByKey: Map<string, { gfx: Graphics; type: BuildingType }> = new Map();
-  /** Set by markDirty() — triggers a full redraw of all tiles on next render(). */
+  /** Set by markDirty() — redraws everything in view on the next render(). */
   private fullDirty: boolean = true;
   /** Incremental queue populated by markTilesChanged(); drained when fullDirty is false. */
   private pendingTileChanges: { x: number; y: number }[] = [];
@@ -117,7 +121,7 @@ export class TileRenderer {
   private pendingBuildingChanges: number[] = [];
   /** Cached signature of the last visibleBounds passed to render(); null means no-bounds (full-map) mode. */
   private lastSig: string | null = null;
-  /** Last observed terrain revision; triggers a full re-sync when it changes. */
+  /** Last observed terrain revision; everything in view is redrawn when it changes. */
   private lastTerrainRev: number = -1;
   private readonly depth = new DepthOrder();
 
@@ -133,50 +137,45 @@ export class TileRenderer {
     const terrain = world.getTerrain();
 
     const newSig = this.sigOf(visibleBounds);
-    const sigChanged = newSig !== this.lastSig;
+    const viewChanged = newSig !== this.lastSig;
     const currentRev = world.getTerrainRevision();
-    const terrainDirty = currentRev !== this.lastTerrainRev;
-    if (terrainDirty) this.lastTerrainRev = currentRev;
-    const fullPass = this.fullDirty || sigChanged || terrainDirty;
+    const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
+    this.lastTerrainRev = currentRev;
     const mapBounds: MapBounds = { width: mapWidth, height: map.getHeight() };
-    const buildingsChanged = fullPass || this.pendingBuildingChanges.length > 0;
+    const buildingsChanged = redrawAll || this.pendingBuildingChanges.length > 0;
     if (buildingsChanged) this.depth.update(world);
 
-    if (fullPass) {
-      // ---- Terrain pass (full) ----
-      if (visibleBounds) {
-        for (const { x, y } of iterateVisibleTiles(visibleBounds.terrain)) {
-          const tile = map.getTile(x, y);
-          if (!tile) continue;
-          const index = y * mapWidth + x;
-          this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, mapBounds, map);
-        }
-        for (const [idx, entry] of this.tiles) {
-          const x = idx % mapWidth;
-          const y = Math.floor(idx / mapWidth);
-          const b = visibleBounds.terrain;
-          if (x < b.minX || x >= b.maxX || y < b.minY || y >= b.maxY) {
-            this.unmountTile(idx, entry);
-          }
-        }
-      } else {
-        for (const tile of map.iterateTiles()) {
-          const index = tile.y * mapWidth + tile.x;
-          this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, mapBounds, map);
+    if (redrawAll || viewChanged) {
+      // ---- Terrain ----
+      const bounds = visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() };
+      for (const { x, y } of iterateVisibleTiles(bounds)) {
+        const index = y * mapWidth + x;
+        if (!redrawAll && this.tiles.has(index)) continue;
+        const tile = map.getTile(x, y);
+        if (!tile) continue;
+        this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, mapBounds, map);
+      }
+      for (const [idx, entry] of this.tiles) {
+        const x = idx % mapWidth;
+        const y = Math.floor(idx / mapWidth);
+        if (x < bounds.minX || x >= bounds.maxX || y < bounds.minY || y >= bounds.maxY) {
+          this.unmountTile(idx, entry);
         }
       }
 
-      // ---- Building pass (full) — single visibleIds set ----
+      // ---- Buildings — single visibleIds set ----
       const visibleIds = new Set<number>();
       for (const b of map.getBuildings().iterBuildings()) {
         if (visibleBounds && !isBuildingVisible(b.footprint, visibleBounds.buildings)) continue;
         visibleIds.add(b.id);
-        this.syncBuilding(b, world);
+        if (redrawAll || !this.buildingById.has(b.id)) this.syncBuilding(b, world);
       }
       for (const [id, entry] of this.buildingById) {
         if (!visibleIds.has(id)) this.unmountBuilding(id, entry);
       }
+    }
 
+    if (redrawAll) {
       this.fullDirty = false;
       this.pendingTileChanges = [];
       this.pendingBuildingChanges = [];
@@ -217,7 +216,7 @@ export class TileRenderer {
     }
 
     // One new building can move the rank of every other, so all of them are refreshed.
-    if (buildingsChanged) {
+    if (buildingsChanged || viewChanged) {
       for (const [id, { displayObject }] of this.buildingById) {
         const rect = map.getBuildings().getBuilding(id)?.structureRect;
         if (rect) displayObject.zIndex = this.depth.zIndexAt(rect.x, rect.y);
@@ -258,7 +257,7 @@ export class TileRenderer {
   /**
    * Enqueue building ids that changed this tick.
    * Drained on the next render() call (incremental path).
-   * No-op when fullDirty is pending (full pass covers everything).
+   * No-op when fullDirty is pending (everything is redrawn then).
    */
   markBuildingsChanged(ids: ReadonlyArray<number>): void {
     if (ids.length === 0 || this.fullDirty) return;
