@@ -20,6 +20,11 @@ export const ORTHOGONAL = [
   { dx: 1, dy: 0 },
 ] as const;
 
+/** Whether a road runs beside any of `cells`. */
+export function touchesRoad(map: GameMap, cells: readonly { x: number; y: number }[]): boolean {
+  return cells.some(({ x, y }) => ORTHOGONAL.some(({ dx, dy }) => map.getTile(x + dx, y + dy)?.type === TileType.ROAD));
+}
+
 /**
  * Lowest-cell-index ROAD cell on a building's frontage face, or -1 if the
  * frontage face has no road. Mirrors `countRoadsOnFace`'s per-frontage scan

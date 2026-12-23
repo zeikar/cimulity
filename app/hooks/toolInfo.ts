@@ -1,6 +1,7 @@
 // toolInfo: what the interface says about each tool, in one table: its name, group, price,
 // upkeep and what it does. The numbers come from the constants the simulation uses.
 
+import type { BuildingType } from '@/game/core/Building';
 import { PARK_RADIUS } from '@/game/core/LandValueMap';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { METROPOLIS } from '@/game/core/milestones';
@@ -41,6 +42,11 @@ export function formatNumber(n: number): string {
 /** Rounded down, never to nearest: a number must not read as passing a threshold that it misses. */
 export function percentDown(share: number): string {
   return `${Math.floor(share * 100)}%`;
+}
+
+/** "Police, Fire and School". */
+export function listNames(names: readonly string[]): string {
+  return names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 /** A price on a toolbar button, which has room for six characters: "81,000", then "243K" and "2.2M". */
@@ -104,6 +110,15 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     description: () => `${BULLDOZE_COST} a tile, or ${BULLDOZE_COST} for a whole placed building. Works without money too.`,
   },
 };
+
+export const ZONE_NAMES: Record<BuildingType, string> = {
+  residential: TOOL_INFO[Tool.ZONE_RESIDENTIAL].name,
+  commercial: TOOL_INFO[Tool.ZONE_COMMERCIAL].name,
+  industrial: TOOL_INFO[Tool.ZONE_INDUSTRIAL].name,
+};
+
+/** What stands in each zone, in a sentence. */
+export const DEMAND_NOUNS: Record<BuildingType, string> = { residential: 'homes', commercial: 'shops', industrial: 'industry' };
 
 /** Whether the treasury cannot pay for even one of what `tool` builds. Bulldoze works without money. */
 export function tooDear(tool: Tool, city: ToolCity, money: number): boolean {

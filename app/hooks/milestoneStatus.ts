@@ -3,13 +3,14 @@
 
 import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
+import type { BuildingType } from '@/game/core/Building';
+import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
 import type { Tool } from '@/game/tools';
-import { TOOL_INFO, formatNumber, percentDown, serviceReach } from './toolInfo';
+import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
 
-/** One per tier below Megacity. The goal card has room for two lines of 35 characters, so keep each within that. */
+/** One per tier from Village to Metropolis; a Settlement gets its next step instead. The goal card has room for two lines of 35 characters, so keep each within that. */
 const ADVICE: readonly string[] = [
-  'Homes need jobs: zone commercial and industrial too.',
   'To grow past level 1, buildings need water and all four services.',
   'Zone more blocks, and give them all four services.',
   'Out of flat land? Level hills and shores, then zone more blocks.',
@@ -18,9 +19,6 @@ const ADVICE: readonly string[] = [
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
-
-/** Replaces the first advice while nobody lives here: the usual cause is a road that misses the plant, not missing jobs. */
-const EMPTY_CITY_ADVICE = 'People move in where a road links the zones to a power plant.';
 
 /** Replaces the tier advice from Town on, where every building it names is unlocked. */
 const UNHAPPY_ADVICE = 'Unhappy cities fill slowly: add jobs, services and parks.';
@@ -44,6 +42,9 @@ export type MilestoneInput = {
   /** See missingForNext and missingForGrowth in milestones.ts. */
   missingForNext: readonly StructureType[];
   missingForGrowth: readonly StructureType[];
+  nextStep: NextStep | null;
+  /** 0 means that no shop or industry stands. */
+  jobsCapacity: number;
   budgetWarning: string | null;
   laborWarning: string | null;
   /** Happiness slows homes; see migrationStatus. */
@@ -56,7 +57,7 @@ export type MilestoneStatus = {
   goal: { name: string; progress: number; count: string } | null;
   /** The most pressing problem. */
   notice: { tone: 'bad' | 'warn'; text: string } | null;
-  /** What the next tier still waits for; it also explains a full bar that does not advance. */
+  /** What the first home or else the next tier still waits for; the latter also explains a full bar that does not advance. */
   needs: string | null;
   /** Only when there is nothing more pressing to say. */
   advice: string | null;
@@ -73,13 +74,36 @@ function missingLine(milestone: number, missing: readonly StructureType[]): stri
   return missing.length === 0 ? null : `${MILESTONES[milestone + 1].name} also needs: ${buildingList(missing)}.`;
 }
 
+function zoneMore(types: readonly BuildingType[], jobsStand: boolean): string {
+  const homes = types.includes('residential');
+  // Workplaces alone are wanted for want of jobs, but shops alone also for want of shops.
+  if (!homes && types.includes('industrial')) return jobsStand ? 'Homes need jobs: zone more shops and industry beside a road.' : 'Homes need jobs: zone commercial and industrial too.';
+  if (homes && types.length === 1) return 'Shops and industry need workers: zone more homes beside a road.';
+  return `To grow, zone more ${listNames(types.map((type) => DEMAND_NOUNS[type]))} beside a road.`;
+}
+
+function stepText({ firstHome, what, types }: NextStep, jobsStand: boolean): string {
+  const zone = ZONE_NAMES[types[0]];
+  switch (what) {
+    case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
+    case 'slope': return `The ${zone} zone is on a slope. Bulldoze it, then use Level.`;
+    case 'road': return `The ${zone} zone needs a road beside it.`;
+    case 'plant': return 'Homes need power: build a Power Plant beside the road.';
+    case 'plant-road': return "No road touches the Power Plant. Join it to the zone's road.";
+    case 'join': return `The ${zone} zone has no power: join its road to the Power Plant's.`;
+    case 'wait': return firstHome ? 'People are about to move in.' : 'More buildings are on the way.';
+  }
+}
+
 /**
  * Jobs come before services: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds.
  */
-function noticeOf({ milestone, missingForNext, missingForGrowth, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
+function noticeOf({ milestone, missingForNext, missingForGrowth, nextStep, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
   if (laborWarning !== null) return { tone: 'warn', text: laborWarning };
+  // The first home waits for one thing only, which the line below names.
+  if (nextStep?.firstHome) return null;
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
   return lost.length === 0 ? null : { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
@@ -114,16 +138,16 @@ function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
 }
 
 function adviceOf(input: MilestoneInput): string | null {
-  const { population, milestone } = input;
-  if (isUnhappy(input)) return UNHAPPY_ADVICE;
-  return milestone === 0 && population === 0 ? EMPTY_CITY_ADVICE : ADVICE[milestone] ?? null;
+  const { milestone, nextStep, jobsCapacity } = input;
+  if (nextStep !== null) return stepText(nextStep, jobsCapacity > 0);
+  return isUnhappy(input) ? UNHAPPY_ADVICE : ADVICE[milestone - 1] ?? null;
 }
 
 export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
-  const { population, milestone, missingForNext } = input;
+  const { population, milestone, missingForNext, nextStep } = input;
   const notice = noticeOf(input);
   // The stations are a goal for hours, so they give way to the unhappy advice, which a notice hides.
-  const needs = missingLine(milestone, missingForNext)
+  const needs = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext)
     ?? missingHappiness(input)
     ?? (notice === null && isUnhappy(input) ? null : missingStations(input));
   return {

@@ -13,7 +13,7 @@ import { structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import { toolLockedUntil } from './milestoneStatus';
-import { TOOL_INFO, formatNumber, percentDown, serviceReach } from './toolInfo';
+import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
 
 export interface TileCheck {
   label: string;
@@ -45,14 +45,6 @@ const SERVICE_NAMES: Record<(typeof SERVICES)[number], string> = {
   school: TOOL_INFO[Tool.SCHOOL].name,
 };
 
-const BUILDING_NAMES: Record<BuildingType, string> = {
-  residential: TOOL_INFO[Tool.ZONE_RESIDENTIAL].name,
-  commercial: TOOL_INFO[Tool.ZONE_COMMERCIAL].name,
-  industrial: TOOL_INFO[Tool.ZONE_INDUSTRIAL].name,
-};
-
-const DEMAND_NOUNS: Record<BuildingType, string> = { residential: 'homes', commercial: 'shops', industrial: 'industry' };
-
 const DENSITY_NAMES = ['Low', 'Medium', 'High'] as const;
 
 function serviceEffect(milestone: number): string {
@@ -73,10 +65,6 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number) => string> = 
 
 /** The reach of these two is a distance; everything else works through a road. */
 const WORKS_WITHOUT_ROAD: ReadonlySet<StructureType> = new Set<StructureType>(['park', 'central_station']);
-
-function listNames(names: readonly string[]): string {
-  return names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 
 /** Null when traffic takes nothing. Never "0%", which would say so. */
 function trafficLoss({ congestionPenalty }: TileInfo): string | null {
@@ -124,7 +112,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
   const loss = trafficLoss(info);
   return {
-    title: `${BUILDING_NAMES[type]}, level ${level} of ${ZONE_MAX_LEVEL}`,
+    title: `${ZONE_NAMES[type]}, level ${level} of ${ZONE_MAX_LEVEL}`,
     lines: [growthLine(info, building, milestone)],
     checks: {
       utilities: [yesNo('Power', info.powered), yesNo('Water', info.watered)],
@@ -186,7 +174,7 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
   const facts = [{ label: 'Land value', value: percentDown(info.landValue) }];
   if (info.emptyZone !== null) {
     const type = info.type.replace('zone_', '') as BuildingType;
-    return { title: `${BUILDING_NAMES[type]} zone`, lines: [emptyZoneLine(info.emptyZone, type)], checks: null, facts };
+    return { title: `${ZONE_NAMES[type]} zone`, lines: [emptyZoneLine(info.emptyZone, type)], checks: null, facts };
   }
   return {
     title: info.type === TileType.DIRT ? 'Cleared ground' : 'Open land',

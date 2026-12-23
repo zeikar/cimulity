@@ -11,12 +11,11 @@ const ALL_SERVICES = missingForNext(1, []);
 
 /** A city with everything built and nothing wrong. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], nextStep: null, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
-    [0, 0, 'Settlement', 'Village', 0, '0 / 60', 'People move in where a road links the zones to a power plant.'],
-    [0, 30, 'Settlement', 'Village', 0.5, '30 / 60', 'Homes need jobs: zone commercial and industrial too.'],
+    [0, 30, 'Settlement', 'Village', 0.5, '30 / 60', null], // cityStatus.test.ts has the next steps of a Settlement.
     [1, 150, 'Village', 'Town', 0.5, '150 / 300', 'To grow past level 1, buildings need water and all four services.'],
     [2, 200, 'Town', 'City', 0.25, '200 / 800', 'Zone more blocks, and give them all four services.'],
     [3, 1250, 'City', 'Metropolis', 0.5, '1,250 / 2,500', 'Out of flat land? Level hills and shores, then zone more blocks.'],
@@ -112,7 +111,7 @@ describe('milestoneStatus', () => {
 
   it('keeps every advice and missing list within two lines of the goal card', () => {
     for (let milestone = 0; milestone < MEGACITY; milestone++) {
-      for (const population of [0, 1]) for (const slowed of [false, true]) expect(status(population, milestone, { slowed }).advice!.length).toBeLessThanOrEqual(70);
+      for (const slowed of [false, true]) expect(status(1, milestone, { slowed }).advice?.length ?? 0).toBeLessThanOrEqual(70);
       const missing = missingForNext(milestone, []);
       if (missing.length > 0) expect(status(0, milestone, { missingForNext: missing }).needs!.length).toBeLessThanOrEqual(70);
     }

@@ -98,6 +98,7 @@ cimulity/
 │   │   ├── toolInfo.ts           # Name, group, price, upkeep and description of every tool
 │   │   ├── actionText.ts         # Every sentence of the strip and the refusal bubble, from an ActionPlan
 │   │   ├── tileText.ts           # Every sentence and row of the tile panel, from a TileInfo
+│   │   ├── cityStatus.ts         # Everything the panels derive from a TickUpdate: the four below in one call
 │   │   ├── laborStatus.ts        # Job numbers and the no-jobs warning, from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net flow, funded % and the money warning, from budget scalars
 │   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
@@ -142,6 +143,7 @@ cimulity/
 │   │   ├── World.ts              # World state + tick logic
 │   │   ├── serviceFunding.ts     # Pure service-funding-ratio helpers (fundingPerMille)
 │   │   ├── milestones.ts         # Pure population tiers: thresholds, unlocks, next-tier rule
+│   │   ├── nextStep.ts           # The one thing a city without homes, or a Settlement, must do next
 │   │   ├── growthBlockers.ts     # Why a building does not take its next growth step
 │   │   ├── migrationPace.ts      # Happiness → how long homes wait between growth steps
 │   │   ├── downtown.ts           # Central station radius and count, isDowntown (density gate)
@@ -302,7 +304,8 @@ Each tick (`World.tick`, 1 tick = 1 day):
 - **Never falling**: the tier is the highest one ever reached. Losing population or demolishing a required building takes nothing away, so a player can never be locked out of the building that would repair the city. Only `World.reset` returns it to 0. Because it cannot be derived from the map, it is saved as the required field `ms` (0..5) and restored exactly as stored.
 - **Lock**: the first line of `classifyStructurePlacement` in `ToolActions.ts` refuses a type whose `requiredMilestone` is above the current tier. Click, drag, and `planAction` all go through that classifier; `applyCommands` has no lock of its own. Roads, zones, terrain tools, and bulldoze have no tier.
 - **Station price**: `structureCost(type, centralStations)` triples the price of a central station for every one standing. The dispatcher counts them on the map; the UI gets the count as `TickUpdate.centralStations`, so toolbar, strip and refusal always quote the current price.
-- **UI**: `TickUpdate` carries `milestone`, `missingForNext` and `centralStations`. After Megacity the goal card counts to 16,000 and 24,000 people (`milestoneStatus.ts`); these are no tiers and nothing about them is saved. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or a new city. After every tick the session plans the action under the pointer again, so a footprint turns from red once its tool unlocks or the money is there, even under a still mouse. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
+- **Next step**: until the first home stands, `nextStep` (`game/core/nextStep.ts`) finds the one thing still missing on the map (homes zoned, a road beside them, flat ground, a plant, a road at the plant, one network), and the goal card shows it in place of the buildings of the next tier. In a Settlement with people it compares demand with the zoned land: zone more of what is wanted, or wait. It repeats the spawn gates of `World.tick`, so change it with them; `cityStatus.test.ts` checks on random maps that people come exactly when the card says so. It reads the whole map, but only until the city is a Village.
+- **UI**: `TickUpdate` carries `milestone`, `missingForNext`, `centralStations` and `nextStep`. After Megacity the goal card counts to 16,000 and 24,000 people (`milestoneStatus.ts`); these are no tiers and nothing about them is saved. `GameSession` compares against `lastSyncedMilestone` only in the game-loop callback, so `onMilestone` fires for a rise during play and never for a load, a remount, or a new city. After every tick the session plans the action under the pointer again, so a footprint turns from red once its tool unlocks or the money is there, even under a still mouse. `UtilityStatusOverlay` draws no missing-water badge until water towers unlock.
 - **Dev**: `window.__cimulity.world.setMilestone(3)` unlocks every building (4 is Metropolis, 5 Megacity). The placement lock reads it at once, the HUD and toolbar catch up at the next tick or placement, and the message and its sound appear only on a running tick.
 
 ### Traffic & Labor Market

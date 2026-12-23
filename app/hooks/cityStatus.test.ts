@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import { cityStatus, sampleOf } from './cityStatus';
+import type { MilestoneStatus } from './milestoneStatus';
+import { nextHistory } from './sampleStats';
+import type { StatsSample } from './sampleStats';
+import { createRng } from '@/game/core/prng';
+import { World, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
+import { executeClick, executeDrag, tickUpdate } from '@/game/engine';
+import { Tool } from '@/game/tools';
+
+const { ROAD, POWER_PLANT, BULLDOZE, TERRAIN_UP, ZONE_RESIDENTIAL: HOMES, ZONE_COMMERCIAL: SHOPS, ZONE_INDUSTRIAL: INDUSTRY } = Tool;
+/** A tool, then the tile it is clicked on or the two ends of its drag. */
+type Action = [tool: Tool, x: number, y: number, toX?: number, toY?: number];
+
+/** How many lines `text` takes in the goal card, which has room for 35 characters in each. */
+function cardLines(text: string): number {
+  let lines = 1;
+  let used = -1;
+  for (const { length } of text.split(' ')) {
+    if (used + 1 + length > 35) [lines, used] = [lines + 1, -1];
+    used += 1 + length;
+  }
+  return lines;
+}
+
+/** A real city played with commands and ticks, and the card its player sees. */
+class City {
+  readonly world = new World(40, 40, { regenerate: false });
+  private samples: StatsSample[] = [];
+  card!: MilestoneStatus;
+
+  constructor(milestone = 0) {
+    this.world.setMilestone(milestone);
+    if (milestone > 0) this.world.setMoney(200_000);
+    this.see();
+  }
+
+  private see(): void {
+    const sim = tickUpdate(this.world);
+    this.samples = nextHistory(this.samples, sampleOf(sim));
+    this.card = cityStatus(sim, this.samples).milestone;
+    const { notice, needs, advice } = this.card;
+    for (const text of [needs, advice]) expect(cardLines(text ?? ''), text!).toBeLessThanOrEqual(2);
+    expect(cardLines(notice?.text ?? ''), notice?.text).toBeLessThanOrEqual(3);
+  }
+
+  build(...actions: Action[]): this {
+    for (const [tool, x, y, toX = x, toY = y] of actions) {
+      const at = { x, y };
+      const { changedTiles } = x === toX && y === toY ? executeClick(tool, at, this.world) : executeDrag(tool, at, { x: toX, y: toY }, this.world);
+      expect(changedTiles.length, `${tool} at ${x}, ${y}`).toBeGreaterThan(0);
+      this.see();
+    }
+    return this;
+  }
+
+  run(ticks: number, each?: () => void): this {
+    for (let i = 0; i < ticks; i++) {
+      this.world.tick();
+      this.see();
+      each?.();
+    }
+    return this;
+  }
+
+  get population(): number {
+    return this.world.getPopulation();
+  }
+}
+
+const NO_HOMES = 'People need homes: zone Residential beside a road.';
+const NO_ROAD = 'The Residential zone needs a road beside it.';
+const NO_PLANT = 'Homes need power: build a Power Plant beside the road.';
+const LONELY_PLANT = "No road touches the Power Plant. Join it to the zone's road.";
+const APART = "The Residential zone has no power: join its road to the Power Plant's.";
+const SLOPE = 'The Residential zone is on a slope. Bulldoze it, then use Level.';
+const SOON = 'People are about to move in.';
+
+const STREET: Action = [ROAD, 10, 10, 30, 10];
+const PLANT: Action = [POWER_PLANT, 10, 8];
+
+describe('the card of a city without homes', () => {
+  it.each<[string, [Action, string][]]>([
+    ['zones first', [[[HOMES, 10, 11, 12, 12], NO_ROAD], [[SHOPS, 14, 11, 14, 12], NO_ROAD], [[INDUSTRY, 16, 11, 16, 12], NO_ROAD], [STREET, NO_PLANT], [PLANT, SOON]]],
+    ['plant first', [[[POWER_PLANT, 10, 5], NO_HOMES], [[HOMES, 10, 11, 12, 12], NO_ROAD], [STREET, LONELY_PLANT], [[ROAD, 9, 5, 9, 7], APART], [[ROAD, 9, 8, 9, 10], SOON]]],
+    ['road first', [[STREET, NO_HOMES], [[HOMES, 10, 11, 20, 14], NO_PLANT], [[POWER_PLANT, 30, 30], LONELY_PLANT], [[ROAD, 29, 30, 29, 33], APART], [PLANT, SOON]]],
+    ['only shops first', [[STREET, NO_HOMES], [PLANT, NO_HOMES], [[SHOPS, 14, 11, 16, 14], NO_HOMES], [[HOMES, 10, 11, 12, 14], SOON]]],
+    ['homes on a slope', [[STREET, NO_HOMES], [PLANT, NO_HOMES], [[TERRAIN_UP, 14, 12, 18, 12], NO_HOMES], [[HOMES, 14, 11, 18, 11], SLOPE], [[HOMES, 20, 11], SOON]]],
+    ['a slope at the road, flat ground behind', [[[TERRAIN_UP, 14, 12, 18, 12], NO_HOMES], [[HOMES, 14, 11, 18, 16], NO_ROAD], [STREET, SLOPE]]],
+  ])('%s: each step is the one that is missing, and only the last one brings people', (_, steps) => {
+    const city = new City();
+    expect(city.card.needs).toBe(NO_HOMES);
+    for (const [action, sentence] of steps) {
+      if (city.card.needs !== SOON) expect(city.run(ZONE_GROWTH_INTERVAL).population).toBe(0);
+      expect(city.build(action).card).toMatchObject({ notice: null, needs: sentence, advice: null });
+    }
+    city.run(ZONE_GROWTH_INTERVAL);
+    expect(city.population > 0).toBe(steps[steps.length - 1][1] === SOON);
+  });
+
+  it('says it at every tier, before the buildings of the next one', () => {
+    for (const milestone of [1, 5]) {
+      const city = new City(milestone).build([POWER_PLANT, 30, 30]);
+      expect(city.card).toMatchObject({ notice: null, needs: NO_HOMES });
+      city.build(STREET, PLANT, [HOMES, 10, 11, 20, 14]).run(ZONE_GROWTH_INTERVAL);
+      expect(city.card.needs).not.toBe(SOON);
+    }
+    expect(new City(1).build(STREET, PLANT, [HOMES, 10, 11, 20, 14]).run(ZONE_GROWTH_INTERVAL).card.needs).toBe('Town also needs: Water Tower, Police, Fire, Hospital, School.');
+  });
+
+  it('promises people exactly when the simulation brings them, on random maps', () => {
+    const tools = [ROAD, ROAD, HOMES, HOMES, SHOPS, POWER_PLANT, BULLDOZE, TERRAIN_UP, TERRAIN_UP];
+    const seen = new Set<string | null>();
+    for (let seed = 0; seed < 25; seed++) {
+      const random = createRng(seed);
+      const at = (size: number) => Math.floor(random() * size);
+      const city = new City(1);
+      for (let i = 0; i < 25; i++) {
+        const [x, y] = [at(16), at(16)];
+        const along = at(2);
+        executeDrag(tools[at(tools.length)], { x, y }, { x: x + along * at(8), y: y + (1 - along) * at(8) }, city.world);
+        const before = tickUpdate(city.world);
+        const { needs } = cityStatus(before, [sampleOf(before)]).milestone;
+        if (!before.nextStep!.firstHome) break;
+        seen.add(needs);
+        for (let tick = 0; tick < ZONE_GROWTH_INTERVAL; tick++) city.world.tick();
+        expect(city.population > 0, `seed ${seed}, action ${i}: ${needs}`).toBe(needs === SOON);
+        if (needs === SOON) break;
+      }
+    }
+    expect([...seen].sort()).toEqual([NO_HOMES, NO_ROAD, NO_PLANT, LONELY_PLANT, APART, SLOPE, SOON].sort());
+  });
+});
+
+describe('the advice to a Settlement with people', () => {
+  const NO_JOBS = 'Homes need jobs: zone commercial and industrial too.';
+  const MORE_JOBS = 'Homes need jobs: zone more shops and industry beside a road.';
+  const MORE_OF_ALL = 'To grow, zone more homes, shops and industry beside a road.';
+  const MORE_HOMES = 'Shops and industry need workers: zone more homes beside a road.';
+  const MORE_SHOPS = 'To grow, zone more shops beside a road.';
+  const WAIT = 'More buildings are on the way.';
+
+  it.each<[string, Action[], string, Action[]]>([
+    ['homes only', [[HOMES, 10, 11, 12, 14]], NO_JOBS, [[SHOPS, 14, 11], [INDUSTRY, 15, 11]]],
+    ['homes and too few shops', [[HOMES, 10, 11, 12, 14], [SHOPS, 14, 11]], MORE_JOBS, [[SHOPS, 15, 11], [INDUSTRY, 16, 11]]],
+    ['all three, too few jobs', [[HOMES, 10, 11, 12, 12], [SHOPS, 14, 11, 14, 12], [INDUSTRY, 16, 11, 16, 12]], MORE_JOBS, [[SHOPS, 15, 11], [INDUSTRY, 17, 11]]],
+    ['all three, in balance', [[HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12]], MORE_OF_ALL, [[HOMES, 18, 11, 20, 11]]],
+    ['all three, too few homes', [[HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]], MORE_HOMES, [[HOMES, 20, 11, 23, 11]]],
+    ['no shops', [[HOMES, 10, 11, 13, 12], [INDUSTRY, 16, 11, 19, 12]], MORE_SHOPS, [[SHOPS, 14, 11]]],
+  ])('%s: waiting does nothing, and following the advice does', (_, zones, sentence, advised) => {
+    const city = new City().build(STREET, PLANT, ...zones).run(4 * ZONE_GROWTH_INTERVAL);
+    expect(city.card).toMatchObject({ needs: null, advice: sentence });
+    const { population } = city;
+    expect(city.run(4 * ZONE_GROWTH_INTERVAL).population).toBe(population);
+    expect(city.card.advice).toBe(sentence);
+    city.build(...advised);
+    expect(city.card.advice).toBe(WAIT);
+    expect(city.run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(population);
+  });
+
+  it('says that buildings come only when they do', () => {
+    const city = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 12], [SHOPS, 14, 11, 14, 12], [INDUSTRY, 16, 11, 16, 12]).run(ZONE_GROWTH_INTERVAL);
+    const { population } = city;
+    expect(city.card.advice).toBe(WAIT);
+    expect(city.run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(population);
+    expect(city.card.advice).toBe(MORE_JOBS);
+  });
+
+  it.each<[string, Action[], string]>([
+    ['without a road', [[SHOPS, 14, 20, 15, 22]], 'The Commercial zone needs a road beside it.'],
+    ['on a road of its own', [[SHOPS, 14, 20, 15, 22], [ROAD, 14, 19, 15, 19]], "The Commercial zone has no power: join its road to the Power Plant's."],
+    ['on a slope', [[TERRAIN_UP, 20, 12, 24, 12], [INDUSTRY, 20, 11, 24, 11]], 'The Industrial zone is on a slope. Bulldoze it, then use Level.'],
+  ])('names the workplaces that stay empty %s', (_, zones, sentence) => {
+    const city = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 14], ...zones).run(ZONE_GROWTH_INTERVAL);
+    expect(city.card.advice).toBe(sentence);
+    const { population } = city;
+    expect(city.run(2 * ZONE_GROWTH_INTERVAL).population).toBe(population);
+  });
+
+  it('does not ask for more land while the homes are cut off from the plant, nor for anything else without one', () => {
+    const city = new City().build(STREET, PLANT, [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 12, 10]);
+    expect(city.card).toMatchObject({ needs: null, advice: APART });
+    expect(city.build([BULLDOZE, 10, 8]).card).toMatchObject({ needs: 'Village also needs: Power Plant.', advice: null });
+  });
+});

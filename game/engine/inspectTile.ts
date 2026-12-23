@@ -18,7 +18,7 @@ import { DAYS_PER_MONTH, TAX_PER_POP, buildingUpkeep, type World } from '../core
 import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import type { Building, BuildingType } from '../core/Building';
-import type { Structure, StructureType } from '../core/StructureMap';
+import type { StructureType } from '../core/StructureMap';
 import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
 import { isBuildingPowered } from '../core/PowerMap';
@@ -26,7 +26,7 @@ import { isBuildingWatered } from '../core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { buildingCapacity } from '../core/buildingCapacity';
 import { lotBboxOf } from '../core/buildingFootprint';
-import { ORTHOGONAL } from '../core/roadGraph';
+import { touchesRoad } from '../core/roadGraph';
 import { classifyEmptyZoneSpawnBlock, lotWidthAlongFrontage, maxDensityForLot } from '../core/zoneGrowth';
 
 export interface TileBuildingInfo {
@@ -99,11 +99,6 @@ export interface TileInfo {
     /** A road touches it; without one a plant, tower or service reaches nobody. */
     readonly connected: boolean;
   } | null;
-}
-
-function touchesRoad(world: World, structure: Structure): boolean {
-  const map = world.getMap();
-  return structure.footprint.some(({ x, y }) => ORTHOGONAL.some(({ dx, dy }) => map.getTile(x + dx, y + dy)?.type === TileType.ROAD));
 }
 
 /** Whether all ground in the box with these two corners is flat, dry and equally high, as a lot must be. */
@@ -201,6 +196,6 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     ground: world.isWater(coord.x, coord.y) ? 'water' : isFlat(world, coord, coord) ? 'flat' : 'slope',
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building) : null,
-    structure: structure ? { type: structure.type, connected: touchesRoad(world, structure) } : null,
+    structure: structure ? { type: structure.type, connected: touchesRoad(map, structure.footprint) } : null,
   };
 }

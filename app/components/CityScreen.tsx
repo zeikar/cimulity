@@ -24,10 +24,8 @@ import { inspectTile, tickUpdate } from '@/game/engine';
 import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
-import { laborStatus, laborWarning } from '@/app/hooks/laborStatus';
-import { budgetStatus } from '@/app/hooks/budgetStatus';
-import { migrationStatus } from '@/app/hooks/migrationStatus';
-import { milestoneStatus, lockedToolMessage } from '@/app/hooks/milestoneStatus';
+import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
+import { lockedToolMessage } from '@/app/hooks/milestoneStatus';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
 import { getWorld, saveWorld } from '@/game/core/worldStore';
@@ -37,11 +35,6 @@ const IS_DEV = process.env.NODE_ENV === 'development';
 
 /** A click this close to the right edge of the map would be under a panel opened there. */
 const RIGHT_PANEL_ZONE = 300;
-
-function sampleOf(update: TickUpdate): StatsSample {
-  const { tick, population, money, happiness, congestion } = update;
-  return { tick, population, money, happiness, congestion, unemploymentRate: laborStatus(update).rate };
-}
 
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
@@ -168,10 +161,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     }
   }, []);
 
-  const labor = laborStatus(sim);
-  const budget = budgetStatus(sim);
-  const migration = migrationStatus({ happiness: sim.happiness, monthlyNet: budget.netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded: budget.underfunded });
-  const milestone = milestoneStatus({ ...sim, budgetWarning: budget.warning, laborWarning: laborWarning(labor, statsSamples), slowed: migration.slowed });
+  const { labor, budget, migration, milestone } = cityStatus(sim, statsSamples);
   const lockedText = lockedToolMessage(currentTool, sim.population, sim.milestone, sim.missingForNext);
 
   const dismissMilestone = useCallback(() => setReachedMilestone(null), []);
