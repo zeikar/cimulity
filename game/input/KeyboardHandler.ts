@@ -32,6 +32,18 @@ const KEY_TO_SPEED: Record<string, SpeedTier> = {
   '3': 3,
 };
 
+/**
+ * The key as the shortcuts know it. A Korean or Russian layout types no Latin letter, so there the place
+ * of the key counts. Only there: on QWERTZ, AZERTY or Dvorak the letter it types is the one the toolbar shows.
+ */
+function shortcutKey({ key, code }: KeyboardEvent): string {
+  const typesNoLatin = key === 'Process' || /[^ -~]/.test(key); // 'Process' while an input method composes.
+  const place = typesNoLatin ? /^(?:Key|Digit)(.)$/.exec(code) : null;
+  const typed = place?.[1] ?? key;
+  // Caps lock and Shift must not break shortcuts; longer names (Escape) stay as they are.
+  return typed.length === 1 ? typed.toLowerCase() : typed;
+}
+
 export class KeyboardHandler {
   private callbacks: KeyboardCallbacks;
 
@@ -58,8 +70,7 @@ export class KeyboardHandler {
       return;
     }
 
-    // Normalize single-char keys so caps lock / shift don't break shortcuts; multi-char keys (Space, Escape) stay as-is.
-    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const key = shortcutKey(event);
 
     // Order: pause → speed → mute → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
     if (key === ' ') {

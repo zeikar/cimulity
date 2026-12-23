@@ -7,7 +7,7 @@ import { TOOL_KEYS } from '../tools/toolKeys';
 type SpeedTier = 1 | 2 | 3;
 
 // Minimal event shape KeyboardHandler reads — only the fields the production code touches.
-type StubKeyEvent = { key: string; target: unknown; preventDefault: () => void };
+type StubKeyEvent = { key: string; code?: string; target: unknown; preventDefault: () => void };
 type StubListener = (e: StubKeyEvent) => void;
 
 // Minimal listener registry, restored per-test.
@@ -49,7 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fire(key: string, target: unknown = null, modifiers: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean } = {}) {
+function fire(key: string, target: unknown = null, modifiers: { code?: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean } = {}) {
   const event = { key, target, preventDefault: vi.fn(), ...modifiers };
   for (const l of listeners) l(event);
   return event;
@@ -159,6 +159,29 @@ describe('KeyboardHandler', () => {
     for (const tool of tools) fire(TOOL_KEYS[tool]);
     // In order, so no letter is used twice or taken by pause, speed or mute.
     expect(onToolChange.mock.calls.flat()).toEqual(tools);
+  });
+
+  it('takes the place of the key where the layout types no Latin letter', () => {
+    const onMuteToggle = vi.fn<() => void>();
+    new KeyboardHandler({ onToolChange, onSpeedChange, onMuteToggle });
+    for (const tool of Object.values(Tool)) fire('\u3145', null, { code: `Key${TOOL_KEYS[tool]}` });
+    expect(onToolChange.mock.calls.flat()).toEqual(Object.values(Tool));
+    fire('\u044c', null, { code: 'KeyM' });
+    expect(onMuteToggle).toHaveBeenCalledOnce();
+    fire('Process', null, { code: 'KeyT' });
+    fire('\u0644\u0627', null, { code: 'KeyB' }); // One key types two letters on an Arabic layout.
+    expect(onToolChange.mock.calls.slice(-2).flat()).toEqual([Tool.ROAD, Tool.BULLDOZE]);
+    fire('Process', null, { code: 'Digit2' });
+    expect(onSpeedChange).toHaveBeenCalledWith(2);
+  });
+
+  it('takes the letter, not the place, on a Latin layout, and ignores its other keys', () => {
+    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
+    fire('q', null, { code: 'KeyA' }); // AZERTY
+    expect(onToolChange.mock.calls.flat()).toEqual([Tool.ZONE_RESIDENTIAL]);
+    for (const [key, code] of [["'", 'KeyQ'], ['\u00f6', 'Semicolon'], ['Dead', 'KeyB']]) fire(key, null, { code }); // Dvorak, QWERTZ, dead keys
+    expect(onToolChange).toHaveBeenCalledOnce();
+    expect(onSpeedChange).not.toHaveBeenCalled();
   });
 
   it('uppercase L (caps lock) triggers Tool.SCHOOL', () => {
