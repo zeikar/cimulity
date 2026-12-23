@@ -34,7 +34,7 @@ describe('fracToLocal', () => {
 describe('massingBoxFaces', () => {
   const unit = { x0: 0, y0: 0, x1: 1, y1: 1 };
 
-  it('builds the unit-tile box with cubeGeometry vertex conventions', () => {
+  it('builds the unit-tile box with the documented vertex order', () => {
     const f = massingBoxFaces(unit, 0, 10);
     // top = [N, E, S, W] lifted by height.
     expect(f.top).toEqual([

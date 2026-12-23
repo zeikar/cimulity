@@ -10,9 +10,7 @@ import { SelectionRenderer } from './SelectionRenderer';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { DataViewOverlay } from './overlays/DataViewOverlay';
 import type { DataView } from './dataView';
-import { PowerPlantRenderer } from './PowerPlantRenderer';
-import { WaterTowerRenderer } from './WaterTowerRenderer';
-import { ServiceStructureRenderer } from './ServiceStructureRenderer';
+import { StructureRenderer } from './StructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { mapWorldExtent, cameraBounds, centerOffset } from './cameraConstraints';
@@ -36,9 +34,7 @@ export class PixiApp {
   private tileRenderer: TileRenderer | null = null;
   private selectionRenderer: SelectionRenderer | null = null;
   private utilityOverlay: UtilityStatusOverlay | null = null;
-  private powerPlantRenderer: PowerPlantRenderer | null = null;
-  private waterTowerRenderer: WaterTowerRenderer | null = null;
-  private serviceStructureRenderer: ServiceStructureRenderer | null = null;
+  private structureRenderer: StructureRenderer | null = null;
   private decorationRenderer: DecorationRenderer | null = null;
   private dataViewOverlay: DataViewOverlay | null = null;
   private terrainContainer: Container | null = null;
@@ -131,9 +127,7 @@ export class PixiApp {
 
     // Initialize renderers, each bound to its own container.
     this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry);
-    this.powerPlantRenderer = new PowerPlantRenderer(this.buildingContainer);
-    this.waterTowerRenderer = new WaterTowerRenderer(this.buildingContainer);
-    this.serviceStructureRenderer = new ServiceStructureRenderer(this.buildingContainer);
+    this.structureRenderer = new StructureRenderer(this.buildingContainer);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
     // Apply any view requested before init() completed.
@@ -150,9 +144,7 @@ export class PixiApp {
     this.centerCameraOnStart();
     const visibleBounds = this.computeVisibleBounds();
     this.tileRenderer.render(this.world, visibleBounds);
-    this.powerPlantRenderer.render(this.world, visibleBounds);
-    this.waterTowerRenderer.render(this.world, visibleBounds);
-    this.serviceStructureRenderer.render(this.world, visibleBounds);
+    this.structureRenderer.render(this.world, visibleBounds);
     if (this.decorationRenderer && this.world && visibleBounds) {
       this.decorationRenderer.render(this.world, visibleBounds);
     }
@@ -163,14 +155,8 @@ export class PixiApp {
       if (this.tileRenderer && this.world) {
         this.tileRenderer.render(this.world, visibleBounds);
       }
-      if (this.powerPlantRenderer && this.world) {
-        this.powerPlantRenderer.render(this.world, visibleBounds);
-      }
-      if (this.waterTowerRenderer && this.world) {
-        this.waterTowerRenderer.render(this.world, visibleBounds);
-      }
-      if (this.serviceStructureRenderer && this.world) {
-        this.serviceStructureRenderer.render(this.world, visibleBounds);
+      if (this.structureRenderer && this.world) {
+        this.structureRenderer.render(this.world, visibleBounds);
       }
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.world, visibleBounds);
@@ -318,9 +304,7 @@ export class PixiApp {
     }
 
     this.tileRenderer?.destroy();
-    this.powerPlantRenderer?.destroy();
-    this.waterTowerRenderer?.destroy();
-    this.serviceStructureRenderer?.destroy();
+    this.structureRenderer?.destroy();
     this.decorationRenderer?.destroy();
     this.dataViewOverlay?.destroy();
     this.utilityOverlay?.destroy();
@@ -349,9 +333,7 @@ export class PixiApp {
 
     this.camera = null;
     this.tileRenderer = null;
-    this.powerPlantRenderer = null;
-    this.waterTowerRenderer = null;
-    this.serviceStructureRenderer = null;
+    this.structureRenderer = null;
     this.decorationRenderer = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;

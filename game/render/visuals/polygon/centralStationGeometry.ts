@@ -1,14 +1,13 @@
 /**
  * Pure geometry for the central station: a gable-roofed hall with a separate, much
- * taller clock tower behind it. The silhouette is what tells it apart from the cube
+ * taller clock tower behind it. The silhouette is what tells it apart from the
  * services, so the hall stays low and the tower stays slim. No Pixi imports.
  *
  * All points are anchor-local screen px (origin at tileToScreen(structureAnchor)).
  */
 
-import type { Point } from './cubeGeometry';
 import { fracToLocal, massingBoxFaces, massingGableFaces } from './massingGeometry';
-import type { FracRect, GableFaces } from './massingGeometry';
+import type { FracRect, GableFaces, Point } from './massingGeometry';
 
 export const STATION_HALL: FracRect = { x0: 0.1, y0: 0.65, x1: 1.9, y1: 1.9 };
 export const STATION_HALL_WALL_PX = 28;
@@ -17,6 +16,12 @@ export const STATION_HALL_RISE_PX = 14;
 export const STATION_TOWER: FracRect = { x0: 0.15, y0: 0.1, x1: 0.65, y1: 0.6 };
 export const STATION_TOWER_WALL_PX = 92;
 export const STATION_TOWER_CAP_PX = 16;
+
+/** What casts the station's shadow. */
+export const STATION_MASSES = [
+  { rect: STATION_HALL, top: STATION_HALL_WALL_PX + STATION_HALL_RISE_PX / 2 },
+  { rect: STATION_TOWER, top: STATION_TOWER_WALL_PX },
+];
 
 /** Clock centre, measured down from the top of the tower wall. */
 const CLOCK_DROP_PX = 14;

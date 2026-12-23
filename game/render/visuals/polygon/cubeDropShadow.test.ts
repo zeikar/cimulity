@@ -3,7 +3,7 @@ import { Container } from 'pixi.js';
 import { SHADOW_COLOR, SHADOW_ALPHA, SHADOW_MIN_LENGTH, cubeShadowPolygon } from './cubeDropShadow';
 import { shadowOffsetScreen } from '../lighting';
 import { ELEVATION_HEIGHT } from '@/game/core';
-import { cubeFacePolygons } from './cubeGeometry';
+import { massingBoxFaces } from './massingGeometry';
 import { SHADOW_Z_OFFSET, CubeBuildingVisual } from './CubeBuildingVisual';
 
 // Per-test helper mirroring cubeDropShadow's derivation: shadow offset for a given
@@ -52,190 +52,34 @@ describe('cubeDropShadow', () => {
     right: [{x:24,y:-40},{x:0,y:-28},{x:0,y:12},{x:24,y:0}],
   };
 
-  it('fixture A (mainLift=40, factor 0.22 → 8.8 X, 4.4 Y): base diamond translated south-east, length proportional to lift', () => {
-    const out = cubeShadowPolygon(facesA);
-    const ox = 40 * 0.22;  // 8.8
-    const oy = ox / 2;     // 4.4
-    expect(out[0].x).toBeCloseTo(0 + ox, 6);
-    expect(out[0].y).toBeCloseTo(-16 + oy, 6);
-    expect(out[1].x).toBeCloseTo(32 + ox, 6);
-    expect(out[1].y).toBeCloseTo(0 + oy, 6);
-    expect(out[2].x).toBeCloseTo(0 + ox, 6);
-    expect(out[2].y).toBeCloseTo(16 + oy, 6);
-    expect(out[3].x).toBeCloseTo(-32 + ox, 6);
-    expect(out[3].y).toBeCloseTo(0 + oy, 6);
-  });
+  const has = (out: { x: number; y: number }[], x: number, y: number) =>
+    out.some((p) => Math.abs(p.x - x) < 1e-6 && Math.abs(p.y - y) < 1e-6);
 
-  it('fixture B (12% inset, mainLift=40): inset base diamond translated by lift-proportional offset', () => {
-    const out = cubeShadowPolygon(facesB);
-    const ox = 40 * 0.22;
-    const oy = ox / 2;
-    expect(out[0].x).toBeCloseTo(0 + ox, 6);
-    expect(out[0].y).toBeCloseTo(-12 + oy, 6);
-    expect(out[1].x).toBeCloseTo(24 + ox, 6);
-    expect(out[2].y).toBeCloseTo(12 + oy, 6);
-    expect(out[3].x).toBeCloseTo(-24 + ox, 6);
-  });
+  it.each([['A', facesA, 32, 16], ['B', facesB, 24, 12]] as const)(
+    'fixture %s: joins the base to the base moved south-east by 0.22 of its height',
+    (_name, faces, halfW, halfH) => {
+      const out = cubeShadowPolygon(faces);
+      const [ox, oy] = [40 * 0.22, 20 * 0.22];
+      // Back and left corners stay on the base; front and right corners move.
+      for (const [x, y] of [[0, -halfH], [-halfW, 0], [ox + halfW, oy], [ox, oy + halfH]]) {
+        expect(has(out, x, y)).toBe(true);
+      }
+    },
+  );
 
-  it('low-lift clamp: natural shadow length < SHADOW_MIN_LENGTH falls back to min-length floor along light direction', () => {
-    // mainLift = 5 → z ≈ 0.42 → natural length ≈ 2.95·0.42 = 1.23 px, clamped UP to 4
-    // px along the unit direction (0.894, 0.447) → (3.578, 1.789) px screen offset.
-    const facesLow = {
-      top:   [{x:0,y:-21},{x:32,y:-5},{x:0,y:11},{x:-32,y:-5}],
-      left:  [{x:0,y:11},{x:-32,y:-5},{x:-32,y:0},{x:0,y:16}],   // left[2].y - left[1].y = 0 - (-5) = 5
-      right: [{x:32,y:-5},{x:0,y:11},{x:0,y:16},{x:32,y:0}],
-    };
-    const out = cubeShadowPolygon(facesLow);
+  it('low-lift clamp: a very low body still gets SHADOW_MIN_LENGTH', () => {
+    // mainLift = 5: the natural length is about 1.2 px.
+    const out = cubeShadowPolygon(massingBoxFaces({ x0: 0, y0: 0, x1: 1, y1: 1 }, 0, 5));
     const { ox, oy } = expectedOffset(5);
-    expect(out[0].x).toBeCloseTo(0 + ox, 6);
-    expect(out[0].y).toBeCloseTo(-21 + 5 + oy, 6);   // top[0].y + mainLift + oy
+    // East corner of the tile, moved.
+    expect(has(out, 32 + ox, 16 + oy)).toBe(true);
   });
 
-  it('source-aligned live test: cubeFacePolygons commercial level 3', () => {
-    const faces = cubeFacePolygons('commercial', 3, 1, [{x:0,y:0}], {x:0,y:0});
-    expect(faces).not.toBeNull();
-    const f = faces!;
-    const out = cubeShadowPolygon(f);
-
-    expect(out.length).toBe(4);
-
-    const mainLift = f.left[2].y - f.left[1].y;
-    const { ox: expectedOX, oy: expectedOY } = expectedOffset(mainLift);
-
-    // Shadow center Y = base-plane Y + expected offset
-    const basePlaneY = (f.left[2].y + f.right[3].y) / 2;
-    const shadowCenterY = (out[0].y + out[2].y) / 2;
-    expect(shadowCenterY).toBeCloseTo(basePlaneY + expectedOY, 6);
-
-    // Shadow center X = top center X + expected offset
-    const topCenterX = (f.top[1].x + f.top[3].x) / 2;
-    const shadowCenterX = (out[1].x + out[3].x) / 2;
-    expect(shadowCenterX).toBeCloseTo(topCenterX + expectedOX, 6);
-
-    // ISO 2:1 ratio preserved (translation does not skew shape)
-    const ratio = (out[1].x - out[3].x) / (out[2].y - out[0].y);
-    expect(ratio).toBeCloseTo(2, 6);
-  });
-
-  it('vertex count invariant: output.length === 4 for all fixtures', () => {
-    expect(cubeShadowPolygon(facesA).length).toBe(4);
-    expect(cubeShadowPolygon(facesB).length).toBe(4);
-    const faces = cubeFacePolygons('commercial', 3, 1, [{x:0,y:0}], {x:0,y:0})!;
-    expect(cubeShadowPolygon(faces).length).toBe(4);
-  });
-
-  it('shadow centroid is base centroid translated by (offsetX, offsetX/2) where offsetX scales with mainLift', () => {
-    for (const f of [facesA, facesB]) {
-      const out = cubeShadowPolygon(f);
-      const mainLift = f.left[2].y - f.left[1].y;
-      const { ox: expectedOX, oy: expectedOY } = expectedOffset(mainLift);
-      const baseCx = (f.top[0].x + f.top[1].x + f.top[2].x + f.top[3].x) / 4;
-      const baseCy = (f.left[2].y + f.right[3].y) / 2;
-      const outCx = (out[1].x + out[3].x) / 2;
-      const outCy = (out[0].y + out[2].y) / 2;
-      expect(outCx).toBeCloseTo(baseCx + expectedOX, 6);
-      expect(outCy).toBeCloseTo(baseCy + expectedOY, 6);
-    }
-  });
-
-  it('ISO 2:1 ratio preserved for hand-built fixtures (translation does not skew aspect)', () => {
-    const outA = cubeShadowPolygon(facesA);
-    expect((outA[1].x - outA[3].x) / (outA[2].y - outA[0].y)).toBeCloseTo(2, 6);
-
-    const outB = cubeShadowPolygon(facesB);
-    expect((outB[1].x - outB[3].x) / (outB[2].y - outB[0].y)).toBeCloseTo(2, 6);
-  });
-
-  it('shadow is congruent to the inset base diamond: span equals base span (no scaling)', () => {
-    for (const f of [facesA, facesB]) {
-      const baseSpanX = (f.top[1].x - f.top[3].x) / 2;
-      const baseSpanY = (f.top[2].y - f.top[0].y) / 2;
-      const out = cubeShadowPolygon(f);
-      const shadowSpanX = (out[1].x - out[3].x) / 2;
-      const shadowSpanY = (out[2].y - out[0].y) / 2;
-      expect(shadowSpanX).toBeCloseTo(baseSpanX, 6);
-      expect(shadowSpanY).toBeCloseTo(baseSpanY, 6);
-    }
-  });
-
-  it('mainLift = 0 degenerate: SHADOW_MIN_LENGTH floor applies, shadow stays at top diamond plane', () => {
-    const facesZeroLift = {
-      top:   [{x:0,y:-16},{x:32,y:0},{x:0,y:16},{x:-32,y:0}],
-      left:  [{x:0,y:16},{x:-32,y:0},{x:-32,y:0},{x:0,y:16}],
-      right: [{x:32,y:0},{x:0,y:16},{x:0,y:16},{x:32,y:0}],
-    };
-    const out = cubeShadowPolygon(facesZeroLift);
-    const { ox, oy } = expectedOffset(0);
-    expect(out[0].x).toBeCloseTo(0 + ox, 6);
-    expect(out[0].y).toBeCloseTo(-16 + oy, 6);
-    expect(out[1].x).toBeCloseTo(32 + ox, 6);
-    expect(out[1].y).toBeCloseTo(0 + oy, 6);
-    expect(out[2].x).toBeCloseTo(0 + ox, 6);
-    expect(out[2].y).toBeCloseTo(16 + oy, 6);
-    expect(out[3].x).toBeCloseTo(-32 + ox, 6);
-    expect(out[3].y).toBeCloseTo(0 + oy, 6);
-  });
-
-  // --- Multi-cell (W×H) coverage ---
-
-  it('4×2 commercial L=5 D=2: shadow has 4 vertices, each vertex numerically pinned', () => {
-    // Build a 4×2 footprint with anchor at (0,0).
-    const fp: { x: number; y: number }[] = [];
-    for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) fp.push({ x, y });
-    const anchor = { x: 0, y: 0 };
-    const faces = cubeFacePolygons('commercial', 5, 2, fp, anchor)!;
-    const out = cubeShadowPolygon(faces);
-
-    expect(out.length).toBe(4);
-
-    // Pinned values derived by running cubeFacePolygons + cubeShadowPolygon once
-    // and recording the output (see task derivation script).
-    expect(out[0].x).toBeCloseTo(32.32, 6);
-    expect(out[0].y).toBeCloseTo(23.84, 6);
-    expect(out[1].x).toBeCloseTo(129.6, 6);
-    expect(out[1].y).toBeCloseTo(72.48, 6);
-    expect(out[2].x).toBeCloseTo(80.96, 6);
-    expect(out[2].y).toBeCloseTo(96.8, 6);
-    expect(out[3].x).toBeCloseTo(-16.32, 6);
-    expect(out[3].y).toBeCloseTo(48.16, 6);
-  });
-
-  it('4×1 vs 1×4 commercial L=3 D=1: shadows are different polygons (asymmetric silhouette)', () => {
-    const anchor = { x: 0, y: 0 };
-
-    const fp4x1: { x: number; y: number }[] = [];
-    for (let x = 0; x < 4; x++) fp4x1.push({ x, y: 0 });
-    const faces4x1 = cubeFacePolygons('commercial', 3, 1, fp4x1, anchor)!;
-    const shadow4x1 = cubeShadowPolygon(faces4x1);
-
-    const fp1x4: { x: number; y: number }[] = [];
-    for (let y = 0; y < 4; y++) fp1x4.push({ x: 0, y });
-    const faces1x4 = cubeFacePolygons('commercial', 3, 1, fp1x4, anchor)!;
-    const shadow1x4 = cubeShadowPolygon(faces1x4);
-
-    // The two shadows must differ — 4×1 and 1×4 have different parallelogram shapes.
-    const same = shadow4x1.every(
-      (v, i) => Math.abs(v.x - shadow1x4[i].x) < 1e-9 && Math.abs(v.y - shadow1x4[i].y) < 1e-9,
-    );
-    expect(same).toBe(false);
-  });
-
-  it('1×1 commercial L=3 D=1 regression: shadow vertices match expected single-cube values', () => {
-    const anchor = { x: 0, y: 0 };
-    const faces = cubeFacePolygons('commercial', 3, 1, [{ x: 0, y: 0 }], anchor)!;
-    const out = cubeShadowPolygon(faces);
-
-    expect(out.length).toBe(4);
-
-    // Pinned single-cube expected values — must not regress when multi-cell path changes.
-    expect(out[0].x).toBeCloseTo(17.16, 6);
-    expect(out[0].y).toBeCloseTo(12.42, 6);
-    expect(out[1].x).toBeCloseTo(41.48, 6);
-    expect(out[1].y).toBeCloseTo(24.58, 6);
-    expect(out[2].x).toBeCloseTo(17.16, 6);
-    expect(out[2].y).toBeCloseTo(36.74, 6);
-    expect(out[3].x).toBeCloseTo(-7.16, 6);
-    expect(out[3].y).toBeCloseTo(24.58, 6);
+  it('the shadow of a tall slim tower reaches back to its foot', () => {
+    const faces = massingBoxFaces({ x0: 0.3, y0: 0.3, x1: 0.5, y1: 0.5 }, 0, 136);
+    const xs = cubeShadowPolygon(faces).map((p) => p.x);
+    expect(Math.min(...xs)).toBeCloseTo(faces.top[3].x, 6);
+    expect(Math.max(...xs)).toBeCloseTo(faces.top[1].x + expectedOffset(136).ox, 6);
   });
 
   // SHADOW_Z_OFFSET invariant: shadow Graphics draw before all face Graphics in the building layer.

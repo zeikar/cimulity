@@ -1,13 +1,14 @@
 /**
  * Pure geometry for building massing: fractional tile-rects (sub-rects of a
  * structure footprint, in anchor-local tile units) projected to anchor-local
- * screen-pixel face polygons. Generalizes cubeGeometry's one-cube-per-footprint
- * to stacked/offset boxes (towers, podiums, wings, roof props) and gable roofs.
+ * screen-pixel face polygons: stacked/offset boxes (towers, podiums, wings, roof
+ * props) and gable roofs.
  * No Pixi imports — safe to test in a Node environment.
  */
 
 import { ISO_CONFIG } from '@/game/render/IsoTransform';
-import type { Point } from './cubeGeometry';
+
+export type Point = { x: number; y: number };
 
 const HW = ISO_CONFIG.TILE_WIDTH / 2;
 const HH = ISO_CONFIG.TILE_HEIGHT / 2;
@@ -29,9 +30,7 @@ export type BoxFaces = { top: Point[]; left: Point[]; right: Point[] };
  * The three visible faces of a flat-topped box over `rect`, bottom at
  * `baseLiftPx` above the tile plane, walls `heightPx` tall.
  *
- * Same ordering conventions as cubeFacePolygons: top is [N, E, S, W]; walls are
- * [topStart, topEnd, bottomEnd, bottomStart] so wallFaceFillMatrix and
- * drawWindows apply unchanged.
+ * top is [N, E, S, W]; walls are [topStart, topEnd, bottomEnd, bottomStart].
  */
 export function massingBoxFaces(rect: FracRect, baseLiftPx: number, heightPx: number): BoxFaces {
   const topLift = baseLiftPx + heightPx;
@@ -55,9 +54,8 @@ export type GableFaces = {
   gable: { points: Point[]; side: 'SW' | 'SE' };
   /**
    * Viewer-facing roof slope (SW-facing for ridge 'x', SE-facing for ridge 'y').
-   * Ordered [topStart, topEnd, bottomEnd, bottomStart] with the top edge
-   * parallel to the ridge, so texture fill matrices lay shingle courses along
-   * the slope.
+   * Ordered [topStart, topEnd, bottomEnd, bottomStart]; the top edge
+   * is the ridge.
    */
   slopeFront: Point[];
   /** Away-facing slope, same ordering; null when back-facing in projection (steep roofs). */
@@ -72,7 +70,7 @@ export type GableFaces = {
  * risePx >= halfSpan * TILE_HEIGHT (shoelace winding of the projected quad);
  * it is returned as null past that point so callers never paint roof where the
  * background should show through. Wall faces keep the
- * [topStart, topEnd, bottomEnd, bottomStart] convention for texturing.
+ * [topStart, topEnd, bottomEnd, bottomStart] order.
  */
 export function massingGableFaces(
   rect: FracRect,

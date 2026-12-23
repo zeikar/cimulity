@@ -15,7 +15,8 @@ import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
 import { southSkirtVertices, eastSkirtVertices } from './DiamondOOBSkirt';
 import { planDiamondShading } from './diamondShading';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
-import { getGrassTexture, getWaterTexture, getRoadTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture } from './faceTexture';
+import { isStructureType } from '@/game/core/StructureMap';
+import { getGrassTexture, getWaterTexture, getRoadTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture } from './faceTexture';
 import { contourPolygon, SAND_MAX_HEIGHT, ROCK_MIN_HEIGHT, type ContourVertex, type ContourSide } from './heightContour';
 import { maxRoadHalfWidthForDiamond } from './roadHalfWidth';
 
@@ -539,7 +540,9 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const grassFill: Texture | null = input.type === 'grass' || isRoad ? getGrassTexture() : null;
   const parkFill: Texture | null = input.type === 'park' ? getParkTexture() : null;
   const dirtFill: Texture | null = input.type === 'dirt' ? getDirtTexture() : null;
-  const landFill: Texture | null = grassFill ?? parkFill ?? dirtFill ?? (isZoneTile ? getGrassTexture() : null);
+  // Placed buildings stand on the same paving as shop lots; the park has its own lawn.
+  const pavingFill: Texture | null = isStructureType(input.type) && input.type !== 'park' ? getYardTexture('commercial') : null;
+  const landFill: Texture | null = grassFill ?? parkFill ?? dirtFill ?? pavingFill ?? (isZoneTile ? getGrassTexture() : null);
   // White for grass/park/dirt (art carries colour); zone tiles use the
   // level-aware zone fill colour (baseTypeColor) so the tint matches the
   // flat-path at the same zone level — using the raw base zone hue (zoneTint)

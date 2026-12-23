@@ -1,0 +1,32 @@
+import { GraphicsContext } from 'pixi.js';
+import { SHADOW_ALPHA, SHADOW_COLOR, cubeShadowPolygon } from './cubeDropShadow';
+import { massingBoxFaces, type Point } from './massingGeometry';
+import type { BuildingKit, Mass } from './buildingKit';
+
+/** Shadows lie on the ground, below every building in the same container. */
+export const SHADOW_Z = -1_000_000;
+
+const flat = (points: ReadonlyArray<Point>) => points.flatMap(({ x, y }) => [x, y]);
+
+export function paintFaces(kit: BuildingKit): GraphicsContext {
+  const ctx = new GraphicsContext();
+  // Pixi stops batching a context at 200 vertices, and most buildings have more.
+  ctx.batchMode = 'batch';
+  for (const { points, color, line, outline } of kit.shapes) {
+    if (line !== undefined) {
+      ctx.poly(flat(points), false).stroke({ color, width: line });
+      continue;
+    }
+    ctx.poly(flat(points)).fill({ color });
+    if (outline) ctx.stroke({ color: 0x000000, width: 1, alpha: 0.5 });
+  }
+  return ctx;
+}
+
+export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {
+  const ctx = new GraphicsContext();
+  ctx.batchMode = 'batch';
+  if (masses.length === 0) return ctx;
+  for (const { rect, top } of masses) ctx.poly(flat(cubeShadowPolygon(massingBoxFaces(rect, 0, top))));
+  return ctx.fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+}

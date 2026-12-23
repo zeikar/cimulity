@@ -5,10 +5,11 @@
 
 import { tileToScreen, ISO_CONFIG } from '@/game/render/IsoTransform';
 import { cubeLiftPx } from './cubeLift';
+import type { Point } from './massingGeometry';
 import type { BuildingType } from '@/game/core/Building';
 import { cubeTypeHeightPx, cubeTypeInsetRatio } from './cubeTypeRatios';
 
-export type Point = { x: number; y: number };
+export type { Point };
 
 /**
  * Returns a position-independent shape token for a building footprint.

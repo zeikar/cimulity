@@ -1,6 +1,6 @@
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { shadowOffsetScreen } from '../lighting';
-import type { Point } from './cubeGeometry';
+import type { Point } from './massingGeometry';
 
 type CubeFaces = { top: Point[]; left: Point[]; right: Point[] };
 
@@ -16,6 +16,10 @@ export const SHADOW_ALPHA = 0.35;
 // (including a future pure-N/S world light whose screen-x projection would be zero).
 export const SHADOW_MIN_LENGTH = 4;
 
+/**
+ * The ground the shadow sweeps: hull of the base and the base moved away from the light, so a
+ * tall slim body stays joined to it.
+ */
 export function cubeShadowPolygon(faces: CubeFaces): Point[] {
   // left[1] = west top, left[2] = west base — lift = base.y − top.y.
   const mainLift = faces.left[2].y - faces.left[1].y;
@@ -25,21 +29,28 @@ export function cubeShadowPolygon(faces: CubeFaces): Point[] {
   const z = mainLift / ELEVATION_HEIGHT;
   const unit = shadowOffsetScreen(1);
   const unitLen = Math.hypot(unit.dx, unit.dy);
-  // unitLen === 0 only if SHADOW_LENGTH_SCALE is 0 or the light is straight up (no
-  // horizontal component). Both are degenerate "no shadow" cases — return zero offset
-  // and rely on the natural cube-on-ground appearance.
-  if (unitLen === 0) {
-    return faces.top.map((p) => ({ x: p.x, y: p.y + mainLift }));
-  }
-  const naturalLen = unitLen * z;
-  const finalLen = Math.max(SHADOW_MIN_LENGTH, naturalLen);
-  const scale = finalLen / unitLen;
-  const dx = unit.dx * scale;
-  const dy = unit.dy * scale;
-  return [
-    { x: faces.top[0].x + dx, y: faces.top[0].y + mainLift + dy }, // north
-    { x: faces.top[1].x + dx, y: faces.top[1].y + mainLift + dy }, // east
-    { x: faces.top[2].x + dx, y: faces.top[2].y + mainLift + dy }, // south
-    { x: faces.top[3].x + dx, y: faces.top[3].y + mainLift + dy }, // west
-  ];
+  // unitLen is 0 only without a horizontal light: then there is no offset.
+  const scale = unitLen === 0 ? 0 : Math.max(SHADOW_MIN_LENGTH, unitLen * z) / unitLen;
+  const base = faces.top.map((p) => ({ x: p.x, y: p.y + mainLift }));
+  const moved = base.map((p) => ({ x: p.x + unit.dx * scale, y: p.y + unit.dy * scale }));
+  return convexHull([...base, ...moved]);
+}
+
+/** Andrew's monotone chain; collinear points are dropped. */
+function convexHull(points: Point[]): Point[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (ordered: Point[]): Point[] => {
+    const chain: Point[] = [];
+    for (const p of ordered) {
+      while (chain.length >= 2) {
+        const a = chain[chain.length - 2];
+        const b = chain[chain.length - 1];
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 1e-9) break;
+        chain.pop();
+      }
+      chain.push(p);
+    }
+    return chain.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
 }
