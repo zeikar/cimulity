@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('seedScene — forbidden structure tiles', () => {
-  it('throws when given a TileType.PARK tile', () => {
+  it.each([TileType.PARK, TileType.CENTRAL_STATION])('throws when given a %s tile', (type) => {
     const world = new World(8, 8, { regenerate: false });
     const pixiApp = {
       getTileRenderer: () => null,
@@ -64,8 +64,8 @@ describe('seedScene — forbidden structure tiles', () => {
     };
     installDevApi(world, pixiApp, hooks);
     expect(() =>
-      globalThis.__cimulity!.dev.seedScene({ tiles: [{ x: 0, y: 0, type: TileType.PARK }] })
-    ).toThrow();
+      globalThis.__cimulity!.dev.seedScene({ tiles: [{ x: 0, y: 0, type }] })
+    ).toThrow('seedScene cannot seed');
   });
 });
 

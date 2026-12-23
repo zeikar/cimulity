@@ -647,7 +647,7 @@ describe('buildToolCommands - POWER_PLANT placement', () => {
     expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 3, y: 3 }], world, { x: 3, y: 3 })).toEqual([]);
   });
 
-  it('rejects when the 2×2 fails canBuildAt (non-flat slab)', () => {
+  it('rejects when the 2×2 footprint is not flat', () => {
     // Raise one corner inside the 2×2 footprint to break flatness.
     world.getTerrain().unsafeSetVertexHeight(3, 3, 3);
     expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
@@ -913,7 +913,7 @@ describe('buildToolCommands - WATER_TOWER placement', () => {
     expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('rejects when the 1×1 anchor cell fails canBuildAt (non-flat slab)', () => {
+  it('rejects when the 1×1 anchor cell is not flat', () => {
     world.getTerrain().unsafeSetVertexHeight(3, 3, 3);
     expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });

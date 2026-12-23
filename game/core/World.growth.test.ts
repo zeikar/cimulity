@@ -840,24 +840,28 @@ describe('World.tick() — central station density', () => {
 
   /**
    * A served level-5 home due for density, with its nearest station cell `distance` tiles
-   * away. One shop holds `shopLevel * 5` jobs for the home's 25 workers: at level 5 the city
+   * from its anchor. The home and the shop are both `width` lots wide. The shop holds `shopLevel * 5` jobs per lot for the home's 25 workers per lot: at level 5 the city
    * is balanced, so residential demand is the migration floor, far below DENSITY_DEMAND_BAR.
    */
-  function balancedCity(distance: number, shopLevel = 5): World {
+  function balancedCity(distance: number, shopLevel = 5, width = 1): World {
     const world = new World(20, 6, { regenerate: false });
     const map = world.getMap();
     seedServedCluster(world);
-    // Unzoned, or an industrial spawn there would tip the labour balance.
-    map.setTile(SERVED_I.x, SERVED_I.y, createTile(SERVED_I.x, SERVED_I.y, TileType.GRASS));
-    const x = SERVED_R.x + distance;
+    // Never industrial: a spawn there would tip the labour balance.
+    map.setTile(SERVED_I.x, SERVED_I.y, createTile(SERVED_I.x, SERVED_I.y, width === 1 ? TileType.GRASS : TileType.ZONE_COMMERCIAL));
+    // The home widens west, so its south-east cell stays at SERVED_R.
+    const home = { x: SERVED_R.x - (width - 1), y: SERVED_R.y, w: width, h: 1 };
+    const shop = { ...SERVED_C, w: width, h: 1 };
+    for (const c of footprintCells(home)) map.setTile(c.x, c.y, createTile(c.x, c.y, TileType.ZONE_RESIDENTIAL));
+    const x = home.x + distance;
     expect(world.getStructureMap().addStructure({ type: 'central_station', anchor: { x, y: 0 }, footprint: station2x2(x, 0) })).not.toBeNull();
     map.getBuildings().addBuilding({
-      type: 'residential', footprint: [SERVED_R], anchor: SERVED_R, level: ZONE_MAX_LEVEL, density: 0,
-      age: DENSITY_COOLDOWN_INTERVALS, abandoned: false, frontage: 'S', structureRect: { ...SERVED_R, w: 1, h: 1 },
+      type: 'residential', footprint: footprintCells(home), anchor: { x: home.x, y: home.y }, level: ZONE_MAX_LEVEL, density: 0,
+      age: DENSITY_COOLDOWN_INTERVALS, abandoned: false, frontage: 'S', structureRect: home,
     });
     map.getBuildings().addBuilding({
-      type: 'commercial', footprint: [SERVED_C], anchor: SERVED_C, level: shopLevel, density: 0,
-      age: 0, abandoned: false, frontage: 'S', structureRect: { ...SERVED_C, w: 1, h: 1 },
+      type: 'commercial', footprint: footprintCells(shop), anchor: SERVED_C, level: shopLevel, density: 0,
+      age: 0, abandoned: false, frontage: 'S', structureRect: shop,
     });
     refresh(world);
     return world;
@@ -890,8 +894,9 @@ describe('World.tick() — central station density', () => {
     return home.density;
   }
 
-  it.each([[8, 1], [9, 0]])('with balanced demand, a station %i tiles away gives density %i', (distance, density) => {
-    const world = balancedCity(distance);
+  // At width 2 and distance 9 the home's other cell is within reach; only the anchor counts.
+  it.each([[8, 1, 1], [9, 1, 0], [8, 2, 1], [9, 2, 0]])('with balanced demand, a station %i tiles from the anchor of a %i-wide home gives density %i', (distance, width, density) => {
+    const world = balancedCity(distance, 5, width);
     const demand = world.getDemand().residential;
     expect(demand).toBeGreaterThan(GROWTH_DEMAND_THRESHOLD);
     expect(demand).toBeLessThan(DENSITY_DEMAND_BAR.residential);

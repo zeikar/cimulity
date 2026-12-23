@@ -257,6 +257,7 @@ describe('isDevelopedLand', () => {
     expect(isDevelopedLand(TileType.HOSPITAL)).toBe(true);
     expect(isDevelopedLand(TileType.SCHOOL)).toBe(true);
     expect(isDevelopedLand(TileType.PARK)).toBe(true);
+    expect(isDevelopedLand(TileType.CENTRAL_STATION)).toBe(true);
   });
 
   it('returns false for non-built-up tile types', () => {
