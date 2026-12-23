@@ -29,8 +29,8 @@ describe('laborWarning', () => {
     [0, 0, 0, null],
     [0, 19, 0, null], // too few workers
     [81, 19, 100, null], // under 20%
-    [0, 20, 0, '100% of workers have no job. Zone commercial or industrial land.'],
-    [80, 20, 80, '20% of workers have no job. Zone commercial or industrial land.'],
+    [0, 20, 0, '100% of workers have no job. Zone commercial or industrial land beside a road.'],
+    [80, 20, 80, '20% of workers have no job. Zone commercial or industrial land beside a road.'],
     [38, 12, 50, '24% of workers have no job. 12 jobs are open, but no road joins them.'],
     [80, 20, 81, '20% of workers have no job. 1 job is open, but no road joins it.'],
     [100, 1100, 1300, '92% of workers have no job. 1,200 jobs are open, but no road joins them.'],

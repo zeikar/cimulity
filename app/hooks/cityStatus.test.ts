@@ -212,7 +212,7 @@ describe('the advice to a Settlement with people', () => {
 
   const FAR_JOBS: Action[] = [[SHOPS, 14, 30, 16, 32], [INDUSTRY, 18, 30, 20, 32]];
   it.each<[string, Action[], string]>([
-    ['nothing else is zoned', [], 'Zone commercial or industrial land.'],
+    ['nothing else is zoned', [], 'Zone commercial or industrial land beside a road.'],
     ['no road is beside the workplaces', FAR_JOBS, 'The Commercial zone needs a road beside it.'],
     ['their road has no power', [[ROAD, 10, 29, 30, 29], ...FAR_JOBS], "The Commercial zone has no power: join its road to the Power Plant's."],
     ['they are on a slope', [[TERRAIN_UP, 20, 12, 28, 12], [SHOPS, 20, 11, 23, 11], [INDUSTRY, 24, 11, 28, 11]], 'The Commercial zone is on a slope. Bulldoze it, then use Level.'],
@@ -220,6 +220,16 @@ describe('the advice to a Settlement with people', () => {
     const city = new City().build(STREET, PLANT, ...zones, [HOMES, 12, 11, 16, 12]).run(6 * ZONE_GROWTH_INTERVAL);
     expect(city.card.notice).toEqual({ tone: 'warn', text: `100% of workers have no job. ${sentence}` });
     expect(city.build([SHOPS, 18, 11]).card.notice?.text).toBe('100% of workers have no job. More buildings are on the way.');
+  });
+
+  it('asks for workplaces beside a road when some stand and the rest is zoned without one', () => {
+    const city = new City().build(STREET, PLANT, [HOMES, 12, 11, 20, 12], [SHOPS, 21, 11], [INDUSTRY, 22, 11]).run(3 * ZONE_GROWTH_INTERVAL);
+    const { population } = city;
+    const warning = '78% of workers have no job. Zone commercial or industrial land beside a road.';
+    expect(city.card.notice?.text).toBe(warning);
+    expect(city.build(...FAR_JOBS).run(2 * ZONE_GROWTH_INTERVAL).card.notice?.text).toBe(warning);
+    expect(city.population).toBe(population);
+    expect(city.build([ROAD, 14, 29, 30, 29], [ROAD, 30, 11, 30, 28]).run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(population);
   });
 
   it('asks for the lost road, not for workplaces, when nothing is joined any more', () => {
