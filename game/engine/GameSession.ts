@@ -353,6 +353,11 @@ export class GameSession {
     if (this.world) saveWorld(this.world);
   }
 
+  /** Leaving must not lose what the save delay still holds. A page that is reloaded or closed never gets to dispose(). */
+  private flushSave = (): void => {
+    if (this.saveTimer) this.saveNow();
+  };
+
   private performDestructiveReset(opts: { seed?: number; clearSaveAfter: boolean; regenerate?: boolean }): void {
     // Step 1: cancel pending save timer.
     if (this.saveTimer) {
@@ -499,6 +504,9 @@ export class GameSession {
     const world = getWorld();
     this.world = world;
     console.log('GameCanvas: World created');
+    window.addEventListener('pagehide', this.flushSave);
+    // A phone can close a page in the background without another event.
+    document.addEventListener('visibilitychange', this.flushSave);
 
     // Sync the HUD before Pixi loads: after a hot reload it can still show an earlier World.
     this.callbacks.onTickUpdate?.(tickUpdate(world));
@@ -708,13 +716,9 @@ export class GameSession {
   dispose(): void {
     this.disposed = true;
 
-    // Flush a pending save so a quick refresh/navigation within
-    // the save delay doesn't drop the last mutation.
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-      if (this.world) saveWorld(this.world);
-    }
+    this.flushSave();
+    window.removeEventListener('pagehide', this.flushSave);
+    document.removeEventListener('visibilitychange', this.flushSave);
     const started = this.gameLoop !== null;
     this.gameLoop?.stop();
     this.gameLoop = null;
