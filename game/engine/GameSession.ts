@@ -471,6 +471,9 @@ export class GameSession {
       return;
     }
 
+    // PixiApp ignores a resize until it has a camera, so catch up with one made during init().
+    pixiApp.resize(window.innerWidth, window.innerHeight);
+
     const camera = pixiApp.getCamera();
     const canvas = pixiApp.getCanvas();
     if (!camera || !canvas) {
