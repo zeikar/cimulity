@@ -121,7 +121,7 @@ function Menu({ onPlay }: { onPlay: () => void }) {
           >
             New Game
           </button>
-          {full && <p id="full-note" className="opacity-80">All {MAX_CITIES} city places are in use. Delete a city under Load Game to start a new one.</p>}
+          {full && <p id="full-note" className="text-balance opacity-80">All {MAX_CITIES} city places are in use. Delete a city under Load Game to start a new one.</p>}
           <button className={MENU_BUTTON} onClick={() => show('load')}>Load Game ({cities?.length})</button>
           {cities?.some((city) => city.world === null) && <p className="text-bad">A saved city is damaged and cannot be loaded. See Load Game.</p>}
         </>

@@ -76,7 +76,10 @@ function terrain(name: string, effect: string): ToolInfo {
   return { name, group: 'Terrain', cost: () => 0, upkeep: 0, description: () => `Free. ${effect}` };
 }
 
-const service = ({ milestone }: ToolCity) => `Buildings need it to grow past level 1. Reaches ${serviceReach(milestone).besideRoad} tiles along roads.`;
+const service = ({ milestone }: ToolCity) => {
+  const { besideRoad, secondRow } = serviceReach(milestone);
+  return `Buildings need it to grow past level 1. Reaches ${besideRoad} tiles beside the road, and ${secondRow} in the row behind.`;
+};
 
 /** In the order of the toolbar. */
 export const TOOL_INFO: Record<Tool, ToolInfo> = {

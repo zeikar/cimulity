@@ -124,7 +124,7 @@ describe('milestoneMessage', () => {
     [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*The Level tool is free\.$/],
     [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
     [3, 'Your town is now a City!', 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\.$/],
-    [4, 'Your city is now a Metropolis!', 'Services now reach 27 tiles along roads instead of 18.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by the red roads in Data, Traffic\. Jobs, services and parks keep people happy\.$/],
+    [4, 'Your city is now a Metropolis!', 'Services now reach 27 tiles beside the road instead of 18, and 18 in the row behind instead of 12.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by the red roads in Data, Traffic\. Jobs, services and parks keep people happy\.$/],
     [5, 'Your metropolis is now a Megacity!', 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\.$/],
   ])('tier %i', (to, title, gives, body) => {
     expect(milestoneMessage(to)).toEqual({ title, gives, body: expect.stringMatching(body) });

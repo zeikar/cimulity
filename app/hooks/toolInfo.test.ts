@@ -45,7 +45,7 @@ describe('TOOL_INFO', () => {
     [Tool.ROAD, '10 a tile, then 2 a month. Carries power, water and services.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Needs a road and power.'],
     [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
-    [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along roads.'],
+    [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles beside the road, and 12 in the row behind.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
     [Tool.CENTRAL_STATION, '3,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
     [Tool.TERRAIN_LEVEL, 'Free. Drag from the height you want.'],
@@ -67,7 +67,7 @@ describe('TOOL_INFO', () => {
     };
     expect(serviceReach(milestone)).toEqual({ besideRoad, secondRow });
     expect([reach(3), reach(4)]).toEqual([besideRoad, secondRow]);
-    expect(TOOL_INFO[Tool.SCHOOL].description({ ...NEW, milestone })).toContain(`Reaches ${besideRoad} tiles along roads.`);
+    expect(TOOL_INFO[Tool.SCHOOL].description({ ...NEW, milestone })).toContain(`Reaches ${besideRoad} tiles beside the road, and ${secondRow} in the row behind.`);
   });
 });
 

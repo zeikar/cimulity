@@ -90,6 +90,21 @@ describe('tileText on a building', () => {
     expect(facts).toEqual([{ label: 'Lost to traffic', value: '8%' }, { label: 'Density', value: 'Low, up to High' }, { label: 'Lot width', value: '2 tiles' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
   });
 
+  it('gives no verdict on what a fully grown building no longer needs, but does while it can still get denser', () => {
+    const tile = { landValue: 0.84, coverage: 0.1, watered: false };
+    const { checks } = tileText(home(['full'], { level: 5, density: 1 }, tile), TOWN);
+    expect(checks!.utilities.map(({ passed }) => passed)).toEqual([true, false]);
+    expect(checks!.servicesHeading).toBe('Services');
+    expect(checks!.services[0]).toEqual({ label: 'Police', value: '10%', passed: null });
+    expect(checks!.services.every(({ passed }) => passed === null)).toBe(true);
+    expect(checks!.landValue).toEqual({ label: 'Land value', value: '84%', passed: null });
+    expect(tileText(home(['police', 'land-value', 'density-demand'], { level: 5 }, tile), TOWN).checks).toMatchObject({
+      servicesHeading: 'Services, 25% needed',
+      services: [{ passed: false }, {}, {}, {}],
+      landValue: { label: 'Land value, 85% needed', value: '84%', passed: false },
+    });
+  });
+
   it('tells power from water', () => {
     expect(tileText(home(['power'], {}, { powered: false }), TOWN).checks!.utilities).toEqual([{ label: 'Power', value: 'no', passed: false }, { label: 'Water', value: 'yes', passed: true }]);
   });

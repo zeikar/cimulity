@@ -18,7 +18,8 @@ import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDo
 export interface TileCheck {
   label: string;
   value: string;
-  passed: boolean;
+  /** Null when nothing depends on it. */
+  passed: boolean | null;
 }
 
 export interface TileText {
@@ -107,23 +108,27 @@ function growthLine(info: TileInfo, { type, level, blockers }: TileBuildingInfo,
 }
 
 function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'note'> {
-  const { type, level, density, maxDensity, lotWidth, abandoned, tax, upkeep } = building;
+  const { type, level, density, maxDensity, lotWidth, abandoned, tax, upkeep, blockers } = building;
   const needed = abandoned ? LEVEL_THRESHOLDS[level] : landValueForNextStep(level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
+  // A fully grown building can still merge with the next one, which takes power and water, but no service and
+  // no land value. What would empty it is the land value before traffic, which is not the one shown.
+  const full = blockers[0] === 'full';
+  const graded = (label: string, share: number, passed: boolean): TileCheck => ({ label, value: percentDown(share), passed: full ? null : passed });
   const loss = trafficLoss(info);
   return {
     title: `${ZONE_NAMES[type]}, level ${level} of ${ZONE_MAX_LEVEL}`,
     lines: [growthLine(info, building, milestone)],
     checks: {
       utilities: [yesNo('Power', info.powered), yesNo('Water', info.watered)],
-      servicesHeading: `Services, ${NEEDED_COVER} needed`,
+      servicesHeading: full ? 'Services' : `Services, ${NEEDED_COVER} needed`,
       services: [
-        { label: SERVICE_NAMES.police, value: percentDown(info.coverage), passed: info.serviceCovered },
-        { label: SERVICE_NAMES.fire, value: percentDown(info.fireCoverage), passed: info.fireServiceCovered },
-        { label: SERVICE_NAMES.hospital, value: percentDown(info.hospitalCoverage), passed: info.hospitalServiceCovered },
-        { label: SERVICE_NAMES.school, value: percentDown(info.schoolCoverage), passed: info.schoolServiceCovered },
+        graded(SERVICE_NAMES.police, info.coverage, info.serviceCovered),
+        graded(SERVICE_NAMES.fire, info.fireCoverage, info.fireServiceCovered),
+        graded(SERVICE_NAMES.hospital, info.hospitalCoverage, info.hospitalServiceCovered),
+        graded(SERVICE_NAMES.school, info.schoolCoverage, info.schoolServiceCovered),
       ],
-      landValue: { label: `Land value, ${neededPercent(needed)} needed`, value: percentDown(info.landValue), passed: info.landValue >= needed },
+      landValue: graded(full ? 'Land value' : `Land value, ${neededPercent(needed)} needed`, info.landValue, info.landValue >= needed),
     },
     facts: [
       ...(loss === null ? [] : [{ label: 'Lost to traffic', value: loss }]),

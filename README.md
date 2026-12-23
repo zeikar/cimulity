@@ -32,7 +32,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: six po
   | Village | 60 | Power plant | Water tower, police, fire, hospital, school |
   | Town | 300 | One each of those five | Park |
   | City | 800 | Park | Central station |
-  | Metropolis | 2,500 | Central station | Service cover is enough to grow up to 27 tiles along the road instead of 18 |
+  | Metropolis | 2,500 | Central station | Service cover is enough to grow up to 27 tiles beside the road instead of 18, and 18 in the row behind instead of 12 |
   | Megacity | 8,000 | 75% happiness, six central stations | The highest tier; the goal card then counts to 16,000 and 24,000 people |
 
   Roads, zones, terrain tools, and bulldoze are never locked. A tier once reached is kept for the life of the city, even if the population falls or a required building is demolished
