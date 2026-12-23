@@ -59,9 +59,8 @@ function normalizeStrict(v: Vec3, label: string): Vec3 {
  * order).
  *
  * Scope: terrain TOP triangles whose surface normal is known to face up.
- * NOT suitable for vertical cube side faces (whose true normal has z = 0 —
- * this helper would arbitrarily orient them); cubes need their own
- * face-normal helper if/when they migrate to this lighting model.
+ * NOT suitable for vertical walls (whose true normal has z = 0 —
+ * this helper would arbitrarily orient them).
  */
 export function upwardTriangleNormal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
   const result = normalize(cross(sub(b, a), sub(c, a)));
@@ -85,10 +84,10 @@ export function upwardTriangleNormal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
  * is that world N/S slope normals get equal brightness (their y component is multiplied
  * by `LIGHT_DIR_WORLD[1] = 0`). E-W contrast is the dominant visual cue.
  *
- * Terrain shading derives from this vector via `faceBrightness()`; cube drop-shadow
- * direction derives from it via `shadowOffsetScreen()`. Cube face brightness (currently
- * 55% / 75% magic numbers in `CubeBuildingVisual`) is still a planned follow-up; that
- * migration needs cube-side face normals + density-tint composition.
+ * Terrain shading derives from this vector via `faceBrightness()`; drop-shadow
+ * direction derives from it via `shadowOffsetScreen()`. Building walls do not: they use
+ * fixed factors (0.74 left, 1.0 right in `buildingKit.ts`), so the brighter wall and the
+ * shadow both point right on screen.
  */
 export const LIGHT_DIR_WORLD: Vec3 = normalizeStrict([-1, 0, 1.0], 'LIGHT_DIR_WORLD');
 
@@ -119,8 +118,8 @@ export const DIFFUSE = 0.25;
  * Stylized shadow-length scale, applied as a multiplier on the physically-derived
  * screen-space shadow vector. A physically-correct shadow under the current 45°-altitude
  * light would extend `~ z * TILE_WIDTH/2` pixels horizontally — too long for the
- * city-builder aesthetic. The default value (0.0825) preserves the prior cube-shadow
- * look (`mainLift * 0.22` with `ELEVATION_HEIGHT=12`).
+ * city-builder aesthetic. The default value (0.0825) gives a building of
+ * height `h` px a shadow `h * 0.22` px wide (with `ELEVATION_HEIGHT=12`).
  */
 export const SHADOW_LENGTH_SCALE = 0.0825;
 
@@ -177,7 +176,7 @@ const ISO_HALF_H = 16; // TILE_HEIGHT / 2
  * roughly 12× longer than the city-builder aesthetic calls for).
  *
  * For the current light (-1, 0, 1)/√2 this returns `(z·32, z·16) · 0.0825 ≈ (2.64z, 1.32z)`
- * pixels south-east — matching the prior `cubeDropShadow.ts` formula bit-for-bit.
+ * pixels south-east.
  *
  * Returns `{dx: 0, dy: 0}` for non-positive z (a ground-level point casts no offset).
  */

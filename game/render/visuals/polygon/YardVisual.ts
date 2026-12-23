@@ -17,8 +17,8 @@ function terrainCornerUv(vx: number, vy: number) {
 
 /**
  * Yard polygon: flat diamond at the cell's render height, fill = building's
- * zone color desaturated 40% toward white, no cube lift. Lives in the
- * terrainContainer so the building's cube (in buildingContainer) sits on top.
+ * zone color desaturated 40% toward white, no height. Lives in the
+ * terrainContainer so the building (in buildingContainer) sits on top.
  */
 export function mountYardCell(
   parent: Container,

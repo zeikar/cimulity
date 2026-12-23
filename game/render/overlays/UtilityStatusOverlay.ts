@@ -2,7 +2,7 @@
  * Render-only shared utility-status overlay. Reads world.getPowerMap() + world.getWaterMap() +
  * world.getMap().getBuildings(); never mutates core. Draws AT MOST ONE badge per building,
  * glyph-switched by the missing utility with priority POWER > WATER (bolt = no power; drop =
- * powered but no water). One badge avoids the two-stacked-icon collision at cubeTopY - 6.
+ * powered but no water). One badge avoids stacking two icons on one roof.
  * Recompute is owned by World.tick, CommandDispatcher.applyCommands, and the bulk-rebuild
  * drains (save/reset/regenerate). No drop is drawn before the water tower unlocks.
  *
@@ -80,6 +80,9 @@ const ROAD_BAR_POINTS: ReadonlyArray<{ x: number; y: number }> = [
   { x: -7, y:  3 },
 ];
 
+// Badges stand on roofs from near-white to dark red. Drawn first, so half the width shows.
+const GLYPH_OUTLINE = { color: 0x24323a, width: 3 } as const;
+
 type GlyphKind = 'bolt' | 'drop' | 'road';
 
 function drawBolt(gfx: Graphics): void {
@@ -90,6 +93,7 @@ function drawBolt(gfx: Graphics): void {
     gfx.lineTo(BOLT_POINTS[i].x, BOLT_POINTS[i].y);
   }
   gfx.closePath();
+  gfx.stroke(GLYPH_OUTLINE);
   gfx.fill({ color: BOLT_COLOR });
 }
 
@@ -101,6 +105,7 @@ function drawDrop(gfx: Graphics): void {
     gfx.lineTo(DROP_POINTS[i].x, DROP_POINTS[i].y);
   }
   gfx.closePath();
+  gfx.stroke(GLYPH_OUTLINE);
   gfx.fill({ color: DROP_COLOR });
 }
 
@@ -126,18 +131,16 @@ function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   else drawRoad(gfx);
 }
 
-function buildingToVisualInput(building: Building, renderHeight: number): BuildingVisualInput {
+function buildingToVisualInput(building: Building, renderHeight: number, powered: boolean): BuildingVisualInput {
   return {
     buildingId: building.id,
     type: building.type,
-    anchor: building.anchor,
-    footprint: building.footprint,
     level: building.level,
     density: building.density,
-    frontage: building.frontage,
     structureRect: building.structureRect,
     renderHeight,
     abandoned: building.abandoned,
+    powered,
   };
 }
 
@@ -174,7 +177,8 @@ export class UtilityStatusOverlay {
       }
 
       let kind: GlyphKind | null = null;
-      if (!isBuildingPowered(building, pw)) {
+      const powered = isBuildingPowered(building, pw);
+      if (!powered) {
         // Priority: missing power wins regardless of water status.
         kind = 'bolt';
       } else if (showDrops && !isBuildingWatered(building, wm)) {
@@ -200,13 +204,12 @@ export class UtilityStatusOverlay {
         this.glyphKindByBuildingId.set(building.id, kind);
       }
 
-      // Position the icon above the cube top.
+      // Stand the icon on the roof.
       const buildingVisual = this.registry.getBuilding(building.type);
       const renderHeight = terrain.getRenderHeight(building.structureRect.x, building.structureRect.y);
-      const input = buildingToVisualInput(building, renderHeight);
-      const cubeTopY = buildingVisual.getCubeTopScreenY(input, terrain);
-      const iconScreenX = tileToScreenWithHeight(building.structureRect, renderHeight).x;
-      gfx.position.set(iconScreenX, cubeTopY - 6);
+      const input = buildingToVisualInput(building, renderHeight, powered);
+      const { x, y } = buildingVisual.getBadgePoint(input);
+      gfx.position.set(x, y - 6);
     }
 
     // Unmount icons for buildings no longer needing them.

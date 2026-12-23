@@ -1,9 +1,7 @@
 /**
  * Pure affine solver for texturing a single terrain triangle.
  *
- * Mirrors `faceTexture.wallFaceFillMatrix`, but where a cube wall is a
- * parallelogram (solvable from two edge vectors), a slope-deformed terrain
- * triangle is arbitrary — so it needs the full 3-correspondence solve.
+ * A slope-deformed terrain triangle is arbitrary, so it needs the full 3-correspondence solve.
  *
  * Given three screen corners and their three texture-pixel UVs, returns the
  * Pixi `Matrix` that maps texture-px -> local screen-px (`screen = M · [u, v, 1]`).

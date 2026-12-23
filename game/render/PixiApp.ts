@@ -135,9 +135,7 @@ export class PixiApp {
     this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, registry);
     this.selectionRenderer = new SelectionRenderer(this.selectionContainer);
 
-    // Preload building wall textures before the first render so cube
-    // GraphicsContexts (cached by shape) bake the loaded texture, not the
-    // procedural fallback.
+    // Before the first render, so no tile is drawn without its texture.
     await preloadFaceTextures();
 
     // Render initial frame

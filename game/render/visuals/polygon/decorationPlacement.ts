@@ -3,10 +3,6 @@
  *
  * Pure module: no Pixi, no DOM. Safe to import in vitest headless tests.
  *
- * The hash function uses a salt distinct from windowLights' 0x9e3779b9 and
- * faceTexture's 0x45d9f3b so decoration distributions are independent of
- * building-facade or window-light hashing for any given id.
- *
  * Street-tree offset derivation (from IsoTransform.ts iso basis):
  *   screenX = (tileX - tileY) * 32,  screenY = (tileX + tileY) * 16
  * So one tile step in each data direction maps to these screen deltas:
@@ -18,8 +14,6 @@
  * of a tile) so the trunk sits on the grass shoulder, not in the road.
  */
 
-// Salt distinct from windowLights' 0x9e3779b9 / 0x45d9f3b so distributions
-// are independent.
 const DECO_SALT = 0x27d4eb2f;
 
 /** Per-category salts passed as extra arguments to decoHash. */

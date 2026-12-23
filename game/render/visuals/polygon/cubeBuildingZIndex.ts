@@ -1,8 +1,5 @@
 /**
- * Z-index formula for cube building visuals.
- *
- * Extracted from CubeBuildingVisual so it can be coverage-gated
- * without dragging Pixi render glue into the gate.
+ * Z-index formula for buildings, structures and decorations.
  *
  *   depth     = max over footprint cells of (cell.x + cell.y)
  *   tiebreakY = max y among cells that achieve that max depth

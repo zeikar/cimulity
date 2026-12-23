@@ -88,7 +88,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
     mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
     update: vi.fn(),
     unmount: vi.fn((o) => o.destroy()),
-    getCubeTopScreenY: () => 0,
+    getBadgePoint: () => ({ x: 0, y: 0 }),
   };
   const buildingTypes = ['residential', 'commercial', 'industrial'] as const;
   for (const t of buildingTypes) registry.registerBuilding(t, stubBuilding);
@@ -132,7 +132,7 @@ describe('TileRenderer — structureRect propagation', () => {
       }),
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),
-      getCubeTopScreenY: () => 0,
+      getBadgePoint: () => ({ x: 0, y: 0 }),
     };
     const registry = new VisualRegistry();
     const allTileTypes: TileType[] = [
@@ -148,6 +148,30 @@ describe('TileRenderer — structureRect propagation', () => {
 
     expect(mountInputs).toHaveLength(1);
     expect(mountInputs[0].structureRect).toEqual(structureRect);
+  });
+});
+
+describe('TileRenderer — power', () => {
+  const lot = (x: number, w: number) => ({
+    type: 'residential' as const, anchor: { x, y: 0 },
+    footprint: Array.from({ length: w }, (_, i) => ({ x: x + i, y: 0 })),
+    level: 1, density: 0 as const, age: 0, abandoned: false, frontage: 'S' as const,
+    structureRect: { x, y: 0, w, h: 1 },
+  });
+
+  it('tells the visual whether the building has power', () => {
+    const world = new World(4, 4, { regenerate: false });
+    world.getMap().getBuildings().addBuilding(lot(0, 1));
+    const visual = makeStubRegistry(makeStubTerrainVisual());
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), visual);
+    renderer.render(world);
+    const { mount, update } = visual.getBuilding('residential');
+    expect(vi.mocked(mount).mock.lastCall?.[0].powered).toBe(false);
+
+    vi.spyOn(world.getPowerMap(), 'isPowered').mockReturnValue(true);
+    renderer.markDirty();
+    renderer.render(world);
+    expect(vi.mocked(update).mock.lastCall?.[0].powered).toBe(true);
   });
 });
 
@@ -299,7 +323,7 @@ describe('road developedNeighbors wiring', () => {
       mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),
-      getCubeTopScreenY: () => 0,
+      getBadgePoint: () => ({ x: 0, y: 0 }),
     };
     for (const t of ['residential', 'commercial', 'industrial'] as const) registry.registerBuilding(t, stubBuilding);
     return registry;

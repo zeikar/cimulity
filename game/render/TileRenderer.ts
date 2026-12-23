@@ -6,9 +6,8 @@
  *   - `buildingById`     keyed by building id
  *
  * Terrain visual is NOT unmounted when a building is created on that tile —
- * both layers coexist.  For level 0 buildings, CubeBuildingVisual returns an
- * empty Graphics, so the terrain diamond is the sole visible element.  As the
- * building levels up the cube graphics context is swapped in-place via update().
+ * both layers coexist. As the building levels up, its graphics context is swapped
+ * in place via update().
  *
  * When render() receives visibleBounds, only tiles inside visibleBounds.terrain
  * and buildings inside visibleBounds.buildings are kept mounted. Without
@@ -20,7 +19,8 @@ import { Container, Graphics } from 'pixi.js';
 import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
-import { CubeBuildingVisual } from './visuals/polygon/CubeBuildingVisual';
+import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
+import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
 import { BuildingType } from '../core/Building';
 import type { World } from '../core/World';
@@ -50,7 +50,7 @@ export function isDevelopedLand(type: TileType): boolean {
 
 /**
  * Build the visual registry: terrain visuals per TileType and the single
- * shared CubeBuildingVisual instance per BuildingType.
+ * shared ZoneBuildingVisual instance for all building types.
  */
 export function buildPixiAppRegistry(): VisualRegistry {
   const registry = new VisualRegistry();
@@ -74,12 +74,11 @@ export function buildPixiAppRegistry(): VisualRegistry {
     registry.registerTerrain(type, DiamondTileVisual);
   }
 
-  // Single shared CubeBuildingVisual instance for all building types
-  // (cache is keyed by type, so three types share one cache map).
-  const cube = new CubeBuildingVisual();
+  // One instance for all building types: its cache is keyed by type.
+  const zoneBuilding = new ZoneBuildingVisual();
   const buildingTypes: BuildingType[] = ['residential', 'commercial', 'industrial'];
   for (const type of buildingTypes) {
-    registry.registerBuilding(type, cube);
+    registry.registerBuilding(type, zoneBuilding);
   }
 
   return registry;
@@ -167,7 +166,7 @@ export class TileRenderer {
       for (const b of map.getBuildings().iterBuildings()) {
         if (visibleBounds && !isBuildingVisible(b.footprint, visibleBounds.buildings)) continue;
         visibleIds.add(b.id);
-        this.syncBuilding(b, terrain);
+        this.syncBuilding(b, world);
       }
       for (const [id, entry] of this.buildingById) {
         if (!visibleIds.has(id)) this.unmountBuilding(id, entry);
@@ -202,7 +201,7 @@ export class TileRenderer {
             const entry = this.buildingById.get(id);
             if (entry) this.unmountBuilding(id, entry);
           } else if (!visibleBounds || isBuildingVisible(building.footprint, visibleBounds.buildings)) {
-            this.syncBuilding(building, terrain);
+            this.syncBuilding(building, world);
           } else {
             const entry = this.buildingById.get(id);
             if (entry) this.unmountBuilding(id, entry);
@@ -273,19 +272,18 @@ export class TileRenderer {
   }
 
   /** Mount or update a building's visual. */
-  private syncBuilding(building: Building, terrain: Terrain): void {
+  private syncBuilding(building: Building, world: World): void {
+    const terrain = world.getTerrain();
     const visual = this.registry.getBuilding(building.type);
     const input = {
       buildingId: building.id,
       type: building.type,
-      anchor: building.anchor,
-      footprint: building.footprint,
       level: building.level,
       density: building.density,
-      frontage: building.frontage,
       structureRect: building.structureRect,
       renderHeight: terrain.getRenderHeight(building.structureRect.x, building.structureRect.y),
       abandoned: building.abandoned,
+      powered: isBuildingPowered(building, world.getPowerMap()),
     };
 
     const existing = this.buildingById.get(building.id);
@@ -307,7 +305,7 @@ export class TileRenderer {
   }
 
   /** Mount or update yard polygons for all lot (footprint) cells of a building.
-   * The cube (in buildingContainer) draws on top, so its inset margin reveals the yard underneath. */
+   * The building (in buildingContainer) draws on top, so its margin reveals the yard underneath. */
   private syncYardCellsForBuilding(building: Building, terrain: Terrain): void {
     // Mount or update yards for all footprint cells.
     for (const cell of building.footprint) {

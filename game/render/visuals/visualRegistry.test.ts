@@ -22,7 +22,7 @@ function makeBuildingVisual(dispose?: () => void): BuildingVisual {
     update: vi.fn(),
     unmount: vi.fn(),
     dispose,
-    getCubeTopScreenY: () => 0,
+    getBadgePoint: () => ({ x: 0, y: 0 }),
   };
 }
 
