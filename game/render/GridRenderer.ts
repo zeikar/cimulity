@@ -20,7 +20,10 @@ function lineGeometry(lines: ReadonlyArray<GridLine>): MeshGeometry {
     positions.set([a.x + nx, a.y + ny, b.x + nx, b.y + ny, b.x - nx, b.y - ny, a.x - nx, a.y - ny], i * 8);
     indices.set([0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner), i * 6);
   });
-  return new MeshGeometry({ positions, uvs: new Float32Array(positions.length), indices });
+  const geometry = new MeshGeometry({ positions, uvs: new Float32Array(positions.length), indices });
+  // Pixi would batch a small one, on a map with few slopes, with the buildings, and every drag would slow down.
+  geometry.batchMode = 'no-batch';
+  return geometry;
 }
 
 export class GridRenderer {
