@@ -8,6 +8,7 @@ const ALL_SERVICES = missingForNext(1, []);
 
 describe('milestoneStatus', () => {
   it.each([
+    [0, 0, 'Settlement', 'Village', 0, '0 / 60', 'People move in where a road links the zones to a power plant.'],
     [0, 30, 'Settlement', 'Village', 0.5, '30 / 60', 'Homes need jobs: zone commercial and industrial too.'],
     [1, 150, 'Village', 'Town', 0.5, '150 / 300', 'To grow past level 1, buildings need water and all four services.'],
     [2, 200, 'Town', 'City', 0.25, '200 / 800', 'Zone more blocks, and give them all four services.'],
@@ -47,6 +48,7 @@ describe('milestoneStatus', () => {
     for (let milestone = 0; milestone < CITY; milestone++) {
       for (const missing of [[], missingForNext(milestone, [])]) {
         expect(milestoneStatus(0, milestone, missing, 0).hint!.length).toBeLessThanOrEqual(70);
+        expect(milestoneStatus(1, milestone, missing, 0).hint!.length).toBeLessThanOrEqual(70);
       }
     }
   });
@@ -55,8 +57,8 @@ describe('milestoneStatus', () => {
 describe('milestoneMessage', () => {
   it.each([
     [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*The Level tool is free\.$/],
-    [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Swap a tile in the middle of a built-up block for a park\./],
-    [3, 'Your town is now a City!', 'Unlocked: Central Station.', /towers will rise within 8 tiles\. So will traffic\.$/],
+    [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
+    [3, 'Your town is now a City!', 'Unlocked: Central Station.', /buildings within 8 tiles can grow denser\. Expect more traffic\.$/],
   ])('tier %i', (to, title, unlocked, body) => {
     expect(milestoneMessage(to)).toEqual({ title, unlocked, body: expect.stringMatching(body) });
   });

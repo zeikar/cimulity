@@ -25,10 +25,13 @@ const ADVICE: readonly string[] = [
   'Zone more blocks, and give them all four services.',
 ];
 
+/** Replaces the first advice while nobody lives here: the usual cause is a road that misses the plant, not missing jobs. */
+const EMPTY_CITY_ADVICE = 'People move in where a road links the zones to a power plant.';
+
 const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and all four services reach them, and services reach two tiles from a road. Need flat ground? The Level tool is free.',
-  'Swap a tile in the middle of a built-up block for a park. Nearby buildings can then reach level 5.',
-  'Build one in a district that has all four services, and towers will rise within 8 tiles. So will traffic.',
+  'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
+  'Build one in a district that has all four services, and buildings within 8 tiles can grow denser. Expect more traffic.',
 ];
 
 export type MilestoneStatus = {
@@ -59,6 +62,7 @@ export function milestoneStatus(
   const tier = MILESTONES[milestone].name;
   const next = MILESTONES[milestone + 1];
   if (next === undefined || warningCount >= 2) return { tier, goal: null, hint: null };
+  const advice = milestone === 0 && population === 0 ? EMPTY_CITY_ADVICE : ADVICE[milestone];
   return {
     tier,
     goal: {
@@ -67,7 +71,7 @@ export function milestoneStatus(
       count: `${population} / ${next.population}`,
     },
     // The missing list outranks a warning because it is what explains a full bar that does not advance.
-    hint: missingLine(milestone, missing) ?? (warningCount === 0 ? ADVICE[milestone] : null),
+    hint: missingLine(milestone, missing) ?? (warningCount === 0 ? advice : null),
   };
 }
 
