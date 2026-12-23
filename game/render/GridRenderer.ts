@@ -2,28 +2,19 @@
  * The faint tile grid shown while a tool that acts on the ground is held.
  */
 
-import { Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
+import type { Container, Mesh } from 'pixi.js';
 import type { Terrain } from '../core/Terrain';
 import { GRID_GROUNDS, gridLines, type GridGround, type GridLine } from './gridLines';
+import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
 
 /** Light, so that it cannot be taken for the shade of a slope. */
 const LINE = { color: 0xffffff, alpha: 0.45, halfWidth: 0.5 } as const;
 
-/** All lines in one mesh: thousands of Graphics strokes would take too long to build after a terrain edit. */
-function lineGeometry(lines: ReadonlyArray<GridLine>): MeshGeometry {
-  const positions = new Float32Array(lines.length * 8);
-  const indices = new Uint32Array(lines.length * 6);
-  lines.forEach(([a, b], i) => {
-    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const nx = (-(b.y - a.y) / length) * LINE.halfWidth;
-    const ny = ((b.x - a.x) / length) * LINE.halfWidth;
-    positions.set([a.x + nx, a.y + ny, b.x + nx, b.y + ny, b.x - nx, b.y - ny, a.x - nx, a.y - ny], i * 8);
-    indices.set([0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner), i * 6);
-  });
-  const geometry = new MeshGeometry({ positions, uvs: new Float32Array(positions.length), indices });
-  // Pixi would batch a small one, on a map with few slopes, with the buildings, and every drag would slow down.
-  geometry.batchMode = 'no-batch';
-  return geometry;
+function lineQuad([a, b]: GridLine): Quad {
+  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const nx = (-(b.y - a.y) / length) * LINE.halfWidth;
+  const ny = ((b.x - a.x) / length) * LINE.halfWidth;
+  return [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }];
 }
 
 export class GridRenderer {
@@ -45,7 +36,7 @@ export class GridRenderer {
     this.lastRev = rev;
     this.clear();
     const lines = gridLines(terrain);
-    this.meshes = GRID_GROUNDS.map((ground) => new Mesh({ geometry: lineGeometry(lines[ground]), texture: Texture.WHITE, tint: LINE.color }));
+    this.meshes = GRID_GROUNDS.map((ground) => quadMesh(lines[ground].map(lineQuad), LINE.color));
     this.applyShown();
     this.container.addChild(...this.meshes);
   }
@@ -57,10 +48,7 @@ export class GridRenderer {
   }
 
   private clear(): void {
-    for (const mesh of this.meshes) {
-      mesh.geometry.destroy(true);
-      mesh.destroy();
-    }
+    this.meshes.forEach(destroyQuadMesh);
     this.meshes = [];
   }
 
