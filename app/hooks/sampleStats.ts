@@ -1,15 +1,6 @@
-// sampleStats: pure sampling reducer for the statistics panel time-series.
+// sampleStats: pure reducer for the statistics panel's time series.
 //
-// WHY replace-on-same-tick: the tick forwarder fires at the SAME tick for
-// paused tool-spend updates (e.g. world.trySpend dirties happiness without
-// advancing the tick counter). Replacing the last element instead of appending
-// keeps the displayed values fresh without creating duplicate x-points in the
-// chart.
-//
-// MONOTONIC TICK ASSUMPTION: callers must guarantee next.tick >= last.tick
-// before calling this function. Backward-tick resets (a destructive reset
-// from the dev console) are detected and handled by the hook before reaching here; sampleStats
-// never receives a lower tick.
+// Display only, never saved: it starts again with each visit to a city.
 
 export const STATS_HISTORY_CAPACITY = 240;
 
@@ -23,30 +14,18 @@ export type StatsSample = {
 };
 
 /**
- * Returns the next sample history given the previous immutable array and a new
- * sample. Never mutates `prev`.
+ * The history after one more sample. Never mutates `prev`.
  *
- * - empty prev           → [next]
- * - next.tick > last     → append next, slice to last `capacity` items
- * - next.tick === last   → replace last in place (same-tick freshen)
+ * A paused tool-spend reports the same tick again, so it replaces the last sample: appending
+ * would put two points at one x. A lower tick is a dev-console reset, so the series starts again.
  */
-export function sampleStats(
+export function nextHistory(
   prev: readonly StatsSample[],
-  next: StatsSample,
+  sample: StatsSample,
   capacity = STATS_HISTORY_CAPACITY,
 ): StatsSample[] {
-  if (prev.length === 0) {
-    return [next];
-  }
-
   const last = prev[prev.length - 1];
-
-  if (next.tick > last.tick) {
-    // Normal forward progress: append then drop oldest if over capacity.
-    const appended = [...prev, next];
-    return appended.length > capacity ? appended.slice(-capacity) : appended;
-  }
-
-  // Same tick (paused tool-spend): replace latest.
-  return [...prev.slice(0, prev.length - 1), next];
+  if (last === undefined || sample.tick < last.tick) return [sample];
+  if (sample.tick === last.tick) return [...prev.slice(0, -1), sample];
+  return [...prev, sample].slice(-capacity);
 }

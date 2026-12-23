@@ -89,8 +89,7 @@ cimulity/
 │   │   ├── budgetStatus.ts       # Net-flow/funded-%/warning HUD text from budget scalars
 │   │   ├── milestoneStatus.ts    # Every milestone/locked-tool sentence: HUD goal, tooltip, banner
 │   │   ├── migrationStatus.ts    # Happiness row text: what happiness does to home growth
-│   │   ├── sampleStats.ts        # Stats-panel time-series sampling reducer
-│   │   └── useStatsHistory.ts    # React hook wrapping sampleStats for the stats panel
+│   │   └── sampleStats.ts        # Stats-panel time series: append, same-tick replace, restart
 │   ├── page.tsx                  # Home screen or game
 │   ├── layout.tsx                # Root layout
 │   ├── manifest.ts               # PWA manifest

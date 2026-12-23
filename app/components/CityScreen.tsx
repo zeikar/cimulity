@@ -6,7 +6,8 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { useStatsHistory } from '@/app/hooks/useStatsHistory';
+import { nextHistory } from '@/app/hooks/sampleStats';
+import type { StatsSample } from '@/app/hooks/sampleStats';
 import { GameCanvas } from './GameCanvas';
 import { GameHUD } from './GameHUD';
 import { TileInfoPanel } from './TileInfoPanel';
@@ -24,6 +25,11 @@ import { migrationStatus } from '@/app/hooks/migrationStatus';
 import { milestoneStatus, lockedToolMessage } from '@/app/hooks/milestoneStatus';
 import { getWorld, saveWorld } from '@/game/core/worldStore';
 
+function sampleOf(update: TickUpdate): StatsSample {
+  const { tick, population, money, happiness, congestion } = update;
+  return { tick, population, money, happiness, congestion, unemploymentRate: laborStatus(update).rate };
+}
+
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
   const [selectedTile, setSelectedTile] = useState<TileCoord | null>(null);
@@ -31,8 +37,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [inspect, setInspect] = useState<{ info: TileInfo; anchor: ScreenCoord } | null>(null);
   const [fps, setFps] = useState<number>(0);
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
-  // The real city from the first render: the statistics record it, so a placeholder would be their first point.
   const [sim, setSim] = useState<TickUpdate>(() => tickUpdate(getWorld()));
+  const [statsSamples, setHistory] = useState<StatsSample[]>(() => [sampleOf(sim)]);
   // Tier the banner is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
@@ -63,6 +69,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const handleSimUpdate = useCallback((update: TickUpdate) => {
     setSim(update);
+    // In the same event, not in an effect after it: a state-setting effect on every tick made fast building raise React error #185.
+    setHistory((prev) => nextHistory(prev, sampleOf(update)));
   }, []);
 
   // A SELECT click sends a snapshot + anchor; a non-SELECT click sends null,
@@ -119,10 +127,6 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const migration = migrationStatus({ happiness: sim.happiness, monthlyNet: budget.netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.growthBuildingsStanding, underfunded: budget.underfunded });
 
   const milestone = milestoneStatus(sim.population, sim.milestone, sim.missingForNext, (budget.warning ? 1 : 0) + (labor.warning ? 1 : 0), migration.slowed);
-
-  // Accumulate display-only sample history for the StatsPanel charts.
-  // labor.rate (0..1) matches the happiness/congestion convention; percent formatting happens in the chart.
-  const statsSamples = useStatsHistory(sim.tick, sim.population, sim.money, sim.happiness, sim.congestion, labor.rate);
 
   const dismissMilestone = useCallback(() => setReachedMilestone(null), []);
 
