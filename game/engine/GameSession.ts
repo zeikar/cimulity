@@ -554,6 +554,7 @@ export class GameSession {
       onTileClick: (tile) => this.callbacks.onTileClick(tile),
       onFpsUpdate: (fps) => this.callbacks.onFpsUpdate(fps),
       onCameraUpdate: (x, y, zoom) => this.callbacks.onCameraUpdate(x, y, zoom),
+      gameSpeed: () => (this.gameLoop === null || this.gameLoop.isPaused() ? 0 : this.gameLoop.getSpeedMultiplier()),
     });
     this.pixiApp = pixiApp;
 

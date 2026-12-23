@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../core/World';
 import type { Rect } from '../core/buildingFootprint';
+import { TileType, createTile } from '../core/Tile';
 import { DepthOrder, depthRanks } from './depthOrder';
 
 const SIZE = 12;
@@ -64,5 +65,26 @@ describe('DepthOrder', () => {
     expect(depth.zIndexAt(0, 0)).toBeLessThan(depth.zIndexAt(0, 1));
     expect(depth.zIndexAt(4, 1)).toBe(depth.zIndexAt(3, 0));
     expect(depth.zIndexAt(0, 1)).toBeLessThan(depth.zIndexAt(3, 0));
+  });
+
+  it('has one place for all roads of a layer: before what stands in front of them, after what stands behind', () => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    const map = world.getMap();
+    const isRoad = (x: number, y: number) => x % 4 === 2 || y % 3 === 1 || (x === y && x > 6);
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (isRoad(x, y)) map.setTile(x, y, createTile(x, y, TileType.ROAD));
+    const depth = new DepthOrder();
+    depth.update(world);
+    let checked = 0;
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        if (!isRoad(x, y)) continue;
+        const road = depth.roadZIndex(depth.layerAt(x, y));
+        for (let d = 1; d < SIZE; d++) {
+          for (const [bx, by] of [[x - d, y], [x, y - d]]) if (bx >= 0 && by >= 0 && !isRoad(bx, by)) { checked++; expect(depth.zIndexAt(bx, by)).toBeLessThan(road); }
+          for (const [fx, fy] of [[x + d, y], [x, y + d]]) if (fx < SIZE && fy < SIZE && !isRoad(fx, fy)) { checked++; expect(depth.zIndexAt(fx, fy)).toBeGreaterThan(road); }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
   });
 });

@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { QuadWriter, colorPicture } from './quadWriter';
+
+const COLORS = [0x000000, 0xff8040, 0xffffff];
+const SQUARE = [{ x: 1, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 4 }, { x: 1, y: 4 }];
+
+/** What the card shows for a corner: the picture, blended between its pixels. */
+function colorAt(u: number, v: number): number[] {
+  const { pixels, width, height } = colorPicture(COLORS);
+  const [px, py] = [u * width - 0.5, v * height - 0.5];
+  const [x, y] = [Math.floor(px), Math.floor(py)];
+  return [0, 1, 2, 3].map((channel) => {
+    const at = (cx: number, cy: number) => pixels[(Math.min(cy, height - 1) * width + Math.min(cx, width - 1)) * 4 + channel];
+    const row = (cy: number) => at(x, cy) * (1 - px + x) + at(x + 1, cy) * (px - x);
+    return Math.round(row(y) * (1 - py + y) + row(y + 1) * (py - y));
+  });
+}
+
+describe('QuadWriter', () => {
+  it('writes the corners in the colour, shade and opacity asked for', () => {
+    const out = new QuadWriter(COLORS);
+    out.begin();
+    out.quad(SQUARE, 0xff8040);
+    out.quad(SQUARE, 0xff8040, 0.75);
+    out.quad(SQUARE, 0xffffff, 1, [0, 0.5, 1, 1]);
+    expect(out.length).toBe(3);
+    expect([...out.positions.slice(0, 8)]).toEqual([1, 2, 3, 2, 3, 4, 1, 4]);
+    const corner = (i: number) => colorAt(out.uvs[i * 2], out.uvs[i * 2 + 1]);
+    expect(corner(0)).toEqual([255, 128, 64, 255]);
+    expect(corner(4)).toEqual([192, 96, 48, 255]);
+    expect(corner(8)).toEqual([0, 0, 0, 0]);
+    expect(corner(9)).toEqual([128, 128, 128, 128]);
+  });
+
+  it('grows, and leaves nothing of a longer frame behind', () => {
+    const out = new QuadWriter(COLORS);
+    for (let i = 0; i < 100; i++) out.quad(SQUARE, 0xffffff);
+    expect(out.positions.length).toBeGreaterThanOrEqual(800);
+    expect(out.uvs.length).toBe(out.positions.length);
+    out.begin();
+    out.quad(SQUARE, 0xffffff);
+    out.end();
+    expect(out.positions.some((value, i) => i >= 8 && value !== 0)).toBe(false);
+  });
+});

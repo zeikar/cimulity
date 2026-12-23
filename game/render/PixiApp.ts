@@ -12,6 +12,8 @@ import { DataViewOverlay } from './overlays/DataViewOverlay';
 import type { DataView } from './dataView';
 import { StructureRenderer } from './StructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
+import { LifeRenderer } from './life/LifeRenderer';
+import type { View } from './life/carTraffic';
 import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
@@ -31,6 +33,8 @@ export interface PixiAppCallbacks {
   onTileClick: (tile: TileCoord) => void;
   onFpsUpdate: (fps: number) => void;
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
+  /** Speed of the game now, 0 while it is paused. */
+  gameSpeed: () => number;
 }
 
 export class PixiApp {
@@ -41,6 +45,8 @@ export class PixiApp {
   private utilityOverlay: UtilityStatusOverlay | null = null;
   private structureRenderer: StructureRenderer | null = null;
   private decorationRenderer: DecorationRenderer | null = null;
+  private lifeRenderer: LifeRenderer | null = null;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private dataViewOverlay: DataViewOverlay | null = null;
   private gridRenderer: GridRenderer | null = null;
   private mapEdgeRenderer: MapEdgeRenderer | null = null;
@@ -141,6 +147,7 @@ export class PixiApp {
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
     this.structureRenderer = new StructureRenderer(this.buildingContainer);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
+    this.lifeRenderer = new LifeRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
     // Apply any view requested before init() completed.
     this.dataViewOverlay.setActiveView(this.pendingDataView);
@@ -175,6 +182,10 @@ export class PixiApp {
       }
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.world, depth, visibleBounds);
+      }
+      if (this.pendingDataView !== 'none' || this.reducedMotion.matches) this.lifeRenderer?.hide();
+      else if (visibleBounds && this.app) {
+        this.lifeRenderer?.render(this.world, depth, visibleBounds, this.view(), this.app.ticker.deltaMS / 1000, this.callbacks.gameSpeed());
       }
       if (this.dataViewOverlay && this.world) {
         this.dataViewOverlay.render(this.world, visibleBounds);
@@ -230,6 +241,13 @@ export class PixiApp {
       mapWidth: map.getWidth(),
       mapHeight: map.getHeight(),
     });
+  }
+
+  private view(): View {
+    const { x, y } = this.camera!.getPosition();
+    const zoom = this.camera!.getZoom();
+    const { width, height } = this.app!.screen;
+    return { left: -x / zoom, top: -y / zoom, right: (width - x) / zoom, bottom: (height - y) / zoom, zoom };
   }
 
   /** Tile of the building or structure drawn at `point` in world px, or null where none is. */
@@ -334,6 +352,7 @@ export class PixiApp {
     this.mapEdgeRenderer?.destroy();
     this.structureRenderer?.destroy();
     this.decorationRenderer?.destroy();
+    this.lifeRenderer?.destroy();
     this.dataViewOverlay?.destroy();
     this.utilityOverlay?.destroy();
     this.selectionRenderer?.destroy();
@@ -367,6 +386,7 @@ export class PixiApp {
     this.mapEdgeRenderer = null;
     this.structureRenderer = null;
     this.decorationRenderer = null;
+    this.lifeRenderer = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
     this.selectionRenderer = null;
