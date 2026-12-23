@@ -53,6 +53,7 @@ export default defineConfig({
         'game/render/viewportCulling.ts',
         'game/render/depthOrder.ts',
         'game/render/buildingPick.ts',
+        'game/render/areaOutline.ts',
         'game/render/startTile.ts',
         'game/render/mapPicture.ts',
         'game/render/visuals/visualRegistry.ts',

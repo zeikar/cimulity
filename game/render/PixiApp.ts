@@ -167,11 +167,12 @@ export class PixiApp {
       if (this.utilityOverlay && this.world) {
         this.utilityOverlay.render(this.world, depth, visibleBounds);
       }
-      if (this.selectionRenderer && this.world) {
+      if (this.selectionRenderer && this.world && this.camera) {
         const rev = this.world.getTerrainRevision();
         const terrain = this.world.getTerrain();
         this.selectionRenderer.refreshIfDirty(
           rev,
+          this.camera.getZoom(),
           (x, y) => terrain.getRenderHeight(x, y),
           (x, y) => tileCornerHeights(terrain, x, y),
         );

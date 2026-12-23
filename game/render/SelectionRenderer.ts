@@ -6,6 +6,7 @@ import { Container, Graphics } from 'pixi.js';
 import { tileToScreenWithHeight, ISO_CONFIG, projectTileCornerScreen } from './IsoTransform';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { CornerHeights } from './terrain/tileCornerHeights';
+import { outlineLoops } from './areaOutline';
 
 const REJECT_COLOR = 0xff3b30;
 const MUTED_COLOR = 0x6a6a6a;
@@ -14,6 +15,14 @@ const MUTED_ALPHA = 0.2;
 const REJECT_ALPHA = 0.5;
 // Dark edge under the hover and selection lines: they cross pale walls as well as dark roofs.
 const OUTLINE_EDGE = { color: 0x24323a, width: 4, alpha: 0.5 } as const;
+/**
+ * Bottom one first. The same for a refused preview: only the fill says so, because no red line stands
+ * out from grass. The edge is stronger than that of the hover: on grass and sand it is what shows.
+ */
+export const PREVIEW_OUTLINE = [
+  { ...OUTLINE_EDGE, alpha: 0.85 },
+  { color: 0xffffff, width: 2, alpha: 1 },
+] as const;
 
 export interface DragPreviewInput {
   standardTiles: TileCoord[];
@@ -48,6 +57,8 @@ export class SelectionRenderer {
   private cachedGetCorners: ((x: number, y: number) => CornerHeights) | null = null;
   /** Last terrain revision seen; -1 means never synced. */
   private lastRev: number = -1;
+  /** Factor on the outline widths that keeps the lines from thinning out on a zoomed-out map. */
+  private lineScale: number = 1;
 
   constructor(container: Container) {
     this.container = container;
@@ -63,7 +74,7 @@ export class SelectionRenderer {
 
   /**
    * Update hover highlight. When footprintCells is provided and non-empty,
-   * outlines every cell in the footprint (same style). Falls back to the
+   * outlines the footprint as a whole (same style). Falls back to the
    * single-cell outline when undefined or empty.
    */
   setHover(tile: TileCoord | null, footprintCells?: ReadonlyArray<TileCoord>): void {
@@ -112,12 +123,12 @@ export class SelectionRenderer {
       muted: false,
       standardColor: 0x4a4a4a,
     };
-    this.dragPreviewGraphics.clear();
+    this.renderDragPreview();
   }
 
   /**
    * Unconditionally re-renders all three highlight layers.
-   * Bypasses equality guards — use when terrain revision changes.
+   * Bypasses equality guards — for what refreshIfDirty watches.
    */
   forceRedraw(): void {
     this.renderSelected();
@@ -126,18 +137,21 @@ export class SelectionRenderer {
   }
 
   /**
-   * Update the cached height callback on every call; redraw only when revision changes.
+   * Update the cached height callback on every call; redraw only when the revision or the line scale changes.
    * Keeps selection highlights aligned with terrain elevation each frame.
    */
   refreshIfDirty(
     rev: number,
+    zoom: number,
     getHeight: (x: number, y: number) => number,
     getCorners?: (x: number, y: number) => CornerHeights,
   ): void {
     this.cachedGetHeight = getHeight;
     this.cachedGetCorners = getCorners ?? null;
-    if (rev !== this.lastRev) {
+    const lineScale = 1 / Math.min(1, zoom);
+    if (rev !== this.lastRev || lineScale !== this.lineScale) {
       this.lastRev = rev;
+      this.lineScale = lineScale;
       this.forceRedraw();
     }
   }
@@ -172,19 +186,22 @@ export class SelectionRenderer {
       this.currentHoverFootprint && this.currentHoverFootprint.length > 0
         ? this.currentHoverFootprint
         : [this.currentHover];
-    this.drawOutlines(this.hoverGraphics, cells, 0xffffff, 0.7);
+    this.drawOutline(this.hoverGraphics, cells, [OUTLINE_EDGE, { color: 0xffffff, width: 2, alpha: 0.7 }]);
   }
 
   private renderSelected(): void {
     this.selectedGraphics.clear();
     if (!this.currentSelected) return;
-    this.drawOutlines(this.selectedGraphics, [this.currentSelected], 0xffff00, 0.7);
+    this.drawOutline(this.selectedGraphics, [this.currentSelected], [OUTLINE_EDGE, { color: 0xffff00, width: 2, alpha: 0.7 }]);
   }
 
   private renderDragPreview(): void {
     this.dragPreviewGraphics.clear();
     const { standardTiles, rejectedTiles, affectedFootprintTiles, muted, standardColor } = this.currentDragPreview;
-    if (standardTiles.length === 0 && rejectedTiles.length === 0 && affectedFootprintTiles.length === 0) return;
+    const empty = standardTiles.length === 0 && rejectedTiles.length === 0 && affectedFootprintTiles.length === 0;
+    // The preview already says where the pointer is; a second outline inside it would only divide it.
+    this.hoverGraphics.visible = empty;
+    if (empty) return;
 
     // Pass 2: build deduped reject union (rejectedTiles ∪ affectedFootprintTiles).
     const rejectUnionMap = new Map<string, TileCoord>();
@@ -200,6 +217,8 @@ export class SelectionRenderer {
 
     // Pass 2: reject union drawn exactly once.
     this.drawDragTiles([...rejectUnionMap.values()], REJECT_COLOR, REJECT_ALPHA);
+
+    this.drawOutline(this.dragPreviewGraphics, [...filteredStandard, ...rejectUnionMap.values()], PREVIEW_OUTLINE);
   }
 
   private drawDragTiles(tiles: TileCoord[], color: number, alpha: number): void {
@@ -215,10 +234,11 @@ export class SelectionRenderer {
     }
   }
 
-  private drawOutlines(graphics: Graphics, cells: ReadonlyArray<TileCoord>, color: number, alpha: number): void {
-    // All edges first, so the edge of one cell never covers the line of its neighbour.
-    for (const style of [OUTLINE_EDGE, { color, width: 2, alpha }]) {
-      for (const cell of cells) graphics.poly(this.cornerPointsFor(cell)).stroke(style);
+  /** One line round all of `cells` together, drawn once in each of `styles`. */
+  private drawOutline(graphics: Graphics, cells: ReadonlyArray<TileCoord>, styles: ReadonlyArray<{ color: number; width: number; alpha: number }>): void {
+    const loops = outlineLoops(cells).map((loop) => loop.map(({ tile, corner }) => this.cornerPointsFor(tile)[corner]));
+    for (const style of styles) {
+      for (const loop of loops) graphics.poly(loop).stroke({ ...style, width: style.width * this.lineScale });
     }
   }
 
