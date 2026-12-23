@@ -5,7 +5,7 @@
 
 import { Tool, TOOL_KEYS } from '@/game/tools';
 import { toolLockedUntil } from '@/app/hooks/milestoneStatus';
-import { TOOL_GROUPS, TOOL_INFO, shortPrice, toolLabel } from '@/app/hooks/toolInfo';
+import { TOOL_GROUPS, TOOL_INFO, shortPrice, tooDear, toolLabel } from '@/app/hooks/toolInfo';
 import type { ToolCity, ToolGroup } from '@/app/hooks/toolInfo';
 import { Glyph, ToolIcon } from './icons';
 import { BUTTON, ON } from './ui';
@@ -26,11 +26,9 @@ function ToolButton({ tool, held, money, city, onToolChange }: { tool: Tool; hel
   const key = TOOL_KEYS[tool];
   const lockedUntil = toolLockedUntil(tool, city.milestone);
   const locked = lockedUntil !== null;
-  // Bulldoze works without money.
-  const tooDear = cost > money && tool !== Tool.BULLDOZE;
   // Amber, not the usual green: a locked tool is held, but it cannot build.
   const look = !held ? '' : locked ? 'border-warn! bg-held!' : ON;
-  // On the green, amber and hover colours neither grey nor red text can be read.
+  // On the green, amber and hover colours neither grey nor red text can be read; for the tool in hand the strip says that money is short.
   const quiet = (color: string) => (held ? '' : `${color} group-hover:text-white`);
   return (
     <button
@@ -45,7 +43,7 @@ function ToolButton({ tool, held, money, city, onToolChange }: { tool: Tool; hel
       <span className={`absolute top-0 left-[3px] text-[11px] max-[55rem]:hidden ${quiet('text-dim')}`}>{key}</span>
       {locked && <span className="absolute top-px right-px text-warn"><Glyph name="lock" className="size-3.5" /></span>}
       <span className="tracking-[-0.02em] whitespace-nowrap max-xl:hidden">{name}</span>
-      {tool !== Tool.SELECT && <span className={quiet(tooDear ? 'text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
+      {tool !== Tool.SELECT && <span className={quiet(tooDear(tool, city, money) ? 'text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
     </button>
   );
 }

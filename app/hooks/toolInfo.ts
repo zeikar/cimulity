@@ -105,6 +105,11 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   },
 };
 
+/** Whether the treasury cannot pay for even one of what `tool` builds. Bulldoze works without money. */
+export function tooDear(tool: Tool, city: ToolCity, money: number): boolean {
+  return TOOL_INFO[tool].cost(city) > money && tool !== Tool.BULLDOZE;
+}
+
 /** The groups of the toolbar, each with its tools, in order. */
 export const TOOL_GROUPS: readonly { name: ToolGroup; tools: readonly Tool[] }[] = (() => {
   const groups = new Map<ToolGroup, Tool[]>();

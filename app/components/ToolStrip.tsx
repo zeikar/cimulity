@@ -7,7 +7,7 @@ import { stripText } from '@/app/hooks/actionText';
 const TONES = { plain: '', warn: 'text-warn', bad: 'text-bad' };
 
 /** One line above the toolbar about the tool in hand and, over the map, what it would do there. */
-export function ToolStrip({ tool, city, plan, lockedText }: { tool: Tool; city: ToolCity; plan: ActionPlan | null; lockedText: string | null }) {
+export function ToolStrip({ tool, city, plan, lockedText }: { tool: Tool; city: ToolCity & { money: number }; plan: ActionPlan | null; lockedText: string | null }) {
   const strip = stripText(tool, city, plan, lockedText);
   if (!strip) return null;
   const { name } = TOOL_INFO[tool];

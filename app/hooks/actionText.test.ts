@@ -7,7 +7,7 @@ import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
-const NEW = { centralStations: 0, milestone: 0 };
+const NEW = { centralStations: 0, milestone: 0, money: 10_000 };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
@@ -34,6 +34,21 @@ describe('stripText', () => {
   it('quotes the price the next Central Station has now', () => {
     expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 1 }, null, null)?.text).toBe('Central Station 9,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.');
     expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 27,000, then 600 a month.');
+  });
+
+  it('says in amber what the treasury holds when the tool in hand costs more', () => {
+    const short = { centralStations: 3, milestone: 3, money: 64_000 };
+    const expected = { tone: 'warn', text: 'Central Station 81,000, then 600 a month. You have 64,000.' };
+    expect(stripText(Tool.CENTRAL_STATION, short, null, null)).toEqual(expected);
+    expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 80_999 }, null, null)?.tone).toBe('warn');
+    expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 81_000 }, null, null)?.tone).toBe('plain');
+    // What is wrong with the land under the pointer comes first.
+    expect(stripText(Tool.CENTRAL_STATION, short, plan(Tool.CENTRAL_STATION, { reason: 'zone', changes: 0 }), null)?.tone).toBe('bad');
+  });
+
+  it('with an empty treasury, only what still works stays plain', () => {
+    const plain = TOOLS.filter((tool) => stripText(tool, { ...NEW, money: 0 }, null, null)?.tone === 'plain');
+    expect(plain).toEqual(TOOLS.filter((tool) => ['Terrain', 'Bulldoze'].includes(TOOL_INFO[tool].group)));
   });
 
   it('says of a locked tool what unlocks it and what it will cost, wherever the pointer is', () => {

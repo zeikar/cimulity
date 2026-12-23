@@ -2,7 +2,7 @@
 
 import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
-import { TOOL_INFO, formatNumber, priceText } from './toolInfo';
+import { TOOL_INFO, formatNumber, priceText, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
 type Reason = NonNullable<ActionPlan['reason']>;
@@ -59,7 +59,7 @@ export interface StripText {
 }
 
 /** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map. */
-export function stripText(tool: Tool, city: ToolCity, plan: ActionPlan | null, lockedText: string | null): StripText | null {
+export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: ActionPlan | null, lockedText: string | null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep)}.` };
@@ -70,6 +70,7 @@ export function stripText(tool: Tool, city: ToolCity, plan: ActionPlan | null, l
     const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
   }
+  if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. You have ${formatNumber(city.money)}.`, touchHint: touchHint(tool) };
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };
 }
 
