@@ -27,14 +27,14 @@ export function useStatsHistory(
   // decides append-vs-replace based on prev's last tick, not a ref we manage.
   //
   // WHY backward-tick detects reset: ticks are monotonically increasing within
-  // a world. The only way tick goes backward is a New City / destructive reset
+  // a world. The only way tick goes backward is a destructive reset from the dev console
   // that creates a fresh world at tick 0. tick===0 alone is not reliable — a
   // fresh world at tick 0 can receive tool-spend updates that should sample
   // normally, not clear the series.
   useEffect(() => {
     setHistory((prev) => { // eslint-disable-line react-hooks/set-state-in-effect
       const sample = { tick, population, money, happiness, congestion, unemploymentRate };
-      // Reset: tick went backward (New City / destructive reset → fresh world at tick 0).
+      // Reset: tick went backward (destructive reset → fresh world at tick 0).
       if (prev.length > 0 && tick < prev[prev.length - 1].tick) return [sample];
       return sampleStats(prev, sample);
     });

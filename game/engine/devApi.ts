@@ -64,7 +64,7 @@ export interface DevApi {
     /** Force a full renderer redraw on the next frame. */
     markDirty(): void;
     /**
-     * Full "New City" reset — delegates to `GameSession.resetWorld()` so the
+     * Full reset of the current city — delegates to `GameSession.resetWorld()` so the
      * save key, pending save timer, HUD sync, selection/hover, and GameLoop
      * accumulator are all cleaned up alongside `world.reset()`. Use this in
      * e2e tests when you need a guaranteed-fresh world (a plain `world.reset()`
@@ -81,7 +81,7 @@ export interface DevApi {
     regenerateTerrain(seed?: number): void;
     /**
      * Reset to an all-MIN_LAND_ELEVATION, all-grass canvas. TEST/DEBUG only —
-     * production new-city uses regenerateTerrain via resetWorld.
+     * players start cities from the home screen (worldStore.newCity).
      * Water is derived from elevation — no flat canvas contains water by default.
      */
     resetFlat(): void;

@@ -7,8 +7,8 @@
 // chart.
 //
 // MONOTONIC TICK ASSUMPTION: callers must guarantee next.tick >= last.tick
-// before calling this function. Backward-tick resets (New City / destructive
-// reset) are detected and handled by the hook before reaching here; sampleStats
+// before calling this function. Backward-tick resets (a destructive reset
+// from the dev console) are detected and handled by the hook before reaching here; sampleStats
 // never receives a lower tick.
 
 export const STATS_HISTORY_CAPACITY = 240;

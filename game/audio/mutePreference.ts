@@ -1,5 +1,5 @@
 /**
- * The mute choice in localStorage. It has its own key, so New City, a new save version or a
+ * The mute choice in localStorage. It has its own key, so another city, a new save version or a
  * rejected save never changes it.
  */
 

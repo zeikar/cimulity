@@ -28,8 +28,6 @@ export interface GameCanvasProps {
   onMilestone?: (to: number) => void;
   currentTool?: Tool;
   onToolChange?: (tool: Tool) => void;
-  /** Bump to trigger a "New City" reset on the live session. */
-  resetNonce?: number;
   /** Engine → React mirror callback for the authoritative speed tier. */
   onSpeedChange?: (multiplier: 1 | 2 | 3) => void;
   /** Engine → React mirror callback for the authoritative paused flag. */
@@ -58,7 +56,6 @@ export function GameCanvas({
   onMilestone,
   currentTool = Tool.SELECT,
   onToolChange,
-  resetNonce = 0,
   onSpeedChange,
   onPauseChange,
   onMuteChange,
@@ -142,17 +139,6 @@ export function GameCanvas({
   useEffect(() => {
     sessionRef.current?.setDataView(dataView);
   }, [dataView]);
-
-  // "New City": run on bump only, never on the initial mount (which would
-  // wipe the just-hydrated save).
-  const resetMounted = useRef(false);
-  useEffect(() => {
-    if (!resetMounted.current) {
-      resetMounted.current = true;
-      return;
-    }
-    sessionRef.current?.resetWorld();
-  }, [resetNonce]);
 
   useEffect(() => {
     if (!containerRef.current) return;

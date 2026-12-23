@@ -100,7 +100,7 @@ export interface TickUpdate {
   monthlyUpkeep: number;
   /** Share of last month's upkeep actually paid, as an integer per-mille (1000 = paid in full); see World.getServiceFundingPerMille. */
   serviceFundingPerMille: number;
-  /** Highest population tier ever reached, an index into MILESTONES; never drops until New City. */
+  /** Highest population tier ever reached, an index into MILESTONES; never drops within a city. */
   milestone: number;
   /** Buildings the next tier still waits for; empty at the last tier. */
   missingForNext: readonly StructureType[];
@@ -128,13 +128,13 @@ export interface GameSessionCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   onToolChange?: (tool: Tool) => void;
   onTickUpdate?: (update: TickUpdate) => void;
-  /** Fires once when the running simulation reaches a new tier; loading a save or New City never fires it. */
+  /** Fires once when the running simulation reaches a new tier; loading or starting a city never fires it. */
   onMilestone?: (to: number) => void;
   /**
    * React-state mirror callbacks. Fire after the session has accepted/applied
    * the authoritative pause/speed value — either via the GameLoop on a
-   * Toolbar/keyboard command, or directly from `resetWorld()` to push the
-   * post-New-City defaults even when `gameLoop` is still null. React MUST NOT
+   * Toolbar/keyboard command, or directly from a dev-console reset to push the
+   * defaults even when `gameLoop` is still null. React MUST NOT
    * push state back into the engine.
    */
   onSpeedChange?: (multiplier: SpeedMultiplier) => void;
@@ -294,7 +294,7 @@ export class GameSession {
     }
     // Step 4: reset loop/pause/speed mirrors.
     this.gameLoop?.reset();
-    // Drop any queued pause/speed commands so a "New City" pressed during the
+    // Drop any queued pause/speed commands so a dev-console reset during the
     // pre-`gameLoop` window cannot replay stale toggles after defaults are restored.
     this.pendingSpeedMultiplier = null;
     this.pendingPauseToggleCount = 0;
@@ -335,7 +335,7 @@ export class GameSession {
   }
 
   /**
-   * New-city semantics — clears the save so getWorld() will regenerate from default seed on reload.
+   * Dev console only: the current city becomes an empty one on the default seed. Players start cities from the home screen.
    */
   resetWorld(): void {
     this.performDestructiveReset({ clearSaveAfter: true });
@@ -343,7 +343,7 @@ export class GameSession {
 
   /**
    * Reset to an all-MIN_LAND_ELEVATION, all-grass canvas. TEST/DEBUG only —
-   * production new-city uses regenerateTerrain via resetWorld.
+   * players start cities from the home screen (worldStore.newCity).
    * Water is derived from elevation — no flat canvas contains water by default.
    */
   resetFlat(): void {
@@ -409,6 +409,33 @@ export class GameSession {
     const world = getWorld();
     this.world = world;
     console.log('GameCanvas: World created');
+
+    // Sync HUD to the world's current state before Pixi loads, so a
+    // hydrated/reused world with persisted DIRT shows the real count instead
+    // of staying at 0 until the first tick heals it away.
+    // Read happiness before congestion: getHappiness() drains traffic dirtiness via its
+    // land-value cascade, so the getTrafficMap() read below never forces its own recompute.
+    const initialHappiness = world.getHappiness();
+    this.callbacks.onTickUpdate?.({
+      tick: world.getTick(),
+      dirt: world.countDirt(),
+      population: world.getPopulation(),
+      money: world.getMoney(),
+      date: world.getDate(),
+      demand: world.getDemand(),
+      happiness: initialHappiness,
+      congestion: world.getTrafficMap().getCongestionIndex(),
+      employed: world.getEmployed(),
+      unemployed: world.getUnemployed(),
+      jobsCapacity: world.getJobsCapacity(),
+      monthlyIncome: world.monthlyTaxIncome(),
+      monthlyUpkeep: world.monthlyUpkeep(),
+      serviceFundingPerMille: world.getServiceFundingPerMille(),
+      ...milestoneFields(world),
+    });
+    this.lastSyncedMoney = world.getMoney();
+    this.lastSyncedElapsedDays = world.getElapsedDays();
+    this.lastSyncedMilestone = world.getMilestone();
 
     // Initialize PixiJS app
     const pixiApp = new PixiApp(world, {
@@ -570,32 +597,6 @@ export class GameSession {
       }
       this.lastSyncedMilestone = milestone;
     });
-    // Sync HUD to the world's current state before the first tick, so a
-    // hydrated/reused world with persisted DIRT shows the real count instead
-    // of staying at 0 until the first tick heals it away.
-    // Read happiness before congestion: getHappiness() drains traffic dirtiness via its
-    // land-value cascade, so the getTrafficMap() read below never forces its own recompute.
-    const initialHappiness = world.getHappiness();
-    this.callbacks.onTickUpdate?.({
-      tick: world.getTick(),
-      dirt: world.countDirt(),
-      population: world.getPopulation(),
-      money: world.getMoney(),
-      date: world.getDate(),
-      demand: world.getDemand(),
-      happiness: initialHappiness,
-      congestion: world.getTrafficMap().getCongestionIndex(),
-      employed: world.getEmployed(),
-      unemployed: world.getUnemployed(),
-      jobsCapacity: world.getJobsCapacity(),
-      monthlyIncome: world.monthlyTaxIncome(),
-      monthlyUpkeep: world.monthlyUpkeep(),
-      serviceFundingPerMille: world.getServiceFundingPerMille(),
-      ...milestoneFields(world),
-    });
-    this.lastSyncedMoney = world.getMoney();
-    this.lastSyncedElapsedDays = world.getElapsedDays();
-    this.lastSyncedMilestone = world.getMilestone();
     // Closes the race window between `sessionRef.current = session` and `await session.start()`.
     // Flush any pause/speed commands received before the loop existed.
     // We deliberately do NOT emit onSpeedChange/onPauseChange here — the

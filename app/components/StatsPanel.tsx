@@ -19,7 +19,7 @@ export function StatsPanel({ samples }: StatsPanelProps) {
     <div
       style={{
         position: 'fixed',
-        // Placed below the "New City" button (fixed top:16px, ~37px tall → ~53px).
+        // Placed below the "Menu" button (fixed top:16px, ~37px tall → ~53px).
         // Bottom clearance of 120px ensures the panel stays above the Toolbar
         // (fixed bottom:16px, left:16px, which can grow tall on narrow viewports).
         top: '64px',

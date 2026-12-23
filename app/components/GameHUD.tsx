@@ -217,13 +217,13 @@ export function GameHUD({
       </div>
 
       {/* [Stats] toggle button: pointerEvents 'auto' so it receives clicks despite
-          the HUD root being 'none'. Positioned left of the "New City" button. */}
+          the HUD root being 'none'. Positioned left of the "Menu" button. */}
       <button
         onClick={() => setStatsOpen((o) => !o)}
         style={{
           position: 'fixed',
           top: '16px',
-          right: '128px',
+          right: '94px',
           padding: '8px 16px',
           backgroundColor: statsOpen ? 'rgba(33, 150, 243, 0.8)' : 'rgba(60, 60, 60, 0.8)',
           color: 'white',
@@ -241,15 +241,15 @@ export function GameHUD({
 
       {statsOpen && <StatsPanel samples={statsSamples} />}
 
-      {/* [Data] toggle button: placed left of [Stats] (right:'128px').
-          right:'232px' avoids overlap with [Stats] (~91px wide at right:128px → left edge ~219px).
+      {/* [Data] toggle button: placed left of [Stats] (right:'94px').
+          right:'198px' avoids overlap with [Stats] (~91px wide at right:94px → left edge ~185px).
           Closing this panel does NOT reset the active overlay — toggle panel ≠ toggle overlay. */}
       <button
         onClick={() => setDataOpen((o) => !o)}
         style={{
           position: 'fixed',
           top: '16px',
-          right: '232px',
+          right: '198px',
           padding: '8px 16px',
           backgroundColor: dataOpen ? 'rgba(33, 150, 243, 0.8)' : 'rgba(60, 60, 60, 0.8)',
           color: 'white',

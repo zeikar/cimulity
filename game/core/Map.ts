@@ -89,7 +89,7 @@ export class GameMap {
   }
 
   /**
-   * Reset every cell back to a fresh grass tile (used by "New City").
+   * Reset every cell back to a fresh grass tile (used by World.reset).
    */
   reset(): void {
     for (let y = 0; y < this.height; y++) {
