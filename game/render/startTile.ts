@@ -48,5 +48,20 @@ export function startTile(world: World): TileCoord {
       }
     }
   }
-  return best;
+  if (!hasCity) return best;
+
+  // Every window that holds all of a small city scores the same, and the best of them can have it
+  // near one side, which is off screen on a phone. So open on the middle of what was built.
+  let count = 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let y = Math.max(0, best.y - REACH); y <= Math.min(height - 1, best.y + REACH); y++) {
+    for (let x = Math.max(0, best.x - REACH); x <= Math.min(width - 1, best.x + REACH); x++) {
+      if (!built[y * width + x]) continue;
+      count++;
+      sumX += x;
+      sumY += y;
+    }
+  }
+  return { x: Math.round(sumX / count), y: Math.round(sumY / count) };
 }

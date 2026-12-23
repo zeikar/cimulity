@@ -18,6 +18,13 @@ function flatTilesAround(world: World, { x, y }: { x: number; y: number }): numb
   return count;
 }
 
+function fill(world: World, type: TileType, left: number, top: number, size: number): void {
+  const map = world.getMap();
+  for (let y = top; y < top + size; y++) {
+    for (let x = left; x < left + size; x++) map.setTile(x, y, { ...map.getTile(x, y)!, type });
+  }
+}
+
 describe('startTile', () => {
   it('opens in the middle of a map that is flat everywhere', () => {
     expect(startTile(new World(64, 64, { regenerate: false }))).toEqual({ x: 32, y: 32 });
@@ -30,12 +37,26 @@ describe('startTile', () => {
     }
   });
 
-  it('opens on the city once there is one, also at the edge of the map', () => {
+  it('opens on the middle of a small city, also at the edge of the map', () => {
+    for (const [left, top] of [[30, 30], [11, 25], [59, 0]]) {
+      const world = generated(7);
+      fill(world, TileType.ROAD, left, top, 5);
+      expect(startTile(world)).toEqual({ x: left + 2, y: top + 2 });
+    }
+  });
+
+  it('prefers the larger part of a city however far out, and the one nearer the middle between equals', () => {
     const world = generated(7);
-    const road = (x: number, y: number) => world.getMap().setTile(x, y, { ...world.getMap().getTile(x, y)!, type: TileType.ROAD });
-    for (let y = 2; y <= 14; y++) for (let x = 50; x <= 62; x++) road(x, y);
-    const { x, y } = startTile(world);
-    expect(x).toBeGreaterThanOrEqual(50);
-    expect(y).toBeLessThanOrEqual(14);
+    fill(world, TileType.ROAD, 30, 30, 5);
+    fill(world, TileType.ROAD, 0, 0, 5);
+    expect(startTile(world)).toEqual({ x: 32, y: 32 });
+    fill(world, TileType.ROAD, 55, 55, 7);
+    expect(startTile(world)).toEqual({ x: 58, y: 58 });
+  });
+
+  it('does not take cleared land for a city', () => {
+    const world = new World(64, 64, { regenerate: false });
+    fill(world, TileType.DIRT, 0, 0, 5);
+    expect(startTile(world)).toEqual({ x: 32, y: 32 });
   });
 });
