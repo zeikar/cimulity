@@ -5,22 +5,31 @@
 import type { Container, Mesh } from 'pixi.js';
 import type { Terrain } from '../core/Terrain';
 import { GRID_GROUNDS, gridLines, type GridGround, type GridLine } from './gridLines';
-import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
+import { destroyQuadMesh, quadMesh } from './quadMesh';
 
 /** Light, so that it cannot be taken for the shade of a slope. */
-const LINE = { color: 0xffffff, alpha: 0.45, halfWidth: 0.5 } as const;
+const LINE = { color: 0xffffff, alpha: 0.45 } as const;
 
-function lineQuad([a, b]: GridLine): Quad {
-  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const nx = (-(b.y - a.y) / length) * LINE.halfWidth;
-  const ny = ((b.x - a.x) / length) * LINE.halfWidth;
-  return [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }];
+/** Move the sides of the lines' quads to `halfWidth` from their middle. */
+function setHalfWidth({ geometry }: Mesh, lines: GridLine[], halfWidth: number): void {
+  const { positions } = geometry;
+  lines.forEach(([a, b], i) => {
+    const k = halfWidth / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+    const nx = (a.y - b.y) * k;
+    const ny = (b.x - a.x) * k;
+    positions.set([a.x + nx, a.y + ny, b.x + nx, b.y + ny, b.x - nx, b.y - ny, a.x - nx, a.y - ny], i * 8);
+  });
+  geometry.positions = positions; // Tells Pixi to send them.
 }
 
 export class GridRenderer {
+  /** By ground, as the meshes. */
+  private lines: GridLine[][] = [];
   private meshes: Mesh[] = [];
   private shown: GridGround | null = null;
   private lastRev = -1;
+  /** `pixelsPerUnit` as last drawn, at most 1. */
+  private scale = 0;
 
   constructor(private readonly container: Container) {}
 
@@ -30,21 +39,31 @@ export class GridRenderer {
     this.applyShown();
   }
 
-  /** The whole map at once, so that neither moving the view nor choosing a tool builds anything. */
-  render(terrain: Terrain, rev: number): void {
-    if (rev === this.lastRev) return;
-    this.lastRev = rev;
-    this.clear();
-    const lines = gridLines(terrain);
-    this.meshes = GRID_GROUNDS.map((ground) => quadMesh(lines[ground].map(lineQuad), LINE.color));
+  /** The whole map at once, so that neither moving the view nor choosing a tool builds anything. `pixelsPerUnit`: of the screen, per world pixel. */
+  render(terrain: Terrain, rev: number, pixelsPerUnit: number): void {
+    const scale = Math.min(1, pixelsPerUnit);
+    if (rev === this.lastRev && scale === this.scale) return;
+    if (rev !== this.lastRev) {
+      this.lastRev = rev;
+      this.clear();
+      const lines = gridLines(terrain);
+      this.lines = GRID_GROUNDS.map((ground) => lines[ground]);
+      this.meshes = this.lines.map((group) => quadMesh(group.map(([a, b]) => [a, b, b, a]), LINE.color));
+      this.container.addChild(...this.meshes);
+    }
+    this.scale = scale;
+    // Never under one pixel of the screen: thinner lines fall between the samples of the
+    // antialiasing, often all lines of one direction at once, and the grid turns into stripes.
+    this.meshes.forEach((mesh, i) => setHalfWidth(mesh, this.lines[i], 0.5 / scale));
     this.applyShown();
-    this.container.addChild(...this.meshes);
   }
 
   private applyShown(): void {
     const last = this.shown === null ? -1 : GRID_GROUNDS.indexOf(this.shown);
+    // Fainter far out, where the lines lie closer together.
+    const alpha = LINE.alpha * Math.sqrt(this.scale);
     // Not `visible`: Pixi would then collect everything on the stage again.
-    this.meshes.forEach((mesh, i) => { mesh.alpha = i <= last ? LINE.alpha : 0; });
+    this.meshes.forEach((mesh, i) => { mesh.alpha = i <= last ? alpha : 0; });
   }
 
   private clear(): void {

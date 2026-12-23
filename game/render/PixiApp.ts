@@ -170,7 +170,9 @@ export class PixiApp {
       if (this.tileRenderer && this.world) {
         this.tileRenderer.render(this.world, visibleBounds);
       }
-      this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
+      if (this.camera && this.app) {
+        this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
+      }
       this.mapEdgeRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.world, depth, visibleBounds);
