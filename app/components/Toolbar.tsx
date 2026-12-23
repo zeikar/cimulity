@@ -5,8 +5,8 @@
 
 import { Tool, TOOL_KEYS } from '@/game/tools';
 import { toolLockedUntil } from '@/app/hooks/milestoneStatus';
-import { TOOL_GROUPS, TOOL_INFO, formatNumber, toolLabel } from '@/app/hooks/toolInfo';
-import type { ToolGroup } from '@/app/hooks/toolInfo';
+import { TOOL_GROUPS, TOOL_INFO, shortPrice, toolLabel } from '@/app/hooks/toolInfo';
+import type { ToolCity, ToolGroup } from '@/app/hooks/toolInfo';
 import { Glyph, ToolIcon } from './icons';
 import { BUTTON, ON } from './ui';
 
@@ -18,10 +18,12 @@ export interface ToolbarProps {
   /** Current population tier; tools of a later one are locked but stay selectable. */
   milestone: number;
   money: number;
+  city: ToolCity;
 }
 
-function ToolButton({ tool, held, milestone, money, onToolChange }: { tool: Tool; held: boolean } & Pick<ToolbarProps, 'milestone' | 'money' | 'onToolChange'>) {
-  const { name, cost } = TOOL_INFO[tool];
+function ToolButton({ tool, held, milestone, money, city, onToolChange }: { tool: Tool; held: boolean } & Pick<ToolbarProps, 'milestone' | 'money' | 'city' | 'onToolChange'>) {
+  const { name } = TOOL_INFO[tool];
+  const cost = TOOL_INFO[tool].cost(city);
   const key = TOOL_KEYS[tool];
   const lockedUntil = toolLockedUntil(tool, milestone);
   const locked = lockedUntil !== null;
@@ -34,7 +36,7 @@ function ToolButton({ tool, held, milestone, money, onToolChange }: { tool: Tool
   return (
     <button
       className={`${BUTTON} group relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:min-w-10 max-sm:flex-1 min-[55rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[50px] xl:px-[3px] ${look}`}
-      aria-label={toolLabel(tool, lockedUntil)}
+      aria-label={toolLabel(tool, city, lockedUntil)}
       aria-pressed={held}
       aria-keyshortcuts={key}
       title={`${name} (${key})${locked ? `: unlocks at ${lockedUntil}` : ''}`}
@@ -44,12 +46,12 @@ function ToolButton({ tool, held, milestone, money, onToolChange }: { tool: Tool
       <span className={`absolute top-0 left-[3px] text-[11px] max-[55rem]:hidden ${quiet('text-dim')}`}>{key}</span>
       {locked && <span className="absolute top-px right-px text-warn"><Glyph name="lock" className="size-3.5" /></span>}
       <span className="tracking-[-0.02em] whitespace-nowrap max-xl:hidden">{name}</span>
-      {tool !== Tool.SELECT && <span className={quiet(tooDear ? 'text-bad' : 'text-dim')}>{cost === 0 ? 'free' : formatNumber(cost)}</span>}
+      {tool !== Tool.SELECT && <span className={quiet(tooDear ? 'text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
     </button>
   );
 }
 
-export function Toolbar({ currentTool, onToolChange, onGroup, milestone, money }: ToolbarProps) {
+export function Toolbar({ currentTool, onToolChange, onGroup, milestone, money, city }: ToolbarProps) {
   const openGroup = TOOL_INFO[currentTool].group;
   // Only the eight buildings need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
   const stacked = openGroup === 'Buildings' ? 'max-[50rem]:flex-col-reverse max-[50rem]:items-center' : 'max-sm:flex-col-reverse';
@@ -76,7 +78,7 @@ export function Toolbar({ currentTool, onToolChange, onGroup, milestone, money }
           className={`gap-0.5 max-sm:w-full min-[55rem]:flex ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? 'border-line min-[55rem]:border-l min-[55rem]:pl-1' : ''}`}
         >
           {tools.map((tool) => (
-            <ToolButton key={tool} tool={tool} held={tool === currentTool} milestone={milestone} money={money} onToolChange={onToolChange} />
+            <ToolButton key={tool} tool={tool} held={tool === currentTool} milestone={milestone} money={money} city={city} onToolChange={onToolChange} />
           ))}
         </div>
       ))}

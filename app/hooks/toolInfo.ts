@@ -12,19 +12,31 @@ export const SERVICE_REACH = { besideRoad: 18, secondRow: 12 } as const;
 
 export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Buildings' | 'Terrain' | 'Bulldoze';
 
+/** What the city decides about its tools; TickUpdate has it. */
+export interface ToolCity {
+  /** How many stand. */
+  centralStations: number;
+}
+
 export interface ToolInfo {
   name: string;
   group: ToolGroup;
   /** Price of a tile, or of a whole building. */
-  cost: number;
+  cost: (city: ToolCity) => number;
   /** A month, for each of the same. */
   upkeep: number;
   /** Price and effect, as the strip above the toolbar says them; empty for Select, which has no strip. */
-  description: string;
+  description: (city: ToolCity) => string;
 }
 
 export function formatNumber(n: number): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
+/** A price on a toolbar button, which has room for six characters: "81,000", then "243K" and "2.2M". */
+export function shortPrice(cost: number): string {
+  if (cost === 0) return 'free';
+  return cost < 100_000 ? formatNumber(cost) : cost.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 }
 
 /** What a tool costs, without the unit: "5", "800, then 160 a month" or "free". */
@@ -34,31 +46,31 @@ export function priceText(cost: number, upkeep: number): string {
 }
 
 function zone(name: string, use: string): ToolInfo {
-  return { name, group: 'Zones', cost: ZONE_COST, upkeep: 0, description: `${ZONE_COST} a tile. ${use} Needs a road and power.` };
+  return { name, group: 'Zones', cost: () => ZONE_COST, upkeep: 0, description: () => `${ZONE_COST} a tile. ${use} Needs a road and power.` };
 }
 
 function building(tool: Tool, name: string, effect: string): ToolInfo {
   if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
-  const cost = structureCost(tool);
+  const cost = ({ centralStations }: ToolCity) => structureCost(tool, centralStations);
   const upkeep = structureUpkeep(tool);
-  return { name, group: 'Buildings', cost, upkeep, description: `${priceText(cost, upkeep)}. ${effect}` };
+  return { name, group: 'Buildings', cost, upkeep, description: (city) => `${priceText(cost(city), upkeep)}. ${effect}` };
 }
 
 function terrain(name: string, effect: string): ToolInfo {
-  return { name, group: 'Terrain', cost: 0, upkeep: 0, description: `Free. ${effect}` };
+  return { name, group: 'Terrain', cost: () => 0, upkeep: 0, description: () => `Free. ${effect}` };
 }
 
 const SERVICE = `Buildings need it to grow past level 1. Reaches ${SERVICE_REACH.besideRoad} tiles along roads.`;
 
 /** In the order of the toolbar. */
 export const TOOL_INFO: Record<Tool, ToolInfo> = {
-  [Tool.SELECT]: { name: 'Select', group: 'Select', cost: 0, upkeep: 0, description: '' },
+  [Tool.SELECT]: { name: 'Select', group: 'Select', cost: () => 0, upkeep: 0, description: () => '' },
   [Tool.ROAD]: {
     name: 'Road',
     group: 'Road',
-    cost: ROAD_COST,
+    cost: () => ROAD_COST,
     upkeep: ROAD_UPKEEP,
-    description: `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Carries power, water and services.`,
+    description: () => `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Carries power, water and services.`,
   },
   [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
   [Tool.ZONE_COMMERCIAL]: zone('Commercial', 'Shops and jobs.'),
@@ -70,16 +82,16 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.HOSPITAL]: building(Tool.HOSPITAL, 'Hospital', SERVICE),
   [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', SERVICE),
   [Tool.PARK]: building(Tool.PARK, 'Park', `Raises land value within ${PARK_RADIUS} tiles.`),
-  [Tool.CENTRAL_STATION]: building(Tool.CENTRAL_STATION, 'Central Station', `Fully grown buildings within ${CENTRAL_STATION_RADIUS} tiles can grow denser.`),
+  [Tool.CENTRAL_STATION]: building(Tool.CENTRAL_STATION, 'Central Station', `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),
   [Tool.BULLDOZE]: {
     name: 'Bulldoze',
     group: 'Bulldoze',
-    cost: BULLDOZE_COST,
+    cost: () => BULLDOZE_COST,
     upkeep: 0,
-    description: `${BULLDOZE_COST} a tile, or ${BULLDOZE_COST} for a whole placed building. Works without money too.`,
+    description: () => `${BULLDOZE_COST} a tile, or ${BULLDOZE_COST} for a whole placed building. Works without money too.`,
   },
 };
 
@@ -94,8 +106,8 @@ export const TOOL_GROUPS: readonly { name: ToolGroup; tools: readonly Tool[] }[]
 })();
 
 /** What a screen reader says for the button of `tool`; `lockedUntil` is the tier that unlocks it. */
-export function toolLabel(tool: Tool, lockedUntil: string | null): string {
+export function toolLabel(tool: Tool, city: ToolCity, lockedUntil: string | null): string {
   const { name, cost, upkeep } = TOOL_INFO[tool];
-  const price = tool === Tool.SELECT ? '' : `, ${priceText(cost, upkeep)}`;
+  const price = tool === Tool.SELECT ? '' : `, ${priceText(cost(city), upkeep)}`;
   return `${name}${price}${lockedUntil === null ? '' : `, unlocks at ${lockedUntil}`}`;
 }

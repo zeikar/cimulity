@@ -3,6 +3,7 @@
 import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, formatNumber, priceText } from './toolInfo';
+import type { ToolCity } from './toolInfo';
 
 type Reason = NonNullable<ActionPlan['reason']>;
 
@@ -58,10 +59,10 @@ export interface StripText {
 }
 
 /** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map. */
-export function stripText(tool: Tool, plan: ActionPlan | null, lockedText: string | null): StripText | null {
+export function stripText(tool: Tool, city: ToolCity, plan: ActionPlan | null, lockedText: string | null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
-  if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost, upkeep)}.` };
+  if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep)}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan) : null;
@@ -69,7 +70,7 @@ export function stripText(tool: Tool, plan: ActionPlan | null, lockedText: strin
     const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
   }
-  return { tone: 'plain', text: `${name} ${description}`, touchHint: touchHint(tool) };
+  return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };
 }
 
 /** One finger builds with some tools and moves the map with the others, which need no hint. */

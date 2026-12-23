@@ -14,6 +14,10 @@ import type { GameMap } from './Map';
 import type { StructureMap } from './StructureMap';
 import type { CommuteFlow } from './laborMarket';
 import { assignTraffic } from './trafficAssignment';
+import { CENTRAL_STATION_RADIUS } from './downtown';
+
+/** Share of its congestion a road keeps within reach of a central station. */
+export const CENTRAL_STATION_TRAFFIC_SHARE = 0.5;
 
 export class TrafficMap {
   private readonly width: number;
@@ -35,6 +39,19 @@ export class TrafficMap {
    */
   recompute(map: GameMap, structures: StructureMap, flows: ReadonlyArray<CommuteFlow>): void {
     this.congestion.set(assignTraffic(map, structures, flows));
+    // A set, so a road between two stations is halved once.
+    const relieved = new Set<number>();
+    for (const s of structures.iterStructures()) {
+      if (s.type !== 'central_station') continue;
+      for (const cell of s.footprint) {
+        for (let y = Math.max(0, cell.y - CENTRAL_STATION_RADIUS); y <= Math.min(this.height - 1, cell.y + CENTRAL_STATION_RADIUS); y++) {
+          for (let x = Math.max(0, cell.x - CENTRAL_STATION_RADIUS); x <= Math.min(this.width - 1, cell.x + CENTRAL_STATION_RADIUS); x++) {
+            relieved.add(y * this.width + x);
+          }
+        }
+      }
+    }
+    for (const i of relieved) this.congestion[i] = Math.round(this.congestion[i] * CENTRAL_STATION_TRAFFIC_SHARE);
   }
 
   /** Raw congestion intensity at (x, y), range 0..255. Returns 0 for OOB coords. */

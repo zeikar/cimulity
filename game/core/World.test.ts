@@ -33,6 +33,7 @@ import {
   PARK_UPKEEP,
   CENTRAL_STATION_UPKEEP,
   structureUpkeep,
+  structureCost,
   BUILDING_UPKEEP_PER_LEVEL,
   buildingUpkeep,
   ROAD_COST,
@@ -3180,6 +3181,14 @@ describe('budget constants', () => {
     expect(structureUpkeep('school')).toBe(SCHOOL_UPKEEP);
     expect(structureUpkeep('park')).toBe(PARK_UPKEEP);
     expect(structureUpkeep('central_station')).toBe(600);
+  });
+
+  it('structureCost() returns the constant for each StructureType, and triples per central station', () => {
+    const costs = { power_plant: POWER_PLANT_COST, water_tower: WATER_TOWER_COST, police_station: POLICE_STATION_COST, fire_station: FIRE_STATION_COST, hospital: HOSPITAL_COST, school: SCHOOL_COST, park: PARK_COST } as const;
+    for (const [type, cost] of Object.entries(costs) as [keyof typeof costs, number][]) {
+      for (const stations of [0, 5]) expect(structureCost(type, stations), type).toBe(cost);
+    }
+    expect([0, 1, 2, 3, 4, 5].map((stations) => structureCost('central_station', stations))).toEqual([3000, 9000, 27_000, 81_000, 243_000, 729_000]);
   });
 
   describe('buildingUpkeep()', () => {

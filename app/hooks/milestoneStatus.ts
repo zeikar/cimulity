@@ -25,7 +25,7 @@ const UNHAPPY_ADVICE_FROM = 2;
 const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? The Level tool is free.',
   'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
-  'Build one in a district that has all four services, and buildings within 8 tiles can grow denser. Expect more traffic.',
+  'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Tall buildings cost more to serve, so income slows as the city grows up.',
 ];
 
 export type MilestoneInput = {

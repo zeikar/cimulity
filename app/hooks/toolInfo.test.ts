@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SERVICE_REACH, TOOL_GROUPS, TOOL_INFO, formatNumber, toolLabel } from './toolInfo';
+import { SERVICE_REACH, TOOL_GROUPS, TOOL_INFO, formatNumber, shortPrice, toolLabel } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
 import { World } from '@/game/core/World';
 import { planAction, executeClick, executeDrag } from '@/game/engine';
 import { Tool } from '@/game/tools';
+
+const NEW = { centralStations: 0 };
 
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {
@@ -19,8 +21,24 @@ describe('TOOL_INFO', () => {
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE) continue;
       const world = new World(8, 8, { regenerate: false });
       world.setMilestone(3);
-      expect(planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).cost, tool).toBe(TOOL_INFO[tool].cost);
+      expect(planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).cost, tool).toBe(TOOL_INFO[tool].cost(NEW));
     }
+  });
+
+  it('quotes the price of the next Central Station, however many stand', () => {
+    const world = new World(16, 4, { regenerate: false });
+    world.setMilestone(3);
+    world.setMoney(10_000_000);
+    const prices = [0, 1, 2, 3, 4, 5].map((centralStations) => {
+      const at = { x: 2 * centralStations, y: 0 };
+      const cost = TOOL_INFO[Tool.CENTRAL_STATION].cost({ centralStations });
+      expect(planAction(Tool.CENTRAL_STATION, at, at, world).cost).toBe(cost);
+      executeClick(Tool.CENTRAL_STATION, at, world);
+      return cost;
+    });
+    expect(prices).toEqual([3000, 9000, 27_000, 81_000, 243_000, 729_000]);
+    expect(prices.map(shortPrice)).toEqual(['3,000', '9,000', '27,000', '81,000', '243K', '729K']);
+    expect([0, 5, 2_187_000].map(shortPrice)).toEqual(['free', '5', '2.2M']);
   });
 
   it.each([
@@ -29,11 +47,11 @@ describe('TOOL_INFO', () => {
     [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along roads.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
-    [Tool.CENTRAL_STATION, '3,000, then 600 a month. Fully grown buildings within 8 tiles can grow denser.'],
+    [Tool.CENTRAL_STATION, '3,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
     [Tool.TERRAIN_LEVEL, 'Free. Drag from the height you want.'],
     [Tool.BULLDOZE, '2 a tile, or 2 for a whole placed building. Works without money too.'],
   ])('%s: %s', (tool, description) => {
-    expect(TOOL_INFO[tool].description).toBe(description);
+    expect(TOOL_INFO[tool].description(NEW)).toBe(description);
   });
 
   it('states the service reach that a straight road gives', () => {
@@ -54,11 +72,12 @@ describe('TOOL_INFO', () => {
 
 describe('toolLabel', () => {
   it('says the price, the upkeep and the lock', () => {
-    expect(toolLabel(Tool.SELECT, null)).toBe('Select');
-    expect(toolLabel(Tool.ZONE_COMMERCIAL, null)).toBe('Commercial, 5');
-    expect(toolLabel(Tool.TERRAIN_UP, null)).toBe('Raise, free');
-    expect(toolLabel(Tool.POLICE_STATION, null)).toBe('Police, 800, then 160 a month');
-    expect(toolLabel(Tool.POLICE_STATION, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
+    expect(toolLabel(Tool.SELECT, NEW, null)).toBe('Select');
+    expect(toolLabel(Tool.ZONE_COMMERCIAL, NEW, null)).toBe('Commercial, 5');
+    expect(toolLabel(Tool.TERRAIN_UP, NEW, null)).toBe('Raise, free');
+    expect(toolLabel(Tool.POLICE_STATION, NEW, null)).toBe('Police, 800, then 160 a month');
+    expect(toolLabel(Tool.POLICE_STATION, NEW, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
+    expect(toolLabel(Tool.CENTRAL_STATION, { centralStations: 4 }, null)).toBe('Central Station, 243,000, then 600 a month');
   });
 });
 

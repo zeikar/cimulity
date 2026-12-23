@@ -91,6 +91,34 @@ describe('TrafficMap', () => {
     });
   });
 
+  describe('recompute — central stations', () => {
+    /** Congestion along a full-width road at y 5, loaded end to end, with a station's top left corner at each x. */
+    function relieved(...stations: number[]): (x: number) => number {
+      const w = 40;
+      const map = makeMap(w, 8, roadRow(5, 0, w - 1));
+      const sm = new StructureMap(w, 8);
+      for (const x of stations) {
+        expect(sm.addStructure({ type: 'central_station', anchor: { x, y: 3 }, footprint: [{ x, y: 3 }, { x: x + 1, y: 3 }, { x, y: 4 }, { x: x + 1, y: 4 }] })).not.toBeNull();
+      }
+      const tm = new TrafficMap(w, 8);
+      tm.recompute(map, sm, [{ originNode: idxOf(w, 0, 5), destNode: idxOf(w, w - 1, 5), count: 201 }]);
+      return (x) => tm.getCongestion(x, 5);
+    }
+
+    it('halve the congestion up to 8 tiles away, rounded, and leave it alone at 9', () => {
+      const full = relieved()(20);
+      expect(full % 2).toBe(1); // so that the rounding shows
+      const at = relieved(20);
+      for (const x of [12, 20, 29]) expect(at(x), `x ${x}`).toBe(Math.round(full / 2));
+      for (const x of [11, 30]) expect(at(x), `x ${x}`).toBe(full);
+    });
+
+    it('do not add up between two stations', () => {
+      const between = relieved(12, 20);
+      expect(between(17)).toBe(Math.round(relieved()(17) / 2));
+    });
+  });
+
   describe('clear()', () => {
     it('zeroes all values; getCongestion returns 0 everywhere after clear', () => {
       const w = 10;

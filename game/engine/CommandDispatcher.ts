@@ -13,6 +13,7 @@ import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { buildToolCommands, buildToolPreview, firstRefusal, isStructuredCell, structureFootprint } from '../tools';
 import { ROAD_COST, ZONE_COST, BULLDOZE_COST, structureCost } from '../core/World';
+import { centralStationCount } from '../core/downtown';
 import { isStructureType } from '../core/StructureMap';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import { SEA_LEVEL, tilesTouchingVertex } from '../core/Terrain';
@@ -63,13 +64,14 @@ function pathForTool(
  * source tile type. Zone types share ZONE_COST when being placed.
  * Elevation writes are always free.
  *
- * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once.
+ * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. A central
+ * station's price counts the stations standing before the batch, and no batch places two buildings.
  * A remove-structure pays BULLDOZE_COST once per plant — drag-rect dedup
  * happens at the tool layer, so one plant cannot be billed twice.
  */
-function commandCost(cmd: ToolCommand): number {
+function commandCost(cmd: ToolCommand, world: World): number {
   if (cmd.kind === 'vertex-edit') return 0;
-  if (cmd.kind === 'place-structure') return structureCost(cmd.structureType);
+  if (cmd.kind === 'place-structure') return structureCost(cmd.structureType, centralStationCount(world.getStructureMap().iterStructures()));
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   const t = cmd.tile.type;
   if (t === TileType.ROAD) return ROAD_COST;
@@ -144,7 +146,7 @@ function isRemovalCommand(cmd: ToolCommand): boolean {
 export function applyCommands(commands: ToolCommand[], world: World): ToolResult {
   if (commands.length === 0) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [] };
 
-  const total = commands.reduce((s, c) => s + commandCost(c), 0);
+  const total = commands.reduce((s, c) => s + commandCost(c, world), 0);
   if (total > 0) {
     if (commands.every(isRemovalCommand)) {
       // Escape hatch: removal-only batches always apply. Charge whatever the
@@ -455,7 +457,7 @@ function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): A
 export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: World): ActionPlan {
   const tiles = pathForTool(tool, start, end).filter((t) => world.getMap().getTile(t.x, t.y));
   const commands = tiles.length === 0 ? [] : buildToolCommands(tool, tiles, world, start);
-  const cost = commands.reduce((sum, c) => sum + commandCost(c), 0);
+  const cost = commands.reduce((sum, c) => sum + commandCost(c, world), 0);
   const money = world.getMoney();
 
   let preview = buildToolPreview(tool, tiles, world);

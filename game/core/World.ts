@@ -149,8 +149,10 @@ export const HOSPITAL_COST = 800;
 export const SCHOOL_COST = 800;
 /** Cost to place a 1×1 park — cheaper than the 800 service blocks; a small amenity; tunable. */
 export const PARK_COST = 100;
-/** Cost to place a central station (2×2) — the last milestone's reward, priced as a late-game project. */
+/** Cost to place the first central station (2×2); see CENTRAL_STATION_COST_GROWTH for the next ones. */
 export const CENTRAL_STATION_COST = 3000;
+/** Each station standing multiplies the price of the next, so that a rich city always has one to save for. */
+export const CENTRAL_STATION_COST_GROWTH = 3;
 /**
  * Monthly upkeep for a power plant: POWER_PLANT_COST=1000 / 5, SC2K's build-to-monthly-upkeep
  * ratio for police/fire stations, reused here for every structure so upkeep is a running drag
@@ -195,8 +197,11 @@ export function buildingUpkeep(b: Building): number {
   return b.abandoned ? 0 : buildingCapacity(b) * (b.level - 1) * BUILDING_UPKEEP_PER_LEVEL;
 }
 
-/** Build price of one structure, by type. Exhaustive for the same reason as structureUpkeep below. */
-export function structureCost(type: StructureType): number {
+/**
+ * Build price of one structure, by type, in a city where `centralStations` stand.
+ * Exhaustive for the same reason as structureUpkeep below.
+ */
+export function structureCost(type: StructureType, centralStations: number): number {
   switch (type) {
     case 'power_plant':
       return POWER_PLANT_COST;
@@ -213,7 +218,7 @@ export function structureCost(type: StructureType): number {
     case 'park':
       return PARK_COST;
     case 'central_station':
-      return CENTRAL_STATION_COST;
+      return CENTRAL_STATION_COST * CENTRAL_STATION_COST_GROWTH ** centralStations;
   }
 }
 

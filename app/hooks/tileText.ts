@@ -70,7 +70,7 @@ const STRUCTURE_EFFECTS: Record<StructureType, string> = {
   hospital: SERVICE_EFFECT,
   school: SERVICE_EFFECT,
   park: `Raises land value within ${PARK_RADIUS} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
-  central_station: `Fully grown buildings within ${CENTRAL_STATION_RADIUS} tiles can grow denser on ordinary demand. It raises land value there like a park. Expect more traffic.`,
+  central_station: `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand. It also raises land value there like a park.`,
 };
 
 /** The reach of these two is a distance; everything else works through a road. */

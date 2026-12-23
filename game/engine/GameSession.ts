@@ -32,6 +32,7 @@ import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { missingForGrowth, missingForNext } from '../core/milestones';
+import { centralStationCount } from '../core/downtown';
 import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 
@@ -76,7 +77,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 17 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 18 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -108,12 +109,14 @@ export interface TickUpdate {
   missingForNext: readonly StructureType[];
   /** Buildings without which nothing grows past level 1, as far as none stands; see missingForGrowth in milestones.ts. */
   missingForGrowth: readonly StructureType[];
+  /** Central stations standing; the price of the next one depends on it. */
+  centralStations: number;
 }
 
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'centralStations'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
-  return { milestone, missingForNext: missingForNext(milestone, structures), missingForGrowth: missingForGrowth(structures) };
+  return { milestone, missingForNext: missingForNext(milestone, structures), missingForGrowth: missingForGrowth(structures), centralStations: centralStationCount(structures) };
 }
 
 /** The world as the HUD shows it right now. */

@@ -166,7 +166,13 @@ describe('growthBlockers and World.tick agree', () => {
   it('in a town that cannot pay its upkeep', () => {
     const world = town();
     // Tax is far above the upkeep of such a town, so it takes this many central stations to spend more.
-    for (let x = 28; x < 36; x += 2) for (let y = 0; y < 16; y += 2) place(world, Tool.CENTRAL_STATION, { x, y });
+    // Not placed with the tool, because each one triples the price of the next.
+    for (let x = 28; x < 36; x += 2) {
+      for (let y = 0; y < 16; y += 2) {
+        world.getStructureMap().addStructure({ type: 'central_station', anchor: { x, y }, footprint: footprintCells({ x, y, w: 2, h: 2 }) });
+      }
+    }
+    world.markTrafficDirty();
     const broke = () => void world.setMoney(0);
     play(world, DAYS_PER_MONTH, broke);
     const { steps, alone } = play(world, 370, broke);

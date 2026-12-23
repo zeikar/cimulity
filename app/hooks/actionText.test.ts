@@ -7,6 +7,7 @@ import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+const NEW = { centralStations: 0 };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
@@ -18,22 +19,27 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   };
 }
 
-const strip = (p: ActionPlan) => stripText(p.tool, p, null);
+const strip = (p: ActionPlan) => stripText(p.tool, NEW, p, null);
 
 describe('stripText', () => {
   it('has nothing to say about Select', () => {
-    expect(stripText(Tool.SELECT, null, null)).toBeNull();
+    expect(stripText(Tool.SELECT, NEW, null, null)).toBeNull();
   });
 
   it('names and describes every other tool', () => {
-    for (const tool of TOOLS) expect(stripText(tool, null, null)).toMatchObject({ tone: 'plain', text: `${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description}` });
-    expect(stripText(Tool.ROAD, null, null)?.text).toBe('Road 10 a tile, then 2 a month. Carries power, water and services.');
+    for (const tool of TOOLS) expect(stripText(tool, NEW, null, null)).toMatchObject({ tone: 'plain', text: `${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description(NEW)}` });
+    expect(stripText(Tool.ROAD, NEW, null, null)?.text).toBe('Road 10 a tile, then 2 a month. Carries power, water and services.');
+  });
+
+  it('quotes the price the next Central Station has now', () => {
+    expect(stripText(Tool.CENTRAL_STATION, { centralStations: 1 }, null, null)?.text).toBe('Central Station 9,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.');
+    expect(stripText(Tool.CENTRAL_STATION, { centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 27,000, then 600 a month.');
   });
 
   it('says of a locked tool what unlocks it and what it will cost, wherever the pointer is', () => {
     const expected = { tone: 'warn', text: `${LOCKED} Costs 800, then 160 a month.` };
-    expect(stripText(Tool.POLICE_STATION, null, LOCKED)).toEqual(expected);
-    expect(stripText(Tool.POLICE_STATION, plan(Tool.POLICE_STATION, { reason: 'locked', changes: 0 }), LOCKED)).toEqual(expected);
+    expect(stripText(Tool.POLICE_STATION, NEW, null, LOCKED)).toEqual(expected);
+    expect(stripText(Tool.POLICE_STATION, NEW, plan(Tool.POLICE_STATION, { reason: 'locked', changes: 0 }), LOCKED)).toEqual(expected);
   });
 
   it.each([
@@ -57,7 +63,7 @@ describe('stripText', () => {
       plan(Tool.BULLDOZE, { reason: 'nothing', changes: 0 }),
       plan(Tool.TERRAIN_UP, { reason: 'occupied', changes: 0 }),
       plan(Tool.TERRAIN_UP, { reason: 'ground', changes: 0 }),
-    ]) expect(strip(p)).toEqual(stripText(p.tool, null, null));
+    ]) expect(strip(p)).toEqual(stripText(p.tool, NEW, null, null));
   });
 
   it('says why the footprint is red', () => {
@@ -66,12 +72,12 @@ describe('stripText', () => {
   });
 
   it('ignores the plan of the tool that was in hand before', () => {
-    expect(stripText(Tool.PARK, plan(Tool.ROAD, { reason: 'water' }), null)).toEqual(stripText(Tool.PARK, null, null));
+    expect(stripText(Tool.PARK, NEW, plan(Tool.ROAD, { reason: 'water' }), null)).toEqual(stripText(Tool.PARK, NEW, null, null));
   });
 });
 
 describe('touch hint', () => {
-  const hint = (tool: Tool) => stripText(tool, null, null)?.touchHint;
+  const hint = (tool: Tool) => stripText(tool, NEW, null, null)?.touchHint;
 
   it('names the two-finger move for the tools that build by dragging', () => {
     for (const tool of TOOLS) expect(hint(tool) === undefined, tool).toBe(TOOL_INFO[tool].group === 'Buildings');
@@ -122,6 +128,14 @@ describe('refusalText', () => {
 
   it('says what a tool costs and what the treasury holds', () => {
     expect(refusalText(plan(Tool.CENTRAL_STATION, { reason: 'money', cost: 3000, money: 1640 }), null)).toBe('Not enough money: this costs 3,000, you have 1,640.');
+  });
+
+  it('names the live price of a second Central Station', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(3);
+    executeClick(Tool.CENTRAL_STATION, { x: 0, y: 0 }, world);
+    const at = { x: 4, y: 4 };
+    expect(refusalText(planAction(Tool.CENTRAL_STATION, at, at, world), null)).toBe('Not enough money: this costs 9,000, you have 7,000.');
   });
 
   it('gives every tool a sentence for the reasons it can have, and none for an action that works', () => {

@@ -1,6 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { CENTRAL_STATION_RADIUS, isDowntown } from './downtown';
+import { CENTRAL_STATION_RADIUS, centralStationCount, isDowntown } from './downtown';
 import { StructureMap } from './StructureMap';
+
+describe('centralStationCount', () => {
+  it('counts central stations and nothing else', () => {
+    const structures = new StructureMap(10, 10);
+    structures.addStructure({ type: 'park', anchor: { x: 5, y: 5 }, footprint: [{ x: 5, y: 5 }] });
+    expect(centralStationCount(structures.iterStructures())).toBe(0);
+    for (const x of [0, 2]) structures.addStructure({ type: 'central_station', anchor: { x, y: 0 }, footprint: [{ x, y: 0 }, { x: x + 1, y: 0 }, { x, y: 1 }, { x: x + 1, y: 1 }] });
+    expect(centralStationCount(structures.iterStructures())).toBe(2);
+  });
+});
 
 describe('isDowntown', () => {
   it('reaches 8 tiles from the nearest footprint cell on every side, diagonals included', () => {

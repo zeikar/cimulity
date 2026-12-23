@@ -91,7 +91,7 @@ describe('milestoneMessage', () => {
   it.each([
     [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*The Level tool is free\.$/],
     [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
-    [3, 'Your town is now a City!', 'Unlocked: Central Station.', /buildings within 8 tiles can grow denser\. Expect more traffic\.$/],
+    [3, 'Your town is now a City!', 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\.$/],
   ])('tier %i', (to, title, unlocked, body) => {
     expect(milestoneMessage(to)).toEqual({ title, unlocked, body: expect.stringMatching(body) });
   });
