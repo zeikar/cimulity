@@ -11,7 +11,7 @@
 
 import { useEffect, useRef } from 'react';
 import { GameSession } from '@/game/engine';
-import type { TileInfo, TickUpdate } from '@/game/engine';
+import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { DataView } from '@/game/render/dataView';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
@@ -26,6 +26,10 @@ export interface GameCanvasProps {
   onTickUpdate?: (update: TickUpdate) => void;
   /** Fires once when the simulation reaches a new population tier. */
   onMilestone?: (to: number) => void;
+  /** What the held tool would do where the pointer is; null while no footprint shows. */
+  onAction?: (plan: ActionPlan | null) => void;
+  /** A click or drag that changed nothing, and where the pointer was; null after one that did change something. */
+  onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   currentTool?: Tool;
   onToolChange?: (tool: Tool) => void;
   /** Escape while Select was already held. */
@@ -56,6 +60,8 @@ export function GameCanvas({
   onCameraUpdate,
   onTickUpdate,
   onMilestone,
+  onAction,
+  onRefused,
   currentTool = Tool.SELECT,
   onToolChange,
   onEscape,
@@ -81,6 +87,8 @@ export function GameCanvas({
     onCameraUpdate,
     onTickUpdate,
     onMilestone,
+    onAction,
+    onRefused,
     onToolChange,
     onEscape,
     onSpeedChange,
@@ -99,6 +107,8 @@ export function GameCanvas({
       callbacksRef.current.onCameraUpdate(x, y, zoom),
     onTickUpdate: (update: TickUpdate) => callbacksRef.current.onTickUpdate?.(update),
     onMilestone: (to: number) => callbacksRef.current.onMilestone?.(to),
+    onAction: (plan: ActionPlan | null) => callbacksRef.current.onAction?.(plan),
+    onRefused: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => callbacksRef.current.onRefused?.(refused),
     onToolChange: (tool: Tool) => callbacksRef.current.onToolChange?.(tool),
     onEscape: () => callbacksRef.current.onEscape?.(),
     onSpeedChange: (multiplier: 1 | 2 | 3) => callbacksRef.current.onSpeedChange?.(multiplier),
@@ -124,6 +134,8 @@ export function GameCanvas({
       onCameraUpdate,
       onTickUpdate,
       onMilestone,
+      onAction,
+      onRefused,
       onToolChange,
       onEscape,
       onSpeedChange,

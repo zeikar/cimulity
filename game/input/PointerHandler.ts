@@ -11,7 +11,8 @@ export interface PointerCallbacks {
   onTileHover: (tile: TileCoord | null) => void;
   /** `screen` is the viewport-relative click position, for opening the inspector panel away from it. */
   onTileClick: (tile: TileCoord, screen: ScreenCoord) => void;
-  onTileDrag?: (start: TileCoord, end: TileCoord) => void;
+  /** `screen` is where the drag ended, like that of a click. */
+  onTileDrag?: (start: TileCoord, end: TileCoord, screen: ScreenCoord) => void;
   onDragPreview?: (start: TileCoord, end: TileCoord | null) => void;
 }
 
@@ -101,7 +102,8 @@ export class PointerHandler {
    * Single source of drag-end cleanup so pointerup and pointercancel cannot
    * drift apart.  A cancelled drag does NOT commit (no onTileDrag).
    */
-  private endDrag(pointerId: number, commit: boolean): void {
+  private endDrag(event: PointerEvent, commit: boolean): void {
+    const { pointerId } = event;
     if (!this.isDragging) return;
 
     // Release pointer capture before resetting drag state.
@@ -124,7 +126,7 @@ export class PointerHandler {
       ) {
         // The pointer rests here now, so the next hover is the next other tile.
         this.lastHoverTile = this.dragEndTile;
-        this.callbacks.onTileDrag?.(this.dragStartTile, this.dragEndTile);
+        this.callbacks.onTileDrag?.(this.dragStartTile, this.dragEndTile, { x: event.clientX, y: event.clientY });
         this.justDragged = true; // Mark that we just completed a drag
       }
     }
@@ -136,13 +138,13 @@ export class PointerHandler {
   }
 
   private handlePointerUp = (event: PointerEvent): void => {
-    this.endDrag(event.pointerId, /* commit= */ true);
+    this.endDrag(event, /* commit= */ true);
   };
 
   private handlePointerCancel = (event: PointerEvent): void => {
     // An interrupted drag (e.g. touch cancel, OS gesture) — release capture and
     // clear the preview but do NOT commit the drag.
-    this.endDrag(event.pointerId, /* commit= */ false);
+    this.endDrag(event, /* commit= */ false);
   };
 
   private handlePointerLeave = (): void => {

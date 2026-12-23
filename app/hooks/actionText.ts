@@ -1,25 +1,80 @@
 // actionText: every sentence about the tool in hand and what it would do. Pure, so the wording stays under test.
 
+import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
-import { TOOL_INFO, priceText } from './toolInfo';
+import { TOOL_INFO, formatNumber, priceText } from './toolInfo';
 
-export interface StripText {
-  tone: 'plain' | 'warn';
-  /** Begins with the name of the tool, which the strip sets in bold. */
-  text: string;
+type Reason = NonNullable<ActionPlan['reason']>;
+
+/** Reasons that do not turn the footprint red: moving along an existing road must not fill the strip with red. */
+const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'nothing', 'occupied', 'ground']);
+
+const GROUND: Partial<Record<Tool, string>> = {
+  [Tool.TERRAIN_UP]: 'The ground cannot go higher here.',
+  [Tool.TERRAIN_DOWN]: 'The ground cannot go lower here.',
+  [Tool.TERRAIN_LEVEL]: 'The ground is already level, or something beside it holds it in place.',
+};
+
+/** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
+export function refusalText({ tool, reason, cost, money }: ActionPlan, lockedText: string | null): string | null {
+  switch (reason) {
+    case null: return null;
+    case 'locked': return lockedText;
+    case 'money': return `Not enough money: this costs ${formatNumber(cost)}, you have ${formatNumber(money)}.`;
+    case 'off-map': return 'That goes past the edge of the map.';
+    case 'building': return 'A building is in the way. Bulldoze it first.';
+    case 'zone': return 'This land is zoned. Bulldoze it first.';
+    case 'road': return 'A road is in the way. Bulldoze it first.';
+    case 'water': return 'There is water here. Use Raise first.';
+    case 'slope': return tool === Tool.ROAD ? 'Too steep for a road. Use Level first.' : 'The ground is not flat. Use Level first.';
+    case 'same': return tool === Tool.ROAD ? 'There is a road here already.' : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
+    case 'nothing': return 'There is nothing to bulldoze here.';
+    case 'occupied': return 'Ground under roads, zones and buildings cannot be reshaped.';
+    case 'ground': return GROUND[tool] ?? null;
+  }
 }
 
-/** The strip above the toolbar, or null for Select, which has none. `lockedText` is from lockedToolMessage. */
-export function stripText(tool: Tool, lockedText: string | null): StripText | null {
+function count(n: number, noun: string): string {
+  return `${formatNumber(n)} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/** What the action will cost and take away, where that is more than the price in the description. */
+function effectText({ tool, tiles, changes, cost, money, removes }: ActionPlan): string | null {
+  const { name, group } = TOOL_INFO[tool];
+  const removed = removes === 0 ? '' : ` Removes ${count(removes, 'building')}.`;
+  // Bulldoze takes no more than the treasury has.
+  if (group === 'Bulldoze') return removes === 0 ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}`;
+  if (group !== 'Road' && group !== 'Zones') return null;
+  if (tiles === 1 && removes === 0) return null;
+  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}`;
+}
+
+export interface StripText {
+  tone: 'plain' | 'warn' | 'bad';
+  /** Begins with the name of the tool, which the strip sets in bold. */
+  text: string;
+  /** Follows the description on a touch screen. */
+  touchHint?: string;
+}
+
+/** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map. */
+export function stripText(tool: Tool, plan: ActionPlan | null, lockedText: string | null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost, upkeep)}.` };
-  return { tone: 'plain', text: `${name} ${description}` };
+  // A plan can be a moment older than the tool.
+  if (plan !== null && plan.tool === tool) {
+    const effect = plan.reason === null ? effectText(plan) : null;
+    if (effect !== null) return { tone: 'plain', text: effect };
+    const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
+    if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
+  }
+  return { tone: 'plain', text: `${name} ${description}`, touchHint: touchHint(tool) };
 }
 
-/** For a finger, which builds with some tools and moves the map with others; null for those. */
-export function touchHint(tool: Tool): string | null {
+/** One finger builds with some tools and moves the map with the others, which need no hint. */
+function touchHint(tool: Tool): string | undefined {
   const { group } = TOOL_INFO[tool];
-  if (group === 'Select' || group === 'Buildings') return null;
+  if (group === 'Select' || group === 'Buildings') return undefined;
   return `${group === 'Bulldoze' ? 'Drag clears a box. ' : ''}Two fingers move the map.`;
 }

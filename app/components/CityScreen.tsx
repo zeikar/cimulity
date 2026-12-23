@@ -15,12 +15,13 @@ import { StatsPanel } from './StatsPanel';
 import { DebugPanel } from './DebugPanel';
 import { Toolbar } from './Toolbar';
 import { ToolStrip } from './ToolStrip';
+import { RefusalBubble } from './RefusalBubble';
 import { StatusBar } from './StatusBar';
 import { Tool } from '@/game/tools';
 import type { DataView } from '@/game/render/dataView';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 import { tickUpdate } from '@/game/engine';
-import type { TileInfo, TickUpdate } from '@/game/engine';
+import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { laborStatus, laborWarning } from '@/app/hooks/laborStatus';
@@ -56,6 +57,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Tier the message is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
+  const [plan, setPlan] = useState<ActionPlan | null>(null);
+  const [refused, setRefused] = useState<{ plan: ActionPlan; screen: ScreenCoord } | null>(null);
   /** The tool last used in each toolbar group. */
   const lastToolsRef = useRef<Partial<Record<ToolGroup, Tool>>>({});
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 3>(1);
@@ -118,6 +121,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const handleToolChange = useCallback((tool: Tool) => {
     lastToolsRef.current[TOOL_INFO[tool].group] = tool;
     setCurrentTool(tool);
+    setRefused(null);
     if (tool !== Tool.SELECT) setInspect(null);
   }, []);
 
@@ -168,6 +172,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const dismissMilestone = useCallback(() => setReachedMilestone(null), []);
 
+  const clearRefused = useCallback(() => setRefused(null), []);
+
   const handleMenu = () => {
     if (saveWorld(getWorld()) || window.confirm('This city could not be saved. If you leave, everything not yet saved is lost. Leave anyway?')) {
       onMenu();
@@ -188,6 +194,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onCameraUpdate={handleCameraUpdate}
         onTickUpdate={handleSimUpdate}
         onMilestone={setReachedMilestone}
+        onAction={setPlan}
+        onRefused={setRefused}
         currentTool={currentTool}
         onToolChange={handleToolChange}
         onEscape={closePanel}
@@ -242,10 +250,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           )}
         </div>
         <div className="flex shrink-0 flex-col items-center sm:gap-1.5 sm:px-2 sm:pb-2">
-          <ToolStrip tool={currentTool} lockedText={lockedText} />
+          <ToolStrip tool={currentTool} plan={plan} lockedText={lockedText} />
           <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} milestone={sim.milestone} money={sim.money} />
         </div>
         <StatusBar className="pointer-events-auto hidden roomy:flex" />
+        <RefusalBubble refused={refused} lockedText={lockedText} onDone={clearRefused} />
       </div>
     </div>
   );

@@ -1,33 +1,133 @@
 import { describe, expect, it } from 'vitest';
-import { stripText, touchHint } from './actionText';
+import { refusalText, stripText } from './actionText';
 import { TOOL_INFO } from './toolInfo';
+import { World } from '@/game/core/World';
+import { executeClick, executeDrag, planAction } from '@/game/engine';
+import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+const LOCKED = 'Police unlocks at Village: population 35 / 60.';
+
+function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
+  return {
+    tool,
+    preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: 0, reason: null,
+    ...fields,
+  };
+}
+
+const strip = (p: ActionPlan) => stripText(p.tool, p, null);
 
 describe('stripText', () => {
   it('has nothing to say about Select', () => {
-    expect(stripText(Tool.SELECT, null)).toBeNull();
+    expect(stripText(Tool.SELECT, null, null)).toBeNull();
   });
 
   it('names and describes every other tool', () => {
-    for (const tool of TOOLS) expect(stripText(tool, null)).toEqual({ tone: 'plain', text: `${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description}` });
-    expect(stripText(Tool.ROAD, null)?.text).toBe('Road 10 a tile, then 2 a month. Carries power, water and services.');
+    for (const tool of TOOLS) expect(stripText(tool, null, null)).toMatchObject({ tone: 'plain', text: `${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description}` });
+    expect(stripText(Tool.ROAD, null, null)?.text).toBe('Road 10 a tile, then 2 a month. Carries power, water and services.');
   });
 
-  it('says of a locked tool what unlocks it and what it will cost', () => {
-    expect(stripText(Tool.POLICE_STATION, 'Police unlocks at Village: population 35 / 60.')).toEqual({
-      tone: 'warn',
-      text: 'Police unlocks at Village: population 35 / 60. Costs 800, then 160 a month.',
-    });
+  it('says of a locked tool what unlocks it and what it will cost, wherever the pointer is', () => {
+    const expected = { tone: 'warn', text: `${LOCKED} Costs 800, then 160 a month.` };
+    expect(stripText(Tool.POLICE_STATION, null, LOCKED)).toEqual(expected);
+    expect(stripText(Tool.POLICE_STATION, plan(Tool.POLICE_STATION, { reason: 'locked', changes: 0 }), LOCKED)).toEqual(expected);
+  });
+
+  it.each([
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 12, cost: 60 }), 'Residential, 12 tiles, 60.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
+    [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200.'],
+    [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: 1 }), 'Commercial, 1 tile, 5. Removes 1 building.'],
+    [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: 2 }), 'Bulldoze costs 12. Removes 2 buildings.'],
+    [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: 2 }), 'Bulldoze costs 3. Removes 2 buildings.'],
+  ])('says what a drag or a removal will cost: $1', (p, text) => {
+    expect(strip(p)).toEqual({ tone: 'plain', text });
+  });
+
+  it('keeps the description while there is nothing to add to it', () => {
+    for (const p of [
+      plan(Tool.ROAD, { cost: 10 }),
+      plan(Tool.PARK, { cost: 100 }),
+      plan(Tool.TERRAIN_UP, { tiles: 4, changes: 9 }),
+      plan(Tool.BULLDOZE, { tiles: 4, changes: 4, cost: 8 }),
+      plan(Tool.ROAD, { reason: 'same', changes: 0 }),
+      plan(Tool.BULLDOZE, { reason: 'nothing', changes: 0 }),
+      plan(Tool.TERRAIN_UP, { reason: 'occupied', changes: 0 }),
+      plan(Tool.TERRAIN_UP, { reason: 'ground', changes: 0 }),
+    ]) expect(strip(p)).toEqual(stripText(p.tool, null, null));
+  });
+
+  it('says why the footprint is red', () => {
+    expect(strip(plan(Tool.POLICE_STATION, { reason: 'money', cost: 800 }))).toEqual({ tone: 'bad', text: 'Police Not enough money: this costs 800, you have 640.' });
+    for (const reason of ['off-map', 'building', 'zone', 'road', 'water', 'slope'] as const) expect(strip(plan(Tool.PARK, { reason, changes: 0 }))?.tone).toBe('bad');
+  });
+
+  it('ignores the plan of the tool that was in hand before', () => {
+    expect(stripText(Tool.PARK, plan(Tool.ROAD, { reason: 'water' }), null)).toEqual(stripText(Tool.PARK, null, null));
   });
 });
 
-describe('touchHint', () => {
+describe('touch hint', () => {
+  const hint = (tool: Tool) => stripText(tool, null, null)?.touchHint;
+
   it('names the two-finger move for the tools that build by dragging', () => {
-    expect(TOOLS.filter((tool) => touchHint(tool) === null).every((tool) => TOOL_INFO[tool].group === 'Buildings')).toBe(true);
-    expect(touchHint(Tool.SELECT)).toBeNull();
-    expect(touchHint(Tool.TERRAIN_UP)).toBe('Two fingers move the map.');
-    expect(touchHint(Tool.BULLDOZE)).toBe('Drag clears a box. Two fingers move the map.');
+    for (const tool of TOOLS) expect(hint(tool) === undefined, tool).toBe(TOOL_INFO[tool].group === 'Buildings');
+    expect(hint(Tool.TERRAIN_UP)).toBe('Two fingers move the map.');
+    expect(hint(Tool.BULLDOZE)).toBe('Drag clears a box. Two fingers move the map.');
+  });
+
+  it('gives way to what a drag will cost', () => {
+    expect(strip(plan(Tool.ROAD, { tiles: 3, changes: 3, cost: 30 }))?.touchHint).toBeUndefined();
+  });
+});
+
+describe('refusalText', () => {
+  /** An 8x8 city with a road at y 0, homes land at y 1, a park at 0,3, water at 6,6 and a step at 6,3. */
+  function city(): World {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(3);
+    executeDrag(Tool.ROAD, { x: 0, y: 0 }, { x: 4, y: 0 }, world);
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 1 }, { x: 4, y: 1 }, world);
+    executeClick(Tool.PARK, { x: 0, y: 3 }, world);
+    world.getTerrain().unsafeSetVertexHeight(6, 3, 2);
+    for (const [vx, vy] of [[6, 6], [7, 6], [6, 7], [7, 7]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
+    return world;
+  }
+
+  it.each([
+    [Tool.PARK, 0, 0, 'A road is in the way. Bulldoze it first.'],
+    [Tool.PARK, 0, 1, 'This land is zoned. Bulldoze it first.'],
+    [Tool.PARK, 0, 3, 'A building is in the way. Bulldoze it first.'],
+    [Tool.PARK, 6, 6, 'There is water here. Use Raise first.'],
+    [Tool.PARK, 6, 3, 'The ground is not flat. Use Level first.'],
+    [Tool.POLICE_STATION, 7, 2, 'That goes past the edge of the map.'],
+    [Tool.ROAD, 0, 1, 'This land is zoned. Bulldoze it first.'],
+    [Tool.ROAD, 0, 3, 'A building is in the way. Bulldoze it first.'],
+    [Tool.ROAD, 6, 6, 'There is water here. Use Raise first.'],
+    [Tool.ROAD, 6, 3, 'Too steep for a road. Use Level first.'],
+    [Tool.ROAD, 0, 0, 'There is a road here already.'],
+    [Tool.ZONE_RESIDENTIAL, 0, 1, 'This land is already residential.'],
+    [Tool.ZONE_COMMERCIAL, 0, 0, 'A road is in the way. Bulldoze it first.'],
+    [Tool.ZONE_COMMERCIAL, 6, 3, 'The ground is not flat. Use Level first.'],
+    [Tool.BULLDOZE, 5, 4, 'There is nothing to bulldoze here.'],
+    [Tool.TERRAIN_UP, 0, 3, 'Ground under roads, zones and buildings cannot be reshaped.'],
+    [Tool.TERRAIN_DOWN, 6, 6, 'The ground cannot go lower here.'],
+    [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is already level, or something beside it holds it in place.'],
+  ])('%s at %i, %i: %s', (tool, x, y, text) => {
+    expect(refusalText(planAction(tool, { x, y }, { x, y }, city()), null)).toBe(text);
+  });
+
+  it('says what a tool costs and what the treasury holds', () => {
+    expect(refusalText(plan(Tool.CENTRAL_STATION, { reason: 'money', cost: 3000, money: 1640 }), null)).toBe('Not enough money: this costs 3,000, you have 1,640.');
+  });
+
+  it('gives every tool a sentence for the reasons it can have, and none for an action that works', () => {
+    expect(refusalText(plan(Tool.TERRAIN_UP, { reason: 'ground' }), null)).toBe('The ground cannot go higher here.');
+    for (const tool of [Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL]) expect(refusalText(plan(tool, { reason: 'same' }), null)).toBe(`This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`);
+    expect(refusalText(plan(Tool.POLICE_STATION, { reason: 'locked' }), LOCKED)).toBe(LOCKED);
+    expect(refusalText(plan(Tool.PARK), null)).toBeNull();
   });
 });

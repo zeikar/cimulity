@@ -17,6 +17,7 @@ import { ToolManager } from '../input/ToolManager';
 import { Tool } from '../tools/Tool';
 import { KeyboardHandler } from '../input/KeyboardHandler';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
+import type { ActionPlan } from './CommandDispatcher';
 import { inspectTile } from './inspectTile';
 import type { TileInfo } from './inspectTile';
 import { GameLoop, DEFAULT_SPEED_MULTIPLIER } from '../core/GameLoop';
@@ -150,6 +151,10 @@ export interface GameSessionCallbacks {
   onTileInspect?: (info: TileInfo | null, screen: ScreenCoord) => void;
   onFpsUpdate: (fps: number) => void;
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
+  /** What the held tool would do where the pointer is, planned again after every tick; null while no footprint shows. */
+  onAction?: (plan: ActionPlan | null) => void;
+  /** After a click or drag: the plan and where the pointer was if it changed nothing, null if it did change something. */
+  onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   onToolChange?: (tool: Tool) => void;
   /** Escape while Select is already held: it has no tool to drop, so it closes a panel. */
   onEscape?: () => void;
@@ -246,12 +251,21 @@ export class GameSession {
     this.callbacks.onMuteChange?.(muted);
   }
 
-  /** After a click or drag that ended on `tile`. */
-  private finish(tool: Tool, result: ToolResult, tile: TileCoord): void {
+  /** Do what `plan` says, for a click (`start` equals `end`) or a drag that ended at `screen`. */
+  private act(start: TileCoord, end: TileCoord, screen: ScreenCoord, execute: (tool: Tool) => ToolResult): void {
+    const tool = this.toolManager.getCurrentTool();
+    if (tool === Tool.SELECT) return;
+    const plan = planAction(tool, start, end, this.world!);
+    const result = execute(tool);
     this.markIfChanged(tool, result);
-    // Once something was built, a new plan on the same tile would at once refuse to build over it.
-    if (result.changedTiles.length > 0) this.clearPlan();
-    else this.showPlan(tile, tile);
+    if (result.changedTiles.length > 0) {
+      // A new plan on the same tile would at once refuse to build over what now stands there.
+      this.clearPlan();
+      this.callbacks.onRefused?.(null);
+    } else {
+      this.showPlan(end, end);
+      this.callbacks.onRefused?.({ plan, screen });
+    }
   }
 
   // Redraw tiles and play the tool's sound only if a command actually changed core state,
@@ -401,12 +415,15 @@ export class GameSession {
     const tool = this.toolManager.getCurrentTool();
     if (tool === Tool.SELECT) return;
     this.planned = { start, end };
-    this.applyToolPreview(planAction(tool, start, end, this.world!).preview, tool);
+    const plan = planAction(tool, start, end, this.world!);
+    this.applyToolPreview(plan.preview, tool);
+    this.callbacks.onAction?.(plan);
   }
 
   private clearPlan(): void {
     this.planned = null;
     this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
+    this.callbacks.onAction?.(null);
   }
 
   /** Translates a ToolPreview into a SelectionRenderer setDragPreview call. */
@@ -533,22 +550,20 @@ export class GameSession {
       },
       onTileClick: (tile, screen) => {
         // Single-tile execution goes through the dispatcher, same as drags
-        const tool = this.toolManager.getCurrentTool();
-        this.finish(tool, executeClick(tool, tile, world), tile);
+        this.act(tile, tile, screen, (held) => executeClick(held, tile, world));
         refreshHover(tile);
         pixiApp.setSelectedTile(tile);
         this.callbacks.onTileClick(tile);
         // SELECT clicks emit a one-shot info snapshot anchored at the cursor;
         // other tools clear the panel.
         this.callbacks.onTileInspect?.(
-          tool === Tool.SELECT ? inspectTile(world, tile) : null,
+          this.toolManager.getCurrentTool() === Tool.SELECT ? inspectTile(world, tile) : null,
           screen
         );
       },
-      onTileDrag: (start, end) => {
+      onTileDrag: (start, end, screen) => {
         // Resolve path with the current tool at drag time
-        const tool = this.toolManager.getCurrentTool();
-        this.finish(tool, executeDrag(tool, start, end, world), end);
+        this.act(start, end, screen, (tool) => executeDrag(tool, start, end, world));
         refreshHover(end);
       },
       onDragPreview: (start, end) => {

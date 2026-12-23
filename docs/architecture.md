@@ -86,7 +86,8 @@ cimulity/
 │   │   ├── DataViewPanel.tsx     # Side panel: Traffic/Jobs data-view toggle + legend
 │   │   ├── StatsPanel.tsx        # Side panel: exact numbers and charts (StatChart.tsx)
 │   │   ├── Toolbar.tsx           # The 17 tools with prices, or six groups in a narrow window
-│   │   ├── ToolStrip.tsx         # Line above the toolbar about the tool in hand
+│   │   ├── ToolStrip.tsx         # Line above the toolbar: the tool in hand, and what a click or drag would do
+│   │   ├── RefusalBubble.tsx     # Why the last click or drag changed nothing, at the pointer
 │   │   ├── DebugPanel.tsx        # Development only: FPS, tick, camera, selected tile
 │   │   ├── StatusBar.tsx         # Bottom bar: intro, GitHub link, hub credit
 │   │   ├── ui.tsx                # Shared button classes, Panel, Row
@@ -95,7 +96,7 @@ cimulity/
 │   ├── hooks/                    # Derived-state helpers for the game's panels and the home screen
 │   │   ├── citySummary.ts        # Every home-screen sentence about a saved city
 │   │   ├── toolInfo.ts           # Name, group, price, upkeep and description of every tool
-│   │   ├── actionText.ts         # Every sentence of the strip above the toolbar
+│   │   ├── actionText.ts         # Every sentence of the strip and the refusal bubble, from an ActionPlan
 │   │   ├── laborStatus.ts        # Job numbers and the no-jobs warning, from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net flow, funded % and the money warning, from budget scalars
 │   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
@@ -374,6 +375,7 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 
 - **CSS only decides the layout**: React never reads the window size. `CityScreen` only stores on which side of the middle row the player clicked, so tile info opens away from the tile. Write every threshold in rem (`sm:`, `lg:`, `min-[55rem]:`); Tailwind sorts px queries before its rem ones, so a px threshold would lose to a smaller `sm:`.
 - **Colours** are the `@theme` tokens in `app/globals.css`: green is chosen or fine, amber is missing or locked, red is losing money or refused.
+- **Strip and bubble**: `GameSession` passes the `ActionPlan` of the hovered tile or drag to React (`onAction`) and plans it again after every tick, so price and lock stay true under a still mouse. A click or drag that changes nothing sends its plan and the pointer's position (`onRefused`). The session clears the plan after a change, because a new one on the same tile would at once refuse to build over what now stands there.
 - **Tool pictures**: `toolMiniatures.ts` draws them with the `BuildingKit` of the real buildings, on one tile and with few, large details. When a building's recipe changes its look, change its miniature too.
 - **Focus**: `mousedown` on a button is prevented, so a mouse click leaves no focus behind and Space goes on pausing. A button reached with Tab gets Space itself.
 

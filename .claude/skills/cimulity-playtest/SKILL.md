@@ -189,7 +189,7 @@ You are blind to the visual channel the game teaches through (utility badges, ov
 | Town | 300 | one each of those five | park |
 | City | 800 | one park | central station |
 
-Roads, zones, terrain tools and bulldoze are never locked. The tier rises by at most one per growth pass and never falls, even if the population does. A locked tool can be selected, but its footprint is red and a click changes nothing and costs nothing; the goal card and a line above the toolbar say what is missing, both as DOM text. Buildings show no missing-water badge before Village.
+Roads, zones, terrain tools and bulldoze are never locked. The tier rises by at most one per growth pass and never falls, even if the population does. A locked tool can be selected, but its footprint is red and a click changes nothing and costs nothing; the goal card and a line above the toolbar say what is missing, both as DOM text. Any click or drag that changes nothing also shows its reason at the pointer for 3 seconds (`[role=status]`), for example `There is nothing to bulldoze here.` Buildings show no missing-water badge before Village.
 
 **Structures are placed NW-anchored** — your click is the top-left cell and the footprint extends right/down. Sizes: power plant, police, fire, hospital, school, central station = **2×2**; water tower and park = **1×1**. The whole footprint must be free.
 
