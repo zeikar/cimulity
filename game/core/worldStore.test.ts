@@ -9,7 +9,7 @@
  * the fake storage.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { World, STARTING_FUNDS } from './World';
 import { TileType } from './Tile';
 import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -27,6 +27,8 @@ type FakeStorage = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  key(i: number): string | null;
+  readonly length: number;
 };
 
 function makeFakeStorage(): FakeStorage {
@@ -36,6 +38,8 @@ function makeFakeStorage(): FakeStorage {
     getItem(key: string) { return Object.prototype.hasOwnProperty.call(_data, key) ? _data[key] : null; },
     setItem(key: string, value: string) { _data[key] = value; },
     removeItem(key: string) { delete _data[key]; },
+    key(i: number) { return Object.keys(_data)[i] ?? null; },
+    get length() { return Object.keys(_data).length; },
   };
 }
 
@@ -50,6 +54,12 @@ function resetSingleton(): void {
   // Also clear the paired sentinel so each test starts from a clean slate.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulityWorldGuard;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulityCity;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulitySeed;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulitySaved;
 }
 
 // ---- test lifecycle ----
@@ -373,3 +383,134 @@ describe('getWorld — (d) HMR guard rejects stale singleton missing regenerateT
   });
 });
 
+describe('cities', () => {
+  const INDEX_KEY = 'cimulity:cities:v21';
+  const heights = (world: World) => JSON.stringify(world.getTerrain().toJSON().vertexHeights);
+
+  it('lists nothing for a new player and does not write', () => {
+    expect(listCities()).toEqual([]);
+    expect(fakeStorage._data).toEqual({});
+  });
+
+  it('keeps a city saved before the home screen existed, byte for byte, as City 1', () => {
+    const old = new World(64, 64);
+    old.setMoney(4321);
+    const json = serializeWorld(old);
+    fakeStorage._data[STORAGE_KEY] = json;
+
+    expect(listCities()!.map(({ number, seed, opened }) => ({ number, seed, opened }))).toEqual([{ number: 1, seed: null, opened: null }]);
+    expect(fakeStorage._data).toEqual({ [STORAGE_KEY]: json });
+    expect(newCity(7)).toBe(true);
+    expect(fakeStorage._data[STORAGE_KEY]).toBe(json);
+    expect(openCity(1)).toBe(true);
+    expect(getWorld().getMoney()).toBe(4321);
+    expect(fakeStorage._data[STORAGE_KEY]).toBe(json);
+  });
+
+  it('starts the map its seed makes and saves it at once', () => {
+    expect(newCity(7)).toBe(true);
+    const expected = new World(64, 64, { regenerate: false });
+    expected.regenerateTerrain(7);
+    expect(heights(getWorld())).toBe(heights(expected));
+    expect(listCities()![0]).toMatchObject({ number: 1, seed: 7 });
+  });
+
+  it('saves each city under its own key and lists the last opened first', () => {
+    vi.useFakeTimers();
+    try {
+      newCity(1);
+      vi.advanceTimersByTime(1000);
+      newCity(2);
+      getWorld().setMoney(222);
+      saveWorld(getWorld());
+      vi.advanceTimersByTime(1000);
+      openCity(1);
+      getWorld().setMoney(111);
+      saveWorld(getWorld());
+      expect(listCities()!.map((c) => [c.number, c.world!.getMoney()])).toEqual([[1, 111], [2, 222]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a damaged city, refuses to open it, and leaves its data and the current city alone', () => {
+    newCity(1);
+    const current = getWorld();
+    fakeStorage._data[`${STORAGE_KEY}:2`] = '{broken';
+    expect(listCities()!.find((c) => c.number === 2)!.world).toBeNull();
+    expect(openCity(2)).toBe(false);
+    expect(openCity(9)).toBe(false);
+    expect(getWorld()).toBe(current);
+    expect(fakeStorage._data[`${STORAGE_KEY}:2`]).toBe('{broken');
+  });
+
+  it('never gives a deleted city number to a new city', () => {
+    newCity(1);
+    newCity(2);
+    deleteCity(2);
+    expect(listCities()!.map((c) => c.number)).toEqual([1]);
+    newCity(3);
+    expect(listCities()!.map((c) => c.number).sort()).toEqual([1, 3]);
+  });
+
+  it('still lists and numbers cities when the index is damaged', () => {
+    newCity(1);
+    newCity(2);
+    for (const bad of ['{', 'null', '[]', '{"next":"x","cities":{}}', '{"next":1,"cities":null}']) {
+      fakeStorage._data[INDEX_KEY] = bad;
+      expect(listCities()!.map((c) => c.number).sort()).toEqual([1, 2]);
+    }
+    newCity(3);
+    expect(listCities()!.map((c) => c.number).sort()).toEqual([1, 2, 3]);
+  });
+
+  it('ignores keys that are not cities', () => {
+    for (const key of ['cimulity:save:v20', `${STORAGE_KEY}:1`, `${STORAGE_KEY}:02`, `${STORAGE_KEY}:x`, 'cimulity:muted']) fakeStorage._data[key] = '1';
+    expect(listCities()).toEqual([]);
+  });
+
+  it('plays on without saving when storage is full or blocked', () => {
+    fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    expect(newCity(5)).toBe(false);
+    expect(saveWorld(getWorld())).toBe(false);
+    expect(listCities()).toEqual([]);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+    expect(listCities()).toBeNull();
+    expect(newCity(5)).toBe(false);
+    expect(() => deleteCity(1)).not.toThrow();
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: fakeStorage });
+  });
+
+  it('leaves a newer copy from another tab alone while nothing changed here', () => {
+    newCity(1);
+    const newer = new World(64, 64, { regenerate: false });
+    newer.setMoney(999999);
+    fakeStorage._data[STORAGE_KEY] = serializeWorld(newer);
+    expect(saveWorld(getWorld())).toBe(true);
+    expect(fakeStorage._data[STORAGE_KEY]).toBe(serializeWorld(newer));
+
+    openCity(1);
+    newer.setMoney(1000000);
+    fakeStorage._data[STORAGE_KEY] = serializeWorld(newer);
+    expect(saveWorld(getWorld())).toBe(true);
+    expect(fakeStorage._data[STORAGE_KEY]).toBe(serializeWorld(newer));
+
+    getWorld().setMoney(5);
+    saveWorld(getWorld());
+    expect(JSON.parse(fakeStorage._data[STORAGE_KEY]).m).toBe(5);
+  });
+
+  it('gives a city its number at the first save that works', () => {
+    newCity(1);
+    const setItem = fakeStorage.setItem;
+    fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    expect(newCity(77)).toBe(false);
+    fakeStorage.setItem = setItem;
+    const other = serializeWorld(new World(64, 64, { regenerate: false }));
+    fakeStorage._data[`${STORAGE_KEY}:2`] = other; // Another tab took the next number meanwhile.
+
+    expect(saveWorld(getWorld())).toBe(true);
+    expect(fakeStorage._data[`${STORAGE_KEY}:2`]).toBe(other);
+    expect(listCities()!.find((c) => c.number === 3)).toMatchObject({ seed: 77 });
+  });
+});

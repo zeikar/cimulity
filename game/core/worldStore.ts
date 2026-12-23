@@ -1,11 +1,11 @@
 /**
- * Process-wide World singleton + localStorage persistence.
+ * Process-wide World singleton + localStorage persistence of up to MAX_CITIES cities.
  *
  * The instance is stashed on globalThis so it survives HMR / Fast Refresh
  * (which re-runs the GameCanvas effect and would otherwise build a fresh
- * World, discarding placed tiles). On first creation the world is hydrated
- * from localStorage, so a full page reload (F5) now restores the saved
- * city instead of resetting. "New City" clears the save explicitly.
+ * World, discarding placed tiles). The home screen picks the city: `openCity`
+ * and `newCity` install a World and its number, and every later `saveWorld`
+ * writes to that city's key. Each city is one plain save under its own key.
  *
  * Cache reuse requires TWO checks to pass:
  *   1. `hasCurrentWorldApi` — structural backstop that verifies every
@@ -25,6 +25,10 @@ const MAP_HEIGHT = 64;
 // Legacy saves at ':v20 and earlier' remain in localStorage untouched but are never read.
 // First save under this key always creates fresh data (no silent overwrite of stale data).
 const STORAGE_KEY = 'cimulity:save:v21';
+// What the list shows but no save holds. Cosmetic: a missing or damaged index never hides a city.
+const INDEX_KEY = 'cimulity:cities:v21';
+/** Keeps the worst measured case (6 x 341 KiB) under half of the 5 MiB the whole origin shares. */
+export const MAX_CITIES = 6;
 
 // Bumped to service-v22: happiness now sets how long homes wait between growth steps in
 // World.tick, a behavioural change `hasCurrentWorldApi` cannot detect because no method was added.
@@ -33,13 +37,24 @@ const WORLD_SINGLETON_GUARD = 'service-v22' as const;
 const store = globalThis as unknown as {
   __cimulityWorld?: World;
   __cimulityWorldGuard?: string;
+  /** Number of the city the World belongs to; stashed with it so HMR cannot save it under another key. 0 until its first save works. */
+  __cimulityCity?: number;
+  /** Seed of the city that has no number yet. */
+  __cimulitySeed?: number;
+  /** The save text this tab last read or wrote. */
+  __cimulitySaved?: string;
 };
 
-function readSave(): string | null {
+/** City 1 keeps the plain key, so a city saved before the home screen existed stays playable. */
+function cityKey(city: number): string {
+  return city === 1 ? STORAGE_KEY : `${STORAGE_KEY}:${city}`;
+}
+
+function readSave(city = store.__cimulityCity ?? 1): string | null {
   try {
     return typeof localStorage === 'undefined'
       ? null
-      : localStorage.getItem(STORAGE_KEY);
+      : localStorage.getItem(cityKey(city));
   } catch {
     return null;
   }
@@ -289,22 +304,150 @@ export function getWorld(): World {
   return store.__cimulityWorld;
 }
 
-/** Persist the current map. Best-effort: storage may be full or blocked. */
-export function saveWorld(world: World): void {
+/** Persist the current city. Returns false when storage is full or blocked. */
+export function saveWorld(world: World): boolean {
   try {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(STORAGE_KEY, serializeWorld(world));
+    if (typeof localStorage === 'undefined') return false;
+    const text = serializeWorld(world);
+    // Nothing changed here, but another tab may have played this city on: do not put the old copy back.
+    if (text === store.__cimulitySaved) return true;
+    let city = store.__cimulityCity ?? 1;
+    const isNew = city === 0;
+    if (isNew) city = Math.max(readIndex().next, 1 + Math.max(0, ...cityNumbers()));
+    localStorage.setItem(cityKey(city), text);
+    store.__cimulitySaved = text;
+    if (isNew) {
+      store.__cimulityCity = city;
+      updateIndex((index) => {
+        index.next = city + 1;
+        index.cities[city] = { seed: store.__cimulitySeed, opened: Date.now() };
+      });
+    }
+    return true;
   } catch {
-    // Quota exceeded / private mode — drop the save silently.
+    // Quota exceeded / private mode. Autosave ignores it; the home screen and Menu tell the player.
+    return false;
   }
 }
 
-/** Remove the persisted save (used by "New City"). */
+/** Remove the current city's save (used by the dev API's resets). */
 export function clearSave(): void {
   try {
     if (typeof localStorage === 'undefined') return;
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(cityKey(store.__cimulityCity ?? 1));
+    store.__cimulitySaved = undefined;
   } catch {
     // Ignore — nothing to clean up if storage is unavailable.
   }
+}
+
+export interface SavedCity {
+  number: number;
+  /** The city itself, for the list to read; null when the save cannot be loaded. */
+  world: World | null;
+  seed: number | null;
+  /** When it was last opened, in ms since 1970. */
+  opened: number | null;
+}
+
+interface CityIndex {
+  /** Numbers are never reused, or a forgotten tab could save a deleted city over a new one. */
+  next: number;
+  cities: Record<string, { seed?: unknown; opened?: unknown }>;
+}
+
+function readIndex(): CityIndex {
+  try {
+    const raw = JSON.parse(localStorage.getItem(INDEX_KEY) ?? '') as Partial<CityIndex> | null;
+    if (raw && Number.isSafeInteger(raw.next) && raw.cities && typeof raw.cities === 'object') return raw as CityIndex;
+  } catch {
+    // Missing or damaged: rebuild from the keys.
+  }
+  return { next: 1, cities: {} };
+}
+
+function updateIndex(change: (index: CityIndex) => void): void {
+  try {
+    const index = readIndex();
+    change(index);
+    localStorage.setItem(INDEX_KEY, JSON.stringify(index));
+  } catch {
+    // Only the list's seed and date are lost.
+  }
+}
+
+function cityNumbers(): number[] {
+  const numbers: number[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i) ?? '';
+    const city = key === STORAGE_KEY ? 1 : Number(key.startsWith(`${STORAGE_KEY}:`) ? key.slice(STORAGE_KEY.length + 1) : NaN);
+    if (Number.isSafeInteger(city) && city > 0 && cityKey(city) === key) numbers.push(city);
+  }
+  return numbers;
+}
+
+function loadCity(city: number): World | null {
+  const save = readSave(city);
+  if (save === null) return null;
+  const world = new World(MAP_WIDTH, MAP_HEIGHT, { regenerate: false });
+  return deserializeWorldInto(world, save) ? world : null;
+}
+
+function install(world: World, city: number): void {
+  store.__cimulityWorld = world;
+  store.__cimulityWorldGuard = WORLD_SINGLETON_GUARD;
+  store.__cimulityCity = city;
+  store.__cimulitySaved = undefined;
+}
+
+/** Every saved city, last opened first; null when the browser blocks storage. */
+export function listCities(): SavedCity[] | null {
+  try {
+    const { cities } = readIndex();
+    return cityNumbers()
+      .map((number): SavedCity => {
+        const { seed, opened } = cities[number] ?? {};
+        return {
+          number,
+          world: loadCity(number),
+          seed: Number.isSafeInteger(seed) ? (seed as number) : null,
+          opened: Number.isSafeInteger(opened) ? (opened as number) : null,
+        };
+      })
+      .sort((a, b) => (b.opened ?? 0) - (a.opened ?? 0) || b.number - a.number);
+  } catch {
+    return null;
+  }
+}
+
+/** Make a saved city the current one. False, with nothing changed, when it is gone or damaged. */
+export function openCity(city: number): boolean {
+  const world = loadCity(city);
+  if (world === null) return false;
+  install(world, city);
+  store.__cimulitySaved = serializeWorld(world);
+  updateIndex((index) => { index.cities[city] = { ...index.cities[city], opened: Date.now() }; });
+  return true;
+}
+
+/** Generate a city, make it the current one, and save it at once. Returns whether it could be saved. */
+export function newCity(seed: number): boolean {
+  const world = new World(MAP_WIDTH, MAP_HEIGHT, { regenerate: false });
+  world.regenerateTerrain(seed);
+  // The first save that works picks the number: one held by an unsaved city could be given out again.
+  install(world, 0);
+  store.__cimulitySeed = seed;
+  return saveWorld(world);
+}
+
+export function deleteCity(city: number): void {
+  try {
+    localStorage.removeItem(cityKey(city));
+  } catch {
+    return; // Storage is blocked; the list shows no cities then.
+  }
+  updateIndex((index) => {
+    index.next = Math.max(index.next, city + 1);
+    delete index.cities[city];
+  });
 }
