@@ -5,7 +5,7 @@ import type { World } from '../core/World';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
 import { Tool } from '../tools/Tool';
 import { executeClick } from './CommandDispatcher';
-import { BLOCKS, buildings, flatWorld, pin, place, run, servicedTown, size, zoneBlock } from './happinessTestTown';
+import { BLOCKS, buildings, derelicts, flatWorld, pin, place, run, servicedTown, size, zoneBlock } from './happinessTestTown';
 
 /** The score each growth pass used. The real migrationPace still answers. */
 const seen = vi.hoisted((): number[] => []);
@@ -66,6 +66,20 @@ describe('happiness moves migration', () => {
     expect(firstSteps(1, false)).toEqual(workplaces);
     expect(firstSteps(0, true).size).toBe(0);
     expect(firstSteps(1, true).size).toBeGreaterThan(0);
+  });
+
+  it('losing a service that empties homes lowers happiness, and rebuilding it brings happiness back', () => {
+    const world = flatWorld();
+    servicedTown(world, 8);
+    run(world, 600);
+    const before = world.getHappiness();
+    executeClick(Tool.BULLDOZE, { x: 7, y: 7 }, world);
+    run(world, 16);
+    expect(derelicts(world)).toBeGreaterThan(0);
+    expect(world.getHappiness()).toBeLessThan(before - 0.1);
+    place(world, Tool.POLICE_STATION, 7, 7);
+    run(world, 16);
+    expect(world.getHappiness()).toBeGreaterThan(before - 0.05);
   });
 
   it('gives the same city whether or not the HUD reads happiness between ticks', () => {
