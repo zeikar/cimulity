@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { baseColor, lerpToWhite } from './cubePalette';
+import { baseColor, lerpToWhite, shadeColor } from './cubePalette';
 
 // Helpers for assertions
 const isFiniteInt = (n: number) => Number.isFinite(n) && Number.isInteger(n);
@@ -39,6 +39,14 @@ describe('cubePalette', () => {
 
     it('industrial snapshot: 0xf0c890', () => {
       expect(baseColor('industrial')).toBe(0xf0c890);
+    });
+  });
+
+  describe('shadeColor', () => {
+    it('scales each channel and stops at white', () => {
+      expect(shadeColor(0x804020, 0.5)).toBe(0x402010);
+      expect(shadeColor(0xf08040, 1.25)).toBe(0xffa050);
+      expect(shadeColor(0x123456, 1)).toBe(0x123456);
     });
   });
 

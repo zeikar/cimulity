@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { RAMP_GREEN, RAMP_RED, RAMP_YELLOW, NO_DATA_COLOR } from './dataViewColors';
 import { PREVIEW_OUTLINE } from './SelectionRenderer';
 import { contrast, GROUND, over } from './groundTestColors';
-import { BRIGHTEST, DARKEST, shadeColor } from './visuals/lighting';
+import { BRIGHTEST, DARKEST } from './visuals/lighting';
+import { shadeColor } from './visuals/polygon/cubePalette';
 
 describe('PREVIEW_OUTLINE', () => {
   const [edge, line] = PREVIEW_OUTLINE;

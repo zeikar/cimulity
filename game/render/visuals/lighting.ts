@@ -132,13 +132,10 @@ export const SHADOW_LENGTH_SCALE = 0.0825;
  */
 export function faceBrightness([nx, ny, nz]: Vec3): number {
   const towardsLight = (nx * SLOPE_LIGHT[0] + ny * SLOPE_LIGHT[1]) / nz;
-  return Math.min(BRIGHTEST, Math.max(DARKEST, 1 + SLOPE_CONTRAST * towardsLight));
-}
-
-/** `color` times `brightness`, each channel at most 255. */
-export function shadeColor(color: number, brightness: number): number {
-  const channel = (shift: number) => Math.min(255, Math.round(((color >> shift) & 0xff) * brightness));
-  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+  // Ground that falls to the north-west, away from the viewer, is a strip a few pixels high on the
+  // screen: lit it would look like a scratch, dark it looks like the crease behind a ridge.
+  const lit = nx < 0 && ny < 0 ? -Math.abs(towardsLight) : towardsLight;
+  return Math.min(BRIGHTEST, Math.max(DARKEST, 1 + SLOPE_CONTRAST * lit));
 }
 
 // ---------------------------------------------------------------------------

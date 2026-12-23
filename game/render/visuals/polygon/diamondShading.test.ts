@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { planDiamondShading } from './diamondShading';
 import type { CornerHeights } from '../../terrain/tileCornerHeights';
-import { faceBrightness, upwardTriangleNormal, LIGHTING_Z_SCALE, shadeColor } from '../lighting';
+import { faceBrightness, upwardTriangleNormal, LIGHTING_Z_SCALE } from '../lighting';
+import { shadeColor } from './cubePalette';
 import { channels, GROUND, ZONED } from '../../groundTestColors';
 
 const ch = (topH: number, rightH: number, bottomH: number, leftH: number): CornerHeights => ({
@@ -344,6 +345,11 @@ describe('planDiamondShading', () => {
       expect(south).toBeGreaterThan(1.06);
       expect(north).toBeLessThan(1 / 1.06);
       expect(north / east).toBeGreaterThan(1.06);
+    });
+
+    it('shades a corner that falls away from the viewer, a strip too thin to read as a lit slope', () => {
+      expect(planDiamondShading(ch(1, 2, 2, 2)).brightnessNorth).toBeLessThan(1 / 1.06);
+      expect(planDiamondShading(ch(1, 1, 2, 1)).brightnessSouth).toBeLessThan(1 / 1.06);
     });
 
     it.each(shapes)('%s: keeps the hue of its ground, so that it cannot pass for water or a zone', (_, corners) => {
