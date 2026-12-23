@@ -79,7 +79,7 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 - **Hover**: The tile or building under the mouse is outlined; with Select, the building drawn there. With a tool in hand, the outline is that of the whole area it will change. Every other tool acts on the ground under the mouse, also behind a tall building
 - **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police, D fire, H hospital, L school, K park, N central station
 - **Terrain**: R raise, F lower, G level/flatten
-- **Time**: Space pause/resume, 1/2/3 speed
+- **Time**: Space pause/resume, 1/2/3 speed; choosing a speed also ends a pause
 - **Sound**: M mute/unmute
 - **Menu** (top-right) saves and returns to the home screen
 - **Panels** (top-right): **Stats** shows numbers and charts. **Data** opens the data-view selector; its None/Traffic/Jobs buttons switch the overlay, and closing the selector leaves the chosen overlay active. Escape drops the held tool, and with Select held it closes the open panel

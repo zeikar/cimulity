@@ -135,7 +135,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     if (speedCommandRef.current) {
       speedCommandRef.current(m);
     } else {
-      pendingCommandsRef.current.speed = m;
+      // As in GameSession.setSpeedMultiplier, a speed chosen after Pause ends the pause.
+      pendingCommandsRef.current = { speed: m, pauseToggles: 0 };
     }
   }, []);
 

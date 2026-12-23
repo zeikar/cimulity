@@ -55,6 +55,8 @@ export interface TopBarProps {
 
 export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, panel, dataView, onPauseToggle, onSpeedChange, onMuteToggle, onPanel, onMenu }: TopBarProps) {
   const { residential, commercial, industrial } = sim.demand;
+  // Paused, no speed is running: the frame marks the one that Play goes on with.
+  const chosenSpeed = paused ? 'border-on! font-bold' : ON;
   const overlay = dataView === 'none' ? '' : `: ${DATA_VIEW_LABELS[dataView]}`;
   const panelButton = (name: string, glyph: GlyphName, on: boolean, title: string, onClick: () => void, aria: React.AriaAttributes = {}, suffix = '') => (
     <button className={`${BAR_BUTTON} xl:px-2.5 ${on ? ON : ''}`} title={title} aria-label={name + suffix} onClick={onClick} {...aria}>
@@ -83,16 +85,17 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
         <button className={`${BAR_BUTTON} ${paused ? ON : ''}`} title={paused ? 'Play (Space)' : 'Pause (Space)'} aria-label={paused ? 'Play' : 'Pause'} onClick={onPauseToggle}>
           <Glyph name={paused ? 'play' : 'pause'} />
         </button>
-        <button className={`${BAR_BUTTON} ${ON} lg:hidden`} title="Speed (1, 2, 3)" aria-label={`Speed ${speedMultiplier}x`} onClick={() => onSpeedChange(((speedMultiplier % 3) + 1) as Speed)}>
+        {/* While paused it starts time at the speed it shows; the next speed would be one that the player cannot see. */}
+        <button className={`${BAR_BUTTON} ${chosenSpeed} lg:hidden`} title="Speed (1, 2, 3)" aria-label={`Speed ${speedMultiplier}x`} onClick={() => onSpeedChange(paused ? speedMultiplier : (((speedMultiplier % 3) + 1) as Speed))}>
           {speedMultiplier}x
         </button>
         {SPEEDS.map((speed) => (
           <button
             key={speed}
-            className={`${BAR_BUTTON} max-lg:hidden ${speed === speedMultiplier ? ON : ''}`}
+            className={`${BAR_BUTTON} max-lg:hidden ${speed === speedMultiplier ? chosenSpeed : ''}`}
             title={`${speed}x (${speed})`}
             aria-label={`Speed ${speed}x`}
-            aria-pressed={speed === speedMultiplier}
+            aria-pressed={speed === speedMultiplier && !paused}
             onClick={() => onSpeedChange(speed)}
           >
             {speed}x

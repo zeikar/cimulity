@@ -263,18 +263,20 @@ export class GameSession {
   }
 
   // Both are command entry points (Toolbar AND keyboard both reach the engine through here).
+  /** Choosing a speed also ends a pause, the speed it already has included. */
   setSpeedMultiplier(multiplier: SpeedMultiplier): void {
     if (!this.gameLoop) {
       // Queue: last-write-wins for speed (a later valid tier overwrites the pending value).
       // We do NOT validate here — GameLoop.setSpeedMultiplier will validate at flush time.
       this.pendingSpeedMultiplier = multiplier;
+      this.pendingPauseToggleCount = 0;
       return;
     }
-    // No-op if engine is already at this tier — avoid a redundant onSpeedChange emit.
-    if (this.gameLoop.getSpeedMultiplier() === multiplier) return;
-    if (this.gameLoop.setSpeedMultiplier(multiplier)) {
+    // Skipped if the engine is already at this tier — avoid a redundant onSpeedChange emit.
+    if (this.gameLoop.getSpeedMultiplier() !== multiplier && this.gameLoop.setSpeedMultiplier(multiplier)) {
       this.callbacks.onSpeedChange?.(multiplier);
     }
+    if (this.gameLoop.isPaused()) this.togglePaused();
   }
 
   togglePaused(): void {

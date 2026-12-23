@@ -257,7 +257,7 @@ With Select, `frontmostAt` in `buildingPick.ts` tests the point against the poly
 
 - **Tick rate**: `DEFAULT_TICK_MS` (1000ms) wall time = 1 sim tick at 1x speed
 - **Speed tiers**: 1x / 2x / 3x discrete multipliers (`KeyboardHandler` keys `1`/`2`/`3`); wall-clock elapsed is multiplied before accumulating
-- **Pause**: `Space` toggles; the interval keeps pumping but elapsed wall-clock is discarded so resuming doesn't credit a phantom burst
+- **Pause**: `Space` toggles; the interval keeps pumping but elapsed wall-clock is discarded so resuming doesn't credit a phantom burst. Choosing a speed, also the one already set, ends a pause (`GameSession.setSpeedMultiplier`)
 - **Catch-up**: up to `MAX_CATCHUP_TICKS` (5) per advance to recover from tab-switch / GC pauses without spiraling
 
 Each tick (`World.tick`, 1 tick = 1 day):
