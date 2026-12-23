@@ -8,6 +8,7 @@
  */
 
 import { tileToScreen, ISO_CONFIG } from './IsoTransform';
+import type { ScreenCoord } from '../types/coordinates';
 
 export interface WorldExtent {
   minX: number;
@@ -47,18 +48,16 @@ export function cameraBounds(
 }
 
 /**
- * Compute the camera offset that centres the map in the viewport.
+ * Compute the camera offset that puts a world-space point in the middle of the viewport.
  */
 export function centerOffset(
-  extent: WorldExtent,
+  point: ScreenCoord,
   vpW: number,
   vpH: number,
   zoom: number,
 ): { x: number; y: number } {
-  const midX = (extent.minX + extent.maxX) / 2;
-  const midY = (extent.minY + extent.maxY) / 2;
   return {
-    x: vpW / 2 - midX * zoom,
-    y: vpH / 2 - midY * zoom,
+    x: vpW / 2 - point.x * zoom,
+    y: vpH / 2 - point.y * zoom,
   };
 }

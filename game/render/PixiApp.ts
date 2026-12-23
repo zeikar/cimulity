@@ -16,6 +16,8 @@ import { ServiceStructureRenderer } from './ServiceStructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { mapWorldExtent, cameraBounds, centerOffset } from './cameraConstraints';
+import { tileToScreen } from './IsoTransform';
+import { startTile } from './startTile';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
@@ -145,7 +147,7 @@ export class PixiApp {
     await preloadFaceTextures();
 
     // Render initial frame
-    this.centerCameraOnMap();
+    this.centerCameraOnStart();
     const visibleBounds = this.computeVisibleBounds();
     this.tileRenderer.render(this.world, visibleBounds);
     this.powerPlantRenderer.render(this.world, visibleBounds);
@@ -202,12 +204,12 @@ export class PixiApp {
   }
 
   /**
-   * Center camera on the map
+   * Open on the city, or on good building land when there is none yet
    */
-  private centerCameraOnMap(): void {
-    if (!this.camera || !this.app || !this.extent) return;
+  private centerCameraOnStart(): void {
+    if (!this.camera || !this.app) return;
 
-    const offset = centerOffset(this.extent, this.app.screen.width, this.app.screen.height, this.camera.getZoom());
+    const offset = centerOffset(tileToScreen(startTile(this.world)), this.app.screen.width, this.app.screen.height, this.camera.getZoom());
     // pan-delta from current pos because Camera has no setPosition; clamping is centralized in pan.
     const cur = this.camera.getPosition();
     this.camera.pan(offset.x - cur.x, offset.y - cur.y);
@@ -295,10 +297,11 @@ export class PixiApp {
    * Handle window resize
    */
   resize(width: number, height: number): void {
-    this.app?.renderer.resize(width, height);
-    // recenter on resize (simplest, predictable)
     if (this.camera && this.app) {
-      this.centerCameraOnMap();
+      const { width: oldWidth, height: oldHeight } = this.app.screen;
+      this.app.renderer.resize(width, height);
+      // Keep what was in the middle of the window there.
+      this.camera.pan((width - oldWidth) / 2, (height - oldHeight) / 2);
       this.notifyCameraUpdate();
     }
     this.tileRenderer?.markDirty();

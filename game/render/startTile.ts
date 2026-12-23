@@ -1,0 +1,52 @@
+/**
+ * Where the camera opens: on the busiest part of a city, or on flat land near the middle of an empty map.
+ * Pure: reads the World, no Pixi.
+ */
+
+import { TileType } from '../core/Tile';
+import type { World } from '../core/World';
+import type { TileCoord } from '../types/coordinates';
+
+/** The scored window reaches this many tiles to each side of its centre, so it is 17x17. */
+const REACH = 8;
+/** Flat tiles given up per tile of distance from the middle: land close to the map edge has less land around it. */
+const DISTANCE_COST = 2;
+
+export function startTile(world: World): TileCoord {
+  const map = world.getMap();
+  const terrain = world.getTerrain();
+  const width = map.getWidth();
+  const height = map.getHeight();
+  const isWater = (x: number, y: number) => world.isWater(x, y);
+
+  const built: number[] = [];
+  const flat: number[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const type = map.getTile(x, y)!.type;
+      built.push(type === TileType.GRASS || type === TileType.DIRT ? 0 : 1);
+      flat.push(terrain.isFlatTile(x, y, isWater) ? 1 : 0);
+    }
+  }
+  const hasCity = built.includes(1);
+  const counted = hasCity ? built : flat;
+  // In a city the distance only breaks ties, so it must stay below one tile over the whole map.
+  const distanceCost = hasCity ? 1 / (width + height) : DISTANCE_COST;
+
+  const middle = { x: width >> 1, y: height >> 1 };
+  let best = middle;
+  let bestScore = -Infinity;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let score = -distanceCost * Math.max(Math.abs(x - middle.x), Math.abs(y - middle.y));
+      for (let wy = Math.max(0, y - REACH); wy <= Math.min(height - 1, y + REACH); wy++) {
+        for (let wx = Math.max(0, x - REACH); wx <= Math.min(width - 1, x + REACH); wx++) score += counted[wy * width + wx];
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}

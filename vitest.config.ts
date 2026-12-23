@@ -46,6 +46,7 @@ export default defineConfig({
         'game/render/IsoTransform.ts',
         'game/render/cameraConstraints.ts',
         'game/render/viewportCulling.ts',
+        'game/render/startTile.ts',
         'game/render/visuals/visualRegistry.ts',
         'game/render/visuals/polygon/cubeGeometry.ts',
         'game/render/visuals/polygon/cubeLift.ts',
