@@ -1,6 +1,6 @@
 ---
 name: cimulity-visual-test
-description: Drive a Playwright browser session against the Cimulity dev server to visually verify renderer changes (cubes, palette, iso geometry, HUD). Uses the dev injection API at `window.__cimulity` to seed deterministic scenes, position the camera, and force-redraw. Use whenever a render-layer change needs visual confirmation that headless unit tests can't give.
+description: Drive a Playwright browser session against the Cimulity dev server to visually verify renderer changes (buildings, palette, iso geometry, HUD). Uses the dev injection API at `window.__cimulity` to seed deterministic scenes, position the camera, and force-redraw. Use whenever a render-layer change needs visual confirmation that headless unit tests can't give.
 ---
 
 # Cimulity Visual Test (Playwright + dev API)
@@ -10,7 +10,7 @@ Drive a Playwright session against `npm run dev` to capture before/after screens
 ## When to use
 
 - A change touches `game/render/**` (visuals, palette, geometry, layer ordering).
-- A change touches `game/core/Building.ts` / `World.tick()` / `LandValueMap.ts` and the effect is visual (cube heights, growth visualization, density tint).
+- A change touches `game/core/Building.ts` / `World.tick()` / `LandValueMap.ts` and the effect is visual (building heights, growth and density forms).
 - The user shares a screenshot pointing at an awkward visual ("cube looks off", "vertical line missing", "outline weird").
 
 ## When NOT to use
@@ -159,7 +159,7 @@ Also: do NOT shut down the user's dev server. If the skill started one in Step 1
 
 ### Step 6 — Iterating on a change
 
-When code changes during a session (HMR-detected), the renderer may keep stale cached `GraphicsContext` objects (e.g. `CubeBuildingVisual.cache`). For visual changes that affect geometry/colors:
+When code changes during a session (HMR-detected), the renderer may keep stale cached `GraphicsContext` objects (e.g. `ZoneBuildingVisual`). For visual changes that affect geometry/colors:
 
 1. Either **hard-reload** the page (`browser_navigate http://localhost:3000`) and press `Continue` (Step 2) — fresh `GameSession`, fresh `installDevApi`, fresh renderer caches.
 2. Or call `api.dev.resetFlat()` then re-seed — wipes BuildingMap (which forces all building visuals to unmount + remount).
@@ -187,7 +187,7 @@ Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by
 
 - **Direct mutation of `window.__cimulityWorld`** in tests when `__cimulity.dev.seedScene` would do — the dev API takes care of `markDirty()` + id-floor automatically.
 - **Forgetting to reset the camera** before screenshotting. The camera opens on the city, or on flat land when the map is empty, not on the seeded test area. Always call `dev.setCameraTile(...)` before the screenshot.
-- **Trusting HMR for renderer cache changes**. If your change is in `CubeBuildingVisual` / `cubeGeometry.ts` / `palette.ts` / `DiamondTileVisual.ts`, hard-reload the page after the edit — the renderer's display-object map + the visual's `GraphicsContext` cache survive HMR.
+- **Trusting HMR for renderer cache changes**. If your change is in `ZoneBuildingVisual` / `zoneBuildings.ts` / `palette.ts` / `DiamondTileVisual.ts`, hard-reload the page after the edit — the renderer's display-object map + the visual's `GraphicsContext` cache survive HMR.
 - **Screenshotting without `clearExisting: false`** when iterating on a single scene. Each `seedScene` call wipes prior buildings; if you want to add to an existing scene, pass `clearExisting: false`.
 - **Asserting pixel-exact equality** between before/after screenshots. Iso draw order can shift by 1px across HMR; compare visually or use a tolerance-based diff if regression testing.
 - **Adding `.playwright-mcp/` to `.gitignore` as a workaround** for the artifacts the MCP server creates. The skill's Step 5 cleanup is the contract — keep the gitignore clean.

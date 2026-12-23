@@ -51,7 +51,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
 - HUD shows projected net flow (income minus upkeep) and the percentage of last month's upkeep actually funded, plus a warning line for growth-freezing shortfalls or a low treasury runway
 - Happiness KPI (0–1): land value, jobs, and budget weighted, minus a congestion penalty; emptied homes count as land value 0. Its HUD row shows how much faster or slower homes grow (`move-in +12%`), `no move-ins` when R demand is 0, or the plain score while a power plant, water tower or service is missing or upkeep went unpaid
 - Toggleable statistics panel (population/money/happiness/congestion/unemployment sparklines) and a data-view overlay (None/Traffic/Jobs)
-- Dot-art textures: buildings with dynamic window lights (punched/curtain facades) and seeded per-building lot coverage; autotiled roads with smooth diagonal ribbons, junction hubs, and sidewalk aprons; park/street decorations plus coastal sand and highland rock bands
+- Vector buildings whose shape and roof show use, level and density, with dark windows without power and drained colours when abandoned; dot-art ground, yards and trees; autotiled roads with smooth diagonal ribbons, junction hubs, and sidewalk aprons; park/street decorations plus coastal sand and highland rock bands
 - Four short synthesized sounds: laying roads or zones and shaping terrain, placing a building, demolishing, and reaching a tier. An action that changes nothing is silent. A Mute button in the toolbar turns them off, and the choice is remembered in the browser
 
 Next focus: continued tool-feedback polish.
@@ -99,7 +99,7 @@ See [docs/architecture.md](docs/architecture.md) for the full layer diagram, dir
 ### MVP-1
 
 - [ ] **Expanded tile types** - Additional terrain variety (water is derived from elevation — sea-level tiles render as water by default; coastal sand and highland rock are render-only elevation bands, not new tile types)
-- [x] **Sprites/textures** - Dot-art building and terrain sprites replace colored shapes, with dynamic window lights, autotiled roads, decorations, and per-building lot coverage
+- [x] **Sprites/textures** - Vector buildings and dot-art terrain replace colored shapes, with autotiled roads and decorations
 
 ### MVP-2
 

@@ -60,8 +60,10 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │  - PixiApp (lifecycle + viewport culling orchestration)      │
 │  - Camera (pan/zoom transforms with bounds + zoom limits)    │
 │  - IsoTransform (coordinate conversion)                      │
-│  - TileRenderer, SelectionRenderer                          │
-│  - visuals/ registry: DiamondTileVisual, CubeBuildingVisual  │
+│  - TileRenderer, StructureRenderer, DecorationRenderer,      │
+│    SelectionRenderer                                         │
+│  - depthOrder (one draw order for the building layer)        │
+│  - visuals/ registry: DiamondTileVisual, ZoneBuildingVisual  │
 │  - viewportCulling (visible-tile bounds)                     │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -147,7 +149,10 @@ cimulity/
 │   │   ├── mapPicture.ts         # A whole map as pixels, for the home screen
 │   │   ├── IsoTransform.ts       # Coordinate transforms
 │   │   ├── viewportCulling.ts    # Visible-tile bounds
-│   │   ├── TileRenderer.ts       # Tile + building mounting
+│   │   ├── TileRenderer.ts       # Tile + building mounting; owns the draw order
+│   │   ├── StructureRenderer.ts  # Power plant through central station
+│   │   ├── DecorationRenderer.ts # Trees, benches, flowerbeds
+│   │   ├── depthOrder.ts         # Back-to-front rank per cell
 │   │   ├── SelectionRenderer.ts  # Hover/selection highlights
 │   │   ├── dataView.ts           # DataView type ('none' | 'traffic' | 'jobs')
 │   │   ├── dataViewColors.ts     # Congestion/employment color ramps + per-building shares
@@ -160,16 +165,15 @@ cimulity/
 │   │       ├── palette.ts           # Color palette
 │   │       └── polygon/             # Polygon-based visuals
 │   │           ├── DiamondTileVisual.ts
-│   │           ├── CubeBuildingVisual.ts
-│   │           ├── cubeGeometry.ts
-│   │           ├── cubeLift.ts
-│   │           ├── cubeTypeRatios.ts
-│   │           ├── cubeDropShadow.ts
-│   │           ├── buildingMassing.ts   # Procedural massing plan (boxes/gables/props) per building
+│   │           ├── ZoneBuildingVisual.ts # Pixi visual for homes, shops/offices and factories
+│   │           ├── buildingKit.ts       # Parts (box, roofs, windows, awning) as flat polygons (pure)
+│   │           ├── zoneBuildings.ts     # Zone building recipes and heights (pure)
+│   │           ├── civicBuildings.ts    # Recipes for every structure but the central station (pure)
+│   │           ├── paintKit.ts          # Kit polygons and shadows → GraphicsContext
+│   │           ├── cubeDropShadow.ts    # Shadow outline of one box
 │   │           ├── massingGeometry.ts   # Fractional-rect → screen-face geometry for massing boxes
-│   │           ├── windowGeometry.ts    # Window frame/glass inset-quad geometry (punched/curtain)
 │   │           ├── centralStationGeometry.ts # Central station hall/tower geometry (pure)
-│   │           ├── drawCentralStation.ts # Pixi drawing for it, called by ServiceStructureVisual
+│   │           ├── drawCentralStation.ts # Pixi drawing for it, called by StructureRenderer
 │   │           └── heightContour.ts     # Height-contour triangle clip (coastal sand / highland rock)
 │   │
 │   └── types/                    # Shared TypeScript types
@@ -340,16 +344,18 @@ HMR guard: `hasCurrentWorldApi` requires `regenerateTerrain` on the world single
 
 Dev hook: `window.__cimulity.dev.regenerateTerrain(seed?)` routes through `GameSession.regenerateTerrain` (full destructive-reset cleanup of Pixi containers and input state) before calling `world.regenerateTerrain`.
 
-The render layer derives smooth slope geometry from shared vertex heights: `tileCornerHeights` reads a tile's four corner vertices directly, so adjacent tiles share identical edge/corner coordinates by construction. There is no separate in-bounds wall renderer; multi-step cliffs render as steep continuous ramps with per-triangle shading for depth cues. Map-edge tiles render an OOB skirt (`DiamondOOBSkirt`) so the world doesn't appear to float. Buildability for player-placed Road and Zone tools is coplanar: a tile is placeable iff topH + bottomH === leftH + rightH (single plane), every corner is above sea level, and the tile is not water. Flat tiles are the trivial subset; uniform N-S/E-W ramps qualify; triangle wedges and saddles do not. Simulation building spawn (World.tick) and save-load building-footprint validation deliberately stay strict-flat — building sprites are not tilted-ready — so a coplanar non-flat tile accepts player-placed roads or zones but never spawns a building, and loading a save with a building footprint on a non-flat tile is rejected. Structure tools (power plant through central station) are strict-flat for the same reason: the loader rejects a structure on any slope, so `classifyStructurePlacement` checks `Terrain.isFlatArea`, not `World.canBuildAt`, which would let a 1×1 park or water tower onto a ramp. `Terrain.getTerrainShape` remains a visual label used for rough-cell darkening; it does not gate building. Buildings (`CubeBuildingVisual`) lift to `terrain.getRenderHeight`, which is the tile's max corner height. Per-triangle terrain shading is driven by a single world-space light vector `LIGHT_DIR_WORLD` in `game/render/visuals/lighting.ts`; future map-rotation work has a single lighting input to update rather than scattered magic numbers.
+The render layer derives smooth slope geometry from shared vertex heights: `tileCornerHeights` reads a tile's four corner vertices directly, so adjacent tiles share identical edge/corner coordinates by construction. There is no separate in-bounds wall renderer; multi-step cliffs render as steep continuous ramps with per-triangle shading for depth cues. Map-edge tiles render an OOB skirt (`DiamondOOBSkirt`) so the world doesn't appear to float. Buildability for player-placed Road and Zone tools is coplanar: a tile is placeable iff topH + bottomH === leftH + rightH (single plane), every corner is above sea level, and the tile is not water. Flat tiles are the trivial subset; uniform N-S/E-W ramps qualify; triangle wedges and saddles do not. Simulation building spawn (World.tick) and save-load building-footprint validation deliberately stay strict-flat — building sprites are not tilted-ready — so a coplanar non-flat tile accepts player-placed roads or zones but never spawns a building, and loading a save with a building footprint on a non-flat tile is rejected. Structure tools (power plant through central station) are strict-flat for the same reason: the loader rejects a structure on any slope, so `classifyStructurePlacement` checks `Terrain.isFlatArea`, not `World.canBuildAt`, which would let a 1×1 park or water tower onto a ramp. `Terrain.getTerrainShape` remains a visual label used for rough-cell darkening; it does not gate building. Buildings (`ZoneBuildingVisual`) lift to `terrain.getRenderHeight`, which is the tile's max corner height. Per-triangle terrain shading is driven by a single world-space light vector `LIGHT_DIR_WORLD` in `game/render/visuals/lighting.ts`; future map-rotation work has a single lighting input to update rather than scattered magic numbers.
 
 ### Rendering Strategy
 
-- **Per-tile Graphics**: each visible tile/building owns its own Pixi `Graphics` (no shared batch). `DiamondTileVisual` and `CubeBuildingVisual` mount on demand.
-- **Viewport culling**: `viewportCulling.visibleTileBounds()` returns **separate `terrain` and `buildings` tile-index ranges** from camera state; the buildings range is expanded by `MAX_BUILDING_LIFT_PX` so lifted cube tops near the viewport edge aren't clipped. `TileRenderer` mounts only tiles within those bounds, and unmounts/destroys their visuals when they leave the view (they're rebuilt on remount).
+- **Per-tile Graphics**: each visible tile/building owns its own Pixi `Graphics`. `DiamondTileVisual` and `ZoneBuildingVisual` mount on demand. Buildings that look the same share one `GraphicsContext`, cached by type, level, density, size, look (one of 16, from the building id) and condition (powered, unpowered, abandoned). Building contexts set `batchMode = 'batch'`, because Pixi stops batching on its own at 200 vertices.
+- **Building recipes**: `zoneBuildings` and `civicBuildings` are pure functions that fill a `BuildingKit` with flat-colored polygons; `paintKit` turns them into Pixi drawings. The kit also reports `badge`, the point on the highest roof where `UtilityStatusOverlay` puts the no-power and no-water icons, apart from `top`, the highest point drawn.
+- **Draw order**: `depthRanks` in `depthOrder.ts` gives every map cell a back-to-front rank, and all cells of one building or structure share it. A single key per rectangle cannot order long buildings beside small ones. `TileRenderer` owns the `DepthOrder`, updates it on a full pass or when buildings change, and passes it on through `PixiApp` to `StructureRenderer` and `DecorationRenderer`. Shadows lie below every rank, and parks just above the shadows.
+- **Viewport culling**: `viewportCulling.visibleTileBounds()` returns **separate `terrain` and `buildings` tile-index ranges** from camera state; the buildings range is expanded by `MAX_BUILDING_LIFT_PX` so tall buildings near the viewport edge aren't clipped. `TileRenderer` mounts only tiles within those bounds, and unmounts/destroys their visuals when they leave the view (they're rebuilt on remount).
 - **Visual registry**: `visuals/visualRegistry.ts` holds two maps — `terrainByType` (TileType → terrain visual instance) and `buildingByType` (BuildingType → building visual instance) — registered at startup. Decouples tile/building data from polygon shapes.
 - **React ↔ Pixi bridge**: `GameCanvas` keeps the latest callbacks in `callbacksRef` and exposes a `stableForwarders` ref whose identity never changes — the mount effect captures forwarders once, so React re-renders never re-mount the Pixi session.
 - **Slope geometry**: `tileCornerHeights(terrain, x, y)` is the single source of truth for the four diamond corner heights; `projectTileCornerScreen(tile, corner, cornerHeight)` in `IsoTransform.ts` is the single source of truth for screen projection. `computeTerrainZIndex(renderHeight, x, y)` lives in `game/render/terrain/terrainZIndex.ts` as a pure helper used by both `DiamondTileVisual` (mount zIndex) and `screenToTileWithTerrain` (same-band tie-break). `DiamondTileVisual` uses corner heights for top fill + outline + per-triangle shading; `screenToTileWithTerrain` uses them for the picking hit-test over a `MAX_ELEVATION`-row neighborhood scan. `polygonContains` uses inclusive boundary semantics. `SelectionRenderer` uses corner heights for hover/select/drag-preview outlines. All five callers read from the same helpers.
-- **Lighting model**: `lighting.ts` defines `LIGHT_DIR_WORLD` (surface-to-light; currently world pure-west `+` above, which iso-projects to screen ~10 o'clock — visually "upper-left / NW on screen") and `faceBrightness(normal)` (`AMBIENT + DIFFUSE * max(0, dot(normal, LIGHT_DIR_WORLD)) / FLAT_DOT`, normalized so flat-up maps to exactly 1.0 — preserves the current flat-tile palette). The `y = 0` component is a design choice: world N/S slope normals get equal brightness; E-W contrast is the dominant cue. `DiamondTileVisual` lifts each triangle's three corners to tile/world space `(x, y, h * LIGHTING_Z_SCALE)`, takes `upwardTriangleNormal` (scoped to terrain top triangles; cube side faces would need a different helper), and shades via `faceBrightness`. Cube drop-shadow direction is derived from the same vector via `shadowOffsetScreen(z)` (length scaled by `SHADOW_LENGTH_SCALE` for a stylized look). Cube face brightness (currently 55% / 75% in `CubeBuildingVisual`) is a planned follow-up.
+- **Lighting model**: `lighting.ts` defines `LIGHT_DIR_WORLD` (surface-to-light; currently world pure-west `+` above, which iso-projects to screen ~10 o'clock — visually "upper-left / NW on screen") and `faceBrightness(normal)` (`AMBIENT + DIFFUSE * max(0, dot(normal, LIGHT_DIR_WORLD)) / FLAT_DOT`, normalized so flat-up maps to exactly 1.0 — preserves the current flat-tile palette). The `y = 0` component is a design choice: world N/S slope normals get equal brightness; E-W contrast is the dominant cue. `DiamondTileVisual` lifts each triangle's three corners to tile/world space `(x, y, h * LIGHTING_Z_SCALE)`, takes `upwardTriangleNormal` (scoped to terrain top triangles; vertical walls would need a different helper), and shades via `faceBrightness`. Building drop-shadow direction is derived from the same vector via `shadowOffsetScreen(z)` (length scaled by `SHADOW_LENGTH_SCALE` for a stylized look). Building walls do not use it: they have fixed factors, 0.74 left and 1.0 right, in `buildingKit.ts`.
 
 ### React StrictMode Safety
 
