@@ -199,7 +199,7 @@ function powerPlant(k: BuildingKit): void {
 
 function coolingTower(k: BuildingKit, x: number, y: number): void {
   const CONCRETE = 0xe3ded4;
-  k.round(
+  k.chimney(
     x,
     y,
     [

@@ -58,6 +58,7 @@ export default defineConfig({
         'game/render/mapEdge.ts',
         'game/render/life/carTraffic.ts',
         'game/render/life/carShape.ts',
+        'game/render/life/chimneySmoke.ts',
         'game/render/life/quadWriter.ts',
         'game/render/startTile.ts',
         'game/render/mapPicture.ts',

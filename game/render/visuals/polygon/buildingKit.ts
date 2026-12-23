@@ -10,6 +10,8 @@ import { fracToLocal, massingBoxFaces, massingGableFaces, type FracRect, type Po
 export type Shape = { points: Point[]; color: number; outline?: boolean; line?: number };
 /** A ground rect and the height of what stands on it. */
 export type Mass = { rect: FracRect; top: number };
+/** Middle of the opening in anchor-local px, and half its width. */
+export type Chimney = Point & { radius: number };
 export type Condition = 'normal' | 'unpowered' | 'derelict';
 /** Tile axis a ridge or a row of teeth runs along. */
 export type Axis = 'x' | 'y';
@@ -125,6 +127,8 @@ export class BuildingKit {
   top = 0;
   /** Middle of the highest roof in anchor-local px: where a status badge sits. Only `roof` moves it. */
   badge: Point = { x: 0, y: 0 };
+  /** Mouths of the chimneys, for the smoke. */
+  readonly chimneys: Chimney[] = [];
   private roofZ = 0;
 
   constructor(readonly condition: Condition, readonly seed: number) {}
@@ -337,6 +341,13 @@ export class BuildingKit {
     this.roof(r, h + rise / 2);
     this.top = Math.max(this.top, top);
     return this.walls(r, 0, h);
+  }
+
+  /** Round body with an open top that smokes while the building is at work. */
+  chimney(cx: number, cy: number, sections: ReadonlyArray<RoundSection>, mouth: number, n: number): void {
+    this.round(cx, cy, sections, mouth, n);
+    const [top, radius] = sections[sections.length - 1];
+    this.chimneys.push({ ...fracToLocal(cx, cy, top), radius: radius * CIRCLE_X });
   }
 
   /** Round body (stack, silo, tank) from its sections, bottom up; `n` segments per half. */

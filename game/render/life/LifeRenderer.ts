@@ -2,8 +2,8 @@
  * Draws what moves in the city, among the buildings.
  *
  * Changing the draw order, or adding and removing objects, makes Pixi collect the whole stage again, about 10 ms in a big
- * city. So a car is not an object: one mesh per road layer (see depthOrder.ts) holds all cars on it, and only its points
- * change from frame to frame.
+ * city. So a car or a puff is not an object: one mesh per road layer (see depthOrder.ts) holds all cars on it and the smoke
+ * of the layer behind it, and only its points change from frame to frame.
  */
 
 import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
@@ -14,16 +14,19 @@ import type { DepthOrder } from '../depthOrder';
 import { iterateVisibleTiles, type TileBounds, type VisibleTileBounds } from '../viewportCulling';
 import { AXLE_DISTANCE, CarTraffic, carOpacity, streetsOf, type Car, type Streets, type View } from './carTraffic';
 import { CAR_COLORS, CAR_SWATCHES, drawCar } from './carShape';
+import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
+
+const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES];
 
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
 const PACE = [0, 1, 1.3, 1.6];
 
-/** Cars are gone below the first zoom and fully there from the second. */
+/** Cars and smoke are gone below the first zoom and fully there from the second. */
 const FADE_ZOOM = [0.42, 0.5] as const;
 
 class SwatchMesh {
-  readonly writer = new QuadWriter(CAR_SWATCHES);
+  readonly writer = new QuadWriter(SWATCHES);
   readonly mesh: Mesh;
   private readonly geometry: MeshGeometry;
 
@@ -55,6 +58,9 @@ class SwatchMesh {
   }
 }
 
+/** In front of its whole block, behind the buildings across the next road. */
+const smokeLayer = ({ tile }: SmokingChimney, depth: DepthOrder): number => depth.layerAt(tile.x, tile.y) + 1;
+
 /** Height of the ground at a point of the map, in px. */
 function groundLift(terrain: Terrain, x: number, y: number): number {
   const [tx, ty] = [Math.floor(x), Math.floor(y)];
@@ -68,9 +74,11 @@ export class LifeRenderer {
   private readonly layers = new Map<number, SwatchMesh>();
   private readonly texture: Texture;
   private lastBounds = '';
+  /** Seconds the smoke has moved. */
+  private clock = 0;
 
   constructor(private readonly buildingContainer: Container) {
-    const { pixels, width, height } = colorPicture(CAR_SWATCHES);
+    const { pixels, width, height } = colorPicture(SWATCHES);
     this.texture = new Texture({
       source: new BufferImageSource({ resource: pixels, width, height, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }),
     });
@@ -84,14 +92,21 @@ export class LifeRenderer {
       return;
     }
     const streets = streetsOf(world);
-    this.traffic.step(seconds * PACE[speed], streets, view);
-    this.prepareLayers(world, depth, bounds.terrain);
+    const moved = seconds * PACE[speed];
+    this.clock += moved;
+    this.traffic.step(moved, streets, view);
+    const chimneys = smokingChimneys(world, view);
+    this.prepareLayers(world, depth, bounds.terrain, chimneys);
 
     for (const { writer } of this.layers.values()) writer.begin();
     // Cars on one road can hide each other.
     const middle = ({ front, rear }: Car) => front.x + front.y + rear.x + rear.y;
     for (const car of [...this.traffic.cars].sort((a, b) => middle(a) - middle(b))) {
       this.draw(car, streets, world.getTerrain(), depth, opacity);
+    }
+    for (const chimney of chimneys) {
+      const { writer } = this.layer(smokeLayer(chimney, depth), depth);
+      drawPuffs(writer, puffsAbove(chimney, this.clock), opacity);
     }
     for (const layer of this.layers.values()) layer.upload();
   }
@@ -128,11 +143,11 @@ export class LifeRenderer {
   }
 
   /** Have the layers of all roads in view ready when the view moves by a tile, because then the stage changes anyway. */
-  private prepareLayers(world: World, depth: DepthOrder, bounds: TileBounds): void {
+  private prepareLayers(world: World, depth: DepthOrder, bounds: TileBounds, chimneys: SmokingChimney[]): void {
     const key = `${bounds.minX},${bounds.maxX},${bounds.minY},${bounds.maxY}`;
     if (key === this.lastBounds) return;
     this.lastBounds = key;
-    const used = new Set<number>();
+    const used = new Set(chimneys.map((chimney) => smokeLayer(chimney, depth)));
     for (const { x, y } of iterateVisibleTiles(bounds)) {
       if (world.getMap().getTile(x, y)?.type === TileType.ROAD) used.add(depth.layerAt(x, y));
     }

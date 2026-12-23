@@ -540,7 +540,7 @@ function stacks(
 
 function stack(k: BuildingKit, x: number, y: number, top: number, r: number): void {
   const band = 6;
-  k.round(
+  k.chimney(
     x,
     y,
     [
