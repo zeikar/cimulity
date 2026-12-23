@@ -6,16 +6,13 @@
  * any rule that reads happiness, not only migrationPace, and scores these towns never reach.
  */
 
-import { afterEach, expect, vi } from 'vitest';
+import { afterEach, expect } from 'vitest';
 import { World } from '../core/World';
 import type { Building } from '../core/Building';
 import { MILESTONES } from '../core/milestones';
 import { NEUTRAL_HAPPINESS } from '../core/migrationPace';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag } from './CommandDispatcher';
-
-// These play hundreds of ticks; the default 5 s is too tight for a slow CI machine.
-vi.setConfig({ testTimeout: 20_000 });
 
 export type Forced = (() => number) | null;
 

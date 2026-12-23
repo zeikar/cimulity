@@ -969,7 +969,7 @@ describe('World.tick() — central station density', () => {
     }
     expect(flips).toBe(0);
     expect([...world.getMap().getBuildings().iterBuildings()].some((b) => b.density > 0)).toBe(true);
-  }, 30_000);
+  });
 });
 
 describe('World.tick() — Branch B road-access gate', () => {
