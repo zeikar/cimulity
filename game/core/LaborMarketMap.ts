@@ -52,7 +52,7 @@ export class LaborMarketMap {
     return this.result.jobsFilled;
   }
 
-  /** Leftover capacity at job nodes reachable by at least one origin BFS (fillable vacancies). */
+  /** Leftover capacity at job nodes on a road network some worker lives on (fillable vacancies). */
   getReachableUnfilledJobs(): number {
     return this.result.reachableUnfilledJobs;
   }

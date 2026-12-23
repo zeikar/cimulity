@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { accessNodeFor, buildStructureOwned, isRoadNode } from './roadGraph';
+import { accessNodeFor, buildStructureOwned, isRoadNode, roadNeighbours } from './roadGraph';
 import { GameMap } from './Map';
 import { BuildingMap, type BuildingType } from './Building';
 import { StructureMap } from './StructureMap';
@@ -206,5 +206,24 @@ describe('isRoadNode', () => {
     // Use a regular in-bounds non-road tile instead to cover the null branch
     // indirectly: tile exists but is GRASS, so false.
     expect(isRoadNode(map, owned, idxOf(w, 0, 0))).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// roadNeighbours
+// ---------------------------------------------------------------------------
+
+describe('roadNeighbours', () => {
+  it('lists N, S, W, E road cells, without map edges and structure-owned roads', () => {
+    const w = 3;
+    const map = makeMap(w, 3, [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }]);
+    const sm = new StructureMap(w, 3);
+    sm.addStructure({ type: 'park', footprint: [{ x: 2, y: 1 }], anchor: { x: 2, y: 1 } });
+    const neighbours = roadNeighbours(map, sm);
+    const beside = (x: number, y: number) => [...neighbours.slice(4 * idxOf(w, x, y), 4 * idxOf(w, x, y) + 4)];
+    expect(beside(1, 1)).toEqual([idxOf(w, 1, 0), -1, idxOf(w, 0, 1), -1]);
+    // A row end is not beside the start of the next row.
+    expect(beside(2, 0)).toEqual([-1, -1, idxOf(w, 1, 0), -1]);
+    expect(beside(1, 2)).toEqual([idxOf(w, 1, 1), -1, -1, -1]);
   });
 });

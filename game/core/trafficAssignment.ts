@@ -13,7 +13,8 @@
  *     `nextHop = -1`). At discovery of an unvisited ROAD (non-structure)
  *     neighbour it records `destDist[n] = destDist[cur] + 1` and
  *     `nextHop[n] = cur`, yielding per road node the hop-distance to that exact
- *     destination plus the next hop toward it.
+ *     destination plus the next hop toward it. It ends once every origin of
+ *     the group is found: the rest of the network carries none of its flows.
  *   - For each flow in the group, walk `nextHop` from `flow.originNode` to the
  *     destination adding `flow.count` to every node on the path (incl. the
  *     destination). Termination is guaranteed: `destDist` strictly decreases by
@@ -34,7 +35,7 @@ import type { GameMap } from './Map';
 import type { StructureMap } from './StructureMap';
 import type { CommuteFlow } from './laborMarket';
 import { POPULATION_PER_TILE_LEVEL } from './growthConstants';
-import { ORTHOGONAL, buildStructureOwned, isRoadNode } from './roadGraph';
+import { roadNeighbours } from './roadGraph';
 
 /**
  * Trip volume (road-tile load) at which a road tile is considered fully
@@ -113,13 +114,9 @@ export function assignTraffic(
   structures: StructureMap,
   flows: ReadonlyArray<CommuteFlow>,
 ): Uint8Array {
-  const w = map.getWidth();
-  const h = map.getHeight();
-  const out = new Uint8Array(w * h);
-
-  // Mark every cell owned by ANY structure so the road graph never routes
-  // through a placed structure footprint (mirrors the sibling propagators).
-  const structureOwned = buildStructureOwned(map, structures);
+  const nodeCount = map.getWidth() * map.getHeight();
+  const out = new Uint8Array(nodeCount);
+  const neighbours = roadNeighbours(map, structures);
 
   // Group flows by destination node so one reverse BFS serves every flow that
   // shares a destination, while keeping routing EXACT per destination.
@@ -131,10 +128,10 @@ export function assignTraffic(
   }
 
   // Reverse BFS state, reused across destinations. -1 = unvisited.
-  const destDist = new Int32Array(w * h);
-  const nextHop = new Int32Array(w * h);
+  const destDist = new Int32Array(nodeCount);
+  const nextHop = new Int32Array(nodeCount);
   const queue: number[] = [];
-  const load = new Float64Array(w * h);
+  const load = new Float64Array(nodeCount);
 
   for (const [destNode, group] of byDest) {
     // Reset BFS state for this destination.
@@ -143,25 +140,20 @@ export function assignTraffic(
     queue.length = 0;
     destDist[destNode] = 0;
     queue.push(destNode);
+    const originsLeft = new Set(group.map((flow) => flow.originNode));
+    originsLeft.delete(destNode);
 
     // Reverse BFS over ROAD (non-structure) cells from this single destination.
     let qHead = 0;
-    while (qHead < queue.length) {
+    while (qHead < queue.length && originsLeft.size > 0) {
       const idx = queue[qHead++];
-      const cx = idx % w;
-      const cy = (idx - cx) / w;
-      const d = destDist[idx];
-
-      for (const { dx, dy } of ORTHOGONAL) {
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-        const nIdx = ny * w + nx;
-        if (destDist[nIdx] !== -1) continue; // already visited
-        if (!isRoadNode(map, structureOwned, nIdx)) continue;
-        destDist[nIdx] = d + 1;
-        nextHop[nIdx] = idx;
-        queue.push(nIdx);
+      for (let i = 4 * idx; i < 4 * idx + 4; i++) {
+        const next = neighbours[i];
+        if (next === -1 || destDist[next] !== -1) continue; // no road, or already visited
+        destDist[next] = destDist[idx] + 1;
+        nextHop[next] = idx;
+        queue.push(next);
+        originsLeft.delete(next);
       }
     }
 

@@ -96,3 +96,27 @@ export function isRoadNode(
   const tile = map.getTile(x, y);
   return tile !== null && tile.type === TileType.ROAD;
 }
+
+/**
+ * The road network as a table, so that a search does not look every tile up again: entries
+ * `4 * node` to `4 * node + 3` are the ROAD nodes beside `node` in `ORTHOGONAL` order, or -1.
+ */
+export function roadNeighbours(map: GameMap, structures: StructureMap): Int32Array {
+  const w = map.getWidth();
+  const h = map.getHeight();
+  const structureOwned = buildStructureOwned(map, structures);
+  const neighbours = new Int32Array(4 * w * h).fill(-1);
+  for (let node = 0; node < w * h; node++) {
+    if (!isRoadNode(map, structureOwned, node)) continue;
+    const x = node % w;
+    const y = (node - x) / w;
+    // Written from the road's side: `node` is the neighbour of the cell one step back.
+    ORTHOGONAL.forEach(({ dx, dy }, step) => {
+      const fromX = x - dx;
+      const fromY = y - dy;
+      if (fromX < 0 || fromX >= w || fromY < 0 || fromY >= h) return;
+      neighbours[4 * (fromY * w + fromX) + step] = node;
+    });
+  }
+  return neighbours;
+}

@@ -3,11 +3,12 @@
  *
  * Each non-abandoned residential building is a worker ORIGIN; each
  * non-abandoned commercial/industrial building is a job DESTINATION with finite
- * capacity. Workers are matched to jobs greedily, nearest-with-overflow: from
- * an origin's access node a forward BFS ranks reachable job nodes by road-hop
- * distance, and the origin's workers fill the nearest job-with-remaining-
- * capacity first, spilling to the next nearest when it fills. Leftover workers
- * are unemployed.
+ * capacity. Workers are matched to jobs greedily, nearest-with-overflow: a
+ * forward BFS leaves an origin's access node one ring of equal road-hop
+ * distance at a time, and the origin's workers fill the nearest job-with-
+ * remaining-capacity first (lowest node index within a ring), spilling to the
+ * next nearest when it fills. The search ends once every worker has a job.
+ * Leftover workers are unemployed.
  *
  * Capacity is GLOBAL and consumed in deterministic origin order (ascending
  * access-node index, then ascending building id); this order-dependence is
@@ -24,7 +25,7 @@ import type { GameMap } from './Map';
 import type { StructureMap } from './StructureMap';
 import type { BuildingMap } from './Building';
 import { buildingCapacity } from './buildingCapacity';
-import { ORTHOGONAL, accessNodeFor, buildStructureOwned, isRoadNode } from './roadGraph';
+import { accessNodeFor, roadNeighbours } from './roadGraph';
 
 /** One aggregate commute: `count` workers route from `originNode` to `destNode`. */
 export interface CommuteFlow {
@@ -55,7 +56,7 @@ export interface LaborResult {
   /** Jobs actually filled (== `employed`; jobs are never over-filled). */
   jobsFilled: number;
   /**
-   * Leftover capacity at job nodes reachable by at least one origin BFS
+   * Leftover capacity at job nodes on a road network some worker lives on
    * (fillable vacancies; excludes road-less / unreachable jobs).
    */
   reachableUnfilledJobs: number;
@@ -80,16 +81,12 @@ export function computeLaborMarket(
   structures: StructureMap,
   buildings: BuildingMap,
 ): LaborResult {
-  const w = map.getWidth();
-  const h = map.getHeight();
-
-  // Mark every structure-owned cell so the road BFS never routes through a
-  // placed structure footprint (mirrors the sibling propagators).
-  const structureOwned = buildStructureOwned(map, structures);
+  const nodeCount = map.getWidth() * map.getHeight();
+  const neighbours = roadNeighbours(map, structures);
 
   // Remaining job capacity per (access-only) destination node. Two job
   // buildings sharing an access node merge into one entry.
-  const capByNode = new Map<number, number>();
+  const capByNode = new Float64Array(nodeCount);
   const origins: Origin[] = [];
   let jobsCapacity = 0;
   let unemployed = 0;
@@ -101,7 +98,7 @@ export function computeLaborMarket(
       const cap = buildingCapacity(b);
       jobsCapacity += cap; // counts even when there is no road access
       const node = accessNodeFor(map, b);
-      if (node >= 0) capByNode.set(node, (capByNode.get(node) ?? 0) + cap);
+      if (node >= 0) capByNode[node] += cap;
       continue;
     }
 
@@ -110,7 +107,8 @@ export function computeLaborMarket(
       const node = accessNodeFor(map, b);
       if (node < 0) {
         unemployed += workers; // road-less worker → straight to unemployed
-      } else {
+      } else if (workers > 0) {
+        // A level-0 home has no workers, so it must not make a vacancy count as reachable.
         origins.push({ node, workers, id: b.id });
       }
     }
@@ -122,77 +120,54 @@ export function computeLaborMarket(
   const flows: CommuteFlow[] = [];
   let employed = 0;
 
-  // Job nodes reached by at least one origin's BFS (recorded BEFORE capacity
-  // draining so fully-drained-but-reached nodes are still counted).
-  const reachedJobNodes = new Set<number>();
-
-  // Per-origin forward BFS over road nodes; visited via -1 dist sentinel.
-  const dist = new Int32Array(w * h);
-  const queue: number[] = [];
+  // Per-origin forward BFS over road nodes.
+  const visited = new Uint8Array(nodeCount);
 
   for (const origin of origins) {
-    // Level-0 residential buildings have 0 workers. Skip them so they do not
-    // run the BFS and inflate reachableUnfilledJobs — consistent with Demand
-    // treating level-0 as contributing nothing to population/employment.
-    if (origin.workers <= 0) continue;
     let workersLeft = origin.workers;
+    visited.fill(0);
+    visited[origin.node] = 1;
+    let ring = [origin.node];
 
-    // Fresh BFS from the origin access node. The access node IS a road cell
-    // (accessNodeFor returns a ROAD cell), so seed dist = 0 there.
-    dist.fill(-1);
-    queue.length = 0;
-    dist[origin.node] = 0;
-    queue.push(origin.node);
-
-    // Reachable job nodes with remaining capacity, paired with hop distance.
-    const reachable: Array<{ node: number; dist: number }> = [];
-
-    let qHead = 0;
-    while (qHead < queue.length) {
-      const idx = queue[qHead++];
-      const d = dist[idx];
-
-      if ((capByNode.get(idx) ?? 0) > 0) {
-        reachable.push({ node: idx, dist: d });
-        // Record reachability BEFORE draining so the node stays "reached"
-        // even after its capacity is later consumed.
-        reachedJobNodes.add(idx);
+    while (ring.length > 0 && workersLeft > 0) {
+      const nextRing: number[] = [];
+      const jobNodes: number[] = [];
+      for (const node of ring) {
+        if (capByNode[node] > 0) jobNodes.push(node);
+        for (let i = 4 * node; i < 4 * node + 4; i++) {
+          const next = neighbours[i];
+          if (next === -1 || visited[next] === 1) continue;
+          visited[next] = 1;
+          nextRing.push(next);
+        }
       }
 
-      const cx = idx % w;
-      const cy = (idx - cx) / w;
-      for (const { dx, dy } of ORTHOGONAL) {
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-        const nIdx = ny * w + nx;
-        if (dist[nIdx] !== -1) continue; // already visited
-        if (!isRoadNode(map, structureOwned, nIdx)) continue;
-        dist[nIdx] = d + 1;
-        queue.push(nIdx);
-      }
-    }
-
-    // Nearest-first, tie-break by node index for determinism.
-    reachable.sort((a, b) => (a.dist - b.dist) || (a.node - b.node));
-
-    for (const { node } of reachable) {
-      if (workersLeft === 0) break;
-      const avail = capByNode.get(node) ?? 0;
-      const take = Math.min(workersLeft, avail);
-      if (take > 0) {
+      // Equally near: tie-break by node index for determinism.
+      jobNodes.sort((a, b) => a - b);
+      for (const node of jobNodes) {
+        if (workersLeft === 0) break;
+        const take = Math.min(workersLeft, capByNode[node]);
         flows.push({ originNode: origin.node, destNode: node, count: take });
-        capByNode.set(node, avail - take);
+        capByNode[node] -= take;
         workersLeft -= take;
         employed += take;
       }
+      ring = nextRing;
     }
 
     unemployed += workersLeft; // any workers with no reachable job
   }
 
+  // One search from every home at once: the searches above stop early, so they do not know every
+  // vacancy a worker could reach.
   let reachableUnfilledJobs = 0;
-  for (const node of reachedJobNodes) reachableUnfilledJobs += capByNode.get(node) ?? 0;
+  const reached = new Set(origins.map((origin) => origin.node));
+  for (const node of reached) {
+    reachableUnfilledJobs += capByNode[node];
+    for (let i = 4 * node; i < 4 * node + 4; i++) {
+      if (neighbours[i] !== -1) reached.add(neighbours[i]);
+    }
+  }
 
   return {
     flows,
