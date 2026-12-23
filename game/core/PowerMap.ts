@@ -68,39 +68,3 @@ export function isBuildingPowered(
   }
   return false;
 }
-
-const ORTHOGONAL_OFFSETS = [
-  { dx: 0, dy: -1 },
-  { dx: 0, dy: 1 },
-  { dx: -1, dy: 0 },
-  { dx: 1, dy: 0 },
-] as const;
-
-/**
- * Grid-connectivity predicate for player-placed STRUCTURES. Unlike a building,
- * a structure's own footprint cells are never marked powered (the propagation
- * excludes all structure-owned cells), so scanning the footprint like
- * `isBuildingPowered` would always be false. A structure is connected to the
- * power grid iff any cell orthogonally adjacent to its footprint is a powered
- * ROAD cell — i.e. it sits directly next to a road carrying power. We require a
- * road specifically (not just any powered cell): the propagation also powers
- * the 1-tile grass halo around powered roads, so an "any powered neighbour"
- * check would falsely report a structure two tiles from the road (touching the
- * halo, not the road) as powered. Used by the inspect-tile panel for service
- * structures (police/fire/hospital/school).
- */
-export function isStructurePowered(
-  structure: { footprint: ReadonlyArray<{ x: number; y: number }> },
-  power: PowerMap,
-  map: GameMap,
-): boolean {
-  for (const c of structure.footprint) {
-    for (const o of ORTHOGONAL_OFFSETS) {
-      const nx = c.x + o.dx;
-      const ny = c.y + o.dy;
-      const tile = map.getTile(nx, ny);
-      if (tile !== null && tile.type === TileType.ROAD && power.isPowered(nx, ny)) return true;
-    }
-  }
-  return false;
-}

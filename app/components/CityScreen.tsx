@@ -20,7 +20,7 @@ import { StatusBar } from './StatusBar';
 import { Tool } from '@/game/tools';
 import type { DataView } from '@/game/render/dataView';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
-import { tickUpdate } from '@/game/engine';
+import { inspectTile, tickUpdate } from '@/game/engine';
 import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
@@ -94,6 +94,10 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     setSim(update);
     // In the same event, not in an effect after it: a state-setting effect on every tick made fast building raise React error #185.
     setHistory((prev) => nextHistory(prev, sampleOf(update)));
+    setInspect((prev) => {
+      const info = prev && inspectTile(getWorld(), prev.info);
+      return info && { ...prev, info };
+    });
   }, []);
 
   // A SELECT click sends a snapshot and where it was; a non-SELECT click sends null, which dismisses the panel.
@@ -231,7 +235,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         />
         <div ref={middleRef} className="flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:grid-rows-[fit-content(100%)_minmax(0,1fr)] sm:p-2">
           <GoalCard status={milestone} reached={reachedMilestone} onDismiss={dismissMilestone} panelOpen={showing !== null} />
-          {inspect && <TileInfoPanel info={inspect.info} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
+          {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={setDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {IS_DEV && (

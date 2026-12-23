@@ -97,6 +97,7 @@ cimulity/
 │   │   ├── citySummary.ts        # Every home-screen sentence about a saved city
 │   │   ├── toolInfo.ts           # Name, group, price, upkeep and description of every tool
 │   │   ├── actionText.ts         # Every sentence of the strip and the refusal bubble, from an ActionPlan
+│   │   ├── tileText.ts           # Every sentence and row of the tile panel, from a TileInfo
 │   │   ├── laborStatus.ts        # Job numbers and the no-jobs warning, from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net flow, funded % and the money warning, from budget scalars
 │   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
@@ -126,6 +127,7 @@ cimulity/
 │   ├── engine/                   # Engine layer (dispatch + session)
 │   │   ├── CommandDispatcher.ts  # Routes commands to core
 │   │   ├── GameSession.ts        # Composition root
+│   │   ├── inspectTile.ts        # Everything the tile panel shows about one tile (pure read)
 │   │   └── devApi.ts             # window.__cimulity dev hooks
 │   │
 │   ├── audio/                    # Sound effects (leaf layer, called only by GameSession)
@@ -140,6 +142,7 @@ cimulity/
 │   │   ├── World.ts              # World state + tick logic
 │   │   ├── serviceFunding.ts     # Pure service-funding-ratio helpers (fundingPerMille)
 │   │   ├── milestones.ts         # Pure population tiers: thresholds, unlocks, next-tier rule
+│   │   ├── growthBlockers.ts     # Why a building does not take its next growth step
 │   │   ├── migrationPace.ts      # Happiness → how long homes wait between growth steps
 │   │   ├── downtown.ts           # Central station radius + isDowntown (density gate)
 │   │   ├── LandValueMap.ts       # Derived land-value field
@@ -376,6 +379,7 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 - **CSS only decides the layout**: React never reads the window size. `CityScreen` only stores on which side of the middle row the player clicked, so tile info opens away from the tile. Write every threshold in rem (`sm:`, `lg:`, `min-[55rem]:`); Tailwind sorts px queries before its rem ones, so a px threshold would lose to a smaller `sm:`.
 - **Colours** are the `@theme` tokens in `app/globals.css`: green is chosen or fine, amber is missing or locked, red is losing money or refused.
 - **Strip and bubble**: `GameSession` passes the `ActionPlan` of the hovered tile or drag to React (`onAction`) and plans it again after every tick, so price and lock stay true under a still mouse. A click or drag that changes nothing sends its plan and the pointer's position (`onRefused`). The session clears the plan after a change, because a new one on the same tile would at once refuse to build over what now stands there.
+- **Tile info**: `inspectTile` reads a tile when Select clicks it, and `CityScreen` reads the same tile again in every `onTickUpdate` while the panel is open. `growthBlockers` repeats the growth gates of `World.tick` as a list of reasons, so change it with them; its test plays a town and checks that no building with a blocker grows and none without one waits forever.
 - **Tool pictures**: `toolMiniatures.ts` draws them with the `BuildingKit` of the real buildings, on one tile and with few, large details. When a building's recipe changes its look, change its miniature too.
 - **Gestures**: `PointerHandler` tracks every pointer that is down and holds one gesture: `draw` (road, zones, terrain, Bulldoze), `pan` (Select and placed buildings) or `pinch`. A press that travels under 8 px is a click on the tile it began on; there is no `click` listener. A second finger turns any gesture into a pinch, and nothing builds until all fingers are up. Edge panning ignores fingers and rests while a gesture moves the map. The column of panels has `touch-action: none`, so the browser never scrolls or zooms the page; scrolling panel bodies allow `pan-y`.
 - **Focus**: `mousedown` on a button is prevented, so a mouse click leaves no focus behind and Space goes on pausing. A button reached with Tab gets Space itself.

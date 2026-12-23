@@ -17,6 +17,7 @@ const GLYPHS = {
   muted: <path {...stroke} d="M3 8v4h3l4 3.5v-11L6 8zM13 8l4 4M17 8l-4 4" />,
   menu: <path {...stroke} d="M3 9.5L10 4l7 5.5M5 8.5V16h10V8.5M8.5 16v-4h3v4" />,
   close: <path {...stroke} d="M5 5l10 10M15 5L5 15" />,
+  yes: <path {...stroke} d="M4 10.5l4 4 8-9" />,
   lock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,
 };
 

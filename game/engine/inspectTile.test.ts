@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { World } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import { inspectTile } from './inspectTile';
+import { executeClick, executeDrag } from './CommandDispatcher';
+import { Tool } from '../tools/Tool';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 
 function makeWorld(size = 6): World {
@@ -31,25 +33,6 @@ describe('inspectTile', () => {
     const info = inspectTile(world, { x: 1, y: 1 });
     // A fresh flat world has no power source, so no tile is powered.
     expect(info!.powered).toBe(false);
-  });
-
-  it('reports a power plant as powered even though its cells are never raw-powered', () => {
-    const world = makeWorld();
-    world.getStructureMap().addStructure({
-      type: 'power_plant',
-      footprint: [
-        { x: 1, y: 1 },
-        { x: 2, y: 1 },
-        { x: 1, y: 2 },
-        { x: 2, y: 2 },
-      ],
-      anchor: { x: 1, y: 1 },
-    });
-    world.recomputePower();
-    // The plant is a SOURCE: its footprint cells are never raw-powered...
-    expect(world.getPowerMap().isPowered(2, 2)).toBe(false);
-    // ...but the panel reports it powered since it's an active supplier.
-    expect(inspectTile(world, { x: 2, y: 2 })!.powered).toBe(true);
   });
 
   it('reports a building as powered when any footprint cell is powered', () => {
@@ -88,41 +71,6 @@ describe('inspectTile', () => {
     expect(info!.watered).toBe(false);
   });
 
-  it('reports a water tower as watered (source) and not powered; a power plant is the mirror', () => {
-    const towerWorld = makeWorld();
-    towerWorld.getStructureMap().addStructure({
-      type: 'water_tower',
-      footprint: [{ x: 1, y: 1 }],
-      anchor: { x: 1, y: 1 },
-    });
-    towerWorld.recomputeWater();
-    towerWorld.recomputePower();
-    // The tower is a water SOURCE: its cell is never raw-watered...
-    expect(towerWorld.getWaterMap().isWatered(1, 1)).toBe(false);
-    // ...but the panel reports it watered (active supplier), and not powered (not on the grid).
-    const tower = inspectTile(towerWorld, { x: 1, y: 1 })!;
-    expect(tower.watered).toBe(true);
-    expect(tower.powered).toBe(false);
-
-    // A power plant is the inverse: powered (its own source utility) but not watered.
-    const plantWorld = makeWorld();
-    plantWorld.getStructureMap().addStructure({
-      type: 'power_plant',
-      footprint: [
-        { x: 1, y: 1 },
-        { x: 2, y: 1 },
-        { x: 1, y: 2 },
-        { x: 2, y: 2 },
-      ],
-      anchor: { x: 1, y: 1 },
-    });
-    plantWorld.recomputePower();
-    plantWorld.recomputeWater();
-    const plant = inspectTile(plantWorld, { x: 2, y: 2 })!;
-    expect(plant.powered).toBe(true);
-    expect(plant.watered).toBe(false);
-  });
-
   it('reports a building as watered when any footprint cell is watered', () => {
     const world = makeWorld();
     // A 2x1 residential building spanning (2,2)-(3,2).
@@ -150,52 +98,6 @@ describe('inspectTile', () => {
     // Clicking the raw-unwatered cell still reports the building watered,
     // matching isBuildingWatered (the predicate growth uses).
     expect(inspectTile(world, { x: 3, y: 2 })!.watered).toBe(true);
-  });
-
-  it('reports a service structure (police) as powered AND watered when wired next to a powered/watered road', () => {
-    const world = makeWorld(8);
-    // Road line (2,0)-(4,0). Plant at (2,1) powers it; tower at (4,1) waters it.
-    for (const x of [2, 3, 4]) world.getMap().setTile(x, 0, createTile(x, 0, TileType.ROAD));
-    world.getStructureMap().addStructure({
-      type: 'power_plant',
-      footprint: [{ x: 2, y: 1 }, { x: 3, y: 1 }, { x: 2, y: 2 }, { x: 3, y: 2 }],
-      anchor: { x: 2, y: 1 },
-    });
-    world.getStructureMap().addStructure({
-      type: 'water_tower',
-      footprint: [{ x: 4, y: 1 }],
-      anchor: { x: 4, y: 1 },
-    });
-    // Police 2×2 at (5,0)..(6,1): cell (5,0) is adjacent to powered+watered road (4,0).
-    world.getStructureMap().addStructure({
-      type: 'police_station',
-      footprint: [{ x: 5, y: 0 }, { x: 6, y: 0 }, { x: 5, y: 1 }, { x: 6, y: 1 }],
-      anchor: { x: 5, y: 0 },
-    });
-    world.recomputePower();
-    world.recomputeWater();
-
-    const info = inspectTile(world, { x: 5, y: 0 })!;
-    expect(info.structure).toEqual({ type: 'police_station' });
-    expect(info.powered).toBe(true);
-    expect(info.watered).toBe(true);
-  });
-
-  it('reports a service structure as NOT powered/watered when the adjacent road has no plant/tower', () => {
-    const world = makeWorld(8);
-    // A plain road with no power plant / water tower → ungridded.
-    world.getMap().setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    world.getStructureMap().addStructure({
-      type: 'fire_station',
-      footprint: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }],
-      anchor: { x: 1, y: 1 },
-    });
-    world.recomputePower();
-    world.recomputeWater();
-
-    const info = inspectTile(world, { x: 1, y: 1 })!;
-    expect(info.powered).toBe(false);
-    expect(info.watered).toBe(false);
   });
 
   it('reports land value in [0, 1]', () => {
@@ -423,6 +325,7 @@ describe('inspectTile', () => {
       capacity: 35,
       lotWidth: 1,
       maxDensity: 1,
+      blockers: ['full'],
     });
     expect(info!.structure).toBeNull();
   });
@@ -524,7 +427,7 @@ describe('inspectTile', () => {
       anchor: { x: 1, y: 1 },
     });
     const info = inspectTile(world, { x: 2, y: 2 });
-    expect(info!.structure).toEqual({ type: 'power_plant' });
+    expect(info!.structure).toEqual({ type: 'power_plant', connected: false });
     expect(info!.building).toBeNull();
   });
 
@@ -563,32 +466,10 @@ describe('inspectTile', () => {
       expect(info.serviceCovered).toBe(true);
     });
 
-    it('reports isServiceSource true, coverage 0, serviceCovered false for a police_station tile', () => {
-      const world = makeWorld(SIZE);
-      // police_station requires a 2×2 footprint (same as power_plant).
-      world.getStructureMap().addStructure({
-        type: 'police_station',
-        footprint: [
-          { x: 1, y: 1 },
-          { x: 2, y: 1 },
-          { x: 1, y: 2 },
-          { x: 2, y: 2 },
-        ],
-        anchor: { x: 1, y: 1 },
-      });
-      // Even if the raw array had a value, the source tile should read 0/false.
-      world.getServiceCoverageMap().getRaw()[2 * SIZE + 2] = 200;
-      const info = inspectTile(world, { x: 2, y: 2 })!;
-      expect(info.isServiceSource).toBe(true);
-      expect(info.coverage).toBe(0);
-      expect(info.serviceCovered).toBe(false);
-    });
-
     it('reports coverage 0 and serviceCovered false for an uncovered tile', () => {
       const world = makeWorld(SIZE);
       // Raw array defaults to 0 — no seeding needed.
       const info = inspectTile(world, { x: 3, y: 3 })!;
-      expect(info.isServiceSource).toBe(false);
       expect(info.coverage).toBe(0);
       expect(info.serviceCovered).toBe(false);
     });
@@ -622,32 +503,10 @@ describe('inspectTile', () => {
       expect(info.fireServiceCovered).toBe(true);
     });
 
-    it('reports isFireSource true, fireCoverage 0, fireServiceCovered false for a fire_station tile', () => {
-      const world = makeWorld(SIZE);
-      // fire_station requires a 2×2 footprint (same as power_plant).
-      world.getStructureMap().addStructure({
-        type: 'fire_station',
-        footprint: [
-          { x: 1, y: 1 },
-          { x: 2, y: 1 },
-          { x: 1, y: 2 },
-          { x: 2, y: 2 },
-        ],
-        anchor: { x: 1, y: 1 },
-      });
-      // Even if the raw array had a value, the source tile should read 0/false.
-      world.getFireCoverageMap().getRaw()[2 * SIZE + 2] = 200;
-      const info = inspectTile(world, { x: 2, y: 2 })!;
-      expect(info.isFireSource).toBe(true);
-      expect(info.fireCoverage).toBe(0);
-      expect(info.fireServiceCovered).toBe(false);
-    });
-
     it('reports fireCoverage 0 and fireServiceCovered false for an uncovered tile', () => {
       const world = makeWorld(SIZE);
       // Raw array defaults to 0 — no seeding needed.
       const info = inspectTile(world, { x: 3, y: 3 })!;
-      expect(info.isFireSource).toBe(false);
       expect(info.fireCoverage).toBe(0);
       expect(info.fireServiceCovered).toBe(false);
     });
@@ -681,32 +540,10 @@ describe('inspectTile', () => {
       expect(info.hospitalServiceCovered).toBe(true);
     });
 
-    it('reports isHospitalSource true, hospitalCoverage 0, hospitalServiceCovered false for a hospital tile', () => {
-      const world = makeWorld(SIZE);
-      // hospital requires a 2×2 footprint (same as fire_station).
-      world.getStructureMap().addStructure({
-        type: 'hospital',
-        footprint: [
-          { x: 1, y: 1 },
-          { x: 2, y: 1 },
-          { x: 1, y: 2 },
-          { x: 2, y: 2 },
-        ],
-        anchor: { x: 1, y: 1 },
-      });
-      // Even if the raw array had a value, the source tile should read 0/false.
-      world.getHospitalCoverageMap().getRaw()[2 * SIZE + 2] = 200;
-      const info = inspectTile(world, { x: 2, y: 2 })!;
-      expect(info.isHospitalSource).toBe(true);
-      expect(info.hospitalCoverage).toBe(0);
-      expect(info.hospitalServiceCovered).toBe(false);
-    });
-
     it('reports hospitalCoverage 0 and hospitalServiceCovered false for an uncovered tile', () => {
       const world = makeWorld(SIZE);
       // Raw array defaults to 0 — no seeding needed.
       const info = inspectTile(world, { x: 3, y: 3 })!;
-      expect(info.isHospitalSource).toBe(false);
       expect(info.hospitalCoverage).toBe(0);
       expect(info.hospitalServiceCovered).toBe(false);
     });
@@ -740,34 +577,87 @@ describe('inspectTile', () => {
       expect(info.schoolServiceCovered).toBe(true);
     });
 
-    it('reports isSchoolSource true, schoolCoverage 0, schoolServiceCovered false for a school tile', () => {
-      const world = makeWorld(SIZE);
-      // school requires a 2×2 footprint (same as hospital).
-      world.getStructureMap().addStructure({
-        type: 'school',
-        footprint: [
-          { x: 1, y: 1 },
-          { x: 2, y: 1 },
-          { x: 1, y: 2 },
-          { x: 2, y: 2 },
-        ],
-        anchor: { x: 1, y: 1 },
-      });
-      // Even if the raw array had a value, the source tile should read 0/false.
-      world.getSchoolCoverageMap().getRaw()[2 * SIZE + 2] = 200;
-      const info = inspectTile(world, { x: 2, y: 2 })!;
-      expect(info.isSchoolSource).toBe(true);
-      expect(info.schoolCoverage).toBe(0);
-      expect(info.schoolServiceCovered).toBe(false);
-    });
-
     it('reports schoolCoverage 0 and schoolServiceCovered false for an uncovered tile', () => {
       const world = makeWorld(SIZE);
       // Raw array defaults to 0 — no seeding needed.
       const info = inspectTile(world, { x: 3, y: 3 })!;
-      expect(info.isSchoolSource).toBe(false);
       expect(info.schoolCoverage).toBe(0);
       expect(info.schoolServiceCovered).toBe(false);
+    });
+  });
+
+  it('reports whether a road touches a structure; a corner does not count', () => {
+    const world = makeWorld(8);
+    executeClick(Tool.POWER_PLANT, { x: 2, y: 2 }, world);
+    executeClick(Tool.ROAD, { x: 4, y: 4 }, world);
+    expect(inspectTile(world, { x: 2, y: 2 })!.structure!.connected).toBe(false);
+    executeClick(Tool.ROAD, { x: 4, y: 3 }, world);
+    expect(inspectTile(world, { x: 2, y: 2 })!.structure!.connected).toBe(true);
+  });
+
+  it('reports the congestion of a road tile and none beside it', () => {
+    const world = makeWorld();
+    world.getMap().setTile(2, 2, createTile(2, 2, TileType.ROAD));
+    world.getTrafficMap().getRaw()[2 * 6 + 2] = 255;
+    expect(inspectTile(world, { x: 2, y: 2 })!.traffic).toBe(1);
+    expect(inspectTile(world, { x: 3, y: 2 })!.traffic).toBe(0);
+  });
+
+  it('tells flat ground, slopes and water apart', () => {
+    const world = makeWorld(8);
+    expect(inspectTile(world, { x: 2, y: 2 })!.ground).toBe('flat');
+    executeClick(Tool.TERRAIN_UP, { x: 2, y: 2 }, world);
+    expect(inspectTile(world, { x: 3, y: 2 })!.ground).toBe('slope');
+    for (let i = 0; i < 3; i++) executeClick(Tool.TERRAIN_DOWN, { x: 5, y: 5 }, world);
+    expect(inspectTile(world, { x: 5, y: 5 })!.ground).toBe('water');
+  });
+
+  describe('empty zones', () => {
+    /** A road along y = 1 and homes zoned three deep below it. */
+    function zoned(powered: boolean): World {
+      const world = makeWorld(10);
+      world.setMoney(9000);
+      executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 9, y: 1 }, world);
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: 4, y: 2 }, { x: 6, y: 4 }, world);
+      if (powered) executeClick(Tool.POWER_PLANT, { x: 0, y: 2 }, world);
+      return world;
+    }
+    const state = (world: World, x: number, y: number) => inspectTile(world, { x, y })!.emptyZone;
+
+    it('names a missing road, then missing power, then nothing', () => {
+      const lonely = makeWorld();
+      executeClick(Tool.ZONE_RESIDENTIAL, { x: 3, y: 3 }, lonely);
+      expect(state(lonely, 3, 3)).toBe('road');
+      expect(state(zoned(false), 5, 4)).toBe('power');
+      expect(state(zoned(true), 5, 4)).toBe('soon');
+    });
+
+    it('says when nobody asks for the zone', () => {
+      const world = zoned(true);
+      vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0, commercial: 1, industrial: 1 });
+      expect(state(world, 5, 4)).toBe('demand');
+    });
+
+    it('names a slope on the tile, and one between it and the road, and the tick agrees', () => {
+      const world = zoned(true);
+      // A step along the row beside the road, so that the two rows behind lie flat but one step higher.
+      const terrain = world.getTerrain();
+      const base = terrain.getVertexHeight(0, 0);
+      for (let y = 3; y <= 10; y++) for (let x = 0; x <= 10; x++) terrain.unsafeSetVertexHeight(x, y, base + 1);
+      expect(inspectTile(world, { x: 5, y: 4 })!.ground).toBe('flat');
+      expect(state(world, 5, 2)).toBe('slope');
+      expect(state(world, 5, 4)).toBe('slope');
+      for (let i = 0; i < 80; i++) world.tick();
+      expect(inspectTile(world, { x: 5, y: 4 })!.building).toBeNull();
+    });
+
+    it('is null once a building stands, and off zones', () => {
+      const world = zoned(true);
+      for (let i = 0; i < 8; i++) world.tick();
+      expect(inspectTile(world, { x: 5, y: 4 })!.building).not.toBeNull();
+      expect(state(world, 5, 4)).toBeNull();
+      expect(state(world, 5, 1)).toBeNull();
+      expect(state(world, 8, 8)).toBeNull();
     });
   });
 });

@@ -146,7 +146,7 @@ export interface GameSessionCallbacks {
   /**
    * Fires on a SELECT-tool click with a snapshot of the inspected tile, or
    * null when a non-SELECT tool clicks (which dismisses the info panel). The
-   * snapshot is captured once at click time — it does not live-update.
+   * session does not send it again: the receiver re-reads the tile after each onTickUpdate.
    * `screen` is the viewport-relative click position, for opening the panel away from it.
    */
   onTileInspect?: (info: TileInfo | null, screen: ScreenCoord) => void;
@@ -555,7 +555,7 @@ export class GameSession {
         refreshHover(tile);
         pixiApp.setSelectedTile(tile);
         this.callbacks.onTileClick(tile);
-        // SELECT clicks emit a one-shot info snapshot anchored at the cursor;
+        // SELECT clicks emit an info snapshot and where the pointer was;
         // other tools clear the panel.
         this.callbacks.onTileInspect?.(
           this.toolManager.getCurrentTool() === Tool.SELECT ? inspectTile(world, tile) : null,
