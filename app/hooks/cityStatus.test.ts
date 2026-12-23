@@ -122,7 +122,7 @@ describe('the card of a city without homes', () => {
         executeDrag(tools[at(tools.length)], { x, y }, { x: x + along * at(8), y: y + (1 - along) * at(8) }, city.world);
         const before = tickUpdate(city.world);
         const { needs } = cityStatus(before, [sampleOf(before)]).milestone;
-        if (!before.nextStep!.firstHome) break;
+        if (!before.nextSteps[0].firstHome) break;
         seen.add(needs);
         for (let tick = 0; tick < ZONE_GROWTH_INTERVAL; tick++) city.world.tick();
         expect(city.population > 0, `seed ${seed}, action ${i}: ${needs}`).toBe(needs === SOON);
@@ -347,6 +347,30 @@ describe('the advice from Village on, with every building in place', () => {
     const changes = advice.flatMap((text, tick) => (text === advice[tick - 1] ? [] : [[tick, text]]));
     expect(changes).toEqual([[0, MORE_HOMES], [36 + 16, BLOCKS], [56 + 16, MORE_HOMES], [76, BLOCKS], [108 + 16, MORE_JOBS]]);
   });
+
+  it('names land left over only while its type is wanted, held like the rest, but drops it as soon as it is gone', () => {
+    const city = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12], [HOMES, 22, 11, 28, 11]).run(2 * ZONE_GROWTH_INTERVAL);
+    const [homes, jobs] = [{ residential: 1, commercial: 0, industrial: 0 }, { residential: 0.1, commercial: 0.5, industrial: 0.5 }];
+    let samples: StatsSample[] = [];
+    let tick = 0;
+    const adviceAfter = (demand: typeof homes, ticks: number) => {
+      const seen = new Set<string | null>();
+      for (let i = 0; i < ticks; i++) {
+        const sim = { ...tickUpdate(city.world), tick: tick++, demand };
+        samples = nextHistory(samples, sampleOf(sim));
+        seen.add(cityStatus(sim, samples).milestone.advice);
+      }
+      return [...seen];
+    };
+    const slope = 'Some Residential land is on a slope. Bulldoze it, zone flat land.';
+    expect(adviceAfter(homes, 20)).toEqual([slope]);
+    for (let i = 0; i < 3; i++) expect([...adviceAfter(jobs, 8), ...adviceAfter(homes, 8)]).toEqual([slope, slope]);
+    expect(adviceAfter(jobs, 20)).toEqual([slope, MORE_JOBS]);
+    for (let i = 0; i < 3; i++) expect(adviceAfter(jobs, 8)).toEqual([MORE_JOBS]);
+    expect(adviceAfter(homes, 20)).toEqual([slope]);
+    city.build([BULLDOZE, 22, 11, 28, 11]);
+    expect(adviceAfter(homes, 1)).toEqual([MORE_HOMES]);
+  });
 });
 
 describe('buildings that no road touches', () => {
@@ -402,8 +426,8 @@ describe('buildings that no road touches', () => {
 
 describe('the unhappy advice', () => {
   const MORE_JOBS = 'Homes need jobs: zone shops and industry by a road near services.';
-  /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`. */
-  const adviceOver600Ticks = (step: number) => {
+  /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`, with or without one zoned tile on a slope. */
+  const adviceOver600Ticks = (step: number, leftover = false) => {
     const world = new World(64, 64, { regenerate: false });
     world.setMoney(60_000);
     world.setMilestone(3);
@@ -411,6 +435,11 @@ describe('the unhappy advice', () => {
     for (const x of [20, 32, 44]) executeDrag(ROAD, { x, y: 20 }, { x, y: 35 }, world);
     for (const [tool, x, y] of [[POWER_PLANT, 21, 18], [Tool.WATER_TOWER, 23, 19], [Tool.POLICE_STATION, 25, 18], [Tool.FIRE_STATION, 27, 18], [Tool.HOSPITAL, 29, 18], [Tool.SCHOOL, 31, 18], [Tool.CENTRAL_STATION, 45, 25]] as const) executeClick(tool, { x, y }, world);
     for (const [tool, x, y] of [[HOMES, 21, 21], [HOMES, 21, 26], [SHOPS, 33, 21], [INDUSTRY, 33, 31]] as const) executeDrag(tool, { x, y }, { x: x + 10, y: y + 3 }, world);
+    if (leftover) {
+      executeClick(TERRAIN_UP, { x: 15, y: 22 }, world);
+      executeDrag(ROAD, { x: 19, y: 20 }, { x: 12, y: 20 }, world);
+      expect(executeClick(HOMES, { x: 15, y: 21 }, world).changedTiles).toHaveLength(1);
+    }
     let samples: StatsSample[] = [];
     const advice: string[] = [];
     let turns = 0;
@@ -429,5 +458,9 @@ describe('the unhappy advice', () => {
 
   it.each([1, 3])('stays while the slowdown comes and goes, with a look every %i ticks', (step) => {
     expect(adviceOver600Ticks(step)).toEqual([MORE_JOBS, 'Out of flat land? Level hills and shores, then zone more blocks.', MORE_JOBS, 'Unhappy cities fill slowly: add jobs, services and parks.']);
+  });
+
+  it.each([1, 3])('stays also with zoned land left over on a slope, with a look every %i ticks', (step) => {
+    expect(adviceOver600Ticks(step, true)).toEqual([MORE_JOBS, 'Some Residential land is on a slope. Bulldoze it, zone flat land.', MORE_JOBS, 'Unhappy cities fill slowly: add jobs, services and parks.']);
   });
 });

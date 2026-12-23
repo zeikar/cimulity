@@ -3,6 +3,7 @@
 
 import type { BuildingType } from '@/game/core/Building';
 import { BUILDING_TYPES, wantedTypes } from '@/game/core/nextStep';
+import type { NextStep } from '@/game/core/nextStep';
 import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import { budgetStatus } from './budgetStatus';
@@ -27,6 +28,11 @@ function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] 
   return opposite === undefined ? lately : BUILDING_TYPES.filter((type) => lately.includes(type) || opposite.wanted.includes(type));
 }
 
+/** The first step that matters while `wanted` is what demand asks for. Only land left over beside buildings depends on it. */
+function stepOf({ milestone, nextSteps }: TickUpdate, wanted: readonly BuildingType[]): NextStep | null {
+  return nextSteps.find(({ types, partly }) => milestone === 0 || !partly || wanted.includes(types[0])) ?? null;
+}
+
 function migrationOf(sim: TickUpdate): MigrationStatus {
   const { netFlow, underfunded } = budgetStatus(sim);
   return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded });
@@ -41,6 +47,14 @@ export function sampleOf(sim: TickUpdate): StatsSample {
 export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { labor: LaborStatus; budget: BudgetStatus; migration: MigrationStatus; milestone: MilestoneStatus } {
   const labor = laborStatus(sim);
   const budget = budgetStatus(sim);
-  const milestone = milestoneStatus({ ...sim, budgetWarning: budget.warning, laborWarning: laborWarning(labor, samples, sim.nextStep), slowed: slowedLately(samples), wanted: wantedLately(samples) });
+  const wanted = wantedLately(samples);
+  const milestone = milestoneStatus({
+    ...sim,
+    budgetWarning: budget.warning,
+    laborWarning: laborWarning(labor, samples, stepOf(sim, wantedTypes(sim.demand))),
+    slowed: slowedLately(samples),
+    wanted,
+    nextStep: stepOf(sim, wanted),
+  });
   return { labor, budget, migration: migrationOf(sim), milestone };
 }

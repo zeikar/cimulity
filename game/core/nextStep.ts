@@ -1,5 +1,5 @@
 /**
- * The one thing a city must do next. It changes nothing in the simulation, and it asks what the spawn branch of
+ * What a city must do next. It changes nothing in the simulation, and it asks what the spawn branch of
  * World.tick asks: demand, power and flat ground. cityStatus.test.ts plays cities to prove it.
  */
 
@@ -57,24 +57,28 @@ function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['w
   return besideRoad.length === 0 ? 'road' : missingPower(world);
 }
 
-/** Once the city has people and is past Settlement, only what keeps land that it wants filled empty; else null. */
-export function nextStep(world: World): NextStep | null {
+/**
+ * Exactly one step while the city has no home with power or is a Settlement. Later one for each type that has zoned land
+ * but cannot fill it. Demand moves faster than advice may, so land beside buildings that stand (`partly`) is reported
+ * whether its type is wanted now or not.
+ */
+export function nextSteps(world: World): readonly NextStep[] {
   const buildings = [...world.getMap().getBuildings().iterBuildings()];
   const homes = buildings.filter(({ type }) => type === 'residential');
-  if (homes.length === 0) return { firstHome: true, what: stepFor(world, 'residential', false), types: ['residential'], partly: false };
+  if (homes.length === 0) return [{ firstHome: true, what: stepFor(world, 'residential', false), types: ['residential'], partly: false }];
   if (!homes.some((home) => isBuildingPowered(home, world.getPowerMap()))) {
     const haveRoad = homes.some(({ footprint }) => touchesRoad(world.getMap(), footprint));
-    return { firstHome: false, what: haveRoad ? missingPower(world) : 'road', types: ['residential'], partly: false };
+    return [{ firstHome: false, what: haveRoad ? missingPower(world) : 'road', types: ['residential'], partly: false }];
   }
 
   const wanted = wantedTypes(world.getDemand());
-  const steps = wanted.map((type) => {
+  const settlement = world.getMilestone() === 0;
+  const steps = BUILDING_TYPES.flatMap((type): NextStep[] => {
     const stands = buildings.some((b) => b.type === type);
-    return { firstHome: false, what: stepFor(world, type, stands), types: [type], partly: stands };
+    if (!wanted.includes(type) && (settlement || !stands)) return [];
+    return [{ firstHome: false, what: stepFor(world, type, stands), types: [type], partly: stands }];
   });
-  const stuck = steps.find(({ what }) => what !== 'wait' && what !== 'zone');
-  if (world.getMilestone() > 0) return stuck ?? null;
-  return steps.find(({ what }) => what === 'wait')
-    ?? stuck
-    ?? { firstHome: false, what: 'zone', types: wanted, partly: false };
+  const stuck = steps.filter(({ what }) => what !== 'wait' && what !== 'zone');
+  if (!settlement) return stuck;
+  return [steps.find(({ what }) => what === 'wait') ?? stuck[0] ?? { firstHome: false, what: 'zone', types: wanted, partly: false }];
 }

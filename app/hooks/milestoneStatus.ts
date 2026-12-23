@@ -44,6 +44,7 @@ export type MilestoneInput = {
   missingForNext: readonly StructureType[];
   missingForGrowth: readonly StructureType[];
   offRoad: readonly StructureType[];
+  /** See stepOf in cityStatus.ts. */
   nextStep: NextStep | null;
   employed: number;
   unemployed: number;
@@ -163,8 +164,10 @@ function adviceOf(input: MilestoneInput): string | null {
   const { population, milestone, wanted, nextStep, employed, unemployed, jobsCapacity } = input;
   const apart = unemployed > 0 && jobsCapacity > employed;
   const done = goalOf(population, milestone) === null;
-  if (nextStep !== null && !done) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
-  if (isUnhappy(input)) return UNHAPPY_ADVICE;
+  const unhappy = isUnhappy(input);
+  // Land left over beside buildings that stand holds a city back less than unhappiness does.
+  if (nextStep !== null && !done && !(unhappy && nextStep.partly)) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
+  if (unhappy) return UNHAPPY_ADVICE;
   if (done) return null;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
   if (apart && !wanted.includes('residential')) return APART;
@@ -188,7 +191,7 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   if (dead !== null) return { tier: MILESTONES[milestone].name, goal: goalOf(population, milestone), notice: { tone: 'bad', text: dead }, needs: null, advice: null };
   const notice = noticeOf(input);
   const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
-  // The stations are a goal for hours, so they give way to the unhappy advice, which a notice hides.
+  // The stations are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides.
   const stations = first !== null || (notice === null && isUnhappy(input)) ? null : missingStations(input);
   return {
     tier: MILESTONES[milestone].name,

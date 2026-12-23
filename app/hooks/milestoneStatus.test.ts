@@ -4,6 +4,7 @@ import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { BuildingType } from '@/game/core/Building';
 import { MILESTONES, METROPOLIS, missingForGrowth, missingForNext } from '@/game/core/milestones';
+import type { NextStep } from '@/game/core/nextStep';
 import { Tool } from '@/game/tools';
 
 const CITY = 3;
@@ -144,6 +145,16 @@ describe('milestoneStatus', () => {
     expect(status(500, 2, { slowed, missingForNext: ['park'] })).toMatchObject({ needs: 'City also needs: Park.', advice: null });
     expect(status(1200, CITY, { slowed, laborWarning: 'jobs' }).advice).toBeNull();
     expect(status(150, 1, { slowed }).advice).toBe('Zone more blocks, and give them all four services.');
+  });
+
+  it('the unhappy advice outranks land left over beside buildings, but not homes without power', () => {
+    const slope: NextStep = { firstHome: false, what: 'slope', types: ['residential'], partly: true };
+    for (const milestone of [2, CITY, METROPOLIS, MEGACITY]) {
+      const at = (rest: Partial<MilestoneInput>) => status(700, milestone, { centralStations: 2, money: 0, ...rest });
+      expect(at({ nextStep: slope }).advice).toBe('Some Residential land is on a slope. Bulldoze it, zone flat land.');
+      expect(at({ nextStep: slope, slowed: true })).toMatchObject({ needs: null, advice: 'Unhappy cities fill slowly: add jobs, services and parks.' });
+      expect(at({ nextStep: { ...slope, what: 'join', partly: false }, slowed: true }).advice).toBe("The Residential zone has no power: join its road to the Power Plant's.");
+    }
   });
 
   it('keeps every advice and missing list within two lines of the goal card', () => {

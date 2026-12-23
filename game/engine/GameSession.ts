@@ -32,7 +32,7 @@ import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { missingForGrowth, missingForNext, offRoad } from '../core/milestones';
-import { nextStep } from '../core/nextStep';
+import { nextSteps } from '../core/nextStep';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
 import { isStructureType } from '../core/StructureMap';
@@ -115,12 +115,12 @@ export interface TickUpdate {
   offRoad: readonly StructureType[];
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
-  /** What the city must do next; see nextStep.ts. */
-  nextStep: NextStep | null;
+  /** See nextStep.ts. */
+  nextSteps: readonly NextStep[];
 }
 
 /** What the goal card and the toolbar need from the map, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'centralStations' | 'nextStep'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'centralStations' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
@@ -129,7 +129,7 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'm
     missingForGrowth: missingForGrowth(structures),
     offRoad: world ? offRoad(world.getMap(), structures) : [],
     centralStations: centralStationCount(structures),
-    nextStep: world && nextStep(world),
+    nextSteps: world ? nextSteps(world) : [],
   };
 }
 
