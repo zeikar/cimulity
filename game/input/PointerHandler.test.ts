@@ -36,7 +36,7 @@ function makeStubCanvas(left = 0, top = 0): HTMLCanvasElement {
     getBoundingClientRect() {
       return { left, top, right: left + 2000, bottom: top + 2000, width: 2000, height: 2000, x: left, y: top };
     },
-    setPointerCapture() {},
+    setPointerCapture: vi.fn(),
     dispatchEvent(event: Event) {
       const arr = listeners.get(event.type) ?? [];
       for (const cb of arr) cb(event);
@@ -76,7 +76,8 @@ describe('PointerHandler — elevation-aware picking', () => {
       }
     }
 
-    const canvas = makeStubCanvas();
+    // Not at the corner of the window, so that window and canvas coordinates differ.
+    const canvas = makeStubCanvas(300, 40);
     const camera = makeIdentityCamera();
 
     let clickedTile: { x: number; y: number } | null = null;
@@ -91,9 +92,8 @@ describe('PointerHandler — elevation-aware picking', () => {
     const cursorX = liftedTop.x;
     const cursorY = liftedTop.y + ISO_CONFIG.TILE_HEIGHT / 2;
 
-    // clientX/Y equal canvas coords since rect.left/top = 0.
-    send(canvas, 'pointerdown', cursorX, cursorY);
-    send(canvas, 'pointerup', cursorX, cursorY);
+    send(canvas, 'pointerdown', cursorX + 300, cursorY + 40);
+    send(canvas, 'pointerup', cursorX + 300, cursorY + 40);
 
     expect(clickedTile).not.toBeNull();
     expect(clickedTile!.x).toBe(5);
@@ -126,7 +126,7 @@ describe('PointerHandler — gestures', () => {
       expect(calls.onTileClick).not.toHaveBeenCalled();
       expect(calls.onTileDrag).not.toHaveBeenCalled();
     };
-    return { handler, camera, calls, at, mouse, touch, builtNothing };
+    return { handler, canvas, camera, calls, at, mouse, touch, builtNothing };
   }
 
   it('a tap clicks its tile once and leaves no hover behind', () => {
@@ -152,14 +152,15 @@ describe('PointerHandler — gestures', () => {
   });
 
   it('a drag with a drawing tool previews, then builds on release and does not move the map', () => {
-    const { handler, camera, calls, at, mouse } = setup('draws');
+    const { handler, canvas, camera, calls, at, mouse } = setup('draws');
     mouse('pointerdown', at(5, 5));
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(1);
     mouse('pointermove', at(8, 5));
     expect(handler.isPanning()).toBe(false);
     expect(calls.onDragPreview.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: 5, y: 5 }], [{ x: 5, y: 5 }, { x: 8, y: 5 }]]);
     expect(calls.onTileDrag).not.toHaveBeenCalled();
     mouse('pointerup', at(8, 5));
-    expect(calls.onTileDrag.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: 8, y: 5 }, expect.anything()]]);
+    expect(calls.onTileDrag.mock.calls).toEqual([[{ x: 5, y: 5 }, { x: 8, y: 5 }, { x: at(8, 5)[0], y: at(8, 5)[1] }]]);
     expect(calls.onTileClick).not.toHaveBeenCalled();
     expect(camera.pan).not.toHaveBeenCalled();
   });
@@ -219,8 +220,10 @@ describe('PointerHandler — gestures', () => {
     expect(camera.pan).not.toHaveBeenCalled();
     mouse('pointerdown', [x, y]);
     mouse('pointermove', [x + 9, y]);
-    mouse('pointerup', [x + 9, y]);
-    expect(camera.pan.mock.calls).toEqual([[9, 0]]);
+    mouse('pointermove', [x + 14, y]);
+    mouse('pointerup', [x + 14, y]);
+    // Each move adds its own distance, not the whole way from the press.
+    expect(camera.pan.mock.calls).toEqual([[9, 0], [5, 0]]);
     expect(calls.onTileClick).toHaveBeenCalledTimes(1);
     expect(calls.onTileDrag).not.toHaveBeenCalled();
   });

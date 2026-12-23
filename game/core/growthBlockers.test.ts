@@ -3,6 +3,7 @@ import { growthBlockers } from './growthBlockers';
 import type { GrowthBlocker } from './growthBlockers';
 import type { Building } from './Building';
 import { DENSITY_DEMAND_BAR } from './Demand';
+import { footprintCells } from './zoneGrowth';
 import { World, DAYS_PER_MONTH, ZONE_GROWTH_INTERVAL } from './World';
 import { TileType, createTile } from './Tile';
 import { Tool } from '../tools/Tool';
@@ -85,21 +86,28 @@ describe('growthBlockers', () => {
   });
 });
 
+const TOWER = { x: 5, y: 3 };
+const SERVICES = [['police', Tool.POLICE_STATION, 6], ['fire', Tool.FIRE_STATION, 8], ['hospital', Tool.HOSPITAL, 10], ['school', Tool.SCHOOL, 12]] as const;
+
+function place(world: World, tool: Tool, at: { x: number; y: number }): void {
+  expect(executeClick(tool, at, world).changedTiles.length).toBeGreaterThan(0);
+}
+
 /** Two blocks of homes, one of shops and one of industry, with every service beside the upper road. */
-function town(money: number): World {
+function town(): World {
   const world = new World(40, 24, { regenerate: false });
   world.setMilestone(3);
   world.setMoney(200_000);
   for (const y of [4, 9, 14, 19]) executeDrag(Tool.ROAD, { x: 2, y }, { x: 26, y }, world);
   for (const x of [2, 14, 26]) executeDrag(Tool.ROAD, { x, y: 4 }, { x, y: 19 }, world);
-  for (const [tool, x, y] of [[Tool.POWER_PLANT, 3, 2], [Tool.WATER_TOWER, 5, 3], [Tool.POLICE_STATION, 6, 2], [Tool.FIRE_STATION, 8, 2], [Tool.HOSPITAL, 10, 2], [Tool.SCHOOL, 12, 2], [Tool.PARK, 8, 7]] as const) {
-    expect(executeClick(tool, { x, y }, world).changedTiles.length).toBeGreaterThan(0);
-  }
+  place(world, Tool.POWER_PLANT, { x: 3, y: 2 });
+  place(world, Tool.WATER_TOWER, TOWER);
+  for (const [, tool, x] of SERVICES) place(world, tool, { x, y: 2 });
+  place(world, Tool.PARK, { x: 8, y: 7 });
   executeDrag(Tool.ZONE_RESIDENTIAL, { x: 3, y: 5 }, { x: 13, y: 8 }, world);
   executeDrag(Tool.ZONE_RESIDENTIAL, { x: 3, y: 10 }, { x: 13, y: 13 }, world);
   executeDrag(Tool.ZONE_COMMERCIAL, { x: 15, y: 5 }, { x: 25, y: 8 }, world);
   executeDrag(Tool.ZONE_INDUSTRIAL, { x: 15, y: 15 }, { x: 25, y: 18 }, world);
-  world.setMoney(money);
   return world;
 }
 
@@ -107,12 +115,17 @@ describe('growthBlockers and World.tick agree', () => {
   // The longest wait is 28 growth passes: 14 for the slowest home, doubled by the unhappiest city.
   const LONGEST_WAIT = 32;
 
-  it.each([['a paid town', 200_000], ['a town without money', 0]])('%s', (_, money) => {
-    const world = town(money);
+  /**
+   * Lets the city run and compares every building at every growth pass. Returns what happened, because
+   * neither check may pass for want of a case: the steps taken, and the blockers that were the only one
+   * of some building, where nothing but their own gate can have stopped it.
+   */
+  function play(world: World, ticks: number, beforeTick = () => {}) {
     const waited = new Map<number, number>();
-    let steps = 0;
-    let blocked = 0;
-    for (let i = 0; i < 400; i++) {
+    const steps = { level: 0, size: 0, density: 0 };
+    const alone = new Set<GrowthBlocker>();
+    for (let i = 0; i < ticks; i++) {
+      beforeTick();
       const next = world.getTick() + 1;
       const pass = next % ZONE_GROWTH_INTERVAL === 0;
       // The settlement of the same tick decides whether that pass may grow.
@@ -120,22 +133,82 @@ describe('growthBlockers and World.tick agree', () => {
       // The tick refreshes these before its growth pass; inspectTile does the same before it asks.
       world.recomputeLandValueIfDirty();
       const before = pass && !payday
-        ? [...world.getMap().getBuildings().iterBuildings()].map((b) => ({ id: b.id, was: JSON.stringify([b.level, b.density, b.structureRect]), blockers: growthBlockers(world, b) }))
+        ? [...world.getMap().getBuildings().iterBuildings()].map((b) => ({ was: { ...b }, blockers: growthBlockers(world, b) }))
         : [];
       world.tick();
-      for (const { id, was, blockers } of before) {
-        const b = world.getMap().getBuildings().getBuilding(id);
+      for (const { was, blockers } of before) {
+        const b = world.getMap().getBuildings().getBuilding(was.id);
         if (b === null) continue; // merged
-        const grew = JSON.stringify([b.level, b.density, b.structureRect]) !== was;
-        if (grew) steps++;
-        if (blockers.length > 0) blocked++;
-        if (blockers.length > 0) expect(grew, `building ${id} grew at tick ${next} despite ${blockers.join()}`).toBe(false);
-        waited.set(id, grew || blockers.length > 0 ? 0 : (waited.get(id) ?? 0) + 1);
-        expect(waited.get(id)).toBeLessThanOrEqual(LONGEST_WAIT);
+        const grew = {
+          level: b.level !== was.level,
+          size: JSON.stringify(b.structureRect) !== JSON.stringify(was.structureRect),
+          density: b.density !== was.density,
+        };
+        for (const kind of ['level', 'size', 'density'] as const) if (grew[kind]) steps[kind]++;
+        const stepped = grew.level || grew.size || grew.density;
+        if (blockers.length === 1) alone.add(blockers[0]);
+        if (blockers.length > 0) expect(stepped, `building ${b.id} grew at tick ${next} despite ${blockers.join()}`).toBe(false);
+        waited.set(b.id, stepped || blockers.length > 0 ? 0 : (waited.get(b.id) ?? 0) + 1);
+        expect(waited.get(b.id)).toBeLessThanOrEqual(LONGEST_WAIT);
       }
     }
-    // Neither check may pass because nothing happened.
-    expect(blocked).toBeGreaterThan(100);
-    if (money > 0) expect(steps).toBeGreaterThan(50);
+    return { steps, alone };
+  }
+
+  it('in a paid town', () => {
+    const { steps, alone } = play(town(), 400);
+    expect(steps.level).toBeGreaterThan(50);
+    expect(steps.size).toBeGreaterThan(20);
+    expect(alone).toContain('demand');
+    expect(alone).toContain('land-value');
+  });
+
+  it('in a town that cannot pay its upkeep', () => {
+    const world = town();
+    // Tax is far above the upkeep of such a town, so it takes this many central stations to spend more.
+    for (let x = 28; x < 36; x += 2) for (let y = 0; y < 16; y += 2) place(world, Tool.CENTRAL_STATION, { x, y });
+    const broke = () => void world.setMoney(0);
+    play(world, DAYS_PER_MONTH, broke);
+    const { steps, alone } = play(world, 370, broke);
+    expect(alone).toContain('unpaid');
+    expect(steps).toEqual({ level: 0, size: 0, density: 0 });
+  });
+
+  it('in a town with buildings at the last level', () => {
+    const world = town();
+    // Of each type one lot that is full, and one that merging made wide enough for its building to go deeper.
+    for (const [type, x, y] of [['residential', 3, 5], ['commercial', 15, 5], ['industrial', 15, 15]] as const) {
+      for (const [left, w, h] of [[x, 3, 3], [x + 4, 1, 2]]) {
+        expect(world.getMap().getBuildings().addBuilding({
+          type, footprint: footprintCells({ x: left, y, w, h }), anchor: { x: left, y }, level: 5, density: 0, age: 0,
+          abandoned: false, frontage: 'N', structureRect: { x: left, y, w, h: 2 },
+        })).not.toBeNull();
+      }
+    }
+    // Land value and demand by hand: a small town does not reach what these steps ask for.
+    vi.spyOn(world.getLandValue(), 'getUncongestedValue').mockReturnValue(0.85);
+    const value = vi.spyOn(world.getLandValue(), 'getValue').mockReturnValue(0.85);
+    const { residential, commercial, industrial } = DENSITY_DEMAND_BAR;
+    const demand = vi.spyOn(world, 'getDemand').mockReturnValue({ residential: residential - 0.01, commercial: commercial - 0.01, industrial: industrial - 0.01 });
+
+    const calm = play(world, 320);
+    expect(calm.steps.size).toBeGreaterThanOrEqual(3);
+    expect(calm.steps.density).toBe(0);
+    expect(calm.alone).toContain('density-demand');
+
+    // Everything has waited long enough now, so only the one thing that is missing holds it back.
+    demand.mockReturnValue(DENSITY_DEMAND_BAR);
+    value.mockReturnValue(0.84);
+    expect(play(world, 40).alone).toContain('land-value');
+    value.mockReturnValue(0.85);
+    expect(play(world, 40, () => void world.setServiceFundingPerMille(999)).alone).toContain('unpaid');
+    world.setServiceFundingPerMille(1000);
+    for (const [blocker, tool, at] of [['water', Tool.WATER_TOWER, TOWER], ...SERVICES.map(([name, station, x]) => [name, station, { x, y: 2 }] as const)] as const) {
+      executeClick(Tool.BULLDOZE, at, world);
+      expect(play(world, 40).alone).toContain(blocker);
+      place(world, tool, at);
+    }
+
+    expect(play(world, 40).steps.density).toBeGreaterThanOrEqual(6);
   });
 });
