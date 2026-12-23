@@ -3,9 +3,9 @@
 import { Container, Graphics } from 'pixi.js';
 import type { World } from '../core/World';
 import type { Structure, StructureType } from '../core/StructureMap';
+import type { DepthOrder } from './depthOrder';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
-import { computeZIndex } from './visuals/polygon/cubeBuildingZIndex';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
 import { STATION_MASSES } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
@@ -38,7 +38,7 @@ export class StructureRenderer {
 
   constructor(private readonly buildingContainer: Container) {}
 
-  render(world: World, visibleBounds?: VisibleTileBounds): void {
+  render(world: World, depth: DepthOrder, visibleBounds?: VisibleTileBounds): void {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
 
@@ -63,7 +63,7 @@ export class StructureRenderer {
       entry.body.position.set(screen.x, screen.y);
       entry.shadow.position.set(screen.x, screen.y);
       // A park is ground, so its own trees and benches stand on it.
-      entry.body.zIndex = structure.type === 'park' ? SHADOW_Z + 1 : computeZIndex(structure.footprint);
+      entry.body.zIndex = structure.type === 'park' ? SHADOW_Z + 1 : depth.zIndexAt(x, y);
     }
 
     for (const [id, entry] of this.byId) {

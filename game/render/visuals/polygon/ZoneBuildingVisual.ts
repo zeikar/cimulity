@@ -2,7 +2,6 @@ import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { tileToScreenWithHeight } from '@/game/render/IsoTransform';
 import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
 import type { Condition } from './buildingKit';
-import { computeZIndex } from './cubeBuildingZIndex';
 import type { Point } from './massingGeometry';
 import { SHADOW_Z, paintFaces, paintShadow } from './paintKit';
 import { drawZoneBuilding, lookVariant } from './zoneBuildings';
@@ -61,11 +60,9 @@ export class ZoneBuildingVisual implements BuildingVisual {
       body.context = look.faces;
       shadow.context = look.shadow;
     }
-    const rect = input.structureRect;
-    const { x, y } = tileToScreenWithHeight(rect, input.renderHeight ?? 0);
+    const { x, y } = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
     body.position.set(x, y);
     shadow.position.set(x, y);
-    body.zIndex = computeZIndex([{ x: rect.x + rect.w - 1, y: rect.y + rect.h - 1 }]);
   }
 
   unmount(body: Container): void {

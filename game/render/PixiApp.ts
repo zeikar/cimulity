@@ -142,9 +142,10 @@ export class PixiApp {
     this.centerCameraOnStart();
     const visibleBounds = this.computeVisibleBounds();
     this.tileRenderer.render(this.world, visibleBounds);
-    this.structureRenderer.render(this.world, visibleBounds);
+    const depth = this.tileRenderer.getDepthOrder();
+    this.structureRenderer.render(this.world, depth, visibleBounds);
     if (this.decorationRenderer && this.world && visibleBounds) {
-      this.decorationRenderer.render(this.world, visibleBounds);
+      this.decorationRenderer.render(this.world, depth, visibleBounds);
     }
 
     // Setup render loop
@@ -154,10 +155,10 @@ export class PixiApp {
         this.tileRenderer.render(this.world, visibleBounds);
       }
       if (this.structureRenderer && this.world) {
-        this.structureRenderer.render(this.world, visibleBounds);
+        this.structureRenderer.render(this.world, depth, visibleBounds);
       }
       if (this.decorationRenderer && this.world && visibleBounds) {
-        this.decorationRenderer.render(this.world, visibleBounds);
+        this.decorationRenderer.render(this.world, depth, visibleBounds);
       }
       if (this.dataViewOverlay && this.world) {
         this.dataViewOverlay.render(this.world, visibleBounds);

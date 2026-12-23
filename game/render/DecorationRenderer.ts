@@ -21,7 +21,7 @@ import type { World } from '@/game/core/World';
 import { tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
 import { isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
-import { computeZIndex } from './visuals/polygon/cubeBuildingZIndex';
+import type { DepthOrder } from './depthOrder';
 import { parkObjectsForCell, streetTreeForCell, landTreesForCell } from './visuals/polygon/decorationPlacement';
 import type { ParkObjectKind } from './visuals/polygon/decorationPlacement';
 import {
@@ -44,7 +44,7 @@ function resolveTexture(kind: ParkObjectKind): Texture | null {
 // screen-Y (iso painter's order). dy is the only within-tile variable in the
 // feet position, so a higher dy (more toward the front/south) gets a higher
 // zIndex and draws on top. The factor keeps the offset a small fraction
-// (|dy|≤~9 ⇒ |offset|≤~0.09), far inside the 1000-spaced per-tile bands, so it
+// (|dy|≤~9 ⇒ |offset|≤~0.09), far inside the whole-number step between ranks, so it
 // never reorders distinct tiles.
 const WITHIN_TILE_DEPTH = 0.01;
 
@@ -92,7 +92,7 @@ export class DecorationRenderer {
     }
   }
 
-  render(world: World, visibleBounds: VisibleTileBounds): void {
+  render(world: World, depth: DepthOrder, visibleBounds: VisibleTileBounds): void {
     const structureMap = world.getStructureMap();
     const terrain = world.getTerrain();
 
@@ -111,7 +111,7 @@ export class DecorationRenderer {
 
       // Hoist loop-invariant computations: both depend only on the anchor.
       const screen = tileToScreenWithHeight({ x: ax, y: ay }, terrain.getRenderHeight(ax, ay));
-      const baseZ = computeZIndex([structure.anchor]);
+      const baseZ = depth.zIndexAt(ax, ay);
 
       for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
         const slot = slots[slotIndex];
@@ -135,7 +135,7 @@ export class DecorationRenderer {
         const screen = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
         const posX = screen.x + candidate.dx;
         const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + candidate.dy;
-        const zIndex = computeZIndex([{ x, y }]);
+        const zIndex = depth.zIndexAt(x, y);
         this.mountOrUpdate(candidate.key, getTreeTexture(candidate.variant), posX, posY, zIndex, visibleKeys);
         // Roadside cell hosts a street tree — skip land trees to avoid double-placement.
         continue;
@@ -147,7 +147,7 @@ export class DecorationRenderer {
       const landTrees = landTreesForCell(x, y, isPlainGrass);
       if (landTrees.length === 0) continue;
       const screen = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
-      const baseZ = computeZIndex([{ x, y }]);
+      const baseZ = depth.zIndexAt(x, y);
       for (const tree of landTrees) {
         const posX = screen.x + tree.dx;
         const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + tree.dy;

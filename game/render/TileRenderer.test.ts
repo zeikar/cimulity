@@ -151,7 +151,7 @@ describe('TileRenderer — structureRect propagation', () => {
   });
 });
 
-describe('TileRenderer — power', () => {
+describe('TileRenderer — power and draw order', () => {
   const lot = (x: number, w: number) => ({
     type: 'residential' as const, anchor: { x, y: 0 },
     footprint: Array.from({ length: w }, (_, i) => ({ x: x + i, y: 0 })),
@@ -172,6 +172,22 @@ describe('TileRenderer — power', () => {
     renderer.markDirty();
     renderer.render(world);
     expect(vi.mocked(update).mock.lastCall?.[0].powered).toBe(true);
+  });
+
+  it('refreshes the draw order of mounted buildings when another one appears', () => {
+    const world = new World(6, 6, { regenerate: false });
+    const buildings = world.getMap().getBuildings();
+    buildings.addBuilding(lot(4, 1));
+    const registry = makeStubRegistry(makeStubTerrainVisual());
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), registry);
+    renderer.render(world);
+    const { id } = buildings.addBuilding(lot(0, 4))!;
+    renderer.markBuildingsChanged([id]);
+    renderer.render(world);
+    const { mount } = registry.getBuilding('residential');
+    const [front, back] = vi.mocked(mount).mock.results.map((r) => (r.value as Container).zIndex);
+    expect(front).toBe(renderer.getDepthOrder().zIndexAt(4, 0));
+    expect(back).toBeLessThan(front);
   });
 });
 

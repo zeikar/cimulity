@@ -20,6 +20,7 @@ import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
+import { DepthOrder } from './depthOrder';
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
 import { BuildingType } from '../core/Building';
@@ -117,6 +118,7 @@ export class TileRenderer {
   private lastSig: string | null = null;
   /** Last observed terrain revision; triggers a full re-sync when it changes. */
   private lastTerrainRev: number = -1;
+  private readonly depth = new DepthOrder();
 
   constructor(terrainContainer: Container, buildingContainer: Container, registry?: VisualRegistry) {
     this.terrainContainer = terrainContainer;
@@ -136,6 +138,8 @@ export class TileRenderer {
     if (terrainDirty) this.lastTerrainRev = currentRev;
     const fullPass = this.fullDirty || sigChanged || terrainDirty;
     const mapBounds: MapBounds = { width: mapWidth, height: map.getHeight() };
+    const buildingsChanged = fullPass || this.pendingBuildingChanges.length > 0;
+    if (buildingsChanged) this.depth.update(world);
 
     if (fullPass) {
       // ---- Terrain pass (full) ----
@@ -211,7 +215,20 @@ export class TileRenderer {
       }
     }
 
+    // One new building can move the rank of every other, so all of them are refreshed.
+    if (buildingsChanged) {
+      for (const [id, { displayObject }] of this.buildingById) {
+        const rect = map.getBuildings().getBuilding(id)?.structureRect;
+        if (rect) displayObject.zIndex = this.depth.zIndexAt(rect.x, rect.y);
+      }
+    }
+
     this.lastSig = newSig;
+  }
+
+  /** Draw order shared by everything in the building container. Valid after render(). */
+  getDepthOrder(): DepthOrder {
+    return this.depth;
   }
 
   private sigOf(b: VisibleTileBounds | undefined): string | null {
