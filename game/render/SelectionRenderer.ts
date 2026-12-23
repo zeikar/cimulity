@@ -12,6 +12,8 @@ const MUTED_COLOR = 0x6a6a6a;
 const STANDARD_ALPHA = 0.4;
 const MUTED_ALPHA = 0.2;
 const REJECT_ALPHA = 0.5;
+// Dark edge under the hover and selection lines: they cross pale walls as well as dark roofs.
+const OUTLINE_EDGE = { color: 0x24323a, width: 4, alpha: 0.5 } as const;
 
 export interface DragPreviewInput {
   standardTiles: TileCoord[];
@@ -170,17 +172,13 @@ export class SelectionRenderer {
       this.currentHoverFootprint && this.currentHoverFootprint.length > 0
         ? this.currentHoverFootprint
         : [this.currentHover];
-    for (const cell of cells) {
-      const pts = this.cornerPointsFor(cell);
-      this.drawOutline(this.hoverGraphics, pts, 0xffffff, 0.3);
-    }
+    this.drawOutlines(this.hoverGraphics, cells, 0xffffff, 0.7);
   }
 
   private renderSelected(): void {
     this.selectedGraphics.clear();
     if (!this.currentSelected) return;
-    const pts = this.cornerPointsFor(this.currentSelected);
-    this.drawOutline(this.selectedGraphics, pts, 0xffff00, 0.5);
+    this.drawOutlines(this.selectedGraphics, [this.currentSelected], 0xffff00, 0.7);
   }
 
   private renderDragPreview(): void {
@@ -217,12 +215,11 @@ export class SelectionRenderer {
     }
   }
 
-  private drawOutline(graphics: Graphics, points: ScreenCoord[], color: number, alpha: number): void {
-    graphics.beginPath();
-    graphics.moveTo(points[0].x, points[0].y);
-    for (let i = 1; i < points.length; i++) graphics.lineTo(points[i].x, points[i].y);
-    graphics.closePath();
-    graphics.stroke({ color, width: 2, alpha });
+  private drawOutlines(graphics: Graphics, cells: ReadonlyArray<TileCoord>, color: number, alpha: number): void {
+    // All edges first, so the edge of one cell never covers the line of its neighbour.
+    for (const style of [OUTLINE_EDGE, { color, width: 2, alpha }]) {
+      for (const cell of cells) graphics.poly(this.cornerPointsFor(cell)).stroke(style);
+    }
   }
 
   private coordsEqual(a: TileCoord | null, b: TileCoord | null): boolean {
