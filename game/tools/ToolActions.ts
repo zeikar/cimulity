@@ -443,8 +443,9 @@ function classifyStructurePlacement(
     if (map.getBuildings().getBuildingAt(cx, cy) !== null) return 'reject';
     if (world.getStructureMap().getStructureAt(cx, cy) !== null) return 'reject';
   }
-  // Reject if the footprint area is not flat (delegates to Terrain.isFlatArea).
-  if (!world.canBuildAt(x, y, w, h)) return 'reject';
+  // isFlatArea, not canBuildAt: canBuildAt lets a 1x1 stand on a coplanar slope, which
+  // mapSerialization rejects, and one such structure makes the whole save unloadable.
+  if (!world.getTerrain().isFlatArea(x, y, w, h, (cx, cy) => world.isWater(cx, cy))) return 'reject';
   return 'emit';
 }
 

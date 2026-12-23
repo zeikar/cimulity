@@ -5,6 +5,7 @@ import { World } from '../core/World';
 import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, POWER_PLANT_UPKEEP, STARTING_FUNDS, TAX_PER_POP, DAYS_PER_MONTH, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
+import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
 
 function makeWorld(size = 6): World {
   return new World(size, size, { regenerate: false });
@@ -1569,5 +1570,40 @@ describe('place-structure upkeep reaches happiness without a tick', () => {
       + BUDGET_W_FLOW * (1 + (monthlyIncome - POWER_PLANT_UPKEEP) / BUDGET_DEFICIT_SPAN);
     expect(h1).toBeCloseTo(HAPPINESS_W_JOBS + HAPPINESS_W_BUDGET * expectedBudgetHealth, 8);
     expect(h1).toBeLessThan(h0);
+  });
+});
+
+describe('1x1 structures on slopes', () => {
+  it.each([Tool.PARK, Tool.WATER_TOWER])('%s is refused on a coplanar slope and charges nothing', (tool) => {
+    const world = makeWorld();
+    // N-S ramp: coplanar (roads and zones accept it) but not flat, which the save loader demands.
+    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
+    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+    expect(world.canBuildRoadAt(2, 2)).toBe(true);
+    const before = world.getMoney();
+
+    expect(executeClick(tool, { x: 2, y: 2 }, world).changedTiles).toEqual([]);
+    expect(executeDrag(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).changedTiles).toEqual([]);
+    expect(previewClick(tool, { x: 2, y: 2 }, world).rejected).toEqual([{ x: 2, y: 2 }]);
+    expect(previewDrag(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).rejected).toEqual([{ x: 2, y: 2 }]);
+    expect(world.getMoney()).toBe(before);
+  });
+
+  it('a hilly world built only through the tools always loads back', () => {
+    const world = new World(64, 64);
+    world.setMoney(100_000_000);
+    const tools = [Tool.PARK, Tool.WATER_TOWER, Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.POWER_PLANT];
+    const tiles = [...world.getMap().iterateTiles()].map(({ x, y }) => ({ x, y }));
+    tiles.forEach((tile, i) => executeClick(tools[i % tools.length], tile, world));
+    // Terrain edits afterwards must not tilt the ground under a structure either.
+    executeDrag(Tool.TERRAIN_UP, { x: 0, y: 0 }, { x: 31, y: 63 }, world);
+    executeDrag(Tool.TERRAIN_DOWN, { x: 32, y: 0 }, { x: 63, y: 63 }, world);
+    const placed = new Set(world.getStructureMap().getAllStructures().map((s) => s.type));
+    expect(placed).toEqual(new Set(['park', 'water_tower', 'power_plant']));
+
+    const saved = serializeWorld(world);
+    const loaded = new World(64, 64, { regenerate: false });
+    expect(deserializeWorldInto(loaded, saved)).toBe(true);
+    expect(serializeWorld(loaded)).toBe(saved);
   });
 });
