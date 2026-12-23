@@ -8,6 +8,8 @@
 
 import { PixiApp } from '../render/PixiApp';
 import type { DataView } from '../render/dataView';
+import { SoundPlayer } from '../audio/SoundPlayer';
+import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave } from '../core/worldStore';
 import { PointerHandler } from '../input/PointerHandler';
 import { CameraController } from '../input/CameraController';
@@ -47,6 +49,27 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.SCHOOL]: TILE_COLORS['school'],
   [Tool.PARK]: TILE_COLORS['park'],
   [Tool.CENTRAL_STATION]: TILE_COLORS['central_station'],
+};
+
+/** Played once per click or drag that changed tiles. A Record, so a new tool does not compile without a choice. */
+const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
+  [Tool.SELECT]: null,
+  [Tool.ROAD]: 'place',
+  [Tool.ZONE_RESIDENTIAL]: 'place',
+  [Tool.ZONE_COMMERCIAL]: 'place',
+  [Tool.ZONE_INDUSTRIAL]: 'place',
+  [Tool.TERRAIN_UP]: 'place',
+  [Tool.TERRAIN_DOWN]: 'place',
+  [Tool.TERRAIN_LEVEL]: 'place',
+  [Tool.POWER_PLANT]: 'structure',
+  [Tool.WATER_TOWER]: 'structure',
+  [Tool.POLICE_STATION]: 'structure',
+  [Tool.FIRE_STATION]: 'structure',
+  [Tool.HOSPITAL]: 'structure',
+  [Tool.SCHOOL]: 'structure',
+  [Tool.PARK]: 'structure',
+  [Tool.CENTRAL_STATION]: 'structure',
+  [Tool.BULLDOZE]: 'demolish',
 };
 
 /**
@@ -127,6 +150,7 @@ export class GameSession {
   private cameraController: CameraController | null = null;
   private keyboardHandler: KeyboardHandler | null = null;
   private gameLoop: GameLoop | null = null;
+  private soundPlayer = new SoundPlayer();
   /**
    * Pause/speed commands received before `gameLoop` exists are queued here and
    * replayed when the loop is constructed in `start()`. Speed: last-write-wins
@@ -186,9 +210,9 @@ export class GameSession {
     this.callbacks.onPauseChange?.(next);
   }
 
-  // Redraw tiles only if a tool command actually changed core state,
+  // Redraw tiles and play the tool's sound only if a command actually changed core state,
   // and persist after a short delay so rapid drags coalesce into one write.
-  private markIfChanged(result: ToolResult): void {
+  private markIfChanged(tool: Tool, result: ToolResult): void {
     if (result.changedTiles.length === 0) return;
     this.pixiApp?.getTileRenderer()?.markDirty();
     const tr = this.pixiApp?.getTileRenderer();
@@ -197,6 +221,8 @@ export class GameSession {
       tr.markTilesChanged(result.affectedTiles);
     }
     this.scheduleSave();
+    const sound = TOOL_SOUNDS[tool];
+    if (sound) this.soundPlayer.play(sound);
     // Sync HUD immediately so Dirt: jumps on bulldoze without waiting for next tick.
     const money = this.world!.getMoney();
     // Read happiness before congestion: getHappiness() drains traffic dirtiness via its
@@ -444,7 +470,7 @@ export class GameSession {
       onTileClick: (tile, screen) => {
         // Single-tile execution goes through the dispatcher, same as drags
         const tool = this.toolManager.getCurrentTool();
-        this.markIfChanged(executeClick(tool, tile, world));
+        this.markIfChanged(tool, executeClick(tool, tile, world));
         refreshHover(tile);
         // Reapply the hover ghost for the post-click world state (e.g. a freshly
         // placed road now classifies differently on the next hover pass).
@@ -461,7 +487,7 @@ export class GameSession {
       onTileDrag: (start, end) => {
         // Resolve path with the current tool at drag time
         const tool = this.toolManager.getCurrentTool();
-        this.markIfChanged(executeDrag(tool, start, end, world));
+        this.markIfChanged(tool, executeDrag(tool, start, end, world));
         refreshHover(end);
       },
       onDragPreview: (start, end) => {
@@ -527,6 +553,7 @@ export class GameSession {
       const milestone = world.getMilestone();
       if (this.lastSyncedMilestone !== null && milestone > this.lastSyncedMilestone) {
         this.callbacks.onMilestone?.(milestone);
+        this.soundPlayer.play('milestone');
         // Hover only fires when the pointer changes tile, so under a still mouse the
         // footprint of a tool that just unlocked would stay red.
         this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
@@ -608,6 +635,7 @@ export class GameSession {
     this.pointerHandler?.detach();
     this.cameraController?.detach();
     this.keyboardHandler?.detach();
+    this.soundPlayer.dispose();
     // Clear the dev injection BEFORE destroying pixiApp so any in-flight
     // browser-console reference is severed cleanly.
     uninstallDevApi();

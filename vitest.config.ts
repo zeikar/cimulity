@@ -13,8 +13,8 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'html'],
       // Gate ONLY the pure-logic layer. Pixi render glue, DOM input
-      // handlers, and the GameSession composition root are verified by
-      // gameplay/manual testing, not brittle headless mocks — keeping
+      // handlers, the SoundPlayer Web Audio glue, and the GameSession
+      // composition root are verified by gameplay/manual testing, not brittle headless mocks — keeping
       // them out of the denominator keeps the % honest.
       include: [
         'game/core/buildingFootprint.ts',
