@@ -275,12 +275,11 @@ describe('the advice to a Settlement with people', () => {
     expect(city.build([SHOPS, 18, 11]).card.notice?.text).toBe('100% of workers have no job. More buildings are on the way.');
   });
 
-  it('asks for workplaces beside a road when some stand and the rest is zoned without one', () => {
+  it('names the workplaces zoned without a road when some stand and no job is open', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 12, 11, 20, 12], [SHOPS, 21, 11], [INDUSTRY, 22, 11]).run(3 * ZONE_GROWTH_INTERVAL);
     const { population } = city;
-    const warning = '78% of workers have no job. Zone commercial or industrial land beside a road.';
-    expect(city.card.notice?.text).toBe(warning);
-    expect(city.build(...FAR_JOBS).run(2 * ZONE_GROWTH_INTERVAL).card.notice?.text).toBe(warning);
+    expect(city.card.notice?.text).toBe('78% of workers have no job. Zone commercial or industrial land beside a road.');
+    expect(city.build(...FAR_JOBS).run(2 * ZONE_GROWTH_INTERVAL).card.notice?.text).toBe('78% of workers have no job. Some Commercial land needs a road beside it.');
     expect(city.population).toBe(population);
     expect(city.build([ROAD, 14, 29, 30, 29], [ROAD, 30, 11, 30, 28]).run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(population);
   });
@@ -324,6 +323,22 @@ describe('the advice from Village on, with every building in place', () => {
     const hill = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, ...FULL).run(3 * ZONE_GROWTH_INTERVAL);
     expect(hill.build([HOMES, 22, 11, 28, 11]).card.advice).toBe('Some Residential land is on a slope. Bulldoze it, zone flat land.');
     expect(hill.build([BULLDOZE, 22, 11, 28, 11]).card.advice).toBe(MORE_HOMES);
+  });
+
+  it.each<[string, number, Action[], Tool, string, string]>([
+    ['homes of a Settlement', 0, FULL, HOMES, 'Some Residential land needs a road beside it.', 'Shops and industry need workers: zone more homes beside a road.'],
+    ['homes', 1, FULL, HOMES, 'Some Residential land needs a road beside it.', MORE_HOMES],
+    ['workplaces', 1, [[HOMES, 10, 11, 16, 12], [SHOPS, 17, 11, 19, 12], [INDUSTRY, 20, 11, 22, 12]], INDUSTRY, 'Some Industrial land needs a road beside it.', MORE_JOBS],
+  ])('names %s zoned away from every road, also beside a slope, but not the back land of a row', (_, milestone, zones, tool, sentence, more) => {
+    const city = new City(milestone).build([TERRAIN_UP, 27, 12], ...(milestone === 0 ? [STREET, PLANT] : BUILT), ...zones).run(3 * ZONE_GROWTH_INTERVAL);
+    expect(city.card.advice).toBe(more);
+    // Behind what stands, further from the road than a lot is deep, and beyond a gap such as a refused tile leaves.
+    const [, x, y, right, bottom] = zones.find(([zone]) => zone === tool)!;
+    expect(city.build([tool, x, bottom! + 1, right!, y + 7], [tool, x, y + 9]).run(1).card.advice).toBe(more);
+    expect(city.build([tool, 10, 30, 13, 31]).card.advice).toBe(sentence);
+    expect(city.build([tool, 27, 11]).card.advice).toBe(sentence);
+    expect(city.build([BULLDOZE, 27, 11], [ROAD, 10, 29, 14, 29]).card.advice).toMatch(/has no power: join/);
+    expect(city.build([BULLDOZE, 10, 30, 13, 31]).card.advice).toBe(more);
   });
 
   it('asks to join open jobs by road, not for more of them', () => {

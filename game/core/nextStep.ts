@@ -9,6 +9,7 @@ import { GROWTH_DEMAND_THRESHOLD } from './Demand';
 import type { DemandVector } from './Demand';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
+import type { Tile } from './Tile';
 
 export interface NextStep {
   /** No home stands yet. */
@@ -20,7 +21,7 @@ export interface NextStep {
   readonly what: 'zone' | 'slope' | 'road' | 'plant' | 'plant-road' | 'join' | 'wait';
   /** The zones it is about. */
   readonly types: readonly BuildingType[];
-  /** The step is about empty land beside buildings of the same type that stand. */
+  /** The step is about empty land while buildings of the same type stand. */
   readonly partly: boolean;
 }
 
@@ -42,24 +43,34 @@ function missingPower(world: World): NextStep['what'] {
 /** What new buildings of this type need. `stands`: some do already. */
 function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['what'] {
   const map = world.getMap();
-  const empty = [];
-  for (const { x, y, type: tileType } of map.iterateTiles()) {
-    if (tileType !== `zone_${type}` || map.getBuildings().getBuildingAt(x, y) !== null) continue;
-    const flat = world.getTerrain().isFlatTile(x, y, (cx, cy) => world.isWater(cx, cy)); // Zones may lie on a slope, buildings not.
-    if (flat && world.getPowerMap().isPowered(x, y)) return 'wait';
-    empty.push({ flat, besideRoad: touchesRoad(map, [{ x, y }]) });
+  const zoneType = `zone_${type}`;
+  const zoned = [...map.iterateTiles()].filter((tile) => tile.type === zoneType);
+  const empty = zoned.filter(({ x, y }) => map.getBuildings().getBuildingAt(x, y) === null);
+  if (empty.length === 0) return 'zone';
+  const isFlat = ({ x, y }: Tile) => world.getTerrain().isFlatTile(x, y, (cx, cy) => world.isWater(cx, cy)); // Zones may lie on a slope, buildings not.
+  if (empty.some((tile) => world.getPowerMap().isPowered(tile.x, tile.y) && isFlat(tile))) return 'wait';
+
+  // A building starts on a tile beside a road, so flat ground further back in the same zone does not help.
+  const served = new Set(zoned.filter((tile) => touchesRoad(map, [tile])));
+  const besideRoad = empty.filter((tile) => served.has(tile));
+  if (besideRoad.some(isFlat)) return missingPower(world);
+  // From here on `served` grows to the land behind it, which is only left over. Tiles that take no zone leave gaps in a
+  // zoned area, so one tile between does not end it.
+  for (const { x, y } of served) {
+    for (let i = 0; i < 25; i++) {
+      const next = map.getTile(x - 2 + (i % 5), y - 2 + Math.floor(i / 5));
+      if (next?.type === zoneType) served.add(next);
+    }
   }
-  // A building starts on a tile beside a road, so flat ground further back does not help once there is a road.
-  const besideRoad = empty.filter((tile) => tile.besideRoad);
-  // Behind buildings that stand, land without a road is only left over.
-  if (empty.length === 0 || (stands && besideRoad.length === 0)) return 'zone';
-  if (!(besideRoad.length > 0 ? besideRoad : empty).some(({ flat }) => flat)) return 'slope';
-  return besideRoad.length === 0 ? 'road' : missingPower(world);
+  const roadless = empty.filter((tile) => !served.has(tile));
+  // With nothing standing, "the zone" would be taken for the one that has a road.
+  if ((stands || besideRoad.length === 0) && roadless.some(isFlat)) return 'road';
+  return besideRoad.length + roadless.length === 0 ? 'zone' : 'slope';
 }
 
 /**
  * Exactly one step while the city has no home with power or is a Settlement. Later one for each type that has zoned land
- * but cannot fill it. Demand moves faster than advice may, so land beside buildings that stand (`partly`) is reported
+ * but cannot fill it. Demand moves faster than advice may, so land zoned while buildings stand (`partly`) is reported
  * whether its type is wanted now or not.
  */
 export function nextSteps(world: World): readonly NextStep[] {
