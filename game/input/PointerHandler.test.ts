@@ -224,7 +224,8 @@ describe('PointerHandler — gestures', () => {
       expect(calls.onTileClick.mock.calls.map(([tile]) => tile)).toEqual([{ x: 5, y: 5 }]);
       expect(calls.onTileDrag).not.toHaveBeenCalled();
       expect(calls.onDragPreview).toHaveBeenCalledTimes(1);
-      expect(calls.onTileHover).toHaveBeenCalledTimes(1);
+      // The next press would act on the tile that is under the mouse by now, so that one is outlined.
+      expect(calls.onTileHover.mock.calls).toEqual([[{ x: 5, y: 5 }], [{ x: 9, y: 5 }]]);
     }
   });
 

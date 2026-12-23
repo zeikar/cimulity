@@ -249,12 +249,13 @@ export class PointerHandler {
     }
     const end = gesture?.kind === 'draw' ? gesture.end : start;
     const screen = { x: event.clientX, y: event.clientY };
-    // The pointer rests here now, so the next hover is the next other tile.
+    // The callbacks outline the end, so the next hover is the next other tile.
     this.lastHoverTile = end;
     if (this.tilesEqual(start, end)) this.callbacks.onTileClick(start, screen);
     else this.callbacks.onTileDrag?.(start, end, screen);
-    // A lifted finger rests nowhere.
+    // A lifted finger rests nowhere. A mouse can rest on another tile than the one it clicked, and the next press acts there.
     if (event.pointerType === 'touch') this.clearHover();
+    else if (this.restingAt) this.hoverAt(this.restingAt);
   };
 
   /** An interrupted gesture (e.g. a system gesture) builds nothing. */
