@@ -185,9 +185,9 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   };
 
   // On a phone a sheet at the bottom, from 640px a column at the right.
-  const bottom = 'max-sm:mt-auto';
+  const bottom = 'max-sm:mt-auto max-sm:max-h-1/2 max-sm:shrink-0';
   const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
-  const size = 'max-sm:max-h-1/2 max-sm:shrink-0 sm:max-h-full sm:w-[272px] sm:self-start';
+  const size = 'sm:max-h-full sm:w-[272px] sm:self-start';
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#1a1a1a]">
@@ -233,9 +233,13 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           onPanel={handlePanelButton}
           onMenu={handleMenu}
         />
-        <div ref={middleRef} className="flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:grid-rows-[fit-content(100%)_minmax(0,1fr)] sm:p-2">
-          <GoalCard status={milestone} reached={reachedMilestone} onDismiss={dismissMilestone} panelOpen={showing !== null} />
-          {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
+        {/* Tile info below the goal card keeps about half of a low window. */}
+        <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:p-2 ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
+          {/* A sheet at the top shares the upper half with the tier message, or that would cover the tapped tile. */}
+          <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2 sm:contents' : 'contents'}>
+            <GoalCard status={milestone} reached={reachedMilestone} onDismiss={dismissMilestone} panelOpen={showing !== null} />
+            {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
+          </div>
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={setDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {IS_DEV && (

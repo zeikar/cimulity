@@ -51,8 +51,10 @@ function ToolButton({ tool, held, milestone, money, onToolChange }: { tool: Tool
 
 export function Toolbar({ currentTool, onToolChange, onGroup, milestone, money }: ToolbarProps) {
   const openGroup = TOOL_INFO[currentTool].group;
+  // Only the eight buildings need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
+  const stacked = openGroup === 'Buildings' ? 'max-[50rem]:flex-col-reverse max-[50rem]:items-center' : 'max-sm:flex-col-reverse';
   return (
-    <div role="toolbar" aria-label="Tools" className="pointer-events-auto flex max-w-full gap-1 bg-panel p-1 max-[55rem]:flex-wrap-reverse max-[55rem]:justify-center max-sm:w-full sm:rounded-md">
+    <div role="toolbar" aria-label="Tools" className={`pointer-events-auto flex max-w-full gap-1 bg-panel p-1 max-sm:w-full sm:rounded-md ${stacked}`}>
       <div className="flex gap-0.5 max-sm:w-full min-[55rem]:hidden">
         {TOOL_GROUPS.map(({ name }) => (
           <button
