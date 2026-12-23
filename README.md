@@ -23,7 +23,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
 **Map and tools**
 - 64x64 isometric map with camera pan/zoom, hover/select, and previews that also mark the buildings a zone or bulldozer would remove
 - Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land and every placed structure needs it too
-- Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, parks, and central stations
+- Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, parks, and central stations; anything can go on freshly bulldozed ground at once, also while paused
 - Four population tiers unlock the buildings. Each step up also needs one of every building the current tier unlocked, and the city rises at most one tier per growth pass (every 8 ticks):
 
   | Tier | Population | Must be standing | Unlocks |

@@ -8,7 +8,7 @@ import type { BuildingType } from '../core/Building';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
 import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
 import { MILESTONES, requiredMilestone } from '../core/milestones';
-import { structureFootprintSize } from '../core/StructureMap';
+import { isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { createRng } from '../core/prng';
 
 /** Everything unlocked, so these tests exercise placement rules rather than the milestone locks. */
@@ -1861,5 +1861,27 @@ describe('planAction agrees with what then happens', () => {
     }
     expect(removed).toBeGreaterThan(20);
     expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'road', 'same', 'slope', 'water', 'zone'].sort());
+  });
+});
+
+describe('placed buildings on cleared ground', () => {
+  it.each(Object.values(Tool).filter((tool) => isStructureType(tool)))('%s stands where a building was just bulldozed, saves, loads and stays', (type) => {
+    const world = makeWorld(8);
+    if (!isStructureType(type)) throw new Error('unreachable');
+    const { w, h } = structureFootprintSize(type);
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 2 }, { x: 3, y: 3 }, world);
+    executeDrag(Tool.BULLDOZE, { x: 2, y: 2 }, { x: 3, y: 3 }, world);
+    expect(world.getMap().getTile(2, 2)?.type).toBe(TileType.DIRT);
+
+    // No tick in between, as while paused.
+    expect(executeClick(type, { x: 2, y: 2 }, world).changedTiles).toHaveLength(w * h);
+
+    const saved = serializeWorld(world);
+    const loaded = new World(8, 8, { regenerate: false });
+    expect(deserializeWorldInto(loaded, saved)).toBe(true);
+    expect(serializeWorld(loaded)).toBe(saved);
+    for (let i = 0; i < 40; i++) loaded.tick();
+    expect(loaded.getStructureMap().getStructureAt(2, 2)?.type).toBe(type);
+    expect(loaded.getMap().getTile(2, 2)?.type).toBe(type);
   });
 });

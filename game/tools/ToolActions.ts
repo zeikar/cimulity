@@ -315,8 +315,7 @@ function classifyStructurePlacement(
     const { type: ground } = map.getTile(cx, cy)!;
     if (ground === TileType.ROAD) return 'road';
     if (isZoneType(ground)) return 'zone';
-    // Dirt: something was cleared here and the next tick turns it back into grass.
-    if (ground !== TileType.GRASS) return 'building';
+    if (ground !== TileType.GRASS && ground !== TileType.DIRT) return 'building';
   }
   if (cells.some((c) => world.isWater(c.x, c.y))) return 'water';
   // isFlatArea, not canBuildAt: canBuildAt lets a 1x1 stand on a coplanar slope, which

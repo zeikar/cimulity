@@ -601,9 +601,11 @@ describe('buildToolCommands - POWER_PLANT placement', () => {
     expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('rejects when any of the 4 cells is DIRT', () => {
+  it('accepts DIRT, the ground left by the bulldozer', () => {
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.DIRT));
-    expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
+    expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
+      { kind: 'place-structure', x: 2, y: 2, structureType: 'power_plant' },
+    ]);
   });
 
   it('rejects when any of the 4 cells is already POWER_PLANT', () => {
@@ -870,9 +872,11 @@ describe('buildToolCommands - WATER_TOWER placement', () => {
     expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('rejects when the cell is DIRT', () => {
+  it('accepts DIRT, the ground left by the bulldozer', () => {
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.DIRT));
-    expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
+    expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
+      { kind: 'place-structure', x: 2, y: 2, structureType: 'water_tower' },
+    ]);
   });
 
   it('rejects when the cell is already WATER_TOWER', () => {
