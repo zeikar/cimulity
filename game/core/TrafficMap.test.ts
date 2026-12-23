@@ -117,6 +117,13 @@ describe('TrafficMap', () => {
       const between = relieved(12, 20);
       expect(between(17)).toBe(Math.round(relieved()(17) / 2));
     });
+
+    it('do not reach around the map from one edge to the other', () => {
+      const full = relieved();
+      expect(full(36)).toBeGreaterThan(1);
+      expect(relieved(0)(36)).toBe(full(36));
+      expect(relieved(38)(3)).toBe(full(3));
+    });
   });
 
   describe('clear()', () => {

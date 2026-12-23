@@ -54,7 +54,7 @@ describe('TOOL_INFO', () => {
     expect(TOOL_INFO[tool].description(NEW)).toBe(description);
   });
 
-  it.each([[3, 'City', 18, 12], [4, 'Metropolis', 27, 18]])('states the service reach that a straight road gives, tier %i (%s): %i and %i', (milestone, _, besideRoad, secondRow) => {
+  it.each([[3, 'City', 18, 12], [4, 'Metropolis', 27, 18], [5, 'Megacity', 27, 18]])('states the service reach that a straight road gives, tier %i (%s): %i and %i', (milestone, _, besideRoad, secondRow) => {
     const world = new World(32, 8, { regenerate: false });
     world.setMilestone(milestone);
     executeClick(Tool.POLICE_STATION, { x: 0, y: 2 }, world);
