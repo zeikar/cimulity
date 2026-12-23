@@ -79,7 +79,7 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 
 `seedScene` calls `BuildingMap.clear()` first (unless `clearExisting: false`), then `setTile` per tile + `addExistingBuilding` per building, then sets `nextIdFloor` above the max seeded id, then `markDirty()`. Returns `{ tilesPlaced, buildingsAdded }` for verification.
 
-**Unlock the buildings if the scene needs them.** `seedScene` refuses structure tiles, so power plants, services, parks and the central station are placed with their tools, and a new city has all of them locked except the power plant. Call `window.__cimulity.world.setMilestone(3)` first:
+**Unlock the buildings if the scene needs them.** `seedScene` refuses structure tiles, so power plants, services, parks and the central station are placed with their tools, and a new city has all of them locked except the power plant. Call `window.__cimulity.world.setMilestone(3)` first (4 is Metropolis, 5 Megacity; they unlock nothing more):
 
 - Call it **while the game is running**. While paused, the placement lock lifts but the toolbar, panels and message do not update.
 - It shows the milestone message at the top left. Click `Dismiss` (or wait 20 seconds) before taking a screenshot.
@@ -179,7 +179,7 @@ A pure HMR update without a reload often won't show the change because the exist
 | `.dev.markDirty()` | Force full renderer redraw on next frame. |
 | `.dev.resetFlat()` | Empty, flat, all-grass map at Settlement. |
 | `.dev.resetWorld()` | Empty the open city: default generated terrain, Settlement. |
-| `.world.setMilestone(n)` | Set the population tier, 0 (Settlement) to 3 (City, everything unlocked). |
+| `.world.setMilestone(n)` | Set the population tier, 0 (Settlement) to 5 (Megacity). Every building is unlocked from 3 (City) on. |
 
 Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by [GameSession.start](../../../game/engine/GameSession.ts). Uninstalled on `GameSession.dispose()` and stripped in production.
 

@@ -69,7 +69,7 @@ export function missingForNext(milestone: number, structures: Iterable<Structure
 /**
  * What the city lacks of the buildings without which nothing can grow past level 1: the
  * power plant, the water tower and the four services. The same at every tier, unlike
- * `missingForNext`, because a Town or City can lose them again.
+ * `missingForNext`, because a city of any later tier can lose them again.
  */
 export function missingForGrowth(structures: Iterable<Structure>): StructureType[] {
   const standing = new Set<StructureType>();

@@ -18,20 +18,22 @@ Cimulity is a SimCity-style city builder built with Next.js, TypeScript, and Pix
 
 ## Project Status
 
-MVP-1 is playable and in active development. It is an open-ended sandbox: population milestones give the city goals, but there is no win/lose condition, and the treasury floors at 0 instead of going into debt.
+MVP-1 is playable and in active development. It is an open-ended sandbox: six population tiers from Settlement to Megacity give the city goals, but there is no win/lose condition, and the treasury floors at 0 instead of going into debt.
 
 **Map and tools**
 - 64x64 isometric map with camera pan/zoom, hover/select, and previews that also mark the buildings a zone or bulldozer would remove
 - Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land and every placed structure needs it too
 - Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, parks, and central stations; anything can go on freshly bulldozed ground at once, also while paused
-- Four population tiers unlock the buildings. Each step up also needs one of every building the current tier unlocked, and the city rises at most one tier per growth pass (every 8 ticks):
+- Six population tiers: the first four unlock the buildings. Each step up also needs one of every building the current tier unlocked, and the city rises at most one tier per growth pass (every 8 ticks):
 
-  | Tier | Population | Must be standing | Unlocks |
+  | Tier | Population | Also needed | Gives |
   |---|---|---|---|
   | Settlement | 0 | | Power plant |
   | Village | 60 | Power plant | Water tower, police, fire, hospital, school |
   | Town | 300 | One each of those five | Park |
   | City | 800 | Park | Central station |
+  | Metropolis | 2,500 | Central station | Service cover is enough to grow up to 27 tiles along the road instead of 18 |
+  | Megacity | 8,000 | 75% happiness, six central stations | The highest tier; the goal card then counts to 16,000 and 24,000 people |
 
   Roads, zones, terrain tools, and bulldoze are never locked. A tier once reached is kept for the life of the city, even if the population falls or a required building is demolished
 
@@ -43,13 +45,14 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: popula
 - An aggregate labor market matches workers to jobs over the road graph; the resulting commute flows load each road tile into a per-tile congestion value
 - R/C/I demand derives from labor-market balance (jobs vs. workers; commercial also tracks its retail share), with a small damped floor (in-migration for R, an external-market pull for C/I) that keeps each bar off exact zero at a fully employed balance
 - Buildings above level 1 go derelict when their uncongested land value drops below their level's requirement, and re-occupy on recovery; congestion freezes growth but never causes abandonment
-- Money is monthly tax income minus structure and road upkeep, and placing anything spends from it. A month that can't pay its upkeep in full freezes building growth (level-up, structure growth, density, merges) until a month is paid in full again; new buildings still spawn, nothing is abandoned over it, and an empty treasury never blocks demolition
+- A central station halves the congestion of every road tile within 8 tiles (two do not add up). The first costs 3,000 and each further one three times as much; demolishing one lowers the next price again
+- Money is monthly tax income minus the upkeep of structures, roads and buildings, and placing anything spends from it. A building costs 6 a month per person for every level above the first, against a tax of 30, so a level 5 building earns as much as a level 1 one and income slows as the city grows up. A month that can't pay its upkeep in full freezes building growth (level-up, structure growth, density, merges) until a month is paid in full again; new buildings still spawn, nothing is abandoned over it, and an empty treasury never blocks demolition
 
 **Display**
 - The page opens on a home screen with Continue, New Game, and Load Game. A new game gets a random map, shown before you start; draw another, or type a seed, because the same seed always makes the same map. Cities are saved in this browser only
-- A bar at the top shows population and tier, money and projected net flow (income minus upkeep), R/C/I demand, happiness and the date. A goal card shows progress to the next tier with the buildings still missing or a short tip, and the most pressing problem: unpaid or unaffordable upkeep, workers without jobs, or a lost building without which nothing grows. The toolbar shows every tool as a small picture of what it builds, with its price; a narrow window shows six groups instead. A line above it says what the tool in hand costs and does, and during a drag what the drag will cost and how many buildings it removes. An action that changes nothing says why, at the pointer. Locked tools are grey but selectable: holding one explains what unlocks it, and its footprint previews red, as it does for anything that cannot be built there or paid for. Reaching a tier shows a message that lists the new buildings
+- A bar at the top shows population and tier, money and projected net flow (income minus upkeep), R/C/I demand, happiness and the date. A goal card shows progress to the next tier with what it still needs (buildings, happiness or stations) or a short tip, and the most pressing problem: unpaid or unaffordable upkeep, workers without jobs, or a lost building without which nothing grows. The toolbar shows every tool as a small picture of what it builds, with its current price (short from 100,000 on, such as `243K`); a narrow window shows six groups instead. A line above it says what the tool in hand costs and does, and during a drag what the drag will cost and how many buildings it removes. An action that changes nothing says why, at the pointer. Locked tools are grey but selectable: holding one explains what unlocks it, and its footprint previews red, as it does for anything that cannot be built there or paid for. Reaching a tier shows a message with what it gives
 - Happiness KPI (0–1): land value, jobs, and budget weighted, minus a congestion penalty; emptied homes count as land value 0. The bar shows it as a percentage; Stats says how much faster or slower homes fill (`32% faster`), or `not now` when R demand is 0, a power plant, water tower or service is missing, or upkeep went unpaid
-- One side panel at a time, a sheet on a phone: tile info, Stats (exact budget and job numbers, and population/money/happiness/traffic/unemployment sparklines), or Data (the None/Traffic/Jobs overlay). Tile info says in one sentence why a building does not grow (or an empty zone stays empty) and checks power, water, each service and land value against what the next step needs; it follows the running game
+- One side panel at a time, a sheet on a phone: tile info, Stats (exact budget and job numbers, and population/money/happiness/traffic/unemployment sparklines), or Data (the None/Traffic/Jobs overlay). Tile info says in one sentence why a building does not grow (or an empty zone stays empty) and checks power, water, each service and land value against what the next step needs, then shows the building's tax and upkeep; it follows the running game
 - Vector buildings whose shape and roof show use, level and density, with dark windows without power and drained colours when abandoned; dot-art ground, yards and trees; autotiled roads with smooth diagonal ribbons, junction hubs, and sidewalk aprons; park/street decorations plus coastal sand and highland rock bands
 - Four short synthesized sounds: laying roads or zones and shaping terrain, placing a building, demolishing, and reaching a tier. An action that changes nothing is silent. A Mute button in the top bar turns them off, and the choice is remembered in the browser
 
@@ -106,8 +109,8 @@ See [docs/architecture.md](docs/architecture.md) for the full layer diagram, dir
 
 - [x] **Services** - Police, fire, hospital, and school coverage all shipped (road-network + distance falloff); the coverage family has four members (police/fire/hospital emergency trio + school education); level-up gates on all four at the anchor
 - [x] **Parks** - Park tile shipped (forest-green, keyboard K, cost 100); raises nearby land value (Chebyshev radius 4, additive +0.25 max; the strongest park or central station wins); park is a land-value amenity — it is NOT a fifth coverage service (the formula is road 0.40 + diversity 0.10 + service 0.50, plus the additive park/central-station +0.25 and a subtractive road-congestion penalty of −0.20 max)
-- [x] **Population milestones** - Settlement, Village (60), Town (300), and City (800) unlock buildings in steps; the highest tier reached is saved with the city
-- [x] **Central station** - The City reward (2×2, keyboard N, cost 3,000, upkeep 600 a month): lets fully grown buildings within 8 tiles densify on balanced demand, and raises land value there like a wide-reaching park
+- [x] **Population milestones** - Settlement, Village (60), Town (300), and City (800) unlock buildings in steps, Metropolis (2,500) extends the reach of services, and Megacity (8,000) asks for a happy city with six central stations; the highest tier reached is saved with the city
+- [x] **Central station** - The City reward (2×2, keyboard N, cost 3,000 and three times as much for each further one, upkeep 600 a month): halves traffic within 8 tiles, lets fully grown buildings there densify on balanced demand, and raises land value there like a wide-reaching park
 - [x] **Happiness/statistics** - Happiness KPI (0..1) that sets how fast homes grow, and a statistics panel with population/money/happiness/congestion/unemployment sparklines
 - [x] **Sound effects** - Four synthesized sounds (build, place a building, demolish, reach a tier) and a Mute button (keyboard M)
 - [x] **Home screen** - Continue, New Game with a map picture and a seed, and Load Game for up to 6 cities
