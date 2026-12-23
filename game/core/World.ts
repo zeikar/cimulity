@@ -877,7 +877,7 @@ export class World {
 
     for (const b of this.map.getBuildings().iterBuildings()) {
       if (b.abandoned) {
-        // An emptied home counts as land value 0. Skipping it would let the score rise as homes empty.
+        // An emptied home counts as land value 0. Skipping it would raise the land term as homes empty.
         if (b.type === 'residential') residentialCount++;
         continue;
       }

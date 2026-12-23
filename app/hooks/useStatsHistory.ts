@@ -1,8 +1,8 @@
 // useStatsHistory: display-only sample history for the statistics panel.
 //
 // WHY display-only / never persisted: history is ephemeral chart data.
-// It starts fresh from the first live tick each load, mirroring the precedent
-// set by the happiness display KPI (getHappiness in World.ts).
+// It starts fresh from the first live tick each load. The happiness score
+// (getHappiness in World.ts) is not persisted either.
 //
 // WHY sampling is in a useEffect, not render: calling setHistory during render
 // triggers a React anti-pattern (render-phase setState) that causes infinite
