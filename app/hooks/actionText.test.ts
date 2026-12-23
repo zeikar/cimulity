@@ -61,6 +61,7 @@ describe('stripText', () => {
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 12, cost: 60 }), 'Residential, 12 tiles, 60.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200.'],
+    [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500 }), 'Park, 5 of 6 tiles, 500.'],
     [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: ['residential'] }), 'Commercial, 1 tile, 5. Removes 1 residential building.'],
     [plan(Tool.BULLDOZE, { cost: 2, removes: ['police_station'] }), 'Bulldoze costs 2. Removes Police.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: ['residential', 'park'] }), 'Bulldoze costs 12. Removes 2 buildings.'],
@@ -96,7 +97,7 @@ describe('touch hint', () => {
   const hint = (tool: Tool) => stripText(tool, NEW, null, null)?.touchHint;
 
   it('names the two-finger move for the tools that build by dragging', () => {
-    for (const tool of TOOLS) expect(hint(tool) === undefined, tool).toBe(TOOL_INFO[tool].group === 'Buildings');
+    for (const tool of TOOLS) expect(hint(tool) === undefined, tool).toBe(TOOL_INFO[tool].group === 'Buildings' && tool !== Tool.PARK);
     expect(hint(Tool.TERRAIN_UP)).toBe('Two fingers move the map.');
     expect(hint(Tool.BULLDOZE)).toBe('Drag clears a box. Two fingers move the map.');
   });

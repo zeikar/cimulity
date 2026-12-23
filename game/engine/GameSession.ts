@@ -619,7 +619,7 @@ export class GameSession {
       onDragPreview: (start, end) => this.showPlan(start, end),
       dragPans: () => {
         const tool = this.toolManager.getCurrentTool();
-        return tool === Tool.SELECT || isStructureType(tool);
+        return tool === Tool.SELECT || (isStructureType(tool) && tool !== Tool.PARK);
       },
       // Only Select asks what a thing is; every other tool acts on the ground under the pointer.
       pickDrawn: (point) => this.toolManager.getCurrentTool() === Tool.SELECT ? pixiApp.pickBuilding(point) : null,

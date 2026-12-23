@@ -54,7 +54,7 @@ function effectText({ tool, tiles, changes, cost, money, removes }: ActionPlan):
   const removed = removedText(removes);
   // Bulldoze takes no more than the treasury has.
   if (group === 'Bulldoze') return removes.length === 0 ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}`;
-  if (group !== 'Road' && group !== 'Zones') return null;
+  if (group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) return null;
   if (tiles === 1 && removes.length === 0) return null;
   return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}`;
 }
@@ -86,6 +86,6 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
 /** One finger builds with some tools and moves the map with the others, which need no hint. */
 function touchHint(tool: Tool): string | undefined {
   const { group } = TOOL_INFO[tool];
-  if (group === 'Select' || group === 'Buildings') return undefined;
+  if (group === 'Select' || (group === 'Buildings' && tool !== Tool.PARK)) return undefined;
   return `${group === 'Bulldoze' ? 'Drag clears a box. ' : ''}Two fingers move the map.`;
 }

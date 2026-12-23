@@ -169,7 +169,7 @@ export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World): 
     return { pathTiles: expandedPathTiles, rejected: [], allOrNothingBlocked: false, affectedBuildingIds };
   }
 
-  // For a placed building `tiles` is its NW anchor alone; planAction draws the footprint.
+  // For a placed building other than a park `tiles` is its NW anchor alone; planAction draws the footprint.
   const rejected: TileCoord[] = [];
   for (const tile of tiles) {
     const c = classifyTile(tool, world, tile.x, tile.y);
@@ -193,7 +193,7 @@ export function buildToolCommands(
 ): ToolCommand[] {
   const zoneType = ZONE_TILE[tool];
   if (zoneType) return buildZoneCommands(zoneType, tiles, world);
-  if (isStructureType(tool)) return buildStructureCommands(tool, dragStart, world);
+  if (isStructureType(tool)) return tiles.flatMap((anchor) => buildStructureCommands(tool, anchor, world));
   switch (tool) {
     case Tool.ROAD:
       return buildRoadCommands(tiles, world);

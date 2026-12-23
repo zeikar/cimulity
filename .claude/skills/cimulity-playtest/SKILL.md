@@ -152,7 +152,7 @@ window.__kit.isSafe = (sx, sy) => {
 
 After any batch of placements, re-read `__kit.tileAt()` (or `getStructureMap().getAllStructures()` for 2×2 structures) to confirm what actually landed. A money delta alone proves only that *something* was placed, not that it was placed where you aimed.
 
-**Drag, don't spam clicks.** Roads and zones support drag-place (`PointerHandler` → `executeDrag`), and a human lays a road in ONE gesture. Clicking tile-by-tile is slow, unlike real play, and costs a round trip per tile:
+**Drag, don't spam clicks.** Roads, zones and parks support drag-place (`PointerHandler` → `executeDrag`), and a human lays a road in ONE gesture. Clicking tile-by-tile is slow, unlike real play, and costs a round trip per tile:
 
 ```js
 const [x0, y0] = await page.evaluate(([x, y]) => window.__kit.screenOf(x, y), [28, 32]);
@@ -163,7 +163,7 @@ await page.mouse.move(x1, y1, { steps: 8 }); // intermediate moves drive the dra
 await page.mouse.up();
 ```
 
-A press that travels 8 px or more with Select or a placed building in hand moves the map instead of clicking, so press and release such a tool at one point.
+A press that travels 8 px or more with Select or a placed building other than a park in hand moves the map instead of clicking, so press and release such a tool at one point.
 
 **Elevation caveat:** the formula above is exact on flat ground. On generated terrain a raised tile's screen centre shifts UP by its height, so clicks drift. Either call `dev.resetFlat()` for a clean balance test, or click-then-verify with `__kit.selected()` and nudge `sy` upward until the intended tile is hit (on open ground; on a building Select reports the building's tile).
 

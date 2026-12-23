@@ -25,8 +25,8 @@ import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
 
 /**
  * Single place tool→path mapping lives. Each drag tool owns its own path
- * rule: ROAD snaps to H/V/45° lines, BULLDOZE and all zone tools share the
- * filled-rectangle rule (rectDragPath).
+ * rule: ROAD snaps to H/V/45° lines, BULLDOZE, PARK, all zone and all terrain tools
+ * share the filled-rectangle rule (rectDragPath).
  */
 function pathForTool(
   tool: Tool,
@@ -43,6 +43,7 @@ function pathForTool(
     case Tool.TERRAIN_UP:
     case Tool.TERRAIN_DOWN:
     case Tool.TERRAIN_LEVEL:
+    case Tool.PARK:
       return rectDragPath(start, end);
     case Tool.POWER_PLANT:
     case Tool.WATER_TOWER:
@@ -50,7 +51,6 @@ function pathForTool(
     case Tool.FIRE_STATION:
     case Tool.HOSPITAL:
     case Tool.SCHOOL:
-    case Tool.PARK:
     case Tool.CENTRAL_STATION:
       // Drag collapses to a single click at the NW anchor.
       return [start];
@@ -67,7 +67,8 @@ function pathForTool(
  * Elevation writes are always free.
  *
  * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. A central
- * station's price counts the stations standing before the batch, and no batch places two buildings.
+ * station's price counts the stations standing before the batch, and no batch places two: only parks
+ * are placed by dragging.
  * A remove-structure pays BULLDOZE_COST once per plant — drag-rect dedup
  * happens at the tool layer, so one plant cannot be billed twice.
  */
@@ -463,9 +464,9 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   const money = world.getMoney();
 
   let preview = buildToolPreview(tool, tiles, world);
-  if (isStructureType(tool) && tiles.length > 0) {
-    // The path is the anchor alone, and one refused cell refuses the whole building.
-    const footprint = structureFootprint(start, tool);
+  if (isStructureType(tool) && tiles.length === 1) {
+    // The path is the anchor alone, and one refused cell refuses the whole building. A longer path is one of parks, which stand on one tile each.
+    const footprint = structureFootprint(tiles[0], tool);
     preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
   }
 

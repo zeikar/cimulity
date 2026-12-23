@@ -1649,7 +1649,8 @@ describe('milestone locks', () => {
     expect(planAction(tool, at, at, world).preview.rejected).toHaveLength(w * h);
     const drag = planAction(tool, at, { x: 4, y: 4 }, world).preview;
     expect(drag.rejected).toEqual(drag.pathTiles);
-    expect(drag.rejected).toHaveLength(w * h);
+    // Parks are dragged over an area, here of 3x3 tiles.
+    expect(drag.rejected).toHaveLength(tool === Tool.PARK ? 9 : w * h);
   });
 
   it.each(LOCKED)('$type at its tier: click, drag and both previews work, even with nobody living there', ({ tool, type, cost }) => {
@@ -1663,8 +1664,10 @@ describe('milestone locks', () => {
     expect(executeClick(tool, at, world).changedTiles).toHaveLength(w * h);
     expect(world.getMoney()).toBe(STARTING_FUNDS - cost);
     world.setMoney(STARTING_FUNDS);
-    expect(executeDrag(tool, { x: 5, y: 5 }, { x: 7, y: 7 }, world).changedTiles).toHaveLength(w * h);
-    expect(world.getMoney()).toBe(STARTING_FUNDS - (type === 'central_station' ? CENTRAL_STATION_COST_GROWTH : 1) * cost);
+    // Only parks fill the area of a drag.
+    const parks = tool === Tool.PARK ? 9 : 1;
+    expect(executeDrag(tool, { x: 5, y: 5 }, { x: 7, y: 7 }, world).changedTiles).toHaveLength(parks * w * h);
+    expect(world.getMoney()).toBe(STARTING_FUNDS - (type === 'central_station' ? CENTRAL_STATION_COST_GROWTH : parks) * cost);
   });
 
   it.each(LOCKED)('$type can still be bulldozed while locked', ({ tool }) => {
@@ -1848,6 +1851,41 @@ describe('planAction reasons', () => {
     expect(plan(Tool.ZONE_COMMERCIAL, world).preview.affectedBuildingIds.size).toBe(1);
     expect(plan(Tool.ZONE_RESIDENTIAL, world).preview.affectedBuildingIds.size).toBe(0);
     for (const tool of [Tool.ZONE_COMMERCIAL, Tool.BULLDOZE]) expect(plan(tool, world).removes).toEqual(['residential']);
+  });
+
+  it('a park drag fills its area around what is in the way, for the price it said, or does nothing without the money', () => {
+    const world = makeWorld(8);
+    executeClick(Tool.ROAD, { x: 3, y: 2 }, world);
+    executeClick(Tool.PARK, { x: 2, y: 3 }, world);
+    const end = { x: 4, y: 3 };
+    // Three by two tiles, less the road and the park.
+    const cost = 4 * PARK_COST;
+    world.setMoney(cost - 1);
+    const poor = planAction(Tool.PARK, at, end, world);
+    expect(poor).toMatchObject({ reason: 'money', cost });
+    expect(poor.preview.rejected).toHaveLength(6);
+    expect(executeDrag(Tool.PARK, at, end, world).changedTiles).toEqual([]);
+
+    world.setMoney(cost);
+    const plan = planAction(Tool.PARK, at, end, world);
+    expect(plan).toMatchObject({ tiles: 6, changes: 4, cost, reason: null });
+    expect(plan.preview.rejected).toEqual([{ x: 3, y: 2 }, { x: 2, y: 3 }]);
+    expect(plan.preview.allOrNothingBlocked).toBe(false);
+    expect(executeDrag(Tool.PARK, at, end, world).changedTiles).toHaveLength(4);
+    expect(world.getMoney()).toBe(0);
+    expect(world.getStructureMap().getAllStructures().filter((s) => s.type === 'park')).toHaveLength(5);
+    expect(world.getMap().getTile(3, 2)?.type).toBe(TileType.ROAD);
+    expect(deserializeWorldInto(new World(8, 8, { regenerate: false }), serializeWorld(world))).toBe(true);
+  });
+
+  it('a drag with any other placed building is one building at its start', () => {
+    for (const tool of Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.PARK)) {
+      const world = makeWorld(8);
+      world.setMoney(1_000_000);
+      expect(planAction(tool, at, { x: 6, y: 6 }, world)).toMatchObject({ tiles: 1, changes: 1 });
+      executeDrag(tool, at, { x: 6, y: 6 }, world);
+      expect(world.getStructureMap().getAllStructures().map((s) => s.anchor), tool).toEqual([at]);
+    }
   });
 
   it('a zone drag counts the tiles it skips; bulldoze counts placed buildings once', () => {
