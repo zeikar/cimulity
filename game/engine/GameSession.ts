@@ -114,6 +114,30 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'm
   return { milestone, missingForNext: missingForNext(milestone, structures), growthBuildingsStanding: growthBuildingsStanding(structures) };
 }
 
+/** The world as the HUD shows it right now. */
+export function tickUpdate(world: World): TickUpdate {
+  // Read happiness before congestion: getHappiness() drains traffic dirtiness via its
+  // land-value cascade, so the getTrafficMap() read below never forces its own recompute.
+  const happiness = world.getHappiness();
+  return {
+    tick: world.getTick(),
+    dirt: world.countDirt(),
+    population: world.getPopulation(),
+    money: world.getMoney(),
+    date: world.getDate(),
+    demand: world.getDemand(),
+    happiness,
+    congestion: world.getTrafficMap().getCongestionIndex(),
+    employed: world.getEmployed(),
+    unemployed: world.getUnemployed(),
+    jobsCapacity: world.getJobsCapacity(),
+    monthlyIncome: world.monthlyTaxIncome(),
+    monthlyUpkeep: world.monthlyUpkeep(),
+    serviceFundingPerMille: world.getServiceFundingPerMille(),
+    ...milestoneFields(world),
+  };
+}
+
 export interface GameSessionCallbacks {
   onTileHover?: (tile: TileCoord | null) => void;
   onTileClick: (tile: TileCoord) => void;
@@ -410,29 +434,8 @@ export class GameSession {
     this.world = world;
     console.log('GameCanvas: World created');
 
-    // Sync HUD to the world's current state before Pixi loads, so a
-    // hydrated/reused world with persisted DIRT shows the real count instead
-    // of staying at 0 until the first tick heals it away.
-    // Read happiness before congestion: getHappiness() drains traffic dirtiness via its
-    // land-value cascade, so the getTrafficMap() read below never forces its own recompute.
-    const initialHappiness = world.getHappiness();
-    this.callbacks.onTickUpdate?.({
-      tick: world.getTick(),
-      dirt: world.countDirt(),
-      population: world.getPopulation(),
-      money: world.getMoney(),
-      date: world.getDate(),
-      demand: world.getDemand(),
-      happiness: initialHappiness,
-      congestion: world.getTrafficMap().getCongestionIndex(),
-      employed: world.getEmployed(),
-      unemployed: world.getUnemployed(),
-      jobsCapacity: world.getJobsCapacity(),
-      monthlyIncome: world.monthlyTaxIncome(),
-      monthlyUpkeep: world.monthlyUpkeep(),
-      serviceFundingPerMille: world.getServiceFundingPerMille(),
-      ...milestoneFields(world),
-    });
+    // Sync the HUD before Pixi loads: after a hot reload it can still show an earlier World.
+    this.callbacks.onTickUpdate?.(tickUpdate(world));
     this.lastSyncedMoney = world.getMoney();
     this.lastSyncedElapsedDays = world.getElapsedDays();
     this.lastSyncedMilestone = world.getMilestone();

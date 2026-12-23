@@ -15,16 +15,13 @@ import { MilestoneBanner } from './MilestoneBanner';
 import { StatusBar } from './StatusBar';
 import { Tool } from '@/game/tools';
 import type { DataView } from '@/game/render/dataView';
-import { STARTING_FUNDS, EMPTY_CITY_HAPPINESS } from '@/game/core/World';
-import { EMPTY_CITY_DEMAND } from '@/game/core/Demand';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
+import { tickUpdate } from '@/game/engine';
 import type { TileInfo, TickUpdate } from '@/game/engine';
 import { laborStatus } from '@/app/hooks/laborStatus';
 import { budgetStatus } from '@/app/hooks/budgetStatus';
 import { migrationStatus } from '@/app/hooks/migrationStatus';
 import { milestoneStatus, lockedToolMessage } from '@/app/hooks/milestoneStatus';
-import { FUNDING_FULL_PER_MILLE } from '@/game/core/serviceFunding';
-import { missingForNext } from '@/game/core/milestones';
 import { getWorld, saveWorld } from '@/game/core/worldStore';
 
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
@@ -34,7 +31,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [inspect, setInspect] = useState<{ info: TileInfo; anchor: ScreenCoord } | null>(null);
   const [fps, setFps] = useState<number>(0);
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
-  const [sim, setSim] = useState<TickUpdate>({ tick: 0, dirt: 0, population: 0, money: STARTING_FUNDS, date: { year: 1, month: 1, day: 1 }, demand: EMPTY_CITY_DEMAND, happiness: EMPTY_CITY_HAPPINESS, congestion: 0, employed: 0, unemployed: 0, jobsCapacity: 0, monthlyIncome: 0, monthlyUpkeep: 0, serviceFundingPerMille: FUNDING_FULL_PER_MILLE, milestone: 0, missingForNext: missingForNext(0, []), growthBuildingsStanding: false });
+  // The real city from the first render: the statistics record it, so a placeholder would be their first point.
+  const [sim, setSim] = useState<TickUpdate>(() => tickUpdate(getWorld()));
   // Tier the banner is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
