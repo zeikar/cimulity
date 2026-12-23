@@ -111,12 +111,18 @@ export class PointerHandler {
 
   /**
    * Pick again where the pointer rests and always report it: another tool picks by another rule, and a
-   * building can grow or merge under a still pointer. Does nothing during a gesture, which owns the preview.
+   * building can grow or merge under a still pointer. Does nothing while a finger or button is down.
    */
   refreshHover(): void {
-    if (this.gesture !== null || this.restingAt === null) return;
+    if (this.pointers.size > 0 || this.restingAt === null) return;
     this.lastHoverTile = this.canvasToTile(this.restingAt.x, this.restingAt.y);
     this.callbacks.onTileHover(this.lastHoverTile);
+  }
+
+  /** What was pressed or drawn was meant for another tool: the release builds and clicks nothing. */
+  dropAction(): void {
+    if (this.gesture?.kind === 'draw') this.gesture = null;
+    else if (this.gesture?.kind === 'pan') this.gesture.tile = null;
   }
 
   private handlePointerDown = (event: PointerEvent): void => {
@@ -212,11 +218,14 @@ export class PointerHandler {
     if (!this.pointers.delete(event.pointerId)) return;
     const gesture = this.gesture;
     this.moveMapWithRemaining();
-    if (gesture === null || gesture.kind === 'pinch') return;
+    if (gesture?.kind === 'pinch') return;
 
-    const start = gesture.kind === 'draw' ? gesture.start : gesture.tile;
-    if (start === null) return;
-    const end = gesture.kind === 'draw' ? gesture.end : start;
+    const start = gesture?.kind === 'draw' ? gesture.start : gesture?.tile ?? null;
+    if (start === null) {
+      this.refreshHover();
+      return;
+    }
+    const end = gesture?.kind === 'draw' ? gesture.end : start;
     const screen = { x: event.clientX, y: event.clientY };
     // The pointer rests here now, so the next hover is the next other tile.
     this.lastHoverTile = end;

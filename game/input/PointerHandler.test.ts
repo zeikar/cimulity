@@ -299,6 +299,27 @@ describe('PointerHandler — gestures', () => {
     handler.detach();
   });
 
+  it('a press or drawing that is dropped builds nothing on release, and the pointer hovers again after it', () => {
+    for (const tool of ['draws', 'pans'] as const) {
+      const { handler, calls, at, mouse, builtNothing } = setup(tool);
+      const end = at(tool === 'draws' ? 8 : 5, 5);
+      mouse('pointerdown', at(5, 5));
+      mouse('pointermove', end);
+      const previews = calls.onDragPreview.mock.calls.length;
+      handler.dropAction();
+      handler.refreshHover();
+      mouse('pointermove', [end[0] + 2, end[1]]);
+      expect(calls.onTileHover).not.toHaveBeenCalled();
+      expect(calls.onDragPreview).toHaveBeenCalledTimes(previews);
+      mouse('pointerup', end);
+      builtNothing();
+      expect(calls.onTileHover.mock.calls).toEqual([[{ x: tool === 'draws' ? 8 : 5, y: 5 }]]);
+      mouse('pointerdown', at(5, 5));
+      mouse('pointerup', at(5, 5));
+      expect(calls.onTileClick).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('ignores the right button and presses beside the map', () => {
     const { at, mouse, builtNothing } = setup('draws');
     mouse('pointerdown', at(5, 5), { button: 2 });

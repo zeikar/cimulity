@@ -226,7 +226,10 @@ export class GameSession {
   }
 
   setTool(tool: Tool): void {
+    // React hands back a tool chosen by keyboard, and by then a drag with it may have begun.
+    if (tool === this.toolManager.getCurrentTool()) return;
     this.toolManager.setTool(tool);
+    this.pointerHandler?.dropAction();
     this.clearPlan();
     // Select outlines the building drawn under the pointer, the other tools the ground: a still pointer must not keep the old target.
     this.pointerHandler?.refreshHover();
