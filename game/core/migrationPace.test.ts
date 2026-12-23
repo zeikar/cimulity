@@ -27,8 +27,9 @@ describe('migrationPace', () => {
   it('never slows homes during a deficit, and still speeds them up', () => {
     for (let i = 0; i <= 100; i++) expect(migrationPace(i / 100, -1)).toBe(Math.max(1, migrationPace(i / 100, 0)));
   });
-  it('bounds every wait between 5 and 28 growth passes', () => {
-    expect(homeCooldown(LONGEST_BASE, MIGRATION_PACE_MIN)).toBe(28);
-    expect(homeCooldown(GROWTH_COOLDOWN_INTERVALS, MIGRATION_PACE_MAX)).toBe(5);
+  it.each([[0, 16, 28], [0.45, 16, 28], [0.5, 13, 23], [0.6, 10, 18], [0.7, 8, 14], [0.8, 7, 12], [0.9, 6, 10], [0.95, 5, 9], [1, 5, 9]])('at happiness %f homes wait %i to %i growth passes', (h, shortest, longest) => {
+    const pace = migrationPace(h, 0);
+    expect(homeCooldown(GROWTH_COOLDOWN_INTERVALS, pace)).toBe(shortest);
+    expect(homeCooldown(LONGEST_BASE, pace)).toBe(longest);
   });
 });

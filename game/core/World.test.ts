@@ -3444,11 +3444,9 @@ function expectedFourTermHappiness(world: World, employmentTerm: number): number
   let residentialCount = 0;
   let residentialLandValueSum = 0;
   for (const b of world.getMap().getBuildings().iterBuildings()) {
-    if (b.abandoned) continue;
-    if (b.type === 'residential') {
-      residentialCount++;
-      residentialLandValueSum += world.getLandValue().getValue(b.anchor.x, b.anchor.y);
-    }
+    if (b.type !== 'residential') continue;
+    residentialCount++;
+    if (!b.abandoned) residentialLandValueSum += world.getLandValue().getValue(b.anchor.x, b.anchor.y);
   }
   const landScore = residentialLandValueSum / residentialCount;
   const congestionIndex = world.getTrafficMap().getCongestionIndex();
@@ -3799,6 +3797,20 @@ describe('World.getHappiness() — asymmetric unemployment term regression', () 
     expect(connectedHappiness).toBeCloseTo(connectedExpected, 8);
     const disconnectedExpected = expectedFourTermHappiness(disconnected, disconnectedTerm);
     expect(disconnectedHappiness).toBeCloseTo(disconnectedExpected, 8);
+  });
+});
+
+describe('World.getHappiness() — abandoned buildings in the land term', () => {
+  it.each([['home', 1], ['workplace', 3]])('an emptied %s follows the formula: homes count as land value 0, workplaces not at all', (_, emptiedIndex) => {
+    const world = buildLaborWorld({ residentialLevels: [1, 1], jobLevels: [5, 5] });
+    [...world.getMap().getBuildings().iterBuildings()][emptiedIndex].abandoned = true;
+    world.markLaborDirty();
+
+    const happiness = world.getHappiness();
+
+    expect(world.getLandValue().getValue(0, 1)).toBeGreaterThan(0);
+    expect(world.getUnemployed()).toBe(0);
+    expect(happiness).toBeCloseTo(expectedFourTermHappiness(world, 1), 8);
   });
 });
 
