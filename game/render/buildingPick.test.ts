@@ -102,6 +102,33 @@ describe('picking what the renderers have drawn', () => {
       expect(pick({ x: origin.x + center.x, y: origin.y + center.y })).toEqual({ x: 6, y: 6 });
     }
     expect(pick(above(7.6, 6.35, 80))).toBeNull();
+    // Tower cap, hall roof, gable and both hall walls, each on that face alone.
+    for (const [x, y, lift] of [[0.4, 0.52, 97], [1, 1.6, 34], [1.9, 1.28, 34], [1, 1.9, 14], [1.9, 1.3, 14]]) {
+      expect(pick(above(6 + x, 6 + y, lift)), `${x},${y},${lift}`).toEqual({ x: 6, y: 6 });
+    }
+  });
+
+  it('a police station covers the building behind it and gives way as soon as it is gone', () => {
+    const { world, render, pick, addBuilding, addStructure, above } = setup();
+    addBuilding({ structureRect: { x: 4, y: 4, w: 1, h: 1 } });
+    const police = addStructure('police_station', 5, 5);
+    render();
+    const facade = above(4.5, 4.5, 10);
+    expect(pick(facade)).toEqual({ x: 5, y: 5 });
+
+    world.getStructureMap().removeStructure(police.id);
+    // Before the next frame the station is still on the screen.
+    expect(pick(facade)).toEqual({ x: 4, y: 4 });
+    render();
+    expect(pick(facade)).toEqual({ x: 4, y: 4 });
+  });
+
+  it('a leg of a water tower is the tower, and the gap between two legs is not', () => {
+    const { render, pick, addStructure, above } = setup();
+    addStructure('water_tower', 6, 6);
+    render();
+    expect(pick(above(6.74, 6.26, 10))).toEqual({ x: 6, y: 6 });
+    expect(pick(above(6.6, 6.4, 10))).toBeNull();
   });
 
   it('a tower covers the building behind it and gives way as soon as it is gone', () => {
