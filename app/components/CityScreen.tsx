@@ -14,6 +14,7 @@ import { DataViewPanel } from './DataViewPanel';
 import { StatsPanel } from './StatsPanel';
 import { DebugPanel } from './DebugPanel';
 import { Toolbar } from './Toolbar';
+import { ToolStrip } from './ToolStrip';
 import { StatusBar } from './StatusBar';
 import { Tool } from '@/game/tools';
 import type { DataView } from '@/game/render/dataView';
@@ -26,6 +27,8 @@ import { laborStatus, laborWarning } from '@/app/hooks/laborStatus';
 import { budgetStatus } from '@/app/hooks/budgetStatus';
 import { migrationStatus } from '@/app/hooks/migrationStatus';
 import { milestoneStatus, lockedToolMessage } from '@/app/hooks/milestoneStatus';
+import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
+import type { ToolGroup } from '@/app/hooks/toolInfo';
 import { getWorld, saveWorld } from '@/game/core/worldStore';
 
 // Without the debug panel, camera and FPS updates have no reader, so panning must not render React.
@@ -53,6 +56,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Tier the message is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
+  /** The tool last used in each toolbar group. */
+  const lastToolsRef = useRef<Partial<Record<ToolGroup, Tool>>>({});
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 3>(1);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -111,9 +116,15 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // build tool (even without clicking) hides stale tile info. Shared by the
   // Toolbar and the keyboard tool-change path.
   const handleToolChange = useCallback((tool: Tool) => {
+    lastToolsRef.current[TOOL_INFO[tool].group] = tool;
     setCurrentTool(tool);
     if (tool !== Tool.SELECT) setInspect(null);
   }, []);
+
+  const handleGroup = (group: ToolGroup) => {
+    if (TOOL_INFO[currentTool].group === group) return;
+    handleToolChange(lastToolsRef.current[group] ?? TOOL_GROUPS.find(({ name }) => name === group)!.tools[0]);
+  };
 
   const handleSpeedSync = useCallback((m: 1 | 2 | 3) => setSpeedMultiplier(m), []);
   const handlePauseSync = useCallback((p: boolean) => setPaused(p), []);
@@ -230,9 +241,9 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             />
           )}
         </div>
-        <div className="flex shrink-0 flex-col items-center gap-1.5 sm:px-2 sm:pb-2">
-          {lockedText && <p className="pointer-events-auto max-w-full rounded-md bg-panel px-3 py-1.5 text-[13px] text-warn">{lockedText}</p>}
-          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} milestone={sim.milestone} />
+        <div className="flex shrink-0 flex-col items-center sm:gap-1.5 sm:px-2 sm:pb-2">
+          <ToolStrip tool={currentTool} lockedText={lockedText} />
+          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} milestone={sim.milestone} money={sim.money} />
         </div>
         <StatusBar className="pointer-events-auto hidden roomy:flex" />
       </div>

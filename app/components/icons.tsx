@@ -1,3 +1,6 @@
+import { Tool } from '@/game/tools';
+import { MINIATURE_VIEW, toolMiniature } from './toolMiniatures';
+
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
 
 /** Signs for controls and figures, on a 20x20 grid, in the colour of the text around them. */
@@ -14,10 +17,25 @@ const GLYPHS = {
   muted: <path {...stroke} d="M3 8v4h3l4 3.5v-11L6 8zM13 8l4 4M17 8l-4 4" />,
   menu: <path {...stroke} d="M3 9.5L10 4l7 5.5M5 8.5V16h10V8.5M8.5 16v-4h3v4" />,
   close: <path {...stroke} d="M5 5l10 10M15 5L5 15" />,
+  lock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,
 };
 
 export type GlyphName = keyof typeof GLYPHS;
 
-export function Glyph({ name }: { name: GlyphName }) {
-  return <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0">{GLYPHS[name]}</svg>;
+export function Glyph({ name, className = 'size-5' }: { name: GlyphName; className?: string }) {
+  return <svg aria-hidden viewBox="0 0 20 20" className={`shrink-0 ${className}`}>{GLYPHS[name]}</svg>;
+}
+
+const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
+const MINIATURES = new Map(Object.values(Tool).map((tool) => [tool, toolMiniature(tool).map(({ points, color, line, outline }, i) => {
+  const at = points.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  return line === undefined
+    ? <polygon key={i} points={at} fill={css(color)} {...(outline && { stroke: '#000', strokeOpacity: 0.5 })} />
+    : <polyline key={i} points={at} fill="none" stroke={css(color)} strokeWidth={line} />;
+})]));
+
+export function ToolIcon({ tool, className = '' }: { tool: Tool; className?: string }) {
+  const { x, y, size } = MINIATURE_VIEW;
+  return <svg aria-hidden viewBox={`${x} ${y} ${size} ${size}`} className={`size-8 shrink-0 ${className}`}>{MINIATURES.get(tool)}</svg>;
 }

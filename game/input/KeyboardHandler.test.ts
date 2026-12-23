@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { KeyboardHandler } from './KeyboardHandler';
 import { Tool } from '../tools/Tool';
+import { TOOL_KEYS } from '../tools/toolKeys';
 
 // Local alias for the SpeedTier that KeyboardCallbacks uses internally (1|2|3).
 type SpeedTier = 1 | 2 | 3;
@@ -143,6 +144,14 @@ describe('KeyboardHandler', () => {
       expect(onToolChange).toHaveBeenCalledWith(expected);
       expect(event.preventDefault).toHaveBeenCalled();
     }
+  });
+
+  it('answers the letter that the toolbar shows for each tool', () => {
+    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
+    const tools = Object.values(Tool);
+    for (const tool of tools) fire(TOOL_KEYS[tool]);
+    // In order, so no letter is used twice or taken by pause, speed or mute.
+    expect(onToolChange.mock.calls.flat()).toEqual(tools);
   });
 
   it('uppercase L (caps lock) triggers Tool.SCHOOL', () => {

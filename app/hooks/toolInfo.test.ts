@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { SERVICE_REACH, TOOL_INFO, formatNumber } from './toolInfo';
+import { SERVICE_REACH, TOOL_GROUPS, TOOL_INFO, formatNumber, toolLabel } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
 import { World } from '@/game/core/World';
 import { planAction, executeClick, executeDrag } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
 describe('TOOL_INFO', () => {
-  it('has every tool once, in the order of the toolbar groups', () => {
-    const tools = Object.keys(TOOL_INFO) as Tool[];
+  it('has every tool in one group, and a name of its own for each', () => {
+    expect(TOOL_GROUPS.map(({ name }) => name)).toEqual(['Select', 'Road', 'Zones', 'Buildings', 'Terrain', 'Bulldoze']);
+    const tools = TOOL_GROUPS.flatMap((group) => group.tools);
+    expect(tools).toEqual(Object.keys(TOOL_INFO));
     expect([...tools].sort()).toEqual(Object.values(Tool).sort());
-    const groups = tools.map((tool) => TOOL_INFO[tool].group);
-    // Each group is one unbroken run.
-    expect(groups.filter((group, i) => group !== groups[i - 1])).toEqual(['Select', 'Road', 'Zones', 'Buildings', 'Terrain', 'Bulldoze']);
     expect(new Set(tools.map((tool) => TOOL_INFO[tool].name)).size).toBe(17);
   });
 
@@ -50,6 +49,16 @@ describe('TOOL_INFO', () => {
     };
     expect(reach(3)).toBe(SERVICE_REACH.besideRoad);
     expect(reach(4)).toBe(SERVICE_REACH.secondRow);
+  });
+});
+
+describe('toolLabel', () => {
+  it('says the price, the upkeep and the lock', () => {
+    expect(toolLabel(Tool.SELECT, null)).toBe('Select');
+    expect(toolLabel(Tool.ZONE_COMMERCIAL, null)).toBe('Commercial, 5');
+    expect(toolLabel(Tool.TERRAIN_UP, null)).toBe('Raise, free');
+    expect(toolLabel(Tool.POLICE_STATION, null)).toBe('Police, 800, then 160 a month');
+    expect(toolLabel(Tool.POLICE_STATION, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
   });
 });
 

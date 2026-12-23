@@ -85,14 +85,17 @@ cimulity/
 │   │   ├── TileInfoPanel.tsx     # Side panel: the clicked tile
 │   │   ├── DataViewPanel.tsx     # Side panel: Traffic/Jobs data-view toggle + legend
 │   │   ├── StatsPanel.tsx        # Side panel: exact numbers and charts (StatChart.tsx)
-│   │   ├── Toolbar.tsx           # Tool selection UI (locked tools dimmed, still selectable)
+│   │   ├── Toolbar.tsx           # The 17 tools with prices, or six groups in a narrow window
+│   │   ├── ToolStrip.tsx         # Line above the toolbar about the tool in hand
 │   │   ├── DebugPanel.tsx        # Development only: FPS, tick, camera, selected tile
 │   │   ├── StatusBar.tsx         # Bottom bar: intro, GitHub link, hub credit
 │   │   ├── ui.tsx                # Shared button classes, Panel, Row
-│   │   └── icons.tsx             # Glyphs
+│   │   ├── icons.tsx             # ToolIcon and Glyph
+│   │   └── toolMiniatures.ts     # Recipes for the pictures on the tool buttons (pure)
 │   ├── hooks/                    # Derived-state helpers for the game's panels and the home screen
 │   │   ├── citySummary.ts        # Every home-screen sentence about a saved city
 │   │   ├── toolInfo.ts           # Name, group, price, upkeep and description of every tool
+│   │   ├── actionText.ts         # Every sentence of the strip above the toolbar
 │   │   ├── laborStatus.ts        # Job numbers and the no-jobs warning, from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net flow, funded % and the money warning, from budget scalars
 │   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
@@ -112,6 +115,7 @@ cimulity/
 │   │
 │   ├── tools/                    # Tools layer (pure: commands + paths)
 │   │   ├── Tool.ts               # Tool enum
+│   │   ├── toolKeys.ts           # The letter of each tool, for the keyboard and the toolbar
 │   │   ├── RoadTool.ts           # Road path rule
 │   │   ├── BulldozeTool.ts       # Bulldoze rect rule
 │   │   ├── ToolActions.ts        # buildToolCommands (reads World → commands)
@@ -366,10 +370,11 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 
 ### Panels over the Map
 
-`CityScreen` lays one flex column over the canvas: `TopBar`, a middle row (goal card, and one side panel at a time), the toolbar and the footer. They are siblings in that column, so they cannot overlap and need no fixed positions, estimated heights or z-index. The column lets the pointer through to the map and every panel takes it, so a click never builds on land hidden under a panel.
+`CityScreen` lays one flex column over the canvas: `TopBar`, a middle row (goal card, and one side panel at a time), the strip about the tool in hand, the toolbar and the footer. They are siblings in that column, so they cannot overlap and need no fixed positions, estimated heights or z-index. The column lets the pointer through to the map and every panel takes it, so a click never builds on land hidden under a panel.
 
 - **CSS only decides the layout**: React never reads the window size. `CityScreen` only stores on which side of the middle row the player clicked, so tile info opens away from the tile. Write every threshold in rem (`sm:`, `lg:`, `min-[55rem]:`); Tailwind sorts px queries before its rem ones, so a px threshold would lose to a smaller `sm:`.
 - **Colours** are the `@theme` tokens in `app/globals.css`: green is chosen or fine, amber is missing or locked, red is losing money or refused.
+- **Tool pictures**: `toolMiniatures.ts` draws them with the `BuildingKit` of the real buildings, on one tile and with few, large details. When a building's recipe changes its look, change its miniature too.
 - **Focus**: `mousedown` on a button is prevented, so a mouse click leaves no focus behind and Space goes on pausing. A button reached with Tab gets Space itself.
 
 ### React StrictMode Safety

@@ -1,86 +1,81 @@
 /**
- * Toolbar component for tool selection
+ * All 17 tools in one row. A window too narrow for them (under 55rem) shows six group buttons, and the
+ * tools of the open group beside or above them. The open group is the one of the tool in hand.
  */
 
-import { Tool, ToolCategory, TOOL_CATEGORY, CATEGORY_ORDER } from '@/game/tools';
+import { Tool, TOOL_KEYS } from '@/game/tools';
 import { toolLockedUntil } from '@/app/hooks/milestoneStatus';
-import { TOOL_INFO } from '@/app/hooks/toolInfo';
+import { TOOL_GROUPS, TOOL_INFO, formatNumber, toolLabel } from '@/app/hooks/toolInfo';
+import type { ToolGroup } from '@/app/hooks/toolInfo';
+import { Glyph, ToolIcon } from './icons';
 import { BUTTON, ON } from './ui';
 
 export interface ToolbarProps {
   currentTool: Tool;
   onToolChange: (tool: Tool) => void;
-  /** Current population tier; tools of a later one are dimmed but stay selectable. */
+  /** A group button, which takes the tool last used in that group. */
+  onGroup: (group: ToolGroup) => void;
+  /** Current population tier; tools of a later one are locked but stay selectable. */
   milestone: number;
+  money: number;
 }
 
-const SHORTCUTS: Record<Tool, string> = {
-  [Tool.SELECT]: 'S',
-  [Tool.ROAD]: 'T',
-  [Tool.BULLDOZE]: 'B',
-  [Tool.ZONE_RESIDENTIAL]: 'Q',
-  [Tool.ZONE_COMMERCIAL]: 'W',
-  [Tool.ZONE_INDUSTRIAL]: 'E',
-  [Tool.POWER_PLANT]: 'P',
-  // 'A' (aqua) is used — 'W' is already Commercial; see KeyboardHandler.ts.
-  [Tool.WATER_TOWER]: 'A',
-  [Tool.POLICE_STATION]: 'C',
-  [Tool.FIRE_STATION]: 'D',
-  [Tool.HOSPITAL]: 'H',
-  [Tool.SCHOOL]: 'L',
-  [Tool.PARK]: 'K',
-  [Tool.CENTRAL_STATION]: 'N',
-  [Tool.TERRAIN_UP]: 'R',
-  [Tool.TERRAIN_DOWN]: 'F',
-  [Tool.TERRAIN_LEVEL]: 'G',
-};
-
-const CATEGORY_LABELS: Record<ToolCategory, string> = {
-  [ToolCategory.CURSOR]: 'Cursor',
-  [ToolCategory.TERRAIN]: 'Terrain',
-  [ToolCategory.BUILD]: 'Build',
-  [ToolCategory.ZONE]: 'Zone',
-  [ToolCategory.POWER]: 'Power',
-  [ToolCategory.WATER]: 'Water',
-  [ToolCategory.POLICE]: 'Police',
-  [ToolCategory.FIRE]: 'Fire',
-  [ToolCategory.HOSPITAL]: 'Hospital',
-  [ToolCategory.SCHOOL]: 'School',
-  [ToolCategory.PARK]: 'Park',
-  [ToolCategory.TRANSIT]: 'Transit',
-  [ToolCategory.DEMOLISH]: 'Demolish',
-};
-
-const TOOL_GROUPS = CATEGORY_ORDER.map(cat => ({
-  category: cat,
-  label: CATEGORY_LABELS[cat],
-  tools: (Object.values(Tool) as Tool[]).filter(t => TOOL_CATEGORY[t] === cat),
-}));
-
-export function Toolbar({ currentTool, onToolChange, milestone }: ToolbarProps) {
+function ToolButton({ tool, held, milestone, money, onToolChange }: { tool: Tool; held: boolean } & Pick<ToolbarProps, 'milestone' | 'money' | 'onToolChange'>) {
+  const { name, cost } = TOOL_INFO[tool];
+  const key = TOOL_KEYS[tool];
+  const lockedUntil = toolLockedUntil(tool, milestone);
+  const locked = lockedUntil !== null;
+  // Bulldoze works without money.
+  const tooDear = cost > money && tool !== Tool.BULLDOZE;
+  // Amber, not the usual green: a locked tool is held, but it cannot build.
+  const look = !held ? '' : locked ? 'border-warn! bg-held!' : ON;
+  // On the green, amber and hover colours neither grey nor red text can be read.
+  const quiet = (color: string) => (held ? '' : `${color} group-hover:text-white`);
   return (
-    <div role="toolbar" aria-label="Tools" className="pointer-events-auto flex max-h-[45dvh] max-w-full flex-wrap items-center gap-1 overflow-y-auto rounded-md bg-panel p-1">
-      {TOOL_GROUPS.map(({ label, tools }) => (
-        <div key={label} className="flex flex-wrap items-center gap-1">
-          <span className="px-1 text-[12px] text-dim">{label}</span>
-          {tools.map((tool) => {
-            const { name } = TOOL_INFO[tool];
-            const lockedUntil = toolLockedUntil(tool, milestone);
-            const selected = currentTool === tool;
-            // Amber, not the usual green: a locked tool is held, but it cannot build.
-            const look = !selected ? (lockedUntil === null ? '' : 'text-dim') : lockedUntil === null ? ON : 'border-warn! bg-held! font-bold';
-            return (
-              <button
-                key={tool}
-                className={`${BUTTON} h-11 px-2.5 whitespace-nowrap lg:h-9 ${look}`}
-                aria-pressed={selected}
-                title={lockedUntil === null ? `${name} (${SHORTCUTS[tool]})` : `${name} (${SHORTCUTS[tool]}): unlocks at ${lockedUntil}`}
-                onClick={() => onToolChange(tool)}
-              >
-                {name} <span className={`text-[12px] ${selected ? '' : 'text-dim'}`}>{SHORTCUTS[tool]}</span>
-              </button>
-            );
-          })}
+    <button
+      className={`${BUTTON} group relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:min-w-10 max-sm:flex-1 min-[55rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[50px] xl:px-[3px] ${look}`}
+      aria-label={toolLabel(tool, lockedUntil)}
+      aria-pressed={held}
+      aria-keyshortcuts={key}
+      title={`${name} (${key})${locked ? `: unlocks at ${lockedUntil}` : ''}`}
+      onClick={() => onToolChange(tool)}
+    >
+      <ToolIcon tool={tool} className={locked ? 'grayscale' : ''} />
+      <span className={`absolute top-0 left-[3px] text-[11px] max-[55rem]:hidden ${quiet('text-dim')}`}>{key}</span>
+      {locked && <span className="absolute top-px right-px text-warn"><Glyph name="lock" className="size-3.5" /></span>}
+      <span className="tracking-[-0.02em] whitespace-nowrap max-xl:hidden">{name}</span>
+      {tool !== Tool.SELECT && <span className={quiet(tooDear ? 'text-bad' : 'text-dim')}>{cost === 0 ? 'free' : formatNumber(cost)}</span>}
+    </button>
+  );
+}
+
+export function Toolbar({ currentTool, onToolChange, onGroup, milestone, money }: ToolbarProps) {
+  const openGroup = TOOL_INFO[currentTool].group;
+  return (
+    <div role="toolbar" aria-label="Tools" className="pointer-events-auto flex max-w-full gap-1 bg-panel p-1 max-[55rem]:flex-wrap-reverse max-[55rem]:justify-center max-sm:w-full sm:rounded-md">
+      <div className="flex gap-0.5 max-sm:w-full min-[55rem]:hidden">
+        {TOOL_GROUPS.map(({ name }) => (
+          <button
+            key={name}
+            className={`${BUTTON} h-11 min-w-11 px-1.5 text-[12px] max-sm:flex-auto max-sm:px-0 max-[24.375rem]:min-w-10 ${name === openGroup ? ON : ''}`}
+            aria-pressed={name === openGroup}
+            onClick={() => onGroup(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {TOOL_GROUPS.map(({ name, tools }, i) => (
+        <div
+          key={name}
+          role="group"
+          aria-label={name}
+          // The button of a group with one tool already is that tool.
+          className={`gap-0.5 max-sm:w-full min-[55rem]:flex ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? 'border-line min-[55rem]:border-l min-[55rem]:pl-1' : ''}`}
+        >
+          {tools.map((tool) => (
+            <ToolButton key={tool} tool={tool} held={tool === currentTool} milestone={milestone} money={money} onToolChange={onToolChange} />
+          ))}
         </div>
       ))}
     </div>

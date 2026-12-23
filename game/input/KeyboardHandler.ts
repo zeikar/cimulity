@@ -3,6 +3,7 @@
  */
 
 import { Tool } from '../tools/Tool';
+import { TOOL_KEYS } from '../tools/toolKeys';
 
 // Local type alias — input layer does not import core types.
 type SpeedTier = 1 | 2 | 3;
@@ -16,29 +17,9 @@ export interface KeyboardCallbacks {
   onMuteToggle?: () => void;
 }
 
-// Tool shortcuts: t=road, b=bulldoze, s=select, q/w/e=R/C/I zones, p=power plant,
-// a=water tower (a for aqua; w stays Commercial to avoid shadowing), r=raise terrain,
-// f=lower terrain, g=level terrain, c=police station (cops), d=fire station, h=hospital,
-// l=school (schooL), k=park (parK), n=central station (traiN).
 const KEY_TO_TOOL: Record<string, Tool> = {
-  t: Tool.ROAD,
-  r: Tool.TERRAIN_UP,
-  f: Tool.TERRAIN_DOWN,
-  g: Tool.TERRAIN_LEVEL,
-  b: Tool.BULLDOZE,
-  s: Tool.SELECT,
+  ...Object.fromEntries(Object.values(Tool).map((tool) => [TOOL_KEYS[tool].toLowerCase(), tool])),
   Escape: Tool.SELECT,
-  q: Tool.ZONE_RESIDENTIAL,
-  w: Tool.ZONE_COMMERCIAL,
-  e: Tool.ZONE_INDUSTRIAL,
-  p: Tool.POWER_PLANT,
-  a: Tool.WATER_TOWER,
-  c: Tool.POLICE_STATION,
-  d: Tool.FIRE_STATION,
-  h: Tool.HOSPITAL,
-  l: Tool.SCHOOL,
-  k: Tool.PARK,
-  n: Tool.CENTRAL_STATION,
 };
 
 /**

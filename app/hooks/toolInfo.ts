@@ -27,6 +27,12 @@ export function formatNumber(n: number): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
 }
 
+/** What a tool costs, without the unit: "5", "800, then 160 a month" or "free". */
+export function priceText(cost: number, upkeep: number): string {
+  if (cost === 0) return 'free';
+  return upkeep === 0 ? formatNumber(cost) : `${formatNumber(cost)}, then ${formatNumber(upkeep)} a month`;
+}
+
 function zone(name: string, use: string): ToolInfo {
   return { name, group: 'Zones', cost: ZONE_COST, upkeep: 0, description: `${ZONE_COST} a tile. ${use} Needs a road and power.` };
 }
@@ -35,7 +41,7 @@ function building(tool: Tool, name: string, effect: string): ToolInfo {
   if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
   const cost = structureCost(tool);
   const upkeep = structureUpkeep(tool);
-  return { name, group: 'Buildings', cost, upkeep, description: `${formatNumber(cost)}, then ${formatNumber(upkeep)} a month. ${effect}` };
+  return { name, group: 'Buildings', cost, upkeep, description: `${priceText(cost, upkeep)}. ${effect}` };
 }
 
 function terrain(name: string, effect: string): ToolInfo {
@@ -76,3 +82,20 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     description: `${BULLDOZE_COST} a tile, or ${BULLDOZE_COST} for a whole placed building. Works without money too.`,
   },
 };
+
+/** The groups of the toolbar, each with its tools, in order. */
+export const TOOL_GROUPS: readonly { name: ToolGroup; tools: readonly Tool[] }[] = (() => {
+  const groups = new Map<ToolGroup, Tool[]>();
+  for (const tool of Object.keys(TOOL_INFO) as Tool[]) {
+    const { group } = TOOL_INFO[tool];
+    groups.set(group, [...(groups.get(group) ?? []), tool]);
+  }
+  return [...groups].map(([name, tools]) => ({ name, tools }));
+})();
+
+/** What a screen reader says for the button of `tool`; `lockedUntil` is the tier that unlocks it. */
+export function toolLabel(tool: Tool, lockedUntil: string | null): string {
+  const { name, cost, upkeep } = TOOL_INFO[tool];
+  const price = tool === Tool.SELECT ? '' : `, ${priceText(cost, upkeep)}`;
+  return `${name}${price}${lockedUntil === null ? '' : `, unlocks at ${lockedUntil}`}`;
+}
