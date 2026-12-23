@@ -235,10 +235,10 @@ describe('the advice to a Settlement with people', () => {
 
   it('does not ask for more land while the homes are cut off from the plant, nor for anything else without one', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 12, 10]);
-    expect(city.card).toMatchObject({ needs: null, advice: APART });
-    expect(city.build([BULLDOZE, 10, 8]).card).toMatchObject({ needs: 'Village also needs: Power Plant.', advice: null });
-    const roadless = new City().build(STREET, PLANT, [HOMES, 20, 11, 22, 12]).run(2 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 19, 10, 24, 10]);
-    expect(roadless.card.advice).toBe(NO_ROAD);
+    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: '4 buildings have no power: join them to a Power Plant by road.' }, needs: null, advice: null });
+    expect(city.build([BULLDOZE, 10, 8]).card).toMatchObject({ notice: null, needs: 'Village also needs: Power Plant.', advice: null });
+    const roadless = new City().build(STREET, PLANT, [HOMES, 20, 11]).run(2 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 19, 10, 24, 10]);
+    expect(roadless.card).toMatchObject({ notice: { tone: 'bad', text: '1 building has no power: join it to a Power Plant by road.' }, advice: null });
   });
 
   it('names what keeps more land empty beside buildings that stand, until it can fill', () => {
@@ -347,6 +347,20 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.card).toMatchObject({ notice: null, needs: null, advice: 'Workers without a job have no road to the open jobs: join them.' });
     expect(city.build([ROAD, 30, 11, 30, 29]).world.getUnemployed()).toBe(0);
     expect(city.run(1).card.advice).not.toMatch(/^Workers/);
+  });
+
+  it('counts the buildings that a cut road left without power, but not a zone that never had any', () => {
+    // The homes at the far end; the plant and everything else stay joined.
+    const city = new City(1).build(...BUILT, ...FULL, [HOMES, 27, 11, 30, 12]).run(3 * ZONE_GROWTH_INTERVAL);
+    city.build([ROAD, 10, 30, 20, 30], [HOMES, 10, 31, 20, 32]).run(2 * ZONE_GROWTH_INTERVAL);
+    expect(city.card.notice).toBeNull();
+    city.build([BULLDOZE, 25, 10]);
+    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: '4 buildings have no power: join them to a Power Plant by road.' }, advice: null });
+    expect(city.build([BULLDOZE, 18, 8]).card.notice?.text).toBe('4 buildings have no power: join them to a Power Plant by road.');
+    expect(city.card.needs).toBe('Town also needs: Fire.');
+    city.world.setMilestone(2);
+    expect(city.run(1).card.notice?.text).toBe('Buildings cannot grow without: Fire.');
+    expect(city.build([Tool.FIRE_STATION, 18, 8], [ROAD, 25, 10]).card.notice).toBeNull();
   });
 
   it('keeps a sentence while it is still true, and asks for both when the opposite is wanted until one side lasts', () => {

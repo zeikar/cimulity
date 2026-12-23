@@ -34,6 +34,7 @@ import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { nextSteps } from '../core/nextStep';
+import { isBuildingPowered } from '../core/PowerMap';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
 import { isStructureType } from '../core/StructureMap';
@@ -87,7 +88,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 20 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 21 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -121,6 +122,8 @@ export interface TickUpdate {
   missingForGrowth: readonly StructureType[];
   /** Buildings that stand but do nothing, because no road touches one of their kind; see offRoad in milestones.ts. */
   offRoad: readonly StructureType[];
+  /** How many buildings stand without power. They got some to be built, so every one of them has lost it. */
+  darkBuildings: number;
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
   /** See nextStep.ts. */
@@ -128,7 +131,7 @@ export interface TickUpdate {
 }
 
 /** What the goal card and the toolbar need from the map, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'centralStations' | 'nextSteps'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'darkBuildings' | 'centralStations' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
@@ -136,6 +139,7 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'm
     missingForNext: missingForNext(milestone, structures),
     missingForGrowth: missingForGrowth(structures),
     offRoad: world ? offRoad(world.getMap(), structures) : [],
+    darkBuildings: world ? [...world.getMap().getBuildings().iterBuildings()].filter((building) => !isBuildingPowered(building, world.getPowerMap())).length : 0,
     centralStations: centralStationCount(structures),
     nextSteps: world ? nextSteps(world) : [],
   };
