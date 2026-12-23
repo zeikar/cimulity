@@ -151,7 +151,7 @@ describe('milestoneStatus', () => {
     const slope: NextStep = { firstHome: false, what: 'slope', types: ['residential'], partly: true };
     for (const milestone of [2, CITY, METROPOLIS, MEGACITY]) {
       const at = (rest: Partial<MilestoneInput>) => status(700, milestone, { centralStations: 2, money: 0, ...rest });
-      expect(at({ nextStep: slope }).advice).toBe('Some Residential land is on a slope. Bulldoze it, zone flat land.');
+      expect(at({ nextStep: slope }).advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
       expect(at({ nextStep: slope, slowed: true })).toMatchObject({ needs: null, advice: 'Unhappy cities fill slowly: add jobs, services and parks.' });
       expect(at({ nextStep: { ...slope, what: 'join', partly: false }, slowed: true }).advice).toBe("The Residential zone has no power: join its road to the Power Plant's.");
     }

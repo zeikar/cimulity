@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
 import { World } from '@/game/core/World';
 import { TileType, createTile } from '@/game/core/Tile';
+import { executeClick, executeDrag } from '@/game/engine/CommandDispatcher';
+import { Tool } from '@/game/tools';
 import { TileRenderer, buildPixiAppRegistry } from '../TileRenderer';
 import { UtilityStatusOverlay } from './UtilityStatusOverlay';
 
@@ -44,6 +46,33 @@ describe('UtilityStatusOverlay', () => {
     at(3, 3);
     render();
     expect(icon.destroyed).toBe(true);
+    overlay.destroy();
+    tiles.destroy();
+  });
+
+  it('marks an empty zone tile on a slope, whatever reaches it', () => {
+    const world = new World(8, 8, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 3 }, { x: 7, y: 3 }, world);
+    executeClick(Tool.POWER_PLANT, { x: 0, y: 1 }, world);
+    executeClick(Tool.TERRAIN_UP, { x: 5, y: 5 }, world);
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 3, y: 4 }, { x: 5, y: 4 }, world);
+    const buildings = new Container();
+    const registry = buildPixiAppRegistry();
+    const tiles = new TileRenderer(new Container(), buildings, registry);
+    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry);
+    const icons = () => {
+      overlay.render(world, tiles.getDepthOrder());
+      return buildings.children.length;
+    };
+    // Tile 3 is flat and powered, 5 is a ramp, and the uneven ground between takes no zone.
+    expect(icons()).toBe(1);
+    const width = buildings.children[0].getLocalBounds().width;
+    executeDrag(Tool.BULLDOZE, { x: 0, y: 3 }, { x: 7, y: 3 }, world);
+    expect(icons()).toBe(2);
+    expect(buildings.children.filter((icon) => icon.getLocalBounds().width === width)).toHaveLength(1);
+    executeClick(Tool.BULLDOZE, { x: 5, y: 4 }, world);
+    expect(icons()).toBe(1);
+    expect(buildings.children[0].getLocalBounds().width).not.toBe(width);
     overlay.destroy();
     tiles.destroy();
   });

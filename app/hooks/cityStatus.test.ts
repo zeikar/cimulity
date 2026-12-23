@@ -251,7 +251,7 @@ describe('the advice to a Settlement with people', () => {
     expect(city.run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(population);
 
     const hill = new City().build([TERRAIN_UP, 20, 12, 24, 12], STREET, PLANT, [HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]).run(4 * ZONE_GROWTH_INTERVAL);
-    expect(hill.build([HOMES, 20, 11, 24, 11]).card.advice).toBe('Some Residential land is on a slope. Bulldoze it, zone flat land.');
+    expect(hill.build([HOMES, 20, 11, 24, 11]).card.advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
     expect(hill.build([BULLDOZE, 20, 11, 24, 11]).card.advice).toBe(MORE_HOMES);
   });
 
@@ -321,7 +321,7 @@ describe('the advice from Village on, with every building in place', () => {
     expect(isBuilt()).toBe(true);
 
     const hill = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, ...FULL).run(3 * ZONE_GROWTH_INTERVAL);
-    expect(hill.build([HOMES, 22, 11, 28, 11]).card.advice).toBe('Some Residential land is on a slope. Bulldoze it, zone flat land.');
+    expect(hill.build([HOMES, 22, 11, 28, 11]).card.advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
     expect(hill.build([BULLDOZE, 22, 11, 28, 11]).card.advice).toBe(MORE_HOMES);
   });
 
@@ -377,7 +377,7 @@ describe('the advice from Village on, with every building in place', () => {
       }
       return [...seen];
     };
-    const slope = 'Some Residential land is on a slope. Bulldoze it, zone flat land.';
+    const slope = 'Marked Residential land is on a slope. Bulldoze it, zone flat land.';
     expect(adviceAfter(homes, 20)).toEqual([slope]);
     for (let i = 0; i < 3; i++) expect([...adviceAfter(jobs, 8), ...adviceAfter(homes, 8)]).toEqual([slope, slope]);
     expect(adviceAfter(jobs, 20)).toEqual([slope, MORE_JOBS]);
@@ -476,6 +476,6 @@ describe('the unhappy advice', () => {
   });
 
   it.each([1, 3])('stays also with zoned land left over on a slope, with a look every %i ticks', (step) => {
-    expect(adviceOver600Ticks(step, true)).toEqual([MORE_JOBS, 'Some Residential land is on a slope. Bulldoze it, zone flat land.', MORE_JOBS, 'Unhappy cities fill slowly: add jobs, services and parks.']);
+    expect(adviceOver600Ticks(step, true)).toEqual([MORE_JOBS, 'Marked Residential land is on a slope. Bulldoze it, zone flat land.', MORE_JOBS, 'Unhappy cities fill slowly: add jobs, services and parks.']);
   });
 });

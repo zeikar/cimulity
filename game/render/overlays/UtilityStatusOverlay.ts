@@ -7,8 +7,9 @@
  * drains (save/reset/regenerate). No drop is drawn before the water tower unlocks.
  *
  * Empty zones (zoned, no building yet) get AT MOST ONE icon explaining why nothing is growing
- * there, priority ROAD > POWER (mirrors the building badge's one-icon rule). Road comes FIRST
- * because it is the more fundamental gate: power only ever reaches a cell orthogonally adjacent
+ * there, priority SLOPE > ROAD > POWER (mirrors the building badge's one-icon rule). A tile on a
+ * slope never holds a building, whatever reaches it, and the goal card speaks of these marks. Road
+ * comes next as the more fundamental gate: power only ever reaches a cell orthogonally adjacent
  * to a road (see roadNetworkPropagation), so a roadless zone can never be powered AND can never
  * spawn (the spawn frontage gate). Conversely a powered empty zone is ALWAYS road-adjacent, so
  * "powered but roadless" cannot happen. Both gates follow lot COVERAGE via
@@ -16,13 +17,12 @@
  * contiguous same-type empty cells) would cover this tile, and takes the road AND power verdicts on
  * that seed — because the spawner checks power on the seed and the lot then absorbs deeper cells.
  * So interior cells of a deep lot are NOT mislabeled (neither a road glyph nor a false bolt); a
- * road across unzoned land does not count (contiguity required); terrain is ignored (a slope-only
- * blocker is not road/power-fixable, so it stays unbadged). Thus:
+ * road across unzoned land does not count (contiguity required); terrain is ignored. Thus on flat ground:
  *   - no road-fronting lot reaches the tile → road glyph (build/extend a road; also unblocks power),
  *   - a lot reaches it but no covering frontage seed is powered → bolt (common early-game: zoned by
  *     a road, no power plant connected yet),
- *   - a powered frontage seed will spawn a covering lot → no icon (and terrain/demand-only blockers
- *     stay unbadged, since a road/power can't fix them).
+ *   - a powered frontage seed will spawn a covering lot → no icon (and a slope in between or missing
+ *     demand stays unbadged, since a road/power can't fix them).
  * Water is NEVER shown on empty zones: water gates only level-up/density, not spawn, so an
  * unwatered-but-powered zone still spawns a level-1 building — that building then carries a drop
  * badge until a tower reaches it. Power plants and water towers are structures, not
@@ -84,10 +84,18 @@ const ROAD_BAR_POINTS: ReadonlyArray<{ x: number; y: number }> = [
   { x: -7, y:  3 },
 ];
 
+// Slope glyph: a ramp seen from the side.
+const SLOPE_COLOR = 0xff9a3c;
+const SLOPE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: -8, y: 5 },
+  { x: 8, y: 5 },
+  { x: 8, y: -5 },
+];
+
 // Badges stand on roofs from near-white to dark red. Drawn first, so half the width shows.
 const GLYPH_OUTLINE = { color: 0x24323a, width: 3 } as const;
 
-type GlyphKind = 'bolt' | 'drop' | 'road';
+type GlyphKind = 'bolt' | 'drop' | 'road' | 'slope';
 
 function drawBolt(gfx: Graphics): void {
   gfx.clear();
@@ -129,9 +137,15 @@ function drawRoad(gfx: Graphics): void {
   gfx.fill({ color: ROAD_DASH_COLOR });
 }
 
+function drawSlope(gfx: Graphics): void {
+  gfx.clear();
+  gfx.poly([...SLOPE_POINTS]).stroke(GLYPH_OUTLINE).fill({ color: SLOPE_COLOR });
+}
+
 function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   if (kind === 'bolt') drawBolt(gfx);
   else if (kind === 'drop') drawDrop(gfx);
+  else if (kind === 'slope') drawSlope(gfx);
   else drawRoad(gfx);
 }
 
@@ -228,8 +242,8 @@ export class UtilityStatusOverlay {
     }
 
     // Empty-zone icons: a zoned tile with no building yet that can't spawn gets ONE icon,
-    // priority road > power — the player-facing "why nothing is growing here" cue. Both gates
-    // follow lot COVERAGE (the road/power verdict is taken on the frontage seed that would spawn a
+    // priority slope > road > power — the player-facing "why nothing is growing here" cue. Road and
+    // power follow lot COVERAGE (the verdict is taken on the frontage seed that would spawn a
     // lot covering this tile), so deep interior cells aren't mislabeled. (Road-reachable + powered
     // empty zones will spawn → no cue; water never gates spawn.)
     const width = map.getWidth();
@@ -239,6 +253,7 @@ export class UtilityStatusOverlay {
       : { minX: 0, maxX: width, minY: 0, maxY: height };
     const halfTileH = ISO_CONFIG.TILE_HEIGHT / 2;
     const isPoweredAt = (px: number, py: number) => pw.isPowered(px, py);
+    const isWaterAt = (px: number, py: number) => world.isWater(px, py);
     const needsZoneIcon = new Set<number>();
 
     for (const { x, y } of iterateVisibleTiles(tileBounds)) {
@@ -246,9 +261,9 @@ export class UtilityStatusOverlay {
       if (!tile || !isZoneType(tile.type)) continue;
       if (map.getBuildings().getBuildingAt(x, y) !== null) continue; // occupied — handled above
 
-      const block = classifyEmptyZoneSpawnBlock({ x, y }, world, isPoweredAt);
-      if (block === null) continue; // will spawn, or only terrain/demand-blocked → no cue
-      const kind: GlyphKind = block === 'road' ? 'road' : 'bolt';
+      const block = terrain.isFlatTile(x, y, isWaterAt) ? classifyEmptyZoneSpawnBlock({ x, y }, world, isPoweredAt) : 'slope';
+      if (block === null) continue; // will spawn, or only demand or a slope in between blocks it → no cue
+      const kind: GlyphKind = block === 'power' ? 'bolt' : block;
 
       const idx = y * width + x;
       needsZoneIcon.add(idx);
