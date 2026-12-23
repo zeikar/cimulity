@@ -1,5 +1,5 @@
 /**
- * The one thing a young city must do next. It changes nothing in the simulation, and it asks what the spawn branch of
+ * The one thing a city must do next. It changes nothing in the simulation, and it asks what the spawn branch of
  * World.tick asks: demand, power and flat ground. cityStatus.test.ts plays cities to prove it.
  */
 
@@ -24,13 +24,13 @@ export interface NextStep {
   readonly partly: boolean;
 }
 
-const TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
+export const BUILDING_TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
 
-/** Empty while homes are too far from open jobs for either to need more of the other. */
+/** Never empty. */
 export function wantedTypes(demand: DemandVector): BuildingType[] {
   // Demand for the others can be a trace left over beside the one that holds the city back.
-  const least = Math.max(...TYPES.map((type) => demand[type])) / 3;
-  return TYPES.filter((type) => demand[type] > GROWTH_DEMAND_THRESHOLD && demand[type] >= least);
+  const least = Math.max(...BUILDING_TYPES.map((type) => demand[type])) / 3;
+  return BUILDING_TYPES.filter((type) => demand[type] > GROWTH_DEMAND_THRESHOLD && demand[type] >= least);
 }
 
 function missingPower(world: World): NextStep['what'] {
@@ -57,12 +57,11 @@ function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['w
   return besideRoad.length === 0 ? 'road' : missingPower(world);
 }
 
-/** Null once the city has people and is past Settlement. */
+/** Once the city has people and is past Settlement, only what keeps land that it wants filled empty; else null. */
 export function nextStep(world: World): NextStep | null {
   const buildings = [...world.getMap().getBuildings().iterBuildings()];
   const homes = buildings.filter(({ type }) => type === 'residential');
   if (homes.length === 0) return { firstHome: true, what: stepFor(world, 'residential', false), types: ['residential'], partly: false };
-  if (world.getMilestone() > 0) return null;
   if (!homes.some((home) => isBuildingPowered(home, world.getPowerMap()))) {
     const haveRoad = homes.some(({ footprint }) => touchesRoad(world.getMap(), footprint));
     return { firstHome: false, what: haveRoad ? missingPower(world) : 'road', types: ['residential'], partly: false };
@@ -73,7 +72,9 @@ export function nextStep(world: World): NextStep | null {
     const stands = buildings.some((b) => b.type === type);
     return { firstHome: false, what: stepFor(world, type, stands), types: [type], partly: stands };
   });
+  const stuck = steps.find(({ what }) => what !== 'wait' && what !== 'zone');
+  if (world.getMilestone() > 0) return stuck ?? null;
   return steps.find(({ what }) => what === 'wait')
-    ?? steps.find(({ what }) => what !== 'zone')
+    ?? stuck
     ?? { firstHome: false, what: 'zone', types: wanted, partly: false };
 }

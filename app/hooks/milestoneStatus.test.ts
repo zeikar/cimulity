@@ -71,22 +71,29 @@ describe('milestoneStatus', () => {
     expect(status(24_000, MEGACITY, { missingForGrowth: ['water_tower'] })).toEqual({
       tier: 'Megacity', goal: null, notice: { tone: 'bad', text: 'Buildings cannot grow without: Water Tower.' }, needs: null, advice: null,
     });
+    expect(status(24_000, MEGACITY, { wanted: ['industrial'], unemployed: 5, jobsCapacity: 200, nextStep: { firstHome: false, what: 'slope', types: ['residential'], partly: true } }).advice).toBeNull();
     // Its conditions are met for good, whatever happens to them later.
     expect(status(9000, MEGACITY, { happiness: 0.2, centralStations: 0, money: 0 }).needs).toBeNull();
   });
 
   it.each<[BuildingType[], string]>([
-    [['residential'], 'Shops and industry need workers: zone more homes near services.'],
-    [['commercial', 'industrial'], 'Homes need jobs: zone more shops and industry near services.'],
-    [['industrial'], 'Homes need jobs: zone more shops and industry near services.'],
-    [['commercial'], 'To grow, zone more shops near services.'],
-    [['residential', 'commercial'], 'To grow, zone more homes and shops near services.'],
-    [['residential', 'industrial'], 'To grow, zone more homes and industry near services.'],
-    [[], 'Workers without a job have no road to the open jobs: join them.'],
+    [['residential'], 'Shops and industry need workers: zone homes by a road near services.'],
+    [['commercial', 'industrial'], 'Homes need jobs: zone shops and industry by a road near services.'],
+    [['industrial'], 'Homes need jobs: zone shops and industry by a road near services.'],
+    [['commercial'], 'To grow, zone shops by a road near services.'],
+    [['residential', 'commercial'], 'To grow, zone homes and shops by a road near services.'],
+    [['residential', 'industrial'], 'To grow, zone homes and industry by a road near services.'],
   ])('from Village to Megacity demand for %j alone names what to zone', (wanted, advice) => {
     for (let milestone = 1; milestone <= MEGACITY; milestone++) expect(status(100, milestone, { wanted })).toMatchObject({ notice: null, needs: null, advice });
     expect(status(3000, METROPOLIS, { wanted, centralStations: 5, money: 0 }).advice).toBe(advice);
     expect(advice.length).toBeLessThanOrEqual(70);
+  });
+
+  it('open jobs that no road joins to the jobless come before more jobs, but not before homes', () => {
+    const jobs = { unemployed: 5, employed: 100, jobsCapacity: 170 };
+    for (const wanted of [['commercial'], ['commercial', 'industrial']] as const) expect(status(100, 1, { wanted, ...jobs }).advice).toBe('Workers without a job have no road to the open jobs: join them.');
+    expect(status(100, 1, { wanted: ['commercial'], ...jobs, jobsCapacity: 100 }).advice).toMatch(/^To grow, zone shops/);
+    expect(status(100, 1, jobs).advice).toMatch(/^Zone more blocks/);
   });
 
   it('a healthy Megacity is told how to grow until the last goal is reached', () => {

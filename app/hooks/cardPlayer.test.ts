@@ -141,7 +141,7 @@ class CardPlayer {
 
   private obey(text: string): void {
     const buildings = text.match(/ also needs: (.*)\.$/);
-    const land = text.match(/zone more (.*) (?:beside a road|near services)\.$/);
+    const land = text.match(/zone (?:more )?(.*) (?:beside a road|by a road near services)\.$/);
     if (buildings) this.build(buildings[1].split(', '));
     else if (text === 'People need homes: zone Residential beside a road.') this.zone(HOMES);
     else if (text === 'Homes need power: build a Power Plant beside the road.') {

@@ -2,7 +2,7 @@
 // Pure and in one place, so the tests play the same card as the player sees.
 
 import type { BuildingType } from '@/game/core/Building';
-import { wantedTypes } from '@/game/core/nextStep';
+import { BUILDING_TYPES, wantedTypes } from '@/game/core/nextStep';
 import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import { budgetStatus } from './budgetStatus';
@@ -20,10 +20,11 @@ import type { StatsSample } from './sampleStats';
 const WANTED_TICKS = 2 * ZONE_GROWTH_INTERVAL;
 
 function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] {
-  const now = samples[samples.length - 1].wanted;
-  const lately = lastSpell(samples, ({ wanted }) => wanted.join(), WANTED_TICKS)?.wanted ?? now;
-  // From homes to jobs or back the old advice would do harm.
-  return lately.some((type) => now.includes(type)) ? lately : now;
+  const spell = lastSpell(samples, ({ wanted }) => wanted.join(), WANTED_TICKS) ?? samples[samples.length - 1];
+  const lately = spell.wanted;
+  // From homes to jobs or back the old advice would do harm, so ask for both until one side lasts.
+  const opposite = samples.slice(samples.indexOf(spell)).find(({ wanted }) => !wanted.some((type) => lately.includes(type)));
+  return opposite === undefined ? lately : BUILDING_TYPES.filter((type) => lately.includes(type) || opposite.wanted.includes(type));
 }
 
 function migrationOf(sim: TickUpdate): MigrationStatus {

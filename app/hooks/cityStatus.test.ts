@@ -133,8 +133,10 @@ describe('the card of a city without homes', () => {
   });
 });
 
-describe('a city that spent its money before the first Power Plant', () => {
-  const STUCK = { notice: { tone: 'bad', text: 'Not enough money left for a Power Plant. Start a new city from the Menu.' }, needs: null, advice: null };
+describe('a city that spent its money before the first home', () => {
+  const stuck = (what: string) => ({ notice: { tone: 'bad', text: `Not enough money left ${what}. Start a new city from the Menu.` }, needs: null, advice: null });
+  const STUCK = stuck('for a Power Plant');
+  const BROKE = stuck('to build anything');
 
   it('says that it can no longer start, and nothing else, whatever is done and however long it waits', () => {
     const city = new City();
@@ -146,13 +148,41 @@ describe('a city that spent its money before the first Power Plant', () => {
     expect(city.build([BULLDOZE, 10, 11]).card).toMatchObject(STUCK);
   });
 
-  it('stays silent when the plant or people are there', () => {
-    const plant = new City().build(PLANT);
-    plant.world.setMoney(0);
-    expect(plant.run(1).card.needs).toBe(NO_HOMES);
+  it.each<[string, Action[], string]>([
+    ['nothing is zoned', [PLANT], NO_HOMES],
+    ['the zone has no road', [PLANT, [HOMES, 10, 11, 12, 12]], NO_ROAD],
+    ['no road touches the plant', [[HOMES, 10, 11, 12, 12], STREET, [POWER_PLANT, 30, 30]], LONELY_PLANT],
+    ['the zone is on a slope', [STREET, PLANT, [TERRAIN_UP, 14, 12, 18, 12], [HOMES, 14, 11, 18, 11]], SLOPE],
+    ['the roads do not meet', [[HOMES, 10, 11, 12, 12], STREET, [POWER_PLANT, 30, 30], [ROAD, 29, 30, 29, 33]], APART],
+  ])('says the same with the plant standing when %s', (_, actions, sentence) => {
+    const city = new City().build(...actions);
+    city.world.setMoney(5);
+    expect(city.run(1).card.needs).toBe(sentence);
+    city.world.setMoney(4);
+    expect(city.run(1).card).toMatchObject(BROKE);
+    expect(city.run(120, () => expect(city.card).toMatchObject(BROKE)).population).toBe(0);
+  });
+
+  it('stays silent while people can still come without money', () => {
+    const soon = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 12]);
+    soon.world.setMoney(0);
+    expect(soon.run(1).card.needs).toBe(SOON);
+    expect(soon.run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(0);
+  });
+
+  it('stays silent while homes or shops stand, even empty ones', () => {
     const people = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 12]).run(ZONE_GROWTH_INTERVAL);
     people.world.setMoney(500);
     expect(people.build([BULLDOZE, 10, 8]).card).toMatchObject({ needs: 'Village also needs: Power Plant.' });
+    // Better land brings people back to derelict homes.
+    for (const home of people.world.getMap().getBuildings().iterBuildings()) home.abandoned = true;
+    expect(people.build([BULLDOZE, 30, 10]).population).toBe(0);
+    expect(people.card).toMatchObject({ needs: 'Village also needs: Power Plant.' });
+
+    const shops = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 12], [SHOPS, 14, 11, 15, 12]).run(2 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 10, 11, 12, 12]);
+    shops.world.setMoney(0);
+    expect(shops.build([BULLDOZE, 30, 10]).population).toBeGreaterThan(0);
+    expect(shops.card.needs).toBe(NO_HOMES);
   });
 });
 
@@ -221,7 +251,7 @@ describe('the advice to a Settlement with people', () => {
     expect(city.run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(population);
 
     const hill = new City().build([TERRAIN_UP, 20, 12, 24, 12], STREET, PLANT, [HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]).run(4 * ZONE_GROWTH_INTERVAL);
-    expect(hill.build([HOMES, 20, 11, 24, 11]).card.advice).toBe('Some Residential land is on a slope. Bulldoze it, then use Level.');
+    expect(hill.build([HOMES, 20, 11, 24, 11]).card.advice).toBe('Some Residential land is on a slope. Bulldoze it, zone flat land.');
     expect(hill.build([BULLDOZE, 20, 11, 24, 11]).card.advice).toBe(MORE_HOMES);
   });
 
@@ -263,14 +293,14 @@ describe('the advice to a Settlement with people', () => {
 
 describe('the advice from Village on, with every building in place', () => {
   const BUILT: Action[] = [STREET, PLANT, [Tool.WATER_TOWER, 14, 9], [Tool.POLICE_STATION, 16, 8], [Tool.FIRE_STATION, 18, 8], [Tool.HOSPITAL, 20, 8], [Tool.SCHOOL, 22, 8]];
-  const MORE_HOMES = 'Shops and industry need workers: zone more homes near services.';
-  const MORE_JOBS = 'Homes need jobs: zone more shops and industry near services.';
+  const MORE_HOMES = 'Shops and industry need workers: zone homes by a road near services.';
+  const MORE_JOBS = 'Homes need jobs: zone shops and industry by a road near services.';
   const BLOCKS = 'Zone more blocks, and give them all four services.';
 
   it.each<[string, Action[], string, Action[]]>([
     ['too few homes', [[HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]], MORE_HOMES, [[HOMES, 20, 11, 23, 11]]],
     ['too few jobs', [[HOMES, 10, 11, 16, 12], [SHOPS, 17, 11, 19, 12], [INDUSTRY, 20, 11, 22, 12]], MORE_JOBS, [[SHOPS, 24, 11], [INDUSTRY, 25, 11]]],
-    ['no shops', [[HOMES, 10, 11, 13, 12], [INDUSTRY, 16, 11, 19, 12]], 'To grow, zone more shops near services.', [[SHOPS, 14, 11]]],
+    ['no shops', [[HOMES, 10, 11, 13, 12], [INDUSTRY, 16, 11, 19, 12]], 'To grow, zone shops by a road near services.', [[SHOPS, 14, 11]]],
     ['all in balance', [[HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12]], BLOCKS, [[HOMES, 18, 11, 20, 11]]],
   ])('%s: names what is wanted, and following it brings people', (_, zones, sentence, advised) => {
     const city = new City(1).build(...BUILT, ...zones).run(3 * ZONE_GROWTH_INTERVAL);
@@ -279,18 +309,43 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.build(...advised).run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThanOrEqual(population + 5 * advised.length);
   });
 
-  it('keeps a sentence while it is still true, and drops it at once when the opposite is wanted', () => {
+  const FULL: Action[] = [[HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]];
+
+  it('names what keeps more zoned land empty, and asks for more once it can fill', () => {
+    const city = new City(1).build(...BUILT, ...FULL).run(3 * ZONE_GROWTH_INTERVAL);
+    const isBuilt = () => city.world.getMap().getBuildings().getBuildingAt(32, 11) !== null;
+    city.build([ROAD, 32, 10, 39, 10], [HOMES, 32, 11, 39, 12]).run(4 * ZONE_GROWTH_INTERVAL);
+    expect(city.card).toMatchObject({ notice: null, needs: null, advice: "Some Residential land has no power: join its road to the Power Plant's." });
+    expect(isBuilt()).toBe(false);
+    expect(city.build([ROAD, 31, 10]).card.advice).toBe(MORE_HOMES);
+    city.run(ZONE_GROWTH_INTERVAL);
+    expect(isBuilt()).toBe(true);
+
+    const hill = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, ...FULL).run(3 * ZONE_GROWTH_INTERVAL);
+    expect(hill.build([HOMES, 22, 11, 28, 11]).card.advice).toBe('Some Residential land is on a slope. Bulldoze it, zone flat land.');
+    expect(hill.build([BULLDOZE, 22, 11, 28, 11]).card.advice).toBe(MORE_HOMES);
+  });
+
+  it('asks to join open jobs by road, not for more of them', () => {
+    const city = new City(1).build(...BUILT, [HOMES, 10, 11, 20, 12], [SHOPS, 21, 11, 25, 12], [INDUSTRY, 26, 11, 29, 12], [ROAD, 10, 30, 30, 30], [POWER_PLANT, 10, 28], [INDUSTRY, 12, 31, 24, 32]).run(3 * ZONE_GROWTH_INTERVAL);
+    expect(city.world.getUnemployed()).toBeGreaterThan(0);
+    expect(city.card).toMatchObject({ notice: null, needs: null, advice: 'Workers without a job have no road to the open jobs: join them.' });
+    expect(city.build([ROAD, 30, 11, 30, 29]).world.getUnemployed()).toBe(0);
+    expect(city.run(1).card.advice).not.toMatch(/^Workers/);
+  });
+
+  it('keeps a sentence while it is still true, and asks for both when the opposite is wanted until one side lasts', () => {
     const world = new City(1).build(...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12]).run(2 * ZONE_GROWTH_INTERVAL).world;
     const [homes, jobs, all] = [{ residential: 1, commercial: 0, industrial: 0 }, { residential: 0, commercial: 0.5, industrial: 0.5 }, { residential: 0.1, commercial: 0.1, industrial: 0.1 }];
     let samples: StatsSample[] = [];
-    const spells = [[homes, 20], [all, 8], [homes, 8], [all, 20], [homes, 20], [jobs, 1]] as const;
+    const spells = [[homes, 20], [all, 8], [homes, 8], [all, 20], [homes, 20], [jobs, 8], [homes, 8], [jobs, 8], [homes, 8], [jobs, 20]] as const;
     const advice = spells.flatMap(([demand, ticks]) => Array(ticks).fill(demand)).map((demand, tick) => {
       const sim = { ...tickUpdate(world), tick, demand };
       samples = nextHistory(samples, sampleOf(sim));
       return cityStatus(sim, samples).milestone.advice;
     });
     const changes = advice.flatMap((text, tick) => (text === advice[tick - 1] ? [] : [[tick, text]]));
-    expect(changes).toEqual([[0, MORE_HOMES], [36 + 16, BLOCKS], [56 + 16, MORE_HOMES], [76, MORE_JOBS]]);
+    expect(changes).toEqual([[0, MORE_HOMES], [36 + 16, BLOCKS], [56 + 16, MORE_HOMES], [76, BLOCKS], [108 + 16, MORE_JOBS]]);
   });
 });
 
@@ -346,7 +401,7 @@ describe('buildings that no road touches', () => {
 });
 
 describe('the unhappy advice', () => {
-  const MORE_JOBS = 'Homes need jobs: zone more shops and industry near services.';
+  const MORE_JOBS = 'Homes need jobs: zone shops and industry by a road near services.';
   /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`. */
   const adviceOver600Ticks = (step: number) => {
     const world = new World(64, 64, { regenerate: false });

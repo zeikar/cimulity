@@ -3,7 +3,7 @@
 
 import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { structureCost } from '@/game/core/World';
+import { ZONE_COST, structureCost } from '@/game/core/World';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
@@ -14,8 +14,6 @@ import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDo
 const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
 const ZONE_BLOCKS_AT_CITY = 'Out of flat land? Level hills and shores, then zone more blocks.';
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
-
-const CANNOT_START = 'Not enough money left for a Power Plant. Start a new city from the Menu.';
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
@@ -80,21 +78,22 @@ function missingLine(milestone: number, missing: readonly StructureType[]): stri
   return missing.length === 0 ? null : `${MILESTONES[milestone + 1].name} also needs: ${buildingList(missing)}.`;
 }
 
-/** People without a job and jobs without people: more land cannot help either of them. */
+/** People without a job beside jobs without people. */
 const APART = 'Workers without a job have no road to the open jobs: join them.';
 
-function zoneMore(types: readonly BuildingType[], jobsStand: boolean, where = 'beside a road'): string {
+function zoneMore(types: readonly BuildingType[], jobsStand: boolean, nearServices = false): string {
+  // Both do not fit beside "more".
+  const [more, where] = nearServices ? ['', 'by a road near services'] : ['more ', 'beside a road'];
   const homes = types.includes('residential');
   // Workplaces alone are wanted for want of jobs, but shops alone also for want of shops.
-  if (!homes && types.includes('industrial')) return jobsStand ? `Homes need jobs: zone more shops and industry ${where}.` : 'Homes need jobs: zone commercial and industrial too.';
-  if (homes && types.length === 1) return `Shops and industry need workers: zone more homes ${where}.`;
-  return `To grow, zone more ${listNames(types.map((type) => DEMAND_NOUNS[type]))} ${where}.`;
+  if (!homes && types.includes('industrial')) return jobsStand ? `Homes need jobs: zone ${more}shops and industry ${where}.` : 'Homes need jobs: zone commercial and industrial too.';
+  if (homes && types.length === 1) return `Shops and industry need workers: zone ${more}homes ${where}.`;
+  return `To grow, zone ${more}${listNames(types.map((type) => DEMAND_NOUNS[type]))} ${where}.`;
 }
 
 /** The next step from Village on: what demand asks for most. */
 function growMore({ milestone, wanted, centralStations }: MilestoneInput): string {
-  if (wanted.length === 0) return APART;
-  if (wanted.length < 3) return zoneMore(wanted, true, 'near services');
+  if (wanted.length < 3) return zoneMore(wanted, true, true);
   if (milestone === METROPOLIS - 1) return ZONE_BLOCKS_AT_CITY;
   return milestone === METROPOLIS && centralStations >= MILESTONES[METROPOLIS + 1].centralStations! ? ENOUGH_STATIONS : ZONE_BLOCKS;
 }
@@ -103,7 +102,8 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
   const zone = partly ? `Some ${ZONE_NAMES[types[0]]} land` : `The ${ZONE_NAMES[types[0]]} zone`;
   switch (what) {
     case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
-    case 'slope': return `${zone} is on a slope. Bulldoze it, then use Level.`;
+    // Roads that follow the slope hold it in place, so once a city stands the way out must not depend on Level.
+    case 'slope': return `${zone} is on a slope. Bulldoze it, ${partly ? 'zone flat land' : 'then use Level'}.`;
     case 'road': return `${zone} needs a road beside it.`;
     case 'plant': return 'Homes need power: build a Power Plant beside the road.';
     case 'plant-road': return "No road touches the Power Plant. Join it to the zone's road.";
@@ -160,21 +160,32 @@ function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
 }
 
 function adviceOf(input: MilestoneInput): string | null {
-  const { population, milestone, nextStep, employed, unemployed, jobsCapacity } = input;
-  if (nextStep?.what === 'zone' && unemployed > 0 && jobsCapacity > employed) return APART;
-  if (nextStep !== null) return stepText(nextStep, jobsCapacity > 0);
+  const { population, milestone, wanted, nextStep, employed, unemployed, jobsCapacity } = input;
+  const apart = unemployed > 0 && jobsCapacity > employed;
+  const done = goalOf(population, milestone) === null;
+  if (nextStep !== null && !done) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
   if (isUnhappy(input)) return UNHAPPY_ADVICE;
-  return goalOf(population, milestone) === null ? null : growMore(input);
+  if (done) return null;
+  // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
+  if (apart && !wanted.includes('residential')) return APART;
+  return growMore(input);
 }
 
-/** Without people nothing is earned, without power nobody comes, and nothing can be sold. */
-function cannotStart({ population, missingForGrowth, money }: MilestoneInput): boolean {
-  return population === 0 && missingForGrowth.includes('power_plant') && money < structureCost('power_plant', 0);
+/**
+ * Without people nothing is earned, and nothing can be sold. Shops pay tax too, and people can come back to homes that
+ * stand empty. With a plant, whatever else is missing takes at least one more tile of zone.
+ */
+function cannotStart({ population, missingForGrowth, nextStep, money }: MilestoneInput): string | null {
+  if (population > 0 || !nextStep?.firstHome || nextStep.what === 'wait') return null;
+  const noPlant = missingForGrowth.includes('power_plant');
+  if (money >= (noPlant ? structureCost('power_plant', 0) : ZONE_COST)) return null;
+  return `Not enough money left ${noPlant ? 'for a Power Plant' : 'to build anything'}. Start a new city from the Menu.`;
 }
 
 export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const { population, milestone, missingForNext, nextStep } = input;
-  if (cannotStart(input)) return { tier: MILESTONES[milestone].name, goal: goalOf(population, milestone), notice: { tone: 'bad', text: CANNOT_START }, needs: null, advice: null };
+  const dead = cannotStart(input);
+  if (dead !== null) return { tier: MILESTONES[milestone].name, goal: goalOf(population, milestone), notice: { tone: 'bad', text: dead }, needs: null, advice: null };
   const notice = noticeOf(input);
   const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
   // The stations are a goal for hours, so they give way to the unhappy advice, which a notice hides.

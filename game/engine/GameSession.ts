@@ -115,7 +115,7 @@ export interface TickUpdate {
   offRoad: readonly StructureType[];
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
-  /** What a young city must do next; see nextStep.ts. */
+  /** What the city must do next; see nextStep.ts. */
   nextStep: NextStep | null;
 }
 
