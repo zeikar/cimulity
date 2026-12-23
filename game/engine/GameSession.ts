@@ -44,6 +44,7 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.HOSPITAL]: TILE_COLORS['hospital'],
   [Tool.SCHOOL]: TILE_COLORS['school'],
   [Tool.PARK]: TILE_COLORS['park'],
+  [Tool.CENTRAL_STATION]: TILE_COLORS['central_station'],
 };
 
 /**

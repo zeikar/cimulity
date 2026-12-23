@@ -1,7 +1,8 @@
 /**
  * Render-only visual for the simple service structures (police, fire, hospital,
- * school). Draws ONE flat-topped cube over the 2×2 footprint in the per-type
- * colour from `serviceStructureGeometry`. Mirrors PowerPlantVisual's
+ * school) and the central station. A service draws ONE flat-topped cube over the
+ * 2×2 footprint in the per-type colour from `serviceStructureGeometry`; the
+ * station has its own shape in `drawCentralStation`. Mirrors PowerPlantVisual's
  * mount/update/unmount lifecycle (static geometry → update only repositions),
  * minus the chimney composition.
  *
@@ -13,6 +14,7 @@ import { Graphics, Container } from 'pixi.js';
 import { tileToScreenWithHeight } from '@/game/render/IsoTransform';
 import { computeZIndex } from './cubeBuildingZIndex';
 import { shadeColor } from './cubePalette';
+import { drawCentralStation } from './drawCentralStation';
 import {
   serviceStructureBaseColor,
   serviceStructureCubeFaces,
@@ -119,6 +121,10 @@ export class ServiceStructureVisual {
   }
 
   private _draw(gfx: Graphics, structure: Structure): void {
+    if (structure.type === 'central_station') {
+      drawCentralStation(gfx.context, structure.id);
+      return;
+    }
     // Only the simple service types reach here (the renderer filters), but guard
     // defensively so a non-service type never picks an undefined colour.
     if (!isServiceStructureType(structure.type)) return;

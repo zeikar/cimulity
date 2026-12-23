@@ -2,19 +2,20 @@
  * Derived influence field: land value per tile.
  * NOT persisted — recomputed from the map on demand.
  *
- * THREE weighted inputs sum to a 1.0 base, PLUS an additive park boost and a subtractive
+ * THREE weighted inputs sum to a 1.0 base, PLUS an additive amenity boost and a subtractive
  * road-congestion penalty, all clamped to [0,1]:
  *   - road proximity    (weight 0.40, Chebyshev distance within radius 6, normalised).
  *   - zone-mix diversity (weight 0.10, distinct zone types in 3×3, divided by 3).
  *   - service coverage   (weight 0.50, the AVERAGE of the four services' normalized
  *                         coverage — police, fire, hospital, school).
- *   - park proximity     (additive +PARK_BOOST_MAX = 0.25, Chebyshev distance to nearest
- *                         park within radius 4, nearest-park strongest-wins).
+ *   - amenity proximity  (additive +PARK_BOOST_MAX = 0.25, Chebyshev distance to a park
+ *                         within radius 4 or a central station within
+ *                         CENTRAL_STATION_RADIUS = 8; the strongest one wins, never a sum).
  *   - road congestion    (subtractive −CONGESTION_PENALTY_MAX = 0.20, the strongest
  *                         distance-weighted congestion among ROAD tiles within radius 6).
- *   Final: clamp(0.40 * road + 0.10 * diversity + 0.50 * service + 0.25 * park
+ *   Final: clamp(0.40 * road + 0.10 * diversity + 0.50 * service + 0.25 * amenity
  *                − 0.20 * congestion, 0, 1).
- *   The park term is additive and ≥0; the congestion term is subtractive and ≥0.
+ *   The amenity term is additive and ≥0; the congestion term is subtractive and ≥0.
  *
  * DUAL ROLE OF SERVICES: the four coverage services hard-gate level-up, structure-grow,
  * and the density bump at the building anchor in World (all four must be covered), AND
@@ -28,6 +29,7 @@ import type { FireCoverageMap } from './FireCoverageMap';
 import type { HospitalCoverageMap } from './HospitalCoverageMap';
 import type { SchoolCoverageMap } from './SchoolCoverageMap';
 import type { TrafficMap } from './TrafficMap';
+import { CENTRAL_STATION_RADIUS } from './downtown';
 import { TileType, isZoneType } from './Tile';
 
 const ROAD_RADIUS = 6;
@@ -135,16 +137,15 @@ export class LandValueMap {
       }
     }
 
-    // Stage 3: park-proximity — gather all park footprint cells once.
-    // For each tile, Chebyshev distance to nearest park cell within PARK_RADIUS
-    // determines the boost: dist=0 → 1.0, dist=PARK_RADIUS → ~0.2, beyond → 0.
-    // parkScore = minDist === Infinity ? 0 : max(0, 1 - minDist / (PARK_RADIUS + 1)).
-    const parkCells: { x: number; y: number }[] = [];
+    // Stage 3: amenity proximity — gather every park and central-station cell once, each
+    // with the radius it reaches. Per tile below, dist=0 → 1.0, falling linearly to
+    // 1/(radius+1) at the radius edge, and 0 beyond it.
+    const amenityCells: { x: number; y: number; radius: number }[] = [];
     for (const s of structures.iterStructures()) {
-      if (s.type === 'park') {
-        for (const cell of s.footprint) {
-          parkCells.push({ x: cell.x, y: cell.y });
-        }
+      if (s.type !== 'park' && s.type !== 'central_station') continue;
+      const radius = s.type === 'park' ? PARK_RADIUS : CENTRAL_STATION_RADIUS;
+      for (const cell of s.footprint) {
+        amenityCells.push({ x: cell.x, y: cell.y, radius });
       }
     }
 
@@ -167,24 +168,13 @@ export class LandValueMap {
         const roadScore = roadScores[ty * w + tx];
         const congestionScore = congestionScores[ty * w + tx];
 
-        // Stage 3: nearest-park Chebyshev boost (bounding-box scan per tile).
-        let parkScore = 0;
-        if (parkCells.length > 0) {
-          let minDist = Infinity;
-
-          const r0 = Math.max(0, ty - PARK_RADIUS);
-          const r1 = Math.min(h - 1, ty + PARK_RADIUS);
-          const c0 = Math.max(0, tx - PARK_RADIUS);
-          const c1 = Math.min(w - 1, tx + PARK_RADIUS);
-
-          for (const pc of parkCells) {
-            if (pc.y >= r0 && pc.y <= r1 && pc.x >= c0 && pc.x <= c1) {
-              const chebyshev = Math.max(Math.abs(pc.x - tx), Math.abs(pc.y - ty));
-              if (chebyshev < minDist) minDist = chebyshev;
-            }
+        // Stage 3: strongest single amenity wins; a park and a station never add up.
+        let amenityScore = 0;
+        for (const cell of amenityCells) {
+          const chebyshev = Math.max(Math.abs(cell.x - tx), Math.abs(cell.y - ty));
+          if (chebyshev <= cell.radius) {
+            amenityScore = Math.max(amenityScore, 1 - chebyshev / (cell.radius + 1));
           }
-
-          parkScore = minDist === Infinity ? 0 : Math.max(0, 1 - minDist / (PARK_RADIUS + 1));
         }
 
         const serviceScore =
@@ -194,7 +184,7 @@ export class LandValueMap {
             coverage.school.getCoverageNormalized(tx, ty)) /
           4;
 
-        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * parkScore;
+        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenityScore;
         // Both clamps run over the SAME base so the reported penalty can never disagree
         // with the stored value: on a tile whose base already exceeds 1 the upper clamp
         // absorbs part (or all) of the nominal term, and only the remainder is a real loss.

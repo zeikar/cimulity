@@ -36,6 +36,7 @@ import { lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL } from './growthConstants';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
+import { isDowntown } from './downtown';
 import { isValidMilestone, nextMilestone } from './milestones';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
@@ -1227,8 +1228,9 @@ export class World {
       // 67 flips in 134 consecutive samples, and reproduced in World.abandonment.test.ts;
       // the TRAFFIC_CAPACITY JSDoc in trafficAssignment.ts records an earlier occurrence
       // that was closed by retuning a scalar. The remaining inputs — road, diversity,
-      // service, park — are all things the flag cannot change, so reading only those makes
-      // the verdict unable to alter its own next input, whatever the margins happen to be.
+      // service, park or central station — are all things the flag cannot change, so reading
+      // only those makes the verdict unable to alter its own next input, whatever the margins
+      // happen to be.
       // SERVICE FUNDING is the second input deliberately kept out of the verdict. The ratio is
       // population-fed — the tax base decides how much of the upkeep gets paid — so condemning
       // on it would run population → tax → ratio → verdict as a REINFORCING month-scale loop:
@@ -1421,9 +1423,14 @@ export class World {
           // still construct an over-cap building directly in memory, as it can construct any other
           // otherwise-unreachable state; this gate does not and cannot guard against that.
           // Density is a growth rung too, so it shares the upkeep-funding freeze (`upkeepFunded`).
+          // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
+          // central station's reach any demand above GROWTH_DEMAND_THRESHOLD is enough, which is
+          // what the station is for; it relaxes this one condition and no other.
           if (
             upkeepFunded &&
-            demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] &&
+            (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
+              (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
+                isDowntown(this.structures, existing.anchor.x, existing.anchor.y))) &&
             anchorLandValue >= LEVEL_THRESHOLDS[ZONE_MAX_LEVEL] &&
             existing.age >= DENSITY_COOLDOWN_INTERVALS &&
             existing.density < maxDensityForLot(lot, existing.frontage) &&

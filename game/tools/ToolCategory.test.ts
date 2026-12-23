@@ -63,10 +63,14 @@ describe('ToolCategory', () => {
     it('maps PARK to PARK', () => {
       expect(TOOL_CATEGORY[Tool.PARK]).toBe(ToolCategory.PARK);
     });
+
+    it('maps CENTRAL_STATION to TRANSIT', () => {
+      expect(TOOL_CATEGORY[Tool.CENTRAL_STATION]).toBe(ToolCategory.TRANSIT);
+    });
   });
 
   describe('CATEGORY_ORDER', () => {
-    it('defines exact category order [CURSOR, TERRAIN, BUILD, ZONE, POWER, WATER, POLICE, FIRE, HOSPITAL, SCHOOL, PARK, DEMOLISH]', () => {
+    it('defines exact category order [CURSOR, TERRAIN, BUILD, ZONE, POWER, WATER, POLICE, FIRE, HOSPITAL, SCHOOL, PARK, TRANSIT, DEMOLISH]', () => {
       expect(CATEGORY_ORDER).toEqual([
         ToolCategory.CURSOR,
         ToolCategory.TERRAIN,
@@ -79,12 +83,13 @@ describe('ToolCategory', () => {
         ToolCategory.HOSPITAL,
         ToolCategory.SCHOOL,
         ToolCategory.PARK,
+        ToolCategory.TRANSIT,
         ToolCategory.DEMOLISH,
       ]);
     });
 
-    it('has exactly 12 categories in order', () => {
-      expect(CATEGORY_ORDER).toHaveLength(12);
+    it('has exactly 13 categories in order', () => {
+      expect(CATEGORY_ORDER).toHaveLength(13);
     });
 
     it('SCHOOL appears after HOSPITAL in CATEGORY_ORDER', () => {

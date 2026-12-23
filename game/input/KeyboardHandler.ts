@@ -16,7 +16,7 @@ export interface KeyboardCallbacks {
 // Tool shortcuts: t=road, b=bulldoze, s=select, q/w/e=R/C/I zones, p=power plant,
 // a=water tower (a for aqua; w stays Commercial to avoid shadowing), r=raise terrain,
 // f=lower terrain, g=level terrain, c=police station (cops), d=fire station, h=hospital,
-// l=school (schooL), k=park (parK).
+// l=school (schooL), k=park (parK), n=central station (traiN).
 const KEY_TO_TOOL: Record<string, Tool> = {
   t: Tool.ROAD,
   r: Tool.TERRAIN_UP,
@@ -35,6 +35,7 @@ const KEY_TO_TOOL: Record<string, Tool> = {
   h: Tool.HOSPITAL,
   l: Tool.SCHOOL,
   k: Tool.PARK,
+  n: Tool.CENTRAL_STATION,
 };
 
 /**

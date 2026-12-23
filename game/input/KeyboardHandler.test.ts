@@ -111,6 +111,7 @@ describe('KeyboardHandler', () => {
       ['h', Tool.HOSPITAL],
       ['l', Tool.SCHOOL],
       ['k', Tool.PARK],
+      ['n', Tool.CENTRAL_STATION],
     ];
     for (const [key, expected] of pairs) {
       onToolChange.mockClear();

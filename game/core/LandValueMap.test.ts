@@ -242,6 +242,35 @@ describe('LandValueMap', () => {
       expect(lv.getValue(6, 5)).toBeLessThanOrEqual(1.0);
     });
 
+    it('a central station boosts like a park of radius 8, and the stronger of the two wins', () => {
+      const map = makeMap(30, 30, []);
+      const valueAt = (x: number, types: Array<'park' | 'central_station'>): number => {
+        const structures = new StructureMap(30, 30);
+        if (types.includes('park')) structures.addStructure({ type: 'park', anchor: { x: 14, y: 10 }, footprint: [{ x: 14, y: 10 }] });
+        if (types.includes('central_station')) {
+          structures.addStructure({
+            type: 'central_station',
+            anchor: { x: 9, y: 10 },
+            footprint: [{ x: 9, y: 10 }, { x: 10, y: 10 }, { x: 9, y: 11 }, { x: 10, y: 11 }],
+          });
+        }
+        const lv = new LandValueMap(30, 30);
+        lv.recompute(map, structures, zeroCoverage(30, 30), noTraffic(30, 30));
+        return lv.getValue(x, 10);
+      };
+
+      // Nearest footprint cell is x=10, so x=18 is distance 8 and x=19 distance 9.
+      expect(valueAt(11, ['central_station'])).toBeCloseTo(0.25 * (1 - 1 / 9), 6);
+      expect(valueAt(18, ['central_station'])).toBeCloseTo(0.25 * (1 - 8 / 9), 6);
+      expect(valueAt(19, ['central_station'])).toBe(0);
+
+      // x=11: the station is stronger. x=15: the park is.
+      expect(valueAt(11, ['park', 'central_station'])).toBe(valueAt(11, ['central_station']));
+      expect(valueAt(11, ['central_station'])).toBeGreaterThan(valueAt(11, ['park']));
+      expect(valueAt(15, ['park', 'central_station'])).toBe(valueAt(15, ['park']));
+      expect(valueAt(15, ['park'])).toBeGreaterThan(valueAt(15, ['central_station']));
+    });
+
     it('(d) clamp at 1.0: full coverage already maxes the base, adding a park stays at 1.0', () => {
       // With fullCoverage serviceScore=1.0 everywhere, the base is
       // 0.40*road + 0.10*diversity + 0.50*1.0. At a road tile with 3 zone types nearby

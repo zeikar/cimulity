@@ -49,7 +49,8 @@ export const COMMERCIAL_CAPACITY_SHARE = 0.25;
 // growth driver, without which the all-zero state would be absorbing (no zone tile supplies workers,
 // jobs or levels, so nothing the player painted could change the ratio). Must stay strictly between
 // GROWTH_DEMAND_THRESHOLD (so the R gates stay open when balanced) and DENSITY_DEMAND_THRESHOLD (so
-// migration alone can never densify); set at the low end, where it fills exactly one of the HUD's ten
+// migration alone can never densify, except near a central station, where World.tick accepts any
+// demand above GROWTH_DEMAND_THRESHOLD); set at the low end, where it fills exactly one of the HUD's ten
 // blocks. Merges are deliberately outside that band: canMerge keys on built-out parcels and accepts
 // this floor, so a balanced city still consolidates land.
 export const MIGRATION_PRESSURE = 0.1;
@@ -67,8 +68,8 @@ export const MIGRATION_UNEMPLOYMENT_CUTOFF = 0.2;
 // external-market pull that keeps the workplace gates open at balance, MIGRATION_PRESSURE's
 // counterpart for commercial and industrial. Must stay strictly between GROWTH_DEMAND_THRESHOLD
 // (so the C/I spawn/level-up gates stay open when balanced) and the smaller of DENSITY_DEMAND_BAR's
-// C and I entries (so the floor alone can never densify — it can still merge a built-out pair, by
-// design); today COMMERCIAL_JOB_SHARE's even split makes both entries equal at 0.1875, comfortably
+// C and I entries (so the floor alone can never densify outside a central station's reach — it can
+// still merge a built-out pair, by design); today COMMERCIAL_JOB_SHARE's even split makes both entries equal at 0.1875, comfortably
 // above 0.1. Demand.test.ts's constants test pins that inequality, so a future COMMERCIAL_JOB_SHARE
 // change fails a test instead of silently invalidating this comment. Set at the low end, like
 // MIGRATION_PRESSURE. Shared unsplit by C and I: laborMarket.ts pools their jobs as interchangeable,
@@ -85,7 +86,8 @@ export const BOOTSTRAP_RESIDENTIAL_DEMAND = 1;
 export const GROWTH_DEMAND_THRESHOLD = 0;
 
 // The one gate where magnitude matters: the fraction of each type's labor-derived demand range that
-// must be crossed before density can bump. Residential's severity arm reaches 1.0, so its bar is this
+// must be crossed before density can bump outside a central station's reach (downtown.ts), inside
+// which GROWTH_DEMAND_THRESHOLD is the bar. Residential's severity arm reaches 1.0, so its bar is this
 // threshold in full. The C/I workplaceSeverity arms are each split by COMMERCIAL_JOB_SHARE AFTER the
 // severity curve, so they cap at COMMERCIAL_JOB_SHARE and 1 - COMMERCIAL_JOB_SHARE respectively;
 // commercial's retail arm can exceed its share and intentionally shares the same bar, since both

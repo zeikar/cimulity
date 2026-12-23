@@ -16,6 +16,7 @@ export enum Tool {
   HOSPITAL = 'hospital',
   SCHOOL = 'school',
   PARK = 'park',
+  CENTRAL_STATION = 'central_station',
   TERRAIN_UP = 'terrain_up',
   TERRAIN_DOWN = 'terrain_down',
   TERRAIN_LEVEL = 'terrain_level',

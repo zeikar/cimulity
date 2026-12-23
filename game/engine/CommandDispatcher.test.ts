@@ -1624,6 +1624,7 @@ describe('milestone locks', () => {
     { tool: Tool.HOSPITAL, type: 'hospital', cost: HOSPITAL_COST },
     { tool: Tool.SCHOOL, type: 'school', cost: SCHOOL_COST },
     { tool: Tool.PARK, type: 'park', cost: PARK_COST },
+    { tool: Tool.CENTRAL_STATION, type: 'central_station', cost: CENTRAL_STATION_COST },
   ] as const;
   const at = { x: 2, y: 2 };
 
@@ -1677,7 +1678,7 @@ describe('central_station structure', () => {
 
   function withStation(): World {
     const world = unlocked(new World(8, 8, { regenerate: false }));
-    const result = applyCommands([{ kind: 'place-structure', x: 2, y: 2, structureType: 'central_station' }], world);
+    const result = executeClick(Tool.CENTRAL_STATION, { x: 2, y: 2 }, world);
     expect(result.changedTiles).toEqual(CELLS);
     return world;
   }
@@ -1697,6 +1698,26 @@ describe('central_station structure', () => {
     expect(world.getMoney()).toBe(before - BULLDOZE_COST);
     expect(world.getStructureMap().getAllStructures()).toEqual([]);
     for (const { x, y } of CELLS) expect(world.getMap().getTile(x, y)?.type).toBe(TileType.DIRT);
+  });
+
+  it('previews its whole footprint, red where it cannot stand', () => {
+    const world = withStation();
+    expect(previewClick(Tool.CENTRAL_STATION, { x: 5, y: 5 }, world)).toMatchObject({ rejected: [], pathTiles: { length: 4 } });
+    expect(previewClick(Tool.CENTRAL_STATION, { x: 3, y: 3 }, world).rejected).toHaveLength(4);
+  });
+
+  it('raises land value around it, and demolishing it takes that back at once', () => {
+    const world = unlocked(new World(8, 8, { regenerate: false }));
+    const at = () => {
+      world.recomputeLandValueIfDirty();
+      return world.getLandValue().getValue(5, 2);
+    };
+    world.markLandValueDirty();
+    const before = at();
+    executeClick(Tool.CENTRAL_STATION, { x: 2, y: 2 }, world);
+    expect(at()).toBeGreaterThan(before);
+    executeClick(Tool.BULLDOZE, { x: 2, y: 2 }, world);
+    expect(at()).toBe(before);
   });
 
   it.each([Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN, Tool.POWER_PLANT])('refuses %s on it', (tool) => {

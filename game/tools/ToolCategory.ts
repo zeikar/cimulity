@@ -16,6 +16,7 @@ export enum ToolCategory {
   HOSPITAL = 'hospital',
   SCHOOL = 'school',
   PARK = 'park',
+  TRANSIT = 'transit',
   DEMOLISH = 'demolish',
 }
 
@@ -39,6 +40,7 @@ export const TOOL_CATEGORY: Record<Tool, ToolCategory> = {
   [Tool.HOSPITAL]: ToolCategory.HOSPITAL,
   [Tool.SCHOOL]: ToolCategory.SCHOOL,
   [Tool.PARK]: ToolCategory.PARK,
+  [Tool.CENTRAL_STATION]: ToolCategory.TRANSIT,
   [Tool.BULLDOZE]: ToolCategory.DEMOLISH,
 };
 
@@ -58,5 +60,6 @@ export const CATEGORY_ORDER = [
   ToolCategory.HOSPITAL,
   ToolCategory.SCHOOL,
   ToolCategory.PARK,
+  ToolCategory.TRANSIT,
   ToolCategory.DEMOLISH,
 ] as const;

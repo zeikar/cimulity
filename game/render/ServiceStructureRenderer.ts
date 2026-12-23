@@ -1,9 +1,9 @@
 /**
  * Render-only renderer for the simple service structures (police, fire,
- * hospital, school) — one shared ServiceStructureVisual coloured per type.
+ * hospital, school) and the central station — one shared ServiceStructureVisual.
  * Mirrors PowerPlantRenderer's per-frame scan / mount / update / prune pattern;
- * a single renderer covers all four civic types (the visual picks the colour),
- * so we don't duplicate four near-identical renderers.
+ * a single renderer covers every civic type (the visual picks the drawing),
+ * so we don't duplicate near-identical renderers.
  *
  * Power plants and water towers keep their own dedicated renderers; parks are a
  * separate amenity (no cube). Does NOT destroy buildingContainer — owned by PixiApp.
@@ -34,9 +34,9 @@ export class ServiceStructureRenderer {
     const visibleIds = new Set<number>();
 
     for (const structure of structureMap.iterStructures()) {
-      // Only the simple cube service types — power plants, water towers, and
-      // parks are handled elsewhere.
-      if (!isServiceStructureType(structure.type)) continue;
+      // Only the cube service types and the central station — power plants, water
+      // towers, and parks are handled elsewhere.
+      if (!isServiceStructureType(structure.type) && structure.type !== 'central_station') continue;
 
       if (visibleBounds && !isBuildingVisible(structure.footprint, visibleBounds.buildings)) {
         continue;

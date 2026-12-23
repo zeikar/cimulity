@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   World,
   ZONE_GROWTH_INTERVAL,
@@ -11,7 +11,7 @@ import { DENSITY_DEMAND_BAR, DENSITY_DEMAND_THRESHOLD, GROWTH_DEMAND_THRESHOLD }
 import { TRAFFIC_CAPACITY } from './trafficAssignment';
 import { TileType, createTile } from './Tile';
 import type { Frontage } from './buildingFootprint';
-import { executeClick } from '../engine/CommandDispatcher';
+import { executeClick, executeDrag } from '../engine/CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { buildingCapacity } from './buildingCapacity';
 import { isAnchorCovered } from './ServiceCoverageMap';
@@ -833,6 +833,137 @@ describe('World.tick() — density tier', () => {
     expect(target.level).toBe(ZONE_MAX_LEVEL);
     expect(lastResult!.changedBuildingIds).toContain(100);
   });
+});
+
+describe('World.tick() — central station density', () => {
+  const SERVICES = ['police_station', 'fire_station', 'hospital', 'school'] as const;
+
+  /**
+   * A served level-5 home due for density, with its nearest station cell `distance` tiles
+   * away. One shop holds `shopLevel * 5` jobs for the home's 25 workers: at level 5 the city
+   * is balanced, so residential demand is the migration floor, far below DENSITY_DEMAND_BAR.
+   */
+  function balancedCity(distance: number, shopLevel = 5): World {
+    const world = new World(20, 6, { regenerate: false });
+    const map = world.getMap();
+    seedServedCluster(world);
+    // Unzoned, or an industrial spawn there would tip the labour balance.
+    map.setTile(SERVED_I.x, SERVED_I.y, createTile(SERVED_I.x, SERVED_I.y, TileType.GRASS));
+    const x = SERVED_R.x + distance;
+    expect(world.getStructureMap().addStructure({ type: 'central_station', anchor: { x, y: 0 }, footprint: station2x2(x, 0) })).not.toBeNull();
+    map.getBuildings().addBuilding({
+      type: 'residential', footprint: [SERVED_R], anchor: SERVED_R, level: ZONE_MAX_LEVEL, density: 0,
+      age: DENSITY_COOLDOWN_INTERVALS, abandoned: false, frontage: 'S', structureRect: { ...SERVED_R, w: 1, h: 1 },
+    });
+    map.getBuildings().addBuilding({
+      type: 'commercial', footprint: [SERVED_C], anchor: SERVED_C, level: shopLevel, density: 0,
+      age: 0, abandoned: false, frontage: 'S', structureRect: { ...SERVED_C, w: 1, h: 1 },
+    });
+    refresh(world);
+    return world;
+  }
+
+  /** Everything a structure edit dirties. */
+  function refresh(world: World): void {
+    world.markPowerDirty();
+    world.markWaterDirty();
+    world.markServiceDirty();
+    world.markFireDirty();
+    world.markHospitalDirty();
+    world.markSchoolDirty();
+    world.markTrafficDirty();
+    world.markLaborDirty();
+    world.recomputeLandValue();
+  }
+
+  function removeStructureOfType(world: World, type: string): void {
+    const s = world.getStructureMap().getAllStructures().find((it) => it.type === type)!;
+    expect(world.getStructureMap().removeStructure(s.id)).toBe(true);
+    refresh(world);
+  }
+
+  function densityAfterOnePass(world: World): number {
+    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    const home = world.getMap().getBuildings().getBuildingAt(SERVED_R.x, SERVED_R.y)!;
+    // An abandoned home would keep its density for a reason these tests are not about.
+    expect(home.abandoned).toBe(false);
+    return home.density;
+  }
+
+  it.each([[8, 1], [9, 0]])('with balanced demand, a station %i tiles away gives density %i', (distance, density) => {
+    const world = balancedCity(distance);
+    const demand = world.getDemand().residential;
+    expect(demand).toBeGreaterThan(GROWTH_DEMAND_THRESHOLD);
+    expect(demand).toBeLessThan(DENSITY_DEMAND_BAR.residential);
+    expect(world.getLandValue().getValue(SERVED_R.x, SERVED_R.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
+    expect(densityAfterOnePass(world)).toBe(density);
+  });
+
+  it.each(['water_tower', ...SERVICES])('is still blocked without a %s', (type) => {
+    const world = balancedCity(8);
+    removeStructureOfType(world, type);
+    expect(world.getLandValue().getValue(SERVED_R.x, SERVED_R.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
+    expect(densityAfterOnePass(world)).toBe(0);
+  });
+
+  it('is still blocked while upkeep is unpaid', () => {
+    const world = balancedCity(8);
+    world.setServiceFundingPerMille(FUNDING_FULL_PER_MILLE - 1);
+    expect(densityAfterOnePass(world)).toBe(0);
+  });
+
+  it('is still blocked just below the level-5 land value', () => {
+    const world = balancedCity(8);
+    // Only the congested value the growth gates read; the sweep keeps the real one.
+    vi.spyOn(world.getLandValue(), 'getValue').mockReturnValue(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL] - 0.01);
+    expect(densityAfterOnePass(world)).toBe(0);
+  });
+
+  it('is still blocked at zero demand', () => {
+    const world = balancedCity(8, 4); // 20 jobs for 25 workers: 20% unemployment stops migration.
+    expect(world.getDemand().residential).toBe(0);
+    expect(densityAfterOnePass(world)).toBe(0);
+  });
+
+  it('a city around a station densifies and no building ever flips between abandoned and occupied', () => {
+    const world = new World(26, 26, { regenerate: false });
+    world.setMilestone(3);
+    world.setMoney(1_000_000);
+    const run = (tool: Tool, x0: number, y0: number, x1 = x0, y1 = y0) =>
+      expect(executeDrag(tool, { x: x0, y: y0 }, { x: x1, y: y1 }, world).changedTiles.length).toBeGreaterThan(0);
+    for (let i = 0; i <= 5; i++) {
+      run(Tool.ROAD, 0, 5 * i, 25, 5 * i);
+      run(Tool.ROAD, 5 * i, 0, 5 * i, 25);
+    }
+    // The centre block holds the services, the block east of it the utilities and the station.
+    run(Tool.POLICE_STATION, 11, 11);
+    run(Tool.FIRE_STATION, 13, 11);
+    run(Tool.HOSPITAL, 11, 13);
+    run(Tool.SCHOOL, 13, 13);
+    run(Tool.POWER_PLANT, 16, 11);
+    run(Tool.WATER_TOWER, 19, 11);
+    run(Tool.CENTRAL_STATION, 16, 13);
+    const zones = [Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_RESIDENTIAL, Tool.ZONE_INDUSTRIAL];
+    let n = 0;
+    for (let j = 0; j < 5; j++) {
+      for (let i = 0; i < 5; i++) {
+        if (j === 2 && (i === 2 || i === 3)) continue;
+        run(zones[n++ % zones.length], 5 * i + 1, 5 * j + 1, 5 * i + 4, 5 * j + 4);
+      }
+    }
+
+    const abandoned = new Map<number, boolean>();
+    let flips = 0;
+    for (let t = 0; t < 1000; t++) {
+      world.tick();
+      for (const b of world.getMap().getBuildings().iterBuildings()) {
+        if (b.abandoned !== (abandoned.get(b.id) ?? false)) flips++;
+        abandoned.set(b.id, b.abandoned);
+      }
+    }
+    expect(flips).toBe(0);
+    expect([...world.getMap().getBuildings().iterBuildings()].some((b) => b.density > 0)).toBe(true);
+  }, 30_000);
 });
 
 describe('World.tick() — Branch B road-access gate', () => {

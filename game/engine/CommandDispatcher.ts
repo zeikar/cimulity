@@ -47,6 +47,7 @@ function pathForTool(
     case Tool.HOSPITAL:
     case Tool.SCHOOL:
     case Tool.PARK:
+    case Tool.CENTRAL_STATION:
       // Drag collapses to a single click at the NW anchor.
       return [start];
     default:
@@ -259,12 +260,12 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       // any structure footprint is excluded from the hospital sweep.
       // School coverage is invalidated too: a school is a coverage source, and
       // any structure footprint is excluded from the school sweep.
-      // Land value: parks contribute a proximity boost (fast-path below), AND any
-      // structure/road edit now affects land value via the service-coverage term —
-      // but we do NOT set landValueInvalidated for non-park structures because the
+      // Land value: parks and central stations contribute a proximity boost (fast-path
+      // below), AND any structure/road edit affects land value via the service-coverage
+      // term — but we do NOT set landValueInvalidated for the other structures because the
       // markServiceDirty()/markFireDirty()/markHospitalDirty()/markSchoolDirty() calls
       // below cascade into landValueDirty (World.ts).
-      if (cmd.structureType === 'park') landValueInvalidated = true;
+      if (cmd.structureType === 'park' || cmd.structureType === 'central_station') landValueInvalidated = true;
       powerInvalidated = true;
       waterInvalidated = true;
       serviceInvalidated = true;
@@ -294,12 +295,12 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       // structure changes the sweep's exclusion set).
       // School coverage too (removing a school drops its coverage; removing any
       // structure changes the sweep's exclusion set).
-      // Land value: parks contribute a proximity boost (fast-path below), AND any
-      // structure/road edit now affects land value via the service-coverage term —
-      // but we do NOT set landValueInvalidated for non-park structures because the
+      // Land value: parks and central stations contribute a proximity boost (fast-path
+      // below), AND any structure/road edit affects land value via the service-coverage
+      // term — but we do NOT set landValueInvalidated for the other structures because the
       // markServiceDirty()/markFireDirty()/markHospitalDirty()/markSchoolDirty() calls
       // below cascade into landValueDirty (World.ts).
-      if (s.type === 'park') landValueInvalidated = true;
+      if (s.type === 'park' || s.type === 'central_station') landValueInvalidated = true;
       powerInvalidated = true;
       waterInvalidated = true;
       serviceInvalidated = true;
@@ -437,7 +438,7 @@ export function previewDrag(
  * Pure hover preview for a single-tile click at `tile`.
  *
  * Returns the tool's target footprint (the structure's footprint for POWER_PLANT,
- * WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, and PARK; 1×1 otherwise) with rejection
+ * WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, and CENTRAL_STATION; 1×1 otherwise) with rejection
  * derived from the existing buildToolPreview classifier — the whole footprint turns red when the
  * classifier rejects the anchor.
  * Never mutates core; never calls buildToolCommands or applyCommands.
@@ -457,12 +458,12 @@ export function previewClick(
   // the tile list (vs a drag path which passes a multi-tile span).
   // buildToolPreview handles footprint expansion for BULLDOZE (structure cells),
   // so base.pathTiles is already the correct visual footprint for all tools
-  // except POWER_PLANT / WATER_TOWER / POLICE_STATION / FIRE_STATION / HOSPITAL / SCHOOL / PARK placement
+  // except POWER_PLANT / WATER_TOWER / POLICE_STATION / FIRE_STATION / HOSPITAL / SCHOOL / PARK / CENTRAL_STATION placement
   // (which buildToolPreview returns as [anchor] only — the visual slab must be derived from
   // structureFootprint).
   const base = buildToolPreview(tool, [tile], world);
 
-  // Footprint: POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, and PARK use
+  // Footprint: POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, and CENTRAL_STATION use
   // their anchor-derived slab; everything else (including BULLDOZE-over-structure which
   // buildToolPreview already expanded) uses base.pathTiles directly — no duplication
   // of expansion logic.
@@ -474,6 +475,7 @@ export function previewClick(
     tool === Tool.HOSPITAL ? structureFootprint(tile, 'hospital') :
     tool === Tool.SCHOOL ? structureFootprint(tile, 'school') :
     tool === Tool.PARK ? structureFootprint(tile, 'park') :
+    tool === Tool.CENTRAL_STATION ? structureFootprint(tile, 'central_station') :
     base.pathTiles;
 
   // Whole footprint is red when the classifier signals any rejection.
