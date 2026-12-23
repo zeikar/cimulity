@@ -15,6 +15,8 @@ const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
 const ZONE_BLOCKS_AT_CITY = 'Out of flat land? Level hills and shores, then zone more blocks.';
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
 
+const CANNOT_START = 'Not enough money left for a Power Plant. Start a new city from the Menu.';
+
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
 
@@ -165,8 +167,14 @@ function adviceOf(input: MilestoneInput): string | null {
   return goalOf(population, milestone) === null ? null : growMore(input);
 }
 
+/** Without people nothing is earned, without power nobody comes, and nothing can be sold. */
+function cannotStart({ population, missingForGrowth, money }: MilestoneInput): boolean {
+  return population === 0 && missingForGrowth.includes('power_plant') && money < structureCost('power_plant', 0);
+}
+
 export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const { population, milestone, missingForNext, nextStep } = input;
+  if (cannotStart(input)) return { tier: MILESTONES[milestone].name, goal: goalOf(population, milestone), notice: { tone: 'bad', text: CANNOT_START }, needs: null, advice: null };
   const notice = noticeOf(input);
   const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
   // The stations are a goal for hours, so they give way to the unhappy advice, which a notice hides.

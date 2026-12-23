@@ -133,6 +133,29 @@ describe('the card of a city without homes', () => {
   });
 });
 
+describe('a city that spent its money before the first Power Plant', () => {
+  const STUCK = { notice: { tone: 'bad', text: 'Not enough money left for a Power Plant. Start a new city from the Menu.' }, needs: null, advice: null };
+
+  it('says that it can no longer start, and nothing else, whatever is done and however long it waits', () => {
+    const city = new City();
+    city.world.setMoney(1100);
+    expect(city.build([HOMES, 10, 11, 14, 14]).card).toMatchObject({ notice: null, needs: NO_ROAD });
+    expect(city.build([HOMES, 15, 11]).card).toMatchObject(STUCK);
+    expect(city.build(STREET).run(600, () => expect(city.card).toMatchObject(STUCK)).world.getMoney()).toBe(0);
+    expect(city.population).toBe(0);
+    expect(city.build([BULLDOZE, 10, 11]).card).toMatchObject(STUCK);
+  });
+
+  it('stays silent when the plant or people are there', () => {
+    const plant = new City().build(PLANT);
+    plant.world.setMoney(0);
+    expect(plant.run(1).card.needs).toBe(NO_HOMES);
+    const people = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 12]).run(ZONE_GROWTH_INTERVAL);
+    people.world.setMoney(500);
+    expect(people.build([BULLDOZE, 10, 8]).card).toMatchObject({ needs: 'Village also needs: Power Plant.' });
+  });
+});
+
 describe('the advice to a Settlement with people', () => {
   const NO_JOBS = 'Homes need jobs: zone commercial and industrial too.';
   const MORE_JOBS = 'Homes need jobs: zone more shops and industry beside a road.';
