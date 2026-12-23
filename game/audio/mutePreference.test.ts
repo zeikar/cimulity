@@ -35,15 +35,23 @@ describe('mute preference', () => {
     expect(loadMuted()).toBe(false);
   });
 
-  it('survives blocked, full and missing storage', () => {
+  it('keeps the choice until the page reloads when storage is blocked, full or missing', () => {
     const fail = () => {
       throw new Error('blocked');
     };
     vi.stubGlobal('localStorage', { getItem: fail, setItem: fail });
     expect(loadMuted()).toBe(false);
-    expect(() => saveMuted(true)).not.toThrow();
+    saveMuted(true);
+    expect(loadMuted()).toBe(true);
     vi.stubGlobal('localStorage', undefined);
+    saveMuted(false);
     expect(loadMuted()).toBe(false);
-    expect(() => saveMuted(true)).not.toThrow();
+    saveMuted(true);
+    expect(loadMuted()).toBe(true);
+    // Once storage works again it decides, so a later choice in another tab counts.
+    const data = stubStorage();
+    saveMuted(true);
+    data.set('cimulity:muted', '0');
+    expect(loadMuted()).toBe(false);
   });
 });

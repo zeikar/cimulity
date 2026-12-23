@@ -5,8 +5,12 @@
 
 const STORAGE_KEY = 'cimulity:muted';
 
+/** A choice storage did not take. Every visit to a city loads the choice again, so it has to outlive the SoundPlayer. */
+let unsaved: boolean | null = null;
+
 /** Sound is on unless the player muted it, or storage cannot be read. */
 export function loadMuted(): boolean {
+  if (unsaved !== null) return unsaved;
   try {
     return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) === '1';
   } catch {
@@ -18,9 +22,9 @@ export function loadMuted(): boolean {
 /** Best-effort: when storage is full or blocked, the choice still holds until the page reloads. */
 export function saveMuted(muted: boolean): void {
   try {
-    if (typeof localStorage === 'undefined') return;
     localStorage.setItem(STORAGE_KEY, muted ? '1' : '0');
+    unsaved = null;
   } catch {
-    // Nothing to recover: only the memory of the choice is lost.
+    unsaved = muted;
   }
 }
