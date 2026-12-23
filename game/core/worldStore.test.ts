@@ -500,6 +500,38 @@ describe('cities', () => {
     expect(JSON.parse(fakeStorage._data[STORAGE_KEY]).m).toBe(5);
   });
 
+  it('writes an unchanged city back when its save is gone', () => {
+    newCity(1);
+    const saved = fakeStorage._data[STORAGE_KEY];
+    delete fakeStorage._data[STORAGE_KEY];
+    const setItem = fakeStorage.setItem;
+    fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    expect(saveWorld(getWorld())).toBe(false);
+    fakeStorage.setItem = setItem;
+    expect(saveWorld(getWorld())).toBe(true);
+    expect(fakeStorage._data[STORAGE_KEY]).toBe(saved);
+  });
+
+  it('keeps the seed of a city that is opened, and saves a second city on that seed', () => {
+    newCity(7);
+    openCity(1);
+    expect(listCities()!.map((c) => [c.number, c.seed])).toEqual([[1, 7]]);
+    expect(newCity(7)).toBe(true);
+    expect(listCities()!.map((c) => [c.number, c.seed]).sort()).toEqual([[1, 7], [2, 7]]);
+  });
+
+  it('stays on the open city when a hot reload drops the World', () => {
+    newCity(1);
+    newCity(2);
+    getWorld().setMoney(222);
+    saveWorld(getWorld());
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    delete (globalThis as any).__cimulityWorld;
+    expect(getWorld().getMoney()).toBe(222);
+    clearSave();
+    expect(listCities()!.map((c) => c.number)).toEqual([1]);
+  });
+
   it('gives a city its number at the first save that works', () => {
     newCity(1);
     const setItem = fakeStorage.setItem;

@@ -310,7 +310,8 @@ export function saveWorld(world: World): boolean {
     if (typeof localStorage === 'undefined') return false;
     const text = serializeWorld(world);
     // Nothing changed here, but another tab may have played this city on: do not put the old copy back.
-    if (text === store.__cimulitySaved) return true;
+    // With no save left there is nothing to protect, and this tab may hold the only copy.
+    if (text === store.__cimulitySaved && readSave() !== null) return true;
     let city = store.__cimulityCity ?? 1;
     const isNew = city === 0;
     if (isNew) city = Math.max(readIndex().next, 1 + Math.max(0, ...cityNumbers()));

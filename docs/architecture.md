@@ -314,7 +314,7 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 
 - **The save keys are the truth.** `listCities` scans them and loads each save with the real `deserializeWorldInto`, so "damaged" and the population shown are exact. The index holds only what no save does; losing it costs seeds and dates, never a city.
 - **City numbers are not reused**, or a forgotten tab could save a deleted city over a new one. A new city gets its number at its first save that works and is number 0 until then, so an unsaved city never holds a number another tab could be given.
-- **An unchanged city is not written.** `saveWorld` compares with the text this tab last read or wrote, so a paused tab cannot put an old copy over a city played on in another tab. The same city *running* in two tabs still overwrites itself.
+- **An unchanged city is not written.** `saveWorld` compares with the text this tab last read or wrote, so a paused tab cannot put an old copy over a city played on in another tab. If the save is gone, it is written back. The same city *running* in two tabs still overwrites itself.
 - **`MAX_CITIES` is 6** because the largest save that could be built is 341 KiB, and the browser's limit of about 5 MiB is shared by every page on the domain.
 - **Seeds** are 32-bit and shown as 8 hex digits; `parseSeed` hashes any other text. A seed rebuilds the starting map, not the city.
 
