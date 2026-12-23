@@ -5,7 +5,7 @@
 
 import { GameMap } from './Map';
 import { TileType, createTile, isZoneType } from './Tile';
-import type { BuildingType } from './Building';
+import type { Building, BuildingType } from './Building';
 import { LandValueMap } from './LandValueMap';
 import { Demand, DENSITY_DEMAND_BAR, GROWTH_DEMAND_THRESHOLD, MIGRATION_UNEMPLOYMENT_CUTOFF, unemploymentRate } from './Demand';
 import type { DemandVector } from './Demand';
@@ -182,6 +182,18 @@ export const PARK_UPKEEP = 20;
 export const CENTRAL_STATION_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
+
+/**
+ * Monthly cost per person, for every level above the first, of serving a building. Six against a
+ * tax of 30 lets a level-5 building earn as much as a level-1 one. At 7 it would earn less, and
+ * bulldozing every level-5 building once a month would beat leaving the city alone.
+ */
+export const BUILDING_UPKEEP_PER_LEVEL = 6;
+
+/** Monthly serving cost of one building. Always below its tax, so filling the map cannot bankrupt a city by itself. */
+export function buildingUpkeep(b: Building): number {
+  return b.abandoned ? 0 : buildingCapacity(b) * (b.level - 1) * BUILDING_UPKEEP_PER_LEVEL;
+}
 
 /** Build price of one structure, by type. Exhaustive for the same reason as structureUpkeep below. */
 export function structureCost(type: StructureType): number {
@@ -957,7 +969,7 @@ export class World {
   }
 
   /**
-   * Upkeep for one settled month: every placed structure plus every ROAD tile.
+   * Upkeep for one settled month: every placed structure, every ROAD tile and every occupied building above level 1.
    * Read by the settlement in tick(), by recomputeHappiness (the budgetHealth flow term),
    * by tests, and by the HUD's projected net flow.
    */
@@ -969,6 +981,7 @@ export class World {
     for (const tile of this.map.iterateTiles()) {
       if (tile.type === TileType.ROAD) sum += ROAD_UPKEEP;
     }
+    for (const building of this.map.getBuildings().iterBuildings()) sum += buildingUpkeep(building);
     return sum;
   }
 

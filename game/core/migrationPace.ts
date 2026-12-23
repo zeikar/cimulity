@@ -12,8 +12,9 @@ export const MIGRATION_PACE_MAX = 1.5;
 
 /**
  * `monthlyNet` is next month's tax income minus upkeep. While it is negative, homes are never
- * slower than the base cooldown: they are what outgrows the upkeep, and a treasury that runs
- * out first freezes all growth until the player demolishes something.
+ * slower than the base cooldown: small towns outgrow the upkeep through them, and a treasury that
+ * runs out first freezes all growth until the player demolishes something. That reason ends
+ * at level 3, because a taller home earns less (buildingUpkeep in World.ts); small towns still need the rule.
  */
 export function migrationPace(happiness: number, monthlyNet: number): number {
   const pace = 1 + MIGRATION_PACE_SLOPE * (happiness - NEUTRAL_HAPPINESS);

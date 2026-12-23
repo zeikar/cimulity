@@ -98,7 +98,7 @@ export interface TickUpdate {
   jobsCapacity: number;
   /** Tax income for the next settled month at the current population; see World.monthlyTaxIncome. */
   monthlyIncome: number;
-  /** Upkeep due for the next settled month across all structures and roads; see World.monthlyUpkeep. */
+  /** Upkeep due for the next settled month across all structures, roads and buildings; see World.monthlyUpkeep. */
   monthlyUpkeep: number;
   /** Share of last month's upkeep actually paid, as an integer per-mille (1000 = paid in full); see World.getServiceFundingPerMille. */
   serviceFundingPerMille: number;

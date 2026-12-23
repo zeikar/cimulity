@@ -12,8 +12,10 @@ import { describe, it, expect } from 'vitest';
 import { World, STARTING_FUNDS, ROAD_COST, ZONE_COST, BULLDOZE_COST, ZONE_GROWTH_INTERVAL, TAX_PER_POP, DAYS_PER_MONTH, ROAD_UPKEEP } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import { Tool } from '../tools/Tool';
-import { executeClick, executeDrag } from './CommandDispatcher';
+import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
+import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
+import { run, servicedTown } from './happinessTestTown';
 
 describe('build spend — executeClick', () => {
   it('placing a road via executeClick deducts ROAD_COST', () => {
@@ -193,5 +195,38 @@ describe('serializeWorld / deserializeWorldInto round-trip — end-to-end', () =
     expect(dst.getDate()).toEqual(world.getDate());
     expect(dst.getMap().getTile(0, 0)?.level).toBe(buildingLevel);
     expect(dst.getMap().getTile(1, 0)?.type).toBe(TileType.ROAD);
+  });
+});
+
+describe('a grown city that cannot pay', () => {
+  it('loses nobody at zero money, cannot zone, and is paid up within a month of bulldozing the excess', () => {
+    const world = new World(48, 48, { regenerate: false });
+    servicedTown(world, 16);
+    run(world, 400);
+    const net = () => world.monthlyTaxIncome() - world.monthlyUpkeep();
+    expect(world.getPopulation()).toBeGreaterThan(400);
+
+    const schools: { x: number; y: number }[] = [];
+    world.setMoney(1_000_000);
+    for (let i = 0; net() > -2500; i++) {
+      const at = { x: 2 * (i % 24), y: 24 + 2 * Math.floor(i / 24) };
+      expect(executeClick(Tool.SCHOOL, at, world).changedTiles).toHaveLength(4);
+      schools.push(at);
+    }
+
+    world.setMoney(0);
+    let people = world.getPopulation();
+    run(world, 480, (w) => {
+      expect(w.getPopulation()).toBeGreaterThanOrEqual(people);
+      people = w.getPopulation();
+    });
+    expect(world.getServiceFundingPerMille()).toBeLessThan(FUNDING_FULL_PER_MILLE);
+    expect(world.getMoney()).toBe(0);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 30, y: 2 }, { x: 30, y: 2 }, world).reason).toBe('money');
+
+    while (net() < 0) executeClick(Tool.BULLDOZE, schools.pop()!, world);
+    run(world, DAYS_PER_MONTH);
+    expect(world.getServiceFundingPerMille()).toBe(FUNDING_FULL_PER_MILLE);
+    expect(world.getPopulation()).toBeGreaterThanOrEqual(people);
   });
 });

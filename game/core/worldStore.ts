@@ -30,9 +30,9 @@ const INDEX_KEY = 'cimulity:cities:v21';
 /** Keeps the worst measured case (6 x 341 KiB) under half of the 5 MiB the whole origin shares. */
 export const MAX_CITIES = 6;
 
-// Bumped to service-v22: happiness now sets how long homes wait between growth steps in
-// World.tick, a behavioural change `hasCurrentWorldApi` cannot detect because no method was added.
-const WORLD_SINGLETON_GUARD = 'service-v22' as const;
+// Bumped to service-v23: buildings above level 1 now cost upkeep in World.monthlyUpkeep,
+// a behavioural change `hasCurrentWorldApi` cannot detect because no method was added.
+const WORLD_SINGLETON_GUARD = 'service-v23' as const;
 
 const store = globalThis as unknown as {
   __cimulityWorld?: World;
@@ -73,7 +73,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  * `GameMap`, `BuildingMap`, or `StructureMap` — stale HMR singletons missing
  * the method break the app.**
  *
- * Checked methods (as of service-v22):
+ * Checked methods (as of service-v23):
  *   World: getMoney, trySpend, setMoney, getDate, getElapsedDays, setElapsedDays,
  *          getMap, getLandValue, markLandValueDirty, recomputeLandValueIfDirty,
  *          recomputeLandValue, getHappiness, getTerrain, installTerrain, getTerrainRevision,
