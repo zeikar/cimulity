@@ -74,6 +74,15 @@ describe('height', () => {
     expect([...problems]).toEqual([]);
   });
 
+  it('a badge stays on the roof when a sign or a roof unit is higher', () => {
+    for (const level of [1, 2, 3, 4]) {
+      const { badge, top } = draw({ type: 'commercial', level });
+      const roof = silhouetteTopPx('commercial', level, 0);
+      expect(top).toBeGreaterThan(roof);
+      expect(badge.y).toBeCloseTo(16 - roof); // The middle of a one-tile lot is 16 px below its back corner.
+    }
+  });
+
   it('level 4 offices keep both roof units apart on one tile', () => {
     const prop = vi.spyOn(BuildingKit.prototype, 'prop');
     draw({ type: 'commercial', level: 4 });
@@ -120,5 +129,16 @@ describe('looks and conditions', () => {
     expect(new Set([normal, unpowered, derelict].map(colours)).size).toBe(3);
     expect(unpowered.shapes.map((s) => s.points)).toEqual(normal.shapes.map((s) => s.points));
     expect([unpowered.top, derelict.top]).toEqual([normal.top, normal.top]);
+  });
+
+  it.each(TYPES)('%s: without power every window that changes goes near-black', (type) => {
+    for (const level of [2, 3, 4, 5]) for (const density of DENSITIES) { // a level 1 factory shed has no glass
+      const lit = draw({ type, level, density }).shapes;
+      const dark = draw({ type, level, density, condition: 'unpowered' }).shapes;
+      const glass = dark.filter((shape, i) => shape.color !== lit[i].color);
+      expect(glass.length).toBeGreaterThan(0);
+      const brightest = Math.max(...glass.flatMap(({ color }) => [color >> 16, (color >> 8) & 255, color & 255]));
+      expect(brightest).toBeLessThan(0x30);
+    }
   });
 });

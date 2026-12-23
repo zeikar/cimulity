@@ -55,7 +55,7 @@ export type FrontGable = {
   roof: number;
 };
 
-/** Brightness per surface; one table for every building (station values). */
+/** Brightness per surface of everything drawn with the kit. The central station has its own, close to these. */
 const SHADE = { left: 0.74, right: 1, slopeSW: 0.86, slopeSE: 1, slopeBack: 0.66 } as const;
 const DUST = 0x77716a;
 const BOARD = 0xb79b72;
