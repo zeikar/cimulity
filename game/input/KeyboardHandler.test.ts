@@ -65,6 +65,13 @@ describe('KeyboardHandler', () => {
     expect(event.preventDefault).toHaveBeenCalled();
   });
 
+  it('toggles pause once while Space is held, and still keeps the browser from scrolling', () => {
+    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
+    fire(' ');
+    expect(fire(' ', null, { repeat: true }).preventDefault).toHaveBeenCalled();
+    expect(onPauseToggle).toHaveBeenCalledOnce();
+  });
+
   it('leaves Space to a focused button or link, which it presses', () => {
     new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
     for (const tag of ['button', 'a']) expect(fire(' ', new FakeElement(tag)).preventDefault).not.toHaveBeenCalled();

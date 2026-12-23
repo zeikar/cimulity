@@ -66,7 +66,8 @@ export class KeyboardHandler {
       // Space presses a focused button. A mouse click leaves no focus on the game's buttons, so this is a keyboard player.
       if (event.target instanceof Element && event.target.closest('button, a')) return;
       event.preventDefault();
-      this.callbacks.onPauseToggle?.();
+      // Holding the key would leave the game paused or running by chance.
+      if (!event.repeat) this.callbacks.onPauseToggle?.();
       return;
     }
 
