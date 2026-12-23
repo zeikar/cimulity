@@ -1223,7 +1223,7 @@ export class World {
     // deferred — but the unpaid share is recorded as the per-mille funding ratio that the
     // growth pass below reads as a hard freeze on level-up, structure-grow, density, and
     // merge (not spawn, not the abandonment sweep). One uniform ratio covers all upkeep
-    // (structures and roads alike; no priority order). Settlement precedes the growth pass,
+    // (structures, roads and buildings alike; no priority order). Settlement precedes the growth pass,
     // so a tick that is both a growth tick and a month boundary is gated by this same
     // month's payment. Intra-month population changes are not prorated — accepted MVP tolerance.
     if (this.day % DAYS_PER_MONTH === 0) {
