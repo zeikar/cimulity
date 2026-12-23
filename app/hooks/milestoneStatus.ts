@@ -14,7 +14,8 @@ const ADVICE: readonly string[] = [
   'To grow past level 1, buildings need water and all four services.',
   'Zone more blocks, and give them all four services.',
   'Out of flat land? Level hills and shores, then zone more blocks.',
-  'Red roads (Data, Traffic) stop growth: put a station there.',
+  // Shown once all six stations stand; until then the line that counts them takes this place.
+  'Enough stations stand: now zone more blocks for more people.',
 ];
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
@@ -29,7 +30,7 @@ const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? The Level tool is free.',
   'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
   'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Tall buildings cost more to serve, so income slows as the city grows up.',
-  'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by the red roads in Data, Traffic. Jobs, services and parks keep people happy.',
+  'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by your busiest roads (Data, Traffic). Jobs, services and parks keep people happy.',
   'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.',
 ];
 
@@ -139,7 +140,7 @@ function missingHappiness({ population, milestone, happiness }: MilestoneInput):
 function missingStations({ milestone, centralStations }: MilestoneInput): string | null {
   const next = MILESTONES[milestone + 1];
   if (next?.centralStations === undefined || centralStations >= next.centralStations) return null;
-  return `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). See red roads in Data.`;
+  return `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). See busy roads in Data.`;
 }
 
 function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
