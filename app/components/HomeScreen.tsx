@@ -130,11 +130,15 @@ function Menu({ onPlay }: { onPlay: () => void }) {
         <NewGame startRef={primaryRef} seedText={seedText} onSeedText={setSeedText} seed={seed} rgba={seedMap} onStart={start} onBack={hasCities ? () => show('menu') : undefined} />
       )}
       {view === 'load' && (
+        <div>
+          <h2 ref={headingRef} tabIndex={-1} className="text-[20px] font-bold">Load Game</h2>
+          <p className="opacity-80">{hasCities ? 'Cities are saved in this browser only.' : 'No saved cities.'}</p>
+        </div>
+      )}
+      {/* Above the list, next to the heading that gets the focus: below it, a phone would not show it. The margin takes back the gap while it is empty. */}
+      <p role="status" className="empty:-mt-4">{message}</p>
+      {view === 'load' && (
         <>
-          <div>
-            <h2 ref={headingRef} tabIndex={-1} className="text-[20px] font-bold">Load Game</h2>
-            <p className="opacity-80">{hasCities ? 'Cities are saved in this browser only.' : 'No saved cities.'}</p>
-          </div>
           {hasCities && (
             <ul className="flex flex-col gap-2">
               {cities.map((city) => (
@@ -153,7 +157,6 @@ function Menu({ onPlay }: { onPlay: () => void }) {
         </>
       )}
       {cities === null && <p className="text-[#ff8a80]">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
-      <p role="status">{message}</p>
     </div>
   );
 }
