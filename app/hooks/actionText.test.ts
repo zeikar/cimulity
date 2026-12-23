@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: 0, reason: null,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], reason: null,
     ...fields,
   };
 }
@@ -61,9 +61,10 @@ describe('stripText', () => {
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 12, cost: 60 }), 'Residential, 12 tiles, 60.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200.'],
-    [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: 1 }), 'Commercial, 1 tile, 5. Removes 1 building.'],
-    [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: 2 }), 'Bulldoze costs 12. Removes 2 buildings.'],
-    [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: 2 }), 'Bulldoze costs 3. Removes 2 buildings.'],
+    [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: ['residential'] }), 'Commercial, 1 tile, 5. Removes 1 residential building.'],
+    [plan(Tool.BULLDOZE, { cost: 2, removes: ['police_station'] }), 'Bulldoze costs 2. Removes Police.'],
+    [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: ['residential', 'park'] }), 'Bulldoze costs 12. Removes 2 buildings.'],
+    [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
   });

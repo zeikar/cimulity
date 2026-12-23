@@ -1,8 +1,9 @@
 // actionText: every sentence about the tool in hand and what it would do. Pure, so the wording stays under test.
 
 import type { ActionPlan } from '@/game/engine';
+import { isStructureType } from '@/game/core/StructureMap';
 import { Tool } from '@/game/tools';
-import { TOOL_INFO, formatNumber, priceText, tooDear } from './toolInfo';
+import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
 type Reason = NonNullable<ActionPlan['reason']>;
@@ -39,14 +40,22 @@ function count(n: number, noun: string): string {
   return `${formatNumber(n)} ${noun}${n === 1 ? '' : 's'}`;
 }
 
+/** Names a single building: the ground under the pointer can belong to another one than the tower drawn there. */
+function removedText(removes: ActionPlan['removes']): string {
+  if (removes.length === 0) return '';
+  if (removes.length > 1) return ` Removes ${count(removes.length, 'building')}.`;
+  const [kind] = removes;
+  return ` Removes ${isStructureType(kind) ? TOOL_INFO[kind].name : `1 ${ZONE_NAMES[kind].toLowerCase()} building`}.`;
+}
+
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText({ tool, tiles, changes, cost, money, removes }: ActionPlan): string | null {
   const { name, group } = TOOL_INFO[tool];
-  const removed = removes === 0 ? '' : ` Removes ${count(removes, 'building')}.`;
+  const removed = removedText(removes);
   // Bulldoze takes no more than the treasury has.
-  if (group === 'Bulldoze') return removes === 0 ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}`;
+  if (group === 'Bulldoze') return removes.length === 0 ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}`;
   if (group !== 'Road' && group !== 'Zones') return null;
-  if (tiles === 1 && removes === 0) return null;
+  if (tiles === 1 && removes.length === 0) return null;
   return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}`;
 }
 

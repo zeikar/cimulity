@@ -1836,7 +1836,7 @@ describe('planAction reasons', () => {
     home(world);
     world.setMoney(4);
     const rezone = planAction(Tool.ZONE_COMMERCIAL, at, { x: 4, y: 2 }, world);
-    expect(rezone).toMatchObject({ reason: 'money', cost: 15, money: 4, removes: 0 });
+    expect(rezone).toMatchObject({ reason: 'money', cost: 15, money: 4, removes: [] });
     expect(rezone.preview.rejected).toEqual(rezone.preview.pathTiles);
     expect(rezone.preview.affectedBuildingIds.size).toBe(0);
     expect(planAction(Tool.POLICE_STATION, { x: 4, y: 4 }, { x: 4, y: 4 }, world).preview.rejected).toHaveLength(4);
@@ -1847,6 +1847,7 @@ describe('planAction reasons', () => {
     home(world);
     expect(plan(Tool.ZONE_COMMERCIAL, world).preview.affectedBuildingIds.size).toBe(1);
     expect(plan(Tool.ZONE_RESIDENTIAL, world).preview.affectedBuildingIds.size).toBe(0);
+    for (const tool of [Tool.ZONE_COMMERCIAL, Tool.BULLDOZE]) expect(plan(tool, world).removes).toEqual(['residential']);
   });
 
   it('a zone drag counts the tiles it skips; bulldoze counts placed buildings once', () => {
@@ -1854,7 +1855,7 @@ describe('planAction reasons', () => {
     executeClick(Tool.ROAD, { x: 3, y: 2 }, world);
     expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 4, y: 2 }, world)).toMatchObject({ tiles: 3, changes: 2, cost: 10, reason: null });
     executeClick(Tool.POLICE_STATION, { x: 5, y: 5 }, world);
-    expect(planAction(Tool.BULLDOZE, { x: 5, y: 5 }, { x: 6, y: 6 }, world)).toMatchObject({ tiles: 4, changes: 1, cost: BULLDOZE_COST, removes: 1, reason: null });
+    expect(planAction(Tool.BULLDOZE, { x: 5, y: 5 }, { x: 6, y: 6 }, world)).toMatchObject({ tiles: 4, changes: 1, cost: BULLDOZE_COST, removes: ['police_station'], reason: null });
   });
 });
 
@@ -1889,7 +1890,7 @@ describe('planAction agrees with what then happens', () => {
       if (plan.reason !== null) expect(spent, label).toBe(0);
       else expect(spent, label).toBe(tool === Tool.BULLDOZE ? Math.min(plan.cost, money) : plan.cost);
       const went = result.removedBuildingIds.length + (tool === Tool.BULLDOZE ? stood - structures() : 0);
-      expect(plan.removes, label).toBe(went);
+      expect(plan.removes, label).toHaveLength(went);
       reasons.add(plan.reason);
       removed += went;
       if (i % 10 !== 0) continue;

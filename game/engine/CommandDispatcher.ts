@@ -14,7 +14,9 @@ import { rectDragPath } from '../tools/BulldozeTool';
 import { buildToolCommands, buildToolPreview, firstRefusal, isStructuredCell, structureFootprint } from '../tools';
 import { ROAD_COST, ZONE_COST, BULLDOZE_COST, structureCost } from '../core/World';
 import { centralStationCount } from '../core/downtown';
+import type { BuildingType } from '../core/Building';
 import { isStructureType } from '../core/StructureMap';
+import type { StructureType } from '../core/StructureMap';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import { SEA_LEVEL, tilesTouchingVertex } from '../core/Terrain';
 import type { World } from '../core/World';
@@ -424,8 +426,8 @@ export interface ActionPlan {
   readonly cost: number;
   /** Treasury when planned, so a sentence with both numbers is consistent. */
   readonly money: number;
-  /** Zone buildings plus placed buildings the action takes away. */
-  readonly removes: number;
+  /** The kind of every zone building and placed building the action takes away. */
+  readonly removes: readonly (BuildingType | StructureType)[];
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
 }
@@ -482,7 +484,10 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     changes: commands.reduce((n, c) => n + (c.kind === 'vertex-edit' ? c.writes.length : 1), 0),
     cost,
     money,
-    removes: preview.affectedBuildingIds.size + commands.filter((c) => c.kind === 'remove-structure').length,
+    removes: [
+      ...[...preview.affectedBuildingIds].map((id) => world.getMap().getBuildings().getBuilding(id)!.type),
+      ...commands.flatMap((c) => (c.kind === 'remove-structure' ? [world.getStructureMap().getStructure(c.structureId)!.type] : [])),
+    ],
     reason,
   };
 }
