@@ -1,11 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { World, ZONE_GROWTH_INTERVAL } from './World';
 import { executeClick, executeDrag } from '../engine/CommandDispatcher';
 import { Tool } from '../tools/Tool';
+import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
+import { deserializeWorldInto, serializeWorld } from './mapSerialization';
 
 const VILLAGE = 1;
 const TOWN = 2;
 const CITY = 3;
+const METROPOLIS = 4;
+const MEGACITY = 5;
 
 const SERVICES = [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL];
 
@@ -101,7 +105,58 @@ describe('World milestone', () => {
   it('setMilestone accepts a tier index and rejects anything else without changing it', () => {
     const world = new World(8, 8, { regenerate: false });
     expect(world.setMilestone(TOWN)).toBe(true);
-    for (const bad of [-1, 4, 1.5, NaN]) expect(world.setMilestone(bad)).toBe(false);
+    for (const bad of [-1, 6, 1.5, NaN]) expect(world.setMilestone(bad)).toBe(false);
     expect(world.getMilestone()).toBe(TOWN);
+  });
+});
+
+describe('Metropolis and Megacity', () => {
+  /** A City with all four services at the left end of a long road, and as many central stations as asked. */
+  function longRoad(stations: number): World {
+    const world = new World(40, 24, { regenerate: false });
+    world.setMilestone(CITY);
+    world.setMoney(10_000_000);
+    executeDrag(Tool.ROAD, { x: 2, y: 2 }, { x: 39, y: 2 }, world);
+    // Both sides of the first road tiles; each touches the road at x 2 or 3.
+    for (const [tool, x, y] of [[Tool.POLICE_STATION, 0, 2], [Tool.FIRE_STATION, 1, 0], [Tool.HOSPITAL, 3, 0], [Tool.SCHOOL, 2, 3]] as const) place(world, tool, x, y);
+    for (let i = 0; i < stations; i++) place(world, Tool.CENTRAL_STATION, 2 * i, 20);
+    return world;
+  }
+  const covers = (world: World, x: number) =>
+    [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()].map((map) => map.getCoverage(x, 2));
+
+  it('the rise to Metropolis lengthens the reach of all four services, also after a load', () => {
+    const world = longRoad(0);
+    vi.spyOn(world, 'getPopulation').mockReturnValue(2500);
+    growthPass(world);
+    expect(world.getMilestone()).toBe(CITY);
+    place(world, Tool.CENTRAL_STATION, 0, 20);
+    // Well before the periodic recompute, which would hide a missing dirty mark.
+    growthPass(world);
+    expect(world.getMilestone()).toBe(METROPOLIS);
+    world.tick();
+    for (const cover of covers(world, 28)) expect(cover).toBeGreaterThanOrEqual(SERVICE_COVERAGE_THRESHOLD_RAW);
+    for (const cover of covers(world, 32)) expect(cover).toBeGreaterThan(0);
+
+    const loaded = new World(40, 24, { regenerate: false });
+    expect(deserializeWorldInto(loaded, serializeWorld(world))).toBe(true);
+    expect(covers(loaded, 32)).toEqual(covers(world, 32));
+  });
+
+  it('a City covers nothing 30 road tiles away', () => {
+    const world = longRoad(0);
+    growthPass(world);
+    expect(covers(world, 32)).toEqual([0, 0, 0, 0]);
+  });
+
+  it.each([[0.749, 6, METROPOLIS], [0.75, 5, METROPOLIS], [0.75, 6, MEGACITY]])('happiness %f and %i stations give tier %i', (happiness, stations, tier) => {
+    const world = longRoad(stations);
+    world.setMilestone(METROPOLIS);
+    vi.spyOn(world, 'getPopulation').mockReturnValue(8000);
+    world['recomputeHappiness'] = () => {
+      world['happiness'] = happiness;
+    };
+    growthPass(world);
+    expect(world.getMilestone()).toBe(tier);
   });
 });

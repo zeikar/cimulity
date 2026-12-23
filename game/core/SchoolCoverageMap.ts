@@ -38,12 +38,13 @@ export class SchoolCoverageMap {
     this.coverage = new Uint8Array(width * height);
   }
 
-  recompute(map: GameMap, structures: StructureMap): void {
+  recompute(map: GameMap, structures: StructureMap, range?: number): void {
     const result = propagateServiceCoverage(
       map,
       structures,
       (t) => t === TileType.ROAD,
       (s) => s.type === 'school',
+      range,
     );
     this.coverage.set(result);
   }

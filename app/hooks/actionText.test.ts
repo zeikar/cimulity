@@ -7,7 +7,7 @@ import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
-const NEW = { centralStations: 0 };
+const NEW = { centralStations: 0, milestone: 0 };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
@@ -32,8 +32,8 @@ describe('stripText', () => {
   });
 
   it('quotes the price the next Central Station has now', () => {
-    expect(stripText(Tool.CENTRAL_STATION, { centralStations: 1 }, null, null)?.text).toBe('Central Station 9,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.');
-    expect(stripText(Tool.CENTRAL_STATION, { centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 27,000, then 600 a month.');
+    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 1 }, null, null)?.text).toBe('Central Station 9,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.');
+    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 27,000, then 600 a month.');
   });
 
   it('says of a locked tool what unlocks it and what it will cost, wherever the pointer is', () => {

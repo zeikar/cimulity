@@ -1,13 +1,18 @@
 /**
- * Population milestones: the city's tiers and which structures each one unlocks.
+ * Population milestones: the city's tiers, what each one asks for and which structures it unlocks.
  * Pure rules only; `World` owns the current tier and ToolActions enforces the locks.
  */
 
+import { centralStationCount } from './downtown';
 import type { Structure, StructureType } from './StructureMap';
 
 export interface Milestone {
   readonly name: string;
   readonly population: number;
+  /** Least city happiness to rise to this tier. */
+  readonly happiness?: number;
+  /** Least number of central stations standing to rise to this tier. */
+  readonly centralStations?: number;
   readonly unlocks: readonly StructureType[];
 }
 
@@ -27,16 +32,23 @@ export function requiredMilestone(type: StructureType): number {
   return REQUIRED_MILESTONE[type];
 }
 
+/** Index of the tier from which services reach further; see World.serviceRange. */
+export const METROPOLIS = 4;
+
 /**
  * Village at 60: enough tax to carry the plant and all five services. Those five unlock
  * together because growth past level 1 needs every one of them, so splitting them would
  * hand out a reward that does nothing.
+ * Megacity asks for more than size, so that growing fast and badly is not enough. Its sixth station
+ * costs 729,000 and is what the money is for: a condition of five never held up a fast player.
  */
 export const MILESTONES: readonly Milestone[] = [
   { name: 'Settlement', population: 0 },
   { name: 'Village', population: 60 },
   { name: 'Town', population: 300 },
   { name: 'City', population: 800 },
+  { name: 'Metropolis', population: 2500 },
+  { name: 'Megacity', population: 8000, happiness: 0.75, centralStations: 6 },
 ].map((tier, index) => ({
   ...tier,
   unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index),
@@ -70,8 +82,11 @@ export function missingForGrowth(structures: Iterable<Structure>): StructureType
  * would trap a city that shrank by losing the very building it now needs. Population alone
  * is not enough, since zoning first and powering last fills a whole city in one growth pass.
  */
-export function nextMilestone(milestone: number, population: number, structures: Iterable<Structure>): number {
+export function nextMilestone(milestone: number, population: number, happiness: number, structures: Iterable<Structure>): number {
   const next = MILESTONES[milestone + 1];
-  if (next === undefined || population < next.population) return milestone;
-  return missingForNext(milestone, structures).length === 0 ? milestone + 1 : milestone;
+  if (next === undefined || population < next.population || happiness < (next.happiness ?? 0)) return milestone;
+  // Copied, because it is read twice and an iterator can be read only once.
+  const standing = [...structures];
+  if (centralStationCount(standing) < (next.centralStations ?? 0)) return milestone;
+  return missingForNext(milestone, standing).length === 0 ? milestone + 1 : milestone;
 }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SERVICE_REACH, TOOL_GROUPS, TOOL_INFO, formatNumber, shortPrice, toolLabel } from './toolInfo';
+import { TOOL_GROUPS, TOOL_INFO, formatNumber, percentDown, serviceReach, shortPrice, toolLabel } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
 import { World } from '@/game/core/World';
 import { planAction, executeClick, executeDrag } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
-const NEW = { centralStations: 0 };
+const NEW = { centralStations: 0, milestone: 0 };
 
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {
@@ -31,7 +31,7 @@ describe('TOOL_INFO', () => {
     world.setMoney(10_000_000);
     const prices = [0, 1, 2, 3, 4, 5].map((centralStations) => {
       const at = { x: 2 * centralStations, y: 0 };
-      const cost = TOOL_INFO[Tool.CENTRAL_STATION].cost({ centralStations });
+      const cost = TOOL_INFO[Tool.CENTRAL_STATION].cost({ ...NEW, centralStations });
       expect(planAction(Tool.CENTRAL_STATION, at, at, world).cost).toBe(cost);
       executeClick(Tool.CENTRAL_STATION, at, world);
       return cost;
@@ -54,9 +54,9 @@ describe('TOOL_INFO', () => {
     expect(TOOL_INFO[tool].description(NEW)).toBe(description);
   });
 
-  it('states the service reach that a straight road gives', () => {
+  it.each([[3, 'City', 18, 12], [4, 'Metropolis', 27, 18]])('states the service reach that a straight road gives, tier %i (%s): %i and %i', (milestone, _, besideRoad, secondRow) => {
     const world = new World(32, 8, { regenerate: false });
-    world.setMilestone(3);
+    world.setMilestone(milestone);
     executeClick(Tool.POLICE_STATION, { x: 0, y: 2 }, world);
     executeDrag(Tool.ROAD, { x: 2, y: 2 }, { x: 31, y: 2 }, world);
     // Steps along the road from its first tile, which touches the station.
@@ -65,8 +65,9 @@ describe('TOOL_INFO', () => {
       while (world.getServiceCoverageMap().getCoverage(2 + steps + 1, y) >= SERVICE_COVERAGE_THRESHOLD_RAW) steps++;
       return steps;
     };
-    expect(reach(3)).toBe(SERVICE_REACH.besideRoad);
-    expect(reach(4)).toBe(SERVICE_REACH.secondRow);
+    expect(serviceReach(milestone)).toEqual({ besideRoad, secondRow });
+    expect([reach(3), reach(4)]).toEqual([besideRoad, secondRow]);
+    expect(TOOL_INFO[Tool.SCHOOL].description({ ...NEW, milestone })).toContain(`Reaches ${besideRoad} tiles along roads.`);
   });
 });
 
@@ -77,12 +78,18 @@ describe('toolLabel', () => {
     expect(toolLabel(Tool.TERRAIN_UP, NEW, null)).toBe('Raise, free');
     expect(toolLabel(Tool.POLICE_STATION, NEW, null)).toBe('Police, 800, then 160 a month');
     expect(toolLabel(Tool.POLICE_STATION, NEW, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
-    expect(toolLabel(Tool.CENTRAL_STATION, { centralStations: 4 }, null)).toBe('Central Station, 243,000, then 600 a month');
+    expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 243,000, then 600 a month');
   });
 });
 
 describe('formatNumber', () => {
   it('groups thousands and drops fractions', () => {
     expect([0, 999, 1000, 289752.4, -1234].map(formatNumber)).toEqual(['0', '999', '1,000', '289,752', '-1,234']);
+  });
+});
+
+describe('percentDown', () => {
+  it('never shows a threshold as passed that is not', () => {
+    expect([0, 0.746, 0.7499, 0.75, 1].map(percentDown)).toEqual(['0%', '74%', '74%', '75%', '100%']);
   });
 });

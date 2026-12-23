@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   propagateServiceCoverage,
   SERVICE_RANGE_TILES,
+  METROPOLIS_SERVICE_RANGE_TILES,
   OFF_ROAD_RADIUS_TILES,
   offRoadFactor,
 } from './serviceCoveragePropagation';
@@ -121,6 +122,18 @@ describe('propagateServiceCoverage — linear falloff', () => {
     const result = propagateServiceCoverage(map, sm, isRoad, isStation);
 
     expect(result[0 * w + 2 + SERVICE_RANGE_TILES]).toBe(0); // d=24 → 0
+  });
+
+  it('a longer range covers 35 hops and not 36', () => {
+    const w = 42;
+    const map = makeMap(w, 4, Array.from({ length: w - 2 }, (_, i) => ({ x: 2 + i, y: 0, type: TileType.ROAD })));
+    const sm = new StructureMap(w, 4);
+    addStation(sm, 0, 0);
+    expect(METROPOLIS_SERVICE_RANGE_TILES).toBe(36);
+    const result = propagateServiceCoverage(map, sm, isRoad, isStation, METROPOLIS_SERVICE_RANGE_TILES);
+    expect(result[2]).toBe(255);
+    expect(result[2 + 35]).toBeGreaterThan(0);
+    expect(result[2 + 36]).toBe(0);
   });
 
   it('coverage stays 0 for road cells beyond SERVICE_RANGE_TILES', () => {

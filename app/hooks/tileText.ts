@@ -13,7 +13,7 @@ import { structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import { toolLockedUntil } from './milestoneStatus';
-import { SERVICE_REACH, TOOL_INFO, formatNumber } from './toolInfo';
+import { TOOL_INFO, formatNumber, percentDown, serviceReach } from './toolInfo';
 
 export interface TileCheck {
   label: string;
@@ -28,11 +28,6 @@ export interface TileText {
   /** What a building needs; empty for everything else. */
   checks: { utilities: TileCheck[]; servicesHeading: string; services: TileCheck[]; landValue: TileCheck } | null;
   facts: { label: string; value: string }[];
-}
-
-/** Down, never to nearest: a number must not read as passing a threshold that it misses. */
-function percent(share: number): string {
-  return `${Math.floor(share * 100)}%`;
 }
 
 /** Thresholds are whole percents, but 0.57 * 100 is not 57. */
@@ -60,17 +55,20 @@ const DEMAND_NOUNS: Record<BuildingType, string> = { residential: 'homes', comme
 
 const DENSITY_NAMES = ['Low', 'Medium', 'High'] as const;
 
-const SERVICE_EFFECT = `Buildings need ${NEEDED_COVER} cover from it to grow. Cover runs along roads and fades: it is enough up to ${SERVICE_REACH.besideRoad} tiles away beside the road, and ${SERVICE_REACH.secondRow} in the row behind.`;
+function serviceEffect(milestone: number): string {
+  const { besideRoad, secondRow } = serviceReach(milestone);
+  return `Buildings need ${NEEDED_COVER} cover from it to grow. Cover runs along roads and fades: it is enough up to ${besideRoad} tiles away beside the road, and ${secondRow} in the row behind.`;
+}
 
-const STRUCTURE_EFFECTS: Record<StructureType, string> = {
-  power_plant: 'Powers buildings beside every road connected to it.',
-  water_tower: 'Brings water to buildings beside every road connected to it.',
-  police_station: SERVICE_EFFECT,
-  fire_station: SERVICE_EFFECT,
-  hospital: SERVICE_EFFECT,
-  school: SERVICE_EFFECT,
-  park: `Raises land value within ${PARK_RADIUS} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
-  central_station: `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand. It also raises land value there like a park.`,
+const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number) => string> = {
+  power_plant: () => 'Powers buildings beside every road connected to it.',
+  water_tower: () => 'Brings water to buildings beside every road connected to it.',
+  police_station: serviceEffect,
+  fire_station: serviceEffect,
+  hospital: serviceEffect,
+  school: serviceEffect,
+  park: () => `Raises land value within ${PARK_RADIUS} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
+  central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand. It also raises land value there like a park.`,
 };
 
 /** The reach of these two is a distance; everything else works through a road. */
@@ -82,7 +80,7 @@ function listNames(names: readonly string[]): string {
 
 /** Null when traffic takes nothing. Never "0%", which would say so. */
 function trafficLoss({ congestionPenalty }: TileInfo): string | null {
-  return congestionPenalty > 0 ? percent(Math.max(0.01, congestionPenalty)) : null;
+  return congestionPenalty > 0 ? percentDown(Math.max(0.01, congestionPenalty)) : null;
 }
 
 function landValueHint(info: TileInfo, needed: number, milestone: number): string {
@@ -132,12 +130,12 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
       utilities: [yesNo('Power', info.powered), yesNo('Water', info.watered)],
       servicesHeading: `Services, ${NEEDED_COVER} needed`,
       services: [
-        { label: SERVICE_NAMES.police, value: percent(info.coverage), passed: info.serviceCovered },
-        { label: SERVICE_NAMES.fire, value: percent(info.fireCoverage), passed: info.fireServiceCovered },
-        { label: SERVICE_NAMES.hospital, value: percent(info.hospitalCoverage), passed: info.hospitalServiceCovered },
-        { label: SERVICE_NAMES.school, value: percent(info.schoolCoverage), passed: info.schoolServiceCovered },
+        { label: SERVICE_NAMES.police, value: percentDown(info.coverage), passed: info.serviceCovered },
+        { label: SERVICE_NAMES.fire, value: percentDown(info.fireCoverage), passed: info.fireServiceCovered },
+        { label: SERVICE_NAMES.hospital, value: percentDown(info.hospitalCoverage), passed: info.hospitalServiceCovered },
+        { label: SERVICE_NAMES.school, value: percentDown(info.schoolCoverage), passed: info.schoolServiceCovered },
       ],
-      landValue: { label: `Land value, ${neededPercent(needed)} needed`, value: percent(info.landValue), passed: info.landValue >= needed },
+      landValue: { label: `Land value, ${neededPercent(needed)} needed`, value: percentDown(info.landValue), passed: info.landValue >= needed },
     },
     facts: [
       ...(loss === null ? [] : [{ label: 'Lost to traffic', value: loss }]),
@@ -157,12 +155,12 @@ function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: Building
   }
 }
 
-function structureText({ type, connected }: NonNullable<TileInfo['structure']>): Omit<TileText, 'note'> {
+function structureText({ type, connected }: NonNullable<TileInfo['structure']>, milestone: number): Omit<TileText, 'note'> {
   return {
     title: TOOL_INFO[type].name,
     lines: [
       ...(connected || WORKS_WITHOUT_ROAD.has(type) ? [] : [{ tone: 'warn' as const, text: 'Not connected. Put a road next to it.' }]),
-      { tone: 'plain', text: STRUCTURE_EFFECTS[type] },
+      { tone: 'plain', text: STRUCTURE_EFFECTS[type](milestone) },
     ],
     checks: null,
     facts: [{ label: 'Upkeep', value: `${formatNumber(structureUpkeep(type))} a month` }],
@@ -176,14 +174,14 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
       lines: info.traffic >= 0.5 ? [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] : [],
       checks: null,
       facts: [
-        { label: 'Traffic', value: percent(info.traffic) },
+        { label: 'Traffic', value: percentDown(info.traffic) },
         { label: 'Power', value: info.powered ? 'yes' : 'no' },
         { label: 'Water', value: info.watered ? 'yes' : 'no' },
       ],
     };
   }
   if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: 'Raise the ground to build here.' }], checks: null, facts: [] };
-  const facts = [{ label: 'Land value', value: percent(info.landValue) }];
+  const facts = [{ label: 'Land value', value: percentDown(info.landValue) }];
   if (info.emptyZone !== null) {
     const type = info.type.replace('zone_', '') as BuildingType;
     return { title: `${BUILDING_NAMES[type]} zone`, lines: [emptyZoneLine(info.emptyZone, type)], checks: null, facts };
@@ -196,11 +194,11 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
   };
 }
 
-/** `milestone` is the current tier: a sentence must not send the player to a tool that is still locked. */
+/** `milestone` is the current tier: a sentence must not send the player to a tool that is still locked, and it decides how far services reach. */
 export function tileText(info: TileInfo, milestone: number): TileText {
   const { building, structure } = info;
   const at = `Tile ${info.x}, ${info.y}`;
-  if (building === null) return { note: at, ...(structure === null ? groundText(info) : structureText(structure)) };
+  if (building === null) return { note: at, ...(structure === null ? groundText(info) : structureText(structure, milestone)) };
   // An abandoned building keeps its capacity, but nobody is in it.
   const people = `${formatNumber(building.abandoned ? 0 : building.capacity)} ${building.type === 'residential' ? 'residents' : 'jobs'}`;
   return { note: `${at}. ${people}`, ...buildingText(info, building, milestone) };

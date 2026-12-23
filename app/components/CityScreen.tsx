@@ -259,7 +259,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         </div>
         <div className="flex shrink-0 flex-col items-center sm:gap-1.5 sm:px-2 sm:pb-2">
           <ToolStrip tool={currentTool} city={sim} plan={plan} lockedText={lockedText} />
-          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} milestone={sim.milestone} money={sim.money} city={sim} />
+          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} money={sim.money} city={sim} />
         </div>
         <StatusBar className="pointer-events-auto hidden roomy:flex" />
         <RefusalBubble refused={refused} lockedText={lockedText} onDone={clearRefused} />

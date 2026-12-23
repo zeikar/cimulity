@@ -15,17 +15,16 @@ export interface ToolbarProps {
   onToolChange: (tool: Tool) => void;
   /** A group button, which takes the tool last used in that group. */
   onGroup: (group: ToolGroup) => void;
-  /** Current population tier; tools of a later one are locked but stay selectable. */
-  milestone: number;
   money: number;
+  /** Tools of a later tier are locked but stay selectable. */
   city: ToolCity;
 }
 
-function ToolButton({ tool, held, milestone, money, city, onToolChange }: { tool: Tool; held: boolean } & Pick<ToolbarProps, 'milestone' | 'money' | 'city' | 'onToolChange'>) {
+function ToolButton({ tool, held, money, city, onToolChange }: { tool: Tool; held: boolean } & Pick<ToolbarProps, 'money' | 'city' | 'onToolChange'>) {
   const { name } = TOOL_INFO[tool];
   const cost = TOOL_INFO[tool].cost(city);
   const key = TOOL_KEYS[tool];
-  const lockedUntil = toolLockedUntil(tool, milestone);
+  const lockedUntil = toolLockedUntil(tool, city.milestone);
   const locked = lockedUntil !== null;
   // Bulldoze works without money.
   const tooDear = cost > money && tool !== Tool.BULLDOZE;
@@ -51,7 +50,7 @@ function ToolButton({ tool, held, milestone, money, city, onToolChange }: { tool
   );
 }
 
-export function Toolbar({ currentTool, onToolChange, onGroup, milestone, money, city }: ToolbarProps) {
+export function Toolbar({ currentTool, onToolChange, onGroup, money, city }: ToolbarProps) {
   const openGroup = TOOL_INFO[currentTool].group;
   // Only the eight buildings need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
   const stacked = openGroup === 'Buildings' ? 'max-[50rem]:flex-col-reverse max-[50rem]:items-center' : 'max-sm:flex-col-reverse';
@@ -78,7 +77,7 @@ export function Toolbar({ currentTool, onToolChange, onGroup, milestone, money, 
           className={`gap-0.5 max-sm:w-full min-[55rem]:flex ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? 'border-line min-[55rem]:border-l min-[55rem]:pl-1' : ''}`}
         >
           {tools.map((tool) => (
-            <ToolButton key={tool} tool={tool} held={tool === currentTool} milestone={milestone} money={money} city={city} onToolChange={onToolChange} />
+            <ToolButton key={tool} tool={tool} held={tool === currentTool} money={money} city={city} onToolChange={onToolChange} />
           ))}
         </div>
       ))}

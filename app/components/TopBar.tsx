@@ -1,6 +1,6 @@
 import type { TickUpdate } from '@/game/engine';
 import type { DataView } from '@/game/render/dataView';
-import { formatNumber } from '@/app/hooks/toolInfo';
+import { formatNumber, percentDown } from '@/app/hooks/toolInfo';
 import { DATA_VIEW_LABELS } from './DataViewPanel';
 import { Glyph } from './icons';
 import type { GlyphName } from './icons';
@@ -77,7 +77,7 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
         <Meter letter="C" value={commercial} color="bg-zone-c" />
         <Meter letter="I" value={industrial} color="bg-zone-i" />
       </div>
-      <Figure label="Happiness" glyph={sim.happiness < 0.5 ? 'unhappy' : 'happy'} value={percent(sim.happiness)} below="happy" className="order-3 flex sm:order-1" />
+      <Figure label="Happiness" glyph={sim.happiness < 0.5 ? 'unhappy' : 'happy'} value={percentDown(sim.happiness)} below="happy" className="order-3 flex sm:order-1" />
       <Figure label="Date" value={`Year ${sim.date.year}`} below={`Month ${sim.date.month}`} className="order-1 flex sm:ml-auto sm:hidden min-[45rem]:flex" />
       <div className="order-1 flex gap-1 sm:max-[45rem]:ml-auto">
         <button className={`${BAR_BUTTON} ${paused ? ON : ''}`} title={paused ? 'Play (Space)' : 'Pause (Space)'} aria-label={paused ? 'Play' : 'Pause'} onClick={onPauseToggle}>

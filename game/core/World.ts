@@ -38,7 +38,8 @@ import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { isDowntown } from './downtown';
-import { isValidMilestone, nextMilestone } from './milestones';
+import { METROPOLIS, isValidMilestone, nextMilestone } from './milestones';
+import { METROPOLIS_SERVICE_RANGE_TILES, SERVICE_RANGE_TILES } from './serviceCoveragePropagation';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
 
@@ -335,8 +336,8 @@ export class World {
   /** True when the influence map inputs have changed since last recompute. */
   private landValueDirty: boolean = false;
   /**
-   * Derived score; dirty/lazy like land value. NOT persisted. Besides the HUD it feeds one rule:
-   * how long homes wait between growth steps (migrationPace.ts). It never feeds demand or abandonment.
+   * Derived score; dirty/lazy like land value. NOT persisted. Besides the HUD it feeds two rules:
+   * how long homes wait between growth steps (migrationPace.ts), and the rise to Megacity. It never feeds demand or abandonment.
    */
   private happiness: number = EMPTY_CITY_HAPPINESS;
   private happinessDirty: boolean = false;
@@ -638,6 +639,10 @@ export class World {
     this.waterDirty = false;
   }
 
+  private serviceRange(): number {
+    return this.milestone >= METROPOLIS ? METROPOLIS_SERVICE_RANGE_TILES : SERVICE_RANGE_TILES;
+  }
+
   /** Lazy-allocate and return the ServiceCoverageMap instance. */
   getServiceCoverageMap(): ServiceCoverageMap {
     if (this.service === null) this.service = new ServiceCoverageMap(this.map.getWidth(), this.map.getHeight());
@@ -660,7 +665,7 @@ export class World {
   /** Unconditional force-recompute; also clears the dirty flag. */
   recomputeService(): void {
     const svc = this.getServiceCoverageMap();
-    svc.recompute(this.map, this.structures);
+    svc.recompute(this.map, this.structures, this.serviceRange());
     this.serviceDirty = false;
   }
 
@@ -684,7 +689,7 @@ export class World {
   /** Unconditional force-recompute; also clears the dirty flag. */
   recomputeFire(): void {
     const fireSvc = this.getFireCoverageMap();
-    fireSvc.recompute(this.map, this.structures);
+    fireSvc.recompute(this.map, this.structures, this.serviceRange());
     this.fireDirty = false;
   }
 
@@ -708,7 +713,7 @@ export class World {
   /** Unconditional force-recompute; also clears the dirty flag. */
   recomputeHospital(): void {
     const hospitalSvc = this.getHospitalCoverageMap();
-    hospitalSvc.recompute(this.map, this.structures);
+    hospitalSvc.recompute(this.map, this.structures, this.serviceRange());
     this.hospitalDirty = false;
   }
 
@@ -732,7 +737,7 @@ export class World {
   /** Unconditional force-recompute; also clears the dirty flag. */
   recomputeSchool(): void {
     const schoolSvc = this.getSchoolCoverageMap();
-    schoolSvc.recompute(this.map, this.structures);
+    schoolSvc.recompute(this.map, this.structures, this.serviceRange());
     this.schoolDirty = false;
   }
 
@@ -1547,7 +1552,17 @@ export class World {
         this.markLaborDirty();
       }
 
-      this.milestone = nextMilestone(this.milestone, this.getPopulation(), this.structures.iterStructures());
+      // The happiness this pass started from. getHappiness() would refresh labor and traffic now,
+      // before the next tick does, and so change the simulation.
+      const reached = nextMilestone(this.milestone, this.getPopulation(), this.happiness, this.structures.iterStructures());
+      if (reached !== this.milestone && reached === METROPOLIS) {
+        // serviceRange() grows with it.
+        this.markServiceDirty();
+        this.markFireDirty();
+        this.markHospitalDirty();
+        this.markSchoolDirty();
+      }
+      this.milestone = reached;
     }
 
     // Mark happiness dirty at the END of the tick — after tax settlement (money changed) and

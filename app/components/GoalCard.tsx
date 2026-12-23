@@ -41,7 +41,7 @@ export function GoalCard({ status: { goal, notice, needs, advice }, reached, onD
               <strong className="text-[14px]">{message.title}</strong>
               <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>
             </div>
-            <p className="mt-1">{message.unlocked}</p>
+            <p className="mt-1">{message.gives}</p>
             <p className="mt-1 text-dim">{message.body}</p>
           </div>
         )}

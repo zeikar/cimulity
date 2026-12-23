@@ -3,12 +3,15 @@
 
 import { PARK_RADIUS } from '@/game/core/LandValueMap';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
+import { METROPOLIS } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
 import { BULLDOZE_COST, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
 /** How far a service covers enough for buildings to grow, in steps along a road from its tile at the building; toolInfo.test.ts measures it. */
-export const SERVICE_REACH = { besideRoad: 18, secondRow: 12 } as const;
+export function serviceReach(milestone: number): { besideRoad: number; secondRow: number } {
+  return milestone >= METROPOLIS ? { besideRoad: 27, secondRow: 18 } : { besideRoad: 18, secondRow: 12 };
+}
 
 export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Buildings' | 'Terrain' | 'Bulldoze';
 
@@ -16,6 +19,8 @@ export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Buildings' | 'Terrain' | 
 export interface ToolCity {
   /** How many stand. */
   centralStations: number;
+  /** Tier, an index into MILESTONES. */
+  milestone: number;
 }
 
 export interface ToolInfo {
@@ -31,6 +36,11 @@ export interface ToolInfo {
 
 export function formatNumber(n: number): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
+/** Rounded down, never to nearest: a number must not read as passing a threshold that it misses. */
+export function percentDown(share: number): string {
+  return `${Math.floor(share * 100)}%`;
 }
 
 /** A price on a toolbar button, which has room for six characters: "81,000", then "243K" and "2.2M". */
@@ -49,18 +59,18 @@ function zone(name: string, use: string): ToolInfo {
   return { name, group: 'Zones', cost: () => ZONE_COST, upkeep: 0, description: () => `${ZONE_COST} a tile. ${use} Needs a road and power.` };
 }
 
-function building(tool: Tool, name: string, effect: string): ToolInfo {
+function building(tool: Tool, name: string, effect: (city: ToolCity) => string): ToolInfo {
   if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
   const cost = ({ centralStations }: ToolCity) => structureCost(tool, centralStations);
   const upkeep = structureUpkeep(tool);
-  return { name, group: 'Buildings', cost, upkeep, description: (city) => `${priceText(cost(city), upkeep)}. ${effect}` };
+  return { name, group: 'Buildings', cost, upkeep, description: (city) => `${priceText(cost(city), upkeep)}. ${effect(city)}` };
 }
 
 function terrain(name: string, effect: string): ToolInfo {
   return { name, group: 'Terrain', cost: () => 0, upkeep: 0, description: () => `Free. ${effect}` };
 }
 
-const SERVICE = `Buildings need it to grow past level 1. Reaches ${SERVICE_REACH.besideRoad} tiles along roads.`;
+const service = ({ milestone }: ToolCity) => `Buildings need it to grow past level 1. Reaches ${serviceReach(milestone).besideRoad} tiles along roads.`;
 
 /** In the order of the toolbar. */
 export const TOOL_INFO: Record<Tool, ToolInfo> = {
@@ -75,14 +85,14 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
   [Tool.ZONE_COMMERCIAL]: zone('Commercial', 'Shops and jobs.'),
   [Tool.ZONE_INDUSTRIAL]: zone('Industrial', 'Jobs.'),
-  [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', 'Powers buildings beside its roads.'),
-  [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', 'Buildings need water to grow past level 1.'),
-  [Tool.POLICE_STATION]: building(Tool.POLICE_STATION, 'Police', SERVICE),
-  [Tool.FIRE_STATION]: building(Tool.FIRE_STATION, 'Fire', SERVICE),
-  [Tool.HOSPITAL]: building(Tool.HOSPITAL, 'Hospital', SERVICE),
-  [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', SERVICE),
-  [Tool.PARK]: building(Tool.PARK, 'Park', `Raises land value within ${PARK_RADIUS} tiles.`),
-  [Tool.CENTRAL_STATION]: building(Tool.CENTRAL_STATION, 'Central Station', `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`),
+  [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => 'Powers buildings beside its roads.'),
+  [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),
+  [Tool.POLICE_STATION]: building(Tool.POLICE_STATION, 'Police', service),
+  [Tool.FIRE_STATION]: building(Tool.FIRE_STATION, 'Fire', service),
+  [Tool.HOSPITAL]: building(Tool.HOSPITAL, 'Hospital', service),
+  [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', service),
+  [Tool.PARK]: building(Tool.PARK, 'Park', () => `Raises land value within ${PARK_RADIUS} tiles.`),
+  [Tool.CENTRAL_STATION]: building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),

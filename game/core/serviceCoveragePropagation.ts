@@ -32,6 +32,8 @@ import { TileType } from './Tile';
 
 /** Road hops from the nearest station at which coverage falls to zero. */
 export const SERVICE_RANGE_TILES = 24;
+/** The same from Metropolis on. */
+export const METROPOLIS_SERVICE_RANGE_TILES = 36;
 
 /** Max orthogonal hops into off-road space that still receive any coverage. */
 export const OFF_ROAD_RADIUS_TILES = 2;
@@ -64,8 +66,8 @@ export function offRoadFactor(offDist: number): number {
  *
  * Returns a `Uint8Array` of length `w * h`, values `0..255`:
  *   - 255 at distance 0 (adjacent to a station)
- *   - Math.round(255 * (1 - d / SERVICE_RANGE_TILES)) at road-hop distance d
- *   - 0 at d >= SERVICE_RANGE_TILES or unreachable
+ *   - Math.round(255 * (1 - d / range)) at road-hop distance d
+ *   - 0 at d >= range or unreachable
  *   - Off-road cells (non-road, non-structure) up to OFF_ROAD_RADIUS_TILES
  *     orthogonal hops from a covered road cell receive
  *     Math.round(roadIntensity * offRoadFactor(offDist))
@@ -75,6 +77,7 @@ export function propagateServiceCoverage(
   structures: StructureMap,
   isConductor: (type: TileType) => boolean,
   isSourceStructure: (s: Structure) => boolean,
+  range = SERVICE_RANGE_TILES,
 ): Uint8Array {
   const w = map.getWidth();
   const h = map.getHeight();
@@ -112,7 +115,7 @@ export function propagateServiceCoverage(
     }
   }
 
-  // Step 3: BFS-expand conductor → conductor up to SERVICE_RANGE_TILES hops.
+  // Step 3: BFS-expand conductor → conductor up to `range` hops.
   // A visited-flag FIFO BFS yields MIN distance (= MAX coverage) per cell in
   // one pass (see module-level JSDoc for correctness argument).
   let qHead = 0;
@@ -122,7 +125,7 @@ export function propagateServiceCoverage(
     const cy = (idx - cx) / w;
     const d = dist[idx];
 
-    if (d >= SERVICE_RANGE_TILES) continue; // stop expanding past range
+    if (d >= range) continue; // stop expanding past range
 
     for (const { dx, dy } of ORTHOGONAL) {
       const nx = cx + dx;
@@ -141,7 +144,7 @@ export function propagateServiceCoverage(
   for (let i = 0; i < dist.length; i++) {
     const d = dist[i];
     if (d === -1) continue; // not reached
-    out[i] = Math.round(255 * Math.max(0, 1 - d / SERVICE_RANGE_TILES));
+    out[i] = Math.round(255 * Math.max(0, 1 - d / range));
   }
 
   // Step 5: off-road sweep — BFS outward from all covered road cells into

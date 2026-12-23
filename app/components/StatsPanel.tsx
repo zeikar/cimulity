@@ -5,7 +5,7 @@ import type { BudgetStatus } from '@/app/hooks/budgetStatus';
 import type { LaborStatus } from '@/app/hooks/laborStatus';
 import type { MigrationStatus } from '@/app/hooks/migrationStatus';
 import type { StatsSample } from '@/app/hooks/sampleStats';
-import { formatNumber } from '@/app/hooks/toolInfo';
+import { formatNumber, percentDown } from '@/app/hooks/toolInfo';
 import { StatChart } from './StatChart';
 import { Panel, Row } from './ui';
 
@@ -40,7 +40,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <div className="mt-1.5 border-t border-line" />
       <StatChart label="Population" color="var(--color-zone-r)" values={samples.map((s) => s.population)} format={formatNumber} />
       <StatChart label="Money" color="var(--color-zone-c)" values={samples.map((s) => s.money)} format={formatNumber} />
-      <StatChart label="Happiness" color="var(--color-warn)" values={samples.map((s) => s.happiness)} format={percent} />
+      <StatChart label="Happiness" color="var(--color-warn)" values={samples.map((s) => s.happiness)} format={percentDown} />
       {/* Every chart is drawn between its own lowest and highest value, so compare the time of two bumps, not their height. */}
       <StatChart label="Traffic" color="var(--color-bad)" values={samples.map((s) => s.congestion)} format={percent} />
       <StatChart label="Unemployment" color="#c792ea" values={samples.map((s) => s.unemploymentRate)} format={percent} />

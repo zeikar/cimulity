@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { lockedToolMessage, milestoneMessage, milestoneStatus, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
-import { MILESTONES, missingForGrowth, missingForNext } from '@/game/core/milestones';
+import { MILESTONES, METROPOLIS, missingForGrowth, missingForNext } from '@/game/core/milestones';
 import { Tool } from '@/game/tools';
 
-const CITY = MILESTONES.length - 1;
+const CITY = 3;
+const MEGACITY = MILESTONES.length - 1;
 const ALL_SERVICES = missingForNext(1, []);
 
 /** A city with everything built and nothing wrong. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, missingForNext: [], missingForGrowth: [], budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -18,6 +19,8 @@ describe('milestoneStatus', () => {
     [0, 30, 'Settlement', 'Village', 0.5, '30 / 60', 'Homes need jobs: zone commercial and industrial too.'],
     [1, 150, 'Village', 'Town', 0.5, '150 / 300', 'To grow past level 1, buildings need water and all four services.'],
     [2, 200, 'Town', 'City', 0.25, '200 / 800', 'Zone more blocks, and give them all four services.'],
+    [3, 1250, 'City', 'Metropolis', 0.5, '1,250 / 2,500', 'Out of flat land? Level hills and shores, then zone more blocks.'],
+    [4, 2000, 'Metropolis', 'Megacity', 0.25, '2,000 / 8,000', 'Red roads (Data, Traffic) stop growth: put a station there.'],
   ])('tier %i at %i people with everything built', (milestone, population, tier, name, progress, count, advice) => {
     expect(status(population, milestone)).toEqual({ tier, goal: { name, progress, count }, notice: null, needs: null, advice });
   });
@@ -58,11 +61,39 @@ describe('milestoneStatus', () => {
     expect(status(40, 0, { missingForNext: missingForNext(0, []), missingForGrowth: missingForGrowth([]) }).notice).toBeNull();
   });
 
-  it('at City there is no goal, and nothing at all while the city is healthy', () => {
-    expect(status(1200, CITY)).toEqual({ tier: 'City', goal: null, notice: null, needs: null, advice: null });
-    expect(status(1200, CITY, { missingForGrowth: ['water_tower'] })).toEqual({
-      tier: 'City', goal: null, notice: { tone: 'bad', text: 'Buildings cannot grow without: Water Tower.' }, needs: null, advice: null,
+  it('at Megacity the goal is a number of people, and from 24,000 on there is nothing at all while the city is healthy', () => {
+    const goal = (population: number) => status(population, MEGACITY).goal;
+    expect(goal(8000)).toEqual({ name: '16,000 people', progress: 0.5, count: '8,000' });
+    expect(goal(15_999)).toMatchObject({ name: '16,000 people', count: '15,999' });
+    expect(goal(16_000)).toMatchObject({ name: '24,000 people', count: '16,000' });
+    expect(goal(23_999)?.name).toBe('24,000 people');
+    expect(status(24_000, MEGACITY)).toEqual({ tier: 'Megacity', goal: null, notice: null, needs: null, advice: null });
+    expect(status(24_000, MEGACITY, { missingForGrowth: ['water_tower'] })).toEqual({
+      tier: 'Megacity', goal: null, notice: { tone: 'bad', text: 'Buildings cannot grow without: Water Tower.' }, needs: null, advice: null,
     });
+    // Its conditions are met for good, whatever happens to them later.
+    expect(status(9000, MEGACITY, { happiness: 0.2, centralStations: 0 })).toMatchObject({ needs: null, advice: null });
+  });
+
+  it('a City without a station hears that Metropolis needs one', () => {
+    expect(status(2600, CITY, { missingForNext: missingForNext(CITY, []) })).toMatchObject({ goal: { progress: 1 }, needs: 'Metropolis also needs: Central Station.', advice: null });
+  });
+
+  it('a Metropolis hears about happiness once the people are there, then about stations', () => {
+    const stations = 'Megacity needs 6 Central Stations (3 now). See red roads in Data.';
+    expect(status(2600, METROPOLIS, { centralStations: 3, happiness: 0.6 })).toMatchObject({ needs: stations, advice: null });
+    expect(status(7999, METROPOLIS, { happiness: 0.6 }).needs).toBeNull();
+    expect(status(8000, METROPOLIS, { happiness: 0.619, centralStations: 3 }).needs).toBe('Megacity also needs 75% happiness (now 61%): add jobs and parks.');
+    expect(status(8000, METROPOLIS, { happiness: 0.7499 }).needs).toBe('Megacity also needs 75% happiness (now 74%): add jobs and parks.');
+    expect(status(8000, METROPOLIS, { happiness: 0.75, centralStations: 5 }).needs).toBe('Megacity needs 6 Central Stations (5 now). See red roads in Data.');
+    expect(status(8000, METROPOLIS, { happiness: 0.75 }).needs).toBeNull();
+  });
+
+  it('the unhappy advice outranks the stations, but not the happiness Megacity waits for; beside a notice the stations are back', () => {
+    const slowed = true;
+    expect(status(3000, METROPOLIS, { slowed, centralStations: 3 })).toMatchObject({ needs: null, advice: 'Unhappy cities fill slowly: add jobs, services and parks.' });
+    expect(status(3000, METROPOLIS, { slowed, centralStations: 3, budgetWarning: 'money' })).toMatchObject({ needs: 'Megacity needs 6 Central Stations (3 now). See red roads in Data.', advice: null });
+    expect(status(8000, METROPOLIS, { slowed, centralStations: 3, happiness: 0.5 }).needs).toMatch(/75% happiness \(now 50%\)/);
   });
 
   it('shows the lower number when population falls below the current tier', () => {
@@ -73,17 +104,19 @@ describe('milestoneStatus', () => {
     const unhappy = 'Unhappy cities fill slowly: add jobs, services and parks.';
     const slowed = true;
     expect(status(500, 2, { slowed }).advice).toBe(unhappy);
-    expect(status(1200, CITY, { slowed })).toMatchObject({ goal: null, advice: unhappy });
+    for (const milestone of [CITY, METROPOLIS, MEGACITY]) expect(status(1200, milestone, { slowed }).advice).toBe(unhappy);
     expect(status(500, 2, { slowed, missingForNext: ['park'] })).toMatchObject({ needs: 'City also needs: Park.', advice: null });
     expect(status(1200, CITY, { slowed, laborWarning: 'jobs' }).advice).toBeNull();
     expect(status(150, 1, { slowed }).advice).toBe('To grow past level 1, buildings need water and all four services.');
   });
 
   it('keeps every advice and missing list within two lines of the goal card', () => {
-    for (let milestone = 0; milestone < CITY; milestone++) {
+    for (let milestone = 0; milestone < MEGACITY; milestone++) {
       for (const population of [0, 1]) for (const slowed of [false, true]) expect(status(population, milestone, { slowed }).advice!.length).toBeLessThanOrEqual(70);
-      expect(status(0, milestone, { missingForNext: missingForNext(milestone, []) }).needs!.length).toBeLessThanOrEqual(70);
+      const missing = missingForNext(milestone, []);
+      if (missing.length > 0) expect(status(0, milestone, { missingForNext: missing }).needs!.length).toBeLessThanOrEqual(70);
     }
+    for (const rest of [{ happiness: 0.74 }, { centralStations: 5 }]) expect(status(25_000, METROPOLIS, rest).needs!.length).toBeLessThanOrEqual(70);
   });
 });
 
@@ -92,8 +125,14 @@ describe('milestoneMessage', () => {
     [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*The Level tool is free\.$/],
     [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
     [3, 'Your town is now a City!', 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\.$/],
-  ])('tier %i', (to, title, unlocked, body) => {
-    expect(milestoneMessage(to)).toEqual({ title, unlocked, body: expect.stringMatching(body) });
+    [4, 'Your city is now a Metropolis!', 'Services now reach 27 tiles along roads instead of 18.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by the red roads in Data, Traffic\. Jobs, services and parks keep people happy\.$/],
+    [5, 'Your metropolis is now a Megacity!', 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\.$/],
+  ])('tier %i', (to, title, gives, body) => {
+    expect(milestoneMessage(to)).toEqual({ title, gives, body: expect.stringMatching(body) });
+  });
+
+  it('states the conditions the simulation checks', () => {
+    expect(MILESTONES[MEGACITY]).toMatchObject({ population: 8000, happiness: 0.75, centralStations: 6 });
   });
 });
 

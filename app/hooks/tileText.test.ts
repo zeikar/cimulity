@@ -156,10 +156,11 @@ describe('tileText on everything else', () => {
   });
 
   it('quotes the reach of each structure', () => {
-    const effect = (type: StructureType) => tileText({ ...land, structure: { type, connected: true } }, 3).lines[0].text;
+    const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true } }, milestone).lines[0].text;
     expect(effect('power_plant')).toBe('Powers buildings beside every road connected to it.');
     expect(effect('water_tower')).toBe('Brings water to buildings beside every road connected to it.');
     for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away beside the road, and 12 in the row behind.');
+    expect(effect('hospital', 4)).toMatch(/enough up to 27 tiles away beside the road, and 18 in the row behind\.$/);
     expect(effect('park')).toBe('Raises land value within 4 tiles, most right beside it. Buildings need high land value for levels 4 and 5.');
     expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand. It also raises land value there like a park.');
   });

@@ -1423,16 +1423,16 @@ describe('v17 park persistence', () => {
 describe('v21 milestone persistence', () => {
   const blank = () => new World(8, 8, { regenerate: false });
 
-  it('restores the milestone exactly as stored, even with nobody left in the city', () => {
+  it.each([3, 4, 5])('restores milestone %i exactly as stored, even with nobody left in the city', (milestone) => {
     const src = blank();
-    src.setMilestone(3);
+    src.setMilestone(milestone);
     const json = serializeWorld(src);
-    expect(JSON.parse(json).ms).toBe(3);
+    expect(JSON.parse(json).ms).toBe(milestone);
 
     const dst = blank();
     expect(deserializeWorldInto(dst, json)).toBe(true);
     expect(dst.getPopulation()).toBe(0);
-    expect(dst.getMilestone()).toBe(3);
+    expect(dst.getMilestone()).toBe(milestone);
   });
 
   it('does not raise the milestone from the loaded structures', () => {
@@ -1443,7 +1443,7 @@ describe('v21 milestone persistence', () => {
     expect(dst.getMilestone()).toBe(0);
   });
 
-  it.each([undefined, 4, -1, 1.5, '1'])('rejects ms = %s without mutating the target', (ms) => {
+  it.each([undefined, 6, -1, 1.5, '1'])('rejects ms = %s without mutating the target', (ms) => {
     const base = JSON.parse(serializeWorld(blank()));
     base.ms = ms; // undefined is dropped by JSON.stringify, which is the missing-field case
     const target = blank();

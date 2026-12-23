@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone } from './milestones';
+import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone } from './milestones';
 import { TileType } from './Tile';
 import { isStructureType } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 
 const ALL_TYPES = (Object.values(TileType) as string[]).filter(isStructureType);
 const LAST = MILESTONES.length - 1;
+const HAPPY = 1;
 
 function standing(types: readonly StructureType[]): Structure[] {
   return types.map((type, id) => ({ id, type, footprint: [{ x: id, y: 0 }], anchor: { x: id, y: 0 } }));
@@ -17,47 +18,61 @@ describe('MILESTONES', () => {
     for (const type of ALL_TYPES) expect(MILESTONES[requiredMilestone(type)].unlocks).toContain(type);
   });
 
-  it('starts with only the power plant and ends with the central station', () => {
+  it('starts with only the power plant, and City is the last to unlock anything', () => {
     expect(MILESTONES[0].unlocks).toEqual(['power_plant']);
-    expect(MILESTONES[LAST].unlocks).toEqual(['central_station']);
+    expect(MILESTONES.slice(3).map(({ name, unlocks }) => [name, unlocks])).toEqual([['City', ['central_station']], ['Metropolis', []], ['Megacity', []]]);
+    expect(MILESTONES[METROPOLIS].name).toBe('Metropolis');
   });
 });
 
 describe('nextMilestone', () => {
-  it.each([[0, 60], [1, 300], [2, 800]])('tier %i rises at %i people and not one fewer', (tier, population) => {
+  it.each([[0, 60], [1, 300], [2, 800], [3, 2500]])('tier %i rises at %i people and not one fewer', (tier, population) => {
     const built = standing(MILESTONES[tier].unlocks);
-    expect(nextMilestone(tier, population - 1, built)).toBe(tier);
-    expect(nextMilestone(tier, population, built)).toBe(tier + 1);
+    expect(nextMilestone(tier, population - 1, HAPPY, built)).toBe(tier);
+    expect(nextMilestone(tier, population, HAPPY, built)).toBe(tier + 1);
   });
 
   it('does not rise while any one building the tier unlocked is missing', () => {
     for (let tier = 0; tier < LAST; tier++) {
       for (const missing of MILESTONES[tier].unlocks) {
         const built = standing(ALL_TYPES.filter((type) => type !== missing));
-        expect(nextMilestone(tier, 1_000_000, built)).toBe(tier);
+        expect(nextMilestone(tier, 1_000_000, HAPPY, built)).toBe(tier);
       }
     }
   });
 
   it('rises at most one tier per call and never past the last', () => {
     const everything = standing(ALL_TYPES);
-    expect(nextMilestone(0, 1_000_000, everything)).toBe(1);
-    expect(nextMilestone(LAST, 1_000_000, everything)).toBe(LAST);
+    expect(nextMilestone(0, 1_000_000, HAPPY, everything)).toBe(1);
+    expect(nextMilestone(LAST, 1_000_000, HAPPY, everything)).toBe(LAST);
+  });
+
+  it('Megacity needs 8,000 people, happiness 0.75 and six central stations, read from a one-time iterator', () => {
+    const stations = (n: number) => standing(Array.from({ length: n }, () => 'central_station' as const)).values();
+    expect(nextMilestone(METROPOLIS, 8000, 0.75, stations(6))).toBe(LAST);
+    expect(nextMilestone(METROPOLIS, 7999, 0.75, stations(6))).toBe(METROPOLIS);
+    expect(nextMilestone(METROPOLIS, 8000, 0.749, stations(6))).toBe(METROPOLIS);
+    expect(nextMilestone(METROPOLIS, 8000, 0.75, stations(5))).toBe(METROPOLIS);
+  });
+
+  it('low happiness holds back no tier before Megacity', () => {
+    for (let tier = 0; tier < METROPOLIS; tier++) expect(nextMilestone(tier, 1_000_000, 0, standing(ALL_TYPES).values())).toBe(tier + 1);
   });
 
   it('never falls', () => {
-    for (let tier = 0; tier <= LAST; tier++) expect(nextMilestone(tier, 0, [])).toBe(tier);
+    for (let tier = 0; tier <= LAST; tier++) expect(nextMilestone(tier, 0, HAPPY, [])).toBe(tier);
   });
 });
 
 describe('missingForNext', () => {
-  it('lists what the tier unlocked and is not standing, and nothing at City', () => {
+  it('lists what the tier unlocked and is not standing, and nothing from Metropolis on', () => {
     expect(missingForNext(0, [])).toEqual(['power_plant']);
     expect(missingForNext(1, [])).toEqual(['water_tower', 'police_station', 'fire_station', 'hospital', 'school']);
     expect(missingForNext(1, standing(['water_tower', 'fire_station']))).toEqual(['police_station', 'hospital', 'school']);
     expect(missingForNext(2, [])).toEqual(['park']);
     expect(missingForNext(2, standing(['park']))).toEqual([]);
-    expect(missingForNext(LAST, [])).toEqual([]);
+    expect(missingForNext(3, [])).toEqual(['central_station']);
+    for (const tier of [METROPOLIS, LAST]) expect(missingForNext(tier, [])).toEqual([]);
   });
 });
 
@@ -73,6 +88,6 @@ describe('missingForGrowth', () => {
 describe('isValidMilestone', () => {
   it('accepts every tier index and rejects everything else', () => {
     for (let tier = 0; tier <= LAST; tier++) expect(isValidMilestone(tier)).toBe(true);
-    for (const bad of [-1, 4, 1.5, '1', undefined]) expect(isValidMilestone(bad)).toBe(false);
+    for (const bad of [-1, 6, 1.5, '1', undefined]) expect(isValidMilestone(bad)).toBe(false);
   });
 });
