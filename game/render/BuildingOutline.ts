@@ -30,7 +30,8 @@ export class BuildingOutline {
   /** Call it in every frame, after the buildings: it follows growth, merging and the draw order. `lineScale` widens the line on a map zoomed out. */
   render(drawn: Drawn | null, lineScale: number): void {
     const { graphics } = this;
-    if (drawn === null) {
+    // A tower that lets one see through does not hide the lines of all its faces, which would fill it with their colour.
+    if (drawn === null || (drawn.standIn === null && drawn.body.alpha < 1)) {
       graphics.removeFromParent();
       return;
     }

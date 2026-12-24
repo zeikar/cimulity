@@ -27,10 +27,10 @@ import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
-import { tileToScreen, tileToScreenWithHeight } from './IsoTransform';
+import { tileToScreen } from './IsoTransform';
 import { startTile } from './startTile';
 import { frontmostAt } from './buildingPick';
-import { SeeThrough, type FadeTarget } from './seeThrough';
+import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, showWaterFrame } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
@@ -356,12 +356,7 @@ export class PixiApp {
 
   private renderSeeThrough(): void {
     const tile = this.toolTile;
-    const points: ScreenCoord[] = [];
-    if (tile) {
-      points.push(tileToScreenWithHeight({ x: tile.x + 0.5, y: tile.y + 0.5 }, this.world.getTerrain().getRenderHeight(tile.x, tile.y)));
-      // A deck is drawn away from its tile: were the tower solid again at the pointer, it and not the deck would be pointed at.
-      if (this.pointedAt && this.world.getRails().has(tile.x, tile.y)) points.push(this.pointedAt);
-    }
+    const points = tile ? pointsToSee(tile, this.pointedAt, this.world) : [];
     const own = tile && (this.world.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
       ?? this.world.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
     if (this.seeThrough.render(() => this.pickTargets(), points, own)) this.callbacks.onSeeThrough();

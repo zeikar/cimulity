@@ -5,6 +5,7 @@ import { World } from '../core/World';
 import type { Building } from '../core/Building';
 import type { StructureType } from '../core/StructureMap';
 import { BuildingOutline } from './BuildingOutline';
+import { SEE_THROUGH } from './seeThrough';
 import { HOVER_COLOR, SELECTED_COLOR } from './SelectionRenderer';
 import { StructureRenderer } from './StructureRenderer';
 import { TileRenderer } from './TileRenderer';
@@ -108,6 +109,18 @@ describe('BuildingOutline', () => {
     draw();
     outline.render(tiles.drawn(next.id), 1);
     expect(line()).toBeDefined();
+  });
+
+  it('is gone while one can see through its building, which would not hide the lines inside', () => {
+    const { world, tiles, outline, buildings, draw, line } = city();
+    const house = buildings.addBuilding(home(6, 6))!;
+    draw();
+    const [{ resize }] = tiles.pickTargets(world);
+    for (const opacity of [1, SEE_THROUGH, 1]) {
+      resize!(1, opacity);
+      outline.render(tiles.drawn(house.id), 1);
+      expect(line() !== undefined).toBe(opacity === 1);
+    }
   });
 
   it('has a colour of its own for the selected and the hovered building', () => {

@@ -1,7 +1,10 @@
 /** Towers one can see through, because they hide the tile that a tool is about to change. Pure but for the function that sets the opacity. */
 
+import { TileType } from '../core/Tile';
+import type { World } from '../core/World';
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { covers, type PickTarget } from './buildingPick';
+import { tileToScreenWithHeight } from './IsoTransform';
 import type { Resize } from './life/construction';
 
 /** Lower ones hide a tile or two, and would flicker all the way along a drag. */
@@ -10,6 +13,18 @@ export const SEE_THROUGH = 0.25;
 
 /** A building as it is drawn now, and what sets its opacity; null while it is being built. */
 export type FadeTarget = PickTarget & { resize: Resize | null };
+
+/**
+ * What of the tile in hand must be seen: the middle of its ground, and for one that is taken by its drawing, a track or a
+ * Central Station, also where the pointer is. That can lie away from the tile, and were the tower solid again there, it and
+ * not the drawing would be pointed at.
+ */
+export function pointsToSee(tile: TileCoord, pointer: ScreenCoord | null, world: World): ScreenCoord[] {
+  const { x, y } = tile;
+  const middle = tileToScreenWithHeight({ x: x + 0.5, y: y + 0.5 }, world.getTerrain().getRenderHeight(x, y));
+  const byDrawing = world.getRails().has(x, y) || world.getMap().getTile(x, y)?.type === TileType.CENTRAL_STATION;
+  return pointer && byDrawing ? [middle, pointer] : [middle];
+}
 
 export class SeeThrough {
   private faded = new Set<Resize>();

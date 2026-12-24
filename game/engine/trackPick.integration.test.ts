@@ -2,12 +2,13 @@
 
 import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
+import { TileType } from '../core/Tile';
 import { World } from '../core/World';
 import { frontmostAt } from '../render/buildingPick';
 import type { DataView } from '../render/dataView';
-import { screenToTileWithTerrain, tileToScreenWithHeight } from '../render/IsoTransform';
+import { screenToTileWithTerrain } from '../render/IsoTransform';
 import { RailRenderer } from '../render/RailRenderer';
-import { SeeThrough } from '../render/seeThrough';
+import { SeeThrough, pointsToSee } from '../render/seeThrough';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
 import { fracToLocal } from '../render/visuals/polygon/massingGeometry';
@@ -43,12 +44,12 @@ function setup() {
   /** The same once the pointer has rested there for some frames, each of which picks again and then fades what hides that tile. */
   const settled = (tool: Tool, point: ScreenCoord) => {
     const [see, hold] = [new SeeThrough(), new DeckHold()];
+    const built = () => [...tiles.pickTargets(world), ...structures.pickTargets(world)];
     const frames = Array.from({ length: 6 }, () => {
       const tile = target(tool, point, hold, 1, see);
-      const middle = tileToScreenWithHeight({ x: tile.x + 0.5, y: tile.y + 0.5 }, world.getTerrain().getRenderHeight(tile.x, tile.y));
-      const points = world.getRails().has(tile.x, tile.y) ? [middle, point] : [middle];
-      see.render(() => structures.pickTargets(world), points, world.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
-      return { tile, faded: [...structures.pickTargets(world)].some((building) => see.isFaded(building)) };
+      const own = world.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect ?? world.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor;
+      see.render(built, pointsToSee(tile, point, world), own ?? null);
+      return { tile, faded: built().some((building) => see.isFaded(building)) };
     });
     expect(frames[5], `flickers at ${point.x}, ${point.y}`).toEqual(frames[4]);
     return frames[5];
@@ -157,6 +158,25 @@ describe('pointing at a drawn track', () => {
     for (const { tile, deck } of through) expect(tile).toEqual(deck);
     // Rail goes on from the station itself, which stays solid.
     for (const { point } of covered) expect(settled(Tool.RAIL, point)).toEqual({ tile: at(6, 9), faded: false });
+  });
+
+  it('takes the station that shows through a tower for Rail, and does not flicker', () => {
+    for (const [x, y] of [[6, 7], [7, 7], [7, 6], [5, 7]]) {
+      const { world, render, target, settled } = setup();
+      place(world, Tool.CENTRAL_STATION, 5, 5);
+      const footprint = [at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1)];
+      world.getMap().getBuildings().addBuilding({
+        type: 'commercial', level: 5, density: 2, age: 0, abandoned: false, frontage: 'S', anchor: at(x, y), footprint, structureRect: { x, y, w: 2, h: 2 },
+      });
+      render();
+      let through = 0;
+      for (let px = -100; px <= 100; px += 5) for (let py = 60; py <= 260; py += 5) {
+        const point = at(px, py);
+        const { tile, faded } = settled(Tool.RAIL, point);
+        if (faded && world.getMap().getTile(tile.x, tile.y)?.type === TileType.CENTRAL_STATION && target(Tool.SELECT, point).x === x) through++;
+      }
+      expect(through, `tower at ${x}, ${y}`).toBeGreaterThan(0);
+    }
   });
 
   it('means the station at a gatehouse, which covers the end of the deck', () => {
