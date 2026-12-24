@@ -173,6 +173,9 @@ describe('pointing at a drawn track', () => {
     expect(target(Tool.RAIL, hidden)).toEqual(at(6, 9));
     // Bulldoze goes by the ground wherever it does not see a track.
     expect(target(Tool.BULLDOZE, hidden)).toEqual(screenToTileWithTerrain(hidden, world.getTerrain(), SIZE, SIZE));
+    // Low, the tower uncovers it: a pointer that rests there means another thing now, so GameSession picks again (onLow).
+    render('none', true);
+    for (const tool of [Tool.SELECT, Tool.RAIL, Tool.BULLDOZE]) expect(target(tool, hidden), tool).toEqual(at(5, 8));
   });
 
   it('bulldozes the track that shows through a tower, and does not flicker', () => {

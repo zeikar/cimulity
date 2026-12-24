@@ -89,6 +89,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const pauseCommandRef = useRef<(() => void) | null>(null);
   const muteCommandRef = useRef<(() => void) | null>(null);
   const turnCommandRef = useRef<((quarters: number) => void) | null>(null);
+  const turnBackCommandRef = useRef<(() => void) | null>(null);
   const lowCommandRef = useRef<(() => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
@@ -201,6 +202,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     showCommandRef.current?.(tile);
   }, []);
   const handleTurn = useCallback((quarters: number) => turnCommandRef.current?.(quarters), []);
+  const handleTurnBack = useCallback(() => turnBackCommandRef.current?.(), []);
   const handleLow = useCallback(() => lowCommandRef.current?.(), []);
   const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
 
@@ -268,6 +270,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandPauseRef={pauseCommandRef}
         commandMuteRef={muteCommandRef}
         commandTurnRef={turnCommandRef}
+        commandTurnBackRef={turnBackCommandRef}
         commandLowRef={lowCommandRef}
         commandShowRef={showCommandRef}
         commandTaxRef={taxCommandRef}
@@ -310,7 +313,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}
-          <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} onTurn={handleTurn} onLowToggle={handleLow} />
+          <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} />
           {!inspect?.low && tileInfo}
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={handleDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}

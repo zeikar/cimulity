@@ -109,7 +109,7 @@ export class PointerHandler {
     this.callbacks.onDragPreview?.(tile, tile);
   }
 
-  /** The map moved under a resting pointer, which is now on another tile, as if it had moved there itself. */
+  /** The map moved, or was drawn anew, under a resting pointer, which is now on another tile, as if it had moved there itself. */
   followMap(): void {
     if (this.gesture?.kind === 'draw' && !this.gesture.moved) {
       // A press with a still hand is a click on its tile, however far the map scrolls before the release.

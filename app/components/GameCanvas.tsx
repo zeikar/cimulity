@@ -58,6 +58,8 @@ export interface GameCanvasProps {
   commandMuteRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that turns the map by quarters after mount. */
   commandTurnRef?: React.RefObject<((quarters: number) => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that turns the map back to its first side after mount. */
+  commandTurnBackRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that switches the low buildings after mount. */
   commandLowRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
@@ -96,6 +98,7 @@ export function GameCanvas({
   commandPauseRef,
   commandMuteRef,
   commandTurnRef,
+  commandTurnBackRef,
   commandLowRef,
   commandShowRef,
   commandTaxRef,
@@ -231,6 +234,9 @@ export function GameCanvas({
     if (commandTurnRef) {
       commandTurnRef.current = (quarters) => sessionRef.current?.turn(quarters);
     }
+    if (commandTurnBackRef) {
+      commandTurnBackRef.current = () => sessionRef.current?.turnBack();
+    }
     if (commandLowRef) {
       commandLowRef.current = () => sessionRef.current?.toggleLow();
     }
@@ -260,13 +266,14 @@ export function GameCanvas({
       if (commandPauseRef) commandPauseRef.current = null;
       if (commandMuteRef) commandMuteRef.current = null;
       if (commandTurnRef) commandTurnRef.current = null;
+      if (commandTurnBackRef) commandTurnBackRef.current = null;
       if (commandLowRef) commandLowRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
       if (commandTaxRef) commandTaxRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandLowRef, commandShowRef, commandTaxRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandShowRef, commandTaxRef, onCommandsReady]);
 
   return (
     <div

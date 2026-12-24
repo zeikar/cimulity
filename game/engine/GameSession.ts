@@ -395,6 +395,10 @@ export class GameSession {
     this.pixiApp?.turnBy(quarters);
   }
 
+  turnBack(): void {
+    this.pixiApp?.turnBack();
+  }
+
   /** Draw all buildings low, or as they are. */
   toggleLow(): void {
     // Nobody would see it before they leave that view.
@@ -724,6 +728,7 @@ export class GameSession {
         this.pointerHandler?.followMap();
         this.callbacks.onTurn?.(direction);
       },
+      onLow: () => this.pointerHandler?.followMap(),
     });
     this.pixiApp = pixiApp;
 

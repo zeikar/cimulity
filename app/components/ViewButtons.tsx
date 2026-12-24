@@ -16,10 +16,11 @@ export interface ViewButtonsProps {
   always: boolean;
   /** By quarters, clockwise on the screen. */
   onTurn: (quarters: number) => void;
+  onTurnBack: () => void;
   onLowToggle: () => void;
 }
 
-export function ViewButtons({ direction, low, always, onTurn, onLowToggle }: ViewButtonsProps) {
+export function ViewButtons({ direction, low, always, onTurn, onTurnBack, onLowToggle }: ViewButtonsProps) {
   const [cx, cy] = FIRST_CORNER[direction];
   const pressed = low || always;
   return (
@@ -27,8 +28,8 @@ export function ViewButtons({ direction, low, always, onTurn, onLowToggle }: Vie
     <div data-panel role="group" aria-label="View" className="pointer-events-auto flex shrink-0 gap-1 self-end rounded-md bg-panel p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end">
       {/* First, so that the others never move. */}
       {direction !== 0 && (
-        <button className={`${SQUARE} text-warn`} title="Turn the map back" aria-label="Turn the map back to its first side" onClick={() => onTurn(-direction)}>
-          <svg aria-hidden viewBox="0 0 20 20" className="size-7">
+        <button className={`${SQUARE} text-warn`} title="Turn the map back" aria-label="Turn the map back to its first side" onClick={onTurnBack}>
+          <svg aria-hidden viewBox="0 0 20 20" className="size-7 overflow-visible">
             <path d="M10 4.5l8 5.5-8 5.5-8-5.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
             <circle cx={cx} cy={cy} r="2.6" fill="currentColor" />
           </svg>

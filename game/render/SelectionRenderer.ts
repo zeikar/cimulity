@@ -5,7 +5,7 @@
  */
 
 import { Container, Graphics } from 'pixi.js';
-import { tileToScreenWithHeight, ISO_CONFIG, projectTileCornerScreen } from './IsoTransform';
+import { projectTileCornerScreen } from './IsoTransform';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { CornerHeights } from './terrain/tileCornerHeights';
 import { outlineLoops } from './areaOutline';
@@ -59,10 +59,8 @@ export class SelectionRenderer {
     muted: false,
     standardColor: 0x4a4a4a,
   };
-  /** Latest height callback injected by refreshIfDirty. Null until first call — falls back to height=0. */
-  private cachedGetHeight: ((x: number, y: number) => number) | null = null;
-  /** Latest corner-heights callback injected by refreshIfDirty. Null until first call — falls back to flat-diamond outline. */
-  private cachedGetCorners: ((x: number, y: number) => CornerHeights) | null = null;
+  /** Latest corner-heights callback injected by refreshIfDirty. Until the first call all ground is at height 0. */
+  private getCorners: (x: number, y: number) => CornerHeights = () => ({ topH: 0, rightH: 0, bottomH: 0, leftH: 0 });
   /** Last terrain revision seen; -1 means never synced. */
   private lastRev: number = -1;
   private turn: Turn = NOT_TURNED;
@@ -147,19 +145,17 @@ export class SelectionRenderer {
   }
 
   /**
-   * Update the cached height callback on every call; redraw only when the revision or the line scale changes.
+   * Update the turn and the corner-heights callback on every call; redraw only when the revision or the line scale changes.
    * Keeps selection highlights aligned with terrain elevation each frame.
    */
   refreshIfDirty(
     rev: number,
     zoom: number,
-    getHeight: (x: number, y: number) => number,
     getCorners: (x: number, y: number) => CornerHeights,
     turn: Turn,
   ): void {
     this.turn = turn;
-    this.cachedGetHeight = getHeight;
-    this.cachedGetCorners = getCorners;
+    this.getCorners = getCorners;
     const lineScale = 1 / Math.min(1, zoom);
     if (rev !== this.lastRev || lineScale !== this.lineScale) {
       this.lastRev = rev;
@@ -169,25 +165,12 @@ export class SelectionRenderer {
   }
 
   private cornerPointsFor(tile: TileCoord): ScreenCoord[] {
-    const c = this.cachedGetCorners?.(tile.x, tile.y);
-    if (c) {
-      return [
-        projectTileCornerScreen(tile, 'top',    c.topH),
-        projectTileCornerScreen(tile, 'right',  c.rightH),
-        projectTileCornerScreen(tile, 'bottom', c.bottomH),
-        projectTileCornerScreen(tile, 'left',   c.leftH),
-      ];
-    }
-    // Flat fallback: use cachedGetHeight at uniform height.
-    const h = this.cachedGetHeight?.(tile.x, tile.y) ?? 0;
-    const screen = tileToScreenWithHeight(tile, h);
-    const hw = ISO_CONFIG.TILE_WIDTH / 2;
-    const hh = ISO_CONFIG.TILE_HEIGHT / 2;
+    const c = this.getCorners(tile.x, tile.y);
     return [
-      { x: screen.x,      y: screen.y },
-      { x: screen.x + hw, y: screen.y + hh },
-      { x: screen.x,      y: screen.y + ISO_CONFIG.TILE_HEIGHT },
-      { x: screen.x - hw, y: screen.y + hh },
+      projectTileCornerScreen(tile, 'top',    c.topH),
+      projectTileCornerScreen(tile, 'right',  c.rightH),
+      projectTileCornerScreen(tile, 'bottom', c.bottomH),
+      projectTileCornerScreen(tile, 'left',   c.leftH),
     ];
   }
 

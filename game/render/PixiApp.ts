@@ -69,10 +69,12 @@ export interface PixiAppCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** Speed of the game now, 0 while it is paused. */
   gameSpeed: () => number;
-  /** A tower became see-through or solid, so a still pointer may point at something else. Not in the frame of a turn: see onTurn. */
+  /** A tower became see-through or solid, so a still pointer may point at something else. Not in the frame of onTurn or onLow. */
   onSeeThrough: () => void;
   /** The map was turned, and the new picture is drawn: a still pointer points at something else. */
   onTurn: (direction: Direction) => void;
+  /** All buildings became low or full again, by the player's choice or a data view, and are drawn so: as onTurn for a still pointer. */
+  onLow: () => void;
 }
 
 export class PixiApp {
@@ -115,6 +117,8 @@ export class PixiApp {
   private dataView: DataView = 'none';
   /** The player's own choice; some data views draw low whatever it is. */
   private low = false;
+  /** Whether the last frame drew low. */
+  private drawnLow = false;
   /** The city itself. Every tile that comes in or goes out of this class is one of its tiles. */
   private world: World;
   private turn: Turn;
@@ -261,6 +265,8 @@ export class PixiApp {
       const visibleBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
       const low = this.low || LOW_VIEWS.has(this.dataView);
+      const lowChanged = low !== this.drawnLow;
+      this.drawnLow = low;
       const changed = this.changedTiles.map((tile) => this.turn.tile(tile));
       this.changedTiles = [];
       this.tileRenderer?.markTilesChanged(changed);
@@ -295,8 +301,8 @@ export class PixiApp {
         this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }
       this.railRenderer?.render(this.city, depth, this.dataView, low);
-      // After a turn onTurn has the pointer picked again, and a press must not mean what is at its place now.
-      if (this.renderSeeThrough() && !turned) this.callbacks.onSeeThrough();
+      // onTurn and onLow have the pointer picked again, and a press must not mean what is at its place now.
+      if (this.renderSeeThrough() && !turned && !lowChanged) this.callbacks.onSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.city, depth, visibleBounds, viewing);
@@ -319,12 +325,12 @@ export class PixiApp {
         this.selectionRenderer.refreshIfDirty(
           rev,
           this.camera.getZoom(),
-          (x, y) => terrain.getRenderHeight(x, y),
           (x, y) => tileCornerHeights(terrain, x, y),
           this.turn,
         );
       }
       if (turned) this.callbacks.onTurn(this.turn.direction);
+      if (lowChanged) this.callbacks.onLow();
     });
 
     // Setup FPS counter
@@ -345,6 +351,11 @@ export class PixiApp {
   /** Turn the map by quarters, clockwise on the screen, round what is marked or selected or else the middle of the window. The next frame shows it. */
   turnBy(quarters: number): void {
     this.quarters += quarters;
+  }
+
+  /** Turn the map back to its first side. However often it is asked for before the next frame, it leads there. */
+  turnBack(): void {
+    this.quarters = -this.turn.direction;
   }
 
   /** True if there was a turn to make. */
