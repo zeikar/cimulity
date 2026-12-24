@@ -153,6 +153,11 @@ describe('lotOf', () => {
     expect(lotAt(behind, 1, 4, 'S')).toEqual({ x: 1, y: 3, w: 1, h: 2 });
     putBuilding(behind, { x: 2, y: 1, w: 1, h: 1 }, 'N');
     expect(lotAt(behind, 1, 4, 'S')).toEqual({ x: 1, y: 1, w: 1, h: 4 });
+
+    // So does a row that is not all zoned.
+    const gap = draw(['....#', '.r.r#', '.rrr#', '.rrr#', '.rrr#', '#####']);
+    putBuilding(gap, { x: 3, y: 1, w: 1, h: 2 }, 'E');
+    expect(lotAt(gap, 1, 4, 'S')).toEqual({ x: 1, y: 1, w: 1, h: 4 });
   });
 
   it('ends at a slope whose highest corner is as high as the lot', () => {
