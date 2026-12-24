@@ -414,12 +414,12 @@ describe('what is seen being built', () => {
     const { add, map, tiles, render, construction, scaffolding, built } = scene();
     const [a, b] = [add({ x: 1, y: 1, w: 1, h: 1 }, { level: 3 }), add({ x: 2, y: 1, w: 1, h: 1 }, { level: 3 })];
     render();
-    const old = built.children.filter(({ zIndex }) => zIndex !== SHADOW_Z).map((body) => (body as Graphics).context);
+    const old = built.children.filter(({ zIndex }) => zIndex !== SHADOW_Z).map((body) => (body as Graphics).context.instructions[0]);
     map.removeBuilding(a.id);
     map.removeBuilding(b.id);
     tiles.markBuildingsChanged([a.id, b.id, add({ x: 1, y: 1, w: 2, h: 1 }, { level: 3 }).id]);
     render();
-    const olds = () => (scaffolding.children as Graphics[]).filter(({ context, alpha }) => alpha === 1 && old.includes(context)).length;
+    const olds = () => (scaffolding.children as Graphics[]).filter(({ context, alpha }) => alpha === 1 && old.includes(context.instructions[0])).length;
     const opacity = () => built.children.find(({ zIndex }) => zIndex !== SHADOW_Z)!.alpha;
     expect([olds(), opacity()]).toEqual([2, 0]);
     construction.step(0.6 * buildSeconds(35), true);

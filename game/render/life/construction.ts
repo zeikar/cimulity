@@ -52,7 +52,7 @@ export type Resize = (height: number, opacity: number) => void;
 /** One building under construction. */
 export interface Work {
   site: Site;
-  /** What stood there: seen until the scaffolding is up. */
+  /** What stood there: seen until the scaffolding is up. Their drawings belong to this work, and `ScaffoldRenderer` destroys them. */
   before: readonly Site[];
   /** The shape of all that together, or of the bare ground, from where the new drawing is placed. */
   standIn: Silhouette;

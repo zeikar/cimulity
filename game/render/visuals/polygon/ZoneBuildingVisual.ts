@@ -29,7 +29,7 @@ function paint(kit: BuildingKit): Drawing {
   return { faces: paintFaces(kit), shadow: paintShadow(kit.masses), badge: kit.badge, silhouette: silhouetteOf(kit.shapes), masses: kit.masses };
 }
 
-/** Drawings kept at least, for buildings out of view and for those that just grew: scaffolding shows what stood there for up to 2.5 s. */
+/** Drawings kept at least, for buildings out of view that come back. */
 const MAX_UNUSED = 400;
 
 function destroyDrawing({ faces, grey, shadow }: Drawing): void {

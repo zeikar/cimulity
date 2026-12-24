@@ -205,11 +205,11 @@ export class TileRenderer {
           const building = buildings.getBuilding(id);
           const entry = this.buildingById.get(id);
           if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
-            const before = entry && { grown: entry.grown, site: this.siteOf(entry) };
+            const before = entry && { grown: entry.grown, site: this.oldSiteOf(entry) };
             this.syncBuilding(building, world);
             if (this.buildingById.get(id)!.grown !== before?.grown) grown.set(id, before ? [before.site] : []);
           } else if (entry) {
-            if (building === null) gone.push(this.siteOf(entry));
+            if (building === null) gone.push(this.oldSiteOf(entry));
             this.unmountBuilding(id, entry);
           }
         }
@@ -317,6 +317,12 @@ export class TileRenderer {
     return {
       rect, at: { x: displayObject.x, y: displayObject.y }, top: groundMiddle(rect).y - silhouette.minY, silhouette, ...visual.getDrawing(displayObject),
     };
+  }
+
+  /** For what may go on being seen in the scaffolding: with a drawing of its own, because the shared one can be destroyed once no building has it. */
+  private oldSiteOf(entry: BuildingEntry): Site {
+    const site = this.siteOf(entry);
+    return { ...site, drawing: site.drawing.clone() };
   }
 
   private sigOf(b: VisibleTileBounds | undefined): string | null {

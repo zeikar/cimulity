@@ -88,7 +88,8 @@ export class ScaffoldRenderer {
   }
 
   private remove(work: Work, { lifts, old }: Drawn): void {
-    for (const graphics of [...old, ...lifts.flatMap(({ back, front }) => [back, front])]) destroySharing(graphics);
+    for (const building of old) building.destroy({ context: true });
+    for (const graphics of lifts.flatMap(({ back, front }) => [back, front])) destroySharing(graphics);
     this.drawn.delete(work);
   }
 
