@@ -36,7 +36,21 @@ describe('choosing the tax', () => {
     expect(rates(world)).toEqual(['normal', 'high']);
   });
 
-  it('on the last day of a month leaves the tax, the happiness and the pace of that month alone', () => {
+  it('leaves the growth of the running month alone', () => {
+    const [normal, low, high] = [city(), city(), city()];
+    expect(low.chooseTaxRate('low')).toBe(true);
+    expect(high.chooseTaxRate('high')).toBe(true);
+    const cities = [normal, low, high];
+    // The three passes of this month include one on which Low would add 2 to every age, and two on which High would add 0.
+    for (const world of cities) run(world, DAYS_PER_MONTH - 1);
+    expect(buildings(low)).toEqual(buildings(normal));
+    expect(buildings(high)).toEqual(buildings(normal));
+    for (const world of cities) run(world, DAYS_PER_MONTH);
+    expect(buildings(low)).not.toEqual(buildings(normal));
+    expect(buildings(high)).not.toEqual(buildings(normal));
+  });
+
+  it('on the last day of a month leaves the tax and the happiness of that month alone', () => {
     const world = city();
     run(world, DAYS_PER_MONTH - 1);
     const [happiness, income, money, due] = [world.getHappiness(), world.monthlyTaxIncome(), world.getMoney(), world.monthlyUpkeep()];
@@ -92,7 +106,8 @@ describe('what a rate does', () => {
       const dark = buildings(world).filter(({ anchor }) => !inspectTile(world, anchor)!.powered).length;
       expect(dark > 0).toBe(cut);
       for (const rate of RATES) {
-        world.setTaxRates(rate, rate);
+        // Another rate is chosen for next month, which must not show yet.
+        world.setTaxRates(rate, rate === 'low' ? 'high' : 'low');
         expect(buildings(world).reduce((sum, { anchor }) => sum + inspectTile(world, anchor)!.building!.tax, 0)).toBe(world.monthlyTaxIncome());
       }
     }

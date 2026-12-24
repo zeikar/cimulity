@@ -54,6 +54,14 @@ describe('blackout', () => {
     expect(new Town().building(3).building(9, 'commercial').blackout).toEqual({ dark: 2, total: 2, homesDark: true, lostTax: 150, cause: 'plant', at: null });
   });
 
+  it('counts the lost tax at the rate in force, not at the one chosen', () => {
+    const town = new Town().building(3).building(9, 'commercial');
+    town.world.setTaxRates('low', 'high');
+    expect(town.blackout!.lostTax).toBe(120);
+    town.world.setTaxRates('high', 'low');
+    expect(town.blackout!.lostTax).toBe(180);
+  });
+
   it('names a plant that no road touches, and shows it', () => {
     expect(new Town().plant(4, 8).building(3).blackout).toMatchObject({ dark: 1, cause: 'plant-road', at: { x: 4, y: 8 } });
   });
