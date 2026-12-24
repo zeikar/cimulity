@@ -33,35 +33,35 @@ const ROADS = [
   { x: [23, 53], y: [14, 14] }, { x: [18, 53], y: [19, 19] }, { x: [18, 53], y: [24, 24] }, { x: [18, 53], y: [29, 29] }, { x: [23, 43], y: [34, 34] },
 ];
 
-/** [type, x, y, width, depth, side of the street, level, density] */
+/** [type, x, y, width, depth, side of the street, level, density]. As in play, only level 5 is denser than 0. */
 const LOTS = [
   // Downtown
   ['commercial', 29, 20, 4, 4, 'S', 5, 2],
   ['commercial', 34, 20, 2, 2, 'N', 5, 2],
-  ['commercial', 36, 20, 2, 2, 'N', 4, 1],
-  ['commercial', 34, 22, 2, 2, 'S', 4, 1],
+  ['commercial', 36, 20, 2, 2, 'N', 5, 1],
+  ['commercial', 34, 22, 2, 2, 'S', 5, 1],
   ['commercial', 36, 22, 2, 2, 'S', 5, 2],
   ['commercial', 29, 25, 2, 2, 'N', 5, 1],
-  ['commercial', 31, 25, 2, 2, 'N', 4, 2],
+  ['commercial', 31, 25, 2, 2, 'N', 5, 2],
   ['commercial', 34, 25, 2, 2, 'N', 5, 1],
   ['commercial', 36, 25, 1, 2, 'N', 4, 0],
   ['commercial', 37, 25, 1, 2, 'N', 5, 0],
   ['commercial', 34, 27, 1, 2, 'S', 3, 0],
   ['commercial', 35, 27, 1, 2, 'S', 2, 0],
   ['commercial', 36, 27, 2, 2, 'S', 3, 0],
-  ['commercial', 39, 20, 2, 2, 'N', 3, 1],
+  ['commercial', 39, 20, 2, 2, 'N', 5, 1],
   ['commercial', 41, 20, 2, 2, 'N', 5, 1],
   // Flats
   ['residential', 29, 15, 4, 4, 'S', 5, 2],
   ['residential', 24, 20, 2, 4, 'S', 5, 2],
-  ['residential', 26, 20, 2, 2, 'N', 4, 1],
+  ['residential', 26, 20, 2, 2, 'N', 5, 1],
   ['residential', 26, 22, 2, 2, 'S', 5, 1],
-  ['residential', 34, 15, 2, 4, 'S', 4, 2],
+  ['residential', 34, 15, 2, 4, 'S', 5, 2],
   ['residential', 36, 15, 2, 2, 'N', 5, 1],
-  ['residential', 36, 17, 2, 2, 'S', 4, 1],
-  ['residential', 29, 27, 2, 2, 'S', 3, 1],
+  ['residential', 36, 17, 2, 2, 'S', 5, 1],
+  ['residential', 29, 27, 2, 2, 'S', 5, 1],
   ['residential', 31, 27, 1, 2, 'S', 5, 1],
-  ['residential', 32, 27, 1, 2, 'S', 4, 1],
+  ['residential', 32, 27, 1, 2, 'S', 5, 1],
   // Houses
   ...houses(19, 20, 'N', [3, 3, 2, 3]),
   ...houses(19, 22, 'S', [3, 2, 3, 4]),
@@ -83,8 +83,8 @@ const LOTS = [
   ...houses(39, 30, 'N', [4, 3, 4, 3]),
   ...houses(44, 30, 'N', [3, 4, 2, 3]),
   // Factories
-  ['industrial', 44, 15, 4, 4, 'S', 4, 1],
-  ['industrial', 44, 20, 2, 2, 'N', 4, 1],
+  ['industrial', 44, 15, 4, 4, 'S', 5, 1],
+  ['industrial', 44, 20, 2, 2, 'N', 5, 1],
   ['industrial', 46, 20, 2, 2, 'N', 5, 0],
   ['industrial', 44, 22, 4, 2, 'S', 5, 1],
   ['industrial', 49, 20, 4, 4, 'S', 5, 2],
