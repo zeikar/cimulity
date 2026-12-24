@@ -13,16 +13,20 @@ type Speed = (typeof SPEEDS)[number];
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 /** On a phone the bar has two rows: `order` moves the clock into the first and the rest into the second, and Tab keeps the order of the page. */
-function Figure({ label, glyph, value, below, className }: { label: string; glyph?: GlyphName; value: string; below: React.ReactNode; className: string }) {
-  return (
-    <div role="group" aria-label={label} className={`items-center gap-1.5 whitespace-nowrap min-[55rem]:gap-2 ${className}`}>
+function Figure({ label, glyph, value, below, className, button }: { label: string; glyph?: GlyphName; value: string; below: React.ReactNode; className: string; button?: React.ComponentProps<'button'> }) {
+  const look = `items-center gap-1.5 whitespace-nowrap min-[55rem]:gap-2 ${className}`;
+  const content = (
+    <>
       {glyph && <span className="text-dim max-[24.375rem]:hidden"><Glyph name={glyph} /></span>}
       <span>
         <strong className="block">{value}</strong>
         <span className="block text-[12px] text-dim">{below}</span>
       </span>
-    </div>
+    </>
   );
+  // The name of a button replaces its text for a screen reader, so it holds the value too.
+  if (button) return <button {...button} aria-label={`${label} ${value}`} className={`h-11 min-w-11 cursor-pointer rounded-[2px] text-left hover:bg-button ${look}`}>{content}</button>;
+  return <div role="group" aria-label={label} className={look}>{content}</div>;
 }
 
 function Meter({ letter, value, color }: { letter: string; value: number; color: string }) {
@@ -79,7 +83,14 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
         <Meter letter="C" value={commercial} color="bg-zone-c" />
         <Meter letter="I" value={industrial} color="bg-zone-i" />
       </div>
-      <Figure label="Happiness" glyph={sim.happiness < 0.5 ? 'unhappy' : 'happy'} value={percentDown(sim.happiness)} below="happy" className="order-3 flex sm:order-1" />
+      <Figure
+        label="Happiness"
+        glyph={sim.happiness < 0.5 ? 'unhappy' : 'happy'}
+        value={percentDown(sim.happiness)}
+        below="happy"
+        className="order-3 flex sm:order-1"
+        button={{ title: 'Happiness: what it is made of', 'aria-expanded': panel === 'stats', onClick: () => onPanel('stats') }}
+      />
       <Figure label="Date" value={`Year ${sim.date.year}`} below={`Month ${sim.date.month}`} className="order-1 flex sm:ml-auto sm:hidden min-[45rem]:flex" />
       <div className="order-1 flex gap-1 sm:max-[45rem]:ml-auto">
         <button className={`${BAR_BUTTON} ${paused ? ON : ''}`} title={paused ? 'Play (Space)' : 'Pause (Space)'} aria-label={paused ? 'Play' : 'Pause'} onClick={onPauseToggle}>

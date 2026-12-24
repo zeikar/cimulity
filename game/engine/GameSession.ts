@@ -23,7 +23,7 @@ import type { ActionPlan } from './CommandDispatcher';
 import { inspectTile } from './inspectTile';
 import type { TileInfo } from './inspectTile';
 import { GameLoop, DEFAULT_SPEED_MULTIPLIER } from '../core/GameLoop';
-import type { World, WorldDate } from '../core/World';
+import type { HappinessParts, World, WorldDate } from '../core/World';
 import type { DemandVector } from '../core/Demand';
 import { STARTING_FUNDS, EMPTY_CITY_HAPPINESS } from '../core/World';
 import { EMPTY_CITY_DEMAND } from '../core/Demand';
@@ -95,7 +95,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 23 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 24 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -111,6 +111,8 @@ export interface TickUpdate {
   happiness: number;
   /** City-wide congestion index in [0, 1]; same value getHappiness() subtracts via HAPPINESS_W_TRAFFIC. */
   congestion: number;
+  /** Null in a city without homes and jobs; see World.getHappinessParts. */
+  happinessParts: HappinessParts | null;
   employed: number;
   unemployed: number;
   /** Non-abandoned C/I capacity INCLUDING road-less buildings that can never fill (see `LaborResult` in laborMarket.ts). */
@@ -140,11 +142,12 @@ export interface TickUpdate {
   nextSteps: readonly NextStep[];
 }
 
-/** What the goal card, the tax buttons and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'nextSteps'> {
+/** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
+    happinessParts: world?.getHappinessParts() ?? null,
     milestone,
     missingForNext: missingForNext(milestone, structures),
     missingForGrowth: missingForGrowth(structures),

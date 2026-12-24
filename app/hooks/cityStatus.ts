@@ -10,17 +10,21 @@ import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import { budgetStatus } from './budgetStatus';
 import type { BudgetStatus } from './budgetStatus';
+import { largestLack } from './happinessText';
+import type { HappinessLack } from './happinessText';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { LaborStatus } from './laborStatus';
 import { migrationStatus, slowedLately } from './migrationStatus';
 import type { MigrationStatus } from './migrationStatus';
-import { milestoneStatus } from './milestoneStatus';
+import { canLowerTax, milestoneStatus } from './milestoneStatus';
 import type { MilestoneStatus } from './milestoneStatus';
 import { lastSpell } from './sampleStats';
 import type { StatsSample } from './sampleStats';
 
 /** Demand moves at every growth pass, and nobody could follow advice that changed with it. */
 const WANTED_TICKS = 2 * ZONE_GROWTH_INTERVAL;
+/** So do the jobs, and with them what costs the most happiness. */
+const LACK_TICKS = 4 * ZONE_GROWTH_INTERVAL;
 
 function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] {
   const spell = lastSpell(samples, ({ wanted }) => wanted.join(), WANTED_TICKS) ?? samples[samples.length - 1];
@@ -44,9 +48,27 @@ function migrationOf(sim: TickUpdate): MigrationStatus {
   return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded, homesDark: sim.blackout?.homesDark ?? false, taxPace: TAX[sim.taxRate].pace });
 }
 
+/** Only High tax costs happiness, and only while it is still chosen can the player do something about it. */
+function taxCanFall(sim: TickUpdate): boolean {
+  return sim.taxRate === 'high' && sim.nextTaxRate === 'high' && canLowerTax(sim);
+}
+
+function lackOf(sim: TickUpdate): HappinessLack | null {
+  return largestLack(sim.happinessParts, taxCanFall(sim));
+}
+
 export function sampleOf(sim: TickUpdate): StatsSample {
   const { tick, population, money, happiness, congestion } = sim;
-  return { tick, population, money, happiness, congestion, unemploymentRate: laborStatus(sim).rate, slowed: migrationOf(sim).slowed, wanted: wantedTypes(sim.demand) };
+  const { slowed } = migrationOf(sim);
+  return { tick, population, money, happiness, congestion, unemploymentRate: laborStatus(sim).rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: wantedTypes(sim.demand) };
+}
+
+/** What cost the most happiness while homes were slowed; a part that is the largest only for a moment does not change the advice. */
+function lackLately(sim: TickUpdate, samples: readonly StatsSample[]): HappinessLack | null {
+  const slowed = samples.filter(({ lack }) => lack !== null);
+  const lack = (lastSpell(slowed, (sample) => sample.lack, LACK_TICKS) ?? slowed[slowed.length - 1])?.lack ?? null;
+  // Once the player lowers the tax, that advice is done.
+  return lack === 'tax' && !taxCanFall(sim) ? lackOf(sim) : lack;
 }
 
 /** `samples` end with the present. */
@@ -59,6 +81,7 @@ export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { 
     budgetWarning: budget.warning,
     laborWarning: laborWarning(labor, samples, stepOf(sim, wantedTypes(sim.demand))),
     slowed: slowedLately(samples),
+    lack: lackLately(sim, samples),
     wanted,
     nextStep: stepOf(sim, wanted),
   });

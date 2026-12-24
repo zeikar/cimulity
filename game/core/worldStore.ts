@@ -113,7 +113,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  * Checked methods (as of service-v24):
  *   World: getMoney, trySpend, setMoney, getDate, getElapsedDays, setElapsedDays,
  *          getMap, getLandValue, markLandValueDirty, recomputeLandValueIfDirty,
- *          recomputeLandValue, getHappiness, getTerrain, installTerrain, getTerrainRevision,
+ *          recomputeLandValue, getHappiness, getHappinessParts, getTerrain, installTerrain, getTerrainRevision,
  *          isWater, canBuildAt, canBuildRoadAt, regenerateTerrain,
  *          getDemand, markDemandDirty,
  *          getPowerMap, markPowerDirty, recomputePowerIfDirty, recomputePower,
@@ -197,7 +197,7 @@ function hasCurrentWorldApi(world: World): boolean {
     return false;
   }
   // Happiness KPI (added service-v7): derives from land value but is its own public read surface.
-  if (typeof world.getHappiness !== 'function') return false;
+  if (typeof world.getHappiness !== 'function' || typeof world.getHappinessParts !== 'function') return false;
   // Terrain integration (added in Task 4): elevation r/w, install, revision, water/build predicates.
   if (
     typeof world.getTerrain !== 'function' ||

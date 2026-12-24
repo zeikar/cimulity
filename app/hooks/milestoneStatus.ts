@@ -12,6 +12,7 @@ import { TAX } from '@/game/core/taxes';
 import type { TaxRate } from '@/game/core/taxes';
 import type { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
+import type { HappinessLack } from './happinessText';
 import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
 
 /** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
@@ -22,9 +23,14 @@ const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more pe
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
 
-/** Replaces the tier advice from Town on, where every building it names is unlocked. */
-const UNHAPPY_ADVICE = 'Unhappy cities fill slowly: add jobs, services and parks.';
-const HIGH_TAX_ADVICE = 'High tax makes people unhappy: lower it in Stats, or add parks.';
+/** Replaces the tier advice from Town on, where every building it names is unlocked, and names only what costs the most happiness. */
+const UNHAPPY_ADVICE: Record<HappinessLack, string> = {
+  land: 'Unhappy: land value is low. Add services and parks near homes.',
+  jobs: 'Unhappy: too many have no job. Zone shops and industry.',
+  budget: 'Unhappy: money is short. Earn more than you spend, and save.',
+  traffic: 'Unhappy: roads are too full. Add a second way round.',
+  tax: 'Unhappy: the tax is high. Lower it in Stats.',
+};
 const LOWER_TAX_ADVICE = 'High tax halves growth: lower it in Stats to grow faster.';
 /** First tier whose advice gives way to it. */
 const UNHAPPY_ADVICE_FROM = 2;
@@ -66,6 +72,8 @@ export type MilestoneInput = {
   laborWarning: string | null;
   /** Happiness has slowed homes for a while; see slowedLately in migrationStatus.ts. */
   slowed: boolean;
+  /** What costs the most happiness; see lackLately in cityStatus.ts. */
+  lack: HappinessLack | null;
 };
 
 export type MilestoneStatus = {
@@ -175,7 +183,7 @@ function goalOf(population: number, milestone: number): MilestoneStatus['goal'] 
 }
 
 /** The next rate down must pay the bills, or the budget warning would ask to raise the tax again. */
-function canLowerTax({ taxRate, nextTaxRate, monthlyIncome, monthlyUpkeep }: MilestoneInput): boolean {
+export function canLowerTax({ taxRate, nextTaxRate, monthlyIncome, monthlyUpkeep }: Pick<MilestoneInput, 'taxRate' | 'nextTaxRate' | 'monthlyIncome' | 'monthlyUpkeep'>): boolean {
   if (nextTaxRate === 'low') return false;
   const lower = nextTaxRate === 'high' ? 'normal' : 'low';
   return (monthlyIncome * TAX[lower].perPerson) / TAX[taxRate].perPerson >= monthlyUpkeep;
@@ -204,12 +212,12 @@ function missingStations(input: MilestoneInput): { text: string; tooDear: boolea
   return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${how}`, tooDear };
 }
 
-function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
-  return slowed && milestone >= UNHAPPY_ADVICE_FROM;
+function isUnhappy({ milestone, slowed, lack }: MilestoneInput): boolean {
+  return slowed && lack !== null && milestone >= UNHAPPY_ADVICE_FROM;
 }
 
 function adviceOf(input: MilestoneInput): string | null {
-  const { population, milestone, wanted, nextStep, employed, unemployed, jobsCapacity } = input;
+  const { population, milestone, wanted, nextStep, employed, unemployed, jobsCapacity, lack } = input;
   const apart = unemployed > 0 && jobsCapacity > employed;
   const done = goalOf(population, milestone) === null;
   const unhappy = isUnhappy(input);
@@ -217,7 +225,7 @@ function adviceOf(input: MilestoneInput): string | null {
   const tooHigh = input.nextTaxRate === 'high' && canLowerTax(input) && missingStations(input) === null;
   // Land left over beside buildings that stand holds a city back less than unhappiness or a high tax does.
   if (nextStep !== null && !done && !((unhappy || tooHigh) && nextStep.partly)) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
-  if (unhappy) return input.taxRate === 'high' && input.nextTaxRate === 'high' && canLowerTax(input) ? HIGH_TAX_ADVICE : UNHAPPY_ADVICE;
+  if (unhappy) return lack === 'jobs' && apart ? APART : UNHAPPY_ADVICE[lack!];
   if (done) return null;
   if (tooHigh) return LOWER_TAX_ADVICE;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.

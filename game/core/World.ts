@@ -124,6 +124,17 @@ export const BUDGET_W_FLOW = 0.5;
 export const BUDGET_DEFICIT_SPAN = 1000;
 /** Initial/empty-city happiness value returned when no residential or jobs buildings exist. */
 export const EMPTY_CITY_HAPPINESS = 0.5;
+/** What each part adds to city happiness; penalties are negative. Their sum, kept within 0 and 1, is the happiness. */
+export interface HappinessParts {
+  /** Up to HAPPINESS_W_LAND, HAPPINESS_W_JOBS and HAPPINESS_W_BUDGET. */
+  readonly land: number;
+  readonly jobs: number;
+  readonly budget: number;
+  readonly traffic: number;
+  /** People in buildings without power. */
+  readonly power: number;
+  readonly tax: number;
+}
 /** Cost to place one ROAD tile. */
 export const ROAD_COST = 10;
 /** Cost to place one zone (R/C/I) tile. */
@@ -363,6 +374,7 @@ export class World {
    * how long homes wait between growth steps (migrationPace.ts), and the rise to Megacity. It never feeds demand or abandonment.
    */
   private happiness: number = EMPTY_CITY_HAPPINESS;
+  private happinessParts: HappinessParts | null = null;
   private happinessDirty: boolean = false;
   private demand: Demand | null = null;
   private demandDirty: boolean = true;
@@ -956,6 +968,12 @@ export class World {
     return this.happiness;
   }
 
+  /** What getHappiness() is made of, or null in a city without homes and jobs, which has only its initial value. */
+  getHappinessParts(): HappinessParts | null {
+    this.recomputeHappinessIfDirty();
+    return this.happinessParts;
+  }
+
   private recomputeHappinessIfDirty(): void {
     if (!this.happinessDirty) return;
     this.recomputeHappiness();
@@ -987,6 +1005,7 @@ export class World {
 
     if (residentialCount === 0 && jobsCapacitySum === 0) {
       this.happiness = EMPTY_CITY_HAPPINESS;
+      this.happinessParts = null;
       this.happinessDirty = false;
       return;
     }
@@ -1010,7 +1029,16 @@ export class World {
     // With only abandoned homes left there are no people, and so nobody in the dark.
     const blackout = darkPeople === 0 ? 0 : BLACKOUT_HAPPINESS * darkPeople / this.getPopulation();
 
-    this.happiness = clamp01(HAPPINESS_W_LAND * landScore + HAPPINESS_W_JOBS * unemploymentCutoffScore + HAPPINESS_W_BUDGET * budgetHealth - HAPPINESS_W_TRAFFIC * congestionIndex - blackout + TAX[this.taxRate].happiness);
+    const parts = {
+      land: HAPPINESS_W_LAND * landScore,
+      jobs: HAPPINESS_W_JOBS * unemploymentCutoffScore,
+      budget: HAPPINESS_W_BUDGET * budgetHealth,
+      traffic: -HAPPINESS_W_TRAFFIC * congestionIndex,
+      power: -blackout,
+      tax: TAX[this.taxRate].happiness,
+    };
+    this.happinessParts = parts;
+    this.happiness = clamp01(parts.land + parts.jobs + parts.budget + parts.traffic + parts.power + parts.tax);
     this.happinessDirty = false;
   }
 

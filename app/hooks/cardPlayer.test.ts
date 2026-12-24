@@ -154,9 +154,12 @@ class CardPlayer {
     } else if (/zone more blocks/i.test(text)) {
       if (!this.serve()) this.zone(HOMES, SHOPS, HOMES, INDUSTRY);
     } else if (/zone commercial (?:and industrial too|or industrial land beside a road)\.$/i.test(text)) this.zone(SHOPS, INDUSTRY);
-    else if (/: add jobs(?:, services)? and parks\.$/.test(text)) {
+    else if (/: add jobs and parks\.$/.test(text)) {
       this.zone(SHOPS, INDUSTRY);
-      if (text.includes('services')) this.serve();
+      this.buildPark();
+    } else if (text.endsWith(' have no job. Zone shops and industry.')) this.zone(SHOPS, INDUSTRY);
+    else if (text.endsWith(' Add services and parks near homes.')) {
+      this.serve();
       this.buildPark();
     } else if (text.endsWith(': cut taxes or add parks.')) this.world.chooseTaxRate('low');
     else if (text.endsWith(' See busy roads in Data.')) this.buildStation();

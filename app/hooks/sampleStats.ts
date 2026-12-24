@@ -3,6 +3,7 @@
 // Display only, never saved: it starts again with each visit to a city.
 
 import type { BuildingType } from '@/game/core/Building';
+import type { HappinessLack } from './happinessText';
 
 export const STATS_HISTORY_CAPACITY = 240;
 
@@ -15,6 +16,8 @@ export type StatsSample = {
   unemploymentRate: number;
   /** See MigrationStatus. */
   slowed: boolean;
+  /** What costs the most happiness, while that slows homes. */
+  lack: HappinessLack | null;
   /** See wantedTypes. */
   wanted: readonly BuildingType[];
 };

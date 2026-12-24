@@ -119,6 +119,7 @@ function makeFullApiStub() {
     recomputeLandValueIfDirty: () => {},
     recomputeLandValue: () => {},
     getHappiness: () => 0.5,
+    getHappinessParts: () => null,
     getTerrain: () => null,
     installTerrain: () => {},
     getTerrainRevision: () => 0,

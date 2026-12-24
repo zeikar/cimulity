@@ -3,6 +3,7 @@
 import type { TaxRate } from '@/game/core/taxes';
 import type { TickUpdate } from '@/game/engine';
 import type { BudgetStatus } from '@/app/hooks/budgetStatus';
+import { happinessRows } from '@/app/hooks/happinessText';
 import type { LaborStatus } from '@/app/hooks/laborStatus';
 import type { MigrationStatus } from '@/app/hooks/migrationStatus';
 import type { StatsSample } from '@/app/hooks/sampleStats';
@@ -27,8 +28,17 @@ const percent = (share: number) => `${Math.round(share * 100)}%`;
 export function StatsPanel({ sim, budget, labor, migration, samples, className, onTax, onClose }: StatsPanelProps) {
   const { date, demand } = sim;
   const tax = taxText(sim);
+  const parts = happinessRows(sim);
   return (
     <Panel title="Stats" note={`Year ${date.year}, Month ${date.month}, Day ${date.day}`} className={className} onClose={onClose}>
+      {/* First, because the happiness figure in the bar opens this panel, and a phone shows only the top of it. */}
+      <Row label="Happiness">{percentDown(sim.happiness)}</Row>
+      {parts && (
+        <div className="grid grid-cols-[minmax(max-content,1fr)_1fr] gap-x-3 text-[12px]">
+          {parts.map(({ label, value }) => <Row key={label} label={label}>{value}</Row>)}
+        </div>
+      )}
+      <div className="my-1.5 border-t border-line" />
       <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
       <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
       {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}

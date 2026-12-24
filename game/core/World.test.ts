@@ -2699,6 +2699,7 @@ describe('World.getHappiness() — range and empty-city default', () => {
     // Dirty via setMoney so the lazy path runs recomputeHappiness (not the stale cache).
     world.setMoney(STARTING_FUNDS);
     expect(world.getHappiness()).toBe(EMPTY_CITY_HAPPINESS);
+    expect(world.getHappinessParts()).toBeNull();
   });
 });
 
@@ -2823,6 +2824,13 @@ describe('World.getHappiness() — employment sensitivity', () => {
       HAPPINESS_W_TRAFFIC * congestionIndex;
 
     expect(happinessBalanced).toBeCloseTo(expected, 8);
+    const parts = worldBalanced.getHappinessParts()!;
+    expect(parts).toMatchObject({ jobs: HAPPINESS_W_JOBS, tax: 0 });
+    expect(parts.land).toBeCloseTo(HAPPINESS_W_LAND * landScore, 8);
+    expect(parts.budget).toBeCloseTo(HAPPINESS_W_BUDGET * budgetHealth, 8);
+    expect(parts.traffic).toBeCloseTo(-HAPPINESS_W_TRAFFIC * congestionIndex, 8);
+    expect(Object.values(parts).reduce((sum, part) => sum + part, 0)).toBeCloseTo(happinessBalanced, 8);
+    expect(worldAllR.getHappinessParts()).toMatchObject({ jobs: 0 });
     expect(happinessBalanced).toBeGreaterThan(worldAllR.getHappiness());
   });
 });

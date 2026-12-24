@@ -6,6 +6,7 @@ import type { StatsSample } from './sampleStats';
 import { missingForGrowth } from '@/game/core/milestones';
 import { createRng } from '@/game/core/prng';
 import { World, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
+import type { HappinessParts } from '@/game/core/World';
 import { executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import type { TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
@@ -551,6 +552,7 @@ describe('buildings that no road touches', () => {
 
 describe('the unhappy advice', () => {
   const MORE_JOBS = 'Homes need jobs: zone shops and industry by a road near services.';
+  const TOO_FEW_JOBS = 'Unhappy: too many have no job. Zone shops and industry.';
   /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`, with or without one zoned tile on a slope. */
   const adviceOver600Ticks = (step: number, leftover = false) => {
     const world = new World(64, 64, { regenerate: false });
@@ -582,10 +584,40 @@ describe('the unhappy advice', () => {
   };
 
   it.each([1, 3])('stays while the slowdown comes and goes, with a look every %i ticks', (step) => {
-    expect(adviceOver600Ticks(step)).toEqual([MORE_JOBS, 'Out of flat land? Level hills and shores, then zone more blocks.', MORE_JOBS, 'Unhappy cities fill slowly: add jobs, services and parks.']);
+    expect(adviceOver600Ticks(step)).toEqual([MORE_JOBS, 'Out of flat land? Level hills and shores, then zone more blocks.', MORE_JOBS, TOO_FEW_JOBS]);
   });
 
   it.each([1, 3])('stays also with zoned land left over on a slope, with a look every %i ticks', (step) => {
-    expect(adviceOver600Ticks(step, true)).toEqual([MORE_JOBS, 'Marked Residential land is on a slope. Bulldoze it, zone flat land.', MORE_JOBS, 'Unhappy cities fill slowly: add jobs, services and parks.']);
+    expect(adviceOver600Ticks(step, true)).toEqual([MORE_JOBS, 'Marked Residential land is on a slope. Bulldoze it, zone flat land.', MORE_JOBS, TOO_FEW_JOBS]);
+  });
+
+  it('keeps its part while others cost more for a moment, but drops the tax as soon as it can no longer be cut', () => {
+    const city = new City(3).build(STREET, PLANT, [HOMES, 12, 11, 20, 14], [SHOPS, 21, 11, 25, 14], [INDUSTRY, 26, 11, 30, 14]).run(3 * ZONE_GROWTH_INTERVAL);
+    const base = { ...tickUpdate(city.world), demand: { residential: 1, commercial: 1, industrial: 1 }, happiness: 0.5, missingForGrowth: [], missingForNext: [], offRoad: [], nextSteps: [], monthlyIncome: 100_000, employed: 100, unemployed: 0 };
+    const parts = (change: Partial<HappinessParts>) => ({ land: 0.35, jobs: 0.3, budget: 0.2, traffic: 0, power: 0, tax: 0, ...change });
+    const [LAND, JOBS, TAX_HIGH] = [parts({ land: 0.2 }), parts({ jobs: 0 }), parts({ tax: -0.2 })];
+    let samples: StatsSample[] = [];
+    let tick = 0;
+    const adviceAfter = (ticks: number, change: Partial<TickUpdate>) => {
+      const seen = new Set<string | null>();
+      for (let i = 0; i < ticks; i++) {
+        const sim = { ...base, tick: tick++, ...change };
+        samples = nextHistory(samples, sampleOf(sim));
+        seen.add(cityStatus(sim, samples).milestone.advice);
+      }
+      return [...seen];
+    };
+    adviceAfter(32, { happinessParts: LAND });
+    const land = 'Unhappy: land value is low. Add services and parks near homes.';
+    expect(adviceAfter(1, { happinessParts: LAND })).toEqual([land]);
+    // Jobs fall and come back with every growth pass, also with happy days between.
+    for (let i = 0; i < 3; i++) expect([...adviceAfter(8, { happinessParts: JOBS }), ...adviceAfter(8, { happinessParts: LAND }), ...adviceAfter(4, { happinessParts: JOBS, happiness: 0.8 })]).toEqual([land, land, land]);
+    expect(adviceAfter(40, { happinessParts: JOBS })).toEqual([land, TOO_FEW_JOBS]);
+
+    const high = { happinessParts: TAX_HIGH, taxRate: 'high', nextTaxRate: 'high' } as const;
+    expect(adviceAfter(40, high)).toEqual([TOO_FEW_JOBS, 'Unhappy: the tax is high. Lower it in Stats.']);
+    expect(adviceAfter(1, { ...high, nextTaxRate: 'normal' })).toEqual([land]);
+    // Normal would not pay the bills, so nothing says to lower it.
+    expect(adviceAfter(1, { ...high, money: 1e6, monthlyUpkeep: 99_000 })).toEqual([land]);
   });
 });

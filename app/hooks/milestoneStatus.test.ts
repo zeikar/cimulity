@@ -15,7 +15,7 @@ const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'indust
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -80,7 +80,7 @@ describe('milestoneStatus', () => {
 
   it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {
     const labor = laborStatus({ employed: 0, unemployed: 35, jobsCapacity: 0 });
-    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, congestion: 0, unemploymentRate: labor.rate, slowed: false, wanted: [] }));
+    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
     const missing = { missingForNext: missingForNext(1, []), missingForGrowth: missingForGrowth([]) };
     expect(status(35, 1, { ...missing, laborWarning: laborWarning(labor, samples) })).toMatchObject({
       notice: { tone: 'warn', text: '100% of workers have no job. Zone commercial or industrial land beside a road.' },
@@ -179,10 +179,8 @@ describe('milestoneStatus', () => {
   it('never asks for a rate that another sentence would take back', () => {
     // 150,000 on High are 125,000 on Normal and 100,000 on Low.
     const high = { taxRate: 'high', nextTaxRate: 'high', monthlyIncome: 150_000 } as const;
-    for (const slowed of [false, true]) {
-      expect(status(900, CITY, { ...high, slowed, monthlyUpkeep: 125_000 }).advice).toMatch(/lower it in Stats/);
-      expect(status(900, CITY, { ...high, slowed, monthlyUpkeep: 125_001 }).advice).not.toMatch(/lower it in Stats/);
-    }
+    expect(status(900, CITY, { ...high, monthlyUpkeep: 125_000 }).advice).toMatch(/lower it in Stats/);
+    expect(status(900, CITY, { ...high, monthlyUpkeep: 125_001 }).advice).not.toMatch(/lower it in Stats/);
     const unhappy = (rest: Partial<MilestoneInput>) => status(8000, METROPOLIS, { happiness: 0.6, ...rest }).needs;
     expect(unhappy({ ...high, monthlyUpkeep: 125_001 })).toMatch(/: add jobs and parks\.$/);
     const normal = { taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 125_000 } as const;
@@ -195,7 +193,7 @@ describe('milestoneStatus', () => {
 
   it('the unhappy advice outranks the stations, but not the happiness Megacity waits for; beside a notice the stations are back', () => {
     const slowed = true;
-    expect(status(3000, METROPOLIS, { slowed, centralStations: 3 })).toMatchObject({ needs: null, advice: 'Unhappy cities fill slowly: add jobs, services and parks.' });
+    expect(status(3000, METROPOLIS, { slowed, centralStations: 3 })).toMatchObject({ needs: null, advice: 'Unhappy: land value is low. Add services and parks near homes.' });
     expect(status(3000, METROPOLIS, { slowed, centralStations: 3, budgetWarning: 'money' })).toMatchObject({ needs: 'Megacity needs 6 Central Stations (3 now). See busy roads in Data.', advice: null });
     expect(status(8000, METROPOLIS, { slowed, centralStations: 3, happiness: 0.5 }).needs).toMatch(/75% happiness \(now 50%\)/);
   });
@@ -205,7 +203,7 @@ describe('milestoneStatus', () => {
   });
 
   it('from Town on, a slowed city gets the unhappy advice; the missing list and notices still outrank it', () => {
-    const unhappy = 'Unhappy cities fill slowly: add jobs, services and parks.';
+    const unhappy = 'Unhappy: land value is low. Add services and parks near homes.';
     const slowed = true;
     expect(status(500, 2, { slowed }).advice).toBe(unhappy);
     for (const milestone of [CITY, METROPOLIS, MEGACITY]) expect(status(1200, milestone, { slowed }).advice).toBe(unhappy);
@@ -214,10 +212,24 @@ describe('milestoneStatus', () => {
     expect(status(150, 1, { slowed }).advice).toBe('Zone more blocks, and give them all four services.');
   });
 
-  it('blames a high tax for unhappiness only while it is in force and still chosen', () => {
-    const at = (taxRate: TaxRate, nextTaxRate: TaxRate) => status(1200, CITY, { slowed: true, taxRate, nextTaxRate }).advice;
-    expect(at('high', 'high')).toBe('High tax makes people unhappy: lower it in Stats, or add parks.');
-    for (const [now, next] of [['high', 'normal'], ['normal', 'high'], ['low', 'low']] as const) expect(at(now, next)).toMatch(/^Unhappy cities/);
+  it.each([
+    ['land', 'Unhappy: land value is low. Add services and parks near homes.'],
+    ['jobs', 'Unhappy: too many have no job. Zone shops and industry.'],
+    ['budget', 'Unhappy: money is short. Earn more than you spend, and save.'],
+    ['traffic', 'Unhappy: roads are too full. Add a second way round.'],
+    ['tax', 'Unhappy: the tax is high. Lower it in Stats.'],
+  ] as const)('names only what costs the most happiness: %s', (lack, advice) => {
+    expect(status(1200, CITY, { slowed: true, lack }).advice).toBe(advice);
+    expect(advice.length).toBeLessThanOrEqual(70);
+  });
+
+  it('asks an unhappy city to join the open jobs that the jobless cannot reach, not for more of them', () => {
+    const jobs = { slowed: true, unemployed: 20, employed: 80, jobsCapacity: 150 };
+    expect(status(1200, CITY, { ...jobs, lack: 'jobs' }).advice).toBe('Workers without a job have no road to the open jobs: join them.');
+    expect(status(1200, CITY, { ...jobs, lack: 'land' }).advice).toMatch(/^Unhappy: land value/);
+  });
+
+  it('does not ask to cut the taxes again', () => {
     expect(status(8000, METROPOLIS, { happiness: 0.6, taxRate: 'high', nextTaxRate: 'low' }).needs).toMatch(/add jobs and parks\.$/);
   });
 
@@ -226,7 +238,7 @@ describe('milestoneStatus', () => {
     for (const milestone of [2, CITY, METROPOLIS, MEGACITY]) {
       const at = (rest: Partial<MilestoneInput>) => status(700, milestone, { centralStations: 2, money: 0, ...rest });
       expect(at({ nextStep: slope }).advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
-      expect(at({ nextStep: slope, slowed: true })).toMatchObject({ needs: null, advice: 'Unhappy cities fill slowly: add jobs, services and parks.' });
+      expect(at({ nextStep: slope, slowed: true })).toMatchObject({ needs: null, advice: 'Unhappy: land value is low. Add services and parks near homes.' });
       expect(at({ nextStep: { ...slope, what: 'join', partly: false }, slowed: true }).advice).toBe("The Residential zone has no power: join its road to the Power Plant's.");
     }
   });
