@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { roadAutoTile } from '../../roadAutoTile';
+import type { TilePoint } from '../../roadSurface';
+import { Turn, type Direction } from '../../turn';
+import { PAVEMENT, ROAD } from '../style/groundColors';
+import { isPaved, openWater, pavementShapes, quaySides, roadShapes } from './roadDrawing';
+
+type Offset = [number, number];
+const N: Offset = [0, -1], E: Offset = [1, 0], S: Offset = [0, 1], W: Offset = [-1, 0];
+const PLACES: [string, Offset[]][] = [
+  ['alone', []], ['an end', [E]], ['straight', [N, S]], ['straight, the other way', [E, W]],
+  ['a bend N E', [N, E]], ['a bend E S', [E, S]], ['a bend S W', [S, W]], ['a bend W N', [W, N]],
+  ['a tee without N', [E, S, W]], ['a tee without W', [N, E, S]], ['a cross', [N, E, S, W]], ['a staircase', [N, E, [-1, -1], [1, 1]]],
+];
+
+const shapes = (offsets: Offset[], paved = true, x = 0, y = 0) => {
+  const isRoad = (dx: number, dy: number) => offsets.some(([ox, oy]) => ox === dx && oy === dy);
+  return roadShapes((dx, dy) => ({ x: x + dx, y: y + dy }), roadAutoTile(isRoad), paved, isRoad);
+};
+/** Where a shape meets one side of the tile, along it. */
+const onSide = (points: TilePoint[], [dx, dy]: Offset) =>
+  points.filter(([u, v]) => Math.abs((dx ? u : v) - (dx + dy > 0 ? 1 : 0)) < 1e-9).map(([u, v]) => +(dx ? v : u).toFixed(6)).sort();
+
+describe('pavementShapes', () => {
+  /** A road along y from 0 to `last`, with a lot beside its first tile, seen from tile (0, y). */
+  const at = (y: number, last: number, lots: Offset[] = [[1, 0]]) => {
+    const isRoad = (dx: number, dy: number) => dx === 0 && y + dy >= 0 && y + dy <= last;
+    const isLot = (dx: number, dy: number) => lots.some(([lx, ly]) => lx === dx && ly === y + dy);
+    return pavementShapes(roadAutoTile(isRoad), isRoad, isLot);
+  };
+
+  it('covers a tile in town and none out of it', () => {
+    expect(at(0, 9)[0].color).toBe(PAVEMENT.base);
+    expect(at(5, 9)).toEqual([]);
+    expect(pavementShapes(roadAutoTile(() => false), () => false, undefined)).toEqual([]);
+  });
+
+  it('is round where the pavement ends, and keeps it on the last tile of a road', () => {
+    // The lot touches tiles 0 and 1; the road goes on without a pavement after tile 1, or ends with tile 2.
+    expect(at(1, 9)[0].points.length).toBeGreaterThan(4);
+    expect(at(2, 9)).toEqual([]);
+    expect(at(2, 2)[0].points.length).toBeGreaterThan(4);
+    expect(at(1, 2)[0].points).toHaveLength(4);
+  });
+});
+
+describe('a road by the water', () => {
+  /** Water in the north, up to the row before the road. */
+  const height = (_: number, dy: number) => (dy <= 1 ? 0 : 1);
+
+  it('has a wall towards the water and none towards land or road', () => {
+    const isRoad = (dx: number, dy: number) => dx === 1 && dy === 0;
+    // Water to the north and west, the road to the east, a slope to the south.
+    const sides = quaySides(isRoad, openWater(isRoad, height));
+    expect(sides.map(({ towards, ends }) => [towards, ends])).toEqual([[N, [[0, 0], [1, 0]]], [W, [[0, 1], [0, 0]]]]);
+    // To the south of the one to the west there is land.
+    expect(sides.map(({ goesOn }) => goesOn)).toEqual([[true, true], [false, true]]);
+  });
+
+  it('has a pavement up to the wall, also out of town and where a pier has a junction', () => {
+    const cross = (dx: number, dy: number) => dx === 0 || dy === 0;
+    const sea = openWater(cross, () => 0);
+    expect(isPaved(cross, () => false)).toBe(false);
+    expect(isPaved(cross, () => false, 0, 0, sea)).toBe(true);
+    const end = (dx: number, dy: number) => dx >= 0 && dy === 0;
+    const [ground] = pavementShapes(roadAutoTile(end), end, () => false, openWater(end, () => 0));
+    expect(ground.points).toEqual([[1, 0], [1, 1], [0, 1], [0, 0]]);
+  });
+});
+
+describe('roadShapes', () => {
+  it.each(PLACES)('%s: reaches its neighbours at the same width, and no other side', (_, offsets) => {
+    const [kerb, asphalt] = shapes(offsets);
+    expect([kerb.color, asphalt.color]).toEqual([ROAD.kerb, ROAD.asphalt]);
+    for (const side of [N, E, S, W]) {
+      const goesOn = offsets.some(([dx, dy]) => dx === side[0] && dy === side[1]);
+      expect(onSide(kerb.points, side)).toEqual(goesOn ? [0.185, 0.815] : []);
+      expect(onSide(asphalt.points, side)).toEqual(goesOn ? [0.22, 0.78] : []);
+    }
+  });
+
+  it.each(PLACES)('%s: stays on its tile, with the marks on the asphalt', (_, offsets) => {
+    const [, asphalt, ...marks] = shapes(offsets);
+    for (const { points } of shapes(offsets)) for (const [u, v] of points) {
+      expect(Math.min(u, v)).toBeGreaterThan(-1e-9);
+      expect(Math.max(u, v)).toBeLessThan(1 + 1e-9);
+    }
+    const inside = ([u, v]: TilePoint) => asphalt.points.reduce((is, [au, av], i, all) => {
+      const [bu, bv] = all[(i + 1) % all.length];
+      return av > v !== bv > v && u < au + ((v - av) / (bv - av)) * (bu - au) ? !is : is;
+    }, false);
+    for (const { points } of marks) expect(points.every(inside)).toBe(true);
+  });
+
+  it('has crossings before some junctions, on paved roads only', () => {
+    const beforeJunction: Offset[] = [N, S, [-1, -1], [1, -1]];
+    const marks = (paved: boolean) => Array.from({ length: 40 }, (_, x) => shapes(beforeJunction, paved, x, 3).length - 2);
+    // Two dashes, or five stripes and one dash.
+    expect(new Set(marks(true))).toEqual(new Set([2, 6]));
+    expect(new Set(marks(false))).toEqual(new Set([2]));
+    expect(shapes([N, S, [1, -1]], true).length - 2).toBe(2);
+  });
+
+  it('has them at the same places from every side', () => {
+    // Streets every four tiles, one way and the other.
+    const size = 24;
+    const isCoreRoad = (x: number, y: number) => x >= 0 && y >= 0 && x < size && y < size && (x % 4 === 1 || y % 4 === 1);
+    const crossings = ([0, 1, 2, 3] as Direction[]).map((direction) => {
+      const turn = new Turn(direction, size, size);
+      const places: string[] = [];
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const coreAt = (dx: number, dy: number) => turn.coreTile({ x: x + dx, y: y + dy });
+        const isRoad = (dx: number, dy: number) => { const core = coreAt(dx, dy); return isCoreRoad(core.x, core.y); };
+        if (!isRoad(0, 0)) continue;
+        for (const { points, color } of roadShapes(coreAt, roadAutoTile(isRoad), true, isRoad)) {
+          if (color !== ROAD.mark) continue;
+          const middle = turn.corePoint({
+            x: x + points.reduce((sum, [u]) => sum + u, 0) / points.length,
+            y: y + points.reduce((sum, [, v]) => sum + v, 0) / points.length,
+          });
+          places.push(`${middle.x.toFixed(3)} ${middle.y.toFixed(3)}`);
+        }
+      }
+      return places.sort();
+    });
+    expect(crossings[0].length).toBeGreaterThan(100);
+    for (const other of crossings.slice(1)) expect(other).toEqual(crossings[0]);
+  });
+});

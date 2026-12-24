@@ -107,11 +107,11 @@ export const SLOPE_LIGHT: readonly [number, number] = [-Math.cos(Math.PI / 8), M
 /** Brightness that a slope of 45 degrees (in the lighting model) towards the light gains, or loses away from it. */
 export const SLOPE_CONTRAST = 0.55;
 
-/** No darker than this, however steep: a building's shadow on flat ground is at 0.65. */
-export const DARKEST = 0.75;
+/** No darker than this, however steep: a hill is a soft swell in the meadow, not folded paper. */
+export const DARKEST = 0.84;
 
 /** No brighter than this: more would wash out the light colours of the ground, sand first. */
-export const BRIGHTEST = 1.25;
+export const BRIGHTEST = 1.1;
 
 /**
  * Stylized shadow-length scale, applied as a multiplier on the physically-derived
@@ -136,6 +136,17 @@ export function faceBrightness([nx, ny, nz]: Vec3): number {
   // screen: lit it would look like a scratch, dark it looks like the crease behind a ridge.
   const lit = nx < 0 && ny < 0 ? -Math.abs(towardsLight) : towardsLight;
   return Math.min(BRIGHTEST, Math.max(DARKEST, 1 + SLOPE_CONTRAST * lit));
+}
+
+/** How much of the darkness of a slope each of red, green and blue takes, as powers of its brightness. */
+export type ShadeHue = readonly [number, number, number];
+export const NEUTRAL_SHADE: ShadeHue = [0.95, 1, 0.9];
+export const SAND_SHADE: ShadeHue = [0.62, 0.9, 1.1];
+
+/** The colour of ground on a slope in the shade. Brightness above 1 leaves it as it is. */
+export function slopeTint(color: number, brightness: number, hue: ShadeHue): number {
+  if (brightness >= 1) return color;
+  return [16, 8, 0].reduce((sum, shift, i) => sum | (Math.round(((color >> shift) & 255) * brightness ** hue[i]) << shift), 0);
 }
 
 // ---------------------------------------------------------------------------

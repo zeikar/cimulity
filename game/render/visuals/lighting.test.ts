@@ -91,9 +91,9 @@ describe('faceBrightness', () => {
   });
   it('grows with the slope towards the light and falls away from it, within its limits', () => {
     const slope = (rise: number) => faceBrightness(normalize([-rise, 0, 1]));
-    expect(slope(0.2)).toBeGreaterThan(1);
-    expect(slope(0.4)).toBeGreaterThan(slope(0.2));
-    expect(slope(-0.4)).toBeLessThan(slope(-0.2));
+    expect(slope(0.05)).toBeGreaterThan(1);
+    expect(slope(0.1)).toBeGreaterThan(slope(0.05));
+    expect(slope(-0.1)).toBeLessThan(slope(-0.05));
     expect(slope(5)).toBe(BRIGHTEST);
     expect(slope(-5)).toBe(DARKEST);
   });

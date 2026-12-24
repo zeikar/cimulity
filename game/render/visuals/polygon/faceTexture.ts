@@ -2,11 +2,13 @@
  * Loads the ground, yard and decoration textures. Buildings are flat vector drawings and use none.
  */
 
-import { Assets, Texture } from 'pixi.js';
+import { Assets, BufferImageSource, CanvasSource, Texture } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
-import { BRIGHTEST } from '../lighting';
 import { greyOf } from '@/game/render/dataViewColors';
 import { WATER_FRAMES, waterFrame } from '@/game/render/life/waterFrames';
+import { BRIGHTEST, DARKEST } from '../lighting';
+import { SLOPE } from '../style/groundColors';
+import { decoHash } from './decorationPlacement';
 
 // next.config sets basePath '/cimulity' in production; mirror it here via the
 // inlined env var so runtime asset URLs resolve under GitHub Pages (Next does
@@ -15,11 +17,11 @@ const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
 const GRASS_URL = `${BASE_PATH}/textures/grass.png`;
 const WATER_URL = `${BASE_PATH}/textures/water.png`;
-const ROAD_URL = `${BASE_PATH}/textures/road.png`;
 const PARK_URL = `${BASE_PATH}/textures/park.png`;
 const DIRT_URL = `${BASE_PATH}/textures/dirt.png`;
 const SAND_URL = `${BASE_PATH}/textures/sand.png`;
 const ROCK_URL = `${BASE_PATH}/textures/rock.png`;
+const PLOT_URL = `${BASE_PATH}/textures/plot.png`;
 const YARD_RESIDENTIAL_URL = `${BASE_PATH}/textures/yard-residential.png`;
 const YARD_COMMERCIAL_URL = `${BASE_PATH}/textures/yard-commercial.png`;
 const YARD_INDUSTRIAL_URL = `${BASE_PATH}/textures/yard-industrial.png`;
@@ -30,11 +32,11 @@ const FLOWERBED_URL = `${BASE_PATH}/textures/flowerbed.png`;
 
 let grassTexture: Texture | null = null;
 let waterTexture: Texture | null = null;
-let roadTexture: Texture | null = null;
 let parkTexture: Texture | null = null;
 let dirtTexture: Texture | null = null;
 let sandTexture: Texture | null = null;
 let rockTexture: Texture | null = null;
+let plotTexture: Texture | null = null;
 let yardResidentialTexture: Texture | null = null;
 let yardCommercialTexture: Texture | null = null;
 let yardIndustrialTexture: Texture | null = null;
@@ -42,22 +44,22 @@ let tree0Texture: Texture | null = null;
 let tree1Texture: Texture | null = null;
 let benchTexture: Texture | null = null;
 let flowerbedTexture: Texture | null = null;
-/** Ground texture → the same one BRIGHTEST times as bright, for slopes in the light: a tint can only darken. */
-const sunlit = new Map<Texture, Texture>();
+/** A strip that runs from the darkest slope to the brightest, clear in the middle, to be laid over ground of any colour. */
+const shades = new Map<keyof typeof SLOPE, Texture>();
+/** Pixels of the strip. */
+export const SHADE = { length: 128, width: 64 } as const;
 /** Decoration texture → the same one without colour, for the data views. */
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
 let waterCanvases: HTMLCanvasElement[] = [];
 
+/** Smooth at every zoom: the pictures are drawn for zoom 2 and get smaller copies of themselves for the zooms below. */
+const SMOOTH = { scaleMode: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 4 } as const;
+
 function loadTexture(url: string): Promise<Texture | null> {
   // No asset loader without a browser (headless vitest mounts visuals directly).
   if (typeof window === 'undefined') return Promise.resolve(null);
-  return Assets.load<Texture>(url)
-    .then((t) => {
-      t.source.scaleMode = 'nearest';
-      t.source.wrapMode = 'repeat';
-      return t;
-    })
+  return Assets.load<Texture>({ src: url, data: { ...SMOOTH, addressMode: 'repeat' } })
     .catch((err) => {
       console.warn(`[faceTexture] failed to load ${url}`, err);
       return null;
@@ -65,7 +67,7 @@ function loadTexture(url: string): Promise<Texture | null> {
 }
 
 /** The picture of `texture` after `change` has drawn on it, or null where a canvas cannot be used. */
-function changedPicture({ source: { resource, width, height } }: Texture, change: (context: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void): HTMLCanvasElement | null {
+function changedPicture({ source: { resource, pixelWidth: width, pixelHeight: height } }: Texture, change: (context: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -80,19 +82,22 @@ function changedPicture({ source: { resource, width, height } }: Texture, change
 function changedCopy(texture: Texture, change: Parameters<typeof changedPicture>[1]): Texture | null {
   const canvas = changedPicture(texture, change);
   if (!canvas) return null;
-  const copy = Texture.from(canvas);
-  copy.source.scaleMode = 'nearest';
-  copy.source.wrapMode = 'repeat';
-  return copy;
+  const { resolution, addressMode } = texture.source;
+  return new Texture({ source: new CanvasSource({ ...SMOOTH, resource: canvas, resolution, addressMode }) });
 }
 
-function addSunlit(texture: Texture): void {
-  const copy = changedCopy(texture, (context) => {
-    context.globalCompositeOperation = 'lighter';
-    context.globalAlpha = BRIGHTEST - 1;
-    context.drawImage(texture.source.resource, 0, 0);
-  });
-  if (copy) sunlit.set(texture, copy);
+function drawShade({ shade, sun, strength }: (typeof SLOPE)[keyof typeof SLOPE]): Texture {
+  const { length, width } = SHADE;
+  const resource = new Uint8Array(length * width * 4);
+  for (let i = 0; i < length; i++) {
+    const light = DARKEST + ((i + 0.5) / length) * (BRIGHTEST - DARKEST);
+    const color = light < 1 ? shade : sun;
+    const alpha = light < 1 ? (1 - light) * strength[0] : (light - 1) * strength[1];
+    const rgba = [((color >> 16) & 255) * alpha, ((color >> 8) & 255) * alpha, (color & 255) * alpha, 255 * alpha];
+    // Half of the pixels rounded up and half down: with whole steps, a run this soft shows as fine parallel lines.
+    for (let j = 0; j < width; j++) rgba.forEach((value, k) => { resource[(j * length + i) * 4 + k] = Math.floor(value + (decoHash(i, j, k, 71) % 1000) / 1000); });
+  }
+  return new Texture({ source: new BufferImageSource({ resource, width: length, height: width, alphaMode: 'premultiplied-alpha', scaleMode: 'linear', addressMode: 'clamp-to-edge' }) });
 }
 
 function addGrey(texture: Texture): void {
@@ -131,11 +136,11 @@ export async function preloadFaceTextures(): Promise<void> {
   const jobs: Promise<void>[] = [];
   jobs.push(loadTexture(GRASS_URL).then((t) => { grassTexture = t; }));
   jobs.push(loadTexture(WATER_URL).then((t) => { waterTexture = t; }));
-  jobs.push(loadTexture(ROAD_URL).then((t) => { roadTexture = t; }));
   jobs.push(loadTexture(PARK_URL).then((t) => { parkTexture = t; }));
   jobs.push(loadTexture(DIRT_URL).then((t) => { dirtTexture = t; }));
   jobs.push(loadTexture(SAND_URL).then((t) => { sandTexture = t; }));
   jobs.push(loadTexture(ROCK_URL).then((t) => { rockTexture = t; }));
+  jobs.push(loadTexture(PLOT_URL).then((t) => { plotTexture = t; }));
   jobs.push(loadTexture(YARD_RESIDENTIAL_URL).then((t) => { yardResidentialTexture = t; }));
   jobs.push(loadTexture(YARD_COMMERCIAL_URL).then((t) => { yardCommercialTexture = t; }));
   jobs.push(loadTexture(YARD_INDUSTRIAL_URL).then((t) => { yardIndustrialTexture = t; }));
@@ -144,9 +149,9 @@ export async function preloadFaceTextures(): Promise<void> {
   jobs.push(loadTexture(BENCH_URL).then((t) => { benchTexture = t; }));
   jobs.push(loadTexture(FLOWERBED_URL).then((t) => { flowerbedTexture = t; }));
   await Promise.all(jobs);
-  // Only what can lie on a slope. A second city finds the same textures, already done.
-  for (const texture of [grassTexture, roadTexture, dirtTexture, sandTexture, rockTexture]) {
-    if (texture && !sunlit.has(texture)) addSunlit(texture);
+  // A second city finds these already done.
+  for (const kind of ['grass', 'neutral'] as const) {
+    if (!shades.has(kind) && typeof document !== 'undefined') shades.set(kind, drawShade(SLOPE[kind]));
   }
   for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture]) {
     if (texture && !grey.has(texture)) addGrey(texture);
@@ -159,9 +164,14 @@ export function getGreyTexture(texture: Texture): Texture {
   return grey.get(texture) ?? texture;
 }
 
-/** The texture BRIGHTEST times as bright, or null if it has no such copy. */
-export function getSunlitTexture(texture: Texture): Texture | null {
-  return sunlit.get(texture) ?? null;
+/** Shade and sun to lay over ground on a slope, or null without a canvas. */
+export function getShadeTexture(kind: keyof typeof SLOPE): Texture | null {
+  return shades.get(kind) ?? null;
+}
+
+/** Where on that strip a brightness is, in its pixels. */
+export function shadeAt(light: number): number {
+  return ((light - DARKEST) / (BRIGHTEST - DARKEST)) * SHADE.length;
 }
 
 /** Grass terrain texture (COLOUR), or null until loaded (caller draws flat grass then). */
@@ -172,11 +182,6 @@ export function getGrassTexture(): Texture | null {
 /** Water terrain texture (COLOUR), or null until loaded (caller draws flat water then). */
 export function getWaterTexture(): Texture | null {
   return waterTexture;
-}
-
-/** Road asphalt texture (opaque COLOUR), or null until loaded (caller draws flat-colour bands then). */
-export function getRoadTexture(): Texture | null {
-  return roadTexture;
 }
 
 /** Park lawn terrain texture (COLOUR), or null until loaded (caller draws flat park colour then). */
@@ -201,6 +206,11 @@ export function getRockTexture(): Texture | null {
   return rockTexture;
 }
 
+/** Ground of an empty zone, near white for the tint of its type, or null until loaded (flat fallback). */
+export function getPlotTexture(): Texture | null {
+  return plotTexture;
+}
+
 /** Per-type yard ground texture (COLOUR) displayed around zone buildings, or null until loaded (flat fallback). */
 export function getYardTexture(type: BuildingType): Texture | null {
   switch (type) {
@@ -210,7 +220,7 @@ export function getYardTexture(type: BuildingType): Texture | null {
   }
 }
 
-/** Tree decoration texture (COLOUR+alpha), or null until loaded. variant 0 = round deciduous, 1 = conifer. */
+/** Tree decoration texture (COLOUR+alpha), or null until loaded. variant 0 = a round crown, 1 = a tall one. */
 export function getTreeTexture(variant: 0 | 1): Texture | null {
   return variant === 0 ? tree0Texture : tree1Texture;
 }

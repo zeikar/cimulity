@@ -1,7 +1,8 @@
 import { Container, Graphics } from 'pixi.js';
 import { projectTileCornerScreen } from '@/game/render/IsoTransform';
 import { computeTerrainZIndex } from '@/game/render/terrain/terrainZIndex';
-import { baseColor, lerpToWhite } from './cubePalette';
+import { TEXTURE_PX_PER_TILE } from '../style/groundColors';
+import { HOME_YARD, PLANT_YARD, SHOP_YARD } from '../style/yardColors';
 import type { BuildingType } from '@/game/core/Building';
 import type { TerrainView } from '@/game/render/cityView';
 import { tileCornerHeights } from '@/game/render/terrain/tileCornerHeights';
@@ -11,10 +12,11 @@ import { planDiamondShading } from './diamondShading';
 import type { Turn } from '@/game/render/turn';
 import { drawYardDetails } from './yardDetails';
 
-// Must match DiamondTileVisual.TERRAIN_TEXTURE_PX_PER_CELL so yards tile seamlessly with terrain.
-const TERRAIN_TEXTURE_PX_PER_CELL = 16;
+/** What shows until the texture is loaded, and in the seam between its two triangles. */
+const PLAIN: Record<BuildingType, number> = { residential: HOME_YARD.base, commercial: SHOP_YARD.base, industrial: PLANT_YARD.base };
+
 function terrainCornerUv(vx: number, vy: number) {
-  return { u: vx * TERRAIN_TEXTURE_PX_PER_CELL, v: vy * TERRAIN_TEXTURE_PX_PER_CELL };
+  return { u: vx * TEXTURE_PX_PER_TILE, v: vy * TEXTURE_PX_PER_TILE };
 }
 
 /**
@@ -26,8 +28,7 @@ function yardZIndex({ x, y }: { x: number; y: number }, terrain: TerrainView): n
 }
 
 /**
- * Yard polygon: flat diamond at the cell's render height, fill = building's
- * zone color desaturated 40% toward white, no height. Lives in the
+ * Yard polygon: flat diamond at the cell's render height, no height. Lives in the
  * terrainContainer so the building (in buildingContainer) sits on top.
  * `open`: no building stands on this tile of the lot.
  */
@@ -83,7 +84,7 @@ function drawYardDiamond(
     // Seam-safety bleed: fill the full diamond with the fallback colour first so
     // any subpixel gap between the two textured triangles doesn't expose the
     // background — mirrors DiamondTileVisual's base-fill pattern.
-    const bleedColor = lerpToWhite(baseColor(type), 0.4);
+    const bleedColor = PLAIN[type];
     gfx.beginPath();
     gfx.moveTo(top.x, top.y);
     gfx.lineTo(right.x, right.y);
@@ -135,8 +136,8 @@ function drawYardDiamond(
       gfx.fill({ texture: tex, matrix: terrainTriFillMatrix(left, bottom, right, uvLeft, uvBottom, uvRight), color: 0xffffff, textureSpace: 'global' });
     }
   } else {
-    // Fallback: zone color desaturated 40% toward white (headless / load-failure).
-    const color = lerpToWhite(baseColor(type), 0.4);
+    // Headless, or the texture failed to load.
+    const color = PLAIN[type];
     gfx.beginPath();
     gfx.moveTo(top.x, top.y);
     gfx.lineTo(right.x, right.y);

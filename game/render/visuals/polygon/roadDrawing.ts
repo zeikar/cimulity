@@ -1,0 +1,207 @@
+/**
+ * What is painted on a road tile: kerb, asphalt, dashes and crossings, as flat shapes in tile space, back to front. Roads bend
+ * round in a quarter ring, end in a half circle and have round corners where they meet. Pure.
+ */
+
+import { SEA_LEVEL } from '@/game/core/Terrain';
+import type { TileCoord } from '@/game/types/coordinates';
+import type { RoadDescriptor } from '../../roadAutoTile';
+import type { TilePoint } from '../../roadSurface';
+import { PAVEMENT, ROAD } from '../style/groundColors';
+import { decoHash } from './decorationPlacement';
+
+export interface RoadShape {
+  points: TilePoint[];
+  color: number;
+}
+
+/** In tiles. The asphalt is 0.56 wide, and the cars drive 0.12 beside its middle. */
+const HALF = 0.28;
+const KERB = 0.035;
+/** Of the pavement where two roads meet. */
+const CORNER = 0.14;
+/** Where the pavements of a street end. */
+const PAVEMENT_CORNER = 0.2;
+const JOINT = 0.008;
+const DASH = { length: 0.2, half: 0.021 };
+/** Along the road from the edge of the tile, and across it. */
+const CROSSING = { from: 0.05, to: 0.25, stripes: 5, stripe: 0.062 };
+const ARC_STEPS = 6;
+
+const SIDES = ['N', 'E', 'S', 'W'] as const;
+/** From each tile to the next, by side. */
+const STEP = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+const CROSSING_SALT = 5;
+
+/** `turns` quarter turns to the right round the middle of the tile: what is drawn for the north side serves all four. */
+function turned([u, v]: TilePoint, turns: number): TilePoint {
+  switch (turns & 3) {
+    case 0: return [u, v];
+    case 1: return [1 - v, u];
+    case 2: return [1 - u, 1 - v];
+    default: return [v, 1 - u];
+  }
+}
+
+const arc = (cx: number, cy: number, r: number, from: number, to: number, steps = ARC_STEPS): TilePoint[] =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const angle = from + ((to - from) * i) / steps;
+    return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+  });
+
+/** The road with `half` of its width. `corner`: radius of the pavement's corners. */
+function outline({ kind, arms }: RoadDescriptor, half: number, corner: number): TilePoint[] {
+  const [low, high] = [0.5 - half, 0.5 + half];
+  const sides = arms.map((arm) => SIDES.indexOf(arm));
+  const on = (turns: number, points: TilePoint[]) => points.map((point) => turned(point, turns));
+
+  switch (kind) {
+    case 'straight':
+      return on(sides[0], [[low, 0], [high, 0], [high, 1], [low, 1]]);
+    case 'diagonal':
+      return sides.flatMap((side) => on(side, [[low, 0], [high, 0]]));
+    case 'corner': {
+      // The side whose right neighbour is the other one; the middle of the bend is the corner of the tile between them.
+      const first = sides.includes((sides[0] + 1) % 4) ? sides[0] : sides[1];
+      return on(first, [...arc(1, 0, low, Math.PI, Math.PI / 2), ...arc(1, 0, high, Math.PI / 2, Math.PI, ARC_STEPS + 2)]);
+    }
+    case 'end':
+      return on(sides[0], [[low, 0], [high, 0], ...arc(0.5, 0.5, half, 0, Math.PI, ARC_STEPS + 4)]);
+    case 'isolated':
+      return [0, 1, 2, 3].flatMap((turns) => on(turns, arc(high - corner, low + corner, corner, -Math.PI / 2, 0, 4)));
+    default:
+      return [0, 1, 2, 3].flatMap((side) => {
+        const [here, next] = [sides.includes(side), sides.includes((side + 1) % 4)];
+        return on(side, [
+          ...(here ? [[low, 0], [high, 0]] as TilePoint[] : []),
+          ...(here && next ? arc(high + corner, low - corner, corner, Math.PI, Math.PI / 2, 4) : [[high, low]] as TilePoint[]),
+        ]);
+      });
+  }
+}
+
+const block = (u0: number, v0: number, u1: number, v1: number): TilePoint[] => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+
+/** Is something so on the tile `dx`, `dy` tiles from here in the picture? */
+type Probe = (dx: number, dy: number) => boolean;
+/** The tile of core that lies there. What is chosen by a place is chosen by this, so that it is the same from every side. */
+export type CoreAt = (dx: number, dy: number) => TileCoord;
+
+const none: Probe = () => false;
+
+/** Is there a crossing on this straight tile, just before the junction on its side `side`? Only asks about the tiles round it. */
+function hasCrossing(coreAt: CoreAt, side: number, isRoad: Probe): boolean {
+  const [dx, dy] = STEP[side];
+  if (!isRoad(dx, dy) || !isRoad(dx + dy, dy + dx) || !isRoad(dx - dy, dy - dx)) return false;
+  // Not on every arm: half of the junctions have them along one road only.
+  const junction = coreAt(dx, dy);
+  const kind = decoHash(junction.x, junction.y, CROSSING_SALT) % 4;
+  return kind > 1 || (kind === 0) === (junction.x === coreAt(0, 0).x);
+}
+
+function markings(coreAt: CoreAt, { kind, arms }: RoadDescriptor, paved: boolean, isRoad: Probe): TilePoint[][] {
+  const sides = arms.map((arm) => SIDES.indexOf(arm));
+  if (kind === 'straight') {
+    return sides.flatMap((side) => {
+      if (!paved || !hasCrossing(coreAt, side, isRoad)) {
+        return [block(0.5 - DASH.half, 0.25 - DASH.length / 2, 0.5 + DASH.half, 0.25 + DASH.length / 2)].map((points) => points.map((point) => turned(point, side)));
+      }
+      const pitch = (2 * HALF) / CROSSING.stripes;
+      return Array.from({ length: CROSSING.stripes }, (_, i) => {
+        const middle = 0.5 - HALF + pitch * (i + 0.5);
+        return block(middle - CROSSING.stripe / 2, CROSSING.from, middle + CROSSING.stripe / 2, CROSSING.to).map((point) => turned(point, side));
+      });
+    });
+  }
+  if (kind === 'corner') {
+    const first = sides.includes((sides[0] + 1) % 4) ? sides[0] : sides[1];
+    const half = DASH.length;
+    return [Math.PI * 0.625, Math.PI * 0.875].map((angle) =>
+      [...arc(1, 0, 0.5 - DASH.half, angle - half, angle + half, 2), ...arc(1, 0, 0.5 + DASH.half, angle + half, angle - half, 2)].map((point) => turned(point, first)));
+  }
+  if (kind === 'diagonal') {
+    const [a, b] = sides.map((side) => turned([0.5, 0], side));
+    const [du, dv] = [b[0] - a[0], b[1] - a[1]];
+    const length = Math.hypot(du, dv);
+    const across: TilePoint = [(-dv / length) * DASH.half, (du / length) * DASH.half];
+    const at = (t: number, s: number): TilePoint => [a[0] + du * t + across[0] * s, a[1] + dv * t + across[1] * s];
+    const half = DASH.length / 2 / length;
+    return [[at(0.5 - half, -1), at(0.5 + half, -1), at(0.5 + half, 1), at(0.5 - half, 1)]];
+  }
+  if (kind === 'end') {
+    return [block(0.5 - DASH.half, 0.25 - DASH.length / 2, 0.5 + DASH.half, 0.25 + DASH.length / 2).map((point) => turned(point, sides[0]))];
+  }
+  return [];
+}
+
+/** Is all of the tile below the water, and not under a causeway? `height`: of the corners of the ground, from the top corner of the tile. */
+export const openWater = (isRoad: Probe, height: (dx: number, dy: number) => number): Probe =>
+  (dx, dy) => !isRoad(dx, dy) && [[0, 0], [1, 0], [1, 1], [0, 1]].every(([cx, cy]) => height(dx + cx, dy + cy) <= SEA_LEVEL);
+
+/** Is any of the eight tiles round a road developed? Then it has pavements; at a junction only the corners may be. */
+function touchesDevelopedLand(isDeveloped: Probe): boolean {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx !== 0 || dy !== 0) && isDeveloped(dx, dy)) return true;
+  return false;
+}
+
+/**
+ * Has the road tile `dx`, `dy` tiles from here a pavement? Where a street ends, its last tile keeps that of the one before. Beside
+ * the water it is a promenade up to the wall, in town or out of it.
+ */
+export function isPaved(isRoad: Probe, isDeveloped: Probe, dx = 0, dy = 0, isWater = none): boolean {
+  const touches = (x: number, y: number) => touchesDevelopedLand((ox, oy) => isDeveloped(x + ox, y + oy));
+  if (!isRoad(dx, dy)) return false;
+  // A junction on a pier has water only beyond its corners.
+  const wet = STEP.some(([sx, sy], side) => isWater(dx + sx, dy + sy) || isWater(dx + sx + STEP[(side + 1) % 4][0], dy + sy + STEP[(side + 1) % 4][1]));
+  if (touches(dx, dy) || wet) return true;
+  const next = STEP.filter(([sx, sy]) => isRoad(dx + sx, dy + sy));
+  return next.length === 1 && touches(dx + next[0][0], dy + next[0][1]);
+}
+
+/** The ground of a paved road from edge to edge, with joints, and round where the pavement ends. Nothing out of town. */
+export function pavementShapes({ kind }: RoadDescriptor, isRoad: Probe, isDeveloped: Probe | undefined, isWater = none): RoadShape[] {
+  if (!isDeveloped || !isPaved(isRoad, isDeveloped, 0, 0, isWater)) return [];
+  const goesOn = STEP.map(([dx, dy]) => isPaved(isRoad, isDeveloped, dx, dy, isWater));
+  const wall = STEP.map(([dx, dy]) => isWater(dx, dy));
+  const open = STEP.map(([dx, dy], side) => !goesOn[side] && !isDeveloped(dx, dy));
+  const r = PAVEMENT_CORNER;
+  const ground = [0, 1, 2, 3].flatMap((side) => {
+    const next = (side + 1) % 4;
+    // Between a street that goes on and a lot, a round corner would be a hole in the pavement. So it would be over a wall.
+    const isRound = !goesOn[side] && !goesOn[next] && !wall[side] && !wall[next] && (open[side] || open[next]);
+    return (isRound ? arc(1 - r, r, r, -Math.PI / 2, 0, 4) : [[1, 0]] as TilePoint[]).map((point) => turned(point, side));
+  });
+  const joints = kind !== 'straight' && kind !== 'tee' && kind !== 'end' ? [] : STEP.flatMap(([dx, dy], side) => (isRoad(dx, dy) ? []
+    : [0.25, 0.75].map((at) => ({ points: block(at - JOINT, 0, at + JOINT, 0.5 - HALF - KERB).map((point) => turned(point, side)), color: PAVEMENT.joint }))));
+  return [{ points: ground, color: PAVEMENT.base }, ...joints];
+}
+
+/** A side of a road tile that borders the water. */
+export interface QuaySide {
+  /** The next tile across the wall. */
+  towards: readonly [number, number];
+  /** Its ends, clockwise round the tile, and whether the wall goes on there, along the next tile or round the corner. If not, it meets the land. */
+  ends: [TilePoint, TilePoint];
+  goesOn: [boolean, boolean];
+}
+
+export function quaySides(isRoad: Probe, isWater: Probe): QuaySide[] {
+  return STEP.flatMap(([dx, dy], side): QuaySide[] => {
+    if (!isWater(dx, dy)) return [];
+    const goesOn = [side + 3, side + 1].map((next): boolean => {
+      const [ax, ay] = STEP[next % 4];
+      // In front of the corner the wall of another arm of the road; or nothing but water, and beside it the same wall or, round the corner, more water.
+      return isRoad(dx + ax, dy + ay) || (isWater(dx + ax, dy + ay) && (isRoad(ax, ay) || isWater(ax, ay)));
+    });
+    return [{ towards: [dx, dy], ends: [turned([0, 0], side), turned([1, 0], side)], goesOn: [goesOn[0], goesOn[1]] }];
+  });
+}
+
+/** `paved`: the land beside it is developed. */
+export function roadShapes(coreAt: CoreAt, road: RoadDescriptor, paved: boolean, isRoad: Probe): RoadShape[] {
+  return [
+    { points: outline(road, HALF + KERB, CORNER - KERB), color: ROAD.kerb },
+    { points: outline(road, HALF, CORNER), color: ROAD.asphalt },
+    ...markings(coreAt, road, paved, isRoad).map((points) => ({ points, color: ROAD.mark })),
+  ];
+}

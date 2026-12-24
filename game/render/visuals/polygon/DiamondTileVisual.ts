@@ -3,616 +3,171 @@
  * Each tile owns its own Graphics object — no shared batch.
  */
 
-import { Graphics, Container } from 'pixi.js';
+import { Graphics, Container, Matrix } from 'pixi.js';
 import type { Texture } from 'pixi.js';
-import { projectTileCornerScreen, ISO_CONFIG } from '@/game/render/IsoTransform';
+import { projectTileCornerScreen } from '@/game/render/IsoTransform';
 import type { ScreenCoord } from '@/game/types/coordinates';
 import { tileFillColor, WATER_COLOR, cornersRenderAsWater, TILE_COLORS } from '../palette';
 import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
-import { roadAutoTile, type RoadDescriptor } from '../../roadAutoTile';
+import { roadAutoTile } from '../../roadAutoTile';
+import type { TilePoint } from '../../roadSurface';
 import { TileType } from '@/game/core/Tile';
 import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
 import { planDiamondShading } from './diamondShading';
-import { BRIGHTEST } from '../lighting';
-import { shadeColor } from './cubePalette';
+import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
-import { getGrassTexture, getWaterTexture, getRoadTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getSunlitTexture } from './faceTexture';
-import { contourPolygon, SAND_MAX_HEIGHT, ROCK_MIN_HEIGHT, type ContourVertex, type ContourSide } from './heightContour';
-import { maxRoadHalfWidthForDiamond } from './roadHalfWidth';
-
-// Concrete sidewalk grey, matching road.png curb colour.
-const SIDEWALK_COLOR = 0x9a9a9a;
-
-// Terrain texture pixels per grid cell (shared by grass + water). UV is fed in
-// texture-px; Pixi divides by source size for UVs. Lower => the tile stretches
-// across more cells and magnifies more on screen (chunkier dots). At 16, a 96px
-// pixel-art tile repeats every 6 cells and each texel is ~4 screen-px (zoom 1).
-const TERRAIN_TEXTURE_PX_PER_CELL = 16;
+import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, SHADE } from './faceTexture';
+import { FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE } from '../style/groundColors';
+import { NOT_TURNED } from '../../turn';
+import { openWater, pavementShapes, roadShapes, type CoreAt } from './roadDrawing';
+import { cornerShade, type CornerShade } from './slopeShade';
+import { isShore, rockParts, shoreParts, type VertexHeight } from './shoreLine';
 
 // UV of a corner from its shared integer grid-vertex coord. Neighbouring tiles
 // feed identical coords for a shared corner, so the texture is seamless across
 // tile boundaries.
 function terrainCornerUv(vx: number, vy: number): Uv {
-  return { u: vx * TERRAIN_TEXTURE_PX_PER_CELL, v: vy * TERRAIN_TEXTURE_PX_PER_CELL };
+  return { u: vx * TEXTURE_PX_PER_TILE, v: vy * TEXTURE_PX_PER_TILE };
 }
 
-function fillTri(
-  gfx: Graphics,
-  a: ScreenCoord,
-  b: ScreenCoord,
-  c: ScreenCoord,
-  color: number,
-  alpha: number,
-): void {
-  gfx.beginPath();
-  gfx.moveTo(a.x, a.y);
-  gfx.lineTo(b.x, b.y);
-  gfx.lineTo(c.x, c.y);
-  gfx.closePath();
-  gfx.fill({ color, alpha });
+function fillPoly(gfx: Graphics, points: readonly ScreenCoord[], color: number): void {
+  gfx.poly(points.flatMap(({ x, y }) => [x, y])).fill({ color });
 }
 
-// Same triangle path as fillTri, but filled with a texture skewed onto the
-// triangle (textureSpace 'global' so the matrix maps texture-px -> local-px) and
-// tinted with `color` (white for art that carries its own colour) times `brightness`.
-function fillTexturedTri(
-  gfx: Graphics,
-  a: ScreenCoord,
-  b: ScreenCoord,
-  c: ScreenCoord,
-  uvA: Uv,
-  uvB: Uv,
-  uvC: Uv,
-  texture: Texture,
-  color: number,
-  brightness: number,
-): void {
-  const sunlit = brightness > 1 ? getSunlitTexture(texture) : null;
-  gfx.beginPath();
-  gfx.moveTo(a.x, a.y);
-  gfx.lineTo(b.x, b.y);
-  gfx.lineTo(c.x, c.y);
-  gfx.closePath();
-  gfx.fill({
-    texture: sunlit ?? texture,
-    matrix: terrainTriFillMatrix(a, b, c, uvA, uvB, uvC),
-    color: shadeColor(color, sunlit ? brightness / BRIGHTEST : brightness),
+type Paint = { points: ScreenCoord[]; color: number };
+
+/** Painter's order. Shapes of one colour that follow each other share a fill: every fill keeps more than a kilobyte in memory. */
+function fillAll(gfx: Graphics, shapes: readonly Paint[]): void {
+  shapes.forEach(({ points, color }, i) => {
+    gfx.poly(points.flatMap(({ x, y }) => [x, y]));
+    if (shapes[i + 1]?.color !== color) gfx.fill({ color });
+  });
+}
+
+/** One corner of a triangle of the ground: on the screen, in the texture, and the light there. */
+interface Corner {
+  p: ScreenCoord;
+  uv: Uv;
+  light: number;
+}
+type Tri = readonly [Corner, Corner, Corner];
+
+// A triangle filled with a texture skewed onto it (textureSpace 'global', so the matrix maps
+// texture-px -> local-px) and tinted with `color` (white for art that carries its own colour).
+function fillTexturedTri(gfx: Graphics, [a, b, c]: readonly Pick<Corner, 'p' | 'uv'>[], texture: Texture, color: number): void {
+  gfx.poly([a.p.x, a.p.y, b.p.x, b.p.y, c.p.x, c.p.y]).fill({
+    texture,
+    matrix: terrainTriFillMatrix(a.p, b.p, c.p, a.uv, b.uv, c.uv),
+    color,
     textureSpace: 'global',
   });
 }
 
-// One shaded surface triangle. Land tiles with a terrain texture (grass or park,
-// passed as `landTex`) draw it, water triangles draw the water texture (both
-// times `brightness`); everything else — untextured land tiles and the
-// headless / load-failure fallback (texture === null) — keeps the existing flat
-// shaded colour fill. UVs come from the shared
-// tile-vertex grid, so the textures are seamless across tile boundaries.
-function shadeTri(
-  gfx: Graphics,
-  a: ScreenCoord,
-  b: ScreenCoord,
-  c: ScreenCoord,
-  uvA: Uv,
-  uvB: Uv,
-  uvC: Uv,
-  brightness: number,
-  isWater: boolean,
-  flatColor: number,
-  landTex: Texture | null,
-  waterTex: Texture | null,
-  landTintBase: number,
-): void {
-  if (isWater) {
-    if (waterTex) {
-      fillTexturedTri(gfx, a, b, c, uvA, uvB, uvC, waterTex, 0xffffff, brightness);
-    } else {
-      fillTri(gfx, a, b, c, shadeColor(WATER_COLOR, brightness), 1.0);
-    }
-  } else if (landTex) {
-    // White for grass/park/dirt; the zone hue for undeveloped zone tiles.
-    fillTexturedTri(gfx, a, b, c, uvA, uvB, uvC, landTex, landTintBase, brightness);
-  } else {
-    fillTri(gfx, a, b, c, shadeColor(flatColor, brightness), 1.0);
-  }
+/** Lays light and shade over a triangle: from corner to corner in one smooth run of the strip that `getShadeTexture` gives. */
+function shadeTri(gfx: Graphics, [a, b, c]: Tri, strip: Texture): void {
+  const u = [a, b, c].map(({ light }) => shadeAt(light));
+  // The strip has the same light all along v, so v only has to keep the three points off one line, and to use all of its grain.
+  if (Math.abs(u[0] - u[1]) + Math.abs(u[0] - u[2]) < 0.01) u[1] += 0.01;
+  const [v0, v1] = [1, SHADE.width - 1];
+  const v = Math.abs(u[1] - u[0]) > Math.abs(u[2] - u[0]) ? [v0, v0, v1] : [v0, v1, v0];
+  fillTexturedTri(gfx, [a, b, c].map(({ p }, i) => ({ p, uv: { u: u[i], v: v[i] } })), strip, 0xffffff);
 }
 
-// One terrain CONTOUR band (sand or rock) for ONE shading triangle, drawn ON TOP
-// of the already-shaded grass. Overlays the band texture on the sub-region kept
-// by the height contour: `keep === 'below'` for coastal SAND (down to the
-// waterline), `keep === 'above'` for highland ROCK (up to the peak). Height is
-// linear across a triangle, so the contour is a straight line → the band/grass
-// boundary runs PARALLEL to the slope, not along the shading diagonal. `skip`
-// (the per-triangle water flag, set only for sand) drops fully-submerged
-// triangles so sand never lands on water tiles. Uses the triangle's own
-// brightness so the band dims with the slope like the grass; white tint (the
-// terrain art carries its own colour).
-function drawTerrainContour(
-  gfx: Graphics,
-  tex: Texture,
-  skip: boolean,
-  brightness: number,
-  threshold: number,
-  keep: ContourSide,
-  p0: ScreenCoord, uv0: Uv, h0: number,
-  p1: ScreenCoord, uv1: Uv, h1: number,
-  p2: ScreenCoord, uv2: Uv, h2: number,
-): void {
-  if (skip) return;
-  const poly = contourPolygon(h0, h1, h2, threshold, keep);
-  if (poly.length < 3) return;
-  const pts = [p0, p1, p2];
-  const uvs = [uv0, uv1, uv2];
-  const resolve = (v: ContourVertex): { p: ScreenCoord; uv: Uv } => {
-    if (v.kind === 'corner') return { p: pts[v.i], uv: uvs[v.i] };
-    const pa = pts[v.a], pb = pts[v.b], ua = uvs[v.a], ub = uvs[v.b];
-    return {
-      p: { x: pa.x + (pb.x - pa.x) * v.t, y: pa.y + (pb.y - pa.y) * v.t },
-      uv: { u: ua.u + (ub.u - ua.u) * v.t, v: ua.v + (ub.v - ua.v) * v.t },
-    };
-  };
-  const verts = poly.map(resolve);
-  // Triangle-fan the 3- or 4-vertex band polygon.
-  for (let k = 1; k < verts.length - 1; k++) {
-    fillTexturedTri(gfx, verts[0].p, verts[k].p, verts[k + 1].p, verts[0].uv, verts[k].uv, verts[k + 1].uv, tex, 0xffffff, brightness);
-  }
-}
+/** Lays a ground texture on level ground in one piece, for shapes that have no regard for the two halves of a tile. */
+const LEVEL = new Matrix(32 / TEXTURE_PX_PER_TILE, 16 / TEXTURE_PX_PER_TILE, -32 / TEXTURE_PX_PER_TILE, 16 / TEXTURE_PX_PER_TILE);
+/** Asphalt and pavement differ less on slopes than grass: a dark ramp would look like a patch. */
+const ROAD_LIGHT = 0.55;
 
-// ---------------------------------------------------------------------------
-// Road auto-tile band geometry (PRIVATE to this file — render glue, not part of
-// the gated pure roadAutoTile classifier).
-//
-// A road tile draws its diamond BASE as ordinary grass (see drawDiamond), then
-// opaque asphalt BANDS on top per the autotile mask, so each kind looks
-// distinct with visible grass shoulders. Band shape = geometry, not texture
-// alpha (the asphalt texture is opaque).
-//
-// All math is in deformed tile-local SCREEN space (post-projection), so bands
-// follow ramps. Geometry assumptions (flagged for the lead's visual check):
-//   - perp(v) = { x: -v.y, y: v.x } (screen-space 90° CCW rotation).
-//   - edgeUnit per arm runs along the shared diamond edge: N top->right,
-//     E right->bottom, S bottom->left, W left->top.
-//   - A band toward an arm is a quad [innerCap0, outerEdge0, outerEdge1,
-//     innerCap1]; the OUTER cap sits FLUSH on the shared edge midpoint so it
-//     ends exactly on the boundary and cannot bleed into the neighbour.
-// ---------------------------------------------------------------------------
-
-// Target road half-width as a fraction of TILE_HEIGHT for a FLAT tile.
-// Band full width = 0.64·tile — makes curb strips in the cross-section texture
-// read on screen while leaving visible grass shoulders (0.64 < 1).
-// On flat tiles the axis-aligned-square half-side 0.32·32 = 10.24px fits inside
-// the 64×32 diamond (maxSquareHalf ≈ 10.67 > 10.24).
-// On coplanar RAMPS the deformed diamond is thinner; per-tile clamping via
-// maxRoadHalfWidthForDiamond keeps bands/hub inside the actual tile boundary.
-const ROAD_HALF_WIDTH = 0.32;
-
-// Intersection-hub size as a fraction of the minimal clean coverage. 1.0 = the
-// mini-diamond's inscribed circle exactly equals the arm-cap radius halfW, which
-// is precisely the overlap region of two crossing bands (see drawRoadBands). Below
-// 1.0 the hub shrinks inside that overlap, so a crossing road's curb can peek a
-// sliver into the junction; the trade buys a daintier, less chunky junction patch.
-const HUB_COVERAGE = 0.82;
-
-type ArmDir = 'N' | 'E' | 'S' | 'W';
-
-interface RoadDiamond {
-  center: ScreenCoord;
-  /** The four (possibly deformed) projected diamond corners. */
-  corners: { top: ScreenCoord; right: ScreenCoord; bottom: ScreenCoord; left: ScreenCoord };
-  /** Shared-edge midpoint per arm direction. */
-  mid: Record<ArmDir, ScreenCoord>;
-  /** Unit vector along the shared diamond edge per arm direction. */
-  edgeUnit: Record<ArmDir, ScreenCoord>;
-}
-
-function mid(a: ScreenCoord, b: ScreenCoord): ScreenCoord {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-function sub(a: ScreenCoord, b: ScreenCoord): ScreenCoord {
-  return { x: a.x - b.x, y: a.y - b.y };
-}
-
-function add(a: ScreenCoord, b: ScreenCoord): ScreenCoord {
-  return { x: a.x + b.x, y: a.y + b.y };
-}
-
-function scale(v: ScreenCoord, s: number): ScreenCoord {
-  return { x: v.x * s, y: v.y * s };
-}
-
-function normalize(v: ScreenCoord): ScreenCoord {
-  const len = Math.hypot(v.x, v.y) || 1;
-  return { x: v.x / len, y: v.y / len };
-}
-
-/** Screen-space 90° rotation (CCW). */
-function perp(v: ScreenCoord): ScreenCoord {
-  return { x: -v.y, y: v.x };
-}
-
-/** Perpendicular distance from point C to the line through A and B. */
-function perpDist(C: ScreenCoord, a: ScreenCoord, b: ScreenCoord): number {
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const len = Math.hypot(abx, aby) || 1;
-  return Math.abs(abx * (C.y - a.y) - aby * (C.x - a.x)) / len;
-}
-
-function buildRoadDiamond(
-  top: ScreenCoord,
-  right: ScreenCoord,
-  bottom: ScreenCoord,
-  left: ScreenCoord,
-): RoadDiamond {
-  return {
-    center: {
-      x: (top.x + right.x + bottom.x + left.x) / 4,
-      y: (top.y + right.y + bottom.y + left.y) / 4,
-    },
-    corners: { top, right, bottom, left },
-    mid: {
-      N: mid(top, right),    // shared with (x, y-1)
-      E: mid(right, bottom), // shared with (x+1, y)
-      S: mid(bottom, left),  // shared with (x, y+1)
-      W: mid(left, top),     // shared with (x-1, y)
-    },
-    edgeUnit: {
-      N: normalize(sub(right, top)),
-      E: normalize(sub(bottom, right)),
-      S: normalize(sub(left, bottom)),
-      W: normalize(sub(top, left)),
-    },
-  };
-}
-
-/**
- * Band quad toward `dir`: inner cap near the tile center + outer cap flush on
- * the shared edge midpoint. Wound [Ci0, E0, E1, Ci1].
- */
-function bandQuad(d: RoadDiamond, dir: ArmDir, halfW: number): ScreenCoord[] {
-  const C = d.center;
-  const m = d.mid[dir];
-  const dirVec = normalize(sub(m, C));
-  const nrm = perp(dirVec);
-  const eu = d.edgeUnit[dir];
-  const Ci0 = add(C, scale(nrm, halfW));
-  const Ci1 = sub(C, scale(nrm, halfW));
-  const E0 = add(m, scale(eu, halfW));
-  const E1 = sub(m, scale(eu, halfW));
-  return [Ci0, E0, E1, Ci1];
-}
-
-/**
- * Diagonal (staircase elbow) chamfer band spanning the two adjacent shared
- * edges A and B. EXACT quad = [edgeA0, edgeB0, edgeB1, edgeA1] where edge?0/1 are
- * the same band-width endpoints bandQuad puts on each shared edge. If that
- * winding self-crosses (perimeter figure-eight), swap edgeB0/edgeB1.
- */
-function diagonalQuad(d: RoadDiamond, a: ArmDir, b: ArmDir, halfW: number): ScreenCoord[] {
-  const mA = d.mid[a];
-  const mB = d.mid[b];
-  const euA = d.edgeUnit[a];
-  const euB = d.edgeUnit[b];
-  const a0 = add(mA, scale(euA, halfW));
-  const a1 = sub(mA, scale(euA, halfW));
-  const b0 = add(mB, scale(euB, halfW));
-  const b1 = sub(mB, scale(euB, halfW));
-  const quad = [a0, b0, b1, a1];
-  return segmentsIntersect(quad[0], quad[1], quad[2], quad[3])
-    ? [a0, b1, b0, a1] // swap edgeB0/edgeB1 to undo the self-crossing
-    : quad;
-}
-
-/** Do open segments p1p2 and p3p4 cross? Used to detect a self-crossing quad. */
-function segmentsIntersect(p1: ScreenCoord, p2: ScreenCoord, p3: ScreenCoord, p4: ScreenCoord): boolean {
-  const d = (a: ScreenCoord, b: ScreenCoord, c: ScreenCoord) =>
-    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  const d1 = d(p3, p4, p1);
-  const d2 = d(p3, p4, p2);
-  const d3 = d(p1, p2, p3);
-  const d4 = d(p1, p2, p4);
-  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
-}
-
-/** Centerline along which a band's texture x-axis runs (origin + unit dir). */
-interface UvAxis {
-  origin: ScreenCoord;
-  dir: ScreenCoord; // unit vector
-}
-
-/**
- * Fill one band quad (4 screen points) with the road texture (or flat road
- * colour when null), split into two triangles. Each corner's UV is its (u, v) in
- * the band's local frame: u = projection ONTO the centerline `axis.dir` from
- * `axis.origin` (along-road repeat, unchanged); v is remapped so the band's
- * perpendicular half-extent `crossHalf` spans the FULL texture height centred —
- * vRaw=0 (band centre) maps to texH/2 (the dashed centre line in the texture)
- * and ±crossHalf maps to the texture edges. Without this remap, a 16px-wide band
- * sampled the same 16px slice from the 48px texture, missing the centre line
- * entirely. `brightness` shades it like the grass.
- */
-function fillBandQuad(
-  gfx: Graphics,
-  quad: ScreenCoord[],
-  axis: UvAxis,
-  crossHalf: number,
-  roadTex: Texture | null,
-  brightness: number,
-): void {
-  const [p0, p1, p2, p3] = quad;
-  if (roadTex) {
-    const nrm = perp(axis.dir); // band-width axis (unit)
-    const texH = roadTex.source.height || 1;
-    const uvOf = (p: ScreenCoord): Uv => {
-      const rx = p.x - axis.origin.x;
-      const ry = p.y - axis.origin.y;
-      const vRaw = rx * nrm.x + ry * nrm.y;
-      return {
-        u: rx * axis.dir.x + ry * axis.dir.y,
-        v: (vRaw / crossHalf) * (texH / 2) + texH / 2,
-      };
-    };
-    const u0 = uvOf(p0), u1 = uvOf(p1), u2 = uvOf(p2), u3 = uvOf(p3);
-    fillTexturedTri(gfx, p0, p1, p2, u0, u1, u2, roadTex, 0xffffff, brightness);
-    fillTexturedTri(gfx, p0, p2, p3, u0, u2, u3, roadTex, 0xffffff, brightness);
-  } else {
-    fillTri(gfx, p0, p1, p2, TILE_COLORS.road, 1.0);
-    fillTri(gfx, p0, p2, p3, TILE_COLORS.road, 1.0);
-  }
-}
-
-/** Centerline axis for a straight arm band: from the tile centre toward m{dir}. */
-function bandAxis(d: RoadDiamond, dir: ArmDir): UvAxis {
-  return { origin: d.center, dir: normalize(sub(d.mid[dir], d.center)) };
-}
-
-/**
- * Draw all asphalt bands for a road tile over the already-drawn grass base.
- * Reads the mask via roadAutoTile (the gated pure classifier) and emits band
- * geometry per kind. `brightness` is the mean of the tile's two triangles (1.0 for a
- * flat road) so the asphalt dims with slope like the grass under it.
- */
-function drawRoadBands(
-  gfx: Graphics,
-  d: RoadDiamond,
-  desc: RoadDescriptor,
-  halfW: number,
-  roadTex: Texture | null,
-  brightness: number,
-): void {
-  if (desc.kind === 'diagonal') {
-    // Two adjacent arms forming a staircase elbow → single chamfer band, no hub.
-    // Texture x-axis follows the centerline between the two edge midpoints.
-    const [a, b] = desc.arms as ArmDir[];
-    const axis: UvAxis = { origin: d.mid[a], dir: normalize(sub(d.mid[b], d.mid[a])) };
-    const dQuad = diagonalQuad(d, a, b, halfW);
-    // Measure the chamfer's actual perpendicular half-extent against the diagonal
-    // axis normal so the cross-section maps across the chamfer's true width,
-    // which is narrower than halfW (corners sit on diamond-edge units, not the
-    // road-width axis).
-    const dNrm = perp(axis.dir);
-    const diagCrossHalf = Math.max(...dQuad.map(
-      p => Math.abs((p.x - axis.origin.x) * dNrm.x + (p.y - axis.origin.y) * dNrm.y)
-    ));
-    fillBandQuad(gfx, dQuad, axis, diagCrossHalf, roadTex, brightness);
-    return;
-  }
-
-  // Draw the per-arm cross-section bands FIRST, then (for every non-straight
-  // kind) cover the centre with a flat-asphalt SQUARE hub LAST. straight is the
-  // only kind whose two opposite bands already form a continuous line through C,
-  // so it needs no hub.
-  for (const arm of desc.arms) {
-    fillBandQuad(gfx, bandQuad(d, arm as ArmDir, halfW), bandAxis(d, arm as ArmDir), halfW, roadTex, brightness);
-  }
-
-  if (desc.kind !== 'straight') {
-    // Clean SimCity-style intersection: a flat-asphalt patch drawn LAST over the
-    // arm bands, so each arm's converging concrete-sidewalk strips recede under it
-    // and the junction reads as one continuous asphalt surface (the crossing
-    // cross-sections would otherwise overlap into a messy plaid). cross/tee/corner
-    // get a clean junction; end gets an asphalt CAP over its one band; isolated
-    // (zero arms) is a lone asphalt PATCH — the hub IS its whole road shape.
-    // Crosswalk markings are a deferred future option.
-    //
-    // Shape = a scaled-down copy of the TILE diamond (corners toward top/right/
-    // bottom/left), NOT a screen-axis square. The roads enter through the tile-edge
-    // midpoints, so a tile-aligned mini-diamond meets each arm with a flat edge
-    // that's PARALLEL to the road — it reads as a proper junction. A screen-axis
-    // square instead pokes its corners out along the screen diagonals, 45° off the
-    // road flow, so it looked like a stray rotated diamond dropped on the crossing.
-    //
-    // SIZE: scale s from the centroid so the mini-diamond's inscribed circle is
-    // HUB_COVERAGE × the arm-cap radius halfW (every arm inner cap = C ± nrm·halfW
-    // sits at distance halfW from C; inscribed radius = s · rIns where rIns = min
-    // centre→edge distance, so s = (halfW / rIns) · HUB_COVERAGE). At HUB_COVERAGE 1
-    // the inscribed circle exactly equals the two-band overlap; <1 trades a hair of
-    // crossing-curb sliver for a smaller, less chunky junction patch.
-    // s ⩽ 1 is GUARANTEED (halfW ⩽ maxRoadHalfWidthForDiamond ⩽ rIns, HUB_COVERAGE
-    // ⩽ 1), and a diamond scaled from the centroid by s ⩽ 1 stays inside the tile —
-    // so unlike the old square the hub provably cannot bleed past the tile boundary.
-    //
-    // HUB-TINT matches the arm bands so hub + arms dim together on slopes:
-    //   textured  → shadeColor(TILE_COLORS.road, brightness)  (== the arms' white ×
-    //               brightness applied over the #4a4a4a asphalt texture)
-    //   null tex  → raw TILE_COLORS.road at alpha 1.0      (== flat arm fallback)
-    // On flat ground brightness === 1 so shadeColor(...,1) is a no-op.
-    const C = d.center;
-    const { top, right, bottom, left } = d.corners;
-    const rIns = Math.min(
-      perpDist(C, top, right),
-      perpDist(C, right, bottom),
-      perpDist(C, bottom, left),
-      perpDist(C, left, top),
-    );
-    const s = Math.min(0.95, (halfW / rIns) * HUB_COVERAGE);
-    const toward = (corner: ScreenCoord) => add(C, scale(sub(corner, C), s));
-    const hubColor = roadTex ? shadeColor(TILE_COLORS.road, brightness) : TILE_COLORS.road;
-    const ht = toward(top), hr = toward(right), hb = toward(bottom), hl = toward(left);
-    fillTri(gfx, ht, hr, hb, hubColor, 1);
-    fillTri(gfx, ht, hb, hl, hubColor, 1);
-  }
-}
+const lerpPoint = (a: ScreenCoord, b: ScreenCoord, t: number): ScreenCoord => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
 function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const h = input.renderHeight ?? 0;
   const c = input.cornerHeights ?? { topH: h, rightH: h, bottomH: h, leftH: h };
   const color = tileFillColor(input.type, input.level, input.tileElevation);
-  // A road tile's diamond BASE renders as ordinary grass — opaque asphalt bands
-  // draw ON TOP (see drawRoadBands). So the base flat-fill colour is the grass
-  // colour, never road-gray; the asphalt shape is what makes the road read.
+  // A road tile's ground is ordinary grass, or pavement in town; the road is painted on it.
   const isRoad = input.type === TileType.ROAD;
   const fillColor = isRoad ? TILE_COLORS.grass : color;
-
-  // Per-triangle "all-3 corners submerged" check: a triangle whose 3 corners
-  // are all at or below SEA_LEVEL renders as water, even when the tile's own
-  // elevation puts it above sea level. The MIN-of-4 corner rule can drop one
-  // or two corners of a coastal land tile to sea level; this prevents the
-  // resulting triangles from appearing as land "cliffs" diving into water.
-  // `cornersRenderAsWater` gates on `type === 'grass'` (palette contract),
-  // so non-grass tiles (roads, zones, dirt) keep their own color regardless
-  // of how their corners drop.
-  const tbWestWater  = cornersRenderAsWater(input.type, [c.bottomH, c.leftH,  c.topH]);
-  const tbEastWater  = cornersRenderAsWater(input.type, [c.bottomH, c.rightH, c.topH]);
-  const lrNorthWater = cornersRenderAsWater(input.type, [c.leftH,   c.topH,   c.rightH]);
-  const lrSouthWater = cornersRenderAsWater(input.type, [c.leftH,   c.bottomH, c.rightH]);
-  // All 4 corners submerged ⟹ both triangles are water. Swap the base diamond
-  // fill to WATER_COLOR so the sub-pixel seam between the two overlaid water
-  // triangles doesn't leak the land color.
-  const allCornersSubmerged = cornersRenderAsWater(input.type, [c.topH, c.rightH, c.bottomH, c.leftH]);
-  const baseFillColor = allCornersSubmerged ? WATER_COLOR : fillColor;
+  // Without the land round it a tile looks as if that went on level from its corners.
+  const heightAt: VertexHeight = input.vertexHeight
+    ?? ((dx, dy) => (dy < 1 ? (dx < 1 ? c.topH : c.rightH) : dx < 1 ? c.leftH : c.bottomH));
 
   // Geometry from tileCornerHeights via projectTileCornerScreen. In-bounds
-  // adjacencies are continuous — no wall renderer. Per-triangle shading
-  // provides depth cue for cardinal/diagonal slopes.
-  const tile = { x: input.x, y: input.y };
-  const top    = projectTileCornerScreen(tile, 'top',    c.topH);
-  const right  = projectTileCornerScreen(tile, 'right',  c.rightH);
-  const bottom = projectTileCornerScreen(tile, 'bottom', c.bottomH);
-  const left   = projectTileCornerScreen(tile, 'left',   c.leftH);
+  // adjacencies are continuous — no wall renderer. Light and shade flow from corner to
+  // corner. Corner UVs come from the shared integer grid-vertex coords so textures are
+  // seamless across tiles.
+  const { x, y, turn = NOT_TURNED } = input;
+  const light: CornerShade | null = cornerShade(heightAt);
+  const corner = (i: number, side: 'top' | 'right' | 'bottom' | 'left', height: number, vx: number, vy: number): Corner =>
+    ({ p: projectTileCornerScreen({ x, y }, side, height), uv: terrainCornerUv(vx, vy), light: light?.[i] ?? 1 });
+  const top    = corner(0, 'top',    c.topH,    x,     y);
+  const right  = corner(1, 'right',  c.rightH,  x + 1, y);
+  const bottom = corner(2, 'bottom', c.bottomH, x + 1, y + 1);
+  const left   = corner(3, 'left',   c.leftH,   x,     y + 1);
+  /** Between the deformed corners, so that what is painted follows ramps and never leaves its tile. */
+  const onTile = ([u, v]: TilePoint): ScreenCoord => lerpPoint(lerpPoint(top.p, right.p, u), lerpPoint(left.p, bottom.p, u), v);
 
-  // Terrain textures (null until loaded / headless / load-failure). `grassFill`
-  // is non-null only for grass tiles; `waterFill` applies to any submerged
-  // triangle (coastal grass tiles drop corners to sea level) so it is not
-  // type-gated — the per-triangle `isWater` flag gates it. Corner UVs come from
-  // the shared integer grid-vertex coords (top=(x,y), right=(x+1,y),
-  // bottom=(x+1,y+1), left=(x,y+1)) so both textures are seamless across tiles.
-  // Road tiles use the grass texture for their base too (asphalt bands overlay).
-  // Park tiles get their own lawn texture. Undeveloped zone tiles get the grass
-  // texture tinted by the zone hue (so the zone colour reads while sharing the
-  // same geometry). Dirt tiles use their own brown dirt texture (art carries
-  // colour; tint = white). `landFill` is the per-tile terrain texture passed to
-  // shadeTri (null → flat-colour fallback).
-  const zoneTint = input.type === 'zone_residential' ? TILE_COLORS.zone_residential
-    : input.type === 'zone_commercial'  ? TILE_COLORS.zone_commercial
-    : input.type === 'zone_industrial'  ? TILE_COLORS.zone_industrial
+  // Undeveloped zone tiles get a near-white plot texture tinted by the zone hue (level-aware, like
+  // the flat colour); every other texture carries its own colour. Placed buildings stand on the
+  // same paving as shop lots; the park has its own lawn.
+  const zone = input.type === 'zone_residential' || input.type === 'zone_commercial' || input.type === 'zone_industrial';
+  const landFill: Texture | null =
+    input.type === 'grass' || isRoad ? getGrassTexture()
+    : input.type === 'park' ? getParkTexture()
+    : input.type === 'dirt' ? getDirtTexture()
+    : isStructureType(input.type) ? getYardTexture('commercial')
+    : zone ? getPlotTexture()
     : null;
-  const isZoneTile = zoneTint !== null;
-  const grassFill: Texture | null = input.type === 'grass' || isRoad ? getGrassTexture() : null;
-  const parkFill: Texture | null = input.type === 'park' ? getParkTexture() : null;
-  const dirtFill: Texture | null = input.type === 'dirt' ? getDirtTexture() : null;
-  // Placed buildings stand on the same paving as shop lots; the park has its own lawn.
-  const pavingFill: Texture | null = isStructureType(input.type) && input.type !== 'park' ? getYardTexture('commercial') : null;
-  const landFill: Texture | null = grassFill ?? parkFill ?? dirtFill ?? pavingFill ?? (isZoneTile ? getGrassTexture() : null);
-  // White for grass/park/dirt (art carries colour); zone tiles use the
-  // level-aware zone fill colour (fillColor) so the tint matches the
-  // flat-path at the same zone level — using the raw base zone hue (zoneTint)
-  // would ignore level lightening baked into fillColor / tileFillColor().
-  const landTintBase: number = isZoneTile ? fillColor : 0xffffff;
-  const waterFill: Texture | null = getWaterTexture();
-  const sandFill: Texture | null = getSandTexture();
-  const rockFill: Texture | null = getRockTexture();
-  // Terrain bands apply to natural-terrain tiles — plain grass AND roads (whose
-  // base is grass too): SAND below the waterline contour, ROCK above the highland
-  // contour. No tile-level edge gate — a single corner crossing the contour gets
-  // its wedge as well, so the band has no gaps at point-contact corners; the
-  // per-triangle water skip still keeps sand off fully-submerged triangles.
-  const isTerrainBand = input.type === 'grass' || isRoad;
-  const uvTop    = terrainCornerUv(input.x,     input.y);
-  const uvRight  = terrainCornerUv(input.x + 1, input.y);
-  const uvBottom = terrainCornerUv(input.x + 1, input.y + 1);
-  const uvLeft   = terrainCornerUv(input.x,     input.y + 1);
+  const landTint = zone ? fillColor : 0xffffff;
+  const isNatural = input.type === 'grass' || isRoad;
 
-  // Filled deformed top
-  gfx.beginPath();
-  gfx.moveTo(top.x, top.y);
-  gfx.lineTo(right.x, right.y);
-  gfx.lineTo(bottom.x, bottom.y);
-  gfx.lineTo(left.x, left.y);
-  gfx.closePath();
-  gfx.fill({ color: baseFillColor });
+  // All 4 corners submerged ⟹ both triangles are water. Then the base is water too, so that the
+  // sub-pixel seam between the two triangles doesn't leak the land colour.
+  const isWater = cornersRenderAsWater(input.type, [c.topH, c.rightH, c.bottomH, c.leftH]);
+  const shore = isNatural && isShore(heightAt);
+  fillPoly(gfx, [top.p, right.p, bottom.p, left.p], isWater ? WATER_COLOR : fillColor);
 
-  // Per-triangle brightness from the shading plan helper.
-  // See diamondShading.ts for the diagonal/brightness rules.
-  // Triangles draw OVER the base fill at alpha 1.0 to fully cover it where the
-  // brightness factor differs from 1.0 (the base fill stays visible only as the
-  // seam-safety bleed; for brightness === 1.0 the overdraw is bit-identical).
-  const plan = planDiamondShading(c);
-  if (plan.diagonal === 'tb') {
-    shadeTri(gfx, bottom, left,  top, uvBottom, uvLeft,  uvTop, plan.brightnessWest, tbWestWater, fillColor, landFill, waterFill, landTintBase);
-    shadeTri(gfx, bottom, right, top, uvBottom, uvRight, uvTop, plan.brightnessEast, tbEastWater, fillColor, landFill, waterFill, landTintBase);
-    if (isTerrainBand && sandFill) {
-      drawTerrainContour(gfx, sandFill, tbWestWater, plan.brightnessWest, SAND_MAX_HEIGHT, 'below', bottom, uvBottom, c.bottomH, left,  uvLeft,  c.leftH,  top, uvTop, c.topH);
-      drawTerrainContour(gfx, sandFill, tbEastWater, plan.brightnessEast, SAND_MAX_HEIGHT, 'below', bottom, uvBottom, c.bottomH, right, uvRight, c.rightH, top, uvTop, c.topH);
+  const { diagonal } = planDiamondShading(c);
+  const halves: Tri[] = diagonal === 'tb' ? [[bottom, left, top], [bottom, right, top]] : [[left, top, right], [left, bottom, right]];
+  const strip = light ? getShadeTexture(isNatural || input.type === 'park' ? 'grass' : 'neutral') : null;
+  // Beside level ground a lot keeps its own colour.
+  const isShaded = strip !== null && !isWater && !isStructureType(input.type);
+  const meanLight = light ? (light[0] + light[1] + light[2] + light[3]) / 4 : 1;
+
+  for (const tri of halves) {
+    // A water tile at the shore can have some of the beach.
+    const texture = isWater && !shore ? getWaterTexture() : landFill;
+    if (texture) fillTexturedTri(gfx, tri, texture, landTint);
+    if (isShaded) shadeTri(gfx, tri, strip);
+  }
+
+  const fill = (loops: TilePoint[][], texture: Texture | null, plain: number, tint = 0xffffff) => {
+    for (const loop of loops) {
+      gfx.poly(loop.flatMap((point) => { const p = onTile(point); return [p.x, p.y]; }))
+        .fill(texture ? { texture, matrix: LEVEL, color: tint, textureSpace: 'global' } : { color: plain });
     }
-    if (isTerrainBand && rockFill) {
-      drawTerrainContour(gfx, rockFill, false, plan.brightnessWest, ROCK_MIN_HEIGHT, 'above', bottom, uvBottom, c.bottomH, left,  uvLeft,  c.leftH,  top, uvTop, c.topH);
-      drawTerrainContour(gfx, rockFill, false, plan.brightnessEast, ROCK_MIN_HEIGHT, 'above', bottom, uvBottom, c.bottomH, right, uvRight, c.rightH, top, uvTop, c.topH);
-    }
-  } else {
-    shadeTri(gfx, left, top,    right, uvLeft, uvTop,    uvRight, plan.brightnessNorth, lrNorthWater, fillColor, landFill, waterFill, landTintBase);
-    shadeTri(gfx, left, bottom, right, uvLeft, uvBottom, uvRight, plan.brightnessSouth, lrSouthWater, fillColor, landFill, waterFill, landTintBase);
-    if (isTerrainBand && sandFill) {
-      drawTerrainContour(gfx, sandFill, lrNorthWater, plan.brightnessNorth, SAND_MAX_HEIGHT, 'below', left, uvLeft, c.leftH, top,    uvTop,    c.topH,    right, uvRight, c.rightH);
-      drawTerrainContour(gfx, sandFill, lrSouthWater, plan.brightnessSouth, SAND_MAX_HEIGHT, 'below', left, uvLeft, c.leftH, bottom, uvBottom, c.bottomH, right, uvRight, c.rightH);
-    }
-    if (isTerrainBand && rockFill) {
-      drawTerrainContour(gfx, rockFill, false, plan.brightnessNorth, ROCK_MIN_HEIGHT, 'above', left, uvLeft, c.leftH, top,    uvTop,    c.topH,    right, uvRight, c.rightH);
-      drawTerrainContour(gfx, rockFill, false, plan.brightnessSouth, ROCK_MIN_HEIGHT, 'above', left, uvLeft, c.leftH, bottom, uvBottom, c.bottomH, right, uvRight, c.rightH);
+  };
+  const rock = isNatural && !isWater ? rockParts(heightAt) : [];
+  fill(rock, getRockTexture(), ROCK.base, slopeTint(0xffffff, meanLight, NEUTRAL_SHADE));
+
+  if (shore) {
+    const { sand, foam, water } = shoreParts(x, y, heightAt, turn);
+    fill(sand, getSandTexture(), SAND.base, slopeTint(0xffffff, meanLight, SAND_SHADE));
+    // The road of a causeway lies at the height of the water.
+    if (!isRoad) {
+      for (const loop of foam) fillPoly(gfx, loop.map(onTile), FOAM);
+      fill(water, getWaterTexture(), WATER_COLOR);
     }
   }
 
-  // Road asphalt bands — drawn ON TOP of the grass base per the autotile mask.
-  // Uses DEFORMED corners so bands follow ramps. brightness averages the two triangle
-  // factors (== 1.0 on flat tiles) so the asphalt dims with slope like the grass.
   if (isRoad) {
-    const desc = roadAutoTile(input.roadNeighbors ?? (() => false));
-    const roadDiamond = buildRoadDiamond(top, right, bottom, left);
-    // Clamp to the deformed diamond so bands/hub can't bleed outside the tile
-    // on coplanar ramps. On flat tiles maxRoadHalfWidthForDiamond ≈ 10.67 so
-    // the target 10.24 is used unchanged.
-    const halfW = Math.min(
-      ROAD_HALF_WIDTH * ISO_CONFIG.TILE_HEIGHT,
-      maxRoadHalfWidthForDiamond(roadDiamond.center, top, right, bottom, left),
-    );
-    const bandBrightness = plan.diagonal === 'tb'
-      ? (plan.brightnessWest + plan.brightnessEast) / 2
-      : (plan.brightnessNorth + plan.brightnessSouth) / 2;
-    // Developed-adjacent road tiles get a full concrete base under the asphalt
-    // (sidewalks on all sides; covers ends/corners); roads surrounded only by
-    // undeveloped land keep their grass base (rural).
-    const touchesDeveloped = !!input.developedNeighbors && (
-      input.developedNeighbors(0, -1) ||
-      input.developedNeighbors(1, 0) ||
-      input.developedNeighbors(0, 1) ||
-      input.developedNeighbors(-1, 0)
-    );
-    if (touchesDeveloped) {
-      // Fill the ENTIRE tile diamond with concrete using the same diagonal-split
-      // + fillTri idiom as the grass shading above, so deformed/ramp tiles don't
-      // overflow. bandBrightness carries the shade so the concrete goes
-      // with slope like the asphalt above it.
-      const concreteColor = shadeColor(SIDEWALK_COLOR, bandBrightness);
-      if (plan.diagonal === 'tb') {
-        fillTri(gfx, bottom, left,  top,   concreteColor, 1.0);
-        fillTri(gfx, bottom, right, top,   concreteColor, 1.0);
-      } else {
-        fillTri(gfx, left,  top,    right, concreteColor, 1.0);
-        fillTri(gfx, left,  bottom, right, concreteColor, 1.0);
-      }
-    }
-    drawRoadBands(gfx, roadDiamond, desc, halfW, getRoadTexture(), bandBrightness);
+    const isRoadAt = input.roadNeighbors ?? (() => false);
+    const road = roadAutoTile(isRoadAt);
+    const pavement = pavementShapes(road, isRoadAt, input.developedNeighbors, openWater(isRoadAt, heightAt));
+    const brightness = 1 + (meanLight - 1) * ROAD_LIGHT;
+    const paved = ({ points, color: paint }: (typeof pavement)[number]): Paint => ({ points: points.map(onTile), color: slopeTint(paint, brightness, NEUTRAL_SHADE) });
+    const coreAt: CoreAt = (dx, dy) => turn.coreTile({ x: x + dx, y: y + dy });
+    fillAll(gfx, [...pavement, ...roadShapes(coreAt, road, pavement.length > 0, isRoadAt)].map(paved));
   }
 }
 
@@ -621,6 +176,8 @@ export const DiamondTileVisual: TerrainTileVisual = {
 
   mount(input: TileVisualInput, parent: Container): Container {
     const gfx = new Graphics();
+    // Pixi stops batching a context at 200 points, and a shore or a street can have more.
+    gfx.context.batchMode = 'batch';
     drawDiamond(gfx, input);
     // Geometry lemma: deformed polygon's lower bound is the flat-unlifted-at-elevation-0
     // diamond at this tile (every cornerH ≥ 0, so projected Y ≤ gridCornerY). NOT

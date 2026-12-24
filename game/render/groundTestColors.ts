@@ -3,26 +3,29 @@
  */
 
 import { TILE_COLORS } from './visuals/palette';
+import { DIRT, GRASS, PARK, PLOT, ROAD, ROCK, SAND, WATER } from './visuals/style/groundColors';
+import { LEAF, LEAF_2 } from './visuals/style/sharedColors';
+import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './visuals/style/yardColors';
 
-/** Mean colour of each ground texture in public/textures. */
+/** Mean colour of each ground picture in public/textures: `scripts/groundTiles.mjs` draws them round these. */
 export const GROUND = {
-  grass: 0x74b936,
-  treeRound: 0x6b7c4c,
-  treeConifer: 0x385a33,
-  road: 0x676763,
-  water: 0x0354b2,
-  sand: 0xe1bc71,
-  rock: 0x87898d,
-  dirt: 0x6e5031,
-  park: 0x588434,
-  yardResidential: 0x6a8c2e,
-  yardCommercial: 0xb4b0a9,
-  yardIndustrial: 0x645d56,
+  grass: GRASS.base,
+  treeRound: LEAF.light,
+  treeConifer: LEAF_2.light,
+  road: ROAD.asphalt,
+  water: WATER.base,
+  sand: SAND.base,
+  rock: ROCK.base,
+  dirt: DIRT.base,
+  park: PARK.base,
+  yardResidential: HOME_YARD.base,
+  yardCommercial: SHOP_YARD.base,
+  yardIndustrial: PLANT_YARD.base,
 };
 
 export const channels = (color: number) => [16, 8, 0].map((shift) => (color >> shift) & 255);
-/** An empty zone: the grass, tinted. */
-const tinted = (tint: number) => channels(tint).reduce((sum, c, i) => sum * 256 + Math.round((c * channels(GROUND.grass)[i]) / 255), 0);
+/** An empty zone: its near-white ground, tinted. */
+const tinted = (tint: number) => channels(tint).reduce((sum, c, i) => sum * 256 + Math.round((c * channels(PLOT.base)[i]) / 255), 0);
 export const ZONED = {
   residential: tinted(TILE_COLORS.zone_residential),
   commercial: tinted(TILE_COLORS.zone_commercial),

@@ -132,10 +132,11 @@ export default defineConfig({
         'app/hooks/migrationStatus.ts',
         'game/render/roadAutoTile.ts',
         'game/render/roadSurface.ts',
-        'game/render/visuals/polygon/roadHalfWidth.ts',
+        'game/render/visuals/polygon/roadDrawing.ts',
+        'game/render/visuals/polygon/slopeShade.ts',
         'game/render/visuals/polygon/decorationPlacement.ts',
         'game/render/visuals/polygon/massingGeometry.ts',
-        'game/render/visuals/polygon/heightContour.ts',
+        'game/render/visuals/polygon/shoreLine.ts',
         'game/render/dataViewColors.ts',
       ],
       thresholds: {

@@ -71,7 +71,7 @@ export function greyOf(color: number): number {
 }
 
 /** What the ground becomes: calmer in contrast, and blue rather than yellow only as far as water needs to be told from land. */
-const GROUND = { lift: 0.36, contrast: 0.45, blue: 0.08 };
+const GROUND = { lift: 0.32, contrast: 0.47, blue: 0.11 };
 
 /** The same as the matrix of a Pixi ColorMatrixFilter. */
 export const GROUND_MATRIX = [0, 1, 2, 3].flatMap((row) => {

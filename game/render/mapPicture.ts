@@ -3,7 +3,8 @@
  */
 
 import { TILE_COLORS, WATER_COLOR } from './visuals/palette';
-import { ROCK_MIN_HEIGHT } from './visuals/polygon/heightContour';
+import { ROCK } from './visuals/style/groundColors';
+import { ROCK_MIN_HEIGHT } from './visuals/polygon/shoreLine';
 import { SEA_LEVEL, projectTileHeightsToVertexHeights } from '../core/Terrain';
 import { generateTerrain } from '../core/terrainGenerator';
 import { TileType } from '../core/Tile';
@@ -11,7 +12,7 @@ import type { World } from '../core/World';
 
 /** Matches the 64x64 map worldStore builds. */
 export const MAP_PICTURE_SIZE = 64;
-const ROCK_COLOR = 0x8d8d86;
+const ROCK_COLOR = ROCK.base;
 
 function draw(
   heightAt: (vx: number, vy: number) => number,

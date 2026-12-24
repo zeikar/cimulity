@@ -4,16 +4,28 @@
 
 import type { Container, Mesh } from 'pixi.js';
 import type { TerrainView } from './cityView';
-import { edgeFaces } from './mapEdge';
+import { edgeFaces, type EdgeFace } from './mapEdge';
 import { destroyQuadMesh, quadMesh } from './quadMesh';
+import { EARTH, TURF, WATER_CUT } from './visuals/style/groundColors';
+
+/** World px from the upper edge of the cut down to where the roots and dark soil end. */
+const TURF_DEPTH = 4;
+/** From the lower edge of the cut up to where each of the two deeper layers begins, so that these run straight, as it does. */
+const [LOWER, LOWEST] = [22, 9];
+
+type Points = EdgeFace['points'];
+const whole = (points: Points): Points => points;
+const upTo = (depth: number) => ([a, b]: Points): Points => [a, b, { x: b.x, y: b.y + depth }, { x: a.x, y: a.y + depth }];
+const above = (height: number) => ([, , c, d]: Points): Points => [{ x: d.x, y: d.y - height }, { x: c.x, y: c.y - height }, c, d];
 
 /** Water after the earth it covers. The south side has the light, as slopes that fall to the south do. */
-const LAYERS = [
-  { side: 'south', ground: 'earth', color: 0x9a7350 },
-  { side: 'east', ground: 'earth', color: 0x735338 },
-  { side: 'south', ground: 'water', color: 0x06408a },
-  { side: 'east', ground: 'water', color: 0x043266 },
-] as const;
+const LAYERS = ([['south', 'light'], ['east', 'dark']] as const).flatMap(([side, light]) => ([
+  { side, ground: 'earth', color: EARTH[light], part: whole },
+  { side, ground: 'earth', color: EARTH.lower[light], part: above(LOWER) },
+  { side, ground: 'earth', color: EARTH.lowest[light], part: above(LOWEST) },
+  { side, ground: 'earth', color: TURF[light], part: upTo(TURF_DEPTH) },
+  { side, ground: 'water', color: WATER_CUT[light], part: whole },
+] as const));
 
 export class MapEdgeRenderer {
   private meshes: Mesh[] = [];
@@ -27,8 +39,8 @@ export class MapEdgeRenderer {
     this.lastRev = rev;
     this.destroy();
     const faces = edgeFaces(terrain);
-    this.meshes = LAYERS.map(({ side, ground, color }) =>
-      quadMesh(faces.filter((face) => face.side === side && face.ground === ground).map((face) => face.points), color));
+    this.meshes = LAYERS.map(({ side, ground, color, part }) =>
+      quadMesh(faces.filter((face) => face.side === side && face.ground === ground).map((face) => part(face.points)), color));
     this.container.addChild(...this.meshes);
   }
 

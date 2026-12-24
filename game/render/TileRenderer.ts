@@ -21,11 +21,12 @@
  */
 
 import { Container, Graphics } from 'pixi.js';
+import { GroundDetails } from './GroundDetails';
 import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
-import { turnOf, type BuildingView, type CityView, type MapView, type TerrainView } from './cityView';
+import { turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import type { FadeTarget } from './seeThrough';
@@ -37,7 +38,7 @@ import { contains, type Rect } from '../core/buildingFootprint';
 import type { BuildingVisual } from './visuals/TileVisual';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
-import { tileCornerHeights } from './terrain/tileCornerHeights';
+import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
 import type { Turn } from './turn';
 
 /**
@@ -135,6 +136,7 @@ export class TileRenderer {
   /** Last observed terrain revision; everything in view is redrawn when it changes. */
   private lastTerrainRev: number = -1;
   private readonly depth = new DepthOrder();
+  private readonly groundDetails: GroundDetails;
   /** Some building has a tint. */
   private tinted = false;
   /** Drawn as low blocks. */
@@ -149,13 +151,13 @@ export class TileRenderer {
     this.terrainContainer = terrainContainer;
     this.buildingContainer = buildingContainer;
     this.registry = registry ?? buildRegistry();
+    this.groundDetails = new GroundDetails(terrainContainer);
   }
 
   /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
-  render(world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false): void {
+  render(world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false, zoom = 1): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
-    const terrain = world.getTerrain();
 
     const viewChanged = this.sigOf(visibleBounds) !== this.sigOf(this.lastBounds);
     const currentRev = world.getTerrainRevision();
@@ -179,8 +181,8 @@ export class TileRenderer {
       if (this.pendingTileChanges.length > 0) {
         const stale = new Set<number>();
         for (const { x, y } of this.pendingTileChanges) {
-          for (const near of iterateVisibleTiles({ minX: x - 1, maxX: x + 2, minY: y - 1, maxY: y + 2 })) {
-            // A road is drawn by what lies around it; every other tile by itself.
+          for (const near of iterateVisibleTiles({ minX: x - 3, maxX: x + 4, minY: y - 3, maxY: y + 4 })) {
+            // A road is drawn by what lies around it and around the next roads, for its pavement; every other tile by itself.
             const self = near.x === x && near.y === y;
             if (self || map.getTile(near.x, near.y)?.type === TileType.ROAD) stale.add(near.y * mapWidth + near.x);
           }
@@ -189,7 +191,7 @@ export class TileRenderer {
           if (!this.tiles.has(index)) continue;
           const [x, y] = [index % mapWidth, Math.floor(index / mapWidth)];
           const tile = map.getTile(x, y)!;
-          this.syncTile(index, x, y, tile.type, tile.level, terrain, map);
+          this.syncTile(index, x, y, tile.type, tile.level, world);
         }
         this.pendingTileChanges = [];
       }
@@ -235,7 +237,7 @@ export class TileRenderer {
         if (!redrawAll && this.tiles.has(index)) continue;
         const tile = map.getTile(x, y);
         if (!tile) continue;
-        this.syncTile(index, x, y, tile.type, tile.level, terrain, map);
+        this.syncTile(index, x, y, tile.type, tile.level, world);
       }
       for (const [idx, entry] of this.tiles) {
         const x = idx % mapWidth;
@@ -279,6 +281,7 @@ export class TileRenderer {
       this.tinted = tintOf !== null;
     }
 
+    this.groundDetails.render(world, this.depth.revision, visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() }, zoom);
     this.lastBounds = visibleBounds;
   }
 
@@ -349,7 +352,9 @@ export class TileRenderer {
    * Terrain visual is never unmounted when a building is created on that tile —
    * both layers coexist (see file-level comment).
    */
-  private syncTile(index: number, x: number, y: number, type: TileType, level: number, terrain: TerrainView, map: MapView): void {
+  private syncTile(index: number, x: number, y: number, type: TileType, level: number, world: CityView): void {
+    const terrain = world.getTerrain();
+    const map = world.getMap();
     const existing = this.tiles.get(index);
     const visual = this.registry.getTerrain(type);
     const tileElevation = terrain.getTileElevation(x, y);
@@ -364,7 +369,9 @@ export class TileRenderer {
     const developedNeighbors = type === TileType.ROAD
       ? (dx: number, dy: number) => { const t = map.getTile(x + dx, y + dy)?.type; return t !== undefined && isDevelopedLand(t); }
       : undefined;
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, roadNeighbors, developedNeighbors };
+    const heightAt = endlessHeights(terrain);
+    const vertexHeight = (dx: number, dy: number) => heightAt(x + dx, y + dy);
+    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn: turnOf(world), roadNeighbors, developedNeighbors };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.terrainContainer);
@@ -499,6 +506,7 @@ export class TileRenderer {
 
     for (const entry of this.yardByKey.values()) entry.gfx.destroy();
     this.yardByKey.clear();
+    this.groundDetails.destroy();
 
     // Let each registered visual destroy its own internal cache (e.g. shared
     // Graphics objects, texture atlases). TileRenderer must not reach into

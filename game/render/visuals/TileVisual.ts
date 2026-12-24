@@ -24,6 +24,10 @@ export interface TileVisualInput {
   /** Pre-projected elevation height. Renderer populates via world.getTerrain().getRenderHeight(x,y). Test fixtures may omit (treated as 0). */
   renderHeight?: number;
   cornerHeights?: CornerHeights;
+  /** Height of the corner of the ground `dx`, `dy` tiles from the top corner of this one, for soft slopes and round shores. */
+  vertexHeight?: (dx: number, dy: number) => number;
+  /** From which side the city is seen, because crossings and beaches follow the place in core. Test fixtures may omit it. */
+  turn?: Turn;
   /**
    * Road auto-tile neighbourhood probe: returns true iff the tile at offset
    * (dx, dy) is a ROAD. Supplied by the renderer for ROAD tiles only

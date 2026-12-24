@@ -21,17 +21,14 @@ vi.mock('@/game/render/visuals/palette', async (importOriginal) => {
 // No texture loads without a browser.
 vi.mock('./faceTexture', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./faceTexture')>();
-  return { ...actual, getGrassTexture: vi.fn(actual.getGrassTexture), getSunlitTexture: vi.fn(actual.getSunlitTexture) };
+  return { ...actual, getGrassTexture: vi.fn(actual.getGrassTexture), getShadeTexture: vi.fn(actual.getShadeTexture) };
 });
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { Container, Graphics, Texture } from 'pixi.js';
+import { Container, Graphics, Texture, type Matrix } from 'pixi.js';
 import { tileFillColor } from '@/game/render/visuals/palette';
 import { DiamondTileVisual } from './DiamondTileVisual';
-import { planDiamondShading } from './diamondShading';
-import { getGrassTexture, getSunlitTexture } from './faceTexture';
-import { shadeColor } from './cubePalette';
-import { BRIGHTEST } from '../lighting';
+import { getGrassTexture, getShadeTexture } from './faceTexture';
 import { TileType } from '@/game/core/Tile';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 
@@ -89,21 +86,19 @@ describe('DiamondTileVisual on a slope', () => {
   it.each([
     ['west', [1, 2, 2, 1]], ['east', [2, 1, 1, 2]],
     ['top corner', [1, 2, 2, 2]], ['right corner', [2, 1, 2, 2]], ['bottom corner', [2, 2, 1, 2]], ['left corner', [2, 2, 2, 1]],
-  ])('falling to the %s: draws each half at its own brightness, a lit one with the bright texture', (_, [topH, rightH, bottomH, leftH]) => {
-    const grass = new Texture();
-    const bright = new Texture();
+  ])('falling to the %s: lays the strip of light and shade over both halves of the grass', (_, [topH, rightH, bottomH, leftH]) => {
+    const [grass, strip] = [new Texture(), new Texture()];
     vi.mocked(getGrassTexture).mockReturnValue(grass);
-    vi.mocked(getSunlitTexture).mockReturnValue(bright);
+    vi.mocked(getShadeTexture).mockReturnValue(strip);
     const fill = vi.spyOn(Graphics.prototype, 'fill');
-    const cornerHeights = { topH, rightH, bottomH, leftH };
-    DiamondTileVisual.mount({ ...baseInput, cornerHeights }, new Container());
-
-    const plan = planDiamondShading(cornerHeights);
-    const halves = plan.diagonal === 'tb' ? [plan.brightnessWest, plan.brightnessEast] : [plan.brightnessNorth, plan.brightnessSouth];
-    // The first fill is the flat colour below both halves.
-    expect(fill.mock.calls.slice(1)).toEqual(halves.map((brightness) => [expect.objectContaining({
-      texture: brightness > 1 ? bright : grass,
-      color: shadeColor(0xffffff, brightness > 1 ? brightness / BRIGHTEST : brightness),
-    })]));
+    DiamondTileVisual.mount({ ...baseInput, cornerHeights: { topH, rightH, bottomH, leftH } }, new Container());
+    const textures = fill.mock.calls.map(([style]) => (style as { texture?: Texture }).texture);
+    // The first fill is the flat colour below both halves; behind them come tufts of grass.
+    expect(textures.slice(0, 5)).toEqual([undefined, grass, strip, grass, strip]);
+    expect(textures.slice(5).every((texture) => texture === undefined)).toBe(true);
+    for (const [style] of fill.mock.calls.slice(1, 5)) {
+      const { a, b, c, d } = (style as unknown as { matrix: Matrix }).matrix;
+      expect([a, b, c, d].every(Number.isFinite)).toBe(true);
+    }
   });
 });

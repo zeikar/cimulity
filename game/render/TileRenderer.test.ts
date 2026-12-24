@@ -173,9 +173,9 @@ describe('TileRenderer — yards', () => {
       const terrain = makeContainer();
       const renderer = new TileRenderer(terrain, makeContainer(), makeStubRegistry(makeStubTerrainVisual()));
       renderer.render(city);
-      /** Where a yard is drawn now. */
+      /** Where a yard is drawn now. What lies above all tiles is no yard. */
       const contexts = () => vi.mocked(terrain.addChild).mock.calls.flat()
-        .flatMap((child) => child instanceof Graphics && !child.destroyed ? [child.context] : []);
+        .flatMap((child) => child instanceof Graphics && !child.destroyed && child.zIndex < Number.MAX_SAFE_INTEGER ? [child.context] : []);
       const yards = () => contexts().map(({ bounds: { minX, minY } }) => `${minX},${minY}`).sort();
       return { renderer, contexts, yards };
     };

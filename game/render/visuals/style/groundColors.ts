@@ -40,7 +40,11 @@ export const ZONE_MARK = { color: 0xfdf6e4, sign: 0.75 } as const;
 /** Behind the map. */
 export const BACKGROUND = 0xa9c3cc;
 /** The cut through the land at the map's edge: the side in the light, and the other one. */
-export const EARTH = { light: 0xcda274, dark: 0xaf8259 } as const;
+export const EARTH = {
+  light: 0xcda274, dark: 0xaf8259,
+  /** Two layers below, each a little darker, so that the cut is not one large flat band. */
+  lower: { light: 0xbf9266, dark: 0xa1764f }, lowest: { light: 0xae8058, dark: 0x916845 },
+} as const;
 /** Its uppermost strip, below the grass. */
 export const TURF = { light: 0x9d8550, dark: 0x86703f } as const;
-export const WATER_CUT ={ light: 0x4f9fc0, dark: 0x3d87a9 } as const;
+export const WATER_CUT = { light: 0x4f9fc0, dark: 0x3d87a9 } as const;
