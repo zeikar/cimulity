@@ -2,7 +2,7 @@
  * Loads the ground, yard and decoration textures. Buildings are flat vector drawings and use none.
  */
 
-import { Assets, BufferImageSource, CanvasSource, Rectangle, Texture, type Graphics } from 'pixi.js';
+import { Assets, BufferImageSource, CanvasSource, Rectangle, Texture, type GraphicsContext } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
 import type { ScreenCoord } from '@/game/types/coordinates';
 import { greyOf } from '@/game/render/dataViewColors';
@@ -175,7 +175,7 @@ export async function preloadFaceTextures(): Promise<void> {
 }
 
 /** Draws a thing of yard-props.png with its place on the ground at `at`: four points. */
-export function drawYardProp(gfx: Graphics, prop: Prop, at: ScreenCoord): void {
+export function drawYardProp(gfx: GraphicsContext, prop: Prop, at: ScreenCoord): void {
   const texture = yardProps.get(prop);
   if (!texture) return;
   const [, , w, h, left, top] = PROP_FRAMES[prop];

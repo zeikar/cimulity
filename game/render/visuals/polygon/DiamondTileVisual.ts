@@ -3,7 +3,7 @@
  * Each tile owns its own Graphics object — no shared batch.
  */
 
-import { Graphics, Container, Matrix } from 'pixi.js';
+import { Graphics, GraphicsContext, Container, Matrix } from 'pixi.js';
 import type { Texture } from 'pixi.js';
 import { projectTileCornerScreen } from '@/game/render/IsoTransform';
 import type { ScreenCoord } from '@/game/types/coordinates';
@@ -29,7 +29,7 @@ import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
 // UV of a corner from its shared integer grid-vertex coord. Neighbouring tiles
 // feed identical coords for a shared corner, so the texture is seamless across
 // tile boundaries.
-function terrainCornerUv(vx: number, vy: number): Uv {
+export function terrainCornerUv(vx: number, vy: number): Uv {
   return { u: vx * TEXTURE_PX_PER_TILE, v: vy * TEXTURE_PX_PER_TILE };
 }
 
@@ -40,7 +40,7 @@ function fillPoly(gfx: Graphics, points: readonly ScreenCoord[], color: number):
 type Paint = { points: ScreenCoord[]; color: number };
 
 /** Painter's order. Shapes of one colour that follow each other share a fill: every fill keeps more than a kilobyte in memory. */
-function fillAll(gfx: Graphics, shapes: readonly Paint[]): void {
+function fillAll(gfx: GraphicsContext, shapes: readonly Paint[]): void {
   shapes.forEach(({ points, color }, i) => {
     gfx.poly(points.flatMap(({ x, y }) => [x, y]));
     if (shapes[i + 1]?.color !== color) gfx.fill({ color });
@@ -57,8 +57,9 @@ type Tri = readonly [Corner, Corner, Corner];
 
 // A triangle filled with a texture skewed onto it (textureSpace 'global', so the matrix maps
 // texture-px -> local-px) and tinted with `color` (white for art that carries its own colour).
-function fillTexturedTri(gfx: Graphics, [a, b, c]: readonly Pick<Corner, 'p' | 'uv'>[], texture: Texture, color: number): void {
-  gfx.poly([a.p.x, a.p.y, b.p.x, b.p.y, c.p.x, c.p.y]).fill({
+// `shape`: more than the triangle, in the same plane.
+export function fillTextured(gfx: Graphics, [a, b, c]: readonly Pick<Corner, 'p' | 'uv'>[], texture: Texture, color: number, shape: readonly ScreenCoord[] = [a.p, b.p, c.p]): void {
+  gfx.poly(shape.flatMap(({ x, y }) => [x, y])).fill({
     texture,
     matrix: terrainTriFillMatrix(a.p, b.p, c.p, a.uv, b.uv, c.uv),
     color,
@@ -73,7 +74,7 @@ function shadeTri(gfx: Graphics, [a, b, c]: Tri, strip: Texture): void {
   if (Math.abs(u[0] - u[1]) + Math.abs(u[0] - u[2]) < 0.01) u[1] += 0.01;
   const [v0, v1] = [1, SHADE.width - 1];
   const v = Math.abs(u[1] - u[0]) > Math.abs(u[2] - u[0]) ? [v0, v0, v1] : [v0, v1, v0];
-  fillTexturedTri(gfx, [a, b, c].map(({ p }, i) => ({ p, uv: { u: u[i], v: v[i] } })), strip, 0xffffff);
+  fillTextured(gfx, [a, b, c].map(({ p }, i) => ({ p, uv: { u: u[i], v: v[i] } })), strip, 0xffffff);
 }
 
 /** Lays a ground texture on level ground in one piece, for shapes that have no regard for the two halves of a tile. */
@@ -127,7 +128,20 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   // sub-pixel seam between the two triangles doesn't leak the land colour.
   const isWater = cornersRenderAsWater(input.type, [c.topH, c.rightH, c.bottomH, c.leftH]);
   const shore = isNatural && isShore(heightAt);
-  fillPoly(gfx, [top.p, right.p, bottom.p, left.p], isWater ? WATER_COLOR : fillColor);
+  const around = [top.p, right.p, bottom.p, left.p];
+  const isRoadAt = input.roadNeighbors ?? (() => false);
+  const road = isRoad ? roadAutoTile(isRoadAt) : null;
+  const pavement = road ? pavementShapes(road, isRoadAt, input.developedNeighbors, openWater(isRoadAt, heightAt)) : [];
+  // Without a round corner it covers the tile, and nobody sees the grass below.
+  const isCovered = pavement[0]?.points.length === 4;
+  // A water tile at the shore can have some of the beach.
+  const groundTexture = isWater && !shore ? getWaterTexture() : landFill;
+  // One texture lies on level ground without halves, and so without a colour below their seam.
+  const isWhole = groundTexture !== null && c.topH === c.rightH && c.topH === c.bottomH && c.topH === c.leftH;
+  if (!isCovered) {
+    if (isWhole) fillTextured(gfx, [top, right, left], groundTexture, landTint, around);
+    else fillPoly(gfx, around, isWater ? WATER_COLOR : fillColor);
+  }
 
   const { diagonal } = planDiamondShading(c);
   const halves: Tri[] = diagonal === 'tb' ? [[bottom, left, top], [bottom, right, top]] : [[left, top, right], [left, bottom, right]];
@@ -136,10 +150,8 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isShaded = strip !== null && !isWater && !isStructureType(input.type);
   const meanLight = light ? (light[0] + light[1] + light[2] + light[3]) / 4 : 1;
 
-  for (const tri of halves) {
-    // A water tile at the shore can have some of the beach.
-    const texture = isWater && !shore ? getWaterTexture() : landFill;
-    if (texture) fillTexturedTri(gfx, tri, texture, landTint);
+  if (!isCovered) for (const tri of halves) {
+    if (groundTexture && !isWhole) fillTextured(gfx, tri, groundTexture, landTint);
     if (isShaded) shadeTri(gfx, tri, strip);
   }
 
@@ -149,7 +161,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
         .fill(texture ? { texture, matrix: LEVEL, color: tint, textureSpace: 'global' } : { color: plain });
     }
   };
-  const rock = isNatural && !isWater ? rockParts(heightAt) : [];
+  const rock = isNatural && !isWater && !isCovered ? rockParts(heightAt) : [];
   fill(rock, getRockTexture(), ROCK.base, slopeTint(0xffffff, meanLight, NEUTRAL_SHADE));
 
   if (shore) {
@@ -171,21 +183,47 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     if (input.slopeMark) for (const { points, color: paint } of SLOPE_MARK) fillPoly(gfx, points.map(onTile), paint);
   }
 
-  if (isRoad) {
-    const isRoadAt = input.roadNeighbors ?? (() => false);
-    const road = roadAutoTile(isRoadAt);
-    const pavement = pavementShapes(road, isRoadAt, input.developedNeighbors, openWater(isRoadAt, heightAt));
+  if (road) {
     const brightness = 1 + (meanLight - 1) * ROAD_LIGHT;
     const paved = ({ points, color: paint }: (typeof pavement)[number]): Paint => ({ points: points.map(onTile), color: slopeTint(paint, brightness, NEUTRAL_SHADE) });
     const coreAt: CoreAt = (dx, dy) => turn.coreTile({ x: x + dx, y: y + dy });
     const { lawn, things } = pavement.length > 0 && input.fronts ? streetGreen(coreAt, road, isRoadAt, input.fronts) : { lawn: [], things: [] };
-    fillAll(gfx, [
-      ...pavement.map(paved),
-      ...lawn.map((strip) => ({ points: strip.map(onTile), color: LAWN })),
-      ...roadShapes(coreAt, road, pavement.length > 0, isRoadAt).map(paved),
-    ]);
-    for (const { prop, u, v } of things) drawYardProp(gfx, prop, onTile([u, v]));
+    const painted = roadShapes(coreAt, road, pavement.length > 0, isRoadAt);
+    const draw = (on: GraphicsContext) => {
+      fillAll(on, [
+        ...pavement.map(paved),
+        ...lawn.map((strip) => ({ points: strip.map(onTile), color: LAWN })),
+        ...painted.map(paved),
+      ]);
+      for (const { prop, u, v } of things) drawYardProp(on, prop, onTile([u, v]));
+    };
+    if (!isCovered || light !== null) {
+      draw(gfx.context);
+      return;
+    }
+    // The number of marks and the ends of their row tell where there are crossings.
+    const look = [road.kind, road.mask, painted.length, painted[2]?.points[0], painted.at(-1)!.points[0], ...lawn.flatMap(([from, , to]) => [from, to]), ...things.flatMap(({ prop, u, v }) => [prop, u, v])].join();
+    let street = STREETS.get(look);
+    if (street === undefined) {
+      street = new GraphicsContext();
+      street.batchMode = 'batch';
+      street.translate(-top.p.x, -top.p.y);
+      draw(street);
+      STREETS.set(look, street);
+    }
+    gfx.context = street;
+    gfx.position.set(top.p.x, top.p.y);
   }
+}
+
+/** Streets in town on level ground, by their look: some hundred drawings serve all of them, in every city and from every side. */
+const STREETS = new Map<string, GraphicsContext>();
+/** What a tile draws into if its look is its own. */
+const OWN = new WeakMap<Container, GraphicsContext>();
+
+function takeOwn(gfx: Graphics): void {
+  gfx.context = OWN.get(gfx)!;
+  gfx.position.set(0, 0);
 }
 
 export const DiamondTileVisual: TerrainTileVisual = {
@@ -195,6 +233,7 @@ export const DiamondTileVisual: TerrainTileVisual = {
     const gfx = new Graphics();
     // Pixi stops batching a context at 200 points, and a shore or a street can have more.
     gfx.context.batchMode = 'batch';
+    OWN.set(gfx, gfx.context);
     drawDiamond(gfx, input);
     // Geometry lemma: deformed polygon's lower bound is the flat-unlifted-at-elevation-0
     // diamond at this tile (every cornerH ≥ 0, so projected Y ≤ gridCornerY). NOT
@@ -208,12 +247,15 @@ export const DiamondTileVisual: TerrainTileVisual = {
 
   update(input: TileVisualInput, displayObject: Container): void {
     const gfx = displayObject as Graphics;
+    takeOwn(gfx);
     gfx.clear();
     drawDiamond(gfx, input);
     gfx.zIndex = computeTerrainZIndex(input.renderHeight ?? 0, input.x, input.y);
   },
 
   unmount(displayObject: Container): void {
+    // Or the shared drawing would hold on to it.
+    takeOwn(displayObject as Graphics);
     displayObject.destroy();
   },
 };

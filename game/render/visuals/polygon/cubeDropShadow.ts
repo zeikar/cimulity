@@ -60,9 +60,9 @@ export function apart(polygons: ReadonlyArray<Point[]>): Point[][] {
 /** A building higher than this casts no longer shadow, so that a skyscraper does not darken the street behind the next one. */
 const TALLEST_SHADOW_PX = 170;
 
-/** A convex polygon made `px` wider all round, with round corners as they look on the ground. */
+/** A convex polygon made `px` wider all round. Pointed corners: round ones were most of the points of all shadows, and nobody sees them. */
 function grown(points: Point[], px: number): Point[] {
-  const ring = Array.from({ length: 8 }, (_, i) => ({ x: px * Math.cos((i * Math.PI) / 4), y: (px / 2) * Math.sin((i * Math.PI) / 4) }));
+  const ring = [{ x: px, y: 0 }, { x: 0, y: px / 2 }, { x: -px, y: 0 }, { x: 0, y: -px / 2 }];
   return convexHull(points.flatMap((p) => ring.map((d) => ({ x: p.x + d.x, y: p.y + d.y }))));
 }
 

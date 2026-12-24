@@ -538,12 +538,8 @@ export class TileRenderer {
   }
 
   destroy(): void {
-    // Destroy each tile's DisplayObject directly — TileRenderer owns the instances,
-    // not the visual. visual.unmount() is for in-flight type-changes, not teardown.
-    for (const { displayObject } of this.tiles.values()) {
-      displayObject.destroy({ children: true });
-    }
-    this.tiles.clear();
+    // Through the visual, because drawings shared by streets outlive this city and must not hold on to its tiles.
+    for (const [index, entry] of this.tiles) this.unmountTile(index, entry);
 
     // Route through visual.unmount so sibling Graphics (e.g. drop-shadow) are cleaned up too.
     for (const { displayObject, visual } of this.buildingById.values()) {

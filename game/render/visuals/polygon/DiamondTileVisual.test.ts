@@ -25,7 +25,10 @@ vi.mock('./faceTexture', async (importOriginal) => {
 });
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { Container, Graphics, Texture, type Matrix } from 'pixi.js';
+import { Container, Graphics, Texture, type GraphicsContext, type Matrix } from 'pixi.js';
+import { roadAutoTile } from '@/game/render/roadAutoTile';
+import { decoHash } from './decorationPlacement';
+import { roadShapes, streetGreen } from './roadDrawing';
 import { tileFillColor } from '@/game/render/visuals/palette';
 import { DiamondTileVisual } from './DiamondTileVisual';
 import { getGrassTexture, getShadeTexture } from './faceTexture';
@@ -75,6 +78,57 @@ describe('DiamondTileVisual integration — tileFillColor receives tileElevation
       expect(elevation).toBe(SEA_LEVEL + 1);
       expect(elevation).not.toBe(5);
     }
+  });
+});
+
+describe('DiamondTileVisual of streets in town', () => {
+  type Offset = readonly [number, number];
+  const FRONTS = [null, 'home', 'door', 'public', 'shop'] as const;
+  /** A road tile on level ground with a street net and fronts that follow from its place and `seed`. */
+  const street = (x: number, y: number, seed: number) => {
+    const n = (dx: number, dy: number) => decoHash(x + dx, y + dy, seed);
+    const isRoad = (dx: number, dy: number) => (dx === 0 && dy === 0) || n(dx, dy) % 5 < 2;
+    return {
+      ...baseInput, x, y, type: TileType.ROAD, renderHeight: 1, vertexHeight: () => 1, cornerHeights: { topH: 1, rightH: 1, bottomH: 1, leftH: 1 },
+      roadNeighbors: isRoad, developedNeighbors: () => true, fronts: (dx: number, dy: number) => (isRoad(dx, dy) ? null : FRONTS[n(dx, dy) % FRONTS.length]),
+    };
+  };
+  const at = (x: number, y: number) => ([dx, dy]: Offset) => ({ x: x + dx, y: y + dy });
+
+  it('share a drawing exactly if they look the same', () => {
+    const drawings = new Map<GraphicsContext, string>();
+    const looks = new Set<string>();
+    const parent = new Container();
+    for (let seed = 0; seed < 12; seed++) for (let i = 0; i < 400; i++) {
+      const input = street(i % 20, Math.floor(i / 20), seed);
+      const coreAt = (dx: number, dy: number) => at(input.x, input.y)([dx, dy]);
+      const road = roadAutoTile(input.roadNeighbors);
+      const look = JSON.stringify([roadShapes(coreAt, road, true, input.roadNeighbors), streetGreen(coreAt, road, input.roadNeighbors, input.fronts)]);
+      const { context } = DiamondTileVisual.mount(input, parent) as Graphics;
+      expect(drawings.get(context) ?? look).toBe(look);
+      drawings.set(context, look);
+      looks.add(look);
+    }
+    expect(looks.size).toBeGreaterThan(200);
+    expect(drawings.size).toBe(looks.size);
+  });
+
+  it('stand where they are, and leave the drawing to the others', () => {
+    const parent = new Container();
+    const input = { ...street(3, 4, 0), roadNeighbors: (dx: number) => dx === 0, fronts: () => null };
+    const [first, second] = [input, { ...input, x: 9, y: 4 }].map((place) => DiamondTileVisual.mount(place, parent) as Graphics);
+    expect(second.context).toBe(first.context);
+    expect(second.x - first.x).toBeGreaterThan(100);
+    const shared = first.context;
+    const users = shared.listenerCount('update');
+    // The land rises beside the second one.
+    DiamondTileVisual.update({ ...input, x: 9, y: 4, vertexHeight: (dx) => (dx > 1 ? 2 : 1) }, second);
+    expect(second.context).not.toBe(shared);
+    expect([second.x, second.y]).toEqual([0, 0]);
+    DiamondTileVisual.unmount(second);
+    DiamondTileVisual.unmount(first);
+    expect(shared.listenerCount('update')).toBe(users - 2);
+    expect(shared.destroyed).toBe(false);
   });
 });
 

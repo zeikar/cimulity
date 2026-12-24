@@ -3,6 +3,7 @@ import type { Graphics } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
 import { screenToTileRaw } from '@/game/render/IsoTransform';
 import { Turn, type Direction } from '@/game/render/turn';
+import { SHADOW_COLOR } from '../style/tone';
 import { drawYardDetails } from './yardDetails';
 
 type Point = { x: number; y: number };
@@ -17,20 +18,22 @@ function drawn(type: BuildingType, cell: Point, direction: Direction) {
   const points: Point[] = [];
   const colors: number[] = [];
   const shadows: Point[] = [];
-  const ellipse = (x: number, y: number, rx: number, ry: number) => {
-    for (let i = 0; i < 24; i++) points.push({ x: x + rx * Math.cos((i * Math.PI) / 12), y: y + ry * Math.sin((i * Math.PI) / 12) });
+  /** Of the last polygon. */
+  let middle: Point = { x: 0, y: 0 };
+  const style = ({ color }: { color: number }) => {
+    colors.push(color);
+    if (color === SHADOW_COLOR) shadows.push({ x: middle.x - 1, y: middle.y - 1 });
     return pen;
   };
-  const style = ({ color }: { color: number }) => { colors.push(color); return pen; };
   const point = (x: number, y: number) => { points.push({ x, y }); return pen; };
   const pen = {
-    poly: (flat: number[]) => { for (let i = 0; i < flat.length; i += 2) point(flat[i], flat[i + 1]); return pen; },
-    rect: (x: number, y: number, w: number, h: number) => { point(x, y); point(x + w, y); point(x, y + h); return point(x + w, y + h); },
-    circle: (x: number, y: number, r: number) => ellipse(x, y, r, r),
-    ellipse: (x: number, y: number, rx: number, ry: number) => {
-      if (type === 'residential') shadows.push({ x: x - 1, y: y - 1 });
-      return ellipse(x, y, rx, ry);
+    poly: (flat: number[]) => {
+      const mean = (from: number) => flat.reduce((sum, v, i) => (i % 2 === from ? sum + v : sum), 0) / (flat.length / 2);
+      middle = { x: mean(0), y: mean(1) };
+      for (let i = 0; i < flat.length; i += 2) point(flat[i], flat[i + 1]);
+      return pen;
     },
+    rect: (x: number, y: number, w: number, h: number) => { point(x, y); point(x + w, y); point(x, y + h); return point(x + w, y + h); },
     moveTo: point, lineTo: point, fill: style, stroke: style,
   };
   drawYardDetails(pen as unknown as Graphics, CORNERS, type, cell, direction);

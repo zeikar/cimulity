@@ -46,6 +46,6 @@ export const DARK_INK = 0x4a3f52;
 
 /** On the ground: a soft wide rim below the shadow itself. `grow` in px. */
 export const SHADOW_COLOR = 0x473a3e;
-export const SHADOW_LAYERS = [{ grow: 3, alpha: 0.11 }, { grow: 0, alpha: 0.17 }] as const;
+export const SHADOW_LAYERS = [{ grow: 4, alpha: 0.11 }, { grow: 0, alpha: 0.17 }] as const;
 /** Of both layers together, for a shadow without a rim. */
 export const SHADOW_ALPHA = 0.26;

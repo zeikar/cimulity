@@ -14,6 +14,14 @@ type Point = { x: number; y: number };
 /** Outlines of things this small. */
 const LINE = { width: 0.8, alpha: 0.7 } as const;
 
+const corners = (n: number) => Array.from({ length: n }, (_, i) => (i * 2 * Math.PI) / n).map((a) => [Math.cos(a), Math.sin(a)] as const);
+const [SMALL, LARGE] = [corners(6), corners(12)];
+
+/** Pixi's own circles have up to 72 corners at this size, and a city has thousands. */
+function oval(gfx: Graphics, x: number, y: number, rx: number, ry: number): Graphics {
+  return gfx.poly((Math.max(rx, ry) < 2 ? SMALL : LARGE).flatMap(([cos, sin]) => [x + rx * cos, y + ry * sin]));
+}
+
 /** Places on a tile, 0 to 1 each way, seen from the four sides. */
 const ON_TILE = ([0, 1, 2, 3] as const).map((direction) => new Turn(direction, 1, 1));
 
@@ -47,18 +55,23 @@ export function drawYardDetails(
       const moved = (p: Point) => ({ x: p.x + reach, y: p.y + reach / 2 });
       face([far, moved(far), moved(near), moved(front), front, near], SHADOW_COLOR, SHADOW_ALPHA);
     }
-    outlined([corner(u0, v1, from), corner(u1, v1, from), corner(u1, v1, to), corner(u0, v1, to)], inShade(wall, LIGHT.left), line);
-    outlined([corner(u1, v0, from), corner(u1, v1, from), corner(u1, v1, to), corner(u1, v0, to)], inShade(wall, LIGHT.right), line);
-    outlined([corner(u0, v0, to), corner(u1, v0, to), corner(u1, v1, to), corner(u0, v1, to)], roof, line);
+    const [west, south, east] = [corner(u0, v1, from), corner(u1, v1, from), corner(u1, v0, from)];
+    const [westTop, middle, eastTop, back] = [corner(u0, v1, to), corner(u1, v1, to), corner(u1, v0, to), corner(u0, v0, to)];
+    face([west, south, middle, westTop], inShade(wall, LIGHT.left));
+    face([south, east, eastTop, middle], inShade(wall, LIGHT.right));
+    face([back, eastTop, middle, westTop], roof);
+    gfx.poly([west, south, east, eastTop, back, westTop].flatMap((p) => [p.x, p.y]))
+      .moveTo(westTop.x, westTop.y).lineTo(middle.x, middle.y).lineTo(eastTop.x, eastTop.y).moveTo(middle.x, middle.y).lineTo(south.x, south.y)
+      .stroke({ ...LINE, color: line });
   };
   const crate = (u: number, v: number, w: number, d: number, high: number, color: number) =>
     stand(u + w / 2, v + d / 2, () => box(u, v, w, d, 0, high, color));
-  const dot = (p: Point, r: number, color: number, alpha = 1) => gfx.circle(p.x, p.y, r).fill({ color, alpha });
+  const dot = (p: Point, r: number, color: number, alpha = 1) => oval(gfx, p.x, p.y, r, r).fill({ color, alpha });
   /** `r` with its outline. */
   const bush = (u: number, v: number, r: number, leaf: typeof LEAF | typeof LEAF_2, flower?: number) => stand(u, v, () => {
     const p = at(seen(u, v));
     const [mid, inner] = [{ x: p.x, y: p.y - r * 0.6 }, r - 0.7];
-    gfx.ellipse(p.x + 1, p.y + 1, r * 1.1, r * 0.5).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+    oval(gfx, p.x + 1, p.y + 1, r * 1.1, r * 0.5).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
     dot(mid, r, leaf.line, LEAF_LINE_ALPHA);
     dot(mid, inner, leaf.shade);
     dot({ x: mid.x + r * 0.04, y: mid.y - r * 0.16 }, inner * 0.82, leaf.light);
@@ -81,13 +94,18 @@ export function drawYardDetails(
       outlined(corners(0.26, 0.28, 0.48, 0.44), WOOD);
       face(corners(0.29, 0.31, 0.42, 0.38), SOIL);
       for (const [row, v] of [0.38, 0.5, 0.62].entries()) {
-        for (const u of [0.35, 0.45, 0.55, 0.65]) {
-          const p = at(seen(u, v), 1);
-          const plant = row === 1 ? other : leaf;
-          dot(p, 1.8, plant.shade);
-          dot({ x: p.x, y: p.y - 0.4 }, 1.3, plant.light);
-          if (row === 1) dot({ x: p.x, y: p.y - 0.8 }, 0.8, flower);
-        }
+        const plant = row === 1 ? other : leaf;
+        // One fill for all of a row, as every fill takes memory and time.
+        const plants = (up: number, r: number, color: number) => {
+          for (const u of [0.35, 0.45, 0.55, 0.65]) {
+            const p = at(seen(u, v), up);
+            oval(gfx, p.x, p.y, r, r);
+          }
+          gfx.fill({ color });
+        };
+        plants(1, 1.8, plant.shade);
+        plants(1.4, 1.3, plant.light);
+        if (row === 1) plants(1.8, 0.8, flower);
       }
       bush(0.18, 0.75, 3.2, other);
     } else {
@@ -97,7 +115,7 @@ export function drawYardDetails(
       const color = PARASOLS[Math.floor(part * PARASOLS.length)];
       stand(0.55, 0.55, () => {
         const p = at(seen(0.55, 0.55));
-        gfx.ellipse(p.x + 1, p.y + 1, 5, 2.4).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+        oval(gfx, p.x + 1, p.y + 1, 5, 2.4).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
         gfx.moveTo(p.x, p.y).lineTo(p.x, p.y - 7).stroke({ width: 1, color: WOOD_DARK });
         const rim = Array.from({ length: 8 }, (_, i) => (i + 0.5) * (Math.PI / 4)).map((a) => ({ x: p.x + 6 * Math.cos(a), y: p.y - 7 + 2.8 * Math.sin(a) }));
         const tip = { x: p.x, y: p.y - 11 };
@@ -110,8 +128,9 @@ export function drawYardDetails(
     face(corners(0, 0.17, 1, 0.66), PARKING.base);
     for (const u of [0.12, 0.37, 0.62, 0.87]) {
       const [a, b] = [at(seen(u, 0.22)), at(seen(u, 0.78))];
-      gfx.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 1.2, color: PARKING.line });
+      gfx.moveTo(a.x, a.y).lineTo(b.x, b.y);
     }
+    gfx.stroke({ width: 1.2, color: PARKING.line });
     for (const [bay, u] of [0.165, 0.415, 0.665].entries()) {
       const parked = hash01(x * 3 + bay, y, 43) / 0.62;
       if (parked >= 1) continue;
@@ -138,10 +157,10 @@ export function drawYardDetails(
     for (const [u, v] of [[0.58, 0.58], [0.72, 0.62], [0.62, 0.74]]) {
       stand(u, v, () => {
         const p = at(seen(u, v));
-        gfx.ellipse(p.x + 1, p.y + 0.4, 3, 1.5).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+        oval(gfx, p.x + 1, p.y + 0.4, 3, 1.5).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
         gfx.rect(p.x - 2.6, p.y - 6, 5.2, 6).fill({ color: barrel }).stroke({ ...LINE, color: ink(barrel) });
         gfx.rect(p.x - 2.6, p.y - 6, 1.8, 6).fill({ color: inShade(barrel, LIGHT.left) });
-        gfx.ellipse(p.x, p.y - 6, 2.6, 1.4).fill({ color: inShade(barrel, LIGHT.slopeSW) }).stroke({ ...LINE, color: ink(barrel) });
+        oval(gfx, p.x, p.y - 6, 2.6, 1.4).fill({ color: inShade(barrel, LIGHT.slopeSW) }).stroke({ ...LINE, color: ink(barrel) });
       });
     }
   }
