@@ -58,8 +58,9 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
     // (growth is frozen right now, as of the last settlement), while runwayMonths is a
     // projection of what might happen later. A live consequence always outranks a forecast.
     // It says how long the freeze lasts, since net flow may already be positive while last
-    // month's shortfall still holds growth. It does not say "add homes": an unpaid month always
-    // leaves no money, and a zone tile costs some, while bulldozing and a higher tax work without any.
+    // month's shortfall still holds growth. It does not say "add homes": a zone tile costs
+    // money, and an unpaid month leaves none, or at most the help of a blackout, which is there for
+    // repairs. Bulldozing and a higher tax work without any.
     warning = `Upkeep only ${fundedPercent}% paid: no growth until a full month is paid. ${taxCanRise ? 'Raise the tax or bulldoze' : 'Bulldoze'} spare services.`;
   } else if (nextUnpaid || runsOut) {
     const what = nextUnpaid ? 'The next month goes unpaid and stops growth.' : `The money runs out in about ${months}.`;
