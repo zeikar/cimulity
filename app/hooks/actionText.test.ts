@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, offRoad: false, hold: null,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, hold: null,
     ...fields,
   };
 }
@@ -188,6 +188,30 @@ describe('refusalText', () => {
     [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is already level.'],
   ])('%s at %i, %i: %s', (tool, x, y, text) => {
     expect(refusalText(planAction(tool, { x, y }, { x, y }, city()), null)).toBe(text);
+  });
+
+  it('says that a yard can go without its building, unless something stands in the way too', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(3);
+    for (const [x, tool, type] of [[1, Tool.ZONE_RESIDENTIAL, 'residential'], [2, Tool.ZONE_COMMERCIAL, 'commercial'], [3, Tool.ZONE_INDUSTRIAL, 'industrial']] as const) {
+      executeDrag(tool, { x, y: 1 }, { x, y: 3 }, world);
+      world.getMap().getBuildings().addBuilding({
+        type, footprint: [1, 2, 3].map((y) => ({ x, y })), anchor: { x, y: 1 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { x, y: 1, w: 1, h: 1 },
+      });
+    }
+    const says = (tool: Tool, x: number, y: number, toY = y) => refusalText(planAction(tool, { x, y }, { x, y: toY }, world), null);
+    const garden = 'A garden is in the way. Bulldoze it first, the house stays.';
+    for (const tool of [Tool.ROAD, Tool.PARK, Tool.POLICE_STATION]) expect(says(tool, 1, 3), tool).toBe(garden);
+    expect(says(Tool.ROAD, 2, 2)).toBe('A car park is in the way. Bulldoze it first, the building stays.');
+    expect(says(Tool.ROAD, 3, 2)).toBe('A yard is in the way. Bulldoze it first, the building stays.');
+    expect(says(Tool.ROAD, 1, 1)).toBe('A building is in the way. Bulldoze it first.');
+    expect(says(Tool.ROAD, 1, 3, 1)).toBe('A building is in the way. Bulldoze it first.');
+    // What the sentence promises.
+    executeClick(Tool.BULLDOZE, { x: 1, y: 3 }, world);
+    expect(planAction(Tool.ROAD, { x: 1, y: 3 }, { x: 1, y: 3 }, world).reason).toBeNull();
+    expect(world.getMap().getBuildings().getBuildingAt(1, 1)).not.toBeNull();
+    executeClick(Tool.PARK, { x: 1, y: 3 }, world);
+    expect(says(Tool.ROAD, 1, 2, 4)).toBe('A building is in the way. Bulldoze it first.');
   });
 
   it('says where a track can go, and what one is in the way of', () => {

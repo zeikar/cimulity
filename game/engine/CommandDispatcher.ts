@@ -19,6 +19,7 @@ import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway
 import { NEEDED_TO_GROW } from '../core/milestones';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
+import { contains } from '../core/buildingFootprint';
 import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 import { TileType, createTile, isZoneType } from '../core/Tile';
@@ -469,6 +470,8 @@ export interface ActionPlan {
   readonly rail: RailForecast | null;
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
+  /** With 'building': only yards are in the way, which can go without their buildings. The use of the first one, else null. */
+  readonly yard: BuildingType | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
   /** What to do where Level alone does not help: only for Road with 'slope' and Level with 'ground', else null. */
@@ -492,6 +495,19 @@ function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): A
   if (tool === Tool.BULLDOZE) return 'nothing';
   if (tool !== Tool.TERRAIN_UP && tool !== Tool.TERRAIN_DOWN && tool !== Tool.TERRAIN_LEVEL) return 'same';
   return tiles.every(({ x, y }) => isStructuredCell(world, map.getTile(x, y)!, x, y)) ? 'occupied' : 'ground';
+}
+
+/** See ActionPlan.yard. */
+function yardInTheWay(refused: readonly TileCoord[], world: World): BuildingType | null {
+  let use: BuildingType | null = null;
+  for (const tile of refused) {
+    if (world.getStructureMap().getStructureAt(tile.x, tile.y) !== null) return null;
+    const building = world.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
+    if (building === null) continue;
+    if (contains(building.structureRect, tile)) return null;
+    use ??= building.type;
+  }
+  return use;
 }
 
 /** What the action would do for the trains, by the rules of the simulation. */
@@ -580,6 +596,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     tracksRemoved: commands.filter((c) => c.kind === 'track' && !c.on).length,
     rail: reason === null ? railForecast(tool, tiles, world) : null,
     reason,
+    yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,
     hold,
   };

@@ -22,6 +22,12 @@ const GROUND: Partial<Record<Tool, string>> = {
 
 const TRACK_ENDS = 'Drag between stations, roads or open land.';
 
+const YARD_IN_THE_WAY: Record<NonNullable<ActionPlan['yard']>, string> = {
+  residential: 'A garden is in the way. Bulldoze it first, the house stays.',
+  commercial: 'A car park is in the way. Bulldoze it first, the building stays.',
+  industrial: 'A yard is in the way. Bulldoze it first, the building stays.',
+};
+
 const HOLDERS: Record<Holder, string> = { road: 'road', zone: 'zoned land', building: 'building' };
 
 /** What holds ground that Level cannot even out, and what to do. Road says it too, or the two would send the player to each other. */
@@ -35,7 +41,7 @@ function holdText({ by, side, from, click }: GroundHold): string {
 }
 
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, reason, cost, money, hold }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, reason, yard, cost, money, hold }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -43,7 +49,9 @@ export function refusalText({ tool, reason, cost, money, hold }: ActionPlan, loc
     case 'reserve': return `Until this is a ${MILESTONES[1].name}, keep ${formatNumber(SETTLEMENT_RESERVE)} for its first homes. This costs ${formatNumber(cost)}, you have ${formatNumber(money)}.`;
     case 'off-map': return 'That goes past the edge of the map.';
     // A track goes round what lies between its ends.
-    case 'building': return tool === Tool.RAIL ? `A track cannot start or end on a building. ${TRACK_ENDS}` : 'A building is in the way. Bulldoze it first.';
+    case 'building':
+      if (tool === Tool.RAIL) return `A track cannot start or end on a building. ${TRACK_ENDS}`;
+      return yard === null ? 'A building is in the way. Bulldoze it first.' : YARD_IN_THE_WAY[yard];
     case 'zone': return tool === Tool.RAIL ? `A track cannot start or end on zoned land. ${TRACK_ENDS}` : 'This land is zoned. Bulldoze it first.';
     case 'road': return 'A road is in the way. Bulldoze it first.';
     case 'track': return 'A track is in the way. Bulldoze it first.';
