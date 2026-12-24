@@ -44,7 +44,7 @@ import type { BuildingVisual } from './visuals/TileVisual';
 import type { Front } from './visuals/polygon/roadDrawing';
 import { hasSlopeMark } from './visuals/polygon/zoneMarks';
 import type { VisibleTileBounds } from './viewportCulling';
-import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
+import { boundsKey, iterateVisibleTiles, isBuildingVisible, isTileVisible } from './viewportCulling';
 import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
 import { streetOf, type Street } from './streetSides';
 import type { Turn } from './turn';
@@ -209,7 +209,7 @@ export class TileRenderer {
     const map = world.getMap();
     const mapWidth = map.getWidth();
 
-    const viewChanged = this.sigOf(visibleBounds) !== this.sigOf(this.lastBounds);
+    const viewChanged = boundsKey(visibleBounds?.terrain) !== boundsKey(this.lastBounds?.terrain) || boundsKey(visibleBounds?.buildings) !== boundsKey(this.lastBounds?.buildings);
     const currentRev = world.getTerrainRevision();
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
@@ -311,11 +311,7 @@ export class TileRenderer {
         this.syncTile(index, x, y, tile.type, tile.level, world);
       }
       for (const [idx, entry] of this.tiles) {
-        const x = idx % mapWidth;
-        const y = Math.floor(idx / mapWidth);
-        if (x < bounds.minX || x >= bounds.maxX || y < bounds.minY || y >= bounds.maxY) {
-          this.unmountTile(idx, entry);
-        }
+        if (!isTileVisible({ x: idx % mapWidth, y: Math.floor(idx / mapWidth) }, bounds)) this.unmountTile(idx, entry);
       }
 
       // ---- Buildings — single visibleIds set ----
@@ -398,11 +394,6 @@ export class TileRenderer {
   private oldSiteOf(entry: BuildingEntry): Site {
     const site = this.siteOf(entry);
     return { ...site, drawings: site.drawings.map((drawing) => drawing.clone()) };
-  }
-
-  private sigOf(b: VisibleTileBounds | undefined): string | null {
-    if (!b) return null;
-    return `${b.terrain.minX},${b.terrain.maxX},${b.terrain.minY},${b.terrain.maxY}|${b.buildings.minX},${b.buildings.maxX},${b.buildings.minY},${b.buildings.maxY}`;
   }
 
   private unmountTile(index: number, entry: TileEntry): void {

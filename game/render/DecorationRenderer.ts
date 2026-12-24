@@ -23,7 +23,7 @@ import { contains } from '@/game/core/buildingFootprint';
 import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
 import { tileToScreen, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
-import { isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
+import { boundsKey, isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
 import { frontAt, isDevelopedLand } from './TileRenderer';
@@ -124,8 +124,7 @@ export class DecorationRenderer {
     const core = coreOf(world);
     const turn = turnOf(world);
     const rails = core.getRails();
-    const { minX, maxX, minY, maxY } = visibleBounds.buildings;
-    const drawnFor = [minX, maxX, minY, maxY, turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0].join();
+    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0].join();
     if (drawnFor === this.drawnFor) return;
     this.drawnFor = drawnFor;
 

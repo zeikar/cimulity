@@ -1,4 +1,7 @@
-// Pure viewport-culling helpers: derive tile-space AABBs from camera + iso projection.
+/**
+ * Which tiles are drawn: those that can be seen in the window. Pixi packs the whole stage again whenever an object comes or goes, so
+ * the part of the map that is drawn follows the window, a rectangle on the screen and so a diamond of tiles, and moves in steps.
+ */
 
 import { ISO_CONFIG } from './IsoTransform';
 import { ELEVATION_HEIGHT, MAX_ELEVATION } from '@/game/core';
@@ -6,30 +9,39 @@ import { ELEVATION_HEIGHT, MAX_ELEVATION } from '@/game/core';
 const HALF_W = ISO_CONFIG.TILE_WIDTH / 2;   // 32 px
 const HALF_H = ISO_CONFIG.TILE_HEIGHT / 2;  // 16 px
 
-// One-tile slack at viewport edges hides off-by-one flicker during pan.
-export const PADDING_TILES = 1;
+/** The steps, in columns and rows of the screen. Larger ones make a step longer than a frame, smaller ones pack the stage more often in a drag. */
+const COLUMN_STEP = 4;
+const ROW_STEP = 4;
+export const STEP_PX = { x: COLUMN_STEP * HALF_W, y: ROW_STEP * HALF_H } as const;
+
+/** World px that a drawing can reach beside and below its tiles: the shadow of a tower, or a tree at the edge of its tile. */
+export const BESIDE_PX = 48;
+export const BELOW_PX = 32;
 
 // Tallest drawing plus slack: the spire of the largest skyscraper reaches 316 px. zoneBuildings.test.ts checks it.
 export const MAX_BUILDING_LIFT_PX = 330;
 
-/** Worst-case vertical screen offset due to terrain elevation.
- *  Used to extend the culling AABB bottom edge so elevated tiles are not clipped. */
+/** Of the highest ground: it is seen that much higher up than its tile lies. */
 export const MAX_TERRAIN_LIFT_PX = MAX_ELEVATION * ELEVATION_HEIGHT;
 
+/** All ranges are half-open. */
 export interface TileBounds {
   minX: number;
-  maxX: number;  // half-open (exclusive)
+  maxX: number;
   minY: number;
-  maxY: number;  // half-open (exclusive)
+  maxY: number;
+  /** Columns of the screen, x - y, and rows, x + y. Without them the whole rectangle is meant. */
+  minColumn?: number;
+  maxColumn?: number;
+  minRow?: number;
+  maxRow?: number;
 }
 
-export interface VisibleTileBoundsResult {
+export interface VisibleTileBounds {
   terrain: TileBounds;
+  /** Also those of whose ground nothing is seen, but a roof can be. */
   buildings: TileBounds;
 }
-
-// Alias used by TileRenderer and PixiApp — same type, friendlier name.
-export type VisibleTileBounds = VisibleTileBoundsResult;
 
 export interface VisibleTileBoundsArgs {
   cameraX: number;
@@ -39,104 +51,48 @@ export interface VisibleTileBoundsArgs {
   viewportH: number;
   mapWidth: number;
   mapHeight: number;
-  // TRUSTED INTERNAL / TEST-ONLY override. Defaults to PADDING_TILES (1). Non-negative integer.
-  paddingTiles?: number;
-  // TRUSTED INTERNAL / TEST-ONLY override. Defaults to MAX_BUILDING_LIFT_PX. World pixels, non-negative.
-  maxBuildingLiftPx?: number;
 }
 
-// Raw fractional inverse of the iso projection.
-// tx = wx / (2*HALF_W) + wy / (2*HALF_H)
-// ty = wy / (2*HALF_H) - wx / (2*HALF_W)
-function fracInverse(wx: number, wy: number): { tx: number; ty: number } {
-  return {
-    tx: wx / (2 * HALF_W) + wy / (2 * HALF_H),
-    ty: wy / (2 * HALF_H) - wx / (2 * HALF_W),
+const NOTHING: TileBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+
+export function visibleTileBounds({ cameraX, cameraY, zoom, viewportW, viewportH, mapWidth, mapHeight }: VisibleTileBoundsArgs): VisibleTileBounds {
+  // The first ones in view, down to a whole step. The last ones are counted from them, so that both edges take their steps in the same frame.
+  // A tile lies half in the column before its own, and in two rows.
+  const firstColumn = Math.floor((-cameraX / zoom - BESIDE_PX) / HALF_W / COLUMN_STEP) * COLUMN_STEP;
+  const firstRow = Math.floor(((-cameraY / zoom - BELOW_PX) / HALF_H - 1) / ROW_STEP) * ROW_STEP;
+  const columns = Math.ceil((viewportW / zoom + 2 * BESIDE_PX) / HALF_W) + COLUMN_STEP + 1;
+
+  // Limits beyond the map must not change when nothing comes into view.
+  const minColumn = Math.max(1 - mapHeight, firstColumn);
+  const maxColumn = Math.min(mapWidth, firstColumn + columns);
+  const minRow = Math.max(0, firstRow);
+  const boundsDownTo = (px: number): TileBounds => {
+    const maxRow = Math.min(mapWidth + mapHeight - 1, firstRow + Math.ceil((viewportH / zoom + BELOW_PX + px) / HALF_H) + 1 + ROW_STEP);
+    if (maxColumn <= minColumn || maxRow <= minRow) return NOTHING;
+    const minX = Math.max(0, Math.ceil((minRow + minColumn) / 2));
+    const maxX = Math.min(mapWidth, Math.floor((maxRow + maxColumn) / 2));
+    const minY = Math.max(0, Math.ceil((minRow - maxColumn + 1) / 2));
+    const maxY = Math.min(mapHeight, Math.floor((maxRow - minColumn + 1) / 2));
+    return maxX <= minX || maxY <= minY ? NOTHING : { minX, maxX, minY, maxY, minColumn, maxColumn, minRow, maxRow };
   };
+  return { terrain: boundsDownTo(MAX_TERRAIN_LIFT_PX), buildings: boundsDownTo(MAX_TERRAIN_LIFT_PX + MAX_BUILDING_LIFT_PX) };
 }
 
-function computeAabb(
-  corners: Array<{ tx: number; ty: number }>,
-  padding: number,
-): TileBounds {
-  let minTx = Infinity, maxTx = -Infinity;
-  let minTy = Infinity, maxTy = -Infinity;
-  for (const c of corners) {
-    if (c.tx < minTx) minTx = c.tx;
-    if (c.tx > maxTx) maxTx = c.tx;
-    if (c.ty < minTy) minTy = c.ty;
-    if (c.ty > maxTy) maxTy = c.ty;
-  }
-  return {
-    minX: Math.floor(minTx) - padding,
-    maxX: Math.floor(maxTx) + 1 + padding,
-    minY: Math.floor(minTy) - padding,
-    maxY: Math.floor(maxTy) + 1 + padding,
-  };
-}
+/** Tells one part of the map from another. */
+export const boundsKey = (bounds: TileBounds | undefined): string => (bounds ? Object.values(bounds).join() : '');
 
-function clampBounds(b: TileBounds, mapW: number, mapH: number): TileBounds {
-  const minX = Math.max(0, b.minX);
-  const maxX = Math.min(mapW, b.maxX);
-  const minY = Math.max(0, b.minY);
-  const maxY = Math.min(mapH, b.maxY);
-  if (maxX <= minX || maxY <= minY) return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
-  return { minX, maxX, minY, maxY };
-}
-
-export function visibleTileBounds(args: VisibleTileBoundsArgs): VisibleTileBoundsResult {
-  const pad = Math.max(0, Math.floor(args.paddingTiles ?? PADDING_TILES));
-  const liftPx = Math.max(0, args.maxBuildingLiftPx ?? MAX_BUILDING_LIFT_PX);
-
-  const { cameraX, cameraY, zoom, viewportW, viewportH, mapWidth, mapHeight } = args;
-
-  // Four screen corners → world via (screenXY - camera) / zoom.
-  const tl = { wx: (0         - cameraX) / zoom, wy: (0         - cameraY) / zoom };
-  const tr = { wx: (viewportW - cameraX) / zoom, wy: (0         - cameraY) / zoom };
-  const bl = { wx: (0         - cameraX) / zoom, wy: (viewportH - cameraY) / zoom };
-  const br = { wx: (viewportW - cameraX) / zoom, wy: (viewportH - cameraY) / zoom };
-
-  // Terrain corners: TL/TR unchanged; BL/BR extended by MAX_TERRAIN_LIFT_PX so tiles elevated
-  // near the bottom viewport edge are included in the culling AABB.
-  const terrainCorners = [
-    fracInverse(tl.wx, tl.wy),
-    fracInverse(tr.wx, tr.wy),
-    fracInverse(bl.wx, bl.wy + MAX_TERRAIN_LIFT_PX),
-    fracInverse(br.wx, br.wy + MAX_TERRAIN_LIFT_PX),
-  ];
-  const terrain = clampBounds(computeAabb(terrainCorners, pad), mapWidth, mapHeight);
-
-  // Building bounds: BL/BR extended additively — building height covers anchors below the bottom
-  // edge, and terrain lift covers elevated ground under those buildings.
-  // TL/TR NOT extended.
-  const buildingCorners = [
-    fracInverse(tl.wx, tl.wy),
-    fracInverse(tr.wx, tr.wy),
-    fracInverse(bl.wx, bl.wy + liftPx + MAX_TERRAIN_LIFT_PX),
-    fracInverse(br.wx, br.wy + liftPx + MAX_TERRAIN_LIFT_PX),
-  ];
-  const buildings = clampBounds(computeAabb(buildingCorners, pad), mapWidth, mapHeight);
-
-  return { terrain, buildings };
+export function isTileVisible({ x, y }: { x: number; y: number }, { minX, maxX, minY, maxY, minColumn = -Infinity, maxColumn = Infinity, minRow = -Infinity, maxRow = Infinity }: TileBounds): boolean {
+  return x >= minX && x < maxX && y >= minY && y < maxY && x - y >= minColumn && x - y < maxColumn && x + y >= minRow && x + y < maxRow;
 }
 
 export function* iterateVisibleTiles(bounds: TileBounds): Generator<{ x: number; y: number }> {
+  const { minX, maxX, minColumn = -Infinity, maxColumn = Infinity, minRow = -Infinity, maxRow = Infinity } = bounds;
   for (let y = bounds.minY; y < bounds.maxY; y++) {
-    for (let x = bounds.minX; x < bounds.maxX; x++) {
-      yield { x, y };
-    }
+    const to = Math.min(maxX, y + maxColumn, maxRow - y);
+    for (let x = Math.max(minX, y + minColumn, minRow - y); x < to; x++) yield { x, y };
   }
 }
 
-export function isBuildingVisible(
-  footprint: ReadonlyArray<{ x: number; y: number }>,
-  bounds: TileBounds,
-): boolean {
-  return footprint.some(
-    cell =>
-      cell.x >= bounds.minX &&
-      cell.x < bounds.maxX &&
-      cell.y >= bounds.minY &&
-      cell.y < bounds.maxY,
-  );
+export function isBuildingVisible(footprint: ReadonlyArray<{ x: number; y: number }>, bounds: TileBounds): boolean {
+  return footprint.some((cell) => isTileVisible(cell, bounds));
 }

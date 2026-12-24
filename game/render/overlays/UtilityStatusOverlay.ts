@@ -45,7 +45,7 @@ import type { DepthOrder } from '../depthOrder';
 import type { Construction } from '../life/construction';
 import { clamp01 } from '../life/quadWriter';
 import type { VisibleTileBounds } from '../viewportCulling';
-import { isBuildingVisible } from '../viewportCulling';
+import { isBuildingVisible, isTileVisible } from '../viewportCulling';
 import type { VisualRegistry } from '../visuals/visualRegistry';
 import { ISO_CONFIG, tileToScreenWithHeight } from '../IsoTransform';
 import { signPlaces } from './signPlaces';
@@ -292,8 +292,8 @@ export class UtilityStatusOverlay {
       }
     }
     const area = visibleBounds?.terrain;
-    for (const { gfx, kind, tile: { x, y } } of this.zoneSignsByTile.values()) {
-      gfx.visible = (zoom >= ZONE_SIGN_ZOOM || kind === 'slope') && (!area || (x >= area.minX && x < area.maxX && y >= area.minY && y < area.maxY));
+    for (const { gfx, kind, tile } of this.zoneSignsByTile.values()) {
+      gfx.visible = (zoom >= ZONE_SIGN_ZOOM || kind === 'slope') && (!area || isTileVisible(tile, area));
     }
   }
 

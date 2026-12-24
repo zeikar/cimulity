@@ -10,7 +10,7 @@ import { coreOf, turnOf, type CityView } from './cityView';
 import { endlessHeights } from './terrain/tileCornerHeights';
 import { tileToScreen, tileToScreenWithHeight } from './IsoTransform';
 import { clamp01 } from './life/quadWriter';
-import { iterateVisibleTiles, type VisibleTileBounds } from './viewportCulling';
+import { boundsKey, iterateVisibleTiles, type VisibleTileBounds } from './viewportCulling';
 import type { TilePoint } from './roadSurface';
 import { openWater, quaySides } from './visuals/polygon/roadDrawing';
 import { isShore, rockParts, type VertexHeight } from './visuals/polygon/shoreLine';
@@ -43,7 +43,7 @@ export class GroundDetails {
     const tuftAlpha = clamp01((zoom - TUFT_FADE[0]) / (TUFT_FADE[1] - TUFT_FADE[0]));
     this.tufts.alpha = tuftAlpha;
     this.tufts.visible = tuftAlpha > 0;
-    const now = [revision, world.getTerrainRevision(), bounds.minX, bounds.maxX, bounds.minY, bounds.maxY, tuftAlpha > 0].join();
+    const now = [revision, world.getTerrainRevision(), boundsKey(bounds), tuftAlpha > 0].join();
     if (now === this.last) return;
     this.last = now;
     this.walls.clear();

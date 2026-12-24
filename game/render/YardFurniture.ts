@@ -15,7 +15,7 @@ import { tileToScreenWithHeight } from './IsoTransform';
 import { clamp01 } from './life/quadWriter';
 import { computeTerrainZIndex } from './terrain/terrainZIndex';
 import type { Turn } from './turn';
-import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
+import { boundsKey, isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { drawYardProp } from './visuals/polygon/faceTexture';
 import { planYard, yardSeen, type Beyond, type YardPlan } from './visuals/polygon/yardPlan';
 
@@ -49,7 +49,7 @@ export class YardFurniture {
     const { from, to, steps } = SMALL_FADE;
     const smallAlpha = Math.round(clamp01((zoom - from) / (to - from)) * steps) / steps;
     const area = bounds?.terrain;
-    const now = [revision, city.getTerrainRevision(), area?.minX, area?.maxX, area?.minY, area?.maxY, smallAlpha, hidden].join();
+    const now = [revision, city.getTerrainRevision(), boundsKey(area), smallAlpha, hidden].join();
     if (now === this.last) return;
     this.last = now;
 

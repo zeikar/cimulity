@@ -11,7 +11,7 @@ import { TileType } from '../../core/Tile';
 import type { PickTarget } from '../buildingPick';
 import { coreOf, turnOf, type CityView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
-import { iterateVisibleTiles, type VisibleTileBounds } from '../viewportCulling';
+import { STEP_PX, boundsKey, isTileVisible, iterateVisibleTiles, type VisibleTileBounds } from '../viewportCulling';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { CarTraffic, carOpacity, carPose, isInFarLane, seenCar, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_SWATCHES, drawCar } from './carShape';
@@ -156,10 +156,9 @@ export class LifeRenderer {
       const layer = this.layer(world.getRails().has(car.x, car.y) && isInFarLane(car) ? z + BEHIND_PILLARS : z);
       drawCar(layer.writer, car.kind, CAR_COLORS[car.color], carPose(car, world.getTerrain()), opacity * carOpacity(car));
     }
-    const { minX, maxX, minY, maxY } = bounds.buildings;
     for (const part of trains.flatMap((run) => trainParts(run, this.clock))) {
       const { x, y } = part.tile;
-      if (x < minX || x >= maxX || y < minY || y >= maxY) continue;
+      if (!isTileVisible(part.tile, bounds.buildings)) continue;
       drawCarriage(this.layer(depth.roadZIndex(depth.layerAt(x, y)) + TRAINS).writer, part, opacity);
     }
     for (const chimney of low ? [] : smokingChimneys(world, depth, view)) {
@@ -189,18 +188,20 @@ export class LifeRenderer {
     return layer;
   }
 
-  /** Have all layers ready when the view moves by a tile or the city changes, because then the stage changes anyway. */
+  /** Have all layers ready when other tiles come into view or the city changes, because then the stage changes anyway. */
   private prepareLayers(
     world: CityView, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: VisibleTileBounds, view: View, construction: Construction, hasTrains: boolean,
   ): void {
-    const { minX, maxX, minY, maxY } = bounds.terrain;
-    const key = `${minX},${maxX},${minY},${maxY}`;
+    const key = boundsKey(bounds.terrain);
     const cityChanged = depth.revision !== this.lastRevision;
     if (cityChanged) this.smokeZ.clear();
     else if (key === this.lastBounds) return;
     this.lastBounds = key;
     this.lastRevision = depth.revision;
-    const used = new Set((this.low ? [] : smokingChimneys(world, depth, view)).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
+    // All that can come into view before the bounds change again.
+    const { x: dx, y: dy } = STEP_PX;
+    const reach = { ...view, left: view.left - dx, right: view.right + dx, top: view.top - dy, bottom: view.bottom + dy };
+    const used = new Set((this.low ? [] : smokingChimneys(world, depth, reach)).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
     for (const { x, y } of iterateVisibleTiles(bounds.terrain)) {
       if (world.getMap().getTile(x, y)?.type !== TileType.ROAD) continue;
       const z = depth.roadZIndex(depth.layerAt(x, y));
