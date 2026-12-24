@@ -76,7 +76,7 @@ describe('tileText on a building', () => {
 
   it('says how a fully grown building joins, and what a narrow shop gains by it', () => {
     const grown = (building: Partial<TileBuildingInfo>) => line(home(['full'], { level: 5, density: 1, ...building }));
-    const joins = 'Fully grown. With a fully grown neighbour of the same zone it can become one building of up to 3 by 3 tiles, if their two lots make a rectangle.';
+    const joins = 'Fully grown. Two fully grown neighbours of the same zone can become one building of up to 3 by 3 tiles, if the buildings make a rectangle and their lots do too.';
     expect(grown({})).toEqual({ tone: 'plain', text: joins });
     expect(grown({ type: 'commercial' })).toEqual({ tone: 'plain', text: `${joins} Two tiles wide, it can become a skyscraper.` });
     expect(grown({ type: 'commercial', lotWidth: 2, maxDensity: 2, density: 2 })).toEqual({ tone: 'plain', text: joins });
