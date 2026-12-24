@@ -193,6 +193,7 @@ cimulity/
 │   │   ├── RailRenderer.ts       # Viaducts and gatehouses
 │   │   ├── railGeometry.ts       # Their course and shapes (pure)
 │   │   ├── DecorationRenderer.ts # Trees, lamps and planters along streets, benches, flowerbeds, boulders and reeds
+│   │   ├── YardFurniture.ts      # What stands in the yards, one drawing for each lot
 │   │   ├── GroundDetails.ts      # Walls below roads along the water, tufts on slopes: what reaches over a tile
 │   │   ├── depthOrder.ts         # Back-to-front rank per cell
 │   │   ├── buildingPick.ts       # Which building or track is drawn under a point (pure)
@@ -243,7 +244,7 @@ cimulity/
 │   │           ├── roadDrawing.ts       # Asphalt, dashes, crossings, pavements, hedges, walls (pure)
 │   │           ├── zoneMarks.ts         # Signs and border of an empty zone, mark of a steep tile (pure)
 │   │           ├── YardVisual.ts        # The lot round a building
-│   │           ├── yardDetails.ts       # Gardens, parking bays and stacked goods on it
+│   │           ├── yardPlan.ts          # Gardens, car parks and stacked goods behind buildings (pure)
 │   │           ├── yardPropFrames.ts    # Written by scripts/yardProps.mjs
 │   │           ├── decorationPlacement.ts # Where trees, benches, lamps and planters stand (pure)
 │   │           ├── faceTexture.ts       # Loads the textures, makes the strip of light and the water frames
@@ -275,7 +276,7 @@ cimulity/
 │
 ├── scripts/
 │   ├── groundTiles.mjs           # Draws public/textures from the colours in style/
-│   ├── yardProps.mjs             # The same for hedges and planters of a street, all in one picture
+│   ├── yardProps.mjs             # The same for what stands along streets and in yards, all in one picture
 │   └── homePicture.mjs           # Draws public/home with the game
 │
 └── package.json
@@ -513,7 +514,10 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 - **Textures** (`public/textures`): ground, trees and small things are pictures that scripts draw from the same colour files, never by hand. After a change in `style/` run `node scripts/groundTiles.mjs` and `node scripts/yardProps.mjs` (Node 23.6 or later, which reads TypeScript). The map can be turned, so a ground tile has no motif that points one way. They are drawn for zoom 2 and get mipmaps for the zooms below. Pixi repeats every texture that fills a shape, whatever its `addressMode`: what must not repeat needs even ends, like the strip of light (`SHADE`).
 - **Ground** (`DiamondTileVisual`): a texture that runs on from tile to tile, over it the light, then beach, rock, signs or road. Shores and the edge of rock are contours through smoothed heights (`shoreLine.ts`), so they are round and meet at the edges of the tiles; which tile is water does not change. Roads (`roadDrawing.ts`) are flat shapes in tile space: a bend is a quarter ring, an end a half circle. A road that touches developed land has pavements, with hedges and flower boxes that follow from what stands beside it (`streetGreen`); lamps and small trees are sprites of `DecorationRenderer`.
 - **Shared streets**: a paved road on level ground looks like many others, so such tiles share one `GraphicsContext` by their look (`STREETS` in `DiamondTileVisual`), a few hundred for all cities and sides. The map lives as long as the page. That is why a tile must leave through `unmount`: a context keeps a listener for every `Graphics` that uses it, and would hold a destroyed city in memory. Structures share theirs too, one for each look of a type (`StructureRenderer`).
-- **Yards** (`YardVisual`, `yardDetails`): the part of a lot that its building leaves free. Homes have lawn with a garden, shops paving with parking bays, factories an apron with stacked goods. Things on it reach at most 2 px over the edge of the tile, because the yard is drawn with the ground, below every building. A tile has the same yard from every side. A building that gives up yard loses those drawings at the next redraw (`syncYardCellsForBuilding`). In Traffic and Land value the yards are bare, because their colours lie on the land.
+- **Yards**: the part of a lot that its building leaves free. `YardVisual` draws the ground (lawn, paving, apron), `yardPlan` says what stands there (gardens, car parks, stacked goods), and `YardFurniture` draws that, one `Graphics` for each lot with sprites from `yard-props.png`.
+  - The plan is made in tiles of the map and turned for the picture (`yardSeen`), so a yard has the same things from every side. Each tile is planned alone, from its place and what lies round it: the middle of a block belongs to several buildings but must look like one place, and a tile that is cut off leaves the others as they were.
+  - All of it is drawn with the ground, below every building. So nothing may rise more than `SLACK` (5 px) above the ground behind it, from any of the four sides; what does not fit is left out or replaced by something lower.
+  - Small things fade out between zoom 0.75 and 0.5. Data views hide everything in the yards; low buildings do not. A building that gives up yard loses those drawings at the next redraw (`syncYardCellsForBuilding`). In Traffic and Land value the yards are bare, because their colours lie on the land.
 - **Points cost memory**: Pixi keeps every point of a drawing in system memory and builds it again on a turn. So small round things are polygons of 6 or 12 corners, not Pixi circles (up to 72), shapes of one colour share a fill, and shadows have pointed corners.
 - **Building recipes**: `homes`, `offices`, `factories` and `civicBuildings` are pure functions that fill a `BuildingKit` with flat-colored polygons; `paintKit` turns them into Pixi drawings. The kit's polygons are also what `buildingPick.ts` tests the pointer against (the central station gives its faces). The kit also reports `badge`, the point on the highest roof where `UtilityStatusOverlay` puts the no-power and no-water icons, apart from `top`, the highest point drawn, and `chimneys`, the mouths that can smoke.
 - **Looks of zone buildings** (`zoneLooks.ts`): `zoneLookOf` takes everything from the building itself, so a look never goes out of date and is the same after a reload.

@@ -237,23 +237,24 @@ describe('a city drawn piece by piece', () => {
     picture.destroy();
   });
 
-  it('has bare yards where a view shows its colours on the land', () => {
+  it('has bare yards under a data view', () => {
     const town = new Town();
     town.tick(200);
-    /** Drawn things in the yards, which lie half a step above the ground. */
+    /** Shapes of what lies and stands in the yards: a little above the ground of their tiles, or in a layer of their own. */
+    const shapes = (ground: Container) => ground.children
+      .flatMap((child) => (child instanceof Graphics ? (child.zIndex % 1 > 0.55 ? [child] : []) : child.children as Graphics[]))
+      .reduce((sum, { context }) => sum + context.instructions.length, 0);
     const things = (view: DataView, low = false) => {
       const picture = new Picture(town.world);
       picture.draw({ direction: 0, zoom: 1, view, low, from: 0, to: SIZE });
-      const yards = (picture.ground.children as Graphics[]).filter(({ zIndex }) => zIndex % 1 === 0.5);
-      const count = yards.reduce((sum, { context }) => sum + context.instructions.length, 0) - yards.length;
-      expect(yards.length).toBeGreaterThan(5);
+      const count = shapes(picture.ground);
       picture.destroy();
       return count;
     };
     const all = things('none');
     expect(all).toBeGreaterThan(5);
-    expect([things('none', true), things('jobs')]).toEqual([all, all]);
-    expect([things('traffic'), things('land')]).toEqual([0, 0]);
+    expect(things('none', true)).toBe(all);
+    expect([things('jobs'), things('traffic'), things('land')]).toEqual([0, 0, 0]);
   });
 
   it('holds on to no drawing that outlives it', () => {

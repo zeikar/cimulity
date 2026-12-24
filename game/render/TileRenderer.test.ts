@@ -174,21 +174,28 @@ describe('TileRenderer — yards', () => {
       const renderer = new TileRenderer(terrain, makeContainer(), makeStubRegistry(makeStubTerrainVisual()));
       renderer.render(city);
       /** Where a yard is drawn now. What lies above all tiles is no yard. */
-      const contexts = () => vi.mocked(terrain.addChild).mock.calls.flat()
-        .flatMap((child) => child instanceof Graphics && !child.destroyed && child.zIndex < Number.MAX_SAFE_INTEGER ? [child.context] : []);
-      const yards = () => contexts().map(({ bounds: { minX, minY } }) => `${minX},${minY}`).sort();
-      return { renderer, contexts, yards };
+      const drawn = () => vi.mocked(terrain.addChild).mock.calls.flat()
+        .filter((child): child is Graphics => child instanceof Graphics && !child.destroyed && child.zIndex < Number.MAX_SAFE_INTEGER);
+      // What stands in them is one drawing for each lot, in a batch.
+      const furniture = () => drawn().filter(({ context }) => context.batchMode === 'batch').map(({ zIndex }) => zIndex).sort();
+      const yards = () => drawn().filter(({ context }) => context.batchMode !== 'batch').map(({ context: { bounds: { minX, minY } } }) => `${minX},${minY}`).sort();
+      return { renderer, furniture, yards };
     };
-    const { renderer, contexts, yards } = draw();
+    const { renderer, furniture, yards } = draw();
     expect(yards()).toHaveLength(8);
-    // More than the bare ground, except below the two houses.
-    expect(contexts().filter(({ instructions }) => instructions.length > 1)).toHaveLength(6);
+    expect(furniture()).toHaveLength(2);
 
     buildings.setLot(buildings.getBuilding(house.id)!, { x: 1, y: 3, w: 1, h: 2 });
     renderer.markBuildingsChanged([house.id]);
     renderer.render(city);
     expect(yards()).toHaveLength(6);
     expect(yards()).toEqual(draw().yards());
+    expect(furniture()).toEqual(draw().furniture());
+
+    buildings.setLot(buildings.getBuilding(house.id)!, { x: 1, y: 4, w: 1, h: 1 });
+    renderer.markBuildingsChanged([house.id]);
+    renderer.render(city);
+    expect(furniture()).toHaveLength(1);
 
     // And back again, when that land is free later.
     buildings.setLot(buildings.getBuilding(house.id)!, { x: 1, y: 1, w: 1, h: 4 });

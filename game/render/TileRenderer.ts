@@ -22,12 +22,13 @@
 
 import { Container, Graphics } from 'pixi.js';
 import { GroundDetails } from './GroundDetails';
+import { YardFurniture } from './YardFurniture';
 import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
 import { coreOf, turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
-import { LOW_VIEWS, type DataView } from './dataView';
+import type { DataView } from './dataView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import type { FadeTarget } from './seeThrough';
@@ -174,11 +175,12 @@ export class TileRenderer {
   private lastTerrainRev: number = -1;
   private readonly depth = new DepthOrder();
   private readonly groundDetails: GroundDetails;
+  private readonly yardFurniture: YardFurniture;
   /** Some building has a tint. */
   private tinted = false;
   /** Drawn as low blocks. */
   private low = false;
-  /** As drawn: only without a data view do the streets have hedges, and in those of the ground the yards are bare, or their things would lie on the colours. */
+  /** As drawn: only without a data view do the streets have hedges. */
   private view: DataView = 'none';
   /** Counts the changes of the ground, which most changes of the city are not. */
   private groundRevision = 0;
@@ -193,6 +195,7 @@ export class TileRenderer {
     this.buildingContainer = buildingContainer;
     this.registry = registry ?? buildRegistry();
     this.groundDetails = new GroundDetails(terrainContainer);
+    this.yardFurniture = new YardFurniture(terrainContainer);
   }
 
   /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
@@ -212,7 +215,6 @@ export class TileRenderer {
       this.low = low;
       for (const type of BUILDING_TYPES) this.registry.getBuilding(type).low = low;
     }
-    const yardsChanged = LOW_VIEWS.has(view) !== LOW_VIEWS.has(this.view);
     const greenChanged = (view === 'none') !== (this.view === 'none');
     this.view = view;
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
@@ -327,12 +329,12 @@ export class TileRenderer {
 
     // One new building can move the rank of every other, and one cut road can take the power of a
     // whole district, so all of them are looked at.
-    if (cityChanged || viewChanged || lowChanged || yardsChanged) {
+    if (cityChanged || viewChanged || lowChanged) {
       for (const [id, { displayObject, powered }] of this.buildingById) {
         const building = map.getBuildings().getBuilding(id);
         if (building === null) continue;
         displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
-        if (lowChanged || yardsChanged || isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
+        if (lowChanged || isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
       }
     }
 
@@ -347,6 +349,7 @@ export class TileRenderer {
       this.tinted = tintOf !== null;
     }
 
+    this.yardFurniture.render(world, this.depth.revision, visibleBounds, zoom, view !== 'none');
     this.groundDetails.render(world, this.groundRevision, visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() }, zoom);
     this.lastBounds = visibleBounds;
   }
@@ -501,7 +504,7 @@ export class TileRenderer {
       visual.update(input, existing.displayObject);
       Object.assign(existing, state);
     }
-    this.syncYardCellsForBuilding(building, terrain, turnOf(world));
+    this.syncYardCellsForBuilding(building, terrain);
   }
 
   /** Unmount a building by id and remove from the map. */
@@ -515,20 +518,19 @@ export class TileRenderer {
 
   /** Mount or update yard polygons for all lot (footprint) cells of a building.
    * The building (in buildingContainer) draws on top, so its margin reveals the yard underneath. */
-  private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView, turn: Turn): void {
+  private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView): void {
     // A lot can give up land while the building stands.
     if (building.footprint.length < this.countYards(building.id)) this.unmountYardsForBuilding(building.id);
     // Mount or update yards for all footprint cells.
     for (const [i, cell] of building.footprint.entries()) {
-      const open = !LOW_VIEWS.has(this.view) && !contains(building.structureRect, cell);
       const key = `${building.id}:${i}`;
       const existing = this.yardByKey.get(key);
       if (existing) {
         // Update — building may have changed type via merge etc.
-        updateYardCell(existing.gfx, cell, building.type, terrain, turn, open);
+        updateYardCell(existing.gfx, cell, building.type, terrain);
         existing.type = building.type;
       } else {
-        const gfx = mountYardCell(this.terrainContainer, cell, building.type, terrain, turn, open);
+        const gfx = mountYardCell(this.terrainContainer, cell, building.type, terrain);
         this.yardByKey.set(key, { gfx, type: building.type });
       }
     }
@@ -588,6 +590,7 @@ export class TileRenderer {
     for (const entry of this.yardByKey.values()) entry.gfx.destroy();
     this.yardByKey.clear();
     this.groundDetails.destroy();
+    this.yardFurniture.destroy();
 
     // Let each registered visual destroy its own internal cache (e.g. shared
     // Graphics objects, texture atlases). TileRenderer must not reach into

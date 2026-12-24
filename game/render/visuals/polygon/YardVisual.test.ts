@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
 import { World } from '@/game/core/World';
 import { TileType } from '@/game/core/Tile';
-import { NOT_TURNED } from '@/game/render/turn';
 import { DiamondTileVisual } from './DiamondTileVisual';
 import { mountYardCell, updateYardCell } from './YardVisual';
 
@@ -11,7 +10,7 @@ describe('yard draw order', () => {
     const terrain = new World(4, 4, { regenerate: false }).getTerrain();
     const parent = new Container({ sortableChildren: true });
     const cell = { x: 2, y: 1 };
-    const yard = mountYardCell(parent, cell, 'industrial', terrain, NOT_TURNED, true);
+    const yard = mountYardCell(parent, cell, 'industrial', terrain);
     const mountTile = (x: number, y: number) => {
       const renderHeight = terrain.getRenderHeight(x, y);
       return DiamondTileVisual.mount(
@@ -24,7 +23,7 @@ describe('yard draw order', () => {
 
     parent.sortChildren();
     expect(parent.children.map((c) => c.uid)).toEqual([own.uid, yard.uid, next.uid]);
-    updateYardCell(yard, cell, 'industrial', terrain, NOT_TURNED, true);
+    updateYardCell(yard, cell, 'industrial', terrain);
     parent.sortChildren();
     expect(parent.children.map((c) => c.uid)).toEqual([own.uid, yard.uid, next.uid]);
   });

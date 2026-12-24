@@ -105,7 +105,6 @@ export default defineConfig({
         'game/render/visuals/polygon/offices.ts',
         'game/render/visuals/polygon/factories.ts',
         'game/render/visuals/polygon/lowBlock.ts',
-        'game/render/visuals/polygon/yardDetails.ts',
         'game/render/visuals/polygon/yardPlan.ts',
         'game/render/visuals/polygon/centralStationGeometry.ts',
         'game/core/roadNetworkPropagation.ts',

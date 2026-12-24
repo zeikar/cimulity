@@ -6,8 +6,6 @@ import type { BuildingType } from '@/game/core/Building';
 import type { TerrainView } from '@/game/render/cityView';
 import { fillTextured, terrainCornerUv } from './DiamondTileVisual';
 import { getYardTexture } from './faceTexture';
-import type { Turn } from '@/game/render/turn';
-import { drawYardDetails } from './yardDetails';
 
 /** What shows without a texture. */
 const PLAIN: Record<BuildingType, number> = { residential: HOME_YARD.base, commercial: SHOP_YARD.base, industrial: PLANT_YARD.base };
@@ -23,18 +21,15 @@ function yardZIndex({ x, y }: { x: number; y: number }, terrain: TerrainView): n
 /**
  * Yard polygon: flat diamond at the cell's render height, no height. Lives in the
  * terrainContainer so the building (in buildingContainer) sits on top.
- * `open`: no building stands on this tile of the lot, and its things are to be seen.
  */
 export function mountYardCell(
   parent: Container,
   cell: { x: number; y: number },
   type: BuildingType,
   terrain: TerrainView,
-  turn: Turn,
-  open: boolean,
 ): Graphics {
   const gfx = new Graphics();
-  drawYardDiamond(gfx, cell, type, terrain, turn, open);
+  drawYardDiamond(gfx, cell, type, terrain);
   gfx.zIndex = yardZIndex(cell, terrain);
   parent.addChild(gfx);
   return gfx;
@@ -45,11 +40,9 @@ export function updateYardCell(
   cell: { x: number; y: number },
   type: BuildingType,
   terrain: TerrainView,
-  turn: Turn,
-  open: boolean,
 ): void {
   gfx.clear();
-  drawYardDiamond(gfx, cell, type, terrain, turn, open);
+  drawYardDiamond(gfx, cell, type, terrain);
   gfx.zIndex = yardZIndex(cell, terrain);
 }
 
@@ -59,8 +52,6 @@ function drawYardDiamond(
   cell: { x: number; y: number },
   type: BuildingType,
   terrain: TerrainView,
-  turn: Turn,
-  open: boolean,
 ): void {
   const { x, y } = cell;
   const height = terrain.getRenderHeight(x, y);
@@ -74,5 +65,4 @@ function drawYardDiamond(
     const corners = [{ p: top, uv: terrainCornerUv(x, y) }, { p: right, uv: terrainCornerUv(x + 1, y) }, { p: left, uv: terrainCornerUv(x, y + 1) }];
     fillTextured(gfx, corners, texture, 0xffffff, shape);
   }
-  if (open) drawYardDetails(gfx, { top, right, left }, type, turn.coreTile(cell), turn.direction);
 }

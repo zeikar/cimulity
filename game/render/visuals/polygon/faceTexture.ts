@@ -35,7 +35,7 @@ const FLOWERBED_URL = `${BASE_PATH}/textures/flowerbed.png`;
 const GROUND_SPRITES = ['tree-2', 'bush', 'tree-street', 'planter', 'boulders', 'reeds', 'lamp'] as const;
 export type GroundSprite = (typeof GROUND_SPRITES)[number];
 const groundSprites = new Map<GroundSprite, Texture>();
-/** What stands on verges, all in one picture. */
+/** What stands on verges and in yards, all in one picture. */
 const YARD_PROPS_URL = `${BASE_PATH}/textures/yard-props.png`;
 const yardProps = new Map<Prop, Texture>();
 
