@@ -6,7 +6,7 @@ import { PARK_RADIUS } from '@/game/core/LandValueMap';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { METROPOLIS } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { BULLDOZE_COST, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep } from '@/game/core/World';
+import { BULLDOZE_COST, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
 /** How far a service covers enough for buildings to grow, in steps along a road from its tile at the building; toolInfo.test.ts measures it. */
@@ -22,12 +22,13 @@ export interface ToolCity {
   centralStations: number;
   /** Tier, an index into MILESTONES. */
   milestone: number;
+  population: number;
 }
 
 export interface ToolInfo {
   name: string;
   group: ToolGroup;
-  /** Price of a tile, or of a whole building. */
+  /** Price of a tile (for a terrain tool, of one that changes), or of a whole building. */
   cost: (city: ToolCity) => number;
   /** A month, for each of the same. */
   upkeep: number;
@@ -51,13 +52,11 @@ export function listNames(names: readonly string[]): string {
 
 /** A price on a toolbar button, which has room for six characters: "81,000", then "243K" and "2.2M". */
 export function shortPrice(cost: number): string {
-  if (cost === 0) return 'free';
   return cost < 100_000 ? formatNumber(cost) : cost.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 }
 
-/** What a tool costs, without the unit: "5", "800, then 160 a month" or "free". */
+/** What a tool costs, without the unit: "5" or "800, then 160 a month". */
 export function priceText(cost: number, upkeep: number): string {
-  if (cost === 0) return 'free';
   return upkeep === 0 ? formatNumber(cost) : `${formatNumber(cost)}, then ${formatNumber(upkeep)} a month`;
 }
 
@@ -73,7 +72,8 @@ function building(tool: Tool, name: string, effect: (city: ToolCity) => string):
 }
 
 function terrain(name: string, effect: string): ToolInfo {
-  return { name, group: 'Terrain', cost: () => 0, upkeep: 0, description: () => `Free. ${effect}` };
+  const cost = ({ milestone, population }: ToolCity) => terrainPrice(milestone, population);
+  return { name, group: 'Terrain', cost, upkeep: 0, description: (city) => `${cost(city)} a tile that changes. ${effect}` };
 }
 
 const service = ({ milestone }: ToolCity) => {

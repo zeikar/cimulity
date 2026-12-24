@@ -22,7 +22,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: six po
 
 **Map and tools**
 - 64x64 isometric map with camera pan/zoom, hover/select, and previews that outline what a click or drag will change and mark the buildings a zone or bulldozer would remove; with a tool in hand, a faint grid shows the ground it can use
-- Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land and every placed structure needs it too
+- Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools that cost money for every tile they change; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land and every placed structure needs it too
 - Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, parks, and central stations; anything can go on freshly bulldozed ground at once, also while paused
 - Six population tiers: the first four unlock the buildings. Each step up also needs one of every building the current tier unlocked, and the city rises at most one tier per growth pass (every 8 ticks):
 
@@ -46,6 +46,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: six po
 - R/C/I demand derives from labor-market balance (jobs vs. workers; commercial also tracks its retail share), with a small damped floor (in-migration for R, an external-market pull for C/I) that keeps each bar off exact zero at a fully employed balance
 - Buildings above level 1 go derelict when their uncongested land value drops below their level's requirement, and re-occupy on recovery; congestion freezes growth but never causes abandonment
 - A central station halves the congestion of every road tile within 8 tiles (two do not add up). The first costs 3,000 and each further one three times as much; demolishing one lowers the next price again
+- Shaping land costs 20 for every tile that changes (a click can change nine), then 60 in a city the size of a City, 150 of a Metropolis and 300 of a Megacity. Until the city is a Village it must leave 3,000 in the treasury, so digging can never use up what the first homes need
 - Money is monthly tax income minus the upkeep of structures, roads and buildings, and placing anything spends from it. A building costs 6 a month per person for every level above the first, against a tax of 30, so a level 5 building earns as much as a level 1 one and income slows as the city grows up. A month that can't pay its upkeep in full freezes building growth (level-up, structure growth, density, merges) until a month is paid in full again; new buildings still spawn, nothing is abandoned over it, and an empty treasury never blocks demolition
 
 **Display**

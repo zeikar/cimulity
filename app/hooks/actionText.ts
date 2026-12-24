@@ -1,7 +1,9 @@
 // actionText: every sentence about the tool in hand and what it would do. Pure, so the wording stays under test.
 
 import type { ActionPlan } from '@/game/engine';
+import { MILESTONES } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
+import { SETTLEMENT_RESERVE } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
@@ -23,6 +25,7 @@ export function refusalText({ tool, reason, cost, money }: ActionPlan, lockedTex
     case null: return null;
     case 'locked': return lockedText;
     case 'money': return `Not enough money: this costs ${formatNumber(cost)}, you have ${formatNumber(money)}.`;
+    case 'reserve': return `Until this is a ${MILESTONES[1].name}, keep ${formatNumber(SETTLEMENT_RESERVE)} for its first homes. This costs ${formatNumber(cost)}, you have ${formatNumber(money)}.`;
     case 'off-map': return 'That goes past the edge of the map.';
     case 'building': return 'A building is in the way. Bulldoze it first.';
     case 'zone': return 'This land is zoned. Bulldoze it first.';
@@ -49,8 +52,14 @@ function removedText(removes: ActionPlan['removes']): string {
 }
 
 /** What the action will cost and take away, where that is more than the price in the description. */
-function effectText({ tool, tiles, changes, cost, money, removes }: ActionPlan): string | null {
-  const { name, group } = TOOL_INFO[tool];
+function effectText({ tool, tiles, changes, cost, money, removes }: ActionPlan, city: ToolCity): string | null {
+  const { name, group, description } = TOOL_INFO[tool];
+  if (group === 'Terrain') {
+    const changed = count(changes, 'tile');
+    // One click changes tiles around the one it is on, so the price of one tile is not the price of a click.
+    if (tiles === 1) return `${name} ${description(city)} Here: ${changed}, ${formatNumber(cost)}.`;
+    return `${name}, ${changed} ${changes === 1 ? 'changes' : 'change'}, ${formatNumber(cost)}.`;
+  }
   const removed = removedText(removes);
   // Bulldoze takes no more than the treasury has.
   if (group === 'Bulldoze') return removes.length === 0 ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}`;
@@ -74,7 +83,7 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep)}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
-    const effect = plan.reason === null ? effectText(plan) : null;
+    const effect = plan.reason === null ? effectText(plan, city) : null;
     if (effect !== null) return { tone: 'plain', text: effect };
     const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
@@ -87,5 +96,6 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
 function touchHint(tool: Tool): string | undefined {
   const { group } = TOOL_INFO[tool];
   if (group === 'Select' || (group === 'Buildings' && tool !== Tool.PARK)) return undefined;
-  return `${group === 'Bulldoze' ? 'Drag clears a box. ' : ''}Two fingers move the map.`;
+  // With no pointer over the map, nothing else says before a tap that it changes the neighbours too.
+  return `${group === 'Bulldoze' ? 'Drag clears a box. ' : group === 'Terrain' ? 'A tap changes up to 9 tiles. ' : ''}Two fingers move the map.`;
 }

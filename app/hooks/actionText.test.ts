@@ -7,7 +7,7 @@ import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
-const NEW = { centralStations: 0, milestone: 0, money: 10_000 };
+const NEW = { centralStations: 0, milestone: 0, population: 0, money: 10_000 };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
@@ -37,7 +37,7 @@ describe('stripText', () => {
   });
 
   it('says in amber what the treasury holds when the tool in hand costs more', () => {
-    const short = { centralStations: 3, milestone: 3, money: 64_000 };
+    const short = { centralStations: 3, milestone: 3, population: 1000, money: 64_000 };
     const expected = { tone: 'warn', text: 'Central Station 81,000, then 600 a month. You have 64,000.' };
     expect(stripText(Tool.CENTRAL_STATION, short, null, null)).toEqual(expected);
     expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 80_999 }, null, null)?.tone).toBe('warn');
@@ -48,7 +48,7 @@ describe('stripText', () => {
 
   it('with an empty treasury, only what still works stays plain', () => {
     const plain = TOOLS.filter((tool) => stripText(tool, { ...NEW, money: 0 }, null, null)?.tone === 'plain');
-    expect(plain).toEqual(TOOLS.filter((tool) => ['Terrain', 'Bulldoze'].includes(TOOL_INFO[tool].group)));
+    expect(plain).toEqual([Tool.BULLDOZE]);
   });
 
   it('says of a locked tool what unlocks it and what it will cost, wherever the pointer is', () => {
@@ -62,6 +62,10 @@ describe('stripText', () => {
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200.'],
     [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500 }), 'Park, 5 of 6 tiles, 500.'],
+    [plan(Tool.TERRAIN_UP, { changes: 9, cost: 180 }), 'Raise 20 a tile that changes. Lifts the ground one step. Here: 9 tiles, 180.'],
+    [plan(Tool.TERRAIN_DOWN, { changes: 1, cost: 20 }), 'Lower 20 a tile that changes. Digs the ground one step; at sea level it becomes water. Here: 1 tile, 20.'],
+    [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 29, cost: 580 }), 'Level, 29 tiles change, 580.'],
+    [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 1, cost: 20 }), 'Level, 1 tile changes, 20.'],
     [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: ['residential'] }), 'Commercial, 1 tile, 5. Removes 1 residential building.'],
     [plan(Tool.BULLDOZE, { cost: 2, removes: ['police_station'] }), 'Bulldoze costs 2. Removes Police.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: ['residential', 'park'] }), 'Bulldoze costs 12. Removes 2 buildings.'],
@@ -74,7 +78,6 @@ describe('stripText', () => {
     for (const p of [
       plan(Tool.ROAD, { cost: 10 }),
       plan(Tool.PARK, { cost: 100 }),
-      plan(Tool.TERRAIN_UP, { tiles: 4, changes: 9 }),
       plan(Tool.BULLDOZE, { tiles: 4, changes: 4, cost: 8 }),
       plan(Tool.ROAD, { reason: 'same', changes: 0 }),
       plan(Tool.BULLDOZE, { reason: 'nothing', changes: 0 }),
@@ -85,6 +88,7 @@ describe('stripText', () => {
 
   it('says why the footprint is red', () => {
     expect(strip(plan(Tool.POLICE_STATION, { reason: 'money', cost: 800 }))).toEqual({ tone: 'bad', text: 'Police Not enough money: this costs 800, you have 640.' });
+    expect(strip(plan(Tool.TERRAIN_LEVEL, { reason: 'reserve', tiles: 300, changes: 420, cost: 8400, money: 9000 }))).toEqual({ tone: 'bad', text: 'Level Until this is a Village, keep 3,000 for its first homes. This costs 8,400, you have 9,000.' });
     for (const reason of ['off-map', 'building', 'zone', 'road', 'water', 'slope'] as const) expect(strip(plan(Tool.PARK, { reason, changes: 0 }))?.tone).toBe('bad');
   });
 
@@ -98,7 +102,8 @@ describe('touch hint', () => {
 
   it('names the two-finger move for the tools that build by dragging', () => {
     for (const tool of TOOLS) expect(hint(tool) === undefined, tool).toBe(TOOL_INFO[tool].group === 'Buildings' && tool !== Tool.PARK);
-    expect(hint(Tool.TERRAIN_UP)).toBe('Two fingers move the map.');
+    expect(hint(Tool.ROAD)).toBe('Two fingers move the map.');
+    expect(hint(Tool.TERRAIN_UP)).toBe('A tap changes up to 9 tiles. Two fingers move the map.');
     expect(hint(Tool.BULLDOZE)).toBe('Drag clears a box. Two fingers move the map.');
   });
 
@@ -145,6 +150,13 @@ describe('refusalText', () => {
 
   it('says what a tool costs and what the treasury holds', () => {
     expect(refusalText(plan(Tool.CENTRAL_STATION, { reason: 'money', cost: 3000, money: 1640 }), null)).toBe('Not enough money: this costs 3,000, you have 1,640.');
+  });
+
+  it('says why a Settlement may not dig its last money away', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMoney(3179);
+    const at = { x: 3, y: 3 };
+    expect(refusalText(planAction(Tool.TERRAIN_UP, at, at, world), null)).toBe('Until this is a Village, keep 3,000 for its first homes. This costs 180, you have 3,179.');
   });
 
   it('names the live price of a second Central Station', () => {

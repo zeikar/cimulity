@@ -74,7 +74,7 @@ const NO_ROAD = 'The Residential zone needs a road beside it.';
 const NO_PLANT = 'Homes need power: build a Power Plant beside the road.';
 const LONELY_PLANT = "No road touches the Power Plant. Join it to the zone's road.";
 const APART = "The Residential zone has no power: join its road to the Power Plant's.";
-const SLOPE = 'The Residential zone is on a slope. Bulldoze it, then use Level.';
+const SLOPE = 'The Residential zone is on a slope. Bulldoze it, zone flat land.';
 const SOON = 'People are about to move in.';
 
 const STREET: Action = [ROAD, 10, 10, 30, 10];
@@ -231,7 +231,7 @@ describe('the advice to a Settlement with people', () => {
   it.each<[string, Action[], string]>([
     ['without a road', [[SHOPS, 14, 20, 15, 22]], 'The Commercial zone needs a road beside it.'],
     ['on a road of its own', [[SHOPS, 14, 20, 15, 22], [ROAD, 14, 19, 15, 19]], "The Commercial zone has no power: join its road to the Power Plant's."],
-    ['on a slope', [[TERRAIN_UP, 20, 12, 24, 12], [INDUSTRY, 20, 11, 24, 11]], 'The Industrial zone is on a slope. Bulldoze it, then use Level.'],
+    ['on a slope', [[TERRAIN_UP, 20, 12, 24, 12], [INDUSTRY, 20, 11, 24, 11]], 'The Industrial zone is on a slope. Bulldoze it, zone flat land.'],
   ])('names the workplaces that stay empty %s', (_, zones, sentence) => {
     const city = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 14], ...zones).run(ZONE_GROWTH_INTERVAL);
     expect(city.card.advice).toBe(sentence);
@@ -274,7 +274,7 @@ describe('the advice to a Settlement with people', () => {
     ['nothing else is zoned', [], 'Zone commercial or industrial land beside a road.'],
     ['no road is beside the workplaces', FAR_JOBS, 'The Commercial zone needs a road beside it.'],
     ['their road has no power', [[ROAD, 10, 29, 30, 29], ...FAR_JOBS], "The Commercial zone has no power: join its road to the Power Plant's."],
-    ['they are on a slope', [[TERRAIN_UP, 20, 12, 28, 12], [SHOPS, 20, 11, 23, 11], [INDUSTRY, 24, 11, 28, 11]], 'The Commercial zone is on a slope. Bulldoze it, then use Level.'],
+    ['they are on a slope', [[TERRAIN_UP, 20, 12, 28, 12], [SHOPS, 20, 11, 23, 11], [INDUSTRY, 24, 11, 28, 11]], 'The Commercial zone is on a slope. Bulldoze it, zone flat land.'],
   ])('keeps the true step in the warning about jobs when %s', (_, zones, sentence) => {
     const city = new City().build(STREET, PLANT, ...zones, [HOMES, 12, 11, 16, 12]).run(6 * ZONE_GROWTH_INTERVAL);
     expect(city.card.notice).toEqual({ tone: 'warn', text: `100% of workers have no job. ${sentence}` });

@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TOOL_GROUPS, TOOL_INFO, formatNumber, percentDown, serviceReach, shortPrice, toolLabel } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
 import { World } from '@/game/core/World';
-import { planAction, executeClick, executeDrag } from '@/game/engine';
+import { planAction, executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
-const NEW = { centralStations: 0, milestone: 0 };
+const NEW = { centralStations: 0, milestone: 0, population: 0 };
 
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {
@@ -21,7 +21,36 @@ describe('TOOL_INFO', () => {
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE) continue;
       const world = new World(8, 8, { regenerate: false });
       world.setMilestone(3);
-      expect(planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world).cost, tool).toBe(TOOL_INFO[tool].cost(NEW));
+      const { cost, changes } = planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world);
+      // Level changes nothing on this flat map.
+      if (tool !== Tool.TERRAIN_LEVEL) expect(cost / changes, tool).toBe(TOOL_INFO[tool].cost({ ...NEW, milestone: 3 }));
+    }
+  });
+
+  it.each([
+    [0, 0, 20],
+    [2, 799, 20],
+    [2, 800, 60],
+    [2, 2500, 150],
+    [3, 800, 60],
+    // A city that shrank keeps the price of its tier.
+    [3, 300, 60],
+    [5, 8000, 300],
+  ])('prices land at tier %i with %i people at %i a tile: on the toolbar, in the plan and in what is paid', (milestone, population, price) => {
+    const world = new World(8, 8, { regenerate: false });
+    vi.spyOn(world, 'getPopulation').mockReturnValue(population);
+    world.setMilestone(milestone);
+    const start = { x: 2, y: 2 };
+    // Level gets something to do because its drag goes further than the one of Raise.
+    for (const [tool, x] of [[Tool.TERRAIN_UP, 3], [Tool.TERRAIN_LEVEL, 5], [Tool.TERRAIN_DOWN, 5]] as const) {
+      world.setMoney(10_000);
+      const quoted = TOOL_INFO[tool].cost(tickUpdate(world));
+      expect(shortPrice(quoted)).toBe(String(price));
+      const { cost } = planAction(tool, start, { x, y: 2 }, world);
+      const { changedTiles } = executeDrag(tool, start, { x, y: 2 }, world);
+      expect(changedTiles.length).toBeGreaterThan(0);
+      expect(cost).toBe(quoted * changedTiles.length);
+      expect(10_000 - world.getMoney()).toBe(cost);
     }
   });
 
@@ -38,7 +67,7 @@ describe('TOOL_INFO', () => {
     });
     expect(prices).toEqual([3000, 9000, 27_000, 81_000, 243_000, 729_000]);
     expect(prices.map(shortPrice)).toEqual(['3,000', '9,000', '27,000', '81,000', '243K', '729K']);
-    expect([0, 5, 2_187_000].map(shortPrice)).toEqual(['free', '5', '2.2M']);
+    expect([5, 2_187_000].map(shortPrice)).toEqual(['5', '2.2M']);
   });
 
   it.each([
@@ -48,7 +77,9 @@ describe('TOOL_INFO', () => {
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles beside the road, and 12 in the row behind.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
     [Tool.CENTRAL_STATION, '3,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
-    [Tool.TERRAIN_LEVEL, 'Free. Drag from the height you want.'],
+    [Tool.TERRAIN_UP, '20 a tile that changes. Lifts the ground one step.'],
+    [Tool.TERRAIN_DOWN, '20 a tile that changes. Digs the ground one step; at sea level it becomes water.'],
+    [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want.'],
     [Tool.BULLDOZE, '2 a tile, or 2 for a whole placed building. Works without money too.'],
   ])('%s: %s', (tool, description) => {
     expect(TOOL_INFO[tool].description(NEW)).toBe(description);
@@ -75,7 +106,7 @@ describe('toolLabel', () => {
   it('says the price, the upkeep and the lock', () => {
     expect(toolLabel(Tool.SELECT, NEW, null)).toBe('Select');
     expect(toolLabel(Tool.ZONE_COMMERCIAL, NEW, null)).toBe('Commercial, 5');
-    expect(toolLabel(Tool.TERRAIN_UP, NEW, null)).toBe('Raise, free');
+    expect(toolLabel(Tool.TERRAIN_UP, NEW, null)).toBe('Raise, 20');
     expect(toolLabel(Tool.POLICE_STATION, NEW, null)).toBe('Police, 800, then 160 a month');
     expect(toolLabel(Tool.POLICE_STATION, NEW, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
     expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 243,000, then 600 a month');

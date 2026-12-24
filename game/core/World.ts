@@ -38,7 +38,7 @@ import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { isDowntown } from './downtown';
-import { METROPOLIS, isValidMilestone, nextMilestone } from './milestones';
+import { METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
 import { METROPOLIS_SERVICE_RANGE_TILES, SERVICE_RANGE_TILES } from './serviceCoveragePropagation';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
@@ -155,6 +155,16 @@ export const CENTRAL_STATION_COST = 3000;
 /** Each station standing multiplies the price of the next, so that a rich city always has one to save for. */
 export const CENTRAL_STATION_COST_GROWTH = 3;
 /**
+ * Price of every tile that a terrain tool changes, by tier. Free ground would leave money with little to
+ * buy between two central stations; a flat price that a new city can pay, a big one would not notice.
+ */
+export const TERRAIN_COST: readonly number[] = [20, 20, 20, 60, 150, 300];
+/**
+ * What terrain work must leave in the treasury of a Settlement. It is enough to become a Village, which earns more than
+ * its plant and all five services cost, so digging can never leave a city stuck.
+ */
+export const SETTLEMENT_RESERVE = 3000;
+/**
  * Monthly upkeep for a power plant: POWER_PLANT_COST=1000 / 5, SC2K's build-to-monthly-upkeep
  * ratio for police/fire stations, reused here for every structure so upkeep is a running drag
  * rather than a second up-front tax. One of each structure except the late-game
@@ -221,6 +231,11 @@ export function structureCost(type: StructureType, centralStations: number): num
     case 'central_station':
       return CENTRAL_STATION_COST * CENTRAL_STATION_COST_GROWTH ** centralStations;
   }
+}
+
+/** Price of one changed tile. It follows the people too, or a Town could hold back its park and level the whole map cheaply. */
+export function terrainPrice(milestone: number, population: number): number {
+  return TERRAIN_COST[Math.max(milestone, MILESTONES.findLastIndex((tier) => population >= tier.population))];
 }
 
 /**

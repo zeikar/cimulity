@@ -12,7 +12,7 @@ import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { buildToolCommands, buildToolPreview, firstRefusal, isStructuredCell, structureFootprint } from '../tools';
-import { ROAD_COST, ZONE_COST, BULLDOZE_COST, structureCost } from '../core/World';
+import { ROAD_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, structureCost, terrainPrice } from '../core/World';
 import { centralStationCount } from '../core/downtown';
 import type { BuildingType } from '../core/Building';
 import { isStructureType } from '../core/StructureMap';
@@ -22,6 +22,7 @@ import { SEA_LEVEL, tilesTouchingVertex } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
+import type { VertexEditCommand } from '../tools/ToolCommand';
 
 /**
  * Single place tool→path mapping lives. Each drag tool owns its own path
@@ -60,11 +61,24 @@ function pathForTool(
 }
 
 /**
+ * Every tile with a corner that moves, neighbours outside the drag included, in the order of applyCommands' changedTiles.
+ * All are paid for: with free neighbours, clicking every second tile would cost a quarter.
+ */
+function reshapedTiles(cmd: VertexEditCommand, world: World): TileCoord[] {
+  const terrain = world.getTerrain();
+  const tiles = new Map<string, TileCoord>();
+  for (const { vx, vy } of cmd.writes) {
+    for (const [x, y] of tilesTouchingVertex(vx, vy, terrain.getWidth(), terrain.getHeight())) tiles.set(tileKey(x, y), { x, y });
+  }
+  return [...tiles.values()];
+}
+
+/**
  * Cost for a single command, keyed on the tile type being written.
  * DIRT is the tile bulldoze writes for both ROAD→DIRT and ZONE→DIRT clears,
  * so BULLDOZE_COST is charged for any bulldoze command regardless of the
  * source tile type. Zone types share ZONE_COST when being placed.
- * Elevation writes are always free.
+ * A vertex edit pays for every tile it reshapes.
  *
  * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. A central
  * station's price counts the stations standing before the batch, and no batch places two: only parks
@@ -73,14 +87,13 @@ function pathForTool(
  * happens at the tool layer, so one plant cannot be billed twice.
  */
 function commandCost(cmd: ToolCommand, world: World): number {
-  if (cmd.kind === 'vertex-edit') return 0;
+  if (cmd.kind === 'vertex-edit') return reshapedTiles(cmd, world).length * terrainPrice(world.getMilestone(), world.getPopulation());
   if (cmd.kind === 'place-structure') return structureCost(cmd.structureType, centralStationCount(world.getStructureMap().iterStructures()));
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   const t = cmd.tile.type;
   if (t === TileType.ROAD) return ROAD_COST;
   if (isZoneType(t)) return ZONE_COST;
   if (t === TileType.DIRT) return BULLDOZE_COST;
-  // TERRAIN_DOWN may write DIRT→GRASS after lowering to SEA_LEVEL; GRASS tile writes are free.
   return 0;
 }
 
@@ -100,13 +113,22 @@ function isRemovalCommand(cmd: ToolCommand): boolean {
   return false;
 }
 
+/** Why the treasury does not allow a batch that costs `cost`, or null. */
+function whyNotPaid(commands: readonly ToolCommand[], cost: number, world: World): 'money' | 'reserve' | null {
+  if (commands.every(isRemovalCommand)) return null;
+  const left = world.getMoney() - cost;
+  if (left < 0) return 'money';
+  const keeps = world.getMilestone() === 0 && commands.some((c) => c.kind === 'vertex-edit');
+  return keeps && left < SETTLEMENT_RESERVE ? 'reserve' : null;
+}
+
 /**
  * Apply tool commands to core state; report tiles actually written.
  * This is the only place tool-driven mutation reaches core.
  *
  * Cost is charged on the whole batch before any tile write (all-or-nothing).
  * Same-zone repaint emits no commands → zero total → free, no trySpend call.
- * Insufficient funds → silent no-op, empty changedTiles.
+ * Insufficient funds, or terrain work into a Settlement's reserve → silent no-op, empty changedTiles.
  *
  * Exception: a batch made entirely of removal commands (remove-structure, or the
  * DIRT tile writes bulldoze emits) is never rejected for cost — it charges
@@ -150,18 +172,10 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
   if (commands.length === 0) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [] };
 
   const total = commands.reduce((s, c) => s + commandCost(c, world), 0);
-  if (total > 0) {
-    if (commands.every(isRemovalCommand)) {
-      // Escape hatch: removal-only batches always apply. Charge whatever the
-      // treasury can cover, down to zero — never call trySpend(0) — and never
-      // reject for cost (see the JSDoc above).
-      const affordable = Math.min(total, world.getMoney());
-      if (affordable > 0) world.trySpend(affordable);
-    } else if (!world.trySpend(total)) {
-      // Never call trySpend(0) — only charge when there is an actual cost.
-      return { changedTiles: [], affectedTiles: [], removedBuildingIds: [] };
-    }
-  }
+  if (whyNotPaid(commands, total, world) !== null) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [] };
+  // Less than the total only for a removal-only batch (see the JSDoc above). Never call trySpend(0).
+  const charge = Math.min(total, world.getMoney());
+  if (charge > 0) world.trySpend(charge);
 
   const map = world.getMap();
   const changedTiles: TileCoord[] = [];
@@ -418,11 +432,11 @@ export function executeDrag(
 /** What an action would do, worked out before it is done. */
 export interface ActionPlan {
   readonly tool: Tool;
-  /** Every tile is rejected when `reason` is 'money'. */
+  /** For a terrain tool that changes something, `pathTiles` are the tiles that change. Every tile is rejected when `reason` is 'money' or 'reserve'. */
   readonly preview: ToolPreview;
   /** Tiles on the path. */
   readonly tiles: number;
-  /** Commands, or vertex writes for a terrain tool. */
+  /** Commands, or changing tiles for a terrain tool, which can be more than `tiles`. */
   readonly changes: number;
   readonly cost: number;
   /** Treasury when planned, so a sentence with both numbers is consistent. */
@@ -430,7 +444,7 @@ export interface ActionPlan {
   /** The kind of every zone building and placed building the action takes away. */
   readonly removes: readonly (BuildingType | StructureType)[];
   /** Null exactly when the action changes something. */
-  readonly reason: Refusal | 'money' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
+  readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
 }
 
 /** Why a path gives no commands. */
@@ -469,20 +483,22 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     const footprint = structureFootprint(tiles[0], tool);
     preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
   }
+  const reshaped = commands.flatMap((c) => (c.kind === 'vertex-edit' ? reshapedTiles(c, world) : []));
+  if (reshaped.length > 0) preview = { ...preview, pathTiles: reshaped };
 
-  let reason: ActionPlan['reason'] = null;
+  let reason: ActionPlan['reason'];
   if (tiles.length === 0) reason = 'off-map';
   else if (commands.length === 0) reason = whyNoCommands(tool, tiles, world);
-  else if (cost > money && !commands.every(isRemovalCommand)) {
-    reason = 'money';
-    preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
+  else {
+    reason = whyNotPaid(commands, cost, world);
+    if (reason !== null) preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
   }
 
   return {
     tool,
     preview,
     tiles: tiles.length,
-    changes: commands.reduce((n, c) => n + (c.kind === 'vertex-edit' ? c.writes.length : 1), 0),
+    changes: reshaped.length || commands.length,
     cost,
     money,
     removes: [

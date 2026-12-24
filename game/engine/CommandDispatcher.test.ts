@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { executeClick, executeDrag, planAction, applyCommands } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
-import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, STARTING_FUNDS, TAX_PER_POP, DAYS_PER_MONTH, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN } from '../core/World';
+import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, STARTING_FUNDS, TAX_PER_POP, DAYS_PER_MONTH, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, terrainPrice } from '../core/World';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import type { BuildingType } from '../core/Building';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
@@ -41,7 +41,9 @@ describe('CommandDispatcher tile tools', () => {
   it('planAction preview, returns ToolPreview struct for terrain tools without mutating', () => {
     const world = makeWorld();
     const preview = planAction(Tool.TERRAIN_UP, { x: 0, y: 0 }, { x: 1, y: 1 }, world).preview;
-    expect(preview.pathTiles).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
+    // The neighbours change too, except beyond the map edge.
+    expect(preview.pathTiles).toHaveLength(9);
+    expect(preview.pathTiles).toContainEqual({ x: 2, y: 2 });
     expect(preview.rejected).toEqual([]);
     expect(preview.allOrNothingBlocked).toBe(false);
     expect(world.getTerrain().getVertexHeight(0, 0)).toBe(1);
@@ -141,6 +143,59 @@ describe('CommandDispatcher terrain vertex edits', () => {
     }
     expect(result.changedTiles).toContainEqual({ x: 0, y: 0 });
     expect(result.changedTiles).toContainEqual({ x: 1, y: 0 });
+  });
+});
+
+describe('the price of shaping land', () => {
+  const at = { x: 3, y: 3 };
+
+  it('is all or nothing: refused at one coin less', () => {
+    for (const milestone of MILESTONES.keys()) {
+      if (milestone === 0) continue;
+      const world = new World(8, 8, { regenerate: false });
+      world.setMilestone(milestone);
+      const cost = 9 * TERRAIN_COST[milestone];
+      world.setMoney(cost - 1);
+      const before = serializeWorld(world);
+      const poor = planAction(Tool.TERRAIN_UP, at, at, world);
+      expect(poor).toMatchObject({ reason: 'money', cost, changes: 9 });
+      expect(poor.preview.rejected).toHaveLength(9);
+      expect(executeClick(Tool.TERRAIN_UP, at, world).changedTiles).toEqual([]);
+      expect(serializeWorld(world)).toBe(before);
+      world.setMoney(cost);
+      expect(planAction(Tool.TERRAIN_UP, at, at, world).reason).toBeNull();
+      expect(executeClick(Tool.TERRAIN_UP, at, world).changedTiles).toHaveLength(9);
+      // No reserve from Village on.
+      expect(world.getMoney()).toBe(0);
+    }
+  });
+
+  it('leaves a Settlement its reserve, and only terrain work has to', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const cost = 9 * TERRAIN_COST[0];
+    world.setMoney(SETTLEMENT_RESERVE + cost - 1);
+    const plan = planAction(Tool.TERRAIN_UP, at, at, world);
+    expect(plan).toMatchObject({ reason: 'reserve', cost });
+    expect(plan.preview.rejected).toEqual(plan.preview.pathTiles);
+    expect(executeClick(Tool.TERRAIN_UP, at, world).changedTiles).toEqual([]);
+    world.setMoney(SETTLEMENT_RESERVE + cost);
+    expect(executeClick(Tool.TERRAIN_UP, at, world).changedTiles).toHaveLength(9);
+    expect(world.getMoney()).toBe(SETTLEMENT_RESERVE);
+    expect(executeClick(Tool.ROAD, { x: 7, y: 7 }, world).changedTiles).toHaveLength(1);
+    // More than the whole treasury is no matter of the reserve.
+    world.setMoney(cost - 1);
+    expect(planAction(Tool.TERRAIN_UP, at, at, world).reason).toBe('money');
+  });
+
+  it('shows the dragged box where nothing would change', () => {
+    const { preview, changes, cost, reason } = planAction(Tool.TERRAIN_LEVEL, at, { x: 4, y: 4 }, makeWorld(8));
+    expect({ changes, cost, reason }).toEqual({ changes: 0, cost: 0, reason: 'ground' });
+    expect(preview.pathTiles).toHaveLength(4);
+  });
+
+  it('has one entry for each tier, never lower than the one before', () => {
+    expect(TERRAIN_COST).toHaveLength(MILESTONES.length);
+    expect([...TERRAIN_COST].sort((a, b) => a - b)).toEqual(TERRAIN_COST);
   });
 });
 
@@ -1917,6 +1972,7 @@ describe('planAction agrees with what then happens', () => {
     const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
     const structures = () => world.getStructureMap().getAllStructures().length;
     const reasons = new Set<string | null>();
+    const landPrices = new Set<number>();
     let removed = 0;
 
     for (let i = 0; i < 2000; i++) {
@@ -1932,12 +1988,18 @@ describe('planAction agrees with what then happens', () => {
       expect(serializeWorld(world)).toBe(before);
 
       const stood = structures();
+      const price = terrainPrice(world.getMilestone(), world.getPopulation());
       const result = i % 2 === 0 ? executeClick(tool, start, world) : executeDrag(tool, start, end, world);
       const label = `${i}: ${tool} ${plan.reason}`;
       expect(plan.reason === null, label).toBe(result.changedTiles.length > 0);
       const spent = money - world.getMoney();
       if (plan.reason !== null) expect(spent, label).toBe(0);
       else expect(spent, label).toBe(tool === Tool.BULLDOZE ? Math.min(plan.cost, money) : plan.cost);
+      if (tool.startsWith('terrain') && plan.reason === null) {
+        expect(plan.preview.pathTiles, label).toEqual(result.changedTiles);
+        expect(plan, label).toMatchObject({ cost: price * result.changedTiles.length, changes: result.changedTiles.length });
+        landPrices.add(price);
+      }
       const went = result.removedBuildingIds.length + (tool === Tool.BULLDOZE ? stood - structures() : 0);
       expect(plan.removes, label).toHaveLength(went);
       reasons.add(plan.reason);
@@ -1952,7 +2014,8 @@ describe('planAction agrees with what then happens', () => {
       }
     }
     expect(removed).toBeGreaterThan(20);
-    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'road', 'same', 'slope', 'water', 'zone'].sort());
+    expect([...landPrices].sort((a, b) => a - b)).toEqual([...new Set(TERRAIN_COST)]);
+    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone'].sort());
   });
 });
 

@@ -3,7 +3,7 @@
 
 import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { ZONE_COST, structureCost } from '@/game/core/World';
+import { TERRAIN_COST, ZONE_COST, structureCost } from '@/game/core/World';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
@@ -24,7 +24,7 @@ const UNHAPPY_ADVICE = 'Unhappy cities fill slowly: add jobs, services and parks
 const UNHAPPY_ADVICE_FROM = 2;
 
 const REWARD: readonly string[] = [
-  'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? The Level tool is free.',
+  `Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? Level costs ${TERRAIN_COST[1]} a tile.`,
   'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
   'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Tall buildings cost more to serve, so income slows as the city grows up.',
   'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by your busiest roads (Data, Traffic). Jobs, services and parks keep people happy.',
@@ -106,9 +106,9 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
   const zone = partly ? `Some ${ZONE_NAMES[types[0]]} land` : `The ${ZONE_NAMES[types[0]]} zone`;
   switch (what) {
     case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
-    // Roads that follow the slope hold it in place, so once a city stands the way out must not depend on Level.
-    // It can be one tile anywhere; UtilityStatusOverlay marks it.
-    case 'slope': return partly ? `Marked ${ZONE_NAMES[types[0]]} land is on a slope. Bulldoze it, zone flat land.` : `${zone} is on a slope. Bulldoze it, then use Level.`;
+    // The way out must not depend on Level: roads that follow the slope hold it in place, and a Settlement can be too poor for it.
+    // Partly, it can be one tile anywhere; UtilityStatusOverlay marks it.
+    case 'slope': return `${partly ? `Marked ${ZONE_NAMES[types[0]]} land` : zone} is on a slope. Bulldoze it, zone flat land.`;
     case 'road': return `${zone} needs a road beside it.`;
     case 'plant': return 'Homes need power: build a Power Plant beside the road.';
     case 'plant-road': return "No road touches the Power Plant. Join it to the zone's road.";
@@ -228,10 +228,11 @@ function otherGain(milestone: number): string {
 /** The message for reaching tier `to` (1 or higher). */
 export function milestoneMessage(to: number): MilestoneMessage {
   const { name, unlocks } = MILESTONES[to];
+  const land = TERRAIN_COST[to] > TERRAIN_COST[to - 1] ? ` Shaping land now costs ${TERRAIN_COST[to]} a tile.` : '';
   return {
     title: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a ${name}!`,
     gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${buildingList(unlocks)}.`,
-    body: REWARD[to - 1],
+    body: REWARD[to - 1] + land,
   };
 }
 

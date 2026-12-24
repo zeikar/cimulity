@@ -180,7 +180,8 @@ class CardPlayer {
         }
         const next = queue[0];
         const to = next && { x: next.toX, y: next.toY };
-        if (next && planAction(next.tool, next, to, world).cost <= world.getMoney()) {
+        const plan = next && planAction(next.tool, next, to, world);
+        if (plan && plan.cost <= world.getMoney() && plan.reason !== 'reserve') {
           queue.shift();
           const { changedTiles } = next.x === to.x && next.y === to.y ? executeClick(next.tool, next, world) : executeDrag(next.tool, next, to, world);
           if (changedTiles.length > 0) {
