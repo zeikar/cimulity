@@ -215,26 +215,40 @@ describe('CarTraffic', () => {
     expect(diagonal / all).toBeGreaterThan(0.95);
   });
 
-  it('leaves a road that is demolished under it, and stops and fades before one that is demolished ahead of it', () => {
+  it('fades where it stands on a road that is demolished under it, and before one that is demolished ahead of it', () => {
     const half = city(['########........']);
     let faded = 0;
+    let caught = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const traffic = drive(city(['################']), 10, () => {}, seed);
+      const standing = traffic.cars.filter(({ x }) => x > 7).map((car) => ({ car, at: { ...car.front } }));
+      caught += standing.length;
       traffic.step(FRAME, half, EVERYWHERE);
       // Later ones turn round before the cut.
       const heading = new Set(traffic.cars.filter(({ x, to }) => x === 7 && to === 1));
       for (let i = 0; i < 300; i++) {
         const before = new Map(traffic.cars.map((car) => [car, carOpacity(car)]));
         traffic.step(FRAME, half, EVERYWHERE);
-        expect(traffic.cars.every(({ front }) => front.x <= 8)).toBe(true);
+        for (const { car, at } of standing) expect(car.front).toEqual(at);
+        expect(traffic.cars.every((car) => car.front.x <= 8 || standing.some((other) => other.car === car))).toBe(true);
         for (const [car, opacity] of before) {
           const now = traffic.cars.includes(car) ? carOpacity(car) : 0;
           if (now === 0 && heading.has(car)) faded++;
           expect(opacity - now).toBeLessThan(0.05);
         }
       }
+      expect(traffic.cars.every(({ x }) => x <= 7)).toBe(true);
     }
     expect(faded).toBeGreaterThan(3);
+    expect(caught).toBeGreaterThan(3);
+  });
+
+  it('is gone at once from a road that is demolished while the game is paused, when nothing fades', () => {
+    const traffic = drive(city(['################']), 10, () => {});
+    expect(traffic.cars.some(({ x }) => x > 7)).toBe(true);
+    traffic.step(0, city(['########........']), EVERYWHERE);
+    expect(traffic.cars.some(({ x }) => x > 7)).toBe(false);
+    expect(traffic.cars.length).toBeGreaterThan(0);
   });
 
   it('does not turn into a building or a road that is gone', () => {

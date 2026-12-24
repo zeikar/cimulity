@@ -60,7 +60,7 @@ export interface Car {
   speed: number;
   /** Seconds it has stood still on this tile. */
   waited: number;
-  /** Seconds since it began to fade away in a jam or where the player cut its road, 0 before. */
+  /** Seconds since it began to fade away in a jam or where the player took its road, 0 before. */
   gaveUp: number;
   tilesLeft: number;
   /** Axles, in tiles of the map. The rear one is towed, which turns the car smoothly. */
@@ -201,7 +201,8 @@ export class CarTraffic {
     const busy = this.look(streets, view);
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const { x, y } = this.cars[i];
-      if (this.inView[y * streets.width + x] !== 1 || !streets.isRoad(x, y)) this.cars.splice(i, 1);
+      // One whose road is gone fades where it stands, but in a paused game nothing would ever fade.
+      if (this.inView[y * streets.width + x] !== 1 || (seconds === 0 && !streets.isRoad(x, y))) this.cars.splice(i, 1);
     }
 
     const wanted = busy.reduce((sum, tile) => sum + tile.share, 0);
@@ -339,7 +340,7 @@ export class CarTraffic {
     for (const car of this.cars) {
       const [x, y] = [car.x + STEP[car.to].x, car.y + STEP[car.to].y];
       const cut = !car.arriving && !streets.isRoad(x, y);
-      if (car.gaveUp > 0 || ((cut || car.waited > GIVE_UP) && isAtTileEnd(car))) {
+      if (car.gaveUp > 0 || !streets.isRoad(car.x, car.y) || ((cut || car.waited > GIVE_UP) && isAtTileEnd(car))) {
         car.gaveUp += seconds;
         if (car.gaveUp > FADE_SECONDS) gone.add(car);
         continue;
