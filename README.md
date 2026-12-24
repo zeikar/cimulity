@@ -85,7 +85,7 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 - **Terrain**: R raise, F lower, G level/flatten
 - **Time**: Space pause/resume, 1/2/3 speed; choosing a speed also ends a pause
 - **Sound**: M mute/unmute
-- **Menu** (top-right) saves and returns to the home screen
+- **Menu** (top-right) saves and returns to the home screen; until the page is reloaded, a city comes back paused or at the speed, and at the place, you left it
 - **Panels** (top-right): **Stats** shows numbers and charts. **Data** opens the data-view selector; its None/Traffic/Jobs/Utilities/Services/Land value buttons switch the view, and closing the selector leaves the chosen view on. Escape drops the held tool, and with Select held it closes the open panel
 
 ## Tech Stack

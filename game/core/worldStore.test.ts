@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, isCityDeleted, keepAsNewCity } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -66,6 +66,8 @@ function resetSingleton(): void {
   delete (globalThis as any).__cimulityLost;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulityUnsaved;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulityVisits;
 }
 
 // ---- test lifecycle ----
@@ -550,6 +552,55 @@ describe('cities', () => {
     expect(saveWorld(getWorld())).toBe(true);
     expect(fakeStorage._data[`${STORAGE_KEY}:2`]).toBe(other);
     expect(listCities()!.find((c) => c.number === 3)).toMatchObject({ seed: 77 });
+  });
+});
+
+describe('coming back to a city', () => {
+  const PAUSED = { paused: true, speed: 3, view: { x: 10, y: 20, zoom: 0.5 } } as const;
+  const RUNNING = { paused: false, speed: 1, view: { x: 0, y: 0, zoom: 1 } } as const;
+
+  it('knows how each city was left, and nothing of one not played yet', () => {
+    newCity(1);
+    expect(lastVisit()).toBeNull();
+    rememberVisit(PAUSED);
+    newCity(2);
+    expect(lastVisit()).toBeNull();
+    rememberVisit(RUNNING);
+    openCity(1);
+    expect(lastVisit()).toEqual(PAUSED);
+    openCity(2);
+    expect(lastVisit()).toEqual(RUNNING);
+  });
+
+  it('forgets a deleted city, whose number a new one can get once the index is lost', () => {
+    newCity(1);
+    rememberVisit(PAUSED);
+    deleteCity(1);
+    expect(lastVisit()).toBeNull();
+    rememberVisit(PAUSED);
+    fakeStorage = makeFakeStorage();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).localStorage = fakeStorage;
+    newCity(2);
+    expect(listCities()!.map((c) => c.number)).toEqual([1]);
+    expect(lastVisit()).toBeNull();
+  });
+
+  it('does not take one city that cannot be saved for the next', () => {
+    fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    newCity(1);
+    rememberVisit(PAUSED);
+    expect(lastVisit()).toEqual(PAUSED);
+    newCity(2);
+    expect(lastVisit()).toBeNull();
+  });
+
+  it('keeps it when the city goes on as a new one', () => {
+    newCity(1);
+    rememberVisit(PAUSED);
+    keepAsNewCity();
+    expect(listCities()).toHaveLength(2);
+    expect(lastVisit()).toEqual(PAUSED);
   });
 });
 

@@ -2,7 +2,7 @@
 
 /**
  * The running game: canvas, and one column of panels over it for the city worldStore holds.
- * Mounted once per visit to a city, so every piece of state below starts fresh.
+ * Mounted once per visit to a city, so every piece of state below starts fresh; GameSession brings back pause, speed and view.
  */
 
 import { useCallback, useRef, useState } from 'react';

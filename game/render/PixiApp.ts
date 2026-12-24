@@ -242,6 +242,22 @@ export class PixiApp {
     this.notifyCameraUpdate();
   }
 
+  /** The point of the map in the middle of the window, in px at zoom 1, and the zoom. */
+  getView(): { x: number; y: number; zoom: number } {
+    const { width, height } = this.app!.screen;
+    return { ...this.camera!.screenToWorld({ x: width / 2, y: height / 2 }), zoom: this.camera!.getZoom() };
+  }
+
+  /** Go to what getView() gave; the window can have another size by now. */
+  showView({ x, y, zoom }: { x: number; y: number; zoom: number }): void {
+    const { width, height } = this.app!.screen;
+    const camera = this.camera!;
+    camera.zoomAround(zoom - camera.getZoom(), { x: 0, y: 0 });
+    const at = camera.worldToScreen({ x, y });
+    camera.pan(width / 2 - at.x, height / 2 - at.y);
+    this.notifyCameraUpdate();
+  }
+
   private computeVisibleBounds(): VisibleTileBounds | undefined {
     if (!this.camera || !this.app || !this.world) return undefined;
     const pos = this.camera.getPosition();

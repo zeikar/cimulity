@@ -18,6 +18,7 @@
 
 import { World } from './World';
 import { serializeWorld, deserializeWorldInto } from './mapSerialization';
+import type { SpeedMultiplier } from './GameLoop';
 
 const MAP_WIDTH = 64;
 const MAP_HEIGHT = 64;
@@ -49,7 +50,25 @@ const store = globalThis as unknown as {
   __cimulityLost?: boolean;
   /** Set while the last write of the city failed, so that this tab holds the only copy of its latest play. */
   __cimulityUnsaved?: boolean;
+  __cimulityVisits?: Record<number, CityVisit>;
 };
+
+/** How the player left a city, for when they come back to it. Only this tab knows it, and only until a reload. */
+export interface CityVisit {
+  paused: boolean;
+  speed: SpeedMultiplier;
+  /** The point of the map in the middle of the window, in px at zoom 1. */
+  view: { x: number; y: number; zoom: number };
+}
+
+export function rememberVisit(visit: CityVisit): void {
+  (store.__cimulityVisits ??= {})[store.__cimulityCity ?? 1] = visit;
+}
+
+/** Null for a city this tab has not played yet. */
+export function lastVisit(): CityVisit | null {
+  return store.__cimulityVisits?.[store.__cimulityCity ?? 1] ?? null;
+}
 
 /** City 1 keeps the plain key, so a city saved before the home screen existed stays playable. */
 function cityKey(city: number): string {
@@ -359,9 +378,11 @@ export function hasUnsavedPlay(): boolean {
 export function keepAsNewCity(): void {
   const seed = readIndex().cities[store.__cimulityCity ?? 1]?.seed;
   const world = getWorld();
+  const visit = lastVisit();
   install(world, 0);
   store.__cimulitySeed = seed as number | undefined; // listCities checks it.
   saveWorld(world);
+  if (visit) rememberVisit(visit);
 }
 
 /** Persist the current city. Returns false when storage is full or blocked. A city that another tab has is left alone. */
@@ -520,10 +541,14 @@ export function newCity(seed: number): boolean {
   // The first save that works picks the number: one held by an unsaved city could be given out again.
   install(world, 0);
   store.__cimulitySeed = seed;
-  return saveWorld(world);
+  const saved = saveWorld(world);
+  // Every city that could not be saved has the number 0, and a lost index can give a number again.
+  delete store.__cimulityVisits?.[store.__cimulityCity ?? 1];
+  return saved;
 }
 
 export function deleteCity(city: number): void {
+  delete store.__cimulityVisits?.[city];
   try {
     localStorage.removeItem(cityKey(city));
   } catch {

@@ -12,7 +12,7 @@ import type { GridGround } from '../render/gridLines';
 import { tileToScreenWithHeight } from '../render/IsoTransform';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
-import { getWorld, saveWorld, clearSave } from '../core/worldStore';
+import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit } from '../core/worldStore';
 import { PointerHandler } from '../input/PointerHandler';
 import { CameraController } from '../input/CameraController';
 import { ToolManager } from '../input/ToolManager';
@@ -226,14 +226,16 @@ export class GameSession {
   private keyboardHandler: KeyboardHandler | null = null;
   private gameLoop: GameLoop | null = null;
   private soundPlayer = new SoundPlayer();
+  /** Pause, speed and view the city was left with; a player who paused to think must not come back to a running city. */
+  private readonly visit = lastVisit();
   /**
    * Pause/speed commands received before `gameLoop` exists are queued here and
    * replayed when the loop is constructed in `start()`. Speed: last-write-wins
    * (only the most recent tier needs to apply). Pause: parity matters (odd
    * toggles flip state, even toggles are a no-op).
    */
-  private pendingSpeedMultiplier: SpeedMultiplier | null = null;
-  private pendingPauseToggleCount = 0;
+  private pendingSpeedMultiplier: SpeedMultiplier | null = this.visit?.speed ?? null;
+  private pendingPauseToggleCount = this.visit?.paused ? 1 : 0;
   // Buffers the requested view so setDataView() calls before pixiApp exists survive.
   private pendingDataView: DataView = 'none';
   private disposed = false;
@@ -569,6 +571,11 @@ export class GameSession {
     });
     this.keyboardHandler = keyboardHandler;
     this.callbacks.onMuteChange?.(this.soundPlayer.isMuted());
+    // The bar must not show a running city until the map is there.
+    if (this.visit) {
+      this.callbacks.onSpeedChange?.(this.visit.speed);
+      this.callbacks.onPauseChange?.(this.visit.paused);
+    }
     // Reuse the process-wide World so HMR/Fast Refresh keeps placed tiles
     const world = getWorld();
     this.world = world;
@@ -614,6 +621,7 @@ export class GameSession {
 
     // PixiApp ignores a resize until it has a camera, so catch up with one made during init().
     pixiApp.resize(window.innerWidth, window.innerHeight);
+    if (this.visit) pixiApp.showView(this.visit.view);
 
     const camera = pixiApp.getCamera();
     const canvas = pixiApp.getCanvas();
@@ -756,7 +764,7 @@ export class GameSession {
     }
     if (this.pendingPauseToggleCount % 2 === 1) {
       // Odd parity: one net toggle. Even parity: net no-op (still drain the count).
-      gameLoop.setPaused(true); // initial paused is always false, so odd count ⇒ paused=true.
+      gameLoop.setPaused(true); // a new loop is never paused, so odd count ⇒ paused=true.
     }
     this.pendingPauseToggleCount = 0;
     // Single initial-sync emit covers both the flushed and the default case in one fan-out (no duplicate emits).
@@ -786,6 +794,9 @@ export class GameSession {
     window.removeEventListener('pagehide', this.flushSave);
     document.removeEventListener('visibilitychange', this.flushSave);
     const started = this.gameLoop !== null;
+    if (this.gameLoop && this.pixiApp) {
+      rememberVisit({ paused: this.gameLoop.isPaused(), speed: this.gameLoop.getSpeedMultiplier(), view: this.pixiApp.getView() });
+    }
     this.gameLoop?.stop();
     this.gameLoop = null;
     this.pointerHandler?.detach();
