@@ -237,7 +237,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:p-2 ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
           {/* A sheet at the top shares the upper half with the tier message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} reached={reachedMilestone} onDismiss={dismissMilestone} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} reached={reachedMilestone} population={sim.population} onDismiss={dismissMilestone} onShow={handleShow} panelOpen={showing !== null} />
             {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
           </div>
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={setDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}

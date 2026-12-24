@@ -17,6 +17,7 @@ export interface GoalCardProps {
   status: MilestoneStatus;
   /** Tier just reached, or null when there is nothing to announce. */
   reached: number | null;
+  population: number;
   /** Must be stable: a new identity restarts the message's timer. */
   onDismiss: () => void;
   /** Moves the map to the place of the notice. */
@@ -25,14 +26,14 @@ export interface GoalCardProps {
   panelOpen: boolean;
 }
 
-export function GoalCard({ status: { goal, notice, needs, advice }, reached, onDismiss, onShow, panelOpen }: GoalCardProps) {
+export function GoalCard({ status: { goal, notice, needs, advice }, reached, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
   useEffect(() => {
     if (reached === null) return;
     const timer = setTimeout(onDismiss, MESSAGE_MS);
     return () => clearTimeout(timer);
   }, [reached, onDismiss]);
 
-  const message = reached === null ? null : milestoneMessage(reached);
+  const message = reached === null ? null : milestoneMessage(reached, population);
   const place = notice?.at;
   return (
     <div className="flex min-h-0 flex-col">

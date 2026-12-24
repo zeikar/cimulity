@@ -212,7 +212,11 @@ describe('milestoneMessage', () => {
     [4, 'Your city is now a Metropolis!', 'Services now reach 27 tiles beside the road instead of 18, and 18 in the row behind instead of 12.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by your busiest roads \(Data, Traffic\)\. Jobs, services and parks keep people happy\. Shaping land now costs 150 a tile\.$/],
     [5, 'Your metropolis is now a Megacity!', 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
   ])('tier %i', (to, title, gives, body) => {
-    expect(milestoneMessage(to)).toEqual({ title, gives, body: expect.stringMatching(body) });
+    expect(milestoneMessage(to, MILESTONES[to].population)).toEqual({ title, gives, body: expect.stringMatching(body) });
+  });
+
+  it('quotes the land price of a city that already has the people of a later tier', () => {
+    expect(milestoneMessage(3, 2500).body).toMatch(/ Shaping land now costs 150 a tile\.$/);
   });
 
   it('states the conditions the simulation checks', () => {

@@ -3,7 +3,7 @@
 
 import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost } from '@/game/core/World';
+import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost, terrainPrice } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
@@ -239,10 +239,10 @@ function otherGain(milestone: number): string {
   return `Services now reach ${now.besideRoad} tiles beside the road instead of ${before.besideRoad}, and ${now.secondRow} in the row behind instead of ${before.secondRow}.`;
 }
 
-/** The message for reaching tier `to` (1 or higher). */
-export function milestoneMessage(to: number): MilestoneMessage {
+/** The message for reaching tier `to` (1 or higher). `population` can already set the land price of a later one. */
+export function milestoneMessage(to: number, population: number): MilestoneMessage {
   const { name, unlocks } = MILESTONES[to];
-  const land = TERRAIN_COST[to] > TERRAIN_COST[to - 1] ? ` Shaping land now costs ${TERRAIN_COST[to]} a tile.` : '';
+  const land = TERRAIN_COST[to] > TERRAIN_COST[to - 1] ? ` Shaping land now costs ${terrainPrice(to, population)} a tile.` : '';
   return {
     title: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a ${name}!`,
     gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${buildingList(unlocks)}.`,

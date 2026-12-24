@@ -60,11 +60,15 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.CENTRAL_STATION]: TILE_COLORS['central_station'],
 };
 
+function shapesLand(tool: Tool): boolean {
+  return tool === Tool.TERRAIN_UP || tool === Tool.TERRAIN_DOWN || tool === Tool.TERRAIN_LEVEL;
+}
+
 /** The worst ground whose tiles the grid outlines with `tool` in hand. Zones and roads also go on even slopes. */
 function gridFor(tool: Tool): GridGround | null {
   if (tool === Tool.SELECT) return null;
   if (isStructureType(tool)) return 'flat';
-  return tool === Tool.TERRAIN_UP || tool === Tool.TERRAIN_DOWN || tool === Tool.TERRAIN_LEVEL ? 'rest' : 'slope';
+  return shapesLand(tool) ? 'rest' : 'slope';
 }
 
 /** Played once per click or drag that changed tiles. A Record, so a new tool does not compile without a choice. */
@@ -330,8 +334,10 @@ export class GameSession {
     const result = execute(tool);
     this.markIfChanged(tool, result);
     if (result.changedTiles.length > 0) {
-      // A new plan on the same tile would at once refuse to build over what now stands there.
-      this.clearPlan();
+      // The next click on the same tile shapes the land again, so it needs its price.
+      if (shapesLand(tool)) this.showPlan(end, end);
+      // With any other tool the new plan would at once refuse to build over what now stands there.
+      else this.clearPlan();
       this.callbacks.onRefused?.(null);
     } else {
       this.showPlan(end, end);
