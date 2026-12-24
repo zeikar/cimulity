@@ -22,7 +22,7 @@ npx vitest run -t "snaps to a perfect 45"         # single test by name (substri
 
 Data flows in one direction only, and each layer's job is fixed:
 
-`input` (events → tile coords + active tool) → `engine` (`CommandDispatcher` orchestrates: calls `tools` helpers for path + commands, then writes via `applyCommands` — the only path for tool-driven core mutation) → `core` (also mutated by `World.tick` simulation, save hydration, starting a city with `worldStore.newCity`, and dev-only `devApi` seeding and resets) → `render` (draws from core). React is just the shell.
+`input` (events → tile coords + active tool) → `engine` (`CommandDispatcher` orchestrates: calls `tools` helpers for path + commands, then writes via `applyCommands` — the only path for tool-driven core mutation) → `core` (also mutated by `World.tick` simulation, save hydration, starting a city with `worldStore.newCity`, the tax choice (`GameSession.chooseTaxRate`), and dev-only `devApi` seeding and resets) → `render` (draws from core). React is just the shell.
 
 Concretely:
 - **Tools are mutation-free.** A tool's path rule + command builder may *read* `World`/`Map` (e.g. `buildToolCommands(tool, tiles, world)` reads `world.getMap()` to decide intent), but never writes to them. The *only* place tool output reaches core is `applyCommands` in [game/engine/CommandDispatcher.ts](game/engine/CommandDispatcher.ts). Adding a new tool means adding a path branch in `pathForTool` and a command builder — not reaching into core mutation from the tool.
