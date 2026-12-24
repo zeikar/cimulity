@@ -6,7 +6,7 @@ import { LEVEL_THRESHOLDS } from '@/game/core/growthConstants';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { World } from '@/game/core/World';
 import type { StructureType } from '@/game/core/StructureMap';
-import { TileType } from '@/game/core/Tile';
+import { TileType, createTile } from '@/game/core/Tile';
 import { executeClick, executeDrag, inspectTile } from '@/game/engine';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
@@ -82,6 +82,51 @@ describe('tileText on a building', () => {
     expect(short({ landValue: 0.7 }, TOWN, 5)).toBe('Not growing. It needs 85% land value. A park within 4 tiles raises it.');
   });
 
+  it('names what is missing by itself: traffic, then industry, then a shop, before a park', () => {
+    const hint = (tile: Partial<TileInfo>, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], building, tile)).text;
+    expect(hint({ landValue: 0.58, congestionPenalty: 0.08, industryLoss: 0.08 })).toMatch(/Traffic takes 8% of it: add a second road\.$/);
+    expect(hint({ landValue: 0.58, congestionPenalty: 0.06, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: build industry further away.');
+    expect(hint({ landValue: 0.58, industryLoss: 0.06 })).toBe('Not growing. Level 4 needs 65% land value. A shop right beside it raises it.');
+    expect(hint({ landValue: 0.62, shopGain: 0.04 })).toMatch(/A shop right beside it raises it\.$/);
+    // The four points that a nearer shop would add, or all eight, are not enough here.
+    expect(hint({ landValue: 0.6, shopGain: 0.04 })).toMatch(/A park within 4 tiles raises it\.$/);
+    expect(hint({ landValue: 0.56 })).toMatch(/A park within 4 tiles raises it\.$/);
+    // Workplaces gain nothing from a shop.
+    expect(hint({ landValue: 0.62 }, { type: 'commercial' })).toMatch(/A park within 4 tiles raises it\.$/);
+  });
+
+  it('asks less land value of industry', () => {
+    const { lines, checks } = tileText(home(['land-value'], { type: 'industrial' }, { landValue: 0.4 }), TOWN);
+    expect(lines[0].text).toBe('Not growing. Level 4 needs 45% land value. A park within 4 tiles raises it.');
+    expect(checks!.landValue).toEqual({ label: 'Land value, 45% needed', value: '40%', passed: false });
+    expect(line(home(['abandoned'], { type: 'industrial', abandoned: true })).text).toMatch(/^Abandoned\. Level 3 needs 25% land value\./);
+  });
+
+  it('says what a shop and industry do to homes, below the line about growing, also when abandoned', () => {
+    const second = (type: TileBuildingInfo['type'], abandoned = false) => tileText(home([abandoned ? 'abandoned' : 'full'], { type, abandoned }), TOWN).lines.slice(1);
+    for (const abandoned of [false, true]) {
+      expect(second('commercial', abandoned)).toEqual([{ tone: 'plain', text: 'Raises the land value of homes within 4 tiles, most right beside it.' }]);
+      expect(second('industrial', abandoned)).toEqual([{ tone: 'plain', text: 'Lowers the land value of homes within 4 tiles. It needs less land value than they do.' }]);
+      expect(second('residential', abandoned)).toEqual([]);
+    }
+  });
+
+  it.each([[1, '8%'], [2, '6%'], [3, '4%'], [4, '2%']])('shows the whole step of a shop and of industry %i tiles away: %s', (d, value) => {
+    const world = new World(20, 6, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 4 }, { x: 19, y: 4 }, world);
+    for (const [type, x] of [['residential', 8], ['commercial', 8 - d], ['industrial', 8 + d]] as const) {
+      world.getMap().setTile(x, 3, createTile(x, 3, `zone_${type}` as TileType));
+      world.getMap().getBuildings().addBuilding({ type, footprint: [{ x, y: 3 }], anchor: { x, y: 3 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 3, w: 1, h: 1 } });
+    }
+    world.markLaborDirty();
+    const rows = [{ label: 'Gained from shops', value }, { label: 'Lost to industry', value }];
+    const facts = (x: number, y: number) => tileText(inspectTile(world, { x, y })!, TOWN).facts;
+    expect(facts(8, 3).slice(0, 2)).toEqual(rows);
+    // Open land, as far from both.
+    expect(facts(8, 2)).toEqual([{ label: 'Land value for homes', value: expect.stringMatching(/%$/) }, ...rows]);
+    for (const { label } of facts(8 - d, 3)) expect(label).not.toMatch(/shops|industry/);
+  });
+
   it('checks each need against its threshold', () => {
     const { checks, facts } = tileText(home(['school', 'land-value'], { maxDensity: 2, lotWidth: 2 }, {
       watered: false, landValue: 0.585, congestionPenalty: 0.085,
@@ -153,9 +198,10 @@ describe('tileText on a building', () => {
     expect(servicesStrip(null, null).text.length).toBeLessThanOrEqual(46);
   });
 
-  it('leaves out traffic that takes nothing, and never calls a small loss 0%', () => {
+  it('leaves out what gives or takes nothing, and never calls a small gain or loss 0%', () => {
+    const little = { shopGain: 0.002, industryLoss: 0.003, congestionPenalty: 0.004 };
+    expect(tileText(home([], {}, little), TOWN).facts.slice(0, 3)).toEqual([{ label: 'Gained from shops', value: '1%' }, { label: 'Lost to industry', value: '1%' }, { label: 'Lost to traffic', value: '1%' }]);
     expect(tileText(home([], { density: 1 }), TOWN).facts).toEqual([{ label: 'Density', value: 'Medium' }, { label: 'Lot width', value: '1 tile' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
-    expect(tileText(home([], {}, { congestionPenalty: 0.002 }), TOWN).facts[0]).toEqual({ label: 'Lost to traffic', value: '1%' });
   });
 
   it('shows the tax and upkeep of a tower, and none for an abandoned building', () => {
@@ -179,17 +225,19 @@ describe('tileText on a building', () => {
 });
 
 describe('tileText on everything else', () => {
+  const RAISES = { tone: 'plain' as const, text: 'Raises the land value of homes within 4 tiles, most right beside it.' };
+  const LOWERS = { tone: 'plain' as const, text: 'Lowers the land value of homes within 4 tiles. It needs less land value than they do.' };
   it.each<[string, Partial<TileInfo>, Partial<TileText>]>([
-    ['open land', {}, { title: 'Open land', lines: [], facts: [{ label: 'Land value', value: '31%' }] }],
+    ['open land', {}, { title: 'Open land', lines: [], facts: [{ label: 'Land value for homes', value: '31%' }] }],
     ['cleared ground on a slope', { type: TileType.DIRT, ground: 'slope' }, { title: 'Cleared ground', lines: [{ tone: 'plain', text: 'Buildings need flat ground. Use Level.' }] }],
     ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Raise the ground to build here.' }], facts: [] }],
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }] }],
     ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] }],
-    ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }], facts: [{ label: 'Land value', value: '31%' }] }],
-    ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Join the road to a power plant.' }] }],
+    ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }, RAISES], facts: [{ label: 'Land value', value: '31%' }] }],
+    ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Join the road to a power plant.' }, LOWERS] }],
     ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Buildings need flat ground. Bulldoze, then use Level.' }] }],
-    ['a zone without demand', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'demand' }, { lines: [{ tone: 'plain', text: 'There is no demand for more shops now.' }] }],
-    ['a zone that fills soon', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'soon' }, { title: 'Residential zone', lines: [{ tone: 'plain', text: 'A building will start here soon.' }] }],
+    ['a zone without demand', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'demand' }, { lines: [{ tone: 'plain', text: 'There is no demand for more shops now.' }, RAISES] }],
+    ['a zone that fills soon', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'soon' }, { title: 'Residential zone', lines: [{ tone: 'plain', text: 'A building will start here soon.' }], facts: [{ label: 'Land value for homes', value: '31%' }] }],
   ])('%s', (_, tile, expected) => {
     expect(tileText({ ...land, ...tile }, TOWN)).toMatchObject({ note: 'Tile 29, 38', checks: null, ...expected });
   });

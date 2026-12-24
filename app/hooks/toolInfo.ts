@@ -2,7 +2,7 @@
 // upkeep and what it does. The numbers come from the constants the simulation uses.
 
 import type { BuildingType } from '@/game/core/Building';
-import { PARK_RADIUS } from '@/game/core/LandValueMap';
+import { PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { METROPOLIS } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
@@ -92,8 +92,8 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     description: () => `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Carries power, water and services.`,
   },
   [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
-  [Tool.ZONE_COMMERCIAL]: zone('Commercial', 'Shops and jobs.'),
-  [Tool.ZONE_INDUSTRIAL]: zone('Industrial', 'Jobs.'),
+  [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Shops and jobs. Raises the land value of homes within ${WORKPLACE_RADIUS} tiles.`),
+  [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Lowers the land value of homes within ${WORKPLACE_RADIUS} tiles, but grows tall on cheaper land.`),
   [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => 'Powers buildings beside its roads.'),
   [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),
   [Tool.POLICE_STATION]: building(Tool.POLICE_STATION, 'Police', service),

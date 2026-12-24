@@ -1,6 +1,7 @@
 // milestoneStatus: every player-facing sentence about population milestones and locked
 // tools (goal card, toolbar tooltip, strip). Pure, so the wording stays under test.
 
+import { WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
 import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost, terrainPrice } from '@/game/core/World';
@@ -37,7 +38,7 @@ const UNHAPPY_ADVICE_FROM = 2;
 
 const REWARD: readonly string[] = [
   `Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? Level costs ${TERRAIN_COST[1]} a tile.`,
-  'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
+  `Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back.`,
   'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Tall buildings cost more to serve, so income slows as the city grows up. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
   'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by your busiest roads (Data, Traffic). Jobs, services and parks keep people happy.',
   'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.',

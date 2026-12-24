@@ -72,7 +72,9 @@ describe('TOOL_INFO', () => {
 
   it.each([
     [Tool.ROAD, '10 a tile, then 2 a month. Carries power, water and services.'],
-    [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Needs a road and power.'],
+    [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Needs a road and power.'],
+    [Tool.ZONE_COMMERCIAL, '5 a tile. Shops and jobs. Raises the land value of homes within 4 tiles. Needs a road and power.'],
+    [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Lowers the land value of homes within 4 tiles, but grows tall on cheaper land. Needs a road and power.'],
     [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles beside the road, and 12 in the row behind.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
