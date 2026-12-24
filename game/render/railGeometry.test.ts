@@ -9,6 +9,7 @@ import {
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { fracToLocal } from './visuals/polygon/massingGeometry';
+import { RAIL } from './visuals/style/buildingColors';
 
 const SIZE = 24;
 type Cell = readonly [number, number];
@@ -52,7 +53,7 @@ const RING: Cell[] = [[5, 5], [6, 5], [7, 5], [7, 6], [7, 7], [6, 7], [5, 7], [5
 /** Left edge, middle and right edge of the deck at a point. */
 const across = ({ x, y, z, nx, ny }: TrackPoint) => [-DECK_HALF, 0, DECK_HALF].map((d) => fracToLocal(x + nx * d, y + ny * d, z));
 const colors = (shapes: Shape[]) => new Set(shapes.map(({ color }) => color));
-const RED = 0xd8342a;
+const RED = RAIL.buffer;
 
 describe('layTrack', () => {
   it('lets neighbouring decks meet edge to edge on every slope, 26 px above the middle of their common edge', () => {
@@ -212,7 +213,7 @@ describe('hasPillar', () => {
   it('stands on open ground everywhere, and under the end of a track', () => {
     for (const tile of [...lay(RING).tiles, ...lay(row(5, 5, 7)).tiles]) {
       expect(hasPillar(tile, nowhere)).toBe(true);
-      expect(pillarShapes(tile)).toHaveLength(2);
+      expect(pillarShapes(tile)).toHaveLength(4); // the post and its wide top, two walls each
     }
   });
 

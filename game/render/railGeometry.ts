@@ -14,8 +14,9 @@ import { roadAutoTile } from './roadAutoTile';
 import { shadowOffsetScreen } from './visuals/lighting';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { wallArch } from './visuals/polygon/centralStationGeometry';
-import { shadeColor } from './visuals/polygon/cubePalette';
 import { fracToLocal, massingBoxFaces, type Point } from './visuals/polygon/massingGeometry';
+import { RAIL as RAIL_COLORS, STATION } from './visuals/style/buildingColors';
+import { inShade, ink, LIGHT } from './visuals/style/tone';
 
 /** Heights in px, widths in tiles from the middle of the track. */
 const DECK_TOP = 26;
@@ -25,7 +26,9 @@ const BED_HALF = 0.135;
 const SLEEPER_HALF = 0.11;
 const RAIL_AT = 0.075;
 const SLEEPERS_PER_TILE = 6;
-const PILLAR_HALF = 0.045;
+const PILLAR_HALF = 0.05;
+/** The wide top of a pillar. */
+const CAP = { half: 0.095, height: 3 };
 const PLATFORM_WIDTH = 0.23;
 /** A loose end reaches past the pillar in the middle of its tile. */
 const OVERHANG = 0.12;
@@ -33,17 +36,8 @@ const BUFFER_PX = 5;
 
 const GATE = { deep: 0.34, wide: 0.48, above: 17 };
 
-const CONCRETE = 0xc9c5ba;
-const BED = 0x8d8578;
-const SLEEPER = 0x5a4a3c;
-const RAIL = 0xe8e8ea;
-const BUFFER = 0xd8342a;
-const BUFFER_POST = 0x222222;
-/** The walls, roof and openings of the central station. */
-const BRICK = 0xb5654a;
-const ROOF = 0x3f6f5f;
-const TRIM = 0xf4ecd8;
-const MOUTH = 0x1c242a;
+const { concrete: CONCRETE, bed: BED, sleeper: SLEEPER, rail: RAIL, buffer: BUFFER, post: BUFFER_POST } = RAIL_COLORS;
+const { wall: BRICK, roof: ROOF, trim: TRIM, hand: MOUTH } = STATION;
 
 type Side = (typeof ORTHOGONAL)[number];
 
@@ -215,7 +209,7 @@ function middleOf({ x, y, points, looseStart, looseEnd }: TrackTile): TrackPoint
 const beside = ({ x, y, z, nx, ny }: TrackPoint, aside: number, above = 0): Point => fracToLocal(x + nx * aside, y + ny * aside, z + above);
 
 /** Of a wall that faces `nx`, `ny`: darker on the left of the screen than on the right, like all walls. */
-const wallColor = (nx: number, ny: number) => shadeColor(CONCRETE, 0.62 + 0.18 * Math.min(1, Math.max(0, (nx - ny + 1) / 2)));
+const wallColor = (nx: number, ny: number) => inShade(CONCRETE, 0.6 + 0.24 * Math.min(1, Math.max(0, (nx - ny + 1) / 2)));
 
 /** A slab along the track from `from` to `to` beside its middle: the walls that face the viewer, and its top. */
 function slab({ points, looseStart, looseEnd }: TrackTile, from: number, to: number, outline: boolean): Shape[] {
@@ -223,7 +217,7 @@ function slab({ points, looseStart, looseEnd }: TrackTile, from: number, to: num
   for (const [aside, sign] of [[from, -1], [to, 1]] as const) {
     let edge: Point[] = [];
     const close = () => {
-      if (outline && edge.length > 0) shapes.push({ points: edge, color: shadeColor(CONCRETE, 0.4), line: 0.8 });
+      if (outline && edge.length > 0) shapes.push({ points: edge, color: ink(CONCRETE), line: 0.8 });
       edge = [];
     };
     for (let i = 1; i < points.length; i++) {
@@ -308,11 +302,14 @@ export function hasPillar(tile: TrackTile, isRoad: (x: number, y: number) => boo
 export function pillarShapes(tile: TrackTile): Shape[] {
   const { x, y, z } = middleOf(tile);
   const rect = { x0: x - PILLAR_HALF, y0: y - PILLAR_HALF, x1: x + PILLAR_HALF, y1: y + PILLAR_HALF };
-  const { left, right } = massingBoxFaces(rect, z - DECK_TOP, DECK_TOP - DECK_THICK);
-  return [
-    { points: left, color: shadeColor(CONCRETE, 0.68), outline: true },
-    { points: right, color: shadeColor(CONCRETE, 0.9), outline: true },
-  ];
+  const under = z - DECK_THICK - CAP.height;
+  const post = massingBoxFaces(rect, z - DECK_TOP, DECK_TOP - DECK_THICK - CAP.height);
+  // It widens below the deck.
+  const cap = massingBoxFaces({ x0: x - CAP.half, y0: y - CAP.half, x1: x + CAP.half, y1: y + CAP.half }, under, CAP.height);
+  return [post, cap].flatMap(({ left, right }): Shape[] => [
+    { points: left, color: inShade(CONCRETE, 0.66), outline: true },
+    { points: right, color: inShade(CONCRETE, 0.9), outline: true },
+  ]);
 }
 
 export function gateShapes({ x, y, side: { dx, dy }, ground }: Gate): Shape[] {
@@ -323,7 +320,7 @@ export function gateShapes({ x, y, side: { dx, dy }, ground }: Gate): Shape[] {
   const [[x0, x1], [y0, y1]] = [extent(x, dx), extent(y, dy)];
   const { top, left, right } = massingBoxFaces({ x0, y0, x1, y1 }, ground, DECK_TOP + above);
   const shapes: Shape[] = [
-    { points: left, color: shadeColor(BRICK, 0.75), outline: true },
+    { points: left, color: inShade(BRICK, LIGHT.left), outline: true },
     { points: right, color: BRICK, outline: true },
     { points: top, color: ROOF, outline: true },
   ];
@@ -331,7 +328,7 @@ export function gateShapes({ x, y, side: { dx, dy }, ground }: Gate): Shape[] {
   const wall = dx === 1 ? right : dy === 1 ? left : null;
   if (wall !== null) {
     shapes.push(
-      { points: wallArch(wall, 0.12, 0.88, 2, above, 6), color: shadeColor(TRIM, dx === 1 ? 1 : 0.75) },
+      { points: wallArch(wall, 0.12, 0.88, 2, above, 6), color: inShade(TRIM, dx === 1 ? 1 : LIGHT.left) },
       { points: wallArch(wall, 0.2, 0.8, 3.5, above, 5), color: MOUTH },
     );
   }

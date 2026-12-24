@@ -6,27 +6,23 @@
 import type { GraphicsContext } from 'pixi.js';
 import {
   STATION_HALL_WALL_PX,
+  STATION_TOWER_WALL_PX,
   centralStationFaces,
   wallArch,
   wallBand,
 } from './centralStationGeometry';
 import type { Point } from './massingGeometry';
-import { shadeColor } from './cubePalette';
 import { hash01 } from './buildingKit';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
+import { STATION } from '../style/buildingColors';
+import { inShade, ink, LIGHT, OUTLINE_ALPHA } from '../style/tone';
 
-const WALL = 0xb5654a;
-const ROOF = 0x3f6f5f;
-const CLOCK = 0xf4ecd8;
-const GLASS_LIT = 0xf2b95c;
-const GLASS_DARK = 0x24323a;
-const CLOCK_HAND = 0x2b2f36;
-
-// Darker walls turn flat brick to mud.
-const SHADE_LEFT = 0.75;
-const SHADE_RIGHT = 1;
-const SLOPE_FRONT = 0.9;
-const STROKE = 0.5;
+const { wall: WALL, roof: ROOF, trim: TRIM, clock: CLOCK, hand: CLOCK_HAND, glassLit: GLASS_LIT, glassDark: GLASS_DARK } = STATION;
+/** Stone at the foot of the walls, and the glass part of the roof. */
+const PLINTH = inShade(WALL, 0.66);
+const ROOF_GLASS = STATION.roofGlass;
+const SHADE_LEFT = LIGHT.left;
+const SHADE_RIGHT = LIGHT.right;
 
 const SIDE_WINDOWS = 5;
 
@@ -34,9 +30,9 @@ function fill(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number)
   ctx.poly(points.flatMap(({ x, y }) => [x, y])).fill({ color });
 }
 
-function drawPoly(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number, strokeAlpha: number): void {
+function drawPoly(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
   fill(ctx, points, color);
-  ctx.stroke({ color: 0x000000, width: OUTLINE_PX, alpha: strokeAlpha });
+  ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA });
 }
 
 /** Cream surround with glass (or a door) inside it. */
@@ -50,7 +46,7 @@ function drawOpening(
   shade: number,
 ): void {
   const frame = (u1 - u0) * 0.14;
-  fill(ctx, wallArch(wall, u0, u1, crownV, bottomV, archPx), shadeColor(CLOCK, shade));
+  fill(ctx, wallArch(wall, u0, u1, crownV, bottomV, archPx), inShade(TRIM, shade));
   fill(ctx, wallArch(wall, u0 + frame, u1 - frame, crownV + 1.5, bottomV, archPx - 1), glass);
 }
 
@@ -58,49 +54,59 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number): v
   ctx.batchMode = 'batch';
   const { tower, hall } = centralStationFaces();
   const windowGlass = (col: number, row: number, shade: number) =>
-    hash01(structureId, col, row) < 0.6 ? GLASS_LIT : shadeColor(GLASS_DARK, shade);
+    hash01(structureId, col, row) < 0.6 ? GLASS_LIT : inShade(GLASS_DARK, shade);
 
   // Painter's order: the hall stands in front of the tower and hides its foot.
   for (const [wall, shade] of [[tower.left, SHADE_LEFT], [tower.right, SHADE_RIGHT]] as const) {
-    drawPoly(ctx, wall, shadeColor(WALL, shade), STROKE);
-    fill(ctx, wallBand(wall, 0, 3), shadeColor(CLOCK, shade));
-    fill(ctx, wallBand(wall, 25, 28), shadeColor(CLOCK, shade));
-    drawOpening(ctx, wall, [0.3, 0.7], [34, 50], 3, shadeColor(GLASS_DARK, shade), shade);
+    drawPoly(ctx, wall, inShade(WALL, shade));
+    fill(ctx, wallBand(wall, 0, 3), inShade(TRIM, shade));
+    fill(ctx, wallBand(wall, 25, 28), inShade(TRIM, shade));
+    fill(ctx, wallBand(wall, STATION_TOWER_WALL_PX - 3, STATION_TOWER_WALL_PX), inShade(PLINTH, shade));
+    drawOpening(ctx, wall, [0.3, 0.7], [34, 50], 3, inShade(GLASS_DARK, shade), shade);
   }
-  drawPoly(ctx, tower.capLeft, shadeColor(ROOF, SHADE_LEFT), STROKE);
-  drawPoly(ctx, tower.capRight, ROOF, STROKE);
+  drawPoly(ctx, tower.capLeft, inShade(ROOF, SHADE_LEFT));
+  drawPoly(ctx, tower.capRight, ROOF);
   for (const { center, outline, hands } of tower.clocks) {
-    drawPoly(ctx, outline, CLOCK, 0.8);
+    drawPoly(ctx, outline, CLOCK);
     for (const tip of hands) {
       ctx.moveTo(center.x, center.y).lineTo(tip.x, tip.y).stroke({ color: CLOCK_HAND, width: 1.2 });
     }
   }
 
-  if (hall.slopeBack !== null) drawPoly(ctx, hall.slopeBack, shadeColor(ROOF, 0.6), STROKE);
-  drawPoly(ctx, hall.wallSW, shadeColor(WALL, SHADE_LEFT), STROKE);
+  if (hall.slopeBack !== null) drawPoly(ctx, hall.slopeBack, inShade(ROOF, LIGHT.slopeBack));
+  drawPoly(ctx, hall.wallSW, inShade(WALL, SHADE_LEFT));
+  fill(ctx, wallBand(hall.wallSW, 0, 3), inShade(TRIM, SHADE_LEFT));
+  fill(ctx, wallBand(hall.wallSW, STATION_HALL_WALL_PX - 3, STATION_HALL_WALL_PX), inShade(PLINTH, SHADE_LEFT));
   for (let i = 0; i < SIDE_WINDOWS; i++) {
     const mid = (i + 0.5) / SIDE_WINDOWS;
     drawOpening(ctx, hall.wallSW, [mid - 0.075, mid + 0.075], [6, 23], 4, windowGlass(i, 0, SHADE_LEFT), SHADE_LEFT);
   }
 
   // The gable end is the entrance front: one tall arch into the gable between two windows.
-  drawPoly(ctx, hall.wallSE, WALL, STROKE);
+  drawPoly(ctx, hall.wallSE, WALL);
+  fill(ctx, wallBand(hall.wallSE, STATION_HALL_WALL_PX - 3, STATION_HALL_WALL_PX), PLINTH);
   fill(ctx, hall.gable.points, WALL);
   drawOpening(ctx, hall.wallSE, [0.07, 0.25], [8, 23], 3, windowGlass(0, 1, SHADE_RIGHT), SHADE_RIGHT);
   drawOpening(ctx, hall.wallSE, [0.75, 0.93], [8, 23], 3, windowGlass(1, 1, SHADE_RIGHT), SHADE_RIGHT);
   drawOpening(ctx, hall.wallSE, [0.31, 0.69], [-3, STATION_HALL_WALL_PX], 9, GLASS_LIT, SHADE_RIGHT);
   fill(ctx, wallArch(hall.wallSE, 0.4, 0.6, 14, STATION_HALL_WALL_PX, 0), GLASS_DARK);
 
-  drawPoly(ctx, hall.slopeFront, shadeColor(ROOF, SLOPE_FRONT), STROKE);
-  // Roof seams, so the largest surface is not one flat patch.
+  drawPoly(ctx, hall.slopeFront, inShade(ROOF, LIGHT.slopeSW));
   const [ridgeW, ridgeE, eaveE, eaveW] = hall.slopeFront;
+  /** A point of the roof: `t` along the ridge, `down` from the ridge to the eave. */
+  const onRoof = (t: number, down: number): Point => {
+    const [left, right] = [[ridgeW, eaveW], [ridgeE, eaveE]].map(([from, to]) => ({ x: from.x + (to.x - from.x) * down, y: from.y + (to.y - from.y) * down }));
+    return { x: left.x + (right.x - left.x) * t, y: left.y + (right.y - left.y) * t };
+  };
+  // Glass over the platforms, then seams, so the largest surface is not one flat patch.
+  fill(ctx, [onRoof(0.06, 0.16), onRoof(0.94, 0.16), onRoof(0.94, 0.58), onRoof(0.06, 0.58)], ROOF_GLASS);
   for (const t of [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84]) {
     ctx
       .moveTo(ridgeW.x + (ridgeE.x - ridgeW.x) * t, ridgeW.y + (ridgeE.y - ridgeW.y) * t)
       .lineTo(eaveW.x + (eaveE.x - eaveW.x) * t, eaveW.y + (eaveE.y - eaveW.y) * t)
-      .stroke({ color: shadeColor(ROOF, 0.65), width: 1 });
+      .stroke({ color: inShade(ROOF, 0.76), width: 1 });
   }
   const [rakeN, apex, rakeS] = hall.gable.points;
   ctx.moveTo(rakeN.x, rakeN.y).lineTo(apex.x, apex.y).lineTo(rakeS.x, rakeS.y).lineTo(eaveW.x, eaveW.y)
-    .stroke({ color: CLOCK, width: 1.5 });
+    .stroke({ color: TRIM, width: 1.5 });
 }
