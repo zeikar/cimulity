@@ -15,29 +15,38 @@ import type { Mass } from './visuals/polygon/buildingKit';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
-import { SHADOW_Z, greyContext, paintFaces, paintShadow } from './visuals/polygon/paintKit';
+import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './visuals/polygon/paintKit';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { NO_DATA_COLOR, isSource } from './dataViewColors';
 
-interface Entry {
-  type: StructureType;
-  body: Graphics;
+/** Shared by all structures of a type that look the same. */
+interface Drawing {
   /** The drawing in its own colours, and the grey one once a data view has shown it. */
   faces: GraphicsContext;
   grey?: GraphicsContext;
   /** The low block, once a view has shown it instead. */
   block?: { faces: GraphicsContext; silhouette: Silhouette };
-  shadow: Graphics;
+  shadow: GraphicsContext;
   silhouette: Silhouette;
   masses: readonly Mass[];
+}
+
+interface Entry {
+  type: StructureType;
+  body: Graphics;
+  shadow: Graphics;
+  drawing: Drawing;
   anchor: TileCoord;
   resize: Resize;
 }
 
-function draw(structure: Structure): Entry {
-  const entry = { ...drawingOf(structure), anchor: structure.anchor };
-  entry.body.origin = entry.shadow.origin = groundMiddle(structureFootprintSize(structure.type));
+/** Which windows are lit is all that differs within a type, so a few drawings serve a whole city. */
+const VARIANTS = 4;
+
+function entryOf({ type, anchor }: Structure, drawing: Drawing): Entry {
+  const entry = { type, anchor, drawing, body: new Graphics(drawing.faces), shadow: new Graphics(drawing.shadow) };
+  entry.body.origin = entry.shadow.origin = groundMiddle(structureFootprintSize(type));
   return {
     ...entry,
     resize(height, opacity) {
@@ -49,34 +58,19 @@ function draw(structure: Structure): Entry {
   };
 }
 
-function siteOf({ type, anchor, body, silhouette, masses, faces }: Entry): Site {
+function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: Entry): Site {
   const rect = { ...anchor, ...structureFootprintSize(type) };
   return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawing: faces, silhouette };
 }
 
-function drawingOf(structure: Structure): Omit<Entry, 'anchor' | 'resize'> {
-  if (structure.type === 'central_station') {
+function draw(type: StructureType, variant: number): Drawing {
+  if (type === 'central_station') {
     const faces = new GraphicsContext();
-    drawCentralStation(faces, structure.id);
-    return {
-      type: structure.type,
-      body: new Graphics(faces),
-      faces,
-      shadow: new Graphics(paintShadow(STATION_MASSES)),
-      silhouette: silhouetteOf(centralStationShapes()),
-      masses: STATION_MASSES,
-    };
+    drawCentralStation(faces, variant);
+    return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
   }
-  const kit = drawCivicBuilding(structure.type, structure.id);
-  const faces = paintFaces(kit);
-  return {
-    type: structure.type,
-    body: new Graphics(faces),
-    faces,
-    shadow: new Graphics(paintShadow(kit.masses)),
-    silhouette: silhouetteOf(kit.shapes),
-    masses: kit.masses,
-  };
+  const kit = drawCivicBuilding(type, variant);
+  return { faces: paintFaces(kit), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes), masses: kit.masses };
 }
 
 function blockOf(type: Exclude<StructureType, 'park'>): { faces: GraphicsContext; silhouette: Silhouette } {
@@ -86,20 +80,18 @@ function blockOf(type: Exclude<StructureType, 'park'>): { faces: GraphicsContext
 }
 
 /** What it covers as it is drawn now. */
-const shownSilhouette = ({ body, block, silhouette }: Entry): Silhouette =>
+const shownSilhouette = ({ body, drawing: { block, silhouette } }: Entry): Silhouette =>
   (block !== undefined && body.context === block.faces ? block.silhouette : silhouette);
 
-function destroyEntry({ body, faces, grey, block, shadow }: Entry): void {
-  // The contexts belong to this one structure; Pixi keeps a context passed to `new Graphics` by default.
-  body.destroy();
-  faces.destroy();
-  grey?.destroy();
-  block?.faces.destroy();
-  shadow.destroy({ context: true });
+function destroyEntry({ body, shadow }: Entry): void {
+  destroySharing(body);
+  destroySharing(shadow);
 }
 
 export class StructureRenderer {
   private readonly byId = new Map<number, Entry>();
+  /** By type and variant. So few that they are kept. */
+  private readonly drawings = new Map<string, Drawing>();
   /** What a tool changed since the last frame. */
   private readonly changed = new Set<string>();
 
@@ -126,11 +118,12 @@ export class StructureRenderer {
       let entry = this.byId.get(structure.id);
       // World.reset restarts the ids, so an id can come back as another type.
       if (entry !== undefined && entry.type !== structure.type) {
+        this.construction.forget(entry.resize);
         destroyEntry(entry);
         entry = undefined;
       }
       if (entry === undefined) {
-        entry = draw(structure);
+        entry = entryOf(structure, this.drawing(structure));
         entry.shadow.zIndex = SHADOW_Z;
         this.buildingContainer.addChild(entry.shadow, entry.body);
         this.byId.set(structure.id, entry);
@@ -138,9 +131,10 @@ export class StructureRenderer {
       }
       const grey = view !== 'none' && !isSource(view, structure.type);
       // A park is ground.
-      const block = low && structure.type !== 'park' ? (entry.block ??= blockOf(structure.type)) : null;
+      const { drawing } = entry;
+      const block = low && structure.type !== 'park' ? (drawing.block ??= blockOf(structure.type)) : null;
       entry.shadow.visible = block === null;
-      const context = block ? block.faces : grey ?(entry.grey ??= greyContext(entry.faces)) : entry.faces;
+      const context = block ? block.faces : grey ? (drawing.grey ??= greyContext(drawing.faces)) : drawing.faces;
       if (entry.body.context !== context) entry.body.context = context;
       // By itself: a low block is the same drawing with and without a data view.
       entry.body.tint = grey ? NO_DATA_COLOR : 0xffffff;
@@ -165,6 +159,14 @@ export class StructureRenderer {
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
   }
 
+  private drawing({ type, id }: Structure): Drawing {
+    const variant = id % VARIANTS;
+    const key = `${type}:${variant}`;
+    let drawing = this.drawings.get(key);
+    if (drawing === undefined) this.drawings.set(key, (drawing = draw(type, variant)));
+    return drawing;
+  }
+
   /** The structures as they are drawn now, for picking and for seeing through. */
   *pickTargets(world: CityView): Generator<FadeTarget> {
     for (const [id, entry] of this.byId) {
@@ -185,6 +187,8 @@ export class StructureRenderer {
   destroy(): void {
     for (const entry of this.byId.values()) destroyEntry(entry);
     this.byId.clear();
+    for (const { faces, grey, block, shadow } of this.drawings.values()) for (const context of [faces, grey, block?.faces, shadow]) context?.destroy();
+    this.drawings.clear();
     // buildingContainer is owned by PixiApp.
   }
 }

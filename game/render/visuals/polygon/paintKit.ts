@@ -14,14 +14,18 @@ export function paintFaces(kit: Pick<BuildingKit, 'shapes'>): GraphicsContext {
   const ctx = new GraphicsContext();
   // Pixi stops batching a context at 200 vertices, and most buildings have more.
   ctx.batchMode = 'batch';
-  for (const { points, color, line, outline, alpha = 1 } of kit.shapes) {
+  kit.shapes.forEach(({ points, color, line, outline, alpha = 1 }, i) => {
+    ctx.poly(flat(points), line === undefined);
+    // Shapes of one look that follow each other share a fill or a stroke: every one keeps more than a kilobyte in memory.
+    const next = kit.shapes[i + 1];
+    if (next && !outline && !next.outline && next.color === color && next.line === line && (next.alpha ?? 1) === alpha) return;
     if (line !== undefined) {
-      ctx.poly(flat(points), false).stroke({ color, width: line });
-      continue;
+      ctx.stroke({ color, width: line, alpha });
+      return;
     }
-    ctx.poly(flat(points)).fill({ color, alpha });
+    ctx.fill({ color, alpha });
     if (outline) ctx.stroke({ color: 0x000000, width: OUTLINE_PX, alpha: 0.5 });
-  }
+  });
   return ctx;
 }
 

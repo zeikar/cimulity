@@ -30,6 +30,32 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('shares a drawing among structures of one type and variant, and keeps it when one of them goes', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const map = world.getStructureMap();
+    // Ids follow each other, and every fourth one has the same variant.
+    for (let x = 0; x < 5; x++) map.addStructure({ type: 'water_tower', footprint: [{ x, y: 1 }], anchor: { x, y: 1 } });
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    const draw = () => {
+      depth.update(world);
+      renderer.render(world, depth);
+    };
+    const [first, second, , , last] = Array.from(map.iterStructures(), ({ id }) => id);
+    const contextOf = (id: number) => (renderer.drawn(id)!.body as Graphics).context;
+    draw();
+    const shared = contextOf(first);
+    expect(contextOf(last)).toBe(shared);
+    expect(contextOf(second)).not.toBe(shared);
+    map.removeStructure(first);
+    draw();
+    expect(renderer.drawn(first)).toBeNull();
+    expect(contextOf(last)).toBe(shared);
+    expect(shared.destroyed).toBe(false);
+    renderer.destroy();
+    expect(shared.destroyed).toBe(true);
+  });
+
   it('greys every structure in a data view except those it is about', () => {
     const world = new World(6, 6, { regenerate: false });
     world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } });
