@@ -5,6 +5,7 @@
 
 import { lotBboxOf } from './buildingFootprint';
 import type { Rect } from './buildingFootprint';
+import { doorOf } from './Building';
 import type { Building } from './Building';
 import { isDowntown } from './downtown';
 import { amenityScores, workplaceLots, workplaceScores } from './LandValueMap';
@@ -32,10 +33,10 @@ export interface Reach {
 type Strength = (x: number, y: number) => number;
 
 const isRoad = (type: TileType) => type === TileType.ROAD;
-const atAnchor = ({ anchor }: Building): readonly Cell[] => [anchor];
+const atDoor = (building: Building): readonly Cell[] => [doorOf(building)];
 
 /** `decides`: the cells of a building of which one is enough. */
-function compare(world: World, mine: Strength, others: Strength, harms = false, decides: (building: Building) => readonly Cell[] = atAnchor): Reach {
+function compare(world: World, mine: Strength, others: Strength, harms = false, decides: (building: Building) => readonly Cell[] = atDoor): Reach {
   const map = world.getMap();
   const gains: Cell[] = [];
   const shared: Cell[] = [];
@@ -101,8 +102,9 @@ export function reachOfWorkplaces(world: World, type: 'commercial' | 'industrial
     const scores = workplaceScores(lots, map.getWidth(), map.getHeight());
     return (x, y) => {
       if (map.getTile(x, y)?.type !== TileType.ZONE_RESIDENTIAL) return 0;
-      // A lot has one land value, the one at its anchor.
-      const at = map.getBuildings().getBuildingAt(x, y)?.anchor ?? { x, y };
+      // A lot has one land value, the one at the street corner of its building.
+      const building = map.getBuildings().getBuildingAt(x, y);
+      const at = building === null ? { x, y } : doorOf(building);
       return scores[at.y * map.getWidth() + at.x];
     };
   });

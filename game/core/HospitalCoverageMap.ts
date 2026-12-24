@@ -18,7 +18,7 @@
  *   binary field marks individual cells reachable from the utility network.
  *   Graded fields (coverage, land value) are a continuous intensity surface;
  *   the gate question is "does this location have enough service?", answered
- *   at the building's anchor point. See `isHospitalAnchorCovered` below.
+ *   at the building's street corner (`doorOf`). See `isHospitalAnchorCovered` below.
  */
 
 import type { GameMap } from './Map';
@@ -73,7 +73,7 @@ export class HospitalCoverageMap {
 /**
  * Returns true if the anchor cell has raw coverage >= SERVICE_COVERAGE_THRESHOLD_RAW.
  *
- * Graded fields (coverage, land value) gate at the ANCHOR — a single point
+ * Graded fields (coverage, land value) gate at the building's STREET CORNER — a single point
  * representing "where does this building live in the service field?" Binary
  * fields (power, water) scan the full footprint because any powered/watered
  * cell satisfies the gate. This is the intended split between the two families.

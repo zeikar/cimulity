@@ -4,8 +4,8 @@
  */
 
 import type { GameMap } from '@/game/core/Map';
-import type { BuildingView, CityView, MapView } from './cityView';
-import type { Building, BuildingMap } from '@/game/core/Building';
+import { turnOf, type BuildingView, type CityView, type MapView } from './cityView';
+import { doorOf, type Building, type BuildingMap } from '@/game/core/Building';
 import type { StructureType } from '@/game/core/StructureMap';
 import type { World } from '@/game/core/World';
 import { TileType, isZoneType } from '@/game/core/Tile';
@@ -92,12 +92,14 @@ export function greyGround(color: number): number {
 
 /**
  * What the land of a tile is worth, as its colour; null for land worth nothing and where nothing can grow:
- * roads, water and structures. A lot has one value, the one at its anchor, as in growth and tile info.
+ * roads, water and structures. A lot has one value, the one at the street corner of its building, as in growth and tile info.
  */
 export function landColor(world: CityView, x: number, y: number): number | null {
   const map = world.getMap();
   if (map.getTile(x, y)?.type === TileType.ROAD || world.isWater(x, y) || world.getStructureMap().getStructureAt(x, y) !== null) return null;
-  const at = map.getBuildings().getBuildingAt(x, y)?.anchor ?? { x, y };
+  const building = map.getBuildings().getBuildingAt(x, y);
+  const turn = turnOf(world);
+  const at = building === null ? { x, y } : turn.tile(doorOf({ structureRect: turn.coreRect(building.structureRect), frontage: building.frontage }));
   const value = world.getLandValue().getValue(at.x, at.y);
   return value > 0 ? LAND_STEPS[Math.round(value * 255)] : null;
 }
@@ -137,7 +139,8 @@ function utilityColor(building: Building, world: World): number {
   return watered ? UTILITY_COLORS.water : UTILITY_COLORS.neither;
 }
 
-function serviceColor({ anchor: { x, y } }: Building, world: World): number {
+function serviceColor(building: Building, world: World): number {
+  const { x, y } = doorOf(building);
   const maps = [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()];
   return STEP_COLORS[maps.filter((map) => map.getCoverage(x, y) >= SERVICE_COVERAGE_THRESHOLD_RAW).length];
 }

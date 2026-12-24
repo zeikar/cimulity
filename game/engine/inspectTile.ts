@@ -18,6 +18,7 @@ import { buildingUpkeep, type World } from '../core/World';
 import { buildingTax } from '../core/taxes';
 import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
+import { doorOf } from '../core/Building';
 import type { Building, BuildingType } from '../core/Building';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { centralStations } from '../core/downtown';
@@ -60,8 +61,8 @@ export type EmptyZoneState = 'road' | 'power' | 'slope' | 'demand' | 'soon';
  *
  * WHICH CELL a field describes depends on its kind, mirroring the split World.tick gates on.
  * The GRADED fields (`landValue`, `congestionPenalty`, `industryLoss`, `shopGain`, and the four
- * `*Coverage` / `*Covered` pairs) are read at the building ANCHOR when a building occupies the tile, because that is
- * the cell the growth gates evaluate, and at the clicked cell otherwise. `powered` / `watered`
+ * `*Coverage` / `*Covered` pairs) are read at the STREET CORNER of the building (`doorOf`) when one occupies the tile,
+ * because that is the cell the growth gates evaluate, and at the clicked cell otherwise. `powered` / `watered`
  * do NOT follow that rule: a building has them if any footprint cell does, everything else
  * reports the clicked cell. Structures neither use nor need them.
  */
@@ -201,13 +202,13 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
   const watered = building ? isBuildingWatered(building, world.getWaterMap()) : world.getWaterMap().isWatered(coord.x, coord.y);
 
   // GRADED readouts — land value, its losses and shop gain, and the four service coverages —
-  // resolve at the building ANCHOR. World.tick states the split this mirrors: "Graded fields
-  // (land value, coverage) gate at the ANCHOR; binary fields (power, water) scan the
+  // resolve at the street corner of the building. World.tick states the split this mirrors: "Graded
+  // fields (land value, coverage) gate at the STREET CORNER; binary fields (power, water) scan the
   // FOOTPRINT." Power and water above are that binary half and correctly scan the footprint.
   // Reporting a graded field at the clicked cell would show a threshold as cleared that the
   // deciding cell has not — these fields step across a lot at a park or coverage edge — so a
   // player would read an open gate and wait for growth that cannot fire.
-  const gradedCoord = building ? building.anchor : coord;
+  const gradedCoord = building ? doorOf(building) : coord;
 
   const coverageRaw = world.getServiceCoverageMap().getCoverage(gradedCoord.x, gradedCoord.y);
   const fireRaw = world.getFireCoverageMap().getCoverage(gradedCoord.x, gradedCoord.y);

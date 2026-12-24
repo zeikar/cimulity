@@ -46,6 +46,7 @@ import {
   CENTRAL_STATION_COST,
 } from './World';
 import { GROWTH_COOLDOWN_INTERVALS, LEVEL_THRESHOLDS, stagger } from './growthConstants';
+import { doorOf } from './Building';
 import type { Building } from './Building';
 import { buildingCapacity } from './buildingCapacity';
 import { DENSITY_DEMAND_THRESHOLD, GROWTH_DEMAND_THRESHOLD, MIGRATION_UNEMPLOYMENT_CUTOFF } from './Demand';
@@ -3532,7 +3533,8 @@ function expectedFourTermHappiness(world: World, employmentTerm: number): number
   for (const b of world.getMap().getBuildings().iterBuildings()) {
     if (b.type !== 'residential') continue;
     residentialCount++;
-    if (!b.abandoned) residentialLandValueSum += world.getLandValue().getValue(b.anchor.x, b.anchor.y);
+    const door = doorOf(b);
+    if (!b.abandoned) residentialLandValueSum += world.getLandValue().getValue(door.x, door.y);
   }
   const landScore = residentialLandValueSum / residentialCount;
   const congestionIndex = world.getTrafficMap().getCongestionIndex();
@@ -3986,11 +3988,11 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     // refreshes every component — reading the components first could disagree with the result.
     const happinessOverBuilt = world.getHappiness();
 
-    // The anchor's land value and congestion are the two happiness inputs that are NOT the
+    // The land value at the street corner and congestion are the two happiness inputs that are NOT the
     // budget term (the employment term is pinned at 0 below). Both are captured here and
     // re-asserted unchanged in every later phase, which is what makes the between-phase
     // happiness comparisons sign-guaranteed rather than merely argued.
-    const anchorLandValue = world.getLandValue().getValue(0, 0);
+    const doorLandValue = world.getLandValue().getValue(0, 1);
     expect(world.getTrafficMap().getCongestionIndex()).toBe(0);
     // There are no jobs anywhere, so the whole workforce is unemployed → rate 1, far past
     // MIGRATION_UNEMPLOYMENT_CUTOFF → the employment term is 0 in every phase. Happiness
@@ -4026,7 +4028,7 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     expect(mirrorAfterDeficit).toBeCloseTo(
       blendBudgetHealth(drainedMoney, thinIncome, monthlyUpkeep), 8,
     );
-    expect(world.getLandValue().getValue(0, 0)).toBe(anchorLandValue);
+    expect(world.getLandValue().getValue(0, 1)).toBe(doorLandValue);
     expect(world.getTrafficMap().getCongestionIndex()).toBe(0);
     expect(happinessAfterDeficit).toBeCloseTo(expectedFourTermHappiness(world, 0), 8);
     // Only the stock half moved — the flow half is unchanged, since neither population nor
@@ -4049,7 +4051,7 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     expect(fullIncome).toBeGreaterThanOrEqual(fullUpkeep);
 
     const happinessRecovered = world.getHappiness();
-    expect(world.getLandValue().getValue(0, 0)).toBe(anchorLandValue);
+    expect(world.getLandValue().getValue(0, 1)).toBe(doorLandValue);
     expect(world.getTrafficMap().getCongestionIndex()).toBe(0);
     expect(employmentTerm(world)).toBe(0); // still no jobs
     // The treasury has not moved since the phase-1 settlement, so the stock half is identical
@@ -4076,7 +4078,7 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     expect(world.getMoney()).toBe(drainedMoney + fullIncome - fullUpkeep);
 
     const happinessSurplus = world.getHappiness();
-    expect(world.getLandValue().getValue(0, 0)).toBe(anchorLandValue);
+    expect(world.getLandValue().getValue(0, 1)).toBe(doorLandValue);
     expect(world.getTrafficMap().getCongestionIndex()).toBe(0);
     // The flow half stays at its ceiling, and the month's surplus lifts the stock half.
     expect(mirrorBudgetHealth(world)).toBeGreaterThan(blendBudgetHealth(drainedMoney, fullIncome, fullUpkeep));

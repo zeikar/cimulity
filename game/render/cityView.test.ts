@@ -13,6 +13,7 @@ import { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import { coreOf, groundAt, seenFrom, turnOf, type CityView } from './cityView';
 import { ISO_CONFIG, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
+import { landColor } from './dataViewColors';
 import { DepthOrder } from './depthOrder';
 import { AXLE_DISTANCE, CarTraffic, seenCar, streetsOf } from './life/carTraffic';
 import { layTrack, turnedTrack } from './railGeometry';
@@ -160,8 +161,6 @@ describe('a turned view', () => {
     const seen = city.getMap().getBuildings().getBuilding(building.id)!;
     const before = city.getTerrainRevision();
     expect(seen.structureRect).toEqual(turn.rect(building.structureRect));
-    // Land value is measured there.
-    expect(turn.coreTile(seen.anchor)).toEqual(building.anchor);
     building.level = 5;
     building.structureRect = { ...building.structureRect, w: 1, h: 1 };
     expect([seen.level, seen.structureRect]).toEqual([5, turn.rect(building.structureRect)]);
@@ -241,6 +240,16 @@ describe('what a turn does not change', () => {
         return { id, type, level, density, structureRect, frontage };
       };
       for (const { id } of core.getMap().getBuildings().iterBuildings()) expect(look(city, id)).toEqual(look(core, id));
+    });
+  });
+
+  it('is the colour of the land, also under a building, whose value is measured at its street corner', () => {
+    eachTurned((city, _, core) => {
+      core.recomputeLandValue();
+      for (const tile of cellsOf(0, 0, WIDTH, HEIGHT)) {
+        const at = turnOf(city).tile(tile);
+        expect(landColor(city, at.x, at.y)).toBe(landColor(core, tile.x, tile.y));
+      }
     });
   });
 

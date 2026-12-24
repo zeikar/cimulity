@@ -57,6 +57,14 @@ export function lotBboxOf(footprint: ReadonlyArray<{ x: number; y: number }>): R
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
 
+/**
+ * The street corner of a building: it grows away from it, so it stays where it is until a merge. Everything that has a
+ * degree is read here.
+ */
+export function streetCorner({ x, y, w, h }: Rect, frontage: Frontage): { x: number; y: number } {
+  return { x: frontage === 'E' ? x + w - 1 : x, y: frontage === 'S' ? y + h - 1 : y };
+}
+
 export function isCanonicalRect(rect: Rect): boolean {
   return (
     Number.isInteger(rect.x) && rect.x >= 0 &&

@@ -1,5 +1,5 @@
 import { TileType } from './Tile';
-import { isCanonicalFootprintRect, isFrontage, isStructureRectInLot, lotBboxOf } from './buildingFootprint';
+import { isCanonicalFootprintRect, isFrontage, isStructureRectInLot, lotBboxOf, streetCorner } from './buildingFootprint';
 import type { Rect, Frontage } from './buildingFootprint';
 
 export type BuildingType = 'residential' | 'commercial' | 'industrial';
@@ -24,6 +24,11 @@ export type Building = {
 /** Shops and offices at High density. How they are drawn and what the panels say both follow this rule; nothing in the simulation does. */
 export function isSkyscraper({ type, density }: Pick<Building, 'type' | 'density'>): boolean {
   return type === 'commercial' && density === 2;
+}
+
+/** The tile at which services, land value and the reach of a station count for a building. */
+export function doorOf({ structureRect, frontage }: Pick<Building, 'structureRect' | 'frontage'>): { x: number; y: number } {
+  return streetCorner(structureRect, frontage);
 }
 
 export function tileTypeFromBuildingType(t: BuildingType): TileType {

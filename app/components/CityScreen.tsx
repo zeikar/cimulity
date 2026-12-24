@@ -248,7 +248,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
   // The view buttons keep the foot of the right column.
   const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-60px)]'}`;
-  const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} direction={direction} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
+  const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
     <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: `#${BACKGROUND_COLOR.toString(16)}` }}>

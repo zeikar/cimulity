@@ -11,7 +11,6 @@ import type { StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
 import { structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
-import type { Direction } from '@/game/render/turn';
 import { Tool } from '@/game/tools';
 import type { StripText } from './actionText';
 import { toolLockedUntil } from './milestoneStatus';
@@ -64,8 +63,7 @@ export function servicesStrip(pointed: TileInfo | null, selected: TileInfo | nul
 const DENSITY_NAMES = ['Low', 'Medium', 'High'] as const;
 
 function serviceEffect(milestone: number): string {
-  const { besideRoad, secondRow } = serviceReach(milestone);
-  return `Buildings need ${NEEDED_COVER} cover from it to grow. Cover runs along roads and fades: it is enough up to ${besideRoad} tiles away beside the road, and ${secondRow} in the row behind.`;
+  return `Buildings need ${NEEDED_COVER} cover from it to grow. Cover runs along roads and fades: it is enough up to ${serviceReach(milestone)} tiles away.`;
 }
 
 const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number) => string> = {
@@ -106,24 +104,22 @@ function workplaceLines(type: BuildingType): TileText['lines'] {
   return [{ tone: 'plain', text }];
 }
 
-/** Where the first tile of a lot is on the screen, by the side the map is seen from. */
-const FIRST_TILE = ['top', 'right', 'bottom', 'left'] as const;
-
-function landValueHint(info: TileInfo, type: BuildingType, needed: number, milestone: number, direction: Direction): string {
+function landValueHint(info: TileInfo, { type, lotWidth }: TileBuildingInfo, needed: number, milestone: number): string {
   if (info.landValue + info.congestionPenalty >= needed) return `Traffic takes ${trafficLoss(info)} of it: add a second road.`;
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
   if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${workplacePercent(info.industryLoss)} of it: build industry further away.`;
-  // Only where one is enough by itself: for most homes it is not. It must stand beside the tile from which land value
-  // is measured, the anchor: at the far end of a wide lot it gives next to nothing.
-  if (type === 'residential' && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return `A shop beside the ${FIRST_TILE[direction]} tile of its lot raises it.`;
+  // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
+  // is measured: at the far end of a wide lot it gives next to nothing.
+  if (type === 'residential' && lotWidth === 1 && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
   if (toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${PARK_RADIUS} tiles raises it.`;
   return 'Better service cover raises it.';
 }
 
 /** The first thing in the way of the next step. */
-function growthLine(info: TileInfo, { type, level, maxDensity, abandoned, besideRoad, blockers }: TileBuildingInfo, milestone: number, direction: Direction): TileText['lines'][number] {
+function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: number): TileText['lines'][number] {
+  const { type, level, maxDensity, abandoned, besideRoad, blockers } = building;
   const warn = (text: string) => ({ tone: 'warn' as const, text });
   const plain = (text: string) => ({ tone: 'plain' as const, text });
   // Without power it also pays less, so that comes first, and a fully grown building must say it too.
@@ -145,14 +141,14 @@ function growthLine(info: TileInfo, { type, level, maxDensity, abandoned, beside
       return warn(`Not growing. Needs more ${listNames(SERVICES.filter((service) => blockers.includes(service)).map((service) => SERVICE_NAMES[service]))} cover.`);
     case 'land-value': {
       const needed = landValueForNextStep(type, level);
-      return warn(`Not growing. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, type, needed, milestone, direction)}`);
+      return warn(`Not growing. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, building, needed, milestone)}`);
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
     case 'density-demand': return plain(`Fully grown for now. It gets denser when demand is high, or near a Central Station.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
   }
 }
 
-function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number, direction: Direction): Omit<TileText, 'note'> {
+function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'note'> {
   const { type, level, density, maxDensity, lotWidth, abandoned, tax, upkeep, blockers } = building;
   const needed = abandoned ? landValueNeeded(type, level) : landValueForNextStep(type, level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
@@ -164,7 +160,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
   const densityName = isSkyscraper(building) ? 'High, a skyscraper' : DENSITY_NAMES[density];
   return {
     title: `${ZONE_NAMES[type]}, level ${level} of ${ZONE_MAX_LEVEL}`,
-    lines: [growthLine(info, building, milestone, direction), ...workplaceLines(type)],
+    lines: [growthLine(info, building, milestone), ...workplaceLines(type)],
     checks: {
       utilities: [yesNo('Power', info.powered), yesNo('Water', info.watered)],
       servicesHeading: full ? 'Services' : `Services, ${NEEDED_COVER} needed`,
@@ -262,11 +258,11 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
 }
 
 /** `milestone` is the current tier: a sentence must not send the player to a tool that is still locked, and it decides how far services reach. */
-export function tileText(info: TileInfo, milestone: number, direction: Direction = 0): TileText {
+export function tileText(info: TileInfo, milestone: number): TileText {
   const { building, structure } = info;
   const at = `Tile ${info.x}, ${info.y}`;
   if (building === null) return { note: at, ...(structure === null ? groundText(info) : structureText(structure, milestone)) };
   // An abandoned building keeps its capacity, but nobody is in it.
   const people = `${formatNumber(building.abandoned ? 0 : building.capacity)} ${building.type === 'residential' ? 'residents' : 'jobs'}`;
-  return { note: `${at}. ${people}`, ...buildingText(info, building, milestone, direction) };
+  return { note: `${at}. ${people}`, ...buildingText(info, building, milestone) };
 }

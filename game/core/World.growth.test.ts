@@ -1531,9 +1531,8 @@ describe("World.tick() — structure-grow (Branch B')", () => {
    * 1×4 R-zone lot: cells (1,0)..(1,3), frontage='S', road at (1,4); building id 0 at level 1
    * with structureRect = {x:1, y:3, w:1, h:1} — 1×1 at the south end — whose structure grows
    * on the next growth pass.
-   * Land value at anchor (1,0): road proximity (weight 0.40) plus the four services'
-   * coverage (weight 0.50, all covering (1,0) here) clears LEVEL_THRESHOLDS[2]=0.25 comfortably.
-   * Decision-A: World(10,8); road (0,4) + tower (0,5)-(1,6) to water road (1,4).
+   * Land value at the street corner (1,3): road proximity (weight 0.40) plus the four services'
+   * coverage (weight 0.50) clears LEVEL_THRESHOLDS[2]=0.25 comfortably.
    */
   function seedStructureGrowLot(world: World): void {
     const map = world.getMap();
@@ -1542,8 +1541,7 @@ describe("World.tick() — structure-grow (Branch B')", () => {
     for (let y = 0; y < 4; y++) {
       map.setTile(1, y, createTile(1, y, TileType.ZONE_RESIDENTIAL));
     }
-    map.setTile(1, 4, createTile(1, 4, TileType.ROAD));
-    map.setTile(0, 4, createTile(0, 4, TileType.ROAD)); // connects to (1,4) for water routing
+    for (let x = 0; x < 10; x++) map.setTile(x, 4, createTile(x, 4, TileType.ROAD));
 
     // Seed building at level=1 with structureRect at the south end, age past cooldown.
     // id=0 → stagger(0)=0 → cooldown=8. Set age so after +1 it is >= 8+0=8.
@@ -1567,23 +1565,17 @@ describe("World.tick() — structure-grow (Branch B')", () => {
     // probe's 10 workers give net 10 on a market floored to MIN_MARKET → residential 0.25.
     seedJobSource(world, 0, 3, 'S', 2);
     world.markLandValueDirty();
-    seedPower(world, 2, 4); // plant at (2,4)–(3,5) powers road (1,4)
-    seedWater(world, 0, 5); // tower at (0,5)–(1,6); (0,5) adj road (0,4) → waters (0,4)→(1,4); zone (1,3) adj (1,4) → watered
-    // Task 5: coverage gates level-up/structure-grow at the anchor (1,0). The frontage road at y=4
-    // is too far, so seed a top road ROW (x=2..9, y=0) and hang all four stations one row below.
-    // Anchor (1,0) is off-road from road (2,0) at offDist 1 → covered by all four.
-    for (let x = 2; x <= 9; x++) map.setTile(x, 0, createTile(x, 0, TileType.ROAD));
-    seedPolice(world, 4, 1); // station (4,1)-(5,2); cell (4,1) adj road (4,0)
-    // Fire ALSO gates level-up/structure-grow. Station (6,1)-(7,2); cell (6,1) adj road (6,0).
-    seedFire(world, 6, 1);
-    // Hospital ALSO gates level-up/structure-grow. Station (2,1)-(3,2); cell (2,1) adj road (2,0).
-    seedHospital(world, 2, 1);
-    // School ALSO gates level-up/structure-grow. Station (8,1)-(9,2); cell (8,1) adj road (8,0).
-    seedSchool(world, 8, 1);
-    expect(world.getServiceCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
-    expect(world.getFireCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
-    expect(world.getHospitalCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
-    expect(world.getSchoolCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
+    // Everything stands along the road at y=4, so the road brings it to the lot.
+    seedPower(world, 0, 5);
+    seedWater(world, 9, 3);
+    seedPolice(world, 2, 5);
+    seedFire(world, 4, 5);
+    seedHospital(world, 6, 5);
+    seedSchool(world, 8, 5);
+    expect(world.getServiceCoverageMap().getCoverage(1, 3)).toBeGreaterThan(0);
+    expect(world.getFireCoverageMap().getCoverage(1, 3)).toBeGreaterThan(0);
+    expect(world.getHospitalCoverageMap().getCoverage(1, 3)).toBeGreaterThan(0);
+    expect(world.getSchoolCoverageMap().getCoverage(1, 3)).toBeGreaterThan(0);
 
     // Asserted LAST, once every road, structure and building is in place — an assertion inside a
     // seeding helper would read a labor market with no residential origins yet.
@@ -1640,55 +1632,10 @@ describe("World.tick() — structure-grow (Branch B')", () => {
     //   Grow 2: structure cannot extend (cap reached) → level bumps 1→2;
     //           structureRect stays at cap. The level stops at 2 because the test runs
     //           only GROWTH_COOLDOWN_INTERVALS more intervals after Grow 1 — the age
-    //           cooldown (not land value) caps the level here. (Land value at the anchor
-    //           now clears 0.45 thanks to the service term, but no further interval runs.)
-    // Decision-A: bump to World(10,8), add road(0,4)+tower(0,5)-(1,6).
+    //           cooldown (not land value) caps the level here.
     const world = new World(10, 8, { regenerate: false });
     const map = world.getMap();
-
-    for (let y = 0; y < 4; y++) {
-      map.setTile(1, y, createTile(1, y, TileType.ZONE_RESIDENTIAL));
-    }
-    map.setTile(1, 4, createTile(1, 4, TileType.ROAD));
-    map.setTile(0, 4, createTile(0, 4, TileType.ROAD)); // connects to (1,4) for water routing
-
-    map.getBuildings().addExistingBuilding({
-      id: 0,
-      type: 'residential',
-      footprint: [
-        { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 2 }, { x: 1, y: 3 },
-      ],
-      anchor: { x: 1, y: 0 },
-      level: 1,
-      density: 0,
-      age: GROWTH_COOLDOWN_INTERVALS - 1,
-      abandoned: false,
-      frontage: 'S',
-      structureRect: { x: 1, y: 3, w: 1, h: 1 },
-    });
-    // Same reachable level-2 source as the fixture above (see there for the arithmetic).
-    seedJobSource(world, 0, 3, 'S', 2);
-    world.markLandValueDirty();
-    seedPower(world, 2, 4); // plant at (2,4)–(3,5) powers road (1,4)
-    seedWater(world, 0, 5); // tower at (0,5)–(1,6); (0,5) adj road (0,4) → waters (0,4)→(1,4) → zone (1,3) watered
-    // Task 5: coverage gates level-up at the anchor (1,0). Top road ROW (x=2..9, y=0) with all four
-    // stations one row below; anchor (1,0) off-road from road (2,0) at offDist 1 → covered by all four.
-    for (let x = 2; x <= 9; x++) map.setTile(x, 0, createTile(x, 0, TileType.ROAD));
-    seedPolice(world, 4, 1); // station (4,1)-(5,2); cell (4,1) adj road (4,0)
-    // Fire ALSO gates level-up/structure-grow. Station (6,1)-(7,2); cell (6,1) adj road (6,0).
-    seedFire(world, 6, 1);
-    // Hospital ALSO gates level-up/structure-grow. Station (2,1)-(3,2); cell (2,1) adj road (2,0).
-    seedHospital(world, 2, 1);
-    // School ALSO gates level-up/structure-grow. Station (8,1)-(9,2); cell (8,1) adj road (8,0).
-    seedSchool(world, 8, 1);
-    expect(world.getServiceCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
-    expect(world.getFireCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
-    expect(world.getHospitalCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
-    expect(world.getSchoolCoverageMap().getCoverage(1, 0)).toBeGreaterThan(0);
-
-    // Asserted LAST, once every road, structure and building is in place — an assertion inside a
-    // seeding helper would read a labor market with no residential origins yet.
-    expectGrowthPreconditions(world);
+    seedStructureGrowLot(world);
 
     // Grow 1 (age 7 → 8, fires): 1×1 → 1×2 (cap)
     tickOneGrowthInterval(world);
@@ -1784,23 +1731,17 @@ describe('World.tick() — max-level structure-grow reaches a merged lot\'s rais
     }
     // Frontage road immediately south of the lot.
     for (let x = 0; x < 25; x++) map.setTile(x, 7, createTile(x, 7, TileType.ROAD));
-    // A SEPARATE coverage-only road row directly above the anchor's row (y=2), disconnected
-    // from the frontage road. Off-road decay is Chebyshev/hop distance, not frontage-bound, so
-    // this alone gives the anchor a road tile at distance 1 and lets stations hung above it
-    // reach the anchor at offDist 1 — needed because the anchor sits 4 rows from the frontage
-    // road, well outside OFF_ROAD_RADIUS_TILES=2.
-    for (let x = 0; x < 25; x++) map.setTile(x, 2, createTile(x, 2, TileType.ROAD));
 
-    // Park directly above the anchor (Chebyshev distance 1): LEVEL_THRESHOLDS[5]=0.85 is far
+    // Park beside the street corner (Chebyshev distance 1): LEVEL_THRESHOLDS[5]=0.85 is far
     // above what road + service alone reliably clears once commute congestion trims a little
     // back off, so the additive park boost supplies the margin.
-    expect(sm.addStructure({ type: 'park', anchor: { x: 1, y: 1 }, footprint: [{ x: 1, y: 1 }] })).not.toBeNull();
+    expect(sm.addStructure({ type: 'park', anchor: { x: 0, y: 6 }, footprint: [{ x: 0, y: 6 }] })).not.toBeNull();
 
-    // Four stations hung above the coverage road row, close to the anchor's column.
-    seedPolice(world, 3, 0);
-    seedFire(world, 5, 0);
-    seedHospital(world, 7, 0);
-    seedSchool(world, 9, 0);
+    // Four stations beside the frontage road, close to the lot.
+    seedPolice(world, 5, 5);
+    seedFire(world, 7, 5);
+    seedHospital(world, 9, 5);
+    seedSchool(world, 11, 5);
 
     // Power + water: any footprint cell suffices (footprint scan), so powering/watering the
     // frontage road row (adjacent to the lot's south row, y=6) is enough.
@@ -1818,8 +1759,10 @@ describe('World.tick() — max-level structure-grow reaches a merged lot\'s rais
     world.recomputeSchool();
     world.recomputeLandValue();
 
-    const ANCHOR = { x: 1, y: 3 };
-    expect(world.getLandValue().getValue(ANCHOR.x, ANCHOR.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
+    // The street corner. Pinned from here on: the traffic of its own people would hold the building back.
+    const landValue = world.getLandValue().getValue(1, 6);
+    expect(landValue).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
+    vi.spyOn(world.getLandValue(), 'getValue').mockReturnValue(landValue);
 
     // The building under test: level 5 (max), sr 4×2 (the southern half of the 4×4 lot),
     // frontage 'S'. Capacity = 4·2·5(level)·5(unit) = 200.
@@ -1831,7 +1774,7 @@ describe('World.tick() — max-level structure-grow reaches a merged lot\'s rais
         { x: 1, y: 5 }, { x: 2, y: 5 }, { x: 3, y: 5 }, { x: 4, y: 5 },
         { x: 1, y: 6 }, { x: 2, y: 6 }, { x: 3, y: 6 }, { x: 4, y: 6 },
       ],
-      anchor: ANCHOR,
+      anchor: { x: 1, y: 3 },
       level: ZONE_MAX_LEVEL,
       density: 0,
       // Past cooldown for ANY stagger (max stagger 6): GROWTH_COOLDOWN_INTERVALS(8)+6=14; after

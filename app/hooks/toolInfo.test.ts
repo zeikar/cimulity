@@ -77,7 +77,7 @@ describe('TOOL_INFO', () => {
     [Tool.ZONE_COMMERCIAL, '5 a tile. Shops and jobs. Raises the land value of homes within 4 tiles. Needs a road and power.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Fine on cheap land. Homes within 4 tiles lose land value. Needs a road and power.'],
     [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
-    [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles beside the road, and 12 in the row behind.'],
+    [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along the road.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
     [Tool.CENTRAL_STATION, '3,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
     [Tool.TERRAIN_UP, '20 a tile that changes. Lifts the ground one step.'],
@@ -88,20 +88,16 @@ describe('TOOL_INFO', () => {
     expect(TOOL_INFO[tool].description(NEW)).toBe(description);
   });
 
-  it.each([[3, 'City', 18, 12], [4, 'Metropolis', 27, 18], [5, 'Megacity', 27, 18]])('states the service reach that a straight road gives, tier %i (%s): %i and %i', (milestone, _, besideRoad, secondRow) => {
+  it.each([[3, 'City', 18], [4, 'Metropolis', 27], [5, 'Megacity', 27]])('states the service reach that a straight road gives, tier %i (%s): %i', (milestone, _, reach) => {
     const world = new World(32, 8, { regenerate: false });
     world.setMilestone(milestone);
     executeClick(Tool.POLICE_STATION, { x: 0, y: 2 }, world);
     executeDrag(Tool.ROAD, { x: 2, y: 2 }, { x: 31, y: 2 }, world);
-    // Steps along the road from its first tile, which touches the station.
-    const reach = (y: number) => {
-      let steps = 0;
-      while (world.getServiceCoverageMap().getCoverage(2 + steps + 1, y) >= SERVICE_COVERAGE_THRESHOLD_RAW) steps++;
-      return steps;
-    };
-    expect(serviceReach(milestone)).toEqual({ besideRoad, secondRow });
-    expect([reach(3), reach(4)]).toEqual([besideRoad, secondRow]);
-    expect(TOOL_INFO[Tool.SCHOOL].description({ ...NEW, milestone })).toContain(`Reaches ${besideRoad} tiles beside the road, and ${secondRow} in the row behind.`);
+    // Steps along the road from its first tile, which touches the station, in the row beside it.
+    let steps = 0;
+    while (world.getServiceCoverageMap().getCoverage(2 + steps + 1, 3) >= SERVICE_COVERAGE_THRESHOLD_RAW) steps++;
+    expect([serviceReach(milestone), steps]).toEqual([reach, reach]);
+    expect(TOOL_INFO[Tool.SCHOOL].description({ ...NEW, milestone })).toContain(`Reaches ${reach} tiles along the road.`);
   });
 });
 

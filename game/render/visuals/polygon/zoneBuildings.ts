@@ -1,13 +1,13 @@
 /** Recipes for zone buildings: a look -> kit. Pure. */
 
 import type { Frontage, Rect } from '@/game/core/buildingFootprint';
-import type { BuildingType } from '@/game/core/Building';
+import { doorOf, type BuildingType } from '@/game/core/Building';
 import { BuildingKit, hash01 } from './buildingKit';
 import { factory } from './factories';
 import { homes } from './homes';
 import { shops } from './offices';
 import { NOT_TURNED, type Turn } from '../../turn';
-import { formAt, lookVariant, quarterAt, streetCorner, type ZoneLook } from './zoneLooks';
+import { formAt, lookVariant, quarterAt, type ZoneLook } from './zoneLooks';
 
 export * from './zoneLooks';
 
@@ -16,7 +16,7 @@ export * from './zoneLooks';
  * `frontage` the side in core: form and quarter belong to a place in core, so a building keeps them from every side.
  */
 export function zoneLookOf(b: { id: number; type: BuildingType; level: number; density: 0 | 1 | 2; structureRect: Rect; frontage: Frontage; turn?: Turn }): Omit<ZoneLook, 'condition'> {
-  const corner = streetCorner((b.turn ?? NOT_TURNED).coreRect(b.structureRect), b.frontage);
+  const corner = doorOf({ structureRect: (b.turn ?? NOT_TURNED).coreRect(b.structureRect), frontage: b.frontage });
   const { w, h } = b.structureRect;
   return { type: b.type, level: b.level, density: b.density, w, h, form: formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id) };
 }

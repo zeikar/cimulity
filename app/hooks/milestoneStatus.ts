@@ -271,8 +271,7 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
 /** What a tier that unlocks no building gives. */
 function otherGain(milestone: number): string {
   if (milestone !== METROPOLIS) return 'This is the highest tier.';
-  const [now, before] = [serviceReach(METROPOLIS), serviceReach(METROPOLIS - 1)];
-  return `Services now reach ${now.besideRoad} tiles beside the road instead of ${before.besideRoad}, and ${now.secondRow} in the row behind instead of ${before.secondRow}.`;
+  return `Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`;
 }
 
 /** Index of the tier from which `tool` can be used. */

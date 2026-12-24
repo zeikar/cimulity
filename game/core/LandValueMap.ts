@@ -21,7 +21,7 @@
  *   The two subtractive terms are the losses. The abandonment sweep reads the value before them.
  *
  * DUAL ROLE OF SERVICES: the four coverage services hard-gate level-up, structure-grow,
- * and the density bump at the building anchor in World (all four must be covered), AND
+ * and the density bump at the street corner of a building in World (all four must be covered), AND
  * contribute to land value here via the combined serviceScore term.
  */
 
@@ -46,7 +46,7 @@ const DIVERSITY_WEIGHT = 0.10; // tunable
 const SERVICE_WEIGHT = 0.50;   // tunable
 /**
  * Coefficient of the congestion penalty — the loss when a fully congested road sits on the
- * tile ITSELF. A building anchor is never a road tile, so the largest loss actually reachable
+ * tile ITSELF. A building never stands on a road, so the largest loss actually reachable
  * at a level-up / density gate is 0.20 * 6/7 ≈ 0.171 (nearest road at Chebyshev 1).
  *
  * 0.20 matches the WIDEST LEVEL_THRESHOLDS step gap (0.25→0.45→0.65→0.85), so within those

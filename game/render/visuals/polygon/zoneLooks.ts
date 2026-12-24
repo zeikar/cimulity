@@ -4,7 +4,6 @@
  */
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
-import type { Frontage, Rect } from '@/game/core/buildingFootprint';
 import { hash01, type Condition } from './buildingKit';
 
 /** Colours and lit windows within a form. */
@@ -69,11 +68,6 @@ export function quarterAt(x: number, y: number): number {
     quarter = (((i + 2 * j) % QUARTERS) + QUARTERS) % QUARTERS;
   }
   return quarter;
-}
-
-/** The street corner of the structure: a building grows away from it, so it stays where it is until a merge. */
-export function streetCorner({ x, y, w, h }: Rect, frontage: Frontage): { x: number; y: number } {
-  return { x: frontage === 'E' ? x + w - 1 : x, y: frontage === 'S' ? y + h - 1 : y };
 }
 
 type Range = readonly [number, number];

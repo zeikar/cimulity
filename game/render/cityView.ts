@@ -22,8 +22,8 @@ import { NOT_TURNED, type Turn } from './turn';
 export type TerrainView = Pick<Terrain,
   'getWidth' | 'getHeight' | 'getVertexHeight' | 'getTileCornerHeights' | 'getTileElevation' | 'getRenderHeight' | 'isFlatTile' | 'isCoplanarTile'>;
 
-/** `frontage` is the side in core, whatever the direction: only the look of the building asks for it. */
-export type BuildingView = Readonly<Omit<Building, 'age'>>;
+/** `frontage` is the side in core, whatever the direction: only what follows from the place of the door there asks for it. */
+export type BuildingView = Readonly<Omit<Building, 'age' | 'anchor'>>;
 
 export interface BuildingsView {
   getBuilding(id: number): BuildingView | null;
@@ -125,11 +125,6 @@ class TurnedBuilding implements BuildingView {
   get density() { return this.core.density; }
   get abandoned() { return this.core.abandoned; }
   get frontage() { return this.core.frontage; }
-
-  /** The same tile as in core, where land value and cover are measured, so it need not be the first one here. */
-  get anchor(): TileCoord {
-    return this.turn.tile(this.core.anchor);
-  }
 
   get structureRect() {
     if (this.coreRect !== this.core.structureRect) {

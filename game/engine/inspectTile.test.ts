@@ -149,14 +149,14 @@ describe('inspectTile', () => {
     expect(info!.landValue).toBeGreaterThan(0);
   });
 
-  it('reports the building ANCHOR land value when a non-anchor footprint cell is clicked', () => {
-    // The growth gates read the anchor (World.tick: lv.getValue(existing.anchor...)),
+  it('reports the land value at the STREET CORNER when another footprint cell is clicked', () => {
+    // The growth gates read the street corner (World.tick: lv.getValue(door...)),
     // so the panel must report the same cell — otherwise a lot straddling a land-value
     // step shows a threshold as cleared that the deciding cell has not cleared.
     const world = new World(20, 20, { regenerate: false });
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
     world.getMap().setTile(3, 2, createTile(3, 2, TileType.ZONE_RESIDENTIAL));
-    // Road adjacent to the NON-anchor cell only, so road proximity — and with it
+    // Road adjacent to the street corner only, so road proximity — and with it
     // land value — differs across the two footprint cells.
     world.getMap().setTile(4, 2, createTile(4, 2, TileType.ROAD));
     world.getMap().getBuildings().addBuilding({
@@ -170,23 +170,21 @@ describe('inspectTile', () => {
       density: 0,
       age: 0,
       abandoned: false,
-      frontage: 'S',
+      frontage: 'E',
       structureRect: { x: 2, y: 2, w: 2, h: 1 },
     });
     world.recomputeLandValue();
 
-    const anchorValue = world.getLandValue().getValue(2, 2);
-    const cellValue = world.getLandValue().getValue(3, 2);
+    const doorValue = world.getLandValue().getValue(3, 2);
     // Guard against a vacuous pass: if the fixture ever stops producing a spread,
     // the assertion below would hold for the wrong reason.
-    expect(cellValue).not.toBe(anchorValue);
+    expect(world.getLandValue().getValue(2, 2)).not.toBe(doorValue);
 
-    expect(inspectTile(world, { x: 3, y: 2 })!.landValue).toBe(anchorValue);
-    // The anchor itself is unchanged.
-    expect(inspectTile(world, { x: 2, y: 2 })!.landValue).toBe(anchorValue);
+    expect(inspectTile(world, { x: 2, y: 2 })!.landValue).toBe(doorValue);
+    expect(inspectTile(world, { x: 3, y: 2 })!.landValue).toBe(doorValue);
   });
 
-  it('reports the building ANCHOR congestion penalty so it describes the same cell as landValue', () => {
+  it('reports the congestion penalty at the STREET CORNER so it describes the same cell as landValue', () => {
     // landValue and congestionPenalty are shown adjacent in the panel and are two
     // halves of one figure (penalty = uncongested - value). Sourcing them from
     // different cells would make the pair incoherent.
@@ -206,49 +204,48 @@ describe('inspectTile', () => {
       density: 0,
       age: 0,
       abandoned: false,
-      frontage: 'S',
+      frontage: 'E',
       structureRect: { x: 2, y: 2, w: 2, h: 1 },
     });
     // Jam the road so the penalty is nonzero, and distance-weighted differently at
-    // each footprint cell (Chebyshev 1 from the non-anchor cell, 2 from the anchor).
+    // each footprint cell (Chebyshev 1 from the street corner, 2 from the other one).
     world.getTrafficMap().getRaw()[2 * size + 4] = 255;
     world.markLandValueDirty();
     world.recomputeLandValueIfDirty();
 
-    const anchorPenalty = world.getLandValue().getCongestionPenalty(2, 2);
-    const cellPenalty = world.getLandValue().getCongestionPenalty(3, 2);
+    const doorPenalty = world.getLandValue().getCongestionPenalty(3, 2);
     // Non-vacuous: the two cells must genuinely disagree, and the penalty must be real.
-    expect(anchorPenalty).toBeGreaterThan(0);
-    expect(cellPenalty).not.toBe(anchorPenalty);
+    expect(doorPenalty).toBeGreaterThan(0);
+    expect(world.getLandValue().getCongestionPenalty(2, 2)).not.toBe(doorPenalty);
 
-    expect(inspectTile(world, { x: 3, y: 2 })!.congestionPenalty).toBe(anchorPenalty);
+    expect(inspectTile(world, { x: 2, y: 2 })!.congestionPenalty).toBe(doorPenalty);
   });
 
-  it.each([[1, 0.08], [2, 0.06], [3, 0.04], [4, 0.02], [5, 0]])('reports what shops add and industry takes at the ANCHOR, %i tiles from both, and no more once they are gone', (d, points) => {
+  it.each([[1, 0.08], [2, 0.06], [3, 0.04], [4, 0.02], [5, 0]])('reports what shops add and industry takes at the STREET CORNER, %i tiles from both, and no more once they are gone', (d, points) => {
     const world = new World(20, 6, { regenerate: false });
-    // Both a row above the anchor: right beside it, they are 2 tiles from the clicked cell.
-    const [anchor, shop, factory] = [{ x: 8, y: 2 }, { x: 8 - d, y: 1 }, { x: 8 + d, y: 1 }];
+    // Both a row below the street corner (8, 3): right beside it, they are 2 tiles from the clicked cell.
+    const [behind, shop, factory] = [{ x: 8, y: 2 }, { x: 8 - d, y: 4 }, { x: 8 + d, y: 4 }];
     // The base must be above the loss, or there is nothing to take it from.
-    executeDrag(Tool.ROAD, { x: 0, y: 4 }, { x: 19, y: 4 }, world);
-    for (const [type, at, footprint] of [['residential', anchor, [anchor, { x: 8, y: 3 }]], ['commercial', shop, [shop]], ['industrial', factory, [factory]]] as const) {
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 19, y: 5 }, world);
+    for (const [type, at, footprint] of [['residential', behind, [behind, { x: 8, y: 3 }]], ['commercial', shop, [shop]], ['industrial', factory, [factory]]] as const) {
       for (const c of footprint) world.getMap().setTile(c.x, c.y, createTile(c.x, c.y, `zone_${type}` as TileType));
       world.getMap().getBuildings().addBuilding({ type, footprint: [...footprint], anchor: at, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: footprint.length } });
     }
     world.markLaborDirty();
-    const info = inspectTile(world, { x: 8, y: 3 })!;
+    const info = inspectTile(world, behind)!;
     expect([info.shopGain, info.industryLoss]).toEqual([expect.closeTo(points, 6), expect.closeTo(points, 6)]);
     expect(inspectTile(world, shop)).toMatchObject({ shopGain: 0, industryLoss: 0 });
 
     // Without a tick, as while paused.
     executeClick(Tool.BULLDOZE, shop, world);
     executeClick(Tool.BULLDOZE, factory, world);
-    expect(inspectTile(world, anchor)).toMatchObject({ shopGain: 0, industryLoss: 0 });
+    expect(inspectTile(world, behind)).toMatchObject({ shopGain: 0, industryLoss: 0 });
   });
 
-  it('reports the building ANCHOR service coverage when a non-anchor footprint cell is clicked', () => {
-    // World.tick: "Graded fields (land value, coverage) gate at the ANCHOR; binary fields
-    // (power, water) scan the FOOTPRINT." All four coverage gates call is*AnchorCovered,
-    // so a non-anchor cell reading its own coverage could show green while the anchor
+  it('reports the service coverage at the STREET CORNER when another footprint cell is clicked', () => {
+    // World.tick: "Graded fields (land value, coverage) gate at the STREET CORNER; binary fields
+    // (power, water) scan the FOOTPRINT." All four coverage gates read that cell,
+    // so another cell reading its own coverage could show green while the street corner
     // blocks growth — the same misleading wait state as the land-value case.
     const size = 20;
     const world = new World(size, size, { regenerate: false });
@@ -269,7 +266,7 @@ describe('inspectTile', () => {
       structureRect: { x: 2, y: 2, w: 2, h: 1 },
     });
 
-    // Cover the NON-anchor cell only; the anchor stays at 0, so every gate is shut.
+    // Cover the other cell only; the street corner (2, 2) stays at 0, so every gate is shut.
     const covered = 200;
     world.getServiceCoverageMap().getRaw()[2 * size + 3] = covered;
     world.getFireCoverageMap().getRaw()[2 * size + 3] = covered;
@@ -289,7 +286,7 @@ describe('inspectTile', () => {
     }
 
     const info = inspectTile(world, { x: 3, y: 2 })!;
-    // The anchor decides, so every gate reads shut and every number reads 0.
+    // The street corner decides, so every gate reads shut and every number reads 0.
     expect(info.serviceCovered).toBe(false);
     expect(info.fireServiceCovered).toBe(false);
     expect(info.hospitalServiceCovered).toBe(false);
@@ -301,7 +298,7 @@ describe('inspectTile', () => {
   });
 
   it('reports the clicked cell service coverage when no building occupies the tile', () => {
-    // The anchor redirect is building-scoped; bare land still describes itself.
+    // The redirect to the street corner is building-scoped; bare land still describes itself.
     const size = 20;
     const world = new World(size, size, { regenerate: false });
     world.getServiceCoverageMap().getRaw()[2 * size + 3] = 200;
@@ -312,7 +309,7 @@ describe('inspectTile', () => {
   });
 
   it('reports the clicked cell land value when no building occupies the tile', () => {
-    // The anchor redirect applies to building cells only — a bare tile still
+    // The redirect applies to building cells only — a bare tile still
     // describes itself.
     const world = new World(20, 20, { regenerate: false });
     world.getMap().setTile(4, 2, createTile(4, 2, TileType.ROAD));

@@ -9,9 +9,9 @@ import { isStructureType } from '@/game/core/StructureMap';
 import { BULLDOZE_COST, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
-/** How far a service covers enough for buildings to grow, in steps along a road from its tile at the building; toolInfo.test.ts measures it. */
-export function serviceReach(milestone: number): { besideRoad: number; secondRow: number } {
-  return milestone >= METROPOLIS ? { besideRoad: 27, secondRow: 18 } : { besideRoad: 18, secondRow: 12 };
+/** How far a service covers enough for buildings beside a road to grow, in steps along it from its tile at the building; toolInfo.test.ts measures it. */
+export function serviceReach(milestone: number): number {
+  return milestone >= METROPOLIS ? 27 : 18;
 }
 
 export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Buildings' | 'Terrain' | 'Bulldoze';
@@ -78,10 +78,7 @@ function terrain(name: string, effect: string): ToolInfo {
   return { name, group: 'Terrain', cost, upkeep: 0, description: (city) => `${cost(city)} a tile that changes. ${effect}` };
 }
 
-const service = ({ milestone }: ToolCity) => {
-  const { besideRoad, secondRow } = serviceReach(milestone);
-  return `Buildings need it to grow past level 1. Reaches ${besideRoad} tiles beside the road, and ${secondRow} in the row behind.`;
-};
+const service = ({ milestone }: ToolCity) => `Buildings need it to grow past level 1. Reaches ${serviceReach(milestone)} tiles along the road.`;
 
 /** In the order of the toolbar. */
 export const TOOL_INFO: Record<Tool, ToolInfo> = {

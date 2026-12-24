@@ -3,6 +3,7 @@
  * keeps its own gates, and growthBlockers.test.ts plays whole cities to prove that the two agree.
  */
 
+import { doorOf } from './Building';
 import type { Building, BuildingType } from './Building';
 import type { World } from './World';
 import { DENSITY_DEMAND_BAR, GROWTH_DEMAND_THRESHOLD } from './Demand';
@@ -26,7 +27,7 @@ export function landValueForNextStep(type: BuildingType, level: number): number 
 
 /** Empty when nothing is in the way: the building then grows once it has waited long enough. */
 export function growthBlockers(world: World, building: Building): GrowthBlocker[] {
-  const { x, y } = building.anchor;
+  const { x, y } = doorOf(building);
   const lot = lotBboxOf(building.footprint);
   const densifying = building.level >= ZONE_MAX_LEVEL && !canExtendStructure(building.structureRect, lot, building.frontage);
   if (!building.abandoned && densifying && building.density >= maxDensityForLot(lot, building.frontage)) return ['full'];

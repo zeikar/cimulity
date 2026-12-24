@@ -5,6 +5,7 @@
 
 import { GameMap } from './Map';
 import { TileType, createTile, isZoneType } from './Tile';
+import { doorOf } from './Building';
 import type { Building, BuildingType } from './Building';
 import { LandValueMap } from './LandValueMap';
 import { Demand, DENSITY_DEMAND_BAR, GROWTH_DEMAND_THRESHOLD, MIGRATION_UNEMPLOYMENT_CUTOFF, unemploymentRate } from './Demand';
@@ -1009,7 +1010,7 @@ export class World {
   }
 
   private recomputeHappiness(): void {
-    // Drain land value FIRST so anchor reads are fresh — mirrors recomputeLandValue draining coverage.
+    // Drain land value FIRST so the reads below are fresh — mirrors recomputeLandValue draining coverage.
     this.recomputeLandValueIfDirty();
 
     let jobsCapacitySum = 0;
@@ -1026,7 +1027,8 @@ export class World {
       if (!isBuildingPowered(b, this.getPowerMap())) darkPeople += buildingCapacity(b);
       if (b.type === 'residential') {
         residentialCount++;
-        residentialLandValueSum += this.getLandValue().getValue(b.anchor.x, b.anchor.y);
+        const door = doorOf(b);
+        residentialLandValueSum += this.getLandValue().getValue(door.x, door.y);
       } else {
         jobsCapacitySum += buildingCapacity(b);
       }
@@ -1415,7 +1417,7 @@ export class World {
       // feeds back into: condemning a building deletes its commuters, which deletes their
       // congestion, which CAN raise the very value that condemned it — only can, because the
       // congestion score is max-wins over a radius (LandValueMap.ts), so one building's trips
-      // may move a given anchor by nothing at all. Whenever that raise does happen and is
+      // may move the value at a given door by nothing at all. Whenever that raise does happen and is
       // enough to cross back over the threshold, the verdict has removed its own cause and
       // the building alternates derelict/occupied indefinitely — measured in a playtest as
       // 67 flips in 134 consecutive samples, and reproduced in World.abandonment.test.ts;
@@ -1434,12 +1436,13 @@ export class World {
       // therefore reads neither `serviceFunding` nor any field derived from it (the land
       // value's service term is station coverage, which funding does not touch).
       // Congestion, industry and funding all keep their bite by FREEZING growth — the first two at
-      // the `anchorLandValue` gates below, funding through `upkeepFunded` — and none ever condemns.
+      // the `landValue` gates below, funding through `upkeepFunded` — and none ever condemns.
       const frozenThisTick = new Set<number>();
       for (const b of buildings.iterBuildings()) {
         // One read feeds BOTH directions, so abandon and recover can never disagree about
-        // the same anchor in the same tick.
-        const lvAt = lv.getValueBeforeLosses(b.anchor.x, b.anchor.y);
+        // the same tile in the same tick.
+        const at = doorOf(b);
+        const lvAt = lv.getValueBeforeLosses(at.x, at.y);
         const under = isUnderSupported(b.type, b.level, lvAt);
         if (b.abandoned) {
           // Frozen regardless of whether it re-occupies this tick.
@@ -1530,11 +1533,12 @@ export class World {
         // still does not age at all — those two gates are above and unchanged.
         if (frozenThisTick.has(existing.id)) continue;
 
-        const anchorLandValue = lv.getValue(existing.anchor.x, existing.anchor.y);
+        const door = doorOf(existing);
+        const landValue = lv.getValue(door.x, door.y);
         const lot = lotBboxOf(existing.footprint);
 
         // Shared growth gate: upkeep funding, demand, land value threshold, age cooldown, water, and
-        // the four service-coverage anchors — feeds BOTH structure-grow and level-up below, at any level.
+        // the four service coverages — feeds BOTH structure-grow and level-up below, at any level.
         // At GROWTH_DEMAND_THRESHOLD there is no imbalance beyond the deadband and no
         // in-migration for this type → no structure-grow, no level-up.
         // The lookahead level is clamped to ZONE_MAX_LEVEL: landValueNeeded knows levels up to
@@ -1551,11 +1555,11 @@ export class World {
         // (SimCity 2000/4 'city starts, density limited'). Police AND fire AND hospital AND school
         // coverage gate this gated branch's mutations ONLY (the level-up bump AND the structure-grow
         // below, at any level); not spawn, density, or merge.
-        // Graded fields (land value, coverage) gate at the ANCHOR; binary fields (power, water)
+        // Graded fields (land value, coverage) gate at the STREET CORNER; binary fields (power, water)
         // scan the FOOTPRINT — any powered/watered cell satisfies the gate. This is the intended split.
         // Upkeep funding is city-wide, not per-building: any upkeep left unpaid at the latest
         // settlement freezes both mutations for every building (see `upkeepFunded`).
-        const growthGate = upkeepFunded && demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD && anchorLandValue >= threshold && existing.age >= cooldown && isBuildingWatered(existing, wm) && isAnchorCovered(existing.anchor, svc) && isFireAnchorCovered(existing.anchor, fireSvc) && isHospitalAnchorCovered(existing.anchor, hospitalSvc) && isSchoolAnchorCovered(existing.anchor, schoolSvc);
+        const growthGate = upkeepFunded && demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD && landValue >= threshold && existing.age >= cooldown && isBuildingWatered(existing, wm) && isAnchorCovered(door, svc) && isFireAnchorCovered(door, fireSvc) && isHospitalAnchorCovered(door, hospitalSvc) && isSchoolAnchorCovered(door, schoolSvc);
 
         if (canExtendStructure(existing.structureRect, lot, existing.frontage)) {
           // Branch B' — structure-grow, reachable at ANY level now, not just below max.
@@ -1596,17 +1600,17 @@ export class World {
         } else {
           // Density-bump branch: building is at max level and its structure already fills its
           // depth cap (the canExtendStructure check above was false); advance density tier.
-          // Gains the same four service-coverage anchors as growthGate above, PLUS the same
+          // Gains the same four service coverages as growthGate above, PLUS the same
           // land-value threshold. That check WAS dead code while the sweep read the same value
           // against this same frozen snapshot — nothing below the need of ZONE_MAX_LEVEL
           // could survive the sweep to reach here. The sweep now reads the value BEFORE its
-          // losses, so a level-5 building whose anchor is suppressed purely by traffic or
+          // losses, so a level-5 building whose land value is suppressed purely by traffic or
           // industry survives the sweep and can reach this branch below the threshold.
           // Two independent reasons it is gated. Freeze semantics: the losses freeze growth,
           // and density is a growth rung, so it reads the value with them exactly like the
           // level-up and structure-grow rungs above. And feedback: a bump here raises the
           // building's worker or job capacity, which CAN deepen the congestion that suppressed
-          // the anchor in the first place — conditionally, since the added capacity only loads
+          // the land value in the first place — conditionally, since the added capacity only loads
           // roads once it is actually filled. The freeze reason stands on its own and does not
           // depend on whether that second loop closes in a given city.
           // The tier ceiling is keyed on lot width along the frontage: a 1-wide (unmerged) lot
@@ -1627,15 +1631,15 @@ export class World {
             upkeepFunded &&
             (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
               (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
-                isDowntown(this.structures, existing.anchor.x, existing.anchor.y))) &&
-            anchorLandValue >= landValueNeeded(existing.type, ZONE_MAX_LEVEL) &&
+                isDowntown(this.structures, door.x, door.y))) &&
+            landValue >= landValueNeeded(existing.type, ZONE_MAX_LEVEL) &&
             existing.age >= DENSITY_COOLDOWN_INTERVALS &&
             existing.density < maxDensityForLot(lot, existing.frontage) &&
             isBuildingWatered(existing, wm) &&
-            isAnchorCovered(existing.anchor, svc) &&
-            isFireAnchorCovered(existing.anchor, fireSvc) &&
-            isHospitalAnchorCovered(existing.anchor, hospitalSvc) &&
-            isSchoolAnchorCovered(existing.anchor, schoolSvc)
+            isAnchorCovered(door, svc) &&
+            isFireAnchorCovered(door, fireSvc) &&
+            isHospitalAnchorCovered(door, hospitalSvc) &&
+            isSchoolAnchorCovered(door, schoolSvc)
           ) {
             existing.density += 1 as 0 | 1 | 2;
             existing.age = 0;
