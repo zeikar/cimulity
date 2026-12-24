@@ -157,6 +157,30 @@ describe('planYard', () => {
   });
 });
 
+describe('the flower trough of a car park', () => {
+  it.each(['open', 'residential', 'industrial', 'built', 'road'] as const)('stands clear of the hedge towards %s', (round) => {
+    let troughs = 0;
+    for (let i = 0; i < 40; i++) {
+      const cell = { x: 8 + (i % 20), y: 9 + (i % 7) };
+      const yards = [planYard(lotOf('commercial'), [cell], () => round)];
+      // The next yard can be the one that closes the edge.
+      if (round === 'residential' || round === 'industrial') {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          yards.push(planYard(lotOf(round), [{ x: cell.x + dx, y: cell.y + dy }], (x, y) => (x === cell.x && y === cell.y ? 'commercial' : 'built')));
+        }
+      }
+      const things = yards.flatMap((plan) => plan.things);
+      for (const { x, y, way } of things.filter(({ prop }) => prop === 'trough')) {
+        troughs++;
+        const across = things.filter((thing) => isBorder(thing.prop) && thing.way === way).map((thing) => Math.abs(way === 0 ? thing.y - y : thing.x - x));
+        // Half of the trough and half of a hedge.
+        for (const away of across) expect(away).toBeGreaterThan(0.06 + 0.06);
+      }
+    }
+    expect(troughs).toBeGreaterThan(5);
+  });
+});
+
 describe('yardSeen', () => {
   const own = lotOf('residential');
   const cells = block(8, 9, 3, 3);

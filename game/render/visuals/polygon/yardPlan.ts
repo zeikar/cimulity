@@ -33,7 +33,8 @@ type Way = 0 | 1 | 2 | 3;
 
 /** All in tiles of the map. */
 export interface YardFlat { points: [x: number, y: number][]; color: number; alpha: number }
-export interface YardThing { prop: Upright | Lying | Driven; x: number; y: number; way: Way }
+/** `cell`: which tile of the yard it belongs to. A hedge can stand on its edge. */
+export interface YardThing { prop: Upright | Lying | Driven; x: number; y: number; way: Way; cell: number }
 export interface YardPlan { flats: YardFlat[]; things: YardThing[] }
 
 /** Screen px that a thing may rise above the ground behind it: about where the walls there begin. */
@@ -50,6 +51,8 @@ export function frameOf(prop: YardThing['prop'], way: Way, quarters = 0): Prop {
 export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x: number, y: number) => Beyond): YardPlan {
   const flats: YardFlat[] = [];
   const things: YardThing[] = [];
+  /** The tile that is planned now. */
+  let index = 0;
   const isOwn = (x: number, y: number) => cells.some((cell) => cell.x === x && cell.y === y);
   const yardAt = (x: number, y: number): BuildingType | null => {
     const beyond = isOwn(x, y) ? own.type : beyondAt(x, y);
@@ -74,11 +77,12 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
   /** `along` and `across`: half the ground under it. */
   const put = (prop: YardThing['prop'], x: number, y: number, way: Way = 0, along = 0, across = 0): boolean => {
     const ok = way % 2 === 0 ? fits(prop, x, y, along, across) : fits(prop, x, y, across, along);
-    if (ok) things.push({ prop, x, y, way });
+    if (ok) things.push({ prop, x, y, way, cell: index });
     return ok;
   };
 
-  for (const cell of cells) {
+  for (const [i, cell] of cells.entries()) {
+    index = i;
     const chance = (salt: number) => hash01(cell.x, cell.y, salt, 300);
     const pick = (salt: number, count: number) => Math.floor(chance(salt) * count);
     const form = formAt(cell.x, cell.y);
@@ -170,7 +174,13 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
         // An island between the two lanes, one half from each tile, with a tree of the one that comes first.
         strip(0.24, 0.92, 0.76, 1, LAWN);
         if (first) put('tree-small', ...place(0.5, 0.96));
-      } else if (chance(10) < 0.6) put('trough', ...place(0.5, 0.9), row ? 0 : 1, 0.2, 0.06);
+      } else if (chance(10) < 0.6) {
+        const [x, y] = place(0.5, 1.5);
+        const beyond = beyondAt(Math.floor(x), Math.floor(y));
+        // Anything else has a hedge or a fence on the edge.
+        const isBare = beyond === 'built' || beyond === 'road';
+        put('trough', ...place(0.5, isBare ? 0.9 : 0.78), row ? 0 : 1, 0.2, 0.06);
+      }
     }
 
     /** All along one axis, so that the yards of a block look like one. */
@@ -235,7 +245,7 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
         for (const half of [0.25, 0.75]) {
           if (own.abandoned && hash01(x, y, half * 4, 301) < 0.35) continue;
           const from = (d: number) => (d < 0 ? inset : 1 - inset);
-          things.push(way === 0 ? { prop, x: cell.x + half, y: cell.y + from(dy), way } : { prop, x: cell.x + from(dx), y: cell.y + half, way });
+          things.push({ prop, ...(way === 0 ? { x: cell.x + half, y: cell.y + from(dy) } : { x: cell.x + from(dx), y: cell.y + half }), way, cell: index });
         }
       }
     }
@@ -255,10 +265,10 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
 const CLOSED: Record<BuildingType, number> = { commercial: 0, industrial: 1, residential: 2 };
 
 /** A yard as it lies in the picture: in tiles of the picture, back to front. */
-export interface SeenYard { flats: YardFlat[]; things: { prop: Prop; x: number; y: number }[] }
+export interface SeenYard { flats: YardFlat[]; things: { prop: Prop; x: number; y: number; cell: number }[] }
 
 export function yardSeen({ flats, things }: YardPlan, turn: Turn): SeenYard {
-  const seen = things.map(({ prop, x, y, way }) => ({ prop: frameOf(prop, way, turn.direction), ...turn.point({ x, y }) })).sort((a, b) => a.x + a.y - b.x - b.y);
+  const seen = things.map(({ prop, x, y, way, cell }) => ({ prop: frameOf(prop, way, turn.direction), ...turn.point({ x, y }), cell })).sort((a, b) => a.x + a.y - b.x - b.y);
   return {
     flats: flats.map(({ points, ...paint }) => ({ ...paint, points: points.map(([x, y]) => { const p = turn.point({ x, y }); return [p.x, p.y]; }) })),
     // The pictures of a hedge and a fence begin at their first end, whatever side that is.

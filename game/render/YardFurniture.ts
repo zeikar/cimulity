@@ -1,9 +1,10 @@
 /**
- * Draws what stands in the yards, see yardPlan.ts. One Graphics per lot, in the container of the ground: above the tiles of the
- * yard and below every building, car and shadow. All things come from one picture and cost four points each.
+ * Draws what stands in the yards, see yardPlan.ts, in the container of the ground: below every building, car and shadow. Paving
+ * and beds lie on their tiles, one Graphics per lot. The things stand above all ground, because they rise over land behind them
+ * that can be higher, and over the paving of the next lot: one Graphics per tile. They come from one picture and cost four points each.
  */
 
-import { Graphics, type Container } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import type { Building } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
 import { TileType } from '../core/Tile';
@@ -23,7 +24,8 @@ const STAYS = /^(hedge|wire|tree|pool|beds|car|container|lorry|silo|tank|crates|
 /** The rest comes in between these zooms, in steps, because every step draws all yards in view again. */
 const SMALL_FADE = { from: 0.5, to: 0.75, steps: 3 } as const;
 
-interface Entry { gfx: Graphics; plan: YardPlan; planned: string; drawn: string }
+/** `standing`: the things of each tile of the yard. */
+interface Entry { flats: Graphics; standing: Graphics[]; plan: YardPlan; planned: string; drawn: string }
 
 const beyondIn = (core: World) => (x: number, y: number): Beyond => {
   const building = core.getMap().getBuildings().getBuildingAt(x, y);
@@ -35,9 +37,12 @@ const beyondIn = (core: World) => (x: number, y: number): Beyond => {
 export class YardFurniture {
   /** By building id. */
   private readonly entries = new Map<number, Entry>();
+  private readonly things = new Container({ sortableChildren: true, zIndex: Infinity });
   private last = '';
 
-  constructor(private readonly ground: Container) {}
+  constructor(private readonly ground: Container) {
+    ground.addChild(this.things);
+  }
 
   /** `revision` counts the changes of the city. `hidden`: a data view colours the ground. */
   render(city: CityView, revision: number, bounds: VisibleTileBounds | undefined, zoom: number, hidden: boolean): void {
@@ -57,9 +62,9 @@ export class YardFurniture {
       seen.add(id);
       this.sync(core.getMap().getBuildings().getBuilding(id)!, core, turn, beyondAt, smallAlpha);
     }
-    for (const [id, { gfx }] of this.entries) {
+    for (const [id, entry] of this.entries) {
       if (seen.has(id)) continue;
-      gfx.destroy();
+      destroyEntry(entry);
       this.entries.delete(id);
     }
   }
@@ -71,9 +76,12 @@ export class YardFurniture {
     const planned = [type, level, abandoned, ...cells.map(({ x, y }) => `${x}:${y}`), ...round].join();
     let entry = this.entries.get(building.id);
     if (entry?.planned !== planned) {
-      const plan = planYard({ type, level, abandoned }, cells, beyondAt);
-      if (entry) Object.assign(entry, { plan, planned, drawn: '' });
-      else this.entries.set(building.id, (entry = { gfx: this.ground.addChild(new Graphics()), plan, planned, drawn: '' }));
+      if (entry) destroyEntry(entry);
+      entry = {
+        flats: this.ground.addChild(new Graphics()), standing: cells.map(() => this.things.addChild(new Graphics())),
+        plan: planYard({ type, level, abandoned }, cells, beyondAt), planned, drawn: '',
+      };
+      this.entries.set(building.id, entry);
     }
     const height = core.getTerrain().getRenderHeight(cells[0].x, cells[0].y);
     const drawn = [turn.direction, height, smallAlpha].join();
@@ -82,25 +90,33 @@ export class YardFurniture {
     this.draw(entry, cells.map((cell) => turn.tile(cell)), turn, height, smallAlpha);
   }
 
-  private draw({ gfx, plan }: Entry, tiles: TileCoord[], turn: Turn, height: number, smallAlpha: number): void {
+  private draw({ flats: ground, standing, plan }: Entry, tiles: TileCoord[], turn: Turn, height: number, smallAlpha: number): void {
     const { flats, things } = yardSeen(plan, turn);
     const at = (x: number, y: number) => tileToScreenWithHeight({ x, y }, height);
-    gfx.clear();
-    // Pixi stops batching a context at 200 points.
-    gfx.context.batchMode = 'batch';
-    for (const { points, color, alpha } of flats) gfx.poly(points.flatMap(([x, y]) => { const p = at(x, y); return [p.x, p.y]; })).fill({ color, alpha });
-    for (const { prop, x, y } of things) {
+    for (const gfx of [ground, ...standing]) {
+      gfx.clear();
+      // Pixi stops batching a context at 200 points.
+      gfx.context.batchMode = 'batch';
+    }
+    for (const { points, color, alpha } of flats) ground.poly(points.flatMap(([x, y]) => { const p = at(x, y); return [p.x, p.y]; })).fill({ color, alpha });
+    for (const { prop, x, y, cell } of things) {
       const alpha = STAYS.test(prop) ? 1 : smallAlpha;
       if (alpha === 0) continue;
-      gfx.context.setFillStyle({ alpha });
-      drawYardProp(gfx.context, prop, at(x, y));
+      const { context } = standing[cell];
+      context.setFillStyle({ alpha });
+      drawYardProp(context, prop, at(x, y));
     }
-    // Above the ground of the next tiles too, because a hedge on the edge between them reaches over it.
-    gfx.zIndex = Math.max(...tiles.map(({ x, y }) => computeTerrainZIndex(height, x, y + 1))) + 0.6;
+    ground.zIndex = Math.max(...tiles.map(({ x, y }) => computeTerrainZIndex(height, x, y))) + 0.6;
+    for (const [i, { x, y }] of tiles.entries()) standing[i].zIndex = x + y;
   }
 
   destroy(): void {
-    for (const { gfx } of this.entries.values()) gfx.destroy();
+    for (const entry of this.entries.values()) destroyEntry(entry);
     this.entries.clear();
+    this.things.destroy();
   }
+}
+
+function destroyEntry({ flats, standing }: Entry): void {
+  for (const gfx of [flats, ...standing]) gfx.destroy();
 }
