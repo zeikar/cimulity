@@ -98,6 +98,7 @@ export function DataViewPanel({ active, onSelect, className, onClose }: DataView
         <div className="mt-3 text-[12px]">
           {LEGENDS[active].legend}
           <p className="mt-2 text-dim">{LEGENDS[active].note}</p>
+          <p className="text-dim">R, C, I: zones still empty.</p>
         </div>
       )}
     </Panel>

@@ -1,6 +1,6 @@
 /**
  * What a data view paints on the ground: the asphalt of the roads (Traffic), the land (Land value) or
- * a pale lot under each building it has a colour for, and in every view a ring on each empty zoned
+ * a pale lot under each building it has a colour for, and in every view a letter on each empty zoned
  * tile, whose own colour is gone. Its container lies above the ground and below everything built.
  *
  * getTrafficMap(), getLaborMarket() and recomputeLandValueIfDirty() compute only what is out of date,
@@ -12,13 +12,13 @@ import type { Building } from '@/game/core/Building';
 import type { World } from '@/game/core/World';
 import type { Terrain } from '@/game/core/Terrain';
 import { TileType } from '@/game/core/Tile';
-import { projectTileCornerScreen } from '../IsoTransform';
+import { ISO_CONFIG, projectTileCornerScreen } from '../IsoTransform';
 import { tileCornerHeights } from '../terrain/tileCornerHeights';
 import { computeTerrainZIndex } from '../terrain/terrainZIndex';
 import type { VisibleTileBounds } from '../viewportCulling';
 import { isBuildingVisible, iterateVisibleTiles } from '../viewportCulling';
 import type { DataView } from '../dataView';
-import { TRAFFIC_STEPS, emptyZoneColor, landColor } from '../dataViewColors';
+import { TRAFFIC_STEPS, ZONE_LETTER_COLORS, emptyZoneLetter, landColor } from '../dataViewColors';
 import { roadAutoTile } from '../roadAutoTile';
 import { roadSurface, type TilePoint } from '../roadSurface';
 import { planDiamondShading } from '../visuals/polygon/diamondShading';
@@ -32,27 +32,32 @@ const LAND_ALPHA = 0.85;
 const [TOP, RIGHT, BOTTOM, LEFT]: TilePoint[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const WHOLE_TILE = [[TOP, RIGHT, BOTTOM, LEFT]];
 
-/** A band round the middle of the tile, from `outer` to `inner` of a tile inside its sides. */
-function ring(outer: number, inner: number): TilePoint[][] {
-  const [out, inn] = [outer, inner].map((m): TilePoint[] => [[m, m], [1 - m, m], [1 - m, 1 - m], [m, 1 - m]]);
-  return out.map((corner, i) => [corner, out[(i + 1) % 4], inn[(i + 1) % 4], inn[i]]);
+/**
+ * Upright on the screen, in overlapping parts, in pixels from the middle of a flat tile. In its lower
+ * half, because the icon that says why nothing grows there covers the upper one.
+ */
+const ZONE_LETTERS = {
+  R: letter([[-5, 0], [-2, 0], [-2, 12], [-5, 12]], [[-3, 0], [3, 0], [5, 2], [5, 6], [3, 8], [2, 8], [2, 3], [-3, 3]], [[-3, 5], [3, 5], [3, 8], [-3, 8]], [[-1, 7], [2.5, 7], [5.5, 12], [2, 12]]),
+  C: letter([[-5, 2], [-3, 0], [-2, 0], [-2, 12], [-3, 12], [-5, 10]], [[-3, 0], [3, 0], [5, 2], [5, 4], [2, 4], [2, 3], [-3, 3]], [[-3, 9], [2, 9], [2, 8], [5, 8], [5, 10], [3, 12], [-3, 12]]),
+  I: letter([[-1.5, 0], [1.5, 0], [1.5, 12], [-1.5, 12]], [[-4, 0], [4, 0], [4, 3], [-4, 3]], [[-4, 9], [4, 9], [4, 12], [-4, 12]]),
+};
+function letter(...parts: [x: number, y: number][][]): TilePoint[][] {
+  const { TILE_WIDTH, TILE_HEIGHT } = ISO_CONFIG;
+  return parts.map((points) => points.map(([x, y]): TilePoint => [0.5 + y / TILE_HEIGHT + x / TILE_WIDTH, 0.5 + y / TILE_HEIGHT - x / TILE_WIDTH]));
 }
-const ZONE_RING = ring(0.14, 0.26);
-/** Drawn black under the ring, which must also show on land of its own colour. */
-const ZONE_EDGE = ring(0.1, 0.3);
 
 /** One tile, drawn in white and tinted, so that a new colour costs no new drawing. */
 interface Patch {
-  /** Two for a tile folded along a diagonal, each with the brightness of its slope, and for a ring on its edge. */
+  /** Two for a tile folded along a diagonal, each with the brightness of its slope. */
   parts: { gfx: Graphics; brightness: number }[];
-  /** Which of the eight tiles round a road are roads: its shape follows them. */
-  neighbors: number;
+  /** What its shape follows: which of the eight tiles round a road are roads, or the type of an empty zone. */
+  variant: number | keyof typeof ZONE_LETTERS;
   color: number;
 }
 
 export class DataViewOverlay {
   private view: DataView = 'none';
-  /** By tile index y * width + x; the rings of empty zones follow after the last tile. */
+  /** By tile index y * width + x; the letters of empty zones follow after the last tile. */
   private readonly patches = new Map<number, Patch>();
   /** Shared by all patches of one shape: a big city has thousands of patches and a few dozen shapes. */
   private readonly contexts = new Map<string, GraphicsContext>();
@@ -83,8 +88,7 @@ export class DataViewOverlay {
         let neighbors = 0;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) neighbors = neighbors * 2 + Number(isRoad(x + dx, y + dy));
         let patch = this.patches.get(key);
-        if (patch?.neighbors !== neighbors) {
-          if (patch) this.remove(key, patch);
+        if (patch?.variant !== neighbors) {
           const shape = roadSurface(roadAutoTile((dx, dy) => isRoad(x + dx, y + dy)));
           patch = this.add(key, neighbors, x, y, world.getTerrain(), shape, 1);
         }
@@ -112,34 +116,36 @@ export class DataViewOverlay {
     }
 
     for (const { x, y } of iterateVisibleTiles(visibleBounds.terrain)) {
-      const color = emptyZoneColor(map, x, y);
-      if (color === null) continue;
+      const zone = emptyZoneLetter(map, x, y);
+      if (zone === null) continue;
       const key = (map.getHeight() + y) * width + x;
       needed.add(key);
-      this.paint(this.patches.get(key) ?? this.add(key, 0, x, y, world.getTerrain(), ZONE_RING, 1), color);
+      if (this.patches.get(key)?.variant !== zone) this.add(key, zone, x, y, world.getTerrain(), ZONE_LETTERS[zone], 1);
     }
 
     for (const [key, patch] of this.patches) if (!needed.has(key)) this.remove(key, patch);
   }
 
-  private add(key: number, neighbors: number, x: number, y: number, terrain: Terrain, shape: TilePoint[][], alpha: number): Patch {
+  /** Takes the place of the patch that `key` had. */
+  private add(key: number, variant: Patch['variant'], x: number, y: number, terrain: Terrain, shape: TilePoint[][], alpha: number): Patch {
+    const old = this.patches.get(key);
+    if (old) this.remove(key, old);
     const corners = tileCornerHeights(terrain, x, y);
     const { topH, rightH, bottomH, leftH } = corners;
     const plan = planDiamondShading(corners);
     const halves: { shape: TilePoint[][]; brightness: number }[] = plan.diagonal === 'tb'
       ? [{ shape: [[TOP, BOTTOM, LEFT]], brightness: plan.brightnessWest }, { shape: [[TOP, RIGHT, BOTTOM]], brightness: plan.brightnessEast }]
       : [{ shape: [[TOP, RIGHT, LEFT]], brightness: plan.brightnessNorth }, { shape: [[RIGHT, BOTTOM, LEFT]], brightness: plan.brightnessSouth }];
-    const isRing = shape === ZONE_RING;
+    const isLetter = typeof variant === 'string';
     // Only open land can be folded: roads, lots and zones lie on one plane.
-    const parts = isRing ? [{ shape: ZONE_EDGE, brightness: 0 }, { shape, brightness: 1 }]
-      : topH + bottomH === leftH + rightH ? [{ shape, brightness: halves[0].brightness }] : halves;
+    const parts = isLetter || topH + bottomH === leftH + rightH ? [{ shape, brightness: halves[0].brightness }] : halves;
 
     const at = projectTileCornerScreen({ x, y }, 'top', topH);
     const patch: Patch = {
-      neighbors,
+      variant,
       color: 0xffffff,
       parts: parts.map(({ shape, brightness }, half) => {
-        const id = [isRing, neighbors, parts.length, half, plan.diagonal, rightH - topH, bottomH - topH, leftH - topH].join();
+        const id = [variant, parts.length, half, plan.diagonal, rightH - topH, bottomH - topH, leftH - topH].join();
         let context = this.contexts.get(id);
         if (!context) {
           const [right, bottom, left] = ([['right', rightH], ['bottom', bottomH], ['left', leftH]] as const)
@@ -152,13 +158,15 @@ export class DataViewOverlay {
               y: right.y * u + left.y * v + (bottom.y - right.y - left.y) * u * v,
             })));
           }
-          context.fill({ color: 0xffffff, alpha });
+          // Under the letter, which must also show on pale land.
+          if (isLetter) context.stroke({ color: ZONE_LETTER_COLORS.edge, width: 3, join: 'round' });
+          context.fill({ color: isLetter ? ZONE_LETTER_COLORS.fill : 0xffffff, alpha });
           this.contexts.set(id, context);
         }
         const gfx = new Graphics(context);
         gfx.position.set(at.x, at.y);
-        // A ring just above the land of its own tile.
-        gfx.zIndex = computeTerrainZIndex(terrain.getRenderHeight(x, y), x, y) + (isRing ? 0.5 : 0);
+        // A letter just above the land of its own tile.
+        gfx.zIndex = computeTerrainZIndex(terrain.getRenderHeight(x, y), x, y) + (isLetter ? 0.5 : 0);
         return { gfx, brightness };
       }),
     };

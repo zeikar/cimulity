@@ -15,7 +15,6 @@ import { accessNodeFor } from '@/game/core/roadGraph';
 import type { CommuteFlow } from '@/game/core/laborMarket';
 import { buildingCapacity } from '@/game/core/buildingCapacity';
 import type { DataView } from './dataView';
-import { TILE_COLORS } from './visuals/palette';
 
 // ---------------------------------------------------------------------------
 // Ramps. Every step also differs in lightness, so they read without telling red from green.
@@ -100,10 +99,14 @@ export function landColor(world: World, x: number, y: number): number | null {
   return value > 0 ? LAND_STEPS[Math.round(value * 255)] : null;
 }
 
-/** The type of a zoned tile where nothing stands yet, as its colour; null for every other tile. */
-export function emptyZoneColor(map: GameMap, x: number, y: number): number | null {
+/** Of the letter on an empty zone. No colour: that of its type would read as an answer of the view. */
+export const ZONE_LETTER_COLORS = { fill: 0xffffff, edge: 0x000000 } as const;
+
+/** The letter of a zoned tile where nothing stands yet, as in the demand bars; null for every other tile. */
+export function emptyZoneLetter(map: GameMap, x: number, y: number): 'R' | 'C' | 'I' | null {
   const type = map.getTile(x, y)?.type;
-  return type !== undefined && isZoneType(type) && map.getBuildings().getBuildingAt(x, y) === null ? TILE_COLORS[type] : null;
+  if (type === undefined || !isZoneType(type) || map.getBuildings().getBuildingAt(x, y) !== null) return null;
+  return type === TileType.ZONE_RESIDENTIAL ? 'R' : type === TileType.ZONE_COMMERCIAL ? 'C' : 'I';
 }
 
 // ---------------------------------------------------------------------------
@@ -187,7 +190,7 @@ export interface BuildingEmploymentEntry {
  *
  * Abandoned buildings and zero-worker/zero-capacity buildings get
  * `{ share: 0, hasData: false }` (rendered grey). Road-less OCCUPIED
- * buildings get `{ share: 0, hasData: true }` (rendered red) — their
+ * buildings get `{ share: 0, hasData: true }` (the lowest step) — their
  * workers are fully unemployed / capacity is unfillable per the labor model.
  *
  * Mirror iteration / abandon-skip from laborMarket.ts:103-123.
@@ -246,7 +249,7 @@ export function buildingEmploymentShares(
 
     if (b.type === 'residential') {
       // Use the building's own worker count (road-agnostic) to decide hasData.
-      // Road-less buildings with workers show red (share 0, hasData true) —
+      // Road-less buildings with workers show the lowest step (share 0, hasData true) —
       // their workers are fully unemployed per the labor model, not "no data".
       const ownWorkers = buildingCapacity(b);
       if (ownWorkers === 0) {
@@ -254,7 +257,7 @@ export function buildingEmploymentShares(
         continue;
       }
       if (node < 0) {
-        // Road-less: all workers unemployed → red, real failure data.
+        // Road-less: all workers unemployed → the lowest step, real failure data.
         result.set(b.id, { share: 0, hasData: true });
       } else {
         const totalWorkers = totalWorkersByNode.get(node) ?? 0;
@@ -268,14 +271,14 @@ export function buildingEmploymentShares(
     }
 
     if (b.type === 'commercial' || b.type === 'industrial') {
-      // Same principle: road-less C/I with capacity shows red (unfillable jobs).
+      // Same principle: road-less C/I with capacity shows the lowest step (unfillable jobs).
       const ownCap = buildingCapacity(b);
       if (ownCap === 0) {
         result.set(b.id, { share: 0, hasData: false });
         continue;
       }
       if (node < 0) {
-        // Road-less: capacity unfillable → red, real failure data.
+        // Road-less: capacity unfillable → the lowest step, real failure data.
         result.set(b.id, { share: 0, hasData: true });
       } else {
         const totalCap = totalCapByNode.get(node) ?? 0;

@@ -6,8 +6,9 @@ import {
   STEP_COLORS,
   TRAFFIC_RAMP,
   UTILITY_COLORS,
+  ZONE_LETTER_COLORS,
   buildingEmploymentShares,
-  emptyZoneColor,
+  emptyZoneLetter,
   greyGround,
   greyOf,
   isSource,
@@ -110,6 +111,13 @@ describe('the ramps', () => {
     for (let i = 0; i <= 20; i++) expect(apart(rampColor(LAND_RAMP, i / 20), greyGround(GROUND.grass), sight)).toBeGreaterThan(20);
   });
 
+  it.each(Object.keys(SIGHT) as Sight[])('the letter on an empty zone looks like no colour of any view, with %s', (sight) => {
+    const shown = [...along(TRAFFIC_RAMP), ...STEP_COLORS, ...along(LAND_RAMP), ...Object.values(UTILITY_COLORS), NO_DATA_COLOR];
+    for (const mark of Object.values(ZONE_LETTER_COLORS)) {
+      for (const color of shown) expect(apart(mark, color, sight)).toBeGreaterThan(15);
+    }
+  });
+
   it('gives its stops at even steps, and its ends beyond them', () => {
     expect([0, 1 / 3, 2 / 3, 1].map((t) => rampColor(LAND_RAMP, t))).toEqual(LAND_RAMP);
     expect([-1, 2].map((t) => rampColor(TRAFFIC_RAMP, t))).toEqual([TRAFFIC_RAMP[0], TRAFFIC_RAMP[2]]);
@@ -180,17 +188,15 @@ describe('landColor', () => {
   });
 });
 
-describe('emptyZoneColor', () => {
-  it('tells the three types apart, and says nothing about built and unzoned tiles', () => {
+describe('emptyZoneLetter', () => {
+  it('names the three types, and says nothing about built and unzoned tiles', () => {
     const world = town();
     const map = world.getMap();
     const zones = [TileType.ZONE_RESIDENTIAL, TileType.ZONE_COMMERCIAL, TileType.ZONE_INDUSTRIAL];
     zones.forEach((type, i) => map.setTile(1 + i, 2, createTile(1 + i, 2, type)));
-    const colors = zones.map((_, i) => emptyZoneColor(map, 1 + i, 2));
-    expect(new Set(colors).size).toBe(3);
-    expect(colors).not.toContain(null);
+    expect(zones.map((_, i) => emptyZoneLetter(map, 1 + i, 2))).toEqual(['R', 'C', 'I']);
     addBuilding(map.getBuildings(), 1, 2, 'residential', 'N');
-    expect([[1, 2], [3, 1], [8, 8], [-1, 0]].map(([x, y]) => emptyZoneColor(map, x, y))).toEqual([null, null, null, null]);
+    expect([[1, 2], [3, 1], [8, 8], [-1, 0]].map(([x, y]) => emptyZoneLetter(map, x, y))).toEqual([null, null, null, null]);
   });
 });
 
@@ -279,7 +285,7 @@ describe('buildingEmploymentShares', () => {
     const result = buildingEmploymentShares(map, bm, flows);
     const entry = result.get(noRoad!.id);
     expect(entry).toBeDefined();
-    // Road-less but has workers → real failure data (red), not grey "no data".
+    // Road-less but has workers → real failure data (the lowest step), not grey "no data".
     expect(entry!.hasData).toBe(true);
     expect(entry!.share).toBe(0);
   });
