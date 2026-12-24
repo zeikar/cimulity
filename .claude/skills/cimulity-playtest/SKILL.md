@@ -169,7 +169,7 @@ A press that travels 8 px or more with Select or a placed building other than a 
 
 **Let time pass:** press `3` for 3× speed and `page.waitForTimeout(...)`. Growth runs on an interval, so a city needs real ticks before buildings appear, level up, or go derelict. Read `__kit.state()` before and after rather than guessing.
 
-**Overlays:** the `Data` button opens the data-view selector (None/Traffic/Jobs); `Stats` opens the exact numbers and the charts. One panel shows at a time. Both are ordinary DOM buttons — click them by their accessible name, because a narrow window shows only their icons.
+**Overlays:** the `Data` button opens the data-view selector (None/Traffic/Jobs/Utilities/Services/Land value; the colours stay on after the panel is closed); `Stats` opens the exact numbers and the charts. One panel shows at a time. Both are ordinary DOM buttons — click them by their accessible name, because a narrow window shows only their icons.
 
 ## The rules you need to play competently
 
@@ -212,7 +212,7 @@ Knowing these is not cheating: a human learns them in a few minutes of clicking,
 
 ### The X-ray problem — keep two ledgers
 
-`window.__cimulity.world` exposes the entire simulation core: every tile, every building's level / density / `abandoned` flag, **per-tile land value**, coverage and utility maps, **per-road congestion bytes**, employment, demand. A human player sees none of that — they get the HUD, the tile-info panel, the overlays, and what the city looks like.
+`window.__cimulity.world` exposes the entire simulation core: every tile, every building's level / density / `abandoned` flag, **per-tile land value**, coverage and utility maps, **per-road congestion bytes**, employment, demand. A human player sees none of those numbers — they get the HUD, the tile-info panel, the overlays, and what the city looks like.
 
 So a playtester with kit access can "notice" a mechanic no human could ever feel, and report it as working. That silently answers the wrong question.
 
