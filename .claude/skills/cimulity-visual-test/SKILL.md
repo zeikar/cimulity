@@ -86,6 +86,7 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 - `dev.resetWorld()`, `dev.resetFlat()` and `dev.regenerateTerrain()` go back to Settlement (0), so call it after them.
 - Missing-water badges are only drawn from Village (1) up, so a badge check needs at least `setMilestone(1)`.
 - An empty zone tile shows one mark on the ground: an orange ramp on a slope, else a road where none reaches it, else a bolt.
+- `seedScene` neither sets nor removes tracks. Set each tile with `world.getRails().set(x, y, true)`, never one with more than two others beside it, then call `world.markTrafficDirty()` and `dev.markDirty()`. A train runs only on a line that touches two central stations, and not below zoom 0.42 or in a data view.
 
 **Standard "all zone types × multiple levels" scene** (use as template):
 
@@ -192,7 +193,7 @@ Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by
 - **Looking for the mark of a building on the ground.** A hovered (white) or selected (yellow) building has the line round its own silhouette, and buildings in front cover it. Only ground, roads, empty zones and parks get the tile diamond. Move the pointer off the map for a picture without the white line.
 - **Judging a preview by its fill.** The fill is faint on grass on purpose; the white-on-dark outline round the whole area is what must be readable. The preview needs a real pointer over the canvas. After a click that built something, the pointer has to enter another tile.
 - **Judging building colours with a tool in hand or an info panel open.** The buildings it reaches are pale blue or violet then (`ReachRenderer`). Press `s` and close the panel first.
-- **Comparing two pictures pixel by pixel while the game runs.** Cars, smoke and the crests on the water move. Pause first (Space).
+- **Comparing two pictures pixel by pixel while the game runs.** Cars, trains, smoke and the crests on the water move. Pause first (Space).
 - **A screenshot right after growth, placing or demolition.** Buildings stand in scaffolding for up to about 2.5 s, and their smoke and badges come in after it, so wait 3.5 s before judging a building. `seedScene` and `markDirty` show the finished scene at once. To film the motion, stop `pixiApp.app.ticker`, act, and call `ticker.update(ticker.lastTime + 50)` before each picture; one call moves the clock by at most 100 ms.
 - **Forgetting to reset the camera** before screenshotting. The camera opens on the city, or on flat land when the map is empty, not on the seeded test area. Always call `dev.setCameraTile(...)` before the screenshot.
 - **Trusting HMR for renderer cache changes**. If your change is in `ZoneBuildingVisual` / `zoneBuildings.ts` / `palette.ts` / `DiamondTileVisual.ts`, hard-reload the page after the edit — the renderer's display-object map + the visual's `GraphicsContext` cache survive HMR.

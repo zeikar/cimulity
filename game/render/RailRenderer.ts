@@ -12,6 +12,7 @@ import { TileType } from '../core/Tile';
 import type { World } from '../core/World';
 import { NO_DATA_COLOR } from './dataViewColors';
 import type { DepthOrder } from './depthOrder';
+import { trainRun, type TrainRun } from './life/trainRun';
 import {
   deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, platformShapes, trackShadow, type Gate,
 } from './railGeometry';
@@ -28,6 +29,7 @@ const VIEW_ALPHA = 0.4;
 export class RailRenderer {
   private drawn: Graphics[] = [];
   private gates: { gate: Gate; body: Graphics }[] = [];
+  private runs: TrainRun[] = [];
   private depthRevision = -1;
   private railRevision = -1;
   private viewing = false;
@@ -35,6 +37,11 @@ export class RailRenderer {
   private key = '';
 
   constructor(private readonly buildingContainer: Container) {}
+
+  /** The lines that have a train. */
+  getRuns(): readonly TrainRun[] {
+    return this.runs;
+  }
 
   /** Call it once the draw order of the frame is known. `viewing`: a data view is on. */
   render(world: World, depth: DepthOrder, viewing: boolean): void {
@@ -63,6 +70,7 @@ export class RailRenderer {
     if (key !== this.key) {
       this.clear();
       this.key = key;
+      this.runs = tracks.map(trainRun).filter((run) => run !== null);
 
       const deck = viewing ? plainDeckShapes : deckShapes;
       for (const layer of new Set(pieces.map((piece) => piece.layer))) {

@@ -65,7 +65,7 @@ export interface CarPose {
 }
 
 /** Kit buildings have 0.74 on their left wall and 1 on the right one; a wall between them lies between. */
-const wallShade = (nx: number, ny: number): number => 0.74 + 0.26 * Math.min(1, Math.max(0, (nx - ny + 1) / 2));
+export const wallShade = (nx: number, ny: number): number => 0.74 + 0.26 * Math.min(1, Math.max(0, (nx - ny + 1) / 2));
 
 export function drawCar(out: QuadWriter, kind: number, color: number, pose: CarPose, opacity: number): void {
   const { length, width, boxes } = CAR_KINDS[kind];

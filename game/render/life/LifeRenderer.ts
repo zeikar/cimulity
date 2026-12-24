@@ -11,22 +11,24 @@ import type { World } from '../../core/World';
 import { TileType } from '../../core/Tile';
 import type { PickTarget } from '../buildingPick';
 import type { DepthOrder } from '../depthOrder';
-import { iterateVisibleTiles, type TileBounds, type VisibleTileBounds } from '../viewportCulling';
+import { iterateVisibleTiles, type VisibleTileBounds } from '../viewportCulling';
 import { CarTraffic, carOpacity, carPose, isInFarLane, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_COLORS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
 import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
+import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 
-const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES];
+const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES];
 
-/** From the place of the cars of a layer. The pillars lie between, see RailRenderer. */
+/** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */
 const BEHIND_PILLARS = -0.2;
+const TRAINS = 0.2;
 
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
 const PACE = [0, 1, 1.3, 1.6];
 
-/** Cars, smoke and dust are gone below the first zoom and fully there from the second. */
+/** Cars, trains, smoke and dust are gone below the first zoom and fully there from the second. */
 export const FADE_ZOOM = [0.42, 0.5] as const;
 
 /** Seconds from one step to the next while the view moves, when every frame is dear and nobody watches a car. */
@@ -82,7 +84,7 @@ export class LifeRenderer {
   /** Seconds since then, by the frame clock and at the pace of the game. */
   private since = 0;
   private waiting = 0;
-  /** Seconds the smoke has moved. */
+  /** Seconds the smoke and the trains have moved. */
   private clock = 0;
 
   constructor(private readonly buildingContainer: Container) {
@@ -105,6 +107,7 @@ export class LifeRenderer {
     seconds: number,
     speed: number,
     construction: Construction,
+    trains: readonly TrainRun[],
   ): void {
     const opacity = clamp01((view.zoom - FADE_ZOOM[0]) / (FADE_ZOOM[1] - FADE_ZOOM[0]));
     if (opacity === 0) {
@@ -114,7 +117,7 @@ export class LifeRenderer {
     let listed: readonly PickTarget[] | undefined;
     const buildings = () => (listed ??= listBuildings());
     const cityChanged = depth.revision !== this.lastRevision;
-    this.prepareLayers(world, depth, buildings, bounds.terrain, view, construction);
+    this.prepareLayers(world, depth, buildings, bounds, view, construction, trains.length > 0);
     this.since += seconds;
     this.waiting += seconds * PACE[speed];
     const { drawn } = this;
@@ -142,6 +145,12 @@ export class LifeRenderer {
       const z = depth.roadZIndex(isRoad(rearX, rearY) ? Math.min(own, depth.layerAt(rearX, rearY)) : own);
       const layer = this.layer(world.getRails().has(car.x, car.y) && isInFarLane(car) ? z + BEHIND_PILLARS : z);
       drawCar(layer.writer, car.kind, CAR_COLORS[car.color], carPose(car, world.getTerrain()), opacity * carOpacity(car));
+    }
+    const { minX, maxX, minY, maxY } = bounds.buildings;
+    for (const part of trains.flatMap((run) => trainParts(run, this.clock))) {
+      const { x, y } = part.tile;
+      if (x < minX || x >= maxX || y < minY || y >= maxY) continue;
+      drawCarriage(this.layer(depth.roadZIndex(depth.layerAt(x, y)) + TRAINS).writer, part, opacity);
     }
     for (const chimney of smokingChimneys(world, depth, view)) {
       drawPuffs(this.layer(this.smokeZIndex(chimney, depth, buildings)).writer, puffsAbove(chimney, this.clock), opacity * construction.inUse(chimney.tile));
@@ -172,20 +181,25 @@ export class LifeRenderer {
 
   /** Have all layers ready when the view moves by a tile or the city changes, because then the stage changes anyway. */
   private prepareLayers(
-    world: World, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: TileBounds, view: View, construction: Construction,
+    world: World, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: VisibleTileBounds, view: View, construction: Construction, hasTrains: boolean,
   ): void {
-    const key = `${bounds.minX},${bounds.maxX},${bounds.minY},${bounds.maxY}`;
+    const { minX, maxX, minY, maxY } = bounds.terrain;
+    const key = `${minX},${maxX},${minY},${maxY}`;
     const cityChanged = depth.revision !== this.lastRevision;
     if (cityChanged) this.smokeZ.clear();
     else if (key === this.lastBounds) return;
     this.lastBounds = key;
     this.lastRevision = depth.revision;
     const used = new Set(smokingChimneys(world, depth, view).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
-    for (const { x, y } of iterateVisibleTiles(bounds)) {
+    for (const { x, y } of iterateVisibleTiles(bounds.terrain)) {
       if (world.getMap().getTile(x, y)?.type !== TileType.ROAD) continue;
       const z = depth.roadZIndex(depth.layerAt(x, y));
       used.add(z);
       if (world.getRails().has(x, y)) used.add(z + BEHIND_PILLARS);
+    }
+    // A train is as high above the ground as a house, so it can be seen from below the edge of the view.
+    if (hasTrains) for (const { x, y } of iterateVisibleTiles(bounds.buildings)) {
+      if (world.getRails().has(x, y)) used.add(depth.roadZIndex(depth.layerAt(x, y)) + TRAINS);
     }
     if (cityChanged) this.dustZ = dustZIndices(construction.clouds(), depth, buildings());
     for (const dust of construction.clouds()) used.add(this.dustZ.get(dust)!);
