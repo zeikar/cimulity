@@ -181,6 +181,8 @@ export class PixiApp {
 
     // Setup render loop
     this.app.ticker.add(() => {
+      // A window moved to a sharper screen keeps its size, so no resize event tells it. The change event of a resolution query can come late or never.
+      if (this.app && this.app.renderer.resolution !== (window.devicePixelRatio || 1)) this.resize(this.app.screen.width, this.app.screen.height);
       const visibleBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
       const colorOf = this.buildingColors.of(this.dataView, this.world);
@@ -353,12 +355,13 @@ export class PixiApp {
   }
 
   /**
-   * Handle window resize
+   * Handle a new window size or a new pixel ratio
    */
   resize(width: number, height: number): void {
     if (this.camera && this.app) {
       const { width: oldWidth, height: oldHeight } = this.app.screen;
-      this.app.renderer.resize(width, height);
+      this.app.renderer.resize(width, height, window.devicePixelRatio || 1);
+      if (this.groundFilter) this.groundFilter.antialias = this.app.renderer.resolution < 2 ? 'on' : 'off'; // As in init().
       // Keep what was in the middle of the window there.
       this.camera.pan((width - oldWidth) / 2, (height - oldHeight) / 2);
       this.notifyCameraUpdate();
