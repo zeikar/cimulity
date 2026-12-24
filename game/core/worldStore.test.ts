@@ -620,6 +620,64 @@ describe('one city in two tabs', () => {
     expect(listCities()).toEqual([]);
   });
 
+  /** This tab saves, and the other tab deletes the city after the check for that and before the write. */
+  const saveTooLate = () => {
+    const { setItem } = fakeStorage;
+    fakeStorage.setItem = (key, value) => {
+      fakeStorage.setItem = setItem;
+      inTab(other, () => { deleteCity(1); });
+      setItem(key, value);
+    };
+    saveMoney(1);
+    expect(savedMoney()).toBe(1);
+  };
+
+  it('a save that comes just too late does not bring a deleted city back, wherever it is found', () => {
+    saveTooLate();
+    inTab(other, () => {
+      expect(openCity(1)).toBe(false);
+      expect(listCities()).toEqual([]);
+    });
+    expect(STORAGE_KEY in fakeStorage._data).toBe(false);
+
+    fakeStorage._data[STORAGE_KEY] = serializeWorld(getWorld()); // The tab was closed before it heard of the delete.
+    inTab(other, () => {
+      expect(listCities()).toEqual([]);
+      expect(newCity(2)).toBe(true);
+      expect(listCities()!.map((c) => c.number)).toEqual([2]);
+    });
+    expect(STORAGE_KEY in fakeStorage._data).toBe(false);
+  });
+
+  it('the tab that saved a deleted city too late removes that save as soon as it hears of the delete', () => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    vi.stubGlobal('document', page);
+    const onLost = vi.fn();
+    watchForOtherTab(onLost);
+    saveTooLate();
+    page.dispatchEvent(new Event('storage'));
+    expect(onLost).toHaveBeenCalledOnce();
+    expect(STORAGE_KEY in fakeStorage._data).toBe(false);
+    expect(isCityDeleted()).toBe(true);
+    saveMoney(2);
+    expect(STORAGE_KEY in fakeStorage._data).toBe(false);
+    keepAsNewCity();
+    expect(listCities()!.map((c) => [c.number, c.seed, c.world!.getMoney()])).toEqual([[2, 1, 2]]);
+  });
+
+  it('marks a city as deleted also in a full storage, which has no room for the mark until the save is gone', () => {
+    const { setItem } = fakeStorage;
+    fakeStorage.setItem = (key, value) => {
+      if (STORAGE_KEY in fakeStorage._data) throw new Error('QuotaExceededError');
+      setItem(key, value);
+    };
+    inTab(other, () => { deleteCity(1); });
+    fakeStorage.setItem = setItem;
+    saveMoney(1);
+    expect(listCities()).toEqual([]);
+  });
+
   it('a city that the other tab deleted without opening it stays deleted, and can go on as a new one', () => {
     const page = new EventTarget();
     vi.stubGlobal('window', page);

@@ -56,9 +56,19 @@ function cityKey(city: number): string {
   return city === 1 ? STORAGE_KEY : `${STORAGE_KEY}:${city}`;
 }
 
+/**
+ * Whether the player deleted the city. A tab that plays it can save it once more before it hears of that, so whoever
+ * asks also removes such a late save: the city stays deleted, and nothing of it takes up storage.
+ */
+function isDeleted(city: number): boolean {
+  if (readIndex().cities[city]?.deleted !== true) return false;
+  localStorage.removeItem(cityKey(city));
+  return true;
+}
+
 function readSave(city = store.__cimulityCity ?? 1): string | null {
   try {
-    return typeof localStorage === 'undefined'
+    return typeof localStorage === 'undefined' || isDeleted(city)
       ? null
       : localStorage.getItem(cityKey(city));
   } catch {
@@ -317,8 +327,9 @@ export function getWorld(): World {
  * one, which holds an older copy, must not write any more.
  */
 function cityLost(): boolean {
-  const opened = readIndex().cities[store.__cimulityCity ?? 1]?.opened;
-  if (typeof opened === 'number' && opened > (store.__cimulityOpened ?? Infinity)) store.__cimulityLost = true;
+  const city = store.__cimulityCity ?? 1;
+  const opened = readIndex().cities[city]?.opened;
+  if (isDeleted(city) || (typeof opened === 'number' && opened > (store.__cimulityOpened ?? Infinity))) store.__cimulityLost = true;
   return store.__cimulityLost ?? false;
 }
 
@@ -409,7 +420,7 @@ export interface SavedCity {
 interface CityIndex {
   /** Numbers are never reused, or a forgotten tab could save a deleted city over a new one. */
   next: number;
-  cities: Record<string, { seed?: unknown; opened?: unknown }>;
+  cities: Record<string, { seed?: unknown; opened?: unknown; deleted?: unknown }>;
 }
 
 function readIndex(): CityIndex {
@@ -428,7 +439,7 @@ function updateIndex(change: (index: CityIndex) => void): void {
     change(index);
     localStorage.setItem(INDEX_KEY, JSON.stringify(index));
   } catch {
-    // Only the list's seed and date are lost.
+    // Only the list's seed and date are lost: deleteCity makes room for its mark first.
   }
 }
 
@@ -439,7 +450,7 @@ function cityNumbers(): number[] {
     const city = key === STORAGE_KEY ? 1 : Number(key.startsWith(`${STORAGE_KEY}:`) ? key.slice(STORAGE_KEY.length + 1) : NaN);
     if (Number.isSafeInteger(city) && city > 0 && cityKey(city) === key) numbers.push(city);
   }
-  return numbers;
+  return numbers.filter((city) => !isDeleted(city));
 }
 
 function loadCity(city: number): World | null {
@@ -513,14 +524,15 @@ export function newCity(seed: number): boolean {
 }
 
 export function deleteCity(city: number): void {
-  // First, and the entry stays: a tab that plays the city, or was frozen meanwhile, must find that it lost it, or it would write it back.
-  updateIndex((index) => {
-    index.next = Math.max(index.next, city + 1);
-    takeFromOtherTabs(index, city);
-  });
   try {
     localStorage.removeItem(cityKey(city));
   } catch {
     // Storage is blocked; the list shows no cities then.
   }
+  // The entry stays: a tab that plays the city, or was frozen meanwhile, must find that it lost it, or it would write it back.
+  updateIndex((index) => {
+    index.next = Math.max(index.next, city + 1);
+    takeFromOtherTabs(index, city);
+    index.cities[city].deleted = true;
+  });
 }
