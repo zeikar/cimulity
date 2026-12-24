@@ -9,8 +9,9 @@ describe('citySummary', () => {
     world.setElapsedDays(360 + 30 * 3);
     const s = citySummary({ number: 2, world, seed: 0xc15a1e11, opened: new Date(2026, 11, 23).getTime() });
     expect(s.title).toBe('City 2 · Town');
-    expect(s.stats).toBe('Population 0 · Year 2, Month 4');
-    expect(s.origin).toBe('Seed C15A1E11 · Opened 23 Dec 2026');
+    // The only spaces that a line can break at are those after a dot.
+    expect(s.stats.split(' ').map((part) => part.replaceAll('\u00a0', ' '))).toEqual(['Population 0 ·', 'Year 2, Month 4']);
+    expect(s.origin.split(' ').map((part) => part.replaceAll('\u00a0', ' '))).toEqual(['Seed C15A1E11 ·', 'Opened 23 Dec 2026']);
     expect(s.deleteQuestion).toBe('Delete City 2 (Town, population 0)? This cannot be undone.');
   });
 

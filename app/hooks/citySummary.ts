@@ -12,6 +12,11 @@ export interface CitySummary {
   deleteQuestion: string;
 }
 
+/** One line where there is room. In a narrow list it breaks after a dot, not inside a date. */
+function joined(parts: readonly string[]): string {
+  return parts.map((part) => part.replaceAll(' ', '\u00a0')).join('\u00a0· ');
+}
+
 export function citySummary({ number, world, seed, opened }: SavedCity): CitySummary {
   if (world === null) {
     return {
@@ -26,11 +31,11 @@ export function citySummary({ number, world, seed, opened }: SavedCity): CitySum
   const population = world.getPopulation().toLocaleString('en-US');
   return {
     title: `City ${number} · ${tier}`,
-    stats: `Population ${population} · Year ${year}, Month ${month}`,
-    origin: [
+    stats: joined([`Population ${population}`, `Year ${year}, Month ${month}`]),
+    origin: joined([
       seed === null ? '' : `Seed ${formatSeed(seed)}`,
       opened === null ? '' : `Opened ${new Date(opened).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`,
-    ].filter(Boolean).join(' · '),
+    ].filter(Boolean)),
     deleteQuestion: `Delete City ${number} (${tier}, population ${population})? This cannot be undone.`,
   };
 }

@@ -50,6 +50,9 @@
 /* The home screen has its text beside the picture of the city, not below it. HomeScreen chooses the picture by the same query. */
 @custom-variant beside (@media (width >= 40rem) and (min-aspect-ratio: 1/1));
 
+/* The same with room to spare, which larger text and pictures fill. */
+@custom-variant roomy-beside (@media (width >= 75rem) and (height >= 48rem) and (min-aspect-ratio: 1/1));
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
