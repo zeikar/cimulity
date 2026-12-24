@@ -8,6 +8,7 @@ import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { BuildingOutline, type Drawn } from './BuildingOutline';
 import { HOVER_COLOR, SELECTED_COLOR, SelectionRenderer } from './SelectionRenderer';
+import { ReachRenderer } from './ReachRenderer';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { DataViewOverlay } from './overlays/DataViewOverlay';
 import type { DataView } from './dataView';
@@ -32,6 +33,7 @@ import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, showWaterFrame } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
 import type { Building } from '../core/Building';
+import type { Reach } from '../core/reach';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
 export { isWebGLSupported } from 'pixi.js';
@@ -66,11 +68,13 @@ export class PixiApp {
   private groundFilter: ColorMatrixFilter | null = null;
   private gridRenderer: GridRenderer | null = null;
   private mapEdgeRenderer: MapEdgeRenderer | null = null;
+  private reachRenderer: ReachRenderer | null = null;
   /** Holds the terrain and the map edge. */
   private groundContainer: Container | null = null;
   private terrainContainer: Container | null = null;
   private gridContainer: Container | null = null;
   private mapEdgeContainer: Container | null = null;
+  private reachContainer: Container | null = null;
   private buildingContainer: Container | null = null;
   private dataViewContainer: Container | null = null;
   private overlayContainer: Container | null = null;
@@ -129,7 +133,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: ground (terrain → map edge) → data view → grid → building → overlay → selection.
+    // Create explicit layer containers in draw order: ground (terrain → map edge) → data view → grid → reach → building → overlay → selection.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     this.groundContainer = new Container();
     // The whole stage, and not measured in every frame.
@@ -148,6 +152,7 @@ export class PixiApp {
 
     this.gridContainer = new Container();
     this.mapEdgeContainer = new Container();
+    this.reachContainer = new Container();
 
     this.buildingContainer = new Container();
     this.buildingContainer.sortableChildren = true; // buildings sort within their own layer
@@ -166,6 +171,7 @@ export class PixiApp {
     this.app.stage.addChild(this.groundContainer);
     this.app.stage.addChild(this.dataViewContainer);
     this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
+    this.app.stage.addChild(this.reachContainer);
     this.app.stage.addChild(this.buildingContainer);
     this.app.stage.addChild(this.overlayContainer);
     this.app.stage.addChild(this.selectionContainer);
@@ -175,6 +181,7 @@ export class PixiApp {
     this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry, construction);
     this.gridRenderer = new GridRenderer(this.gridContainer);
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
+    this.reachRenderer = new ReachRenderer(this.reachContainer);
     this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
@@ -215,12 +222,17 @@ export class PixiApp {
         if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
       }
       if (this.tileRenderer && this.world) {
-        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: Building) => colorOf(building) ?? NO_DATA_COLOR : null);
+        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: Building) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints());
       }
       if (this.camera && this.app) {
         this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
+      if (this.reachContainer && this.camera) {
+        // A tint would change the colours of the data.
+        this.reachContainer.visible = !viewing;
+        if (!viewing) this.reachRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()));
+      }
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.world, depth, visibleBounds, this.dataView);
       }
@@ -361,6 +373,11 @@ export class PixiApp {
     this.dataView = view;
   }
 
+  /** Show what a building reaches, or nothing for null. */
+  setReach(reach: Reach | null): void {
+    this.reachRenderer?.setReach(reach);
+  }
+
   /** Show the tile grid round `ground` and all better ground, or none for null. */
   setGrid(ground: GridGround | null): void {
     this.gridRenderer?.setGround(ground);
@@ -435,6 +452,7 @@ export class PixiApp {
     this.tileRenderer?.destroy();
     this.gridRenderer?.destroy();
     this.mapEdgeRenderer?.destroy();
+    this.reachRenderer?.destroy();
     this.structureRenderer?.destroy();
     this.decorationRenderer?.destroy();
     this.lifeRenderer?.destroy();
@@ -453,6 +471,7 @@ export class PixiApp {
     this.groundContainer?.destroy({ children: true });
     this.groundFilter?.destroy();
     this.gridContainer?.destroy({ children: true });
+    this.reachContainer?.destroy({ children: true });
     this.buildingContainer?.destroy({ children: true });
     this.dataViewContainer?.destroy({ children: true });
     this.overlayContainer?.destroy({ children: true });
@@ -472,6 +491,7 @@ export class PixiApp {
     this.tileRenderer = null;
     this.gridRenderer = null;
     this.mapEdgeRenderer = null;
+    this.reachRenderer = null;
     this.structureRenderer = null;
     this.decorationRenderer = null;
     this.lifeRenderer = null;
@@ -486,6 +506,7 @@ export class PixiApp {
     this.terrainContainer = null;
     this.gridContainer = null;
     this.mapEdgeContainer = null;
+    this.reachContainer = null;
     this.buildingContainer = null;
     this.dataViewContainer = null;
     this.overlayContainer = null;

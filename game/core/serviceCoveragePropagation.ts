@@ -27,7 +27,7 @@
  */
 
 import type { GameMap } from './Map';
-import type { Structure, StructureMap } from './StructureMap';
+import type { Structure, Structures } from './StructureMap';
 import { TileType } from './Tile';
 
 /** Road hops from the nearest station at which coverage falls to zero. */
@@ -74,7 +74,7 @@ export function offRoadFactor(offDist: number): number {
  */
 export function propagateServiceCoverage(
   map: GameMap,
-  structures: StructureMap,
+  structures: Structures,
   isConductor: (type: TileType) => boolean,
   isSourceStructure: (s: Structure) => boolean,
   range = SERVICE_RANGE_TILES,

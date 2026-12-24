@@ -3,7 +3,7 @@
  * their congestion (TrafficMap), and LandValueMap counts the station like a park with this radius.
  */
 
-import type { Structure, StructureMap } from './StructureMap';
+import type { Structure, Structures } from './StructureMap';
 
 /** Chebyshev distance in tiles, measured from the nearest footprint cell. */
 export const CENTRAL_STATION_RADIUS = 8;
@@ -14,7 +14,7 @@ export function centralStationCount(structures: Iterable<Structure>): number {
   return count;
 }
 
-export function isDowntown(structures: StructureMap, x: number, y: number): boolean {
+export function isDowntown(structures: Structures,x: number, y: number): boolean {
   for (const s of structures.iterStructures()) {
     if (s.type !== 'central_station') continue;
     for (const cell of s.footprint) {

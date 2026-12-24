@@ -22,6 +22,7 @@ MVP-1 is playable and in active development. It is an open-ended sandbox: six po
 
 **Map and tools**
 - 64x64 isometric map with camera pan/zoom, hover/select, and previews that outline what a click or drag will change and mark the buildings a zone or bulldozer would remove; with a tool in hand, a faint grid shows the ground it can use
+- With a water tower, service, park, central station, shop or industry zone in hand, the map shows what it would reach from there: the ground is tinted, buildings that would gain turn pale blue, and homes that industry would harm turn violet. What has as much already keeps its colours. The building whose info is open shows its reach the same way; a data view hides it
 - Vertex-based terrain with smooth slopes, elevation-derived water, and raise/lower/level tools that cost money for every tile they change; roads and zones can be placed on flat or single-plane (ramp) tiles, but buildings only spawn on flat land and every placed structure needs it too
 - Roads, bulldoze, R/C/I zoning, power plants, water towers, police/fire/hospital/school stations, parks, and central stations; anything can go on freshly bulldozed ground at once, also while paused
 - Six population tiers: the first four unlock the buildings. Each step up also needs one of every building the current tier unlocked, and the city rises at most one tier per growth pass (every 8 ticks):
@@ -79,7 +80,7 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 - **Pan**: Hold an arrow key, or move cursor to any screen edge to scroll (speed scales with proximity to edge), but not over a button or panel, and over the top bar only right at the edge. With Select or a placed building other than a park (P, A, C, D, H, L, N) in hand, drag the map. The view stops where the middle of the window meets the edge of the map
 - **Zoom**: Mouse wheel, or a pinch on a touchpad (zooms around cursor)
 - **Build**: Click a tile, or drag with a road, zone, park, terrain tool or Bulldoze; it builds on release
-- **Touch**: Tap to click; one finger drags as the mouse does; two fingers always move and zoom the map. Holding a finger down shows what a placed building would cover; slide away to leave it (a park is drawn further instead)
+- **Touch**: Tap to click; one finger drags as the mouse does; two fingers always move and zoom the map. Holding a finger down shows what a placed building would cover and reach; slide away to leave it (a park is drawn further instead)
 - **Select**: Left-click a building, on its roof or tower too, or any other tile, for its info
 - **Hover**: The tile under the mouse is outlined, or the building itself, in white; with Select, the building drawn there. The one whose info is open has a yellow outline. With a tool in hand, the outline is that of the whole area it will change. Every other tool acts on the ground under the mouse, also behind a tall building
 - **Tools**: S select, T road, B bulldoze, Q/W/E residential/commercial/industrial zones, P power plant, A water tower, C police, D fire, H hospital, L school, K park, N central station

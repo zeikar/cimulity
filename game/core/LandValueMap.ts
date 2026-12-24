@@ -26,7 +26,7 @@
  */
 
 import type { GameMap } from './Map';
-import type { StructureMap } from './StructureMap';
+import type { Structure, StructureMap } from './StructureMap';
 import type { ServiceCoverageMap } from './ServiceCoverageMap';
 import type { FireCoverageMap } from './FireCoverageMap';
 import type { HospitalCoverageMap } from './HospitalCoverageMap';
@@ -34,6 +34,7 @@ import type { SchoolCoverageMap } from './SchoolCoverageMap';
 import type { TrafficMap } from './TrafficMap';
 import type { BuildingType } from './Building';
 import { lotBboxOf } from './buildingFootprint';
+import type { Rect } from './buildingFootprint';
 import { CENTRAL_STATION_RADIUS } from './downtown';
 import { TileType, isZoneType } from './Tile';
 
@@ -72,15 +73,17 @@ function clamp01(value: number): number {
 }
 
 /**
- * Per tile, `1 - d / (WORKPLACE_RADIUS + 1)` for the nearest building of this type, and 0 beyond
- * the radius. Abandoned buildings count: the sweep reads the shop term, so it must not depend on
- * the flag that the sweep sets.
+ * The lots of one kind of workplace, for workplaceScores. Abandoned buildings count: the sweep reads
+ * the shop term, so it must not depend on the flag that the sweep sets.
  */
-function workplaceScores(map: GameMap, type: BuildingType, w: number, h: number): Float32Array {
+export function workplaceLots(map: GameMap, type: BuildingType): Rect[] {
+  return map.getBuildings().getAllBuildings().filter((building) => building.type === type).map(({ footprint }) => lotBboxOf(footprint));
+}
+
+/** Per tile, `1 - d / (WORKPLACE_RADIUS + 1)` for the nearest of these lots, and 0 beyond the radius. */
+export function workplaceScores(lots: Iterable<Rect>, w: number, h: number): Float32Array {
   const scores = new Float32Array(w * h);
-  for (const building of map.getBuildings().iterBuildings()) {
-    if (building.type !== type) continue;
-    const lot = lotBboxOf(building.footprint);
+  for (const lot of lots) {
     const [right, bottom] = [lot.x + lot.w - 1, lot.y + lot.h - 1];
     for (let y = Math.max(0, lot.y - WORKPLACE_RADIUS); y <= Math.min(h - 1, bottom + WORKPLACE_RADIUS); y++) {
       for (let x = Math.max(0, lot.x - WORKPLACE_RADIUS); x <= Math.min(w - 1, right + WORKPLACE_RADIUS); x++) {
@@ -90,6 +93,36 @@ function workplaceScores(map: GameMap, type: BuildingType, w: number, h: number)
     }
   }
   return scores;
+}
+
+interface AmenityCell {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
+/** Every cell of the parks and central stations among `structures`, each with the radius it reaches. */
+export function amenityCells(structures: Iterable<Structure>): AmenityCell[] {
+  const cells: AmenityCell[] = [];
+  for (const { type, footprint } of structures) {
+    if (type !== 'park' && type !== 'central_station') continue;
+    const radius = type === 'park' ? PARK_RADIUS : CENTRAL_STATION_RADIUS;
+    for (const { x, y } of footprint) cells.push({ x, y, radius });
+  }
+  return cells;
+}
+
+/**
+ * 1 on such a cell, falling linearly to 1/(radius+1) at the radius edge, and 0 beyond it. The
+ * strongest single amenity wins; a park and a station never add up.
+ */
+export function amenityScore(cells: readonly AmenityCell[], x: number, y: number): number {
+  let score = 0;
+  for (const cell of cells) {
+    const chebyshev = Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y));
+    if (chebyshev <= cell.radius) score = Math.max(score, 1 - chebyshev / (cell.radius + 1));
+  }
+  return score;
 }
 
 export class LandValueMap {
@@ -178,20 +211,11 @@ export class LandValueMap {
       }
     }
 
-    // Stage 3: amenity proximity — gather every park and central-station cell once, each
-    // with the radius it reaches. Per tile below, dist=0 → 1.0, falling linearly to
-    // 1/(radius+1) at the radius edge, and 0 beyond it.
-    const amenityCells: { x: number; y: number; radius: number }[] = [];
-    for (const s of structures.iterStructures()) {
-      if (s.type !== 'park' && s.type !== 'central_station') continue;
-      const radius = s.type === 'park' ? PARK_RADIUS : CENTRAL_STATION_RADIUS;
-      for (const cell of s.footprint) {
-        amenityCells.push({ x: cell.x, y: cell.y, radius });
-      }
-    }
+    // Stage 3: amenity proximity — gather the cells once.
+    const amenities = amenityCells(structures.iterStructures());
 
-    const shopScores = workplaceScores(map, 'commercial', w, h);
-    const industryScores = workplaceScores(map, 'industrial', w, h);
+    const shopScores = workplaceScores(workplaceLots(map, 'commercial'), w, h);
+    const industryScores = workplaceScores(workplaceLots(map, 'industrial'), w, h);
 
     // Stage 2: zone-mix diversity score per tile.
     // Count distinct zone types within 3×3 neighbourhood, divide by 3.
@@ -212,15 +236,6 @@ export class LandValueMap {
         const roadScore = roadScores[ty * w + tx];
         const congestionScore = congestionScores[ty * w + tx];
 
-        // Stage 3: strongest single amenity wins; a park and a station never add up.
-        let amenityScore = 0;
-        for (const cell of amenityCells) {
-          const chebyshev = Math.max(Math.abs(cell.x - tx), Math.abs(cell.y - ty));
-          if (chebyshev <= cell.radius) {
-            amenityScore = Math.max(amenityScore, 1 - chebyshev / (cell.radius + 1));
-          }
-        }
-
         const serviceScore =
           (coverage.police.getCoverageNormalized(tx, ty) +
             coverage.fire.getCoverageNormalized(tx, ty) +
@@ -234,7 +249,7 @@ export class LandValueMap {
         const shop = forHomes ? WORKPLACE_EFFECT_MAX * shopScores[ty * w + tx] : 0;
         const industry = forHomes ? WORKPLACE_EFFECT_MAX * industryScores[ty * w + tx] : 0;
 
-        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenityScore + shop;
+        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenityScore(amenities, tx, ty) + shop;
         const congested = base - CONGESTION_PENALTY_MAX * congestionScore;
         // All clamps run over the SAME base so the reported gain and losses can never disagree
         // with the stored value: on a tile whose base already exceeds 1 the upper clamp

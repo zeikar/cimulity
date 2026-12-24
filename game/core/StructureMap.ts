@@ -20,6 +20,9 @@ export interface Structure {
   readonly anchor: { x: number; y: number };
 }
 
+/** All that the reach of structures is worked out from, so that it can be asked for a plan too. */
+export type Structures = Pick<StructureMap, 'iterStructures'>;
+
 /** Single source of truth for footprint dimensions per structure type.
  *  Power plants are a broad 2×2 industrial block; water towers are a compact 1×1
  *  tall tank; police stations are a 2×2 service block; fire stations are a 2×2
@@ -170,7 +173,7 @@ export class StructureMap {
     return this.structures.get(id) ?? null;
   }
 
-  iterStructures(): IterableIterator<Structure> {
+  iterStructures(): Iterable<Structure> {
     return this.structures.values();
   }
 

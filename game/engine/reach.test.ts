@@ -1,0 +1,236 @@
+/**
+ * What the map shows before a building is placed must be what the simulation gives once it stands. So
+ * every reach is compared with the maps of the simulation before and after the real click.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { isDowntown } from '../core/downtown';
+import { reachAt } from '../core/reach';
+import type { Reach } from '../core/reach';
+import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
+import { TileType, createTile } from '../core/Tile';
+import { isBuildingWatered } from '../core/WaterMap';
+import { METROPOLIS } from '../core/milestones';
+import type { World } from '../core/World';
+import { Tool } from '../tools/Tool';
+import type { TileCoord } from '../types/coordinates';
+import { planAction } from './CommandDispatcher';
+import { CITY, buildings, flatWorld, place, run, streets, zoneBlock } from './happinessTestTown';
+import { plannedReach } from './reach';
+
+/** Streets with power and small buildings on most blocks; no water, service, park or station. */
+function town(milestone = CITY): World {
+  const world = flatWorld();
+  world.setMilestone(milestone);
+  world.setMoney(10_000_000);
+  streets(world);
+  for (let i = 0; i < 16; i++) zoneBlock(world, i);
+  run(world, 40);
+  expect(buildings(world).length).toBeGreaterThan(30);
+  return world;
+}
+
+/** The corner of the town, beside its roads, and a place on the other side of it. */
+const NEAR = { x: 22, y: 1 };
+const FAR = { x: 2, y: 22 };
+
+const planned = (world: World, tool: Tool, start: TileCoord, end = start) => plannedReach(world, planAction(tool, start, end, world));
+const keys = (cells: Iterable<TileCoord>) => [...cells].map(({ x, y }) => `${x},${y}`).sort();
+
+/** Every tile where `rule` holds. */
+function tilesWhere(world: World, rule: (x: number, y: number) => boolean): TileCoord[] {
+  const tiles: TileCoord[] = [];
+  for (let y = 0; y < world.getMap().getHeight(); y++) for (let x = 0; x < world.getMap().getWidth(); x++) if (rule(x, y)) tiles.push({ x, y });
+  return tiles;
+}
+
+/** Tiles and buildings that have something, by `tile` and `building`, only since the click with `tool` at `at`. */
+function sinceClick(world: World, tool: Tool, at: TileCoord, tile: (x: number, y: number) => boolean, building: (b: ReturnType<typeof buildings>[number]) => boolean) {
+  const tiles = new Set(keys(tilesWhere(world, tile)));
+  const ids = new Set(buildings(world).filter(building).map(({ id }) => id));
+  place(world, tool, at.x, at.y);
+  return {
+    gains: keys(tilesWhere(world, tile)).filter((key) => !tiles.has(key)),
+    buildings: buildings(world).filter((b) => building(b) && !ids.has(b.id)).map(({ id }) => id),
+  };
+}
+
+function expectSame(reach: Reach | null, real: { gains: string[]; buildings: number[] }): void {
+  expect(real.gains.length).toBeGreaterThan(0);
+  expect(real.buildings.length).toBeGreaterThan(0);
+  expect(keys(reach!.gains)).toEqual(real.gains);
+  expect([...reach!.buildings]).toEqual(real.buildings);
+}
+
+describe('services', () => {
+  it.each([
+    [Tool.POLICE_STATION, CITY, (w: World) => w.getServiceCoverageMap()],
+    [Tool.FIRE_STATION, CITY, (w: World) => w.getFireCoverageMap()],
+    [Tool.HOSPITAL, CITY, (w: World) => w.getHospitalCoverageMap()],
+    [Tool.SCHOOL, CITY, (w: World) => w.getSchoolCoverageMap()],
+    [Tool.SCHOOL, METROPOLIS, (w: World) => w.getSchoolCoverageMap()],
+  ])('%s at tier %i reaches what it then covers', (tool, milestone, mapOf) => {
+    const world = town(milestone);
+    const covered = (x: number, y: number) => mapOf(world).getCoverage(x, y) >= SERVICE_COVERAGE_THRESHOLD_RAW;
+    const first = planned(world, tool, NEAR);
+    expectSame(first, sinceClick(world, tool, NEAR, covered, ({ anchor }) => covered(anchor.x, anchor.y)));
+    expect(first).toMatchObject({ harms: false, shared: [] });
+
+    const before = new Set(keys(tilesWhere(world, covered)));
+    const second = planned(world, tool, FAR)!;
+    expect(second.shared.length).toBeGreaterThan(0);
+    expect(keys(second.shared).every((key) => before.has(key))).toBe(true);
+    const real = sinceClick(world, tool, FAR, covered, ({ anchor }) => covered(anchor.x, anchor.y));
+    expect(keys(second.gains)).toEqual(real.gains);
+    expect([...second.buildings]).toEqual(real.buildings);
+  });
+
+  it('reach nothing without a road beside them', () => {
+    expect(planned(town(), Tool.POLICE_STATION, { x: 24, y: 24 })).toEqual({ harms: false, gains: [], shared: [], buildings: new Set() });
+  });
+
+  it('have a reach also where they are refused, but not beyond the map', () => {
+    const world = town();
+    const onRoad = planAction(Tool.SCHOOL, { x: 5, y: 6 }, { x: 5, y: 6 }, world);
+    expect(onRoad.reason).toBe('road');
+    expect(plannedReach(world, onRoad)!.gains.length).toBeGreaterThan(0);
+    expect(() => planned(world, Tool.SCHOOL, { x: 25, y: 25 })).not.toThrow();
+    expect(planned(world, Tool.SCHOOL, { x: 99, y: 99 })).toBeNull();
+  });
+});
+
+describe('a water tower', () => {
+  it('reaches what then has water, and a second one only what has it already', () => {
+    const world = town();
+    const watered = (x: number, y: number) => world.getWaterMap().isWatered(x, y);
+    expectSame(planned(world, Tool.WATER_TOWER, NEAR), sinceClick(world, Tool.WATER_TOWER, NEAR, watered, (b) => isBuildingWatered(b, world.getWaterMap())));
+    const second = planned(world, Tool.WATER_TOWER, FAR)!;
+    expect(second.gains).toEqual([]);
+    expect(second.buildings.size).toBe(0);
+    expect(second.shared.length).toBeGreaterThan(100);
+  });
+});
+
+describe('parks and stations', () => {
+  it('a park reaches where land value then rises, also between others', () => {
+    const world = town();
+    const value = (x: number, y: number) => {
+      world.recomputeLandValueIfDirty();
+      return world.getLandValue().getValueBeforeLosses(x, y);
+    };
+    for (const at of [{ x: 0, y: 8 }, { x: 0, y: 11 }]) {
+      const reach = planned(world, Tool.PARK, at)!;
+      const before = new Map(tilesWhere(world, () => true).map(({ x, y }) => [`${x},${y}`, value(x, y)]));
+      place(world, Tool.PARK, at.x, at.y);
+      const rose = (x: number, y: number) => value(x, y) > before.get(`${x},${y}`)!;
+      expect(keys(reach.gains)).toEqual(keys(tilesWhere(world, rose)));
+      expect([...reach.buildings]).toEqual(buildings(world).filter(({ anchor }) => rose(anchor.x, anchor.y)).map(({ id }) => id));
+    }
+    expect(planned(world, Tool.PARK, { x: 0, y: 9 })!.shared.length).toBeGreaterThan(0);
+  });
+
+  it('a row of parks reaches as one', () => {
+    const world = flatWorld();
+    world.setMoney(10_000);
+    world.setMilestone(CITY);
+    expect(planned(world, Tool.PARK, { x: 10, y: 10 }, { x: 12, y: 10 })!.gains).toHaveLength(11 * 9);
+  });
+
+  it('a central station reaches what is then downtown', () => {
+    const world = town();
+    const downtown = (x: number, y: number) => isDowntown(world.getStructureMap(), x, y);
+    expectSame(planned(world, Tool.CENTRAL_STATION, NEAR), sinceClick(world, Tool.CENTRAL_STATION, NEAR, downtown, ({ anchor }) => downtown(anchor.x, anchor.y)));
+  });
+});
+
+describe('shops and industry', () => {
+  /** Open ground with a home every third tile of a row, and land zoned for one more. */
+  function homes(): World {
+    const world = flatWorld();
+    world.setMoney(10_000);
+    for (const x of [2, 5, 8, 11]) addBuilding(world, 'residential', x, 10);
+    world.getMap().setTile(8, 6, createTile(8, 6, TileType.ZONE_RESIDENTIAL));
+    return world;
+  }
+  /** On a lot two tiles deep. */
+  function addBuilding(world: World, type: 'residential' | 'commercial' | 'industrial', x: number, y: number): number {
+    const footprint = [{ x, y }, { x, y: y + 1 }];
+    const zone = { residential: TileType.ZONE_RESIDENTIAL, commercial: TileType.ZONE_COMMERCIAL, industrial: TileType.ZONE_INDUSTRIAL }[type];
+    for (const cell of footprint) world.getMap().setTile(cell.x, cell.y, createTile(cell.x, cell.y, zone));
+    const building = world.getMap().getBuildings().addBuilding({
+      type, footprint, anchor: { x, y }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y, w: 1, h: 2 },
+    });
+    world.markLandValueDirty();
+    world.recomputeLandValueIfDirty();
+    return building!.id;
+  }
+
+  it.each([
+    [Tool.ZONE_COMMERCIAL, 'commercial', false] as const,
+    [Tool.ZONE_INDUSTRIAL, 'industrial', true] as const,
+  ])('%s reaches the homes whose land value it then changes', (tool, type, harms) => {
+    const world = homes();
+    layRoad(world);
+    const effect = ({ anchor: { x, y } }: { anchor: TileCoord }) =>
+      harms ? world.getLandValue().getIndustryLoss(x, y) : world.getLandValue().getShopGain(x, y);
+    const reach = planned(world, tool, { x: 7, y: 13 }, { x: 7, y: 14 })!;
+    addBuilding(world, type, 7, 13);
+    const changed = buildings(world).filter((b) => effect(b) > 0);
+    expect(changed).toHaveLength(3);
+    expect(reach.harms).toBe(harms);
+    expect([...reach.buildings]).toEqual(changed.map(({ id }) => id));
+    expect(keys(reach.gains)).toEqual(keys(changed.flatMap(({ footprint }) => footprint)));
+    expect(reach.shared).toEqual([]);
+    // A second one does nothing for a home that has a nearer one.
+    const next = planned(world, tool, { x: 12, y: 13 })!;
+    expect(keys(next.shared)).toEqual(keys(buildings(world)[2].footprint));
+    expect(next.buildings).toEqual(new Set([buildings(world)[3].id]));
+  });
+
+  /** Land value needs something to add to and take from. */
+  function layRoad(world: World): void {
+    for (let x = 0; x < 20; x++) world.getMap().setTile(x, 12, createTile(x, 12, TileType.ROAD));
+    world.markTrafficDirty();
+    world.markLandValueDirty();
+  }
+
+  it('land zoned for homes counts too', () => {
+    expect(keys(planned(homes(), Tool.ZONE_COMMERCIAL, { x: 8, y: 3 })!.gains)).toEqual(['8,6']);
+  });
+
+  it('leaves out refused tiles and the homes that make way', () => {
+    const world = homes();
+    layRoad(world);
+    expect(planned(world, Tool.ZONE_COMMERCIAL, { x: 7, y: 12 })).toMatchObject({ gains: [], shared: [] });
+    const [, second, third] = buildings(world);
+    const reach = planned(world, Tool.ZONE_INDUSTRIAL, { x: 5, y: 10 })!;
+    expect(reach.buildings.has(second.id)).toBe(false);
+    expect(keys(reach.gains)).not.toContain('5,11');
+    expect(reach.buildings.has(third.id)).toBe(true);
+  });
+});
+
+describe('what stands already', () => {
+  it('reaches what only it serves, and shares the rest', () => {
+    const world = town();
+    const plan = planned(world, Tool.POLICE_STATION, NEAR);
+    place(world, Tool.POLICE_STATION, NEAR.x, NEAR.y);
+    expect(reachAt(world, NEAR)).toEqual(plan);
+    const second = planned(world, Tool.POLICE_STATION, FAR);
+    place(world, Tool.POLICE_STATION, FAR.x, FAR.y);
+    expect(reachAt(world, FAR)).toEqual(second);
+    expect(reachAt(world, NEAR)!.shared).toEqual(second!.shared);
+  });
+
+  it('shops and industry reach homes; homes, power plants and open ground reach nothing', () => {
+    const world = town();
+    for (const { type, anchor } of buildings(world)) {
+      const reach = reachAt(world, anchor);
+      if (type === 'residential') expect(reach).toBeNull();
+      else expect(reach).toMatchObject({ harms: type === 'industrial' });
+    }
+    expect(reachAt(world, { x: 22, y: 10 })).toBeNull();
+    expect(reachAt(world, { x: 25, y: 25 })).toBeNull();
+    for (const tool of [Tool.POWER_PLANT, Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.BULLDOZE, Tool.TERRAIN_UP]) expect(planned(world, tool, FAR)).toBeNull();
+  });
+});

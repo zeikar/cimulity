@@ -20,6 +20,7 @@ import { Tool } from '../tools/Tool';
 import { KeyboardHandler } from '../input/KeyboardHandler';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import type { ActionPlan } from './CommandDispatcher';
+import { plannedReach } from './reach';
 import { inspectTile } from './inspectTile';
 import type { TileInfo } from './inspectTile';
 import { GameLoop, DEFAULT_SPEED_MULTIPLIER } from '../core/GameLoop';
@@ -35,6 +36,7 @@ import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { nextSteps } from '../core/nextStep';
+import { reachAt } from '../core/reach';
 import { blackout } from '../core/blackout';
 import type { Blackout } from '../core/blackout';
 import type { TaxRate } from '../core/taxes';
@@ -246,6 +248,8 @@ export class GameSession {
   private disposed = false;
   /** Start and end of the action whose footprint is showing; null while none is. */
   private planned: { start: TileCoord; end: TileCoord } | null = null;
+  /** The tile whose info is open. */
+  private selected: TileCoord | null = null;
   private hoverFrame = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSyncedMoney: number | null = null;
@@ -269,7 +273,9 @@ export class GameSession {
 
   /** Mark the tile whose info is open, or the building on it. */
   setSelectedTile(tile: TileCoord | null): void {
+    this.selected = tile;
     this.pixiApp?.setSelectedTile(tile);
+    if (!this.planned) this.showSelectedReach();
   }
 
   /** Cells of the building on `tile`, if one stands there. */
@@ -484,7 +490,7 @@ export class GameSession {
     this.lastSyncedMilestone = this.world ? this.world.getMilestone() : 0;
     // Step 6: clear selected/hover and the footprint.
     this.clearPlan();
-    this.pixiApp?.setSelectedTile(null);
+    this.setSelectedTile(null);
     this.pixiApp?.getSelectionRenderer()?.setMarked([]);
     this.pixiApp?.setHoverTile(null);
     // Step 7: mark renderer dirty.
@@ -523,13 +529,21 @@ export class GameSession {
     this.planned = { start, end };
     const plan = planAction(tool, start, end, this.world!);
     this.applyToolPreview(plan.preview, tool);
+    this.pixiApp?.setReach(plannedReach(this.world!, plan));
     this.callbacks.onAction?.(plan);
   }
 
   private clearPlan(): void {
     this.planned = null;
     this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
+    this.showSelectedReach();
     this.callbacks.onAction?.(null);
+  }
+
+  /** While no plan shows: what the building whose info is open reaches. */
+  private showSelectedReach(): void {
+    const selected = this.toolManager.getCurrentTool() === Tool.SELECT ? this.selected : null;
+    this.pixiApp?.setReach(selected && this.world && reachAt(this.world, selected));
   }
 
   /** Translates a ToolPreview into a SelectionRenderer setDragPreview call. */

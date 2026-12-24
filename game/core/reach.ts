@@ -1,0 +1,120 @@
+/**
+ * Which tiles and buildings get something from a building, standing or only planned. Worked out with
+ * the functions of the simulation: once for this building and once for all others of its kind. Pure.
+ */
+
+import { lotBboxOf } from './buildingFootprint';
+import type { Rect } from './buildingFootprint';
+import type { Building } from './Building';
+import { isDowntown } from './downtown';
+import { amenityCells, amenityScore, workplaceLots, workplaceScores } from './LandValueMap';
+import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
+import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
+import { propagateServiceCoverage } from './serviceCoveragePropagation';
+import type { Structure } from './StructureMap';
+import { TileType } from './Tile';
+import type { World } from './World';
+
+type Cell = { readonly x: number; readonly y: number };
+
+export interface Reach {
+  /** Industry takes land value from the homes it reaches; everything else does good. */
+  readonly harms: boolean;
+  /** Tiles that have it from this building alone, or more of it than from the others. For shops and industry only land for homes. */
+  readonly gains: readonly Cell[];
+  /** The other tiles it reaches: they have as much already. */
+  readonly shared: readonly Cell[];
+  /** Ids of the zone buildings that gain. */
+  readonly buildings: ReadonlySet<number>;
+}
+
+/** How much a tile gets; 0 out of reach. */
+type Strength = (x: number, y: number) => number;
+
+const isRoad = (type: TileType) => type === TileType.ROAD;
+const atAnchor = ({ anchor }: Building): readonly Cell[] => [anchor];
+
+/** `decides`: the cells of a building of which one is enough. */
+function compare(world: World, mine: Strength, others: Strength, harms = false, decides: (building: Building) => readonly Cell[] = atAnchor): Reach {
+  const map = world.getMap();
+  const gains: Cell[] = [];
+  const shared: Cell[] = [];
+  for (let y = 0; y < map.getHeight(); y++) {
+    for (let x = 0; x < map.getWidth(); x++) {
+      const strength = mine(x, y);
+      // Nothing on water has a use for it.
+      if (strength === 0 || world.isWater(x, y)) continue;
+      (strength > others(x, y) ? gains : shared).push({ x, y });
+    }
+  }
+  const buildings = new Set<number>();
+  for (const building of map.getBuildings().iterBuildings()) {
+    const best = (strength: Strength) => Math.max(...decides(building).map(({ x, y }) => strength(x, y)));
+    if (best(mine) > best(others)) buildings.add(building.id);
+  }
+  return { harms, gains, shared, buildings };
+}
+
+/** What `own`, all of one type, reach together; null for power plants. */
+export function reachOfStructures(world: World, own: readonly Structure[]): Reach | null {
+  const map = world.getMap();
+  const width = map.getWidth();
+  const others = world.getStructureMap().getAllStructures().filter(({ id }) => own.every((s) => s.id !== id));
+  const all = { iterStructures: () => [...others, ...own] };
+  const { type } = own[0];
+  switch (type) {
+    case 'power_plant':
+      return null;
+    case 'water_tower': {
+      const [mine, theirs] = [own, others].map((group) => {
+        const watered = propagateThroughRoadNetwork(map, all, isRoad, (s) => s.type === type && group.includes(s));
+        return (x: number, y: number) => watered[y * width + x];
+      });
+      return compare(world, mine, theirs, false, ({ footprint }) => footprint);
+    }
+    case 'park': {
+      const [mine, theirs] = [own, others].map((group) => {
+        const cells = amenityCells(group);
+        return (x: number, y: number) => amenityScore(cells, x, y);
+      });
+      return compare(world, mine, theirs);
+    }
+    case 'central_station': {
+      const [mine, theirs] = [own, others].map((group) => (x: number, y: number) => Number(isDowntown({ iterStructures: () => group }, x, y)));
+      return compare(world, mine, theirs);
+    }
+    default: {
+      const [mine, theirs] = [own, others].map((group) => {
+        const cover = propagateServiceCoverage(map, all, isRoad, (s) => s.type === type && group.includes(s), world.serviceRange());
+        return (x: number, y: number) => Number(cover[y * width + x] >= SERVICE_COVERAGE_THRESHOLD_RAW);
+      });
+      return compare(world, mine, theirs);
+    }
+  }
+}
+
+/** What shops or industry on the lots `own` do to homes, and to land zoned for them, beside those on `others`. */
+export function reachOfWorkplaces(world: World, type: 'commercial' | 'industrial', own: readonly Rect[], others: readonly Rect[]): Reach {
+  const map = world.getMap();
+  const [mine, theirs] = [own, others].map((lots): Strength => {
+    const scores = workplaceScores(lots, map.getWidth(), map.getHeight());
+    return (x, y) => {
+      if (map.getTile(x, y)?.type !== TileType.ZONE_RESIDENTIAL) return 0;
+      // A lot has one land value, the one at its anchor.
+      const at = map.getBuildings().getBuildingAt(x, y)?.anchor ?? { x, y };
+      return scores[at.y * map.getWidth() + at.x];
+    };
+  });
+  return compare(world, mine, theirs, type === 'industrial');
+}
+
+/** The reach of what stands on this tile; null for homes, power plants and open ground. */
+export function reachAt(world: World, { x, y }: Cell): Reach | null {
+  const structure = world.getStructureMap().getStructureAt(x, y);
+  if (structure !== null) return reachOfStructures(world, [structure]);
+  const building = world.getMap().getBuildings().getBuildingAt(x, y);
+  if (building === null || building.type === 'residential') return null;
+  const own = lotBboxOf(building.footprint);
+  const others = workplaceLots(world.getMap(), building.type).filter((lot) => lot.x !== own.x || lot.y !== own.y);
+  return reachOfWorkplaces(world, building.type, [own], others);
+}

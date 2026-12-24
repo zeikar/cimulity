@@ -701,7 +701,8 @@ export class World {
     this.waterDirty = false;
   }
 
-  private serviceRange(): number {
+  /** Road tiles at which the cover of a service falls to 0. */
+  serviceRange(): number {
     return this.milestone >= METROPOLIS ? METROPOLIS_SERVICE_RANGE_TILES : SERVICE_RANGE_TILES;
   }
 

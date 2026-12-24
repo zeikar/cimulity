@@ -150,8 +150,8 @@ export class TileRenderer {
     this.registry = registry ?? buildRegistry();
   }
 
-  /** `tintOf`: the colour of each building while a data view is on. */
-  render(world: World, visibleBounds?: VisibleTileBounds, tintOf: ((building: Building) => number) | null = null): void {
+  /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
+  render(world: World, visibleBounds?: VisibleTileBounds, tintOf: ((building: Building) => number | null) | null = null): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
     const terrain = world.getTerrain();

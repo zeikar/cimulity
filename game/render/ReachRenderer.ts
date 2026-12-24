@@ -1,0 +1,82 @@
+/**
+ * What the building in hand, or the one whose info is open, reaches: a tint on the ground with a line
+ * round it, and the buildings that gain in the same colour. On the ground alone it would not show in a
+ * dense city, and over the buildings it would look like fog.
+ */
+
+import { Graphics, type Container, type Mesh } from 'pixi.js';
+import type { Building } from '../core/Building';
+import type { Reach } from '../core/reach';
+import type { Terrain } from '../core/Terrain';
+import type { TileCoord } from '../types/coordinates';
+import { outlineLoops } from './areaOutline';
+import { projectTileCornerScreen } from './IsoTransform';
+import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
+import { tileCornerHeights } from './terrain/tileCornerHeights';
+
+/** Near those of shops and industry in Land value; the red of a refused preview is taken. */
+const COLORS = { good: 0x98dcff, harm: 0xa884ff } as const;
+const GAINS_ALPHA = 0.5;
+const SHARED_ALPHA = 0.2;
+const EDGE = { color: 0x24323a, width: 4, alpha: 0.5 } as const;
+const LINE_WIDTH = 2;
+
+export class ReachRenderer {
+  private reach: Reach | null = null;
+  /** What `reach`, the terrain and the zoom were when it was drawn. */
+  private drawn: readonly unknown[] = [];
+  private meshes: Mesh[] = [];
+  private readonly line = new Graphics();
+
+  constructor(private readonly container: Container) {}
+
+  setReach(reach: Reach | null): void {
+    this.reach = reach;
+  }
+
+  /** The tint of each building, for TileRenderer. */
+  tints(): ((building: Building) => number | null) | null {
+    if (this.reach === null) return null;
+    const { harms, buildings } = this.reach;
+    return ({ id }) => (buildings.has(id) ? (harms ? COLORS.harm : COLORS.good) : null);
+  }
+
+  /** `lineScale` widens the line on a map zoomed out. */
+  render(terrain: Terrain, rev: number, lineScale: number): void {
+    const { reach } = this;
+    const now = [reach, rev, lineScale];
+    if (now.every((value, i) => value === this.drawn[i])) return;
+    this.drawn = now;
+    this.meshes.forEach(destroyQuadMesh);
+    this.meshes = [];
+    this.line.clear();
+    if (reach === null) return;
+
+    const color = reach.harms ? COLORS.harm : COLORS.good;
+    const corners = (tile: TileCoord): Quad => {
+      const { topH, rightH, bottomH, leftH } = tileCornerHeights(terrain, tile.x, tile.y);
+      return [
+        projectTileCornerScreen(tile, 'top', topH),
+        projectTileCornerScreen(tile, 'right', rightH),
+        projectTileCornerScreen(tile, 'bottom', bottomH),
+        projectTileCornerScreen(tile, 'left', leftH),
+      ];
+    };
+    for (const [tiles, alpha] of [[reach.gains, GAINS_ALPHA], [reach.shared, SHARED_ALPHA]] as const) {
+      if (tiles.length === 0) continue;
+      const mesh = quadMesh(tiles.map(corners), color);
+      mesh.alpha = alpha;
+      this.meshes.push(mesh);
+    }
+    const loops = outlineLoops([...reach.gains, ...reach.shared]).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
+    for (const style of [EDGE, { color, width: LINE_WIDTH, alpha: 1 }]) {
+      for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });
+    }
+    this.container.addChild(...this.meshes, this.line);
+  }
+
+  destroy(): void {
+    this.meshes.forEach(destroyQuadMesh);
+    this.line.destroy();
+  }
+}

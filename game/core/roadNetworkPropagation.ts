@@ -13,7 +13,7 @@
  */
 
 import type { GameMap } from './Map';
-import type { Structure, StructureMap } from './StructureMap';
+import type { Structure, Structures } from './StructureMap';
 import { TileType } from './Tile';
 
 const ORTHOGONAL = [
@@ -36,7 +36,7 @@ const ORTHOGONAL = [
  */
 export function propagateThroughRoadNetwork(
   map: GameMap,
-  structures: StructureMap,
+  structures: Structures,
   isConductor: (type: TileType) => boolean,
   isSourceStructure: (s: Structure) => boolean,
 ): Uint8Array {
