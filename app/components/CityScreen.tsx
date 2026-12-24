@@ -180,7 +180,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   }, []);
 
   const handleMuteClick = useCallback(() => muteCommandRef.current?.(), []);
-  const handleShow = useCallback((tile: TileCoord) => showCommandRef.current?.(tile), []);
+  const handleShow = useCallback((tile: TileCoord) => {
+    // On a phone the message for a new tier reaches down to the middle of the map, where the place then is.
+    if (window.matchMedia('(width < 40rem)').matches) setReachedMilestone(null);
+    showCommandRef.current?.(tile);
+  }, []);
   const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
 
   const handleCommandsReady = useCallback(() => {
