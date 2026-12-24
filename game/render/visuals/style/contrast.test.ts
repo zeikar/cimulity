@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, GLASS_LIT, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
 } from './buildingColors';
-import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES } from './groundColors';
+import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
 
@@ -49,6 +49,7 @@ describe('colours that must be told apart, also without red and green', () => {
     ['an empty zone and grass', [home, shop, plant], [GRASS.base], 5],
     ['a home zone and the other two', [home], [shop, plant], 5],
     ['a shop zone and a plant zone', [shop], [plant], 5],
+    ['an empty zone and its line and signs', [home, shop, plant], [ZONE_MARK.color], 10],
     // Close: the line round a zone and its signs tell them apart.
     ['a shop zone and water', [shop], [WATER.base], 2],
     ['the yards of homes and of others', [HOME_YARD.base], [SHOP_YARD.base, PLANT_YARD.base], 10],

@@ -40,6 +40,7 @@ import { depthAxisFromFrontage } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
 import type { BuildingVisual } from './visuals/TileVisual';
 import type { Front } from './visuals/polygon/roadDrawing';
+import { hasSlopeMark } from './visuals/polygon/zoneMarks';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
 import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
@@ -200,9 +201,10 @@ export class TileRenderer {
         const stale = new Set<number>();
         for (const { x, y } of this.pendingTileChanges) {
           for (const near of iterateVisibleTiles({ minX: x - 3, maxX: x + 4, minY: y - 3, maxY: y + 4 })) {
-            // A road is drawn by what lies around it and around the next roads, for its pavement; every other tile by itself.
-            const self = near.x === x && near.y === y;
-            if (self || map.getTile(near.x, near.y)?.type === TileType.ROAD) stale.add(near.y * mapWidth + near.x);
+            // A road is drawn by what lies around it and around the next roads, for its pavement; a zone has a line where it ends.
+            const type = map.getTile(near.x, near.y)?.type;
+            const far = Math.max(Math.abs(near.x - x), Math.abs(near.y - y));
+            if (far === 0 || type === TileType.ROAD || (far === 1 && type !== undefined && isZoneType(type))) stale.add(near.y * mapWidth + near.x);
           }
         }
         this.syncStale(stale, world);
@@ -215,18 +217,19 @@ export class TileRenderer {
         /** Those that grew, by id, with what stood there before. */
         const grown = new Map<number, Site[]>();
         const gone: Site[] = [];
-        /** Roads beside their lots, which have a green edge or none. */
+        /** Their lots, which show the sign of the zone only while they are empty, and roads beside them, which have a green edge or none. */
         const stale = new Set<number>();
-        const addRoads = ({ x, y, w, h }: Rect) => {
-          for (const near of iterateVisibleTiles({ minX: x - 1, maxX: x + w + 1, minY: y - 1, maxY: y + h + 1 })) {
-            if (map.getTile(near.x, near.y)?.type === TileType.ROAD) stale.add(near.y * mapWidth + near.x);
+        const addGround = (lot: Rect) => {
+          for (const near of iterateVisibleTiles({ minX: lot.x - 1, maxX: lot.x + lot.w + 1, minY: lot.y - 1, maxY: lot.y + lot.h + 1 })) {
+            const type = map.getTile(near.x, near.y)?.type;
+            if (type === TileType.ROAD || (type !== undefined && isZoneType(type) && contains(lot, near))) stale.add(near.y * mapWidth + near.x);
           }
         };
         for (const id of this.pendingBuildingChanges) {
           const building = buildings.getBuilding(id);
           const entry = this.buildingById.get(id);
-          if (entry) addRoads(entry.lot);
-          if (building !== null) addRoads(lotBboxOf(building.footprint));
+          if (entry) addGround(entry.lot);
+          if (building !== null) addGround(lotBboxOf(building.footprint));
           if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
             const before = entry && { grown: entry.grown, site: this.oldSiteOf(entry) };
             this.syncBuilding(building, world);
@@ -409,7 +412,13 @@ export class TileRenderer {
     const fronts = type === TileType.ROAD
       ? (dx: number, dy: number) => frontAt(coreOf(world).getMap(), turn.coreTile({ x: x + dx, y: y + dy }), turn.coreTile({ x, y }))
       : undefined;
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, fronts };
+    const sameZone = isZoneType(type) && map.getBuildings().getBuildingAt(x, y) === null
+      ? (dx: number, dy: number) => map.getTile(x + dx, y + dy)?.type === type
+      : undefined;
+    const isWater = (wx: number, wy: number) => world.isWater(wx, wy);
+    const slopeMark = sameZone !== undefined
+      && hasSlopeMark((dx, dy) => sameZone(dx, dy) && !terrain.isFlatTile(x + dx, y + dy, isWater), turn.coreTile({ x, y }));
+    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, fronts, sameZone, slopeMark };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.terrainContainer);

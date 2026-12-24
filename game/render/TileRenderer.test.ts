@@ -248,6 +248,42 @@ describe('TileRenderer — streets', () => {
   });
 });
 
+describe('TileRenderer — empty zones', () => {
+  it.each([0, 1, 2, 3] as const)('show line and sign only while no building has the tile, seen from side %i', (direction) => {
+    const world = new World(6, 6, { regenerate: false });
+    const map = world.getMap();
+    for (const x of [1, 2, 3]) map.setTile(x, 2, createTile(x, 2, TileType.ZONE_RESIDENTIAL));
+    const turn = new Turn(direction, 6, 6);
+    const city = seenFrom(world, turn);
+    const terrain = makeStubTerrainVisual();
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), makeStubRegistry(terrain));
+    renderer.render(city);
+    /** What was drawn again, by x in core: is it an empty zone, and how many of the eight tiles round it belong to that? */
+    const redrawn = () => {
+      const calls = vi.mocked(terrain.update).mock.calls.splice(0).map(([input]) => input);
+      return Object.fromEntries(calls.map(({ x, y, sameZone }) => {
+        const around = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => sameZone?.(dx, dy) ?? false)).filter(Boolean).length - 1;
+        return [turn.coreTile({ x, y }).x, sameZone ? around : null];
+      }));
+    };
+    const { id } = map.getBuildings().addBuilding({
+      type: 'residential', footprint: [{ x: 1, y: 2 }], anchor: { x: 1, y: 2 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 1, y: 2, w: 1, h: 1 },
+    })!;
+    renderer.markBuildingsChanged([id]);
+    renderer.render(city);
+    expect(redrawn()).toEqual({ 1: null });
+    map.getBuildings().removeBuilding(id);
+    renderer.markBuildingsChanged([id]);
+    renderer.render(city);
+    expect(redrawn()).toEqual({ 1: 1 });
+    // The line of the next tile closes where the area ends now.
+    map.setTile(3, 2, createTile(3, 2, TileType.GRASS));
+    renderer.markTilesChanged([turn.tile({ x: 3, y: 2 })]);
+    renderer.render(city);
+    expect(redrawn()).toMatchObject({ 2: 1 });
+  });
+});
+
 describe('TileRenderer — power and draw order', () => {
   const lot = (x: number, w: number) => ({
     type: 'residential' as const, anchor: { x, y: 0 },

@@ -9,6 +9,7 @@ import { projectTileCornerScreen } from './IsoTransform';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { CornerHeights } from './terrain/tileCornerHeights';
 import { outlineLoops } from './areaOutline';
+import { hatching } from './hatching';
 import { NOT_TURNED, type Turn } from './turn';
 
 const REJECT_COLOR = 0xff3b30;
@@ -24,12 +25,18 @@ const BLOCKING_ALPHA = 0.8;
 // Dark edge under the hover and selection lines: they cross pale walls as well as dark roofs.
 const OUTLINE_EDGE = { color: 0x24323a, width: 4, alpha: 0.5 } as const;
 /**
- * Bottom one first. The same for a refused preview: only the fill says so, because no red line stands
- * out from grass. The edge is stronger than that of the hover: on grass and sand it is what shows.
+ * Bottom one first. Round all that a tool would touch. The edge is stronger than that of the hover: on grass and sand it is
+ * what shows.
  */
 export const PREVIEW_OUTLINE = [
   { ...OUTLINE_EDGE, alpha: 0.85 },
   { color: 0xffffff, width: 2, alpha: 1 },
+] as const;
+/** Over what would be refused or lost: stripes, for who cannot tell the red from the grass, and a line round it alone. */
+const HATCHING = { color: 0x8c1d18, alpha: 0.55, pitch: 9, width: 3 } as const;
+const REJECT_OUTLINE = [
+  { color: 0xffffff, width: 5, alpha: 1 },
+  { color: HATCHING.color, width: 2.4, alpha: 1 },
 ] as const;
 
 export interface DragPreviewInput {
@@ -218,7 +225,14 @@ export class SelectionRenderer {
     // Pass 2: reject union drawn exactly once.
     this.drawDragTiles([...rejectUnionMap.values()], REJECT_COLOR, muted ? BLOCKING_ALPHA : REJECT_ALPHA);
 
+    for (const tile of rejectUnionMap.values()) {
+      for (const stripe of hatching(this.cornerPointsFor(tile), HATCHING.pitch * this.lineScale, HATCHING.width * this.lineScale)) {
+        this.dragPreviewGraphics.poly(stripe).fill({ color: HATCHING.color, alpha: HATCHING.alpha });
+      }
+    }
+
     this.drawOutline(this.dragPreviewGraphics, [...filteredStandard, ...rejectUnionMap.values()], PREVIEW_OUTLINE);
+    this.drawOutline(this.dragPreviewGraphics, [...rejectUnionMap.values()], REJECT_OUTLINE);
   }
 
   private drawDragTiles(tiles: TileCoord[], color: number, alpha: number): void {

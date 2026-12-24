@@ -232,7 +232,7 @@ export class PixiApp {
     this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry, construction);
     this.gridRenderer = new GridRenderer(this.gridContainer);
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
-    this.reachRenderer = new ReachRenderer(this.reachContainer);
+    this.reachRenderer = new ReachRenderer(this.reachContainer, this.buildingContainer);
     this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
     this.railRenderer = new RailRenderer(this.buildingContainer);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
@@ -316,10 +316,12 @@ export class PixiApp {
       if (!viewing) this.dataViewOverlay?.clear();
       else if (visibleBounds) this.dataViewOverlay?.render(this.city, this.dataView, colorOf, visibleBounds);
       if (this.utilityOverlay && this.world) {
-        this.utilityOverlay.render(this.city, depth, visibleBounds, construction);
+        this.utilityOverlay.render(this.city, depth, visibleBounds, construction, this.camera?.getZoom());
       }
       if (this.selectionRenderer && this.world && this.camera) {
-        this.renderMarks(this.selectionRenderer, 1 / Math.min(1, this.camera.getZoom()));
+        const lineScale = 1 / Math.min(1, this.camera.getZoom());
+        this.renderMarks(this.selectionRenderer, lineScale);
+        this.reachRenderer?.renderRims((id) => this.tileRenderer?.drawn(id) ?? null, lineScale, viewing);
         const rev = this.city.getTerrainRevision();
         const terrain = this.city.getTerrain();
         this.selectionRenderer.refreshIfDirty(

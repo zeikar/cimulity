@@ -47,6 +47,10 @@ export interface TileVisualInput {
   developedNeighbors?: (dx: number, dy: number) => boolean;
   /** What stands on the neighbour at (dx, dy), for the green edge of a street. For ROAD tiles only. */
   fronts?: (dx: number, dy: number) => Front | null;
+  /** Is the tile at offset (dx, dy) of the same zone? For the line round an area. Only of ZONE tiles without a building, whose yard covers line and sign. */
+  sameZone?: (dx: number, dy: number) => boolean;
+  /** Of a zone: the mark for ground too uneven to build on lies here. */
+  slopeMark?: boolean;
 }
 
 export interface BuildingVisualInput {

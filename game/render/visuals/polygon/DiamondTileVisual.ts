@@ -18,8 +18,9 @@ import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
 import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
-import { FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE } from '../style/groundColors';
+import { FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
+import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
 import { NOT_TURNED } from '../../turn';
 import { openWater, pavementShapes, roadShapes, streetGreen, type CoreAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
@@ -117,7 +118,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     : input.type === 'park' ? getParkTexture()
     : input.type === 'dirt' ? getDirtTexture()
     : isStructureType(input.type) ? getYardTexture('commercial')
-    : zone ? getPlotTexture()
+    : zone && input.sameZone ? getPlotTexture() // A yard covers that of a lot.
     : null;
   const landTint = zone ? fillColor : 0xffffff;
   const isNatural = input.type === 'grass' || isRoad;
@@ -159,6 +160,15 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       for (const loop of foam) fillPoly(gfx, loop.map(onTile), FOAM);
       fill(water, getWaterTexture(), WATER_COLOR);
     }
+  }
+
+  if (zone && input.sameZone) {
+    const middle = onTile([0.5, 0.5]);
+    for (const part of ZONE_SIGNS[input.type as ZoneTileType]) {
+      gfx.poly(part.flatMap(([dx, dy]) => [middle.x + dx, middle.y + dy])).fill({ color: ZONE_MARK.color, alpha: ZONE_MARK.sign });
+    }
+    for (const part of zoneBorder(input.sameZone)) fillPoly(gfx, part.map(onTile), ZONE_MARK.color);
+    if (input.slopeMark) for (const { points, color: paint } of SLOPE_MARK) fillPoly(gfx, points.map(onTile), paint);
   }
 
   if (isRoad) {

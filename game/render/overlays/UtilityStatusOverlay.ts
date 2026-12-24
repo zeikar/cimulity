@@ -6,10 +6,10 @@
  * Recompute is owned by World.tick, CommandDispatcher.applyCommands, and the bulk-rebuild
  * drains (save/reset/regenerate). No drop is drawn before the water tower unlocks.
  *
- * Empty zones (zoned, no building yet) get AT MOST ONE icon explaining why nothing is growing
- * there, priority SLOPE > ROAD > POWER (mirrors the building badge's one-icon rule). A tile on a
- * slope never holds a building, whatever reaches it, and the goal card speaks of these marks. Road
- * comes next as the more fundamental gate: power only ever reaches a cell orthogonally adjacent
+ * Empty zones (zoned, no building yet) get one sign per area explaining why nothing is growing
+ * there (signPlaces.ts), priority ROAD > POWER. A tile on a slope never holds a building, whatever
+ * reaches it: the ground itself has a mark for that (SLOPE_MARK in zoneMarks.ts), and it has no sign.
+ * Road is the more fundamental gate: power only ever reaches a cell orthogonally adjacent
  * to a road (see roadNetworkPropagation), so a roadless zone can never be powered AND can never
  * spawn (the spawn frontage gate). Conversely a powered empty zone is ALWAYS road-adjacent, so
  * "powered but roadless" cannot happen. Both gates follow lot COVERAGE via
@@ -29,10 +29,8 @@
  * badge until a tower reaches it. Power plants and water towers are structures, not
  * buildings/zones — they never get a badge.
  *
- * A roof badge warns about its own building, so nothing covers it. The road and power icons of an
- * empty zone lie on the ground: they are drawn among the buildings, and one in front of them covers
- * them. Nothing covers a slope icon either: it can be a single tile that the player has to find, and
- * no building has such a badge that it could be taken for.
+ * A roof badge warns about its own building, so nothing covers it. The icons of empty zones lie on
+ * the ground: they are drawn among the buildings, and one in front of them covers them.
  */
 
 import { Graphics, Container } from 'pixi.js';
@@ -45,9 +43,11 @@ import type { DepthOrder } from '../depthOrder';
 import type { Construction } from '../life/construction';
 import { clamp01 } from '../life/quadWriter';
 import type { VisibleTileBounds } from '../viewportCulling';
-import { isBuildingVisible, iterateVisibleTiles } from '../viewportCulling';
+import { isBuildingVisible } from '../viewportCulling';
 import type { VisualRegistry } from '../visuals/visualRegistry';
-import { tileToScreenWithHeight, ISO_CONFIG } from '../IsoTransform';
+import { tileToScreenWithHeight } from '../IsoTransform';
+import { signPlaces } from './signPlaces';
+import type { TileCoord } from '@/game/types/coordinates';
 import { isZoneType } from '@/game/core/Tile';
 import { classifyEmptyZoneSpawnBlock } from '@/game/core/zoneGrowth';
 import type { BuildingVisualInput } from '../visuals/TileVisual';
@@ -77,30 +77,23 @@ const DROP_POINTS: ReadonlyArray<{ x: number; y: number }> = [
   { x: -3, y: -3 }, // upper-left shoulder
 ];
 
-// Road glyph: a horizontal grey road bar with two white centerline dashes — its horizontal
-// orientation reads distinctly from the vertical bolt and the drop. Grey on a colored zone
-// tile, with bright dashes so it pops. Means "no road frontage in reach → can't spawn".
-const ROAD_BAR_COLOR = 0x555555;
-const ROAD_DASH_COLOR = 0xf2f2f2;
-const ROAD_BAR_POINTS: ReadonlyArray<{ x: number; y: number }> = [
-  { x: -7, y: -3 },
-  { x:  7, y: -3 },
-  { x:  7, y:  3 },
-  { x: -7, y:  3 },
-];
-
-// Slope glyph: a ramp seen from the side.
-const SLOPE_COLOR = 0xff9a3c;
-const SLOPE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
-  { x: -8, y: 5 },
-  { x: 8, y: 5 },
-  { x: 8, y: -5 },
-];
+/** Under the signs on empty land: small and calm, because a large district has some. */
+const PLATE = { color: 0xfdf6e4, line: 0x7a5238, halfWidth: 7.5, halfHeight: 5.5, corner: 3.5 } as const;
+// Road: two kerbs with a dash between them. Means "no road frontage in reach → can't spawn".
+const ROAD_RECTS = [[-5, -3.2, 10, 1.5], [-5, 1.7, 10, 1.5], [-3.9, -0.6, 2.8, 1.2], [1.1, -0.6, 2.8, 1.2]] as const;
+/** Of the bolt of the badges, which means the same here: as high as the plate allows, and broad enough to be no slash. */
+const PLATE_BOLT_SCALE = { x: 1, y: 0.55 } as const;
+/** From the back corner of the tile. */
+const ZONE_SIGN_DOWN_PX = 3;
+/** Below this zoom the signs are only grit. */
+const ZONE_SIGN_ZOOM = 0.5;
 
 // Badges stand on roofs from near-white to dark red. Drawn first, so half the width shows.
 const GLYPH_OUTLINE = { color: 0x24323a, width: 3 } as const;
 
-type GlyphKind = 'bolt' | 'drop' | 'road' | 'slope';
+type GlyphKind = 'bolt' | 'drop';
+/** What an empty zone lacks. */
+type ZoneSignKind = 'road' | 'power';
 
 function drawBolt(gfx: Graphics): void {
   gfx.clear();
@@ -126,32 +119,17 @@ function drawDrop(gfx: Graphics): void {
   gfx.fill({ color: DROP_COLOR });
 }
 
-function drawRoad(gfx: Graphics): void {
-  gfx.clear();
-  // Road bar.
-  gfx.beginPath();
-  gfx.moveTo(ROAD_BAR_POINTS[0].x, ROAD_BAR_POINTS[0].y);
-  for (let i = 1; i < ROAD_BAR_POINTS.length; i++) {
-    gfx.lineTo(ROAD_BAR_POINTS[i].x, ROAD_BAR_POINTS[i].y);
-  }
-  gfx.closePath();
-  gfx.fill({ color: ROAD_BAR_COLOR });
-  // Two white centerline dashes so it reads as a road, not a plain bar.
-  gfx.rect(-5, -0.7, 3, 1.4);
-  gfx.rect(2, -0.7, 3, 1.4);
-  gfx.fill({ color: ROAD_DASH_COLOR });
-}
-
-function drawSlope(gfx: Graphics): void {
-  gfx.clear();
-  gfx.poly([...SLOPE_POINTS]).stroke(GLYPH_OUTLINE).fill({ color: SLOPE_COLOR });
+function drawZoneSign(gfx: Graphics, kind: ZoneSignKind): void {
+  const { halfWidth, halfHeight, corner, color, line } = PLATE;
+  gfx.roundRect(-halfWidth, -halfHeight, 2 * halfWidth, 2 * halfHeight, corner).fill({ color }).stroke({ color: line, width: 1.2 });
+  if (kind === 'road') for (const [x, y, w, h] of ROAD_RECTS) gfx.rect(x, y, w, h);
+  else gfx.poly(BOLT_POINTS.map(({ x, y }) => ({ x: x * PLATE_BOLT_SCALE.x, y: y * PLATE_BOLT_SCALE.y })));
+  gfx.fill({ color: line });
 }
 
 function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   if (kind === 'bolt') drawBolt(gfx);
-  else if (kind === 'drop') drawDrop(gfx);
-  else if (kind === 'slope') drawSlope(gfx);
-  else drawRoad(gfx);
+  else drawDrop(gfx);
 }
 
 function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn): BuildingVisualInput {
@@ -176,10 +154,10 @@ export class UtilityStatusOverlay {
   private iconsByBuildingId: Map<number, Graphics> = new Map();
   // Tracks which glyph is currently drawn per building so we can redraw on kind change.
   private glyphKindByBuildingId: Map<number, GlyphKind> = new Map();
-  // Icons on EMPTY zone tiles that can't spawn (keyed by tile index y*width+x), with the glyph
-  // kind tracked per tile so we redraw on a power↔road switch (e.g. a tower powers a roadless zone).
-  private zoneIconsByTile: Map<number, Graphics> = new Map();
-  private zoneGlyphKindByTile: Map<number, GlyphKind> = new Map();
+  /** On EMPTY zones that can't spawn, keyed by tile index y*width+x in core; `tile`: where the picture shows it. */
+  private zoneSignsByTile: Map<number, { gfx: Graphics; kind: ZoneSignKind; tile: TileCoord }> = new Map();
+  /** Of the city (DepthOrder) when they were placed. */
+  private zoneRevision = -1;
 
   constructor(container: Container, buildingContainer: Container, registry: VisualRegistry) {
     this.container = container;
@@ -187,7 +165,7 @@ export class UtilityStatusOverlay {
     this.registry = registry;
   }
 
-  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, construction: Construction): void {
+  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, construction: Construction, zoom = 1): void {
     const pw = world.getPowerMap();
     const wm = world.getWaterMap();
     const map = world.getMap();
@@ -250,57 +228,55 @@ export class UtilityStatusOverlay {
       }
     }
 
-    // Empty-zone icons: a zoned tile with no building yet that can't spawn gets ONE icon,
-    // priority slope > road > power — the player-facing "why nothing is growing here" cue. Road and
-    // power follow lot COVERAGE (the verdict is taken on the frontage seed that would spawn a
-    // lot covering this tile), so deep interior cells aren't mislabeled. (Road-reachable + powered
-    // empty zones will spawn → no cue; water never gates spawn.)
-    const width = map.getWidth();
-    const height = map.getHeight();
-    const tileBounds = visibleBounds
-      ? visibleBounds.terrain
-      : { minX: 0, maxX: width, minY: 0, maxY: height };
-    const halfTileH = ISO_CONFIG.TILE_HEIGHT / 2;
-    // Why nothing grows is a question to core, and its answer has no direction.
-    const core = coreOf(world);
-    const isPoweredAt = (px: number, py: number) => core.getPowerMap().isPowered(px, py);
-    const isWaterAt = (px: number, py: number) => world.isWater(px, py);
-    const needsZoneIcon = new Set<number>();
+    this.renderZoneSigns(world, depth, visibleBounds, zoom);
+  }
 
-    for (const { x, y } of iterateVisibleTiles(tileBounds)) {
-      const tile = map.getTile(x, y);
-      if (!tile || !isZoneType(tile.type)) continue;
-      if (map.getBuildings().getBuildingAt(x, y) !== null) continue; // occupied — handled above
-
-      const block = terrain.isFlatTile(x, y, isWaterAt) ? classifyEmptyZoneSpawnBlock(turnOf(world).coreTile({ x, y }), core, isPoweredAt) : 'slope';
-      if (block === null) continue; // will spawn, or only demand or a slope in between blocks it → no cue
-      const kind: GlyphKind = block === 'power' ? 'bolt' : block;
-
-      const idx = y * width + x;
-      needsZoneIcon.add(idx);
-      let gfx = this.zoneIconsByTile.get(idx);
-      if (!gfx) {
-        gfx = new Graphics();
-        this.zoneIconsByTile.set(idx, gfx);
+  /**
+   * One sign for every area of empty zones that lack the same thing, a road or power: the player-facing "why nothing is growing
+   * here" cue. Both follow lot COVERAGE (the verdict is taken on the frontage seed that would spawn a lot covering a tile), so
+   * deep interior cells aren't mislabeled. The areas are those of the whole city in core, so no sign moves with the view or a turn.
+   */
+  private renderZoneSigns(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, zoom: number): void {
+    if (depth.revision !== this.zoneRevision) {
+      this.zoneRevision = depth.revision;
+      const [core, turn] = [coreOf(world), turnOf(world)];
+      const [map, terrain, pw] = [core.getMap(), core.getTerrain(), core.getPowerMap()];
+      const width = map.getWidth();
+      const lacking: Record<ZoneSignKind, TileCoord[]> = { road: [], power: [] };
+      for (let y = 0; y < map.getHeight(); y++) for (let x = 0; x < width; x++) {
+        const tile = map.getTile(x, y);
+        if (!tile || !isZoneType(tile.type) || map.getBuildings().getBuildingAt(x, y) !== null) continue;
+        // The ground says that nothing can stand there.
+        if (!terrain.isFlatTile(x, y, (px, py) => core.isWater(px, py))) continue;
+        const block = classifyEmptyZoneSpawnBlock({ x, y }, core, (px, py) => pw.isPowered(px, py));
+        if (block !== null) lacking[block].push({ x, y });
       }
-      if (this.zoneGlyphKindByTile.get(idx) !== kind) {
-        (kind === 'slope' ? this.container : this.buildingContainer).addChild(gfx);
-        drawGlyph(gfx, kind);
-        this.zoneGlyphKindByTile.set(idx, kind);
+      const needed = new Map<number, ZoneSignKind>();
+      for (const kind of ['road', 'power'] as const) for (const { x, y } of signPlaces(lacking[kind])) needed.set(y * width + x, kind);
+      for (const [idx, sign] of this.zoneSignsByTile) {
+        if (needed.get(idx) === sign.kind) continue;
+        sign.gfx.destroy();
+        this.zoneSignsByTile.delete(idx);
       }
-      // Float the icon near the tile's surface center, which on a slope lies between its corners.
-      const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(x, y);
-      const s = tileToScreenWithHeight({ x, y }, (topH + rightH + bottomH + leftH) / 4);
-      gfx.position.set(s.x, s.y + halfTileH - 6);
-      gfx.zIndex = depth.zIndexAt(x, y);
+      for (const [idx, kind] of needed) {
+        const at = { x: idx % width, y: Math.floor(idx / width) };
+        const tile = turn.tile(at);
+        let sign = this.zoneSignsByTile.get(idx);
+        if (sign === undefined) {
+          sign = { gfx: this.buildingContainer.addChild(new Graphics()), kind, tile };
+          drawZoneSign(sign.gfx, kind);
+          this.zoneSignsByTile.set(idx, sign);
+        }
+        sign.tile = tile;
+        const s = tileToScreenWithHeight(tile, terrain.getRenderHeight(at.x, at.y));
+        // Above the sign of the zone's use (zoneMarks.ts).
+        sign.gfx.position.set(s.x, s.y + ZONE_SIGN_DOWN_PX);
+        sign.gfx.zIndex = depth.zIndexAt(tile.x, tile.y);
+      }
     }
-
-    for (const [idx, gfx] of this.zoneIconsByTile) {
-      if (!needsZoneIcon.has(idx)) {
-        gfx.destroy();
-        this.zoneIconsByTile.delete(idx);
-        this.zoneGlyphKindByTile.delete(idx);
-      }
+    const area = visibleBounds?.terrain;
+    for (const { gfx, tile: { x, y } } of this.zoneSignsByTile.values()) {
+      gfx.visible = zoom >= ZONE_SIGN_ZOOM && (!area || (x >= area.minX && x < area.maxX && y >= area.minY && y < area.maxY));
     }
   }
 
@@ -308,13 +284,12 @@ export class UtilityStatusOverlay {
     for (const gfx of this.iconsByBuildingId.values()) {
       gfx.destroy();
     }
-    for (const gfx of this.zoneIconsByTile.values()) {
+    for (const { gfx } of this.zoneSignsByTile.values()) {
       gfx.destroy();
     }
     this.iconsByBuildingId.clear();
     this.glyphKindByBuildingId.clear();
-    this.zoneIconsByTile.clear();
-    this.zoneGlyphKindByTile.clear();
+    this.zoneSignsByTile.clear();
     // Both containers are owned by PixiApp — not destroyed here.
   }
 }

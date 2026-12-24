@@ -1,7 +1,7 @@
 /**
  * What the building in hand, or the one whose info is open, reaches: a tint on the ground with a line
- * round it, and the buildings that gain in the same colour. On the ground alone it would not show in a
- * dense city, and over the buildings it would look like fog.
+ * round it, and the buildings that gain in a deeper colour, with a line round each (ReachRims). On the
+ * ground alone it would not show in a dense city, and over the buildings it would look like fog.
  */
 
 import { Graphics, type Container, type Mesh } from 'pixi.js';
@@ -9,15 +9,19 @@ import type { Reach } from '../core/reach';
 import type { BuildingView, TerrainView } from './cityView';
 import type { TileCoord } from '../types/coordinates';
 import { outlineLoops } from './areaOutline';
+import type { Drawn } from './BuildingOutline';
 import { projectTileCornerScreen } from './IsoTransform';
+import { ReachRims } from './ReachRims';
 import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import type { Turn } from './turn';
 
 /** Near those of shops and industry in Land value; the red of a refused preview is taken. */
-const COLORS = { good: 0x98dcff, harm: 0xa884ff } as const;
-const GAINS_ALPHA = 0.5;
-const SHARED_ALPHA = 0.2;
+const COLORS = { good: 0x5cb8ff, harm: 0x9a70ff } as const;
+/** Of the buildings, deeper: the glass of offices is a light blue too. */
+const BUILDINGS = { good: { tint: 0x4f98ff, rim: 0x1f6fd0 }, harm: { tint: 0x9468ff, rim: 0x5f35c4 } } as const;
+const GAINS_ALPHA = 0.55;
+const SHARED_ALPHA = 0.28;
 const EDGE = { color: 0x24323a, width: 4, alpha: 0.5 } as const;
 const LINE_WIDTH = 2;
 
@@ -28,7 +32,11 @@ export class ReachRenderer {
   private meshes: Mesh[] = [];
   private readonly line = new Graphics();
 
-  constructor(private readonly container: Container) {}
+  private readonly rims: ReachRims;
+
+  constructor(private readonly container: Container, buildingContainer: Container) {
+    this.rims = new ReachRims(buildingContainer);
+  }
 
   setReach(reach: Reach | null): void {
     this.reach = reach;
@@ -38,7 +46,13 @@ export class ReachRenderer {
   tints(): ((building: BuildingView) => number | null) | null {
     if (this.reach === null) return null;
     const { harms, buildings } = this.reach;
-    return ({ id }) => (buildings.has(id) ? (harms ? COLORS.harm : COLORS.good) : null);
+    return ({ id }) => (buildings.has(id) ? BUILDINGS[harms ? 'harm' : 'good'].tint : null);
+  }
+
+  /** The lines round the buildings. Call it in every frame, after the buildings; `hidden` while a data view has their colours. */
+  renderRims(drawn: (id: number) => Drawn | null, lineScale: number, hidden: boolean): void {
+    if (this.reach === null || hidden) this.rims.clear();
+    else this.rims.render(this.reach.buildings, BUILDINGS[this.reach.harms ? 'harm' : 'good'].rim, drawn, lineScale);
   }
 
   /** `lineScale` widens the line on a map zoomed out. The reach is in tiles of core. */
@@ -79,5 +93,6 @@ export class ReachRenderer {
   destroy(): void {
     this.meshes.forEach(destroyQuadMesh);
     this.line.destroy();
+    this.rims.clear();
   }
 }

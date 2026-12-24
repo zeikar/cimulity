@@ -128,7 +128,7 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
   switch (what) {
     case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
     // The way out must not depend on Level: roads that follow the slope hold it in place, and a Settlement can be too poor for it.
-    // Partly, it can be one tile anywhere; UtilityStatusOverlay marks it.
+    // Partly, it can be one tile anywhere; the ground has a mark there (zoneMarks.ts).
     case 'slope': return `${partly ? `Marked ${ZONE_NAMES[types[0]]} land` : zone} is on a slope. Bulldoze it, zone flat land.`;
     case 'road': return `${zone} needs a road beside it.`;
     case 'plant': return 'Homes need power: build a Power Plant beside the road.';
