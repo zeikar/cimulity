@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached, below a warning if there is one.
+ * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached or the first skyscraper, below a warning if there is one.
  */
 
 import { useEffect } from 'react';
-import { besideMessage, milestoneMessage } from '@/app/hooks/milestoneStatus';
+import { besideMessage, milestoneMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
 import { TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { TileCoord } from '@/game/types/coordinates';
@@ -19,6 +19,8 @@ export interface GoalCardProps {
   status: MilestoneStatus;
   /** Tier just reached, or null when there is nothing to announce. */
   reached: number | null;
+  /** Where a skyscraper has just come up, or null. A new tier is announced first. */
+  skyscraper: TileCoord | null;
   population: number;
   /** Must be stable: a new identity restarts the message's timer. */
   onDismiss: () => void;
@@ -28,16 +30,19 @@ export interface GoalCardProps {
   panelOpen: boolean;
 }
 
-export function GoalCard({ status, reached, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
+export function GoalCard({ status, reached, skyscraper, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
+  // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
+  const news = reached ?? skyscraper;
   useEffect(() => {
-    if (reached === null) return;
+    if (news === null) return;
     const timer = setTimeout(onDismiss, MESSAGE_MS);
     return () => clearTimeout(timer);
-  }, [reached, onDismiss]);
+  }, [news, onDismiss]);
 
-  const message = reached === null ? null : milestoneMessage(reached, population);
+  const message = reached !== null ? milestoneMessage(reached, population) : skyscraper && skyscraperMessage(skyscraper);
   const { goal, notice, needs, advice } = message ? besideMessage(status) : status;
   const place = notice?.at;
+  const newsAt = message?.at;
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel className="flex min-h-0 flex-col">
@@ -65,7 +70,7 @@ export function GoalCard({ status, reached, population, onDismiss, onShow, panel
       <div role="status" className="flex min-h-0 flex-col">
         {message && (
           // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
-          <div key={reached} className={`${CARD} border-l-4 border-good motion-safe:animate-arrive`}>
+          <div key={reached ?? 'skyscraper'} className={`${CARD} border-l-4 border-good motion-safe:animate-arrive`}>
             <div className="flex items-center justify-between gap-3">
               <p className="text-[12px]">{message.lead} <strong className="flex h-7 items-center gap-2 text-[22px]">{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>
               <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>
@@ -82,6 +87,7 @@ export function GoalCard({ status, reached, population, onDismiss, onShow, panel
               <p className="mt-1">{message.gives}</p>
             )}
             <p className="mt-1 text-dim">{message.body}</p>
+            {newsAt && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(newsAt)}>Show</button>}
           </div>
         )}
       </div>

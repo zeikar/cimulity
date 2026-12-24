@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { Blackout } from '@/game/core/blackout';
@@ -291,6 +291,14 @@ describe('milestoneMessage', () => {
 
   it('states the conditions the simulation checks', () => {
     expect(MILESTONES[MEGACITY]).toMatchObject({ population: 8000, happiness: 0.75, centralStations: 6 });
+  });
+});
+
+describe('skyscraperMessage', () => {
+  it('says how to get one, and where it is', () => {
+    expect(skyscraperMessage({ x: 4, y: 9 })).toEqual({
+      lead: 'Your city now has a', tier: 'Skyscraper!', unlocks: [], gives: 'Shops and offices at High density become one.', body: 'The more tiles it stands on, the taller it is.', at: { x: 4, y: 9 },
+    });
   });
 });
 

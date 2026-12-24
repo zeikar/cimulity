@@ -57,6 +57,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [statsSamples, setHistory] = useState<StatsSample[]>(() => [sampleOf(sim)]);
   // Tier the message is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
+  /** Where the city got a skyscraper; null once dismissed or timed out. */
+  const [skyscraper, setSkyscraper] = useState<TileCoord | null>(null);
   /** What that tier unlocked and the player has not taken in hand yet. Not tied to the message, which can be dismissed. */
   const [fresh, setFresh] = useState<{ tier: number; tools: readonly Tool[] } | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
@@ -185,8 +187,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const handleMuteClick = useCallback(() => muteCommandRef.current?.(), []);
   const handleShow = useCallback((tile: TileCoord) => {
-    // On a phone the message for a new tier reaches down to the middle of the map, where the place then is.
-    if (window.matchMedia('(width < 40rem)').matches) setReachedMilestone(null);
+    // On a phone the message reaches down to the middle of the map, where the place then is.
+    if (window.matchMedia('(width < 40rem)').matches) {
+      setReachedMilestone(null);
+      setSkyscraper(null);
+    }
     showCommandRef.current?.(tile);
   }, []);
   const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
@@ -211,7 +216,9 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     ? servicesStrip(hovered && inspectTile(getWorld(), hovered), inspect?.info ?? null)
     : null;
 
-  const dismissMilestone = useCallback(() => setReachedMilestone(null), []);
+  const tierShown = reachedMilestone !== null;
+  /** Closes the one of the two messages that shows. */
+  const dismissMessage = useCallback(() => (tierShown ? setReachedMilestone(null) : setSkyscraper(null)), [tierShown]);
 
   const clearRefused = useCallback(() => setRefused(null), []);
 
@@ -241,6 +248,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onCameraUpdate={handleCameraUpdate}
         onTickUpdate={handleSimUpdate}
         onMilestone={handleMilestone}
+        onSkyscraper={setSkyscraper}
         onAction={setPlan}
         onRefused={setRefused}
         currentTool={currentTool}
@@ -282,9 +290,9 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         />
         {/* Tile info below the goal card keeps about half of a low window. */}
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:p-2 ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
-          {/* A sheet at the top shares the upper half with the tier message, or that would cover the tapped tile. */}
+          {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} reached={reachedMilestone} population={sim.population} onDismiss={dismissMilestone} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} reached={reachedMilestone} skyscraper={skyscraper} population={sim.population} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
           </div>
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={handleDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}

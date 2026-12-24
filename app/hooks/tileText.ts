@@ -1,6 +1,6 @@
 // tileText: what the panel for a clicked tile says, by kind of tile, and the strip of the Services view. Pure, so the wording stays under test.
 
-import type { BuildingType } from '@/game/core/Building';
+import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
@@ -75,7 +75,7 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number) => string> = 
   hospital: serviceEffect,
   school: serviceEffect,
   park: () => `Raises land value within ${PARK_RADIUS} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
-  central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand. It also raises land value there like a park.`,
+  central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
 };
 
 /** The reach of these two is a distance; everything else works through a road. */
@@ -119,7 +119,7 @@ function landValueHint(info: TileInfo, type: BuildingType, needed: number, miles
 }
 
 /** The first thing in the way of the next step. */
-function growthLine(info: TileInfo, { type, level, abandoned, besideRoad, blockers }: TileBuildingInfo, milestone: number): TileText['lines'][number] {
+function growthLine(info: TileInfo, { type, level, maxDensity, abandoned, besideRoad, blockers }: TileBuildingInfo, milestone: number): TileText['lines'][number] {
   const warn = (text: string) => ({ tone: 'warn' as const, text });
   const plain = (text: string) => ({ tone: 'plain' as const, text });
   // Without power it also pays less, so that comes first, and a fully grown building must say it too.
@@ -144,7 +144,7 @@ function growthLine(info: TileInfo, { type, level, abandoned, besideRoad, blocke
       return warn(`Not growing. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, type, needed, milestone)}`);
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
-    case 'density-demand': return plain('Fully grown for now. It gets denser when demand is high, or near a Central Station.');
+    case 'density-demand': return plain(`Fully grown for now. It gets denser when demand is high, or near a Central Station.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
   }
 }
 
@@ -157,6 +157,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
   const full = blockers[0] === 'full';
   const graded = (label: string, share: number, passed: boolean): TileCheck => ({ label, value: percentDown(share), passed: full ? null : passed });
   const loss = trafficLoss(info);
+  const densityName = isSkyscraper(building) ? 'High, a skyscraper' : DENSITY_NAMES[density];
   return {
     title: `${ZONE_NAMES[type]}, level ${level} of ${ZONE_MAX_LEVEL}`,
     lines: [growthLine(info, building, milestone), ...workplaceLines(type)],
@@ -174,7 +175,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
     facts: [
       ...workplaceFacts(info),
       ...(loss === null ? [] : [{ label: 'Lost to traffic', value: loss }]),
-      { label: 'Density', value: density < maxDensity ? `${DENSITY_NAMES[density]}, up to ${DENSITY_NAMES[maxDensity]}` : DENSITY_NAMES[density] },
+      { label: 'Density', value: density < maxDensity ? `${densityName}, up to ${DENSITY_NAMES[maxDensity]}` : densityName },
       { label: 'Lot width', value: `${lotWidth} tile${lotWidth === 1 ? '' : 's'}` },
       { label: 'Tax income', value: `${formatNumber(tax)} a month${abandoned || info.powered ? '' : ' (half: no power)'}` },
       { label: 'Upkeep', value: `${formatNumber(upkeep)} a month` },

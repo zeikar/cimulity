@@ -34,6 +34,7 @@ import type { GameLoopTickInfo, SpeedMultiplier } from '../core/GameLoop';
 import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
+import { isSkyscraper } from '../core/Building';
 import { missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { nextSteps } from '../core/nextStep';
 import { reachAt } from '../core/reach';
@@ -67,6 +68,13 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
 
 function shapesLand(tool: Tool): boolean {
   return tool === Tool.TERRAIN_UP || tool === Tool.TERRAIN_DOWN || tool === Tool.TERRAIN_LEVEL;
+}
+
+function findSkyscraper(world: World): TileCoord | null {
+  for (const building of world.getMap().getBuildings().iterBuildings()) {
+    if (isSkyscraper(building)) return { x: building.structureRect.x, y: building.structureRect.y };
+  }
+  return null;
 }
 
 /** The worst ground whose tiles the grid outlines with `tool` in hand. Zones and roads also go on even slopes, and a track on any ground. */
@@ -250,6 +258,8 @@ export interface GameSessionCallbacks {
   onTickUpdate?: (update: TickUpdate) => void;
   /** Fires once when the running simulation reaches a new tier; loading or starting a city never fires it. */
   onMilestone?: (to: number) => void;
+  /** Fires when a running city without a skyscraper gets one; `tile` is where it stands. */
+  onSkyscraper?: (tile: TileCoord) => void;
   /**
    * React-state mirror callbacks. Fire after the session has accepted/applied
    * the authoritative pause/speed value — either via the GameLoop on a
@@ -297,6 +307,8 @@ export class GameSession {
   private lastSyncedMoney: number | null = null;
   private lastSyncedElapsedDays: number | null = null;
   private lastSyncedMilestone: number | null = null;
+  /** Not saved: a city that is loaded with one has it, and says nothing. */
+  private hasSkyscraper = false;
 
   constructor(callbacks: GameSessionCallbacks) {
     this.callbacks = callbacks;
@@ -534,6 +546,7 @@ export class GameSession {
     this.lastSyncedMoney = m;
     this.lastSyncedElapsedDays = this.world ? this.world.getElapsedDays() : 0;
     this.lastSyncedMilestone = this.world ? this.world.getMilestone() : 0;
+    this.hasSkyscraper = false;
     // Step 6: clear selected/hover and the footprint.
     this.clearPlan();
     this.setSelectedTile(null);
@@ -663,6 +676,7 @@ export class GameSession {
     this.lastSyncedMoney = world.getMoney();
     this.lastSyncedElapsedDays = world.getElapsedDays();
     this.lastSyncedMilestone = world.getMilestone();
+    this.hasSkyscraper = findSkyscraper(world) !== null;
 
     // Initialize PixiJS app
     const pixiApp = new PixiApp(world, {
@@ -821,6 +835,14 @@ export class GameSession {
       if (this.lastSyncedMilestone !== null && milestone > this.lastSyncedMilestone) {
         this.callbacks.onMilestone?.(milestone);
         this.soundPlayer.play('milestone');
+      } else if (agg.changedBuildingIds.length > 0) {
+        // With a new tier in the same tick it waits for the next change: one sound and one message at a time.
+        const tile = findSkyscraper(world);
+        if (tile !== null && !this.hasSkyscraper) {
+          this.callbacks.onSkyscraper?.(tile);
+          this.soundPlayer.play('milestone');
+        }
+        this.hasSkyscraper = tile !== null;
       }
       this.lastSyncedMilestone = milestone;
       // Hover only fires when the pointer changes tile, and a tick can bring in the money or

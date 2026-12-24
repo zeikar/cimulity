@@ -75,6 +75,15 @@ describe('tileText on a building', () => {
     expect(line(home(blockers))).toEqual({ tone, text });
   });
 
+  it('says of shops and offices that they can become a skyscraper, and when one is', () => {
+    const shop = (building: Partial<TileBuildingInfo>) => home(['density-demand'], { type: 'commercial', level: 5, density: 1, ...building });
+    expect(line(shop({ maxDensity: 2 })).text).toBe('Fully grown for now. It gets denser when demand is high, or near a Central Station. At High density it is a skyscraper.');
+    expect(line(shop({ density: 0, maxDensity: 1 })).text).not.toContain('skyscraper');
+    expect(line(home(['density-demand'], { level: 5, density: 1, maxDensity: 2 })).text).not.toContain('skyscraper');
+    const density = (building: Partial<TileBuildingInfo>) => tileText(home(['full'], { level: 5, density: 2, maxDensity: 2, ...building }), TOWN).facts.find(({ label }) => label === 'Density')!.value;
+    expect([density({ type: 'commercial' }), density({}), density({ type: 'industrial' })]).toEqual(['High, a skyscraper', 'High', 'High']);
+  });
+
   it('says first that it has no power and what that costs, also when fully grown, but not when abandoned', () => {
     const dark = { powered: false };
     const join = { tone: 'warn', text: 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' };
@@ -315,6 +324,6 @@ describe('tileText on everything else', () => {
     for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away beside the road, and 12 in the row behind.');
     expect(effect('hospital', 4)).toMatch(/enough up to 27 tiles away beside the road, and 18 in the row behind\.$/);
     expect(effect('park')).toBe('Raises land value within 4 tiles, most right beside it. Buildings need high land value for levels 4 and 5.');
-    expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand. It also raises land value there like a park.');
+    expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.');
   });
 });

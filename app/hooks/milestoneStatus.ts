@@ -91,8 +91,8 @@ export type MilestoneStatus = {
   advice: string | null;
 };
 
-/** The sentence `lead` ends with `tier`, and `gives` names the `unlocks` too. */
-export type MilestoneMessage = { lead: string; tier: string; unlocks: readonly Tool[]; gives: string; body: string };
+/** The sentence `lead` ends with `tier`, and `gives` names the `unlocks` too. `at` is the place to show, if there is one. */
+export type MilestoneMessage = { lead: string; tier: string; unlocks: readonly Tool[]; gives: string; body: string; at?: TileCoord };
 
 function buildingList(types: readonly StructureType[]): string {
   return types.map((type) => TOOL_INFO[type].name).join(', ');
@@ -307,6 +307,18 @@ export function milestoneMessage(to: number, population: number): MilestoneMessa
     unlocks,
     gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
     body: REWARD[to - 1] + land,
+  };
+}
+
+/** The message when a city without a skyscraper gets one, on `at`. */
+export function skyscraperMessage(at: TileCoord): MilestoneMessage {
+  return {
+    lead: 'Your city now has a',
+    tier: 'Skyscraper!',
+    unlocks: [],
+    gives: 'Shops and offices at High density become one.',
+    body: 'The more tiles it stands on, the taller it is.',
+    at,
   };
 }
 

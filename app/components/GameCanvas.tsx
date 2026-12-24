@@ -27,6 +27,8 @@ export interface GameCanvasProps {
   onTickUpdate?: (update: TickUpdate) => void;
   /** Fires once when the simulation reaches a new population tier. */
   onMilestone?: (to: number) => void;
+  /** Fires when a running city without a skyscraper gets one. */
+  onSkyscraper?: (tile: TileCoord) => void;
   /** What the held tool would do where the pointer is; null while no footprint shows. */
   onAction?: (plan: ActionPlan | null) => void;
   /** A click or drag that changed nothing, or built what no road touches, and where to say so; null after any other. */
@@ -69,6 +71,7 @@ export function GameCanvas({
   onCameraUpdate,
   onTickUpdate,
   onMilestone,
+  onSkyscraper,
   onAction,
   onRefused,
   currentTool = Tool.SELECT,
@@ -100,6 +103,7 @@ export function GameCanvas({
     onCameraUpdate,
     onTickUpdate,
     onMilestone,
+    onSkyscraper,
     onAction,
     onRefused,
     onToolChange,
@@ -121,6 +125,7 @@ export function GameCanvas({
       callbacksRef.current.onCameraUpdate(x, y, zoom),
     onTickUpdate: (update: TickUpdate) => callbacksRef.current.onTickUpdate?.(update),
     onMilestone: (to: number) => callbacksRef.current.onMilestone?.(to),
+    onSkyscraper: (tile: TileCoord) => callbacksRef.current.onSkyscraper?.(tile),
     onAction: (plan: ActionPlan | null) => callbacksRef.current.onAction?.(plan),
     onRefused: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => callbacksRef.current.onRefused?.(refused),
     onToolChange: (tool: Tool) => callbacksRef.current.onToolChange?.(tool),
@@ -149,6 +154,7 @@ export function GameCanvas({
       onCameraUpdate,
       onTickUpdate,
       onMilestone,
+      onSkyscraper,
       onAction,
       onRefused,
       onToolChange,
