@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react';
 import { GameSession } from '@/game/engine';
 import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
+import type { TaxRate } from '@/game/core/taxes';
 import type { DataView } from '@/game/render/dataView';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 
@@ -48,6 +49,8 @@ export interface GameCanvasProps {
   commandMuteRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
   commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
+  commandTaxRef?: React.RefObject<((rate: TaxRate) => void) | null>;
   /** Fires AFTER commandSpeedRef/commandPauseRef are populated, so the page can drain any pre-mount Toolbar clicks. */
   onCommandsReady?: () => void;
   /** Controlled overlay view; synced to the engine on mount and on every change. */
@@ -76,6 +79,7 @@ export function GameCanvas({
   commandPauseRef,
   commandMuteRef,
   commandShowRef,
+  commandTaxRef,
   onCommandsReady,
   dataView = 'none',
   selected = null,
@@ -196,6 +200,9 @@ export function GameCanvas({
     if (commandShowRef) {
       commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
     }
+    if (commandTaxRef) {
+      commandTaxRef.current = (rate) => sessionRef.current?.chooseTaxRate(rate);
+    }
     // Notify the page that the command refs are live, so it can drain any pre-mount
     // Toolbar clicks queued in pendingCommandsRef. Calls into the refs above resolve
     // to GameSession.setSpeedMultiplier/togglePaused, which queue internally until
@@ -216,10 +223,11 @@ export function GameCanvas({
       if (commandPauseRef) commandPauseRef.current = null;
       if (commandMuteRef) commandMuteRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
+      if (commandTaxRef) commandTaxRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandShowRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandShowRef, commandTaxRef, onCommandsReady]);
 
   return (
     <div

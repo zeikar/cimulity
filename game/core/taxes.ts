@@ -16,6 +16,17 @@ export const TAX: Record<TaxRate, { perPerson: number; happiness: number; pace: 
   high: { perPerson: 36, happiness: -0.15, pace: 1 / 2 },
 };
 
+export function isTaxRate(value: unknown): value is TaxRate {
+  return value === 'low' || value === 'normal' || value === 'high';
+}
+
+/** What growth pass number `pass` adds to a building's age: `pace` on average, but always whole, because ages are saved. */
+export function ageStep(rate: TaxRate, pass: number): number {
+  if (rate === 'low') return pass % 3 === 0 ? 2 : 1;
+  if (rate === 'high') return pass % 2 === 0 ? 0 : 1;
+  return 1;
+}
+
 /** What one building pays a month. */
 export function buildingTax(b: Building, rate: TaxRate, powered: boolean): number {
   if (b.abandoned) return 0;

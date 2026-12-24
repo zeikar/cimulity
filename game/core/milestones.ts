@@ -34,6 +34,9 @@ export function requiredMilestone(type: StructureType): number {
   return REQUIRED_MILESTONE[type];
 }
 
+/** Index of the tier from which the player chooses the tax; see World.chooseTaxRate. */
+export const CITY = 3;
+
 /** Index of the tier from which services reach further; see World.serviceRange. */
 export const METROPOLIS = 4;
 

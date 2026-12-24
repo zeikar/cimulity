@@ -38,10 +38,11 @@ import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { isDowntown } from './downtown';
-import { METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
+import { CITY, METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
 import { METROPOLIS_SERVICE_RANGE_TILES, SERVICE_RANGE_TILES } from './serviceCoveragePropagation';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
-import { buildingTax } from './taxes';
+import { TAX, ageStep, buildingTax } from './taxes';
+import type { TaxRate } from './taxes';
 import { BLACKOUT_HAPPINESS } from './blackout';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
 
@@ -82,8 +83,8 @@ export const SERVICE_INTERVAL = 16;
  */
 export const TRAFFIC_INTERVAL = 16;
 /**
- * Minimum growth-opportunity count (age) before a building may gain density.
- * Unit: growth opportunities (same as GROWTH_COOLDOWN_INTERVALS).
+ * Minimum age before a building may gain density.
+ * Unit: growth passes at the normal tax (same as GROWTH_COOLDOWN_INTERVALS); see `ageStep` in taxes.ts.
  */
 export const DENSITY_COOLDOWN_INTERVALS = 24;
 /** Initial city treasury balance. */
@@ -348,6 +349,9 @@ export class World {
    * population, so it cannot be derived. Raised only by the growth pass in `tick()`.
    */
   private milestone: number = 0;
+  /** The rate in force, and the one that the next settlement brings into force. Both persisted. */
+  private taxRate: TaxRate = 'normal';
+  private nextTaxRate: TaxRate = 'normal';
   /** 0-based elapsed days; incremented once per tick() (1 tick = 1 day). */
   private day: number = 0;
   /** Lazily allocated on first getLandValue() call. */
@@ -553,6 +557,31 @@ export class World {
     if (!isValidMilestone(n)) return false;
     this.milestone = n;
     return true;
+  }
+
+  getTaxRate(): TaxRate {
+    return this.taxRate;
+  }
+
+  getNextTaxRate(): TaxRate {
+    return this.nextTaxRate;
+  }
+
+  /**
+   * Choose the tax from next month on; false below City. Not at once, because tax is taken on one day of the month:
+   * a player could have the growth of Low for 29 days and the money of High on the last.
+   */
+  chooseTaxRate(rate: TaxRate): boolean {
+    if (this.milestone < CITY) return false;
+    this.nextTaxRate = rate;
+    return true;
+  }
+
+  /** Set the rate in force and the chosen one directly. Only the settlement in tick(), loading, tests and dev call it; the player's way is chooseTaxRate. */
+  setTaxRates(now: TaxRate, next: TaxRate): void {
+    this.taxRate = now;
+    this.nextTaxRate = next;
+    this.markHappinessDirty();
   }
 
   /** Lazy-allocate and return the LandValueMap instance. */
@@ -981,7 +1010,7 @@ export class World {
     // With only abandoned homes left there are no people, and so nobody in the dark.
     const blackout = darkPeople === 0 ? 0 : BLACKOUT_HAPPINESS * darkPeople / this.getPopulation();
 
-    this.happiness = clamp01(HAPPINESS_W_LAND * landScore + HAPPINESS_W_JOBS * unemploymentCutoffScore + HAPPINESS_W_BUDGET * budgetHealth - HAPPINESS_W_TRAFFIC * congestionIndex - blackout);
+    this.happiness = clamp01(HAPPINESS_W_LAND * landScore + HAPPINESS_W_JOBS * unemploymentCutoffScore + HAPPINESS_W_BUDGET * budgetHealth - HAPPINESS_W_TRAFFIC * congestionIndex - blackout + TAX[this.taxRate].happiness);
     this.happinessDirty = false;
   }
 
@@ -996,14 +1025,14 @@ export class World {
   }
 
   /**
-   * Tax income for one settled month, at the current (pre-growth) population; half from buildings without power.
+   * Tax income for one settled month, at the current (pre-growth) population and the rate in force; half from buildings without power.
    * Read by the settlement in tick(), by recomputeHappiness (the budgetHealth flow term),
    * by tests, and by the HUD's projected net flow.
    */
   monthlyTaxIncome(): number {
     let sum = 0;
     for (const building of this.map.getBuildings().iterBuildings()) {
-      sum += buildingTax(building, 'normal', isBuildingPowered(building, this.getPowerMap()));
+      sum += buildingTax(building, this.taxRate, isBuildingPowered(building, this.getPowerMap()));
     }
     return sum;
   }
@@ -1027,8 +1056,8 @@ export class World {
 
   /**
    * Reset to a blank city: clear the map, the tick counter, the calendar, the treasury, the
-   * milestone (back to the first tier), and the service-funding ratio (restored to fully funded,
-   * so a fresh city never starts frozen).
+   * milestone (back to the first tier), the tax rates (Normal), and the service-funding ratio
+   * (restored to fully funded, so a fresh city never starts frozen).
    * Also clears the StructureMap and zeroes the PowerMap backing array so subsequent
    * `isPowered` reads start clean.
    * installTerrain creates a fresh Terrain and bumps terrainRev — SelectionRenderer's
@@ -1070,6 +1099,7 @@ export class World {
     this.money = STARTING_FUNDS;
     this.serviceFunding = FUNDING_FULL_PER_MILLE;
     this.milestone = 0;
+    this.setTaxRates('normal', 'normal');
     this.landValueDirty = false;
 
     if (!regenerate) {
@@ -1144,7 +1174,8 @@ export class World {
    *      persisted per-mille ratio (`serviceFunding`, via `fundingPerMille`), which step 6
    *      below reads as a hard freeze on structure-grow, level-up, density, and merge until a
    *      month settles fully paid again. While a building has no power, the month ends with at
-   *      least POWER_PLANT_COST, so a blackout can always be repaired.
+   *      least POWER_PLANT_COST, so a blackout can always be repaired. Last, the tax rate chosen
+   *      during the month comes into force, so the growth pass below already runs at its pace.
    *   6. Zone growth: gated on tickCount % ZONE_GROWTH_INTERVAL === 0.
    *      Hard funding freeze: unless the latest settlement (this tick's, on a coincident tick)
    *      paid upkeep in full, no building structure-grows, levels up, gains density, or
@@ -1153,6 +1184,8 @@ export class World {
    *      Homes wait longer or shorter between structure-grow and level-up steps depending on
    *      happiness (migrationPace.ts). Happiness never decides whether a home may grow, and no
    *      other building, spawn, density, merge or abandonment rule reads it.
+   *      The tax rate sets how fast every building ages (`ageStep` in taxes.ts), and so scales
+   *      every wait: structure-grow, level-up, density and merge.
    *      Growth reads `landValue` as a frozen snapshot recomputed at the start of this
    *      tick (when dirty or on cadence). The growth pass mutates Building.level/density/age
    *      but NOT `landValue` or any influence input. If a future rule mutates influence
@@ -1270,6 +1303,7 @@ export class World {
         // The help must not buy growth, also not through savings that were help the month before.
         this.serviceFunding = fundingPerMille(Math.min(due, tax), due);
       }
+      this.setTaxRates(this.nextTaxRate, this.nextTaxRate);
     }
 
     // Pass 2: Zone growth — only on growth ticks.
@@ -1289,7 +1323,7 @@ export class World {
       // month boundary and a growth tick is gated by THIS month's payment. A hard gate on every
       // growth MUTATION below (structure-grow, level-up, density, merge) — never on spawn
       // (Branch A widens the tax base, which is how an underfunded city recovers), never on
-      // `age += 1` (eligibility keeps accruing, as during dereliction), and never on the
+      // the age step (eligibility keeps accruing, as during dereliction), and never on the
       // abandonment sweep below (its verdict must read only inputs `abandoned` cannot change,
       // and abandoning shrinks the tax base that pays upkeep — see its comment).
       const upkeepFunded = this.serviceFunding === FUNDING_FULL_PER_MILLE;
@@ -1410,8 +1444,9 @@ export class World {
         if (!hasFrontageRoadAccess(existing, this)) continue;
         if (!isBuildingPowered(existing, pw)) continue;
 
-        // Age every building once per growth-opportunity (this tick).
-        existing.age += 1;
+        // Every wait below and in canMerge reads this age. The tax sets how fast it builds up, not how long the wait is:
+        // with a shorter wait one month of Low would set free all the growth that months of High had held back.
+        existing.age += ageStep(this.taxRate, this.tickCount / ZONE_GROWTH_INTERVAL);
 
         // Abandonment freeze: a derelict (or just-re-occupied) building does not GROW this
         // tick — this skip precedes every growth mutation below, and the merge loop skips

@@ -134,7 +134,7 @@ function buildingInfo(world: World, building: Building, powered: boolean): TileB
     density: building.density,
     abandoned: building.abandoned,
     capacity: buildingCapacity(building),
-    tax: buildingTax(building, 'normal', powered),
+    tax: buildingTax(building, world.getTaxRate(), powered),
     upkeep: buildingUpkeep(building),
     besideRoad: touchesRoad(world.getMap(), building.footprint),
     lotWidth: lotWidthAlongFrontage(lot, building.frontage),

@@ -1,13 +1,15 @@
-// StatsPanel: the city's exact numbers and five sparkline charts.
+// StatsPanel: the city's exact numbers, the choice of the tax rate and five sparkline charts.
 
+import type { TaxRate } from '@/game/core/taxes';
 import type { TickUpdate } from '@/game/engine';
 import type { BudgetStatus } from '@/app/hooks/budgetStatus';
 import type { LaborStatus } from '@/app/hooks/laborStatus';
 import type { MigrationStatus } from '@/app/hooks/migrationStatus';
 import type { StatsSample } from '@/app/hooks/sampleStats';
+import { taxText } from '@/app/hooks/taxText';
 import { formatNumber, percentDown } from '@/app/hooks/toolInfo';
 import { StatChart } from './StatChart';
-import { Panel, Row } from './ui';
+import { BUTTON, ON, Panel, Row } from './ui';
 
 interface StatsPanelProps {
   sim: TickUpdate;
@@ -16,13 +18,15 @@ interface StatsPanelProps {
   migration: MigrationStatus;
   samples: StatsSample[];
   className: string;
+  onTax: (rate: TaxRate) => void;
   onClose: () => void;
 }
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-export function StatsPanel({ sim, budget, labor, migration, samples, className, onClose }: StatsPanelProps) {
+export function StatsPanel({ sim, budget, labor, migration, samples, className, onTax, onClose }: StatsPanelProps) {
   const { date, demand } = sim;
+  const tax = taxText(sim);
   return (
     <Panel title="Stats" note={`Year ${date.year}, Month ${date.month}, Day ${date.day}`} className={className} onClose={onClose}>
       <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
@@ -30,6 +34,20 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
       <Row label="Upkeep">{formatNumber(sim.monthlyUpkeep)} a month</Row>
       <Row label="Upkeep paid last month"><span className={budget.underfunded ? 'text-bad' : ''}>{budget.fundedPercent}%</span></Row>
+      {tax && (
+        <>
+          <p className="mt-1.5 text-dim">Tax rate</p>
+          <div role="group" aria-label="Tax rate" className="mt-1 grid grid-cols-3 gap-1">
+            {tax.buttons.map(({ rate, name, net, chosen }) => (
+              <button key={rate} aria-pressed={chosen} className={`${BUTTON} h-11 ${chosen ? ON : ''}`} onClick={() => onTax(rate)}>
+                <span className="block">{name}</span>
+                <span className={`block text-[12px] ${net < 0 ? 'text-bad' : ''}`}>{net > 0 && '+'}{formatNumber(net)}</span>
+              </button>
+            ))}
+          </div>
+          <p className="pt-1 text-[12px] text-dim">{tax.line}</p>
+        </>
+      )}
       <div className="my-1.5 border-t border-line" />
       <Row label="Workers">{formatNumber(labor.workforce)}</Row>
       <Row label="Without a job">{formatNumber(labor.withoutJobs)} ({labor.ratePercent}%)</Row>

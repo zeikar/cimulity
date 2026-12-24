@@ -8,6 +8,7 @@ import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
+import type { TaxRate } from '@/game/core/taxes';
 import type { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
@@ -22,13 +23,14 @@ const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
 
 /** Replaces the tier advice from Town on, where every building it names is unlocked. */
 const UNHAPPY_ADVICE = 'Unhappy cities fill slowly: add jobs, services and parks.';
+const HIGH_TAX_ADVICE = 'High tax makes people unhappy: lower it in Stats, or add parks.';
 /** First tier whose advice gives way to it. */
 const UNHAPPY_ADVICE_FROM = 2;
 
 const REWARD: readonly string[] = [
   `Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? Level costs ${TERRAIN_COST[1]} a tile.`,
   'Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5.',
-  'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Tall buildings cost more to serve, so income slows as the city grows up.',
+  'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Tall buildings cost more to serve, so income slows as the city grows up. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
   'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by your busiest roads (Data, Traffic). Jobs, services and parks keep people happy.',
   'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.',
 ];
@@ -47,6 +49,9 @@ export type MilestoneInput = {
   missingForGrowth: readonly StructureType[];
   offRoad: readonly StructureType[];
   blackout: Blackout | null;
+  /** In force, and chosen for next month. */
+  taxRate: TaxRate;
+  nextTaxRate: TaxRate;
   /** See stepOf in cityStatus.ts. */
   nextStep: NextStep | null;
   employed: number;
@@ -166,10 +171,10 @@ function goalOf(population: number, milestone: number): MilestoneStatus['goal'] 
 }
 
 /** Only once the people are there: until then it can still change. */
-function missingHappiness({ population, milestone, happiness }: MilestoneInput): string | null {
+function missingHappiness({ population, milestone, happiness, nextTaxRate }: MilestoneInput): string | null {
   const next = MILESTONES[milestone + 1];
   if (next?.happiness === undefined || population < next.population || happiness >= next.happiness) return null;
-  return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): add jobs and parks.`;
+  return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): ${nextTaxRate === 'low' ? 'add jobs and parks' : 'cut taxes or add parks'}.`;
 }
 
 function missingStations({ milestone, centralStations, money }: MilestoneInput): { text: string; tooDear: boolean } | null {
@@ -191,7 +196,7 @@ function adviceOf(input: MilestoneInput): string | null {
   const unhappy = isUnhappy(input);
   // Land left over beside buildings that stand holds a city back less than unhappiness does.
   if (nextStep !== null && !done && !(unhappy && nextStep.partly)) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
-  if (unhappy) return UNHAPPY_ADVICE;
+  if (unhappy) return input.taxRate === 'high' && input.nextTaxRate === 'high' ? HIGH_TAX_ADVICE : UNHAPPY_ADVICE;
   if (done) return null;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
   if (apart && !wanted.includes('residential')) return APART;

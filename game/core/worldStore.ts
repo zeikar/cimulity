@@ -95,7 +95,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  *          getLaborMarket, markLaborDirty, recomputeLaborIfDirty, recomputeLabor,
  *          getEmployed, getUnemployed, getJobsCapacity,
  *          getServiceFundingPerMille, setServiceFundingPerMille, monthlyTaxIncome, monthlyUpkeep,
- *          getMilestone, setMilestone,
+ *          getMilestone, setMilestone, getTaxRate,
  *          getStructureMap
  *   GameMap: getBuildings, setTileAndReconcile
  *   BuildingMap: getBuildingAt, getBuilding, iterBuildings, getAllBuildings,
@@ -130,6 +130,8 @@ function hasCurrentWorldApi(world: World): boolean {
   if (typeof world.getMilestone !== 'function' || typeof world.setMilestone !== 'function') {
     return false;
   }
+  // Tax rate API: one probe for the methods that were added together.
+  if (typeof world.getTaxRate !== 'function') return false;
   // GameMap (added in Task 10): atomic tile/building reconcile + buildings access.
   if (typeof world.getMap !== 'function') return false;
   const map = world.getMap();

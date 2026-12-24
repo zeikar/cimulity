@@ -29,6 +29,7 @@ import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
 import { lockedToolMessage } from '@/app/hooks/milestoneStatus';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
+import type { TaxRate } from '@/game/core/taxes';
 import { getWorld, saveWorld } from '@/game/core/worldStore';
 
 // Without the debug panel, camera and FPS updates have no reader, so panning must not render React.
@@ -66,6 +67,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const pauseCommandRef = useRef<(() => void) | null>(null);
   const muteCommandRef = useRef<(() => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
+  const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
   /**
    * Toolbar clicks that arrive before GameCanvas populates the command refs
    * are buffered here and drained inside `handleCommandsReady` (which
@@ -151,6 +153,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const handleMuteClick = useCallback(() => muteCommandRef.current?.(), []);
   const handleShow = useCallback((tile: TileCoord) => showCommandRef.current?.(tile), []);
+  const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
 
   const handleCommandsReady = useCallback(() => {
     const pending = pendingCommandsRef.current;
@@ -201,6 +204,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandPauseRef={pauseCommandRef}
         commandMuteRef={muteCommandRef}
         commandShowRef={showCommandRef}
+        commandTaxRef={taxCommandRef}
         onCommandsReady={handleCommandsReady}
         onSpeedChange={handleSpeedSync}
         onPauseChange={handlePauseSync}
@@ -237,7 +241,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
           </div>
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={setDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
-          {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
+          {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}
           {IS_DEV && (
             <DebugPanel
               selectedTile={selectedTile}

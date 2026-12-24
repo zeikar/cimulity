@@ -10,6 +10,7 @@ import { afterEach, expect } from 'vitest';
 import { World } from '../core/World';
 import type { Building } from '../core/Building';
 import { NEUTRAL_HAPPINESS } from '../core/migrationPace';
+import { CITY } from '../core/milestones';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag } from './CommandDispatcher';
 
@@ -29,7 +30,7 @@ afterEach(() => {
 export const neutral = () => NEUTRAL_HAPPINESS;
 export const lowest = () => 0;
 
-export const CITY = 3;
+export { CITY };
 export const STATIONS: readonly (readonly [Tool, number, number])[] = [
   [Tool.WATER_TOWER, 22, 9],
   [Tool.POLICE_STATION, 7, 7],

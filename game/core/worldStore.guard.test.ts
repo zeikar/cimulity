@@ -99,6 +99,7 @@ function makeFullApiStub() {
     monthlyUpkeep: () => 0,
     getMilestone: () => 0,
     setMilestone: () => false,
+    getTaxRate: () => 'normal',
     getMap: () => ({
       getBuildings: () => ({
         getBuildingAt: () => null,
@@ -207,6 +208,19 @@ describe('getWorld — sentinel: stub missing getServiceCoverageMap → fresh Wo
     expect(typeof result.markServiceDirty).toBe('function');
     expect(typeof result.recomputeServiceIfDirty).toBe('function');
     expect(typeof result.recomputeService).toBe('function');
+  });
+});
+
+describe('getWorld — a stub without getTaxRate → fresh World', () => {
+  it('keeps the full stub and discards it once getTaxRate is gone', () => {
+    const stub = makeFullApiStub();
+    const stash = globalThis as unknown as { __cimulityWorld: unknown; __cimulityWorldGuard: string };
+    stash.__cimulityWorld = stub;
+    stash.__cimulityWorldGuard = 'service-v24';
+    expect(getWorld()).toBe(stub);
+
+    delete (stub as Partial<typeof stub>).getTaxRate;
+    expect(getWorld()).toBeInstanceOf(World);
   });
 });
 

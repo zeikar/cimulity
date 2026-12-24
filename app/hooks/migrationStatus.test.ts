@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GROWTH_COOLDOWN_INTERVALS } from '@/game/core/growthConstants';
 import { homeCooldown, migrationPace } from '@/game/core/migrationPace';
+import { TAX } from '@/game/core/taxes';
 import { SPELL_TICKS, migrationStatus, slowedLately } from './migrationStatus';
 import type { StatsSample } from './sampleStats';
 
-const city = { happiness: 0.7, monthlyNet: 0, residentialDemand: 0.1, growthBuildingsStanding: true, underfunded: false, homesDark: false };
+const city = { happiness: 0.7, monthlyNet: 0, residentialDemand: 0.1, growthBuildingsStanding: true, underfunded: false, homesDark: false, taxPace: 1 };
 
 describe('migrationStatus', () => {
   it.each([
@@ -29,6 +30,15 @@ describe('migrationStatus', () => {
   it('never reports a slowdown while the city runs a deficit, because there is none', () => {
     expect(migrationStatus({ ...city, happiness: 0.3, monthlyNet: -1 })).toEqual({ text: 'at the usual pace', slowed: false });
     expect(migrationStatus({ ...city, happiness: 0.8, monthlyNet: -1 }).text).toBe('20% faster');
+  });
+  it.each([
+    ['low', 0.7, '33% faster', false],
+    ['low', 0.65, '20% faster', true],
+    ['high', 0.7, '50% slower', false],
+    ['high', 0.95, '25% slower', false],
+    ['high', 0.4, '75% slower', true],
+  ] as const)('at the %s tax and happiness %f homes fill %s, but only unhappiness counts as slowed', (rate, happiness, text, slowed) => {
+    expect(migrationStatus({ ...city, happiness, taxPace: TAX[rate].pace })).toEqual({ text, slowed });
   });
   it('says not now while no home can fill, whatever the happiness', () => {
     const idle = { text: 'not now', slowed: false };

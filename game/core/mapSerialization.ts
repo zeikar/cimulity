@@ -22,6 +22,7 @@ import { isStructureType, structureFootprintSize } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 import { isValidFundingPerMille } from './serviceFunding';
 import { isValidMilestone } from './milestones';
+import { isTaxRate } from './taxes';
 
 /**
  * World-envelope version — owned by serializeWorld/deserializeWorldInto.
@@ -30,6 +31,9 @@ import { isValidMilestone } from './milestones';
  * Bumped 20 -> 21 because the envelope gains `ms` (the highest milestone reached) and `t[]`/`s[]`
  * gain `central_station`; the highest milestone cannot be derived from a v20 save, so per
  * CLAUDE.md's "no migration" rule it is rejected outright rather than backfilled with a default.
+ *
+ * `tx` (the tax rates) came later without a bump, and that is no migration: there is no old format and no second
+ * code path. A save without it means Normal, now and later, and a city on Normal is still written without it.
  */
 export const WORLD_SAVE_VERSION = 21;
 
@@ -127,6 +131,9 @@ export function serializeWorld(world: World): string {
     anc: [structure.anchor.x, structure.anchor.y],
   }));
 
+  // Both, because one value would let a reload bring a choice into force before the month ends.
+  const tx = [world.getTaxRate(), world.getNextTaxRate()];
+
   const data = {
     v: WORLD_SAVE_VERSION,
     w,
@@ -137,6 +144,7 @@ export function serializeWorld(world: World): string {
     d: world.getElapsedDays(),
     sf: world.getServiceFundingPerMille(),
     ms: world.getMilestone(),
+    tx: tx.some((rate) => rate !== 'normal') ? tx : undefined,
     b,
     s,
     terrain: world.getTerrain().toJSON(),
@@ -154,6 +162,7 @@ interface WorldSaveData {
   d: number;
   sf: number; // service-funding per-mille, integer 0..1000 (see serviceFunding.ts)
   ms: number; // highest milestone reached, index into MILESTONES (see milestones.ts)
+  tx?: unknown; // [tax rate in force, tax rate chosen for next month] (see taxes.ts); absent when both are normal
   b: unknown[];
   s: unknown[];
   terrain: unknown;
@@ -520,6 +529,8 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   world.setServiceFundingPerMille(data.sf);
   // Exactly as stored, never raised from the loaded population: a tier is only earned in play.
   world.setMilestone(data.ms);
+  // Anything else stays Normal, as the reset above left it: no other data depends on it, so it is no reason to refuse a city.
+  if (Array.isArray(data.tx) && data.tx.length === 2 && data.tx.every(isTaxRate)) world.setTaxRates(data.tx[0], data.tx[1]);
 
   // Land value and service coverage are not persisted — mark dirty so the first tick after load recomputes.
   // Demand is dirtied via the markLaborDirty() cascade below.

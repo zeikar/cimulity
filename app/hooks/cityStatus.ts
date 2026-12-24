@@ -4,6 +4,8 @@
 import type { BuildingType } from '@/game/core/Building';
 import { BUILDING_TYPES, wantedTypes } from '@/game/core/nextStep';
 import type { NextStep } from '@/game/core/nextStep';
+import { CITY } from '@/game/core/milestones';
+import { TAX } from '@/game/core/taxes';
 import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import { budgetStatus } from './budgetStatus';
@@ -33,9 +35,13 @@ function stepOf({ milestone, nextSteps }: TickUpdate, wanted: readonly BuildingT
   return nextSteps.find(({ types, partly }) => milestone === 0 || !partly || wanted.includes(types[0])) ?? null;
 }
 
+function budgetOf(sim: TickUpdate): BudgetStatus {
+  return budgetStatus({ ...sim, taxCanRise: sim.milestone >= CITY && sim.nextTaxRate !== 'high' });
+}
+
 function migrationOf(sim: TickUpdate): MigrationStatus {
-  const { netFlow, underfunded } = budgetStatus(sim);
-  return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded, homesDark: sim.blackout?.homesDark ?? false });
+  const { netFlow, underfunded } = budgetOf(sim);
+  return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded, homesDark: sim.blackout?.homesDark ?? false, taxPace: TAX[sim.taxRate].pace });
 }
 
 export function sampleOf(sim: TickUpdate): StatsSample {
@@ -46,7 +52,7 @@ export function sampleOf(sim: TickUpdate): StatsSample {
 /** `samples` end with the present. */
 export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { labor: LaborStatus; budget: BudgetStatus; migration: MigrationStatus; milestone: MilestoneStatus } {
   const labor = laborStatus(sim);
-  const budget = budgetStatus(sim);
+  const budget = budgetOf(sim);
   const wanted = wantedLately(samples);
   const milestone = milestoneStatus({
     ...sim,

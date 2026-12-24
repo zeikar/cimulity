@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { World } from './World';
+import type { TaxRate } from './taxes';
 import { TileType, createTile } from './Tile';
 import { serializeWorld, deserializeWorldInto, WORLD_SAVE_VERSION } from './mapSerialization';
 
@@ -422,6 +423,39 @@ describe('v21 serialization', () => {
 
     // Target must be unmodified through all five rejections.
     expect(target.getMap().getTile(0, 0)?.type).toBe(TileType.ROAD);
+  });
+
+  describe('the tax rates', () => {
+    const withRates = (now: TaxRate, next: TaxRate) => {
+      const world = new World(4, 4, { regenerate: false });
+      world.setTaxRates(now, next);
+      return world;
+    };
+    const rates = (world: World) => [world.getTaxRate(), world.getNextTaxRate()];
+
+    it('are absent while both are Normal, and such a save is written back byte for byte', () => {
+      const text = serializeWorld(withRates('normal', 'normal'));
+      expect(text).not.toContain('tx');
+      const loaded = withRates('high', 'low');
+      expect(deserializeWorldInto(loaded, text)).toBe(true);
+      expect(rates(loaded)).toEqual(['normal', 'normal']);
+      expect(serializeWorld(loaded)).toBe(text);
+    });
+
+    it.each<[TaxRate, TaxRate]>([['normal', 'high'], ['high', 'normal'], ['low', 'high'], ['high', 'high']])('come back as they were: %s now, %s next month', (now, next) => {
+      const text = serializeWorld(withRates(now, next));
+      expect(JSON.parse(text).tx).toEqual([now, next]);
+      const loaded = withRates('normal', 'normal');
+      expect(deserializeWorldInto(loaded, text)).toBe(true);
+      expect(rates(loaded)).toEqual([now, next]);
+      expect(serializeWorld(loaded)).toBe(text);
+    });
+
+    it.each(['high', ['high'], ['high', 'high', 'high'], ['high', 'most'], [1, 2], null, {}])('are Normal when damaged, and the city still loads: %j', (tx) => {
+      const loaded = withRates('low', 'low');
+      expect(deserializeWorldInto(loaded, JSON.stringify({ ...JSON.parse(serializeWorld(withRates('normal', 'normal'))), tx }))).toBe(true);
+      expect(rates(loaded)).toEqual(['normal', 'normal']);
+    });
   });
 
   it('rejects v18 to v20 saves (only v21 is native)', () => {

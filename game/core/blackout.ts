@@ -38,11 +38,12 @@ export function blackout(world: World): Blackout | null {
   const toPlant = ({ x, y }: TileCoord) => Math.min(...plants.map(({ anchor }) => Math.hypot(anchor.x - x, anchor.y - y)));
   const nearest = dark.reduce((best, building) => (toPlant(building.anchor) < toPlant(best.anchor) ? building : best));
   const missing = missingPower(world);
+  const rate = world.getTaxRate();
   return {
     dark: dark.length,
     total: buildings.length,
     homesDark: !buildings.some((building) => building.type === 'residential' && isBuildingPowered(building, power)),
-    lostTax: dark.reduce((sum, building) => sum + buildingTax(building, 'normal', true) - buildingTax(building, 'normal', false), 0),
+    lostTax: dark.reduce((sum, building) => sum + buildingTax(building, rate, true) - buildingTax(building, rate, false), 0),
     cause: missing === 'join' && !touchesRoad(world.getMap(), nearest.footprint) ? 'road' : missing,
     at: missing === 'plant' ? null : missing === 'plant-road' ? plants[0].anchor : nearest.anchor,
   };

@@ -7,6 +7,9 @@ import { canExtendStructure, footprintCells, maxDensityForLot, structureDepth } 
 import type { Rect } from './buildingFootprint';
 import { lotBboxOf } from './buildingFootprint';
 import { FUNDING_FULL_PER_MILLE } from './serviceFunding';
+import type { Building } from './Building';
+import { NEUTRAL_HAPPINESS } from './migrationPace';
+import type { TaxRate } from './taxes';
 import { TileType, createTile } from './Tile';
 import { executeClick } from '../engine/CommandDispatcher';
 import { Tool } from '../tools/Tool';
@@ -904,6 +907,31 @@ describe("World.tick() — merge (Branch B'')", () => {
     expect(spy).toHaveBeenCalledTimes(2);
 
     spy.mockRestore();
+  });
+
+  it.each<[TaxRate, { levelUp: number; density: number; merge: (age: number) => number }]>([
+    ['low', { levelUp: 6, density: 18, merge: (age) => Math.ceil(age * 3 / 4) }],
+    ['normal', { levelUp: 8, density: 24, merge: (age) => age }],
+    ['high', { levelUp: 15, density: 47, merge: (age) => 2 * age - 1 }],
+  ])('a new building waits for its level, its density and its merge as long as the %s tax says', (rate, passes) => {
+    /** Growth passes until `done`, for `n` homes that have just grown last. */
+    const wait = (n: number, change: Partial<Building>, done: (homes: Building[]) => boolean) => {
+      const { world } = setupMergeStrip(n);
+      // Homes at exactly the base cooldown, or each rate would also move happiness.
+      vi.spyOn(World.prototype as unknown as { recomputeHappiness(): void }, 'recomputeHappiness').mockImplementation(() => { world['happiness'] = NEUTRAL_HAPPINESS; });
+      world.setTaxRates(rate, rate);
+      for (const home of residentialOf(world)) Object.assign(home, { age: 0, ...change });
+      for (let pass = 1; pass <= 60; pass++) {
+        oneGrowthTick(world);
+        if (done(residentialOf(world))) return pass;
+      }
+      return Infinity;
+    };
+    expect(stagger(0)).toBe(0);
+    expect(wait(1, { level: 4, density: 0 }, ([home]) => home.level === 5)).toBe(passes.levelUp);
+    expect(wait(1, { density: 0 }, ([home]) => home.density === 1)).toBe(passes.density);
+    expect(wait(2, {}, (homes) => homes.length === 1)).toBe(passes.merge(GROWTH_COOLDOWN_INTERVALS + Math.max(stagger(0), stagger(1))));
+    vi.restoreAllMocks();
   });
 
   it('bulldoze regression: bulldozing anchor of a 2×4 merged building removes all 8 cells', () => {

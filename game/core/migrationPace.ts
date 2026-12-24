@@ -15,6 +15,7 @@ export const MIGRATION_PACE_MAX = 1.5;
  * slower than the base cooldown: small towns outgrow the upkeep through them, and a treasury that
  * runs out first freezes all growth until the player demolishes something. That reason ends
  * at level 3, because a taller home earns less (buildingUpkeep in World.ts); small towns still need the rule.
+ * A high tax halves the speed of every building even then (ageStep in taxes.ts): only a City can choose one.
  */
 export function migrationPace(happiness: number, monthlyNet: number): number {
   const pace = 1 + MIGRATION_PACE_SLOPE * (happiness - NEUTRAL_HAPPINESS);

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { BuildingType } from '../core/Building';
 import { BLACKOUT_HAPPINESS, blackout } from '../core/blackout';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille } from '../core/serviceFunding';
+import type { TaxRate } from '../core/taxes';
 import { TileType, createTile } from '../core/Tile';
 import { DAYS_PER_MONTH, HAPPINESS_W_BUDGET, HAPPINESS_W_JOBS, POWER_PLANT_COST, budgetHealthScore } from '../core/World';
 import type { World } from '../core/World';
@@ -134,12 +135,13 @@ describe('the help at the end of a month', () => {
   });
 });
 
-describe('a city without money always comes back from a blackout', () => {
+describe.each<TaxRate>(['low', 'normal', 'high'])('a city without money always comes back from a blackout, at the %s tax', (rate) => {
   /** A finished town at 0 money; `demolish` takes its plant, and maybe more. */
   const broken = (demolish: (world: World) => void) => {
     const world = flatWorld();
     servicedTown(world, BLOCKS.length);
     run(world, 400);
+    world.setTaxRates(rate, rate);
     const people = world.getPopulation();
     expect(people).toBeGreaterThan(500);
     demolish(world);

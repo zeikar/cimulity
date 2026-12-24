@@ -36,6 +36,7 @@ import { missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { nextSteps } from '../core/nextStep';
 import { blackout } from '../core/blackout';
 import type { Blackout } from '../core/blackout';
+import type { TaxRate } from '../core/taxes';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
 import { isStructureType } from '../core/StructureMap';
@@ -89,7 +90,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 21 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 23 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -125,14 +126,17 @@ export interface TickUpdate {
   offRoad: readonly StructureType[];
   /** Null while every building has power. */
   blackout: Blackout | null;
+  /** The rate `monthlyIncome` is at, and the one that comes into force at the month's end. */
+  taxRate: TaxRate;
+  nextTaxRate: TaxRate;
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
   /** See nextStep.ts. */
   nextSteps: readonly NextStep[];
 }
 
-/** What the goal card and the toolbar need from the map, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'centralStations' | 'nextSteps'> {
+/** What the goal card, the tax buttons and the toolbar need, for every place that emits a TickUpdate. */
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
@@ -141,6 +145,8 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'm
     missingForGrowth: missingForGrowth(structures),
     offRoad: world ? offRoad(world.getMap(), structures) : [],
     blackout: world && blackout(world),
+    taxRate: world?.getTaxRate() ?? 'normal',
+    nextTaxRate: world?.getNextTaxRate() ?? 'normal',
     centralStations: centralStationCount(structures),
     nextSteps: world ? nextSteps(world) : [],
   };
@@ -299,6 +305,14 @@ export class GameSession {
     const muted = !this.soundPlayer.isMuted();
     this.soundPlayer.setMuted(muted);
     this.callbacks.onMuteChange?.(muted);
+  }
+
+  /** Choose the tax from next month on. */
+  chooseTaxRate(rate: TaxRate): void {
+    if (!this.world?.chooseTaxRate(rate)) return;
+    this.scheduleSave();
+    // While paused no tick would show it.
+    this.callbacks.onTickUpdate?.(tickUpdate(this.world));
   }
 
   /** Move the map to `tile`. */

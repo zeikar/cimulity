@@ -103,6 +103,7 @@ export default defineConfig({
         'app/hooks/citySummary.ts',
         'app/hooks/laborStatus.ts',
         'app/hooks/budgetStatus.ts',
+        'app/hooks/taxText.ts',
         'app/hooks/milestoneStatus.ts',
         'app/hooks/cityStatus.ts',
         'app/hooks/migrationStatus.ts',

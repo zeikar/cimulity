@@ -4,18 +4,18 @@ import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
-import { MILESTONES, METROPOLIS, missingForGrowth, missingForNext } from '@/game/core/milestones';
+import { CITY, MILESTONES, METROPOLIS, missingForGrowth, missingForNext } from '@/game/core/milestones';
 import type { NextStep } from '@/game/core/nextStep';
+import type { TaxRate } from '@/game/core/taxes';
 import { Tool } from '@/game/tools';
 
-const CITY = 3;
 const MEGACITY = MILESTONES.length - 1;
 const ALL_SERVICES = missingForNext(1, []);
 const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -140,8 +140,8 @@ describe('milestoneStatus', () => {
     const stations = 'Megacity needs 6 Central Stations (3 now). See busy roads in Data.';
     expect(status(2600, METROPOLIS, { centralStations: 3, happiness: 0.6 })).toMatchObject({ needs: stations, advice: null });
     expect(status(7999, METROPOLIS, { happiness: 0.6 }).needs).toBeNull();
-    expect(status(8000, METROPOLIS, { happiness: 0.619, centralStations: 3 }).needs).toBe('Megacity also needs 75% happiness (now 61%): add jobs and parks.');
-    expect(status(8000, METROPOLIS, { happiness: 0.7499 }).needs).toBe('Megacity also needs 75% happiness (now 74%): add jobs and parks.');
+    expect(status(8000, METROPOLIS, { happiness: 0.619, centralStations: 3 }).needs).toBe('Megacity also needs 75% happiness (now 61%): cut taxes or add parks.');
+    expect(status(8000, METROPOLIS, { happiness: 0.7499 }).needs).toBe('Megacity also needs 75% happiness (now 74%): cut taxes or add parks.');
     expect(status(8000, METROPOLIS, { happiness: 0.75, centralStations: 5 }).needs).toBe('Megacity needs 6 Central Stations (5 now). See busy roads in Data.');
     expect(status(8000, METROPOLIS, { happiness: 0.75 }).needs).toBeNull();
   });
@@ -177,6 +177,13 @@ describe('milestoneStatus', () => {
     expect(status(150, 1, { slowed }).advice).toBe('Zone more blocks, and give them all four services.');
   });
 
+  it('blames a high tax for unhappiness only while it is in force and still chosen', () => {
+    const at = (taxRate: TaxRate, nextTaxRate: TaxRate) => status(1200, CITY, { slowed: true, taxRate, nextTaxRate }).advice;
+    expect(at('high', 'high')).toBe('High tax makes people unhappy: lower it in Stats, or add parks.');
+    for (const [now, next] of [['high', 'normal'], ['normal', 'high'], ['low', 'low']] as const) expect(at(now, next)).toMatch(/^Unhappy cities/);
+    expect(status(8000, METROPOLIS, { happiness: 0.6, taxRate: 'high', nextTaxRate: 'low' }).needs).toMatch(/add jobs and parks\.$/);
+  });
+
   it('the unhappy advice outranks land left over beside buildings, but not homes without power', () => {
     const slope: NextStep = { firstHome: false, what: 'slope', types: ['residential'], partly: true };
     for (const milestone of [2, CITY, METROPOLIS, MEGACITY]) {
@@ -201,7 +208,7 @@ describe('milestoneMessage', () => {
   it.each([
     [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*Need flat ground\? Level costs 20 a tile\.$/],
     [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
-    [3, 'Your town is now a City!', 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\. Shaping land now costs 60 a tile\.$/],
+    [3, 'Your town is now a City!', 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
     [4, 'Your city is now a Metropolis!', 'Services now reach 27 tiles beside the road instead of 18, and 18 in the row behind instead of 12.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by your busiest roads \(Data, Traffic\)\. Jobs, services and parks keep people happy\. Shaping land now costs 150 a tile\.$/],
     [5, 'Your metropolis is now a Megacity!', 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
   ])('tier %i', (to, title, gives, body) => {

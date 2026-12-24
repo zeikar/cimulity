@@ -7,6 +7,7 @@ import { missingForGrowth } from '@/game/core/milestones';
 import { createRng } from '@/game/core/prng';
 import { World, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import { executeClick, executeDrag, tickUpdate } from '@/game/engine';
+import type { TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
 const { ROAD, POWER_PLANT, BULLDOZE, TERRAIN_UP, ZONE_RESIDENTIAL: HOMES, ZONE_COMMERCIAL: SHOPS, ZONE_INDUSTRIAL: INDUSTRY } = Tool;
@@ -424,6 +425,32 @@ describe('the advice from Village on, with every building in place', () => {
     expect(homes()).toBe('not now');
     city.build([ROAD, 10, 10, 12, 10]);
     expect(homes()).not.toBe('not now');
+  });
+
+  it('counts the tax in how fast homes fill, and speaks of it only where the player can choose it', () => {
+    const { world } = new City(3).build(...BUILT, ...FULL).run(3 * ZONE_GROWTH_INTERVAL);
+    const look = (change: Partial<TickUpdate>) => {
+      const sim = { ...tickUpdate(world), demand: { residential: 1, commercial: 1, industrial: 1 }, happiness: 0.7, ...change };
+      const { milestone, migration } = cityStatus(sim, [sampleOf(sim)]);
+      for (const text of [milestone.needs, milestone.advice]) expect(cardLines(text ?? ''), text!).toBeLessThanOrEqual(2);
+      expect(cardLines(milestone.notice?.text ?? ''), milestone.notice?.text).toBeLessThanOrEqual(3);
+      return { notice: milestone.notice?.text, needs: milestone.needs, homes: migration.text };
+    };
+    expect(look({ monthlyIncome: 1e6 }).homes).toBe('at the usual pace');
+    expect(look({ monthlyIncome: 1e6, taxRate: 'low' }).homes).toBe('33% faster');
+    expect(look({ monthlyIncome: 1e6, nextTaxRate: 'high' }).homes).toBe('at the usual pace');
+    expect(look({ monthlyIncome: 1e6, taxRate: 'high' }).homes).toBe('50% slower');
+
+    const poor = { money: 5000, monthlyIncome: 0, monthlyUpkeep: 1000 };
+    for (const [change, start] of [[{}, 'The money runs out'], [{ money: 0 }, 'The next month goes unpaid'], [{ serviceFundingPerMille: 990 }, 'Upkeep only 99% paid']] as const) {
+      expect(look({ ...poor, ...change }).notice).toMatch(new RegExp(`^${start}.* Raise the tax or (cut|bulldoze) spare services\\.$`));
+      // At High already chosen, or below City, there is no higher tax.
+      for (const none of [{ nextTaxRate: 'high' }, { milestone: 2 }] as const) expect(look({ ...poor, ...change, ...none }).notice).not.toContain('tax');
+    }
+
+    const almost = { monthlyIncome: 1e6, milestone: 4, missingForNext: [], population: 8000, happiness: 0.619 };
+    expect(look(almost).needs).toBe('Megacity also needs 75% happiness (now 61%): cut taxes or add parks.');
+    expect(look({ ...almost, nextTaxRate: 'low' }).needs).toBe('Megacity also needs 75% happiness (now 61%): add jobs and parks.');
   });
 
   it('names a plant that lost its last road, also while people have no jobs', () => {

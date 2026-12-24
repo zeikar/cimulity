@@ -1,4 +1,4 @@
-// migrationStatus: what Stats says about the effect of happiness on homes. Pure, and it calls
+// migrationStatus: what Stats says about the effect of happiness and tax on homes. Pure, and it calls
 // migrationPace, so the text cannot drift from the simulation.
 
 import { migrationPace } from '@/game/core/migrationPace';
@@ -24,6 +24,8 @@ export type MigrationInput = {
   underfunded: boolean;
   /** No home has power, so none grows. */
   homesDark: boolean;
+  /** How fast the tax rate in force lets buildings grow; see TAX in taxes.ts. */
+  taxPace: number;
 };
 
 export type MigrationStatus = {
@@ -33,11 +35,14 @@ export type MigrationStatus = {
   slowed: boolean;
 };
 
-export function migrationStatus({ happiness, monthlyNet, residentialDemand, growthBuildingsStanding, underfunded, homesDark }: MigrationInput): MigrationStatus {
+export function migrationStatus({ happiness, monthlyNet, residentialDemand, growthBuildingsStanding, underfunded, homesDark, taxPace }: MigrationInput): MigrationStatus {
   if (residentialDemand <= 0 || !growthBuildingsStanding || underfunded || homesDark) return { text: 'not now', slowed: false };
-  const percent = Math.round((migrationPace(happiness, monthlyNet) - 1) * 100);
-  const text = percent === 0 ? 'at the usual pace' : `${Math.abs(percent)}% ${percent < 0 ? 'slower' : 'faster'}`;
-  return { text, slowed: percent <= ADVICE_PERCENT };
+  const pace = migrationPace(happiness, monthlyNet);
+  const percent = (of: number) => Math.round((of - 1) * 100);
+  const change = percent(pace * taxPace);
+  const text = change === 0 ? 'at the usual pace' : `${Math.abs(change)}% ${change < 0 ? 'slower' : 'faster'}`;
+  // The advice is against unhappiness, which a player who chose a slow rate may not have.
+  return { text, slowed: percent(pace) <= ADVICE_PERCENT };
 }
 
 /** Whether the last lasting spell was a slowdown. `samples` end with the present. */
