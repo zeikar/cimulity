@@ -7,7 +7,7 @@ import { tileToScreenWithHeight } from '../IsoTransform';
 import { BuildingKit } from '../visuals/polygon/buildingKit';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
-import { drawZoneBuilding } from '../visuals/polygon/zoneBuildings';
+import { drawZoneBuilding, zoneLookOf } from '../visuals/polygon/zoneBuildings';
 import type { View } from './carTraffic';
 import { MAX_CHIMNEYS, SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter } from './quadWriter';
@@ -70,10 +70,11 @@ describe('smokingChimneys', () => {
     expect(kit.chimneys).toEqual([{ ...top, radius: expect.closeTo(Math.max(...rim.map(({ x }) => x)) - top.x) }]);
   });
 
-  it.each([[2, 2], [1, 2], [2, 1]])('are the stacks of a factory of %i by %i at work and the towers of the power plant', (w, h) => {
+  it.each([[2, 2], [1, 2], [2, 1]])('are the stacks of a factory of %i by %i at work, as its look has them, and the towers of the power plant', (w, h) => {
     const world = poweredWorld();
     addBuilding(world, 6, 3, { w, h });
-    const stacks = drawZoneBuilding({ type: 'industrial', level: 5, density: 2, w, h, variant: 0, condition: 'normal' }).chimneys;
+    const plant = world.getMap().getBuildings().getBuildingAt(6, 3)!;
+    const stacks = drawZoneBuilding({ ...zoneLookOf(plant), condition: 'normal' }).chimneys;
     const towers = drawCivicBuilding('power_plant', 0).chimneys;
     expect(stacks.length).toBeGreaterThan(0);
     expect(towers).toHaveLength(2);

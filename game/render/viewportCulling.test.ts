@@ -267,8 +267,8 @@ describe('viewportCulling', () => {
     expect(buildings.maxY).toBe(24);
   });
 
-  it('default MAX_BUILDING_LIFT_PX (220) widens buildings AABB beyond terrain', () => {
-    // Omit maxBuildingLiftPx so the implementation uses MAX_BUILDING_LIFT_PX (220).
+  it('default MAX_BUILDING_LIFT_PX (330) widens buildings AABB beyond terrain', () => {
+    // Omit maxBuildingLiftPx so the implementation uses MAX_BUILDING_LIFT_PX (330).
     // Compare against an explicit liftPx=0 baseline.
     const base = visibleTileBounds({
       cameraX: 0, cameraY: 0, zoom: 1,
@@ -285,11 +285,11 @@ describe('viewportCulling', () => {
     });
     // Default lift extends building AABB further than zero lift.
     expect(withDefault.buildings.maxY).toBeGreaterThan(base.buildings.maxY);
-    // Literal pin: zoom=1, vp=1440x900, cam=(0,0), pad=1, liftPx=220.
-    // Building BL/BR extend by liftPx + MAX_TERRAIN_LIFT_PX = 220 + 96 = 316.
-    // bl_b world=(0, 900+316=1216), fracInverse(0,1216): 1216/32=38, ty=38.
-    // maxTy=38 → maxY=floor(38)+1+1=40.
-    expect(withDefault.buildings.maxY).toBe(40);
+    // Literal pin: zoom=1, vp=1440x900, cam=(0,0), pad=1, liftPx=330.
+    // Building BL/BR extend by liftPx + MAX_TERRAIN_LIFT_PX = 330 + 96 = 426.
+    // bl_b world=(0, 900+426=1326), fracInverse(0,1326): 1326/32=41.4, ty=41.4.
+    // maxTy=41.4 → maxY=floor(41.4)+1+1=43.
+    expect(withDefault.buildings.maxY).toBe(43);
   });
 
   it('terrain lift: elevated tiles near south edge are included (terrain.maxY > unlifted baseline)', () => {
@@ -315,9 +315,9 @@ describe('viewportCulling', () => {
 
   it('building lift additivity: buildings.maxY > terrain.maxY by MAX_BUILDING_LIFT_PX contribution', () => {
     // Same camera; buildings extend by liftPx + MAX_TERRAIN_LIFT_PX (additive).
-    // With liftPx=MAX_BUILDING_LIFT_PX (220) and terrain lift=96, total=316.
+    // With liftPx=MAX_BUILDING_LIFT_PX (330) and terrain lift=96, total=426.
     // terrain: maxY=32 (from test above).
-    // buildings: BL/BR at 900+316=1216 → fracInverse(0,1216)=38, ty=38 → maxY=39.
+    // buildings: BL/BR at 900+426=1326 → fracInverse(0,1326)=41.4, ty=41.4 → maxY=42.
     const { terrain, buildings } = visibleTileBounds({
       cameraX: 0, cameraY: 0, zoom: 1,
       viewportW: 1440, viewportH: 900,
@@ -325,12 +325,12 @@ describe('viewportCulling', () => {
       paddingTiles: 0,
     });
     expect(buildings.maxY).toBeGreaterThan(terrain.maxY);
-    // Pin the exact delta: MAX_BUILDING_LIFT_PX=220 adds 220/32=6.875 tile rows → delta=6 or 7.
+    // Pin the exact delta: MAX_BUILDING_LIFT_PX=330 adds 330/32=10.3 tile rows → delta=10 or 11.
     // fracInverse(0, 900+96) = 31.125 → maxY=32 (terrain)
-    // fracInverse(0, 900+96+220) = fracInverse(0,1216) = 38 → maxY=39 (buildings)
-    // Delta = 39 - 32 = 7 (tied to MAX_BUILDING_LIFT_PX / fracInverse math).
-    expect(buildings.maxY).toBe(39);
-    expect(buildings.maxY - terrain.maxY).toBe(7);
+    // fracInverse(0, 900+96+330) = fracInverse(0,1326) = 41.4 → maxY=42 (buildings)
+    // Delta = 42 - 32 = 10 (tied to MAX_BUILDING_LIFT_PX / fracInverse math).
+    expect(buildings.maxY).toBe(42);
+    expect(buildings.maxY - terrain.maxY).toBe(10);
   });
 
   it('camera far off-map clamps both bounds to {0,0,0,0}', () => {

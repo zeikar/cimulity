@@ -160,6 +160,7 @@ function buildingToVisualInput(building: Building, renderHeight: number, powered
     level: building.level,
     density: building.density,
     structureRect: building.structureRect,
+    frontage: building.frontage,
     renderHeight,
     abandoned: building.abandoned,
     powered,

@@ -8,7 +8,7 @@
 import type { Container, GraphicsContext } from 'pixi.js';
 import type { TileType } from '@/game/core/Tile';
 import type { BuildingType } from '@/game/core/Building';
-import type { Rect } from '@/game/core/buildingFootprint';
+import type { Frontage, Rect } from '@/game/core/buildingFootprint';
 import type { CornerHeights } from '../terrain/tileCornerHeights';
 import type { Silhouette } from '../buildingPick';
 import type { Mass } from './polygon/buildingKit';
@@ -50,6 +50,8 @@ export interface BuildingVisualInput {
   renderHeight?: number;
   // Sub-rect of the lot where the actual building geometry stands; the building visual reads from this. Lot cells outside structureRect are yards.
   structureRect: Rect;
+  /** The side it does not grow on: its look is that of the place there. */
+  frontage: Frontage;
   /** Render reads core state; muted derelict variant when true. */
   abandoned: boolean;
   /** Windows are dark when false. */

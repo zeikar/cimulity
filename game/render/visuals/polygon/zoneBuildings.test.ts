@@ -1,15 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
-import { DENSITY_CAPACITY_UNITS } from '@/game/core/buildingCapacity';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { BuildingKit, type Condition } from './buildingKit';
 import type { Point } from './massingGeometry';
-import { LOOK_VARIANTS, drawZoneBuilding, lookVariant, silhouetteTopPx, type ZoneLook } from './zoneBuildings';
+import {
+  FORMS, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lookVariant, quarterAt, silhouetteTopPx, zoneLookOf, type ZoneLook,
+} from './zoneBuildings';
 
 const TYPES: BuildingType[] = ['residential', 'commercial', 'industrial'];
-const DENSITIES = [0, 1, 2] as const;
-const draw = (look: Partial<ZoneLook>) =>
-  drawZoneBuilding({ type: 'residential', level: 5, density: 0, w: 1, h: 1, variant: 0, condition: 'normal', ...look });
+const CONDITIONS: Condition[] = ['normal', 'unpowered', 'derelict'];
+const numbers = (n: number) => Array.from({ length: n }, (_, i) => i);
+const look = (l: Partial<ZoneLook>): ZoneLook =>
+  ({ type: 'residential', level: 5, density: 0, w: 1, h: 1, form: 0, quarter: 0, variant: 0, condition: 'normal', ...l });
+const draw = (l: Partial<ZoneLook>) => drawZoneBuilding(look(l));
+/** Every state that a building can be in. */
+const STATES = [...[1, 2, 3, 4, 5].map((level) => ({ level, density: 0 as const })), { level: 5, density: 1 as const }, { level: 5, density: 2 as const }];
 
 /** Even-odd point-in-polygon. */
 function contains(points: Point[], { x, y }: Point): boolean {
@@ -21,48 +26,100 @@ function contains(points: Point[], { x, y }: Point): boolean {
   return inside;
 }
 
+describe('where a look comes from', () => {
+  it('up to three tiles apart along a street no two buildings have the same form', () => {
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) for (const d of [1, 2, 3]) {
+      expect(formAt(x + d, y)).not.toBe(formAt(x, y));
+      expect(formAt(x, y + d)).not.toBe(formAt(x, y));
+    }
+  });
+
+  it('blocks of the usual five tiles do not repeat', () => {
+    const block = (x: number) => numbers(4).map((i) => formAt(x + i, 7)).join('');
+    expect(new Set(numbers(12).map((i) => block(5 * i))).size).toBeGreaterThan(6);
+  });
+
+  it('has neighbourhoods of a few blocks, of every kind', () => {
+    const count = numbers(QUARTERS).map((q) => numbers(4096).filter((i) => quarterAt(i % 64, i >> 6) === q).length);
+    for (const n of count) expect(n).toBeGreaterThan(4096 * 0.12);
+    const seams = numbers(4095).filter((i) => i % 64 < 63 && quarterAt(i % 64, i >> 6) !== quarterAt((i % 64) + 1, i >> 6)).length;
+    expect(seams / 4095).toBeLessThan(0.12);
+  });
+
+  it('a structure that grows away from the street keeps form, quarter and colours', () => {
+    const at = { id: 7, type: 'residential' as const, level: 3, density: 0 as const };
+    const pairs = [
+      ['S', { x: 5, y: 9, w: 1, h: 1 }, { x: 5, y: 8, w: 1, h: 2 }],
+      ['N', { x: 5, y: 9, w: 1, h: 1 }, { x: 5, y: 9, w: 1, h: 2 }],
+      ['E', { x: 5, y: 9, w: 1, h: 1 }, { x: 4, y: 9, w: 2, h: 1 }],
+      ['W', { x: 5, y: 9, w: 1, h: 1 }, { x: 5, y: 9, w: 2, h: 1 }],
+    ] as const;
+    for (const [frontage, before, after] of pairs) {
+      const [a, b] = [before, after].map((structureRect) => zoneLookOf({ ...at, frontage, structureRect }));
+      expect([b.form, b.quarter, b.variant]).toEqual([a.form, a.quarter, a.variant]);
+    }
+  });
+
+  it('a building id always gives the same colours, and all occur', () => {
+    expect(new Set(numbers(400).map(lookVariant)).size).toBe(LOOK_VARIANTS);
+  });
+});
+
 describe('height', () => {
-  it.each(TYPES)('%s rises at least 7 px with every level', (type) => {
-    for (let level = 2; level <= 5; level++) {
-      expect(silhouetteTopPx(type, level, 0) - silhouetteTopPx(type, level - 1, 0)).toBeGreaterThanOrEqual(7);
-    }
+  it.each(TYPES)('%s: every state is higher than the one before, in every form and look', (type) => {
+    const ranges = [...TOP_PX[type].slice(1), ...(type === 'commercial' ? [SKYSCRAPER_PX[0]] : [])];
+    for (let i = 1; i < ranges.length; i++) expect(ranges[i][0] - ranges[i - 1][1]).toBeGreaterThanOrEqual(i < 5 ? 3 : 8);
   });
 
-  it.each(TYPES)('%s grows with density exactly as its capacity does', (type) => {
-    for (const density of DENSITIES) {
-      const wanted = (silhouetteTopPx(type, 5, 0) * DENSITY_CAPACITY_UNITS[density]) / DENSITY_CAPACITY_UNITS[0];
-      expect(Math.abs(silhouetteTopPx(type, 5, density) - wanted)).toBeLessThanOrEqual(0.5);
-    }
+  it('skyscrapers stand clear above anything else, and higher on more tiles', () => {
+    const others = Math.max(...TYPES.flatMap((type) => TOP_PX[type].map(([, high]) => high)));
+    expect(SKYSCRAPER_PX[0][0]).toBeGreaterThan(others * 1.15);
+    expect(SKYSCRAPER_PX[1][0]).toBeGreaterThan(others * 1.4);
+    for (let i = 1; i < SKYSCRAPER_PX.length; i++) expect(SKYSCRAPER_PX[i][0]).toBeGreaterThan(SKYSCRAPER_PX[i - 1][1]);
   });
 
-  it.each(TYPES)('%s: Medium and High are taller than the state before on every lot, in every look', (type) => {
-    for (const [w, h] of [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1], [4, 4]]) {
-      const range = DENSITIES.map((density) => {
-        const tops = Array.from({ length: LOOK_VARIANTS }, (_, variant) => draw({ type, density, w, h, variant }).top);
-        return { min: Math.min(...tops), max: Math.max(...tops) };
-      });
-      expect(range[1].min).toBeGreaterThan(range[0].max * 1.15);
-      expect(range[2].min).toBeGreaterThan(range[1].max * 1.3);
+  it('neighbours of the same state differ in height', () => {
+    for (const type of TYPES) for (const state of STATES) {
+      const tops = numbers(FORMS).map((form) => silhouetteTopPx(look({ type, ...state, form })));
+      expect(new Set(tops).size, `${type} ${state.level} ${state.density}`).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe('every size, state, form and condition', () => {
+  it('stays inside the lot and below the culling limit, and has a drawing of its own', () => {
+    const problems = new Set<string>();
+    for (const type of TYPES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of STATES) {
+      const outlines = new Set<string>();
+      for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) {
+        const kit = draw({ type, w, h, ...state, form, variant, quarter: variant % QUARTERS, condition: CONDITIONS[variant % 3] });
+        const name = `${type} ${w}x${h} L${state.level} D${state.density} form ${form}`;
+        if (kit.top > MAX_BUILDING_LIFT_PX) problems.add(`${name}: too tall ${Math.round(kit.top)}`);
+        for (const { x, y } of kit.shapes.flatMap((s) => s.points)) {
+          // Below the two front edges of the lot, or beside it. NaN fails too.
+          const inside = x <= w * 32 && x >= -h * 32 && x / 2 + y <= w * 32 + 0.5 && y - x / 2 <= h * 32 + 0.5;
+          if (!inside) problems.add(`${name}: outside`);
+        }
+        if (variant === 0) outlines.add(JSON.stringify(kit.shapes.map((s) => s.points)));
+      }
+      if (outlines.size !== FORMS) problems.add(`${type} ${w}x${h} L${state.level} D${state.density}: two forms are one`);
+    }
+    expect([...problems]).toEqual([]);
   });
 
   it('a badge stands on a roof, clear of every stack and silo', () => {
     const problems = new Set<string>();
-    const round = vi.spyOn(BuildingKit.prototype, 'round');
-    for (const type of TYPES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) {
-      for (let level = 1; level <= 5; level++) for (const density of DENSITIES) { // looks move neither roofs nor stacks
-        round.mockClear();
-        const { badge, shapes } = draw({ type, w, h, level, density });
-        const name = `${type} ${w}x${h} L${level} D${density}`;
+    const chimney = vi.spyOn(BuildingKit.prototype, 'chimney');
+    for (const type of TYPES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of STATES) {
+      for (const form of numbers(FORMS)) for (const variant of [0, 3, 6, 13]) {
+        chimney.mockClear();
+        const { badge, shapes } = draw({ type, w, h, ...state, form, variant });
+        const name = `${type} ${w}x${h} L${state.level} D${state.density} form ${form} look ${variant}`;
         const stacks = new BuildingKit('normal', 0);
-        // Tanks and masts stand on the roof itself and may be behind the glyph.
-        for (const [cx, cy, sections, cap, n] of [...round.mock.calls]) {
-          if (sections[0][0] === 0) stacks.round(cx, cy, sections, cap, n);
-        }
+        for (const args of [...chimney.mock.calls]) stacks.round(args[0], args[1], args[2], args[3], args[4]);
         const stackShapes = new Set(stacks.shapes.map((s) => JSON.stringify(s.points)));
-        const seenAt = (x: number, y: number) =>
-          shapes.findLast((s) => s.line === undefined && contains(s.points, { x, y }));
-        if (!seenAt(badge.x, badge.y + 1)) problems.add(`${name}: off the building`);
+        const seenAt = (x: number, y: number) => shapes.findLast((s) => s.line === undefined && contains(s.points, { x, y }));
+        if (!seenAt(badge.x, badge.y + 1.5)) problems.add(`${name}: off the building`);
         // The glyph is 6 px wide and reaches 14 px above the badge point.
         for (const dx of [-3, 0, 3]) for (let dy = -14; dy <= 2; dy += 2) {
           const seen = seenAt(badge.x + dx, badge.y + dy);
@@ -70,75 +127,28 @@ describe('height', () => {
         }
       }
     }
-    round.mockRestore();
-    expect([...problems]).toEqual([]);
-  });
-
-  it('a badge stays on the roof when a sign or a roof unit is higher', () => {
-    for (const level of [1, 2, 3, 4]) {
-      const { badge, top } = draw({ type: 'commercial', level });
-      const roof = silhouetteTopPx('commercial', level, 0);
-      expect(top).toBeGreaterThan(roof);
-      expect(badge.y).toBeCloseTo(16 - roof); // The middle of a one-tile lot is 16 px below its back corner.
-    }
-  });
-
-  it('level 4 offices keep both roof units apart on one tile', () => {
-    const prop = vi.spyOn(BuildingKit.prototype, 'prop');
-    draw({ type: 'commercial', level: 4 });
-    const [unit, hut] = prop.mock.calls.map(([rect]) => rect).slice(-2);
-    prop.mockRestore();
-    expect(hut.x0).toBeGreaterThanOrEqual(unit.x1);
-  });
-});
-
-describe('every size, state, look and condition', () => {
-  it('stays inside the lot and below the culling limit', () => {
-    const problems = new Set<string>();
-    const conditions: Condition[] = ['normal', 'unpowered', 'derelict'];
-    for (const type of TYPES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) {
-      for (let level = 1; level <= 5; level++) for (const density of DENSITIES) {
-        for (let variant = 0; variant < LOOK_VARIANTS; variant++) for (const condition of conditions) {
-          const kit = draw({ type, w, h, level, density, variant, condition });
-          const name = `${type} ${w}x${h} L${level} D${density} ${condition}`;
-          if (kit.shapes.length === 0) problems.add(`${name}: empty`);
-          if (kit.top > MAX_BUILDING_LIFT_PX) problems.add(`${name}: too tall`);
-          for (const { x, y } of kit.shapes.flatMap((s) => s.points)) {
-            // Below the two front edges of the lot, or beside it. NaN fails too.
-            const inside = x <= w * 32 && x >= -h * 32 && x / 2 + y <= w * 32 + 0.5 && y - x / 2 <= h * 32 + 0.5;
-            if (!inside) problems.add(`${name}: outside`);
-          }
-        }
-      }
-    }
+    chimney.mockRestore();
     expect([...problems]).toEqual([]);
   });
 });
 
-describe('looks and conditions', () => {
-  it('a building id always gives the same look, and all looks occur', () => {
-    const seen = new Set(Array.from({ length: 400 }, (_, id) => lookVariant(id)));
-    expect(seen.size).toBe(LOOK_VARIANTS);
-    expect(lookVariant(77)).toBe(lookVariant(77));
-  });
-
-  it.each(TYPES)('%s: losing power or people changes colours, never the height', (type) => {
-    const conditions: Condition[] = ['normal', 'unpowered', 'derelict'];
-    const [normal, unpowered, derelict] = conditions.map((condition) => draw({ type, w: 2, condition }));
-    const colours = (kit: typeof normal) => kit.shapes.map((s) => s.color).join();
-    expect(new Set([normal, unpowered, derelict].map(colours)).size).toBe(3);
-    expect(unpowered.shapes.map((s) => s.points)).toEqual(normal.shapes.map((s) => s.points));
-    expect([unpowered.top, derelict.top]).toEqual([normal.top, normal.top]);
+describe('conditions', () => {
+  it.each(TYPES)('%s: losing power or people changes colours, never the shape', (type) => {
+    for (const form of numbers(FORMS)) {
+      const [normal, unpowered, derelict] = CONDITIONS.map((condition) => draw({ type, form, w: 2, condition }));
+      const colours = (kit: typeof normal) => kit.shapes.map((s) => s.color).join();
+      expect(new Set([normal, unpowered, derelict].map(colours)).size).toBe(3);
+      expect(unpowered.shapes.map((s) => s.points)).toEqual(normal.shapes.map((s) => s.points));
+      expect([unpowered.top, derelict.top]).toEqual([normal.top, normal.top]);
+    }
   });
 
   it.each(TYPES)('%s: without power every window that changes goes near-black', (type) => {
-    for (const level of [2, 3, 4, 5]) for (const density of DENSITIES) { // a level 1 factory shed has no glass
-      const lit = draw({ type, level, density }).shapes;
-      const dark = draw({ type, level, density, condition: 'unpowered' }).shapes;
-      const glass = dark.filter((shape, i) => shape.color !== lit[i].color);
-      expect(glass.length).toBeGreaterThan(0);
-      const brightest = Math.max(...glass.flatMap(({ color }) => [color >> 16, (color >> 8) & 255, color & 255]));
-      expect(brightest).toBeLessThan(0x30);
+    for (const state of STATES.slice(1)) for (const form of numbers(FORMS)) { // a level 1 factory shed has no glass
+      const lit = draw({ type, ...state, form }).shapes;
+      const glass = draw({ type, ...state, form, condition: 'unpowered' }).shapes.filter((shape, i) => shape.color !== lit[i].color);
+      expect(glass.length, `${type} ${state.level} ${state.density} ${form}`).toBeGreaterThan(0);
+      expect(Math.max(...glass.flatMap(({ color }) => [color >> 16, (color >> 8) & 255, color & 255]))).toBeLessThan(0x30);
     }
   });
 });

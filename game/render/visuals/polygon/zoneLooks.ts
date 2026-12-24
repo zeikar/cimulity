@@ -1,0 +1,108 @@
+/**
+ * What a zone building looks like: its form, its colours and its height. All of it follows from the building itself and the
+ * place it stands on, never from another map, so a drawing never goes out of date. Pure.
+ */
+
+import { isSkyscraper, type BuildingType } from '@/game/core/Building';
+import type { Frontage, Rect } from '@/game/core/buildingFootprint';
+import { hash01, type Condition } from './buildingKit';
+
+/** Colours and lit windows within a form. */
+export const LOOK_VARIANTS = 16;
+/** Forms of each state. Five, so that `formAt` can tell four neighbours in a row apart. */
+export const FORMS = 5;
+/** Kinds of neighbourhood: old brick, white garden, terracotta, harbour. */
+export const QUARTERS = 4;
+
+export type ZoneLook = {
+  type: BuildingType;
+  level: number;
+  density: 0 | 1 | 2;
+  w: number;
+  h: number;
+  /** Which of the `FORMS` massings. */
+  form: number;
+  /** Which of the `QUARTERS` colour families. */
+  quarter: number;
+  variant: number;
+  condition: Condition;
+};
+
+export function lookVariant(id: number): number {
+  return Math.floor(hash01(id, 77) * LOOK_VARIANTS);
+}
+
+/** Numbers below `FORMS`, each unlike the three before it, in an order that does not repeat: streets five tiles apart would all look the same with one that does. */
+function shuffled(salt: number): (i: number) => number {
+  const numbers: number[] = [];
+  return (i) => {
+    for (let n = numbers.length; n <= i; n++) {
+      const free = Array.from({ length: FORMS }, (_, form) => form).filter((form) => !numbers.slice(-3).includes(form));
+      numbers.push(free[Math.floor(hash01(n, salt) * free.length)]);
+    }
+    return numbers[i];
+  };
+}
+const columnForm = shuffled(21);
+const rowForm = shuffled(22);
+
+/** Two buildings up to three tiles apart along a street never get the same form. */
+export function formAt(x: number, y: number): number {
+  return (columnForm(x) + rowForm(y)) % FORMS;
+}
+
+/** Tiles between the middles of two neighbourhoods. */
+const QUARTER_SIZE = 12;
+
+/** The neighbourhood a tile belongs to: that of the nearest middle. The middles stand on a grid, moved about. */
+export function quarterAt(x: number, y: number): number {
+  let best = Infinity;
+  let quarter = 0;
+  const [cx, cy] = [Math.floor(x / QUARTER_SIZE), Math.floor(y / QUARTER_SIZE)];
+  for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
+    const dx = (i + 0.15 + 0.7 * hash01(i, j, 11)) * QUARTER_SIZE - x;
+    const dy = (j + 0.15 + 0.7 * hash01(i, j, 12)) * QUARTER_SIZE - y;
+    const distance = dx * dx + dy * dy;
+    if (distance >= best) continue;
+    best = distance;
+    // Next to each other they always differ.
+    quarter = (((i + 2 * j) % QUARTERS) + QUARTERS) % QUARTERS;
+  }
+  return quarter;
+}
+
+/** The street corner of the structure: a building grows away from it, so it stays where it is until a merge. */
+export function streetCorner({ x, y, w, h }: Rect, frontage: Frontage): { x: number; y: number } {
+  return { x: frontage === 'E' ? x + w - 1 : x, y: frontage === 'S' ? y + h - 1 : y };
+}
+
+type Range = readonly [number, number];
+
+/** Lowest and highest top of the main silhouette in px, by level 1..5 (index 0 unused), then Medium and High. No two ranges of a use touch. */
+export const TOP_PX: Readonly<Record<BuildingType, readonly Range[]>> = {
+  residential: [[0, 0], [17, 21], [25, 29], [34, 39], [44, 50], [55, 62], [72, 88], [106, 142]],
+  commercial: [[0, 0], [14, 18], [25, 30], [37, 45], [52, 61], [68, 79], [116, 138]], // High is SKYSCRAPER_PX
+  industrial: [[0, 0], [14, 17], [22, 28], [38, 46], [51, 58], [63, 71], [82, 98], [116, 140]], // stack top from level 3
+};
+
+/** A High office is a skyscraper. The more tiles it stands on, the taller: one tile deep and up to 2 long, longer, 2 deep, larger. */
+export const SKYSCRAPER_PX: readonly Range[] = [[168, 192], [204, 228], [240, 262], [272, 296]];
+
+export function skyscraperClass(w: number, h: number): number {
+  if (Math.min(w, h) < 2) return Math.max(w, h) < 3 ? 0 : 1;
+  return w * h <= 4 ? 2 : 3;
+}
+
+export function topRange({ type, level, density, w, h }: Pick<ZoneLook, 'type' | 'level' | 'density' | 'w' | 'h'>): Range {
+  if (isSkyscraper({ type, density })) return SKYSCRAPER_PX[skyscraperClass(w, h)];
+  return TOP_PX[type][density === 0 ? Math.min(5, level) : 5 + density];
+}
+
+/** Two forms next to each other in a street are never at the same height either: each has its own part of the range. */
+const FORM_HEIGHT = [0.1, 0.75, 0.4, 0.95, 0.6];
+
+export function silhouetteTopPx(look: Omit<ZoneLook, 'condition' | 'quarter'>): number {
+  const [low, high] = topRange(look);
+  const part = FORM_HEIGHT[look.form] + 0.1 * (hash01(look.variant, 31) - 0.5);
+  return Math.round(low + (high - low) * Math.max(0, Math.min(1, part)));
+}

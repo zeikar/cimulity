@@ -9,8 +9,8 @@ const HALF_H = ISO_CONFIG.TILE_HEIGHT / 2;  // 16 px
 // One-tile slack at viewport edges hides off-by-one flicker during pan.
 export const PADDING_TILES = 1;
 
-// Tallest drawing plus slack: the High office mast reaches 162 px. zoneBuildings.test.ts checks it.
-export const MAX_BUILDING_LIFT_PX = 220;
+// Tallest drawing plus slack: the spire of the largest skyscraper reaches 316 px. zoneBuildings.test.ts checks it.
+export const MAX_BUILDING_LIFT_PX = 330;
 
 /** Worst-case vertical screen offset due to terrain elevation.
  *  Used to extend the culling AABB bottom edge so elevated tiles are not clipped. */
@@ -41,7 +41,7 @@ export interface VisibleTileBoundsArgs {
   mapHeight: number;
   // TRUSTED INTERNAL / TEST-ONLY override. Defaults to PADDING_TILES (1). Non-negative integer.
   paddingTiles?: number;
-  // TRUSTED INTERNAL / TEST-ONLY override. Defaults to MAX_BUILDING_LIFT_PX (220). World pixels, non-negative.
+  // TRUSTED INTERNAL / TEST-ONLY override. Defaults to MAX_BUILDING_LIFT_PX. World pixels, non-negative.
   maxBuildingLiftPx?: number;
 }
 

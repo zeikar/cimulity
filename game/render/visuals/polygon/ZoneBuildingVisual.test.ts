@@ -4,6 +4,7 @@ import { ELEVATION_HEIGHT } from '@/game/core';
 import type { BuildingVisualInput } from '../TileVisual';
 import { SHADOW_Z } from './paintKit';
 import { ZoneBuildingVisual } from './ZoneBuildingVisual';
+import { TOP_PX } from './zoneBuildings';
 
 const input: BuildingVisualInput = {
   buildingId: 1,
@@ -11,6 +12,7 @@ const input: BuildingVisualInput = {
   level: 1,
   density: 0,
   structureRect: { x: 0, y: 0, w: 1, h: 1 },
+  frontage: 'S',
   abandoned: false,
   powered: true,
 };
@@ -82,10 +84,12 @@ describe('ZoneBuildingVisual', () => {
   });
 
   it('puts the badge on the middle of the roof, at the height the building stands on', () => {
-    // The middle of a one-tile lot is 16 px below its back corner; a level 5 ridge is 52 px up.
-    const badge = new ZoneBuildingVisual().getBadgePoint({ ...input, level: 5, renderHeight: 2 });
-    expect(badge.x).toBeCloseTo(0);
-    expect(badge.y).toBeCloseTo(16 - 52 - 2 * ELEVATION_HEIGHT);
+    const visual = new ZoneBuildingVisual();
+    const [ground, hill] = [0, 2].map((renderHeight) => visual.getBadgePoint({ ...input, level: 5, renderHeight }));
+    expect(hill).toEqual({ x: ground.x, y: ground.y - 2 * ELEVATION_HEIGHT });
+    // The middle of a one-tile lot is 16 px below its back corner.
+    expect(ground.y).toBeLessThan(16 - 0.7 * TOP_PX.residential[5][0]);
+    visual.dispose();
   });
 
   it('fades the shadow with the building, but keeps that of what stood there before while the building waits unseen', () => {
@@ -114,6 +118,37 @@ describe('ZoneBuildingVisual', () => {
     visual.low = false;
     visual.update(tower, office);
     expect(office.context).toBe(own);
+    visual.dispose();
+  });
+
+  it('keeps every drawing of a big city through a blackout', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const city = Array.from({ length: 1200 }, (_, i): BuildingVisualInput => ({
+      ...input, buildingId: i, type: 'commercial', level: 2 + (i % 4), structureRect: { x: i % 60, y: i >> 5, w: 1, h: 1 },
+    }));
+    const bodies = city.map((b) => visual.mount(b, parent)) as Graphics[];
+    const drawings = bodies.map((body) => body.context);
+    expect(new Set(drawings).size).toBeGreaterThan(600);
+    city.forEach((b, i) => visual.update({ ...b, powered: false }, bodies[i]));
+    expect(drawings.some((drawing) => drawing.destroyed)).toBe(false);
+    city.forEach((b, i) => visual.update(b, bodies[i]));
+    expect(bodies.every((body, i) => body.context === drawings[i])).toBe(true);
+    visual.dispose();
+  });
+
+  it('lets go of drawings that no building has shown for long, never of one that shows', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const shown = visual.mount(input, parent) as Graphics;
+    const at = (x: number, y: number): BuildingVisualInput => ({ ...input, structureRect: { x, y, w: 1, h: 1 }, type: 'commercial' });
+    const first = visual.mount(at(1, 0), parent) as Graphics;
+    const drawing = first.context;
+    visual.unmount(first);
+    // Looks repeat after a while, so take many places, ids and levels.
+    for (let i = 0; i < 1200; i++) visual.unmount(visual.mount({ ...at(2 + (i % 60), 1 + (i >> 5)), buildingId: i, level: 2 + (i % 4) }, parent));
+    expect(drawing.destroyed).toBe(true);
+    expect(shown.context.destroyed).toBe(false);
     visual.dispose();
   });
 });

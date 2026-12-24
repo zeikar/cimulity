@@ -1,6 +1,7 @@
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { shadowOffsetScreen } from '../lighting';
-import type { Point } from './massingGeometry';
+import type { Mass } from './buildingKit';
+import { massingBoxFaces, type Point } from './massingGeometry';
 
 type CubeFaces = { top: Point[]; left: Point[]; right: Point[] };
 
@@ -34,6 +35,38 @@ export function cubeShadowPolygon(faces: CubeFaces): Point[] {
   const base = faces.top.map((p) => ({ x: p.x, y: p.y + mainLift }));
   const moved = base.map((p) => ({ x: p.x + unit.dx * scale, y: p.y + unit.dy * scale }));
   return convexHull([...base, ...moved]);
+}
+
+/** The part of a convex polygon on one side of the line through a and b: `side` 1 is the inner side of a polygon with that edge, -1 the outer one. */
+function clip(points: Point[], a: Point, b: Point, side: 1 | -1): Point[] {
+  const distance = (p: Point) => side * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+  return points.flatMap((p, i) => {
+    const q = points[(i + 1) % points.length];
+    const [dp, dq] = [distance(p), distance(q)];
+    const crossing = dp * dq < 0 ? [{ x: p.x + ((q.x - p.x) * dp) / (dp - dq), y: p.y + ((q.y - p.y) * dp) / (dp - dq) }] : [];
+    return dp >= 0 ? [p, ...crossing] : crossing;
+  });
+}
+
+/** The shadows as pieces that do not overlap: a tower that steps in has one per step, and where two lay on each other the ground would be black. */
+export function apart(polygons: ReadonlyArray<Point[]>): Point[][] {
+  return polygons.flatMap((polygon, i) => polygons.slice(0, i).reduce<Point[][]>((parts, other) => parts.flatMap((part) => {
+    const pieces: Point[][] = [];
+    let rest = part;
+    other.forEach((a, j) => {
+      const b = other[(j + 1) % other.length];
+      pieces.push(clip(rest, a, b, -1));
+      rest = clip(rest, a, b, 1);
+    });
+    return pieces.filter((piece) => piece.length > 2);
+  }), [polygon]));
+}
+
+/** A building higher than this casts no longer shadow, so that a skyscraper does not darken the street behind the next one. */
+const TALLEST_SHADOW_PX = 170;
+
+export function shadowPolygons(masses: ReadonlyArray<Mass>): Point[][] {
+  return apart(masses.map(({ rect, top }) => cubeShadowPolygon(massingBoxFaces(rect, 0, Math.min(top, TALLEST_SHADOW_PX)))));
 }
 
 /** Andrew's monotone chain; collinear points are dropped. */

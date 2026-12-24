@@ -12,7 +12,7 @@ import { TileRenderer } from '../TileRenderer';
 import type { VisibleTileBounds } from '../viewportCulling';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { SHADOW_Z } from '../visuals/polygon/paintKit';
-import { silhouetteTopPx } from '../visuals/polygon/zoneBuildings';
+import { TOP_PX } from '../visuals/polygon/zoneBuildings';
 import { MAX_BUILDING_LIFT_PX } from '../viewportCulling';
 import { Construction, buildSeconds, dustPuffs, dustZIndices, groundMiddle, lookAt, type Dust, type Site } from './construction';
 import { ScaffoldRenderer } from './ScaffoldRenderer';
@@ -30,11 +30,11 @@ const running = () => {
 };
 
 describe('buildSeconds', () => {
-  it('is 0.8 s for a small home and 2 s for the tallest tower', () => {
-    expect(buildSeconds(silhouetteTopPx('residential', 1, 0))).toBeCloseTo(0.8);
+  it('is 0.8 s for a small home and 2 s for everything from 162 px', () => {
+    expect(buildSeconds(TOP_PX.residential[1][0])).toBeCloseTo(0.8);
     expect(buildSeconds(162)).toBeCloseTo(2);
     expect(buildSeconds(MAX_BUILDING_LIFT_PX)).toBeCloseTo(2);
-    expect(buildSeconds(silhouetteTopPx('commercial', 5, 0))).toBeGreaterThan(1);
+    expect(buildSeconds(TOP_PX.commercial[5][0])).toBeGreaterThan(1);
   });
 });
 

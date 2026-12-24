@@ -7,7 +7,7 @@ import { LIFT_PX, SCAFFOLD_DOWN, SCAFFOLD_UP, liftShapes, liftStands, liftsRound
 
 const box = (x0: number, y0: number, x1: number, y1: number, top: number): Mass => ({ rect: { x0, y0, x1, y1 }, top });
 const topOf = (lifts: Lift[]) => Math.max(...lifts.map(({ z }) => z)) + LIFT_PX;
-const zone = (look: Partial<ZoneLook>) => liftsRound(drawZoneBuilding({ type: 'residential', level: 1, density: 0, w: 1, h: 1, variant: 0, condition: 'normal', ...look }).masses);
+const zone = (look: Partial<ZoneLook>) => liftsRound(drawZoneBuilding({ type: 'residential', level: 1, density: 0, w: 1, h: 1, form: 0, quarter: 0, variant: 0, condition: 'normal', ...look }).masses);
 
 describe('liftsRound', () => {
   it('stands lift on lift round a box, outside its walls, up to its roof', () => {
@@ -43,7 +43,7 @@ describe('liftsRound', () => {
     for (const type of ['residential', 'commercial', 'industrial'] as const) {
       for (let level = 1; level <= 5; level++) {
         const lifts = zone({ type, level });
-        const roof = Math.max(...drawZoneBuilding({ type, level, density: 0, w: 1, h: 1, variant: 0, condition: 'normal' }).masses
+        const roof = Math.max(...drawZoneBuilding({ type, level, density: 0, w: 1, h: 1, form: 0, quarter: 0, variant: 0, condition: 'normal' }).masses
           .filter(({ rect: { x0, x1 } }) => x1 - x0 > 0.27).map(({ top }) => top));
         expect(Math.abs(topOf(lifts) - roof), `${type} ${level}`).toBeLessThan(10);
       }

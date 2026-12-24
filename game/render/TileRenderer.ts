@@ -386,6 +386,7 @@ export class TileRenderer {
       level: building.level,
       density: building.density,
       structureRect: building.structureRect,
+      frontage: building.frontage,
       renderHeight: terrain.getRenderHeight(building.structureRect.x, building.structureRect.y),
       abandoned: building.abandoned,
       powered,

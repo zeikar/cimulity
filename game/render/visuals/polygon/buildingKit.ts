@@ -69,6 +69,10 @@ const ROUND_EDGE = 0x2b2622;
 const SAWTOOTH_FRAME = 0xf3efe2;
 const BUSH = 0x4f9a3c;
 
+export type DrumStyle = { wall: number; roof: number; glass: number; dark: number; lit: number; fill?: number };
+
+/** Flat strips that make up a barrel roof. */
+const VAULT_STRIPS = 6;
 /** How far a gable roof reaches over its walls, in tiles. */
 const EAVE = 0.04;
 /** Screen radii of a ground circle one tile in radius. */
@@ -77,7 +81,7 @@ const CIRCLE_Y = 22.6;
 /** Angle where the shaded part of a round body ends. */
 const ROUND_SHADE_ANGLE = Math.PI * 0.62;
 
-function mix(a: number, b: number, t: number): number {
+export function mix(a: number, b: number, t: number): number {
   const channel = (shift: number) =>
     Math.round(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t) << shift;
   return channel(16) | channel(8) | channel(0);
@@ -221,6 +225,113 @@ export class BuildingKit {
     this.poly(faces.top, roof, true);
     this.top = Math.max(this.top, z0 + h);
     return this.walls(r, z0, h);
+  }
+
+  /** Roof with four slopes: a pyramid on a square, with a ridge along the longer side of anything else. */
+  hip(r: FracRect, z: number, rise: number, roof: number, eave = EAVE): void {
+    const b = inset(r, -eave);
+    const [w, d] = [b.x1 - b.x0, b.y1 - b.y0];
+    const half = Math.min(w, d) / 2;
+    const P = fracToLocal;
+    const from = P(b.x0 + half, b.y0 + half, z + rise);
+    const to = P(b.x1 - half, b.y1 - half, z + rise);
+    const [n, e, s, west] = [P(b.x0, b.y0, z), P(b.x1, b.y0, z), P(b.x1, b.y1, z), P(b.x0, b.y1, z)];
+    // Behind the front slopes where the roof is steep, a strip above them where it is flat.
+    this.poly([n, e, to, from], shadeColor(roof, SHADE.slopeBack));
+    this.poly([n, west, from], shadeColor(roof, SHADE.slopeBack));
+    this.poly(w >= d ? [west, s, to, from] : [west, s, to], shadeColor(roof, SHADE.slopeSW), true);
+    this.poly(w >= d ? [s, e, to] : [s, e, from, to], roof, true);
+    this.masses.push({ rect: r, top: z + rise / 2 });
+    // The middle of a pointed roof is its tip.
+    this.roof(r, z + rise);
+  }
+
+  /** Box whose flat roof slopes: `high` px at the back end of `axis`, `low` px at the front end. Walls are the part under `low`. */
+  wedge(r: FracRect, z0: number, low: number, high: number, axis: Axis, wall: number, roof: number): Walls {
+    const P = fracToLocal;
+    const [zN, zE, zS, zW] = axis === 'x' ? [high, low, low, high] : [high, high, low, low];
+    const n = P(r.x0, r.y0, z0 + zN);
+    const e = P(r.x1, r.y0, z0 + zE);
+    const s = P(r.x1, r.y1, z0 + zS);
+    const w = P(r.x0, r.y1, z0 + zW);
+    this.poly([s, w, P(r.x0, r.y1, z0), P(r.x1, r.y1, z0)], shadeColor(wall, SHADE.left), true);
+    this.poly([e, s, P(r.x1, r.y1, z0), P(r.x1, r.y0, z0)], wall, true);
+    this.poly([n, e, s, w], shadeColor(roof, axis === 'x' ? SHADE.slopeSE : SHADE.slopeSW), true);
+    this.masses.push({ rect: r, top: z0 + (low + high) / 2 });
+    this.roof(r, z0 + (low + high) / 2);
+    this.top = Math.max(this.top, z0 + high);
+    return this.walls(r, z0, low);
+  }
+
+  /** Box that gets narrower by `d` tiles on each side; its walls carry windows like any other. */
+  taper(r: FracRect, z0: number, h: number, d: number, wall: number, roof: number): Walls {
+    const t = inset(r, d);
+    const P = fracToLocal;
+    const part = (z: number) => inset(r, (d * z) / h);
+    this.poly([P(t.x1, t.y1, z0 + h), P(t.x0, t.y1, z0 + h), P(r.x0, r.y1, z0), P(r.x1, r.y1, z0)], shadeColor(wall, SHADE.left), true);
+    this.poly([P(t.x1, t.y0, z0 + h), P(t.x1, t.y1, z0 + h), P(r.x1, r.y1, z0), P(r.x1, r.y0, z0)], wall, true);
+    this.poly(massingBoxFaces(t, z0 + h, 0).top, roof, true);
+    this.masses.push({ rect: r, top: z0 + h });
+    this.roof(t, z0 + h);
+    const { sw, se } = this.walls(r, z0, h);
+    return {
+      sw: { ...sw, at: (u, z, out = 0) => { const q = part(z); return P(q.x0 + (q.x1 - q.x0) * u, q.y1 + out, z0 + z); } },
+      se: { ...se, at: (u, z, out = 0) => { const q = part(z); return P(q.x1 + out, q.y1 - (q.y1 - q.y0) * u, z0 + z); } },
+    };
+  }
+
+  /** Hall under a barrel roof whose ridge runs along `axis`. */
+  vault(r: FracRect, axis: Axis, z0: number, h: number, rise: number, wall: number, roof: number): Walls {
+    const alongX = axis === 'x';
+    const [a0, a1] = alongX ? [r.x0, r.x1] : [r.y0, r.y1];
+    const [b0, b1] = alongX ? [r.y0, r.y1] : [r.x0, r.x1];
+    const P = (a: number, i: number) => {
+      const angle = (Math.PI * i) / VAULT_STRIPS;
+      const b = (b0 + b1) / 2 + ((b1 - b0) / 2) * Math.cos(angle);
+      const z = z0 + h + rise * Math.sin(angle);
+      return alongX ? fracToLocal(a, b, z) : fracToLocal(b, a, z);
+    };
+    const walls = this.walls(r, z0, h);
+    const faces = massingBoxFaces(r, z0, h);
+    this.poly(faces.left, shadeColor(wall, SHADE.left), true);
+    this.poly(faces.right, wall, true);
+    // From the back eave (the last strip) to the front one.
+    for (let i = VAULT_STRIPS - 1; i >= 0; i--) {
+      const shade = [0.8, 0.94, 1, 0.9, 0.72, 0.62][i] * (alongX ? 0.95 : 1);
+      this.poly([P(a0, i), P(a1, i), P(a1, i + 1), P(a0, i + 1)], shadeColor(roof, shade));
+    }
+    const end = Array.from({ length: VAULT_STRIPS + 1 }, (_, i) => P(a1, i));
+    this.poly(end, shadeColor(wall, alongX ? SHADE.right : SHADE.left), true);
+    this.line([P(a0, 0), P(a1, 0)], ROUND_EDGE);
+    this.masses.push({ rect: r, top: z0 + h + rise / 2 });
+    this.roof(r, z0 + h + rise);
+    return walls;
+  }
+
+  /** Round body with storeys of glass, `n` panes in sight on each. Its roof carries the badge. */
+  drum(cx: number, cy: number, radius: number, z0: number, h: number, floors: number, n: number, style: DrumStyle): void {
+    const { wall, roof, glass, dark, lit, fill = 0.62 } = style;
+    this.round(cx, cy, [[z0, radius, wall], [z0 + h, radius, 0]], roof, 10);
+    const c = fracToLocal(cx, cy, 0);
+    const at = (angle: number, z: number): Point => ({
+      x: c.x + Math.cos(angle) * radius * CIRCLE_X,
+      y: c.y - z + Math.sin(angle) * radius * CIRCLE_Y,
+    });
+    const storey = h / floors;
+    for (let floor = 0; floor < floors; floor++) {
+      const z = z0 + floor * storey + storey * (1 - fill) * 0.6;
+      for (let i = 0; i < n; i++) {
+        const isLit = hash01(this.seed, 7, i, floor) < 0.36;
+        const from = Math.PI * (1 - (i + 0.06) / n);
+        const to = Math.PI * (1 - (i + 0.94) / n);
+        const shade = (from + to) / 2 > ROUND_SHADE_ANGLE ? SHADE.left : SHADE.right;
+        const color = shadeColor(this.glass(isLit, lit, i % 2 ? dark : glass), isLit ? 0.9 + 0.1 * shade : shade);
+        this.shapes.push({ points: [at(from, z), at(to, z), at(to, z + storey * fill), at(from, z + storey * fill)], color });
+      }
+    }
+    const rect = { x0: cx - radius * 0.88, y0: cy - radius * 0.88, x1: cx + radius * 0.88, y1: cy + radius * 0.88 };
+    this.masses.push({ rect, top: z0 + h });
+    this.roof(rect, z0 + h);
   }
 
   /** Roof band that slopes in by `d` tiles and ends in a flat deck. */
@@ -405,6 +516,11 @@ export class BuildingKit {
   pane(w: Wall, u0: number, u1: number, z0: number, z1: number, color: number, lit = true): void {
     const points = wallRect(w, u0, u1, z0, z1);
     this.shapes.push({ points, color: shadeColor(this.glass(lit, color, color), w.shade) });
+  }
+
+  /** Glass that is not on an upright wall. */
+  glassPoly(points: Point[], lit: boolean, litColor: number, darkColor: number): void {
+    this.shapes.push({ points, color: this.glass(lit, litColor, darkColor) });
   }
 
   /** One storey of separate windows; `row` picks which of them are lit. */

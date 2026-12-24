@@ -1,6 +1,6 @@
 import { GraphicsContext, type Graphics } from 'pixi.js';
-import { SHADOW_ALPHA, SHADOW_COLOR, cubeShadowPolygon } from './cubeDropShadow';
-import { massingBoxFaces, type Point } from './massingGeometry';
+import { SHADOW_ALPHA, SHADOW_COLOR, shadowPolygons } from './cubeDropShadow';
+import type { Point } from './massingGeometry';
 import type { BuildingKit, Mass } from './buildingKit';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
@@ -47,6 +47,6 @@ export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {
   const ctx = new GraphicsContext();
   ctx.batchMode = 'batch';
   if (masses.length === 0) return ctx;
-  for (const { rect, top } of masses) ctx.poly(flat(cubeShadowPolygon(massingBoxFaces(rect, 0, top))));
+  for (const polygon of shadowPolygons(masses)) ctx.poly(flat(polygon));
   return ctx.fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
 }

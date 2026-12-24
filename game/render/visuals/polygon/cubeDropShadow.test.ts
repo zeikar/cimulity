@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { SHADOW_COLOR, SHADOW_ALPHA, SHADOW_MIN_LENGTH, cubeShadowPolygon } from './cubeDropShadow';
+import { SHADOW_COLOR, SHADOW_ALPHA, SHADOW_MIN_LENGTH, apart, cubeShadowPolygon } from './cubeDropShadow';
 import { shadowOffsetScreen } from '../lighting';
 import { ELEVATION_HEIGHT } from '@/game/core';
-import { massingBoxFaces } from './massingGeometry';
+import { massingBoxFaces, type Point } from './massingGeometry';
 
 // Per-test helper mirroring cubeDropShadow's derivation: shadow offset for a given
 // mainLift, derived from shadowOffsetScreen with magnitude-clamped to SHADOW_MIN_LENGTH.
@@ -71,6 +71,20 @@ describe('cubeDropShadow', () => {
     const { ox, oy } = expectedOffset(5);
     // East corner of the tile, moved.
     expect(has(out, 32 + ox, 16 + oy)).toBe(true);
+  });
+
+  it('the shadows of a tower that steps in are cut so that no ground is dark twice', () => {
+    const shadows = [0, 0.1, 0.2, 0.3].map((step) => (
+      cubeShadowPolygon(massingBoxFaces({ x0: step, y0: step, x1: 1 - step, y1: 1 - step }, 0, 60 + 400 * step))));
+    /** How many of them cover a point: all are convex. */
+    const covering = (polygons: Point[][], x: number, y: number) => polygons.filter((points) => {
+      const sides = points.map((a, i) => { const b = points[(i + 1) % points.length]; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x); });
+      return sides.every((side) => side > 0) || sides.every((side) => side < 0);
+    }).length;
+    const pieces = apart(shadows);
+    for (let x = -34.3; x < 90; x += 1.7) for (let y = -1.3; y < 70; y += 1.7) {
+      expect(covering(pieces, x, y)).toBe(Math.min(1, covering(shadows, x, y)));
+    }
   });
 
   it('the shadow of a tall slim tower reaches back to its foot', () => {

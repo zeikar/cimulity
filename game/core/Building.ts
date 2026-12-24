@@ -21,6 +21,11 @@ export type Building = {
   structureRect: Rect;
 };
 
+/** Shops and offices at High density. How they are drawn and what the panels say both follow this rule; nothing in the simulation does. */
+export function isSkyscraper({ type, density }: Pick<Building, 'type' | 'density'>): boolean {
+  return type === 'commercial' && density === 2;
+}
+
 export function tileTypeFromBuildingType(t: BuildingType): TileType {
   switch (t) {
     case 'residential':

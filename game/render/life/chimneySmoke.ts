@@ -13,7 +13,7 @@ import type { DepthOrder } from '../depthOrder';
 import { tileToScreenWithHeight } from '../IsoTransform';
 import { hash01, type Chimney } from '../visuals/polygon/buildingKit';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
-import { drawZoneBuilding } from '../visuals/polygon/zoneBuildings';
+import { drawZoneBuilding, lookKey, zoneLookOf } from '../visuals/polygon/zoneBuildings';
 import type { View } from './carTraffic';
 import type { QuadWriter } from './quadWriter';
 
@@ -83,12 +83,11 @@ export function smokingChimneys(world: World, depth: DepthOrder, view: View): Sm
   }
   const employment = employmentOf(world);
   for (const building of world.getMap().getBuildings().iterBuildings()) {
-    const { type, id, level, density, abandoned, structureRect } = building;
+    const { type, id, abandoned, structureRect: { x, y } } = building;
     if (type !== 'industrial' || abandoned || !isBuildingPowered(building, world.getPowerMap())) continue;
     if (!employment.get(id)?.share) continue;
-    const { x, y, w, h } = structureRect;
-    const draw = () => drawZoneBuilding({ type, level, density, w, h, variant: 0, condition: 'normal' });
-    add({ x, y }, id, chimneysOf(`${level}:${density}:${w}x${h}`, draw));
+    const look = zoneLookOf(building);
+    add({ x, y }, id, chimneysOf(lookKey(look), () => drawZoneBuilding({ ...look, condition: 'normal' })));
   }
   const rank = ({ tile }: SmokingChimney) => depth.zIndexAt(tile.x, tile.y);
   return found.sort((a, b) => rank(a) - rank(b));
