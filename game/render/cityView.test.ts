@@ -12,9 +12,9 @@ import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import { coreOf, groundAt, seenFrom, turnOf, type CityView } from './cityView';
-import { ISO_CONFIG, tileToScreenWithHeight } from './IsoTransform';
+import { ISO_CONFIG, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
 import { DepthOrder } from './depthOrder';
-import { CarTraffic, seenCar, streetsOf } from './life/carTraffic';
+import { AXLE_DISTANCE, CarTraffic, seenCar, streetsOf } from './life/carTraffic';
 import { layTrack, turnedTrack } from './railGeometry';
 import { roadAutoTile } from './roadAutoTile';
 import { Turn, addTurns, type Direction } from './turn';
@@ -109,9 +109,19 @@ function readAt(city: CityView, x: number, y: number): unknown {
   };
 }
 
-function eachTurned(run: (city: CityView, built: World, core: World, direction: Direction) => void): void {
-  for (const seed of SEEDS) {
-    const core = randomCity(seed);
+/** A track that bends, ends at one station and passes another, which the random cities hardly ever have. */
+function railwayTown(): World {
+  const world = new World(WIDTH, HEIGHT, { regenerate: false });
+  for (const [x, y] of [[2, 5], [8, 3]]) {
+    const footprint = cellsOf(x, y, 2, 2);
+    world.getStructureMap().addStructure({ type: 'central_station', footprint, anchor: footprint[0] });
+  }
+  for (const { x, y } of [...cellsOf(4, 5, 9, 1), ...cellsOf(12, 6, 1, 4)]) world.getRails().set(x, y, true);
+  return world;
+}
+
+function eachTurned(run: (city: CityView, built: World, core: World, direction: Direction) => void, cities = SEEDS.map(randomCity)): void {
+  for (const core of cities) {
     let built = core;
     for (const direction of DIRECTIONS) {
       run(seenFrom(core, new Turn(direction, WIDTH, HEIGHT)), built, core, direction);
@@ -235,6 +245,7 @@ describe('what a turn does not change', () => {
   });
 
   it('is the way of a track: every point of it lies on the same ground', () => {
+    let [gates, platforms] = [0, 0];
     eachTurned((city, built, core) => {
       const turn = turnOf(city);
       for (const line of railLines(core.getRails(), centralStations(core.getStructureMap().iterStructures()))) {
@@ -248,16 +259,26 @@ describe('what a turn does not change', () => {
             expect(turn.corePoint(point).x).toBeCloseTo(was.x);
             expect(turn.corePoint(point).y).toBeCloseTo(was.y);
             expect(point.z).toBe(was.z);
+            // The place beside it, too.
+            const beside = turn.corePoint({ x: point.x + point.nx, y: point.y + point.ny });
+            expect(beside.x).toBeCloseTo(was.x + was.nx);
+            expect(beside.y).toBeCloseTo(was.y + was.ny);
           });
         });
-        for (const gate of turned.gates) expect(built.getStructureMap().getStructureAt(gate.x, gate.y)?.type).toBe('central_station');
+        gates += turned.gates.length;
+        platforms += turned.platforms.length;
+        for (const { x, y, side } of turned.gates) {
+          expect(built.getStructureMap().getStructureAt(x, y)?.type).toBe('central_station');
+          expect(built.getRails().has(x + side.dx, y + side.dy)).toBe(true);
+        }
         for (const { tile, side } of turned.platforms) {
           expect(turned.tiles).toContain(tile);
           const { x, y, nx, ny } = tile.points[Math.floor(tile.points.length / 2)];
           expect(built.getStructureMap().getStructureAt(Math.floor(x + nx * side), Math.floor(y + ny * side))?.type).toBe('central_station');
         }
       }
-    });
+    }, [...SEEDS.map(randomCity), railwayTown()]);
+    expect(Math.min(gates, platforms)).toBeGreaterThanOrEqual(4);
   });
 
   it('is a car: it drives on, on a road of the picture', () => {
@@ -276,7 +297,24 @@ describe('what a turn does not change', () => {
         const seen = seenCar(car, turn);
         expect(city.getMap().getTile(seen.x, seen.y)!.type).toBe(TileType.ROAD);
         expect(turn.corePoint(seen.front).x).toBeCloseTo(car.front.x);
+        if (Math.abs(car.to - car.from) !== 2) continue;
+        // Straight on, it leaves its tile the way it points: north, east, south or west.
+        const way = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }][seen.to];
+        expect((seen.front.x - seen.rear.x) * way.x + (seen.front.y - seen.rear.y) * way.y).toBeCloseTo(AXLE_DISTANCE);
       }
+    }
+  });
+
+  it('is where cars appear: in the part of the picture that the window shows', () => {
+    const streets = { ...streetsOf(randomCity(4)), traffic: () => 255 };
+    for (const direction of DIRECTIONS) {
+      const turn = new Turn(direction, WIDTH, HEIGHT);
+      const middle = tileToScreen(turn.point({ x: 0.5, y: 0.5 }));
+      const traffic = new CarTraffic(3);
+      traffic.step(0, streets, { left: middle.x - 60, right: middle.x + 60, top: middle.y - 60, bottom: middle.y + 60, zoom: 1 }, turn);
+      expect(traffic.cars.length).toBeGreaterThan(0);
+      // Some margin, and half a tile.
+      for (const car of traffic.cars) expect(Math.abs(tileToScreen(seenCar(car, turn).front).x - middle.x)).toBeLessThan(160);
     }
   });
 });
@@ -301,6 +339,7 @@ describe('Turn', () => {
   it('turns clockwise: the lower right side of the map comes to the lower left', () => {
     const turn = new Turn(1, WIDTH, HEIGHT);
     expect(turn.way({ x: 1, y: 0 })).toEqual({ x: 0, y: 1 });
+    expect(turn.offset(tileToScreen({ x: 1, y: 0 }))).toEqual(tileToScreen({ x: 0, y: 1 }));
     // The corner that was on top is on the right.
     expect(turn.tile({ x: 0, y: 0 })).toEqual({ x: turn.width - 1, y: 0 });
   });
