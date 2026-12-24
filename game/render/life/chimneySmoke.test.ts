@@ -75,7 +75,7 @@ describe('smokingChimneys', () => {
     addBuilding(world, 6, 3, { w, h });
     const plant = world.getMap().getBuildings().getBuildingAt(6, 3)!;
     const stacks = drawZoneBuilding({ ...zoneLookOf(plant), condition: 'normal' }).chimneys;
-    const towers = drawCivicBuilding('power_plant', 0).chimneys;
+    const towers = drawCivicBuilding('power_plant', 0, 'away').chimneys;
     expect(stacks.length).toBeGreaterThan(0);
     expect(towers).toHaveLength(2);
     const at = (tile: { x: number; y: number }, { x, y }: { x: number; y: number }) => {

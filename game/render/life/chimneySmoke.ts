@@ -80,7 +80,7 @@ export function smokingChimneys(world: CityView, depth: DepthOrder, view: View):
   };
   // First, so the few big ones never fall to the cap.
   for (const { type, id, anchor } of world.getStructureMap().iterStructures()) {
-    if (type === 'power_plant') add(anchor, id, chimneysOf(type, () => drawCivicBuilding(type, id)));
+    if (type === 'power_plant') add(anchor, id, chimneysOf(type, () => drawCivicBuilding(type, id, 'away')));
   }
   // The flows name cells of core.
   const employment = employmentOf(coreOf(world));

@@ -69,13 +69,14 @@ export function isDevelopedLand(type: TileType): boolean {
 export function frontAt(map: GameMap, { x, y }: TileCoord): Front | null {
   const type = map.getTile(x, y)?.type;
   if (type === undefined) return null;
-  // A park has hedges of its own.
-  if (DEVELOPED_STRUCTURE_TYPES.has(type)) return type === TileType.PARK ? null : 'public';
+  if (type === TileType.WATER_TOWER) return 'home';
+  // The others need their way out for engines and lorries, a station for its crowd, and a park has hedges of its own.
+  if (type === TileType.POLICE_STATION || type === TileType.HOSPITAL || type === TileType.SCHOOL) return 'open';
   const building = isZoneType(type) ? map.getBuildings().getBuildingAt(x, y) : null;
   if (building === null || building.abandoned || building.type === 'industrial') return null;
   if (building.type === 'commercial') return contains(building.structureRect, { x, y }) ? 'shop' : null;
   // The door of a tower is in the middle of it, wherever two tiles meet.
-  return !contains(building.structureRect, { x, y }) ? 'home' : building.density === 2 && building.structureRect.w * building.structureRect.h > 1 ? 'tower' : 'door';
+  return !contains(building.structureRect, { x, y }) ? 'home' : building.density === 2 && building.structureRect.w * building.structureRect.h > 1 ? 'open' : 'door';
 }
 
 /** Does the mark for zoned ground too uneven to build on lie on this tile? In core. */

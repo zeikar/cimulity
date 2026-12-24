@@ -4,10 +4,12 @@
  */
 
 import type { GraphicsContext } from 'pixi.js';
+import type { Street } from '@/game/render/streetSides';
 import {
   STATION_HALL_WALL_PX,
   STATION_TOWER_WALL_PX,
   centralStationFaces,
+  onWall,
   wallArch,
   wallBand,
 } from './centralStationGeometry';
@@ -50,7 +52,24 @@ function drawOpening(
   fill(ctx, wallArch(wall, u0 + frame, u1 - frame, crownV + 1.5, bottomV, archPx - 1), glass);
 }
 
-export function drawCentralStation(ctx: GraphicsContext, structureId: number): void {
+/** A roof on posts along the wall, over a platform. */
+function platformRoof(ctx: GraphicsContext, wall: ReadonlyArray<Point>): void {
+  /** `out` in tiles from the wall. */
+  const at = (u: number, v: number, out: number): Point => {
+    const { x, y } = onWall(wall, u, v);
+    return { x: x - 32 * out, y: y + 16 * out };
+  };
+  const out = 0.09;
+  fill(ctx, [at(0, STATION_HALL_WALL_PX, 0), at(1, STATION_HALL_WALL_PX, 0), at(1, STATION_HALL_WALL_PX, out), at(0, STATION_HALL_WALL_PX, out)], TRIM);
+  for (const u of [0.04, 0.27, 0.5, 0.73, 0.96]) {
+    const [head, foot] = [at(u, 11, out * 0.8), at(u, STATION_HALL_WALL_PX, out * 0.8)];
+    ctx.moveTo(head.x, head.y).lineTo(foot.x, foot.y).stroke({ color: inShade(TRIM, SHADE_LEFT), width: 1.4 });
+  }
+  drawPoly(ctx, [at(0, 5, 0), at(1, 5, 0), at(1, 10, out), at(0, 10, out)], inShade(ROOF, LIGHT.slopeSW));
+}
+
+/** The way in, a tall arch, is in every wall at a street. With the street behind it, one sees the side of the platforms. */
+export function drawCentralStation(ctx: GraphicsContext, structureId: number, street: Street): void {
   ctx.batchMode = 'batch';
   const { tower, hall } = centralStationFaces();
   const windowGlass = (col: number, row: number, shade: number) =>
@@ -79,17 +98,27 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number): v
   fill(ctx, wallBand(hall.wallSW, STATION_HALL_WALL_PX - 3, STATION_HALL_WALL_PX), inShade(PLINTH, SHADE_LEFT));
   for (let i = 0; i < SIDE_WINDOWS; i++) {
     const mid = (i + 0.5) / SIDE_WINDOWS;
+    if (street.includes('SW') && i === (SIDE_WINDOWS - 1) / 2) {
+      drawOpening(ctx, hall.wallSW, [0.39, 0.61], [1, STATION_HALL_WALL_PX], 8, inShade(GLASS_LIT, 0.94), SHADE_LEFT);
+      fill(ctx, wallArch(hall.wallSW, 0.44, 0.56, 14, STATION_HALL_WALL_PX, 0), inShade(GLASS_DARK, SHADE_LEFT));
+      continue;
+    }
     drawOpening(ctx, hall.wallSW, [mid - 0.075, mid + 0.075], [6, 23], 4, windowGlass(i, 0, SHADE_LEFT), SHADE_LEFT);
   }
 
-  // The gable end is the entrance front: one tall arch into the gable between two windows.
+  if (street === 'away') platformRoof(ctx, hall.wallSW);
+
   drawPoly(ctx, hall.wallSE, WALL);
   fill(ctx, wallBand(hall.wallSE, STATION_HALL_WALL_PX - 3, STATION_HALL_WALL_PX), PLINTH);
   fill(ctx, hall.gable.points, WALL);
   drawOpening(ctx, hall.wallSE, [0.07, 0.25], [8, 23], 3, windowGlass(0, 1, SHADE_RIGHT), SHADE_RIGHT);
   drawOpening(ctx, hall.wallSE, [0.75, 0.93], [8, 23], 3, windowGlass(1, 1, SHADE_RIGHT), SHADE_RIGHT);
-  drawOpening(ctx, hall.wallSE, [0.31, 0.69], [-3, STATION_HALL_WALL_PX], 9, GLASS_LIT, SHADE_RIGHT);
-  fill(ctx, wallArch(hall.wallSE, 0.4, 0.6, 14, STATION_HALL_WALL_PX, 0), GLASS_DARK);
+  if (street.includes('SE')) {
+    drawOpening(ctx, hall.wallSE, [0.31, 0.69], [-3, STATION_HALL_WALL_PX], 9, GLASS_LIT, SHADE_RIGHT);
+    fill(ctx, wallArch(hall.wallSE, 0.4, 0.6, 14, STATION_HALL_WALL_PX, 0), GLASS_DARK);
+  } else {
+    drawOpening(ctx, hall.wallSE, [0.37, 0.63], [-1, 19], 6, windowGlass(2, 1, SHADE_RIGHT), SHADE_RIGHT);
+  }
 
   drawPoly(ctx, hall.slopeFront, inShade(ROOF, LIGHT.slopeSW));
   const [ridgeW, ridgeE, eaveE, eaveW] = hall.slopeFront;

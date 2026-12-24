@@ -248,7 +248,7 @@ describe('TileRenderer — streets', () => {
     expect([at(0), at(1), at(2), at(3)]).toEqual([null, 'door', 'door', null]);
     expect(frontAt(map, { x: 1, y: 1 })).toBe('home');
     building.density = 2;
-    expect(at(2)).toBe('tower');
+    expect(at(2)).toBe('open');
     building.abandoned = true;
     expect(at(2)).toBeNull();
     expect(frontAt(map, { x: 9, y: 9 })).toBeNull();

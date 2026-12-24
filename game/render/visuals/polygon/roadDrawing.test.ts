@@ -95,8 +95,8 @@ describe('streetGreen', () => {
   });
 
   it('has a lawn without a hedge in front of a tower, whose door is where two tiles meet', () => {
-    expect(along(3, 'tower').lawn).toHaveLength(1);
-    expect(along(3, 'tower').things).toEqual([]);
+    expect(along(3, 'open').lawn).toHaveLength(1);
+    expect(along(3, 'open').things).toEqual([]);
   });
 
   it('has a flower box in front of every second shop', () => {

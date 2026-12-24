@@ -84,7 +84,7 @@ describe('DiamondTileVisual integration — tileFillColor receives tileElevation
 
 describe('DiamondTileVisual of streets in town', () => {
   type Offset = readonly [number, number];
-  const FRONTS = [null, 'home', 'door', 'public', 'shop'] as const;
+  const FRONTS = [null, 'home', 'door', 'open', 'shop'] as const;
   /** A road tile on level ground with a street net and fronts that follow from its place and `seed`. */
   const street = (x: number, y: number, seed: number) => {
     const n = (dx: number, dy: number) => decoHash(x + dx, y + dy, seed);

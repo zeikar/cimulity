@@ -17,6 +17,7 @@ import { drawCivicBuilding, type ParkGround } from './visuals/polygon/civicBuild
 import { parkJoins, parkPlan } from './visuals/polygon/decorationPlacement';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
+import { streetOf, type Street } from './streetSides';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './visuals/polygon/paintKit';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
 import { LOW_VIEWS, type DataView } from './dataView';
@@ -40,15 +41,24 @@ interface Entry {
   shadow: Graphics;
   drawing: Drawing;
   anchor: TileCoord;
-  /** Of a park, which is drawn again when another one comes or goes beside it. */
+  /** It is drawn again when that changes: by a turn, by a road, and a park by another one beside it. */
   look: string;
   resize: Resize;
 }
 
-/** Which windows are lit is all that differs within a type, so a few drawings serve a whole city. */
+/** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
 const VARIANTS = 4;
 
-const lookOf = (ground: ParkGround | undefined): string => (ground ? [ground.look, ...ground.joins].join() : '');
+/** What the look depends on beside the type and the variant. */
+interface Place { street: Street; ground?: ParkGround }
+
+const lookOf = ({ street, ground }: Place): string => (ground ? [ground.look, ...ground.joins].join() : street);
+
+function placeOf(world: CityView, structure: Structure): Place {
+  if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure) };
+  // A water tower is the same from every side.
+  return { street: structure.type === 'water_tower' ? 'away' : streetOf(world, { ...structure.anchor, ...structureFootprintSize(structure.type) }) };
+}
 
 function entryOf({ type, anchor }: Structure, drawing: Drawing, look: string): Entry {
   const entry = { type, anchor, look, drawing, body: new Graphics(drawing.faces), shadow: new Graphics(drawing.shadow) };
@@ -69,13 +79,13 @@ function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: 
   return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette };
 }
 
-function draw(type: StructureType, variant: number, ground: ParkGround | undefined): Drawing {
+function draw(type: StructureType, variant: number, { street, ground }: Place): Drawing {
   if (type === 'central_station') {
     const faces = new GraphicsContext();
-    drawCentralStation(faces, variant);
+    drawCentralStation(faces, variant, street);
     return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
   }
-  const kit = drawCivicBuilding(type, variant, ground);
+  const kit = drawCivicBuilding(type, variant, street, ground);
   return { faces: paintFaces(kit), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes), masses: kit.masses };
 }
 
@@ -103,7 +113,7 @@ function destroyEntry({ body, shadow }: Entry): void {
 
 export class StructureRenderer {
   private readonly byId = new Map<number, Entry>();
-  /** By type and variant, or by the look of a park. So few that they are kept. */
+  /** By type, variant and street, or by the look of a park. So few that they are kept. */
   private readonly drawings = new Map<string, Drawing>();
   /** What a tool changed since the last frame. */
   private readonly changed = new Set<string>();
@@ -130,20 +140,24 @@ export class StructureRenderer {
 
       let entry = this.byId.get(structure.id);
       const isNew = entry === undefined;
-      const ground = structure.type === 'park' ? parkGround(world, structure) : undefined;
-      const look = lookOf(ground);
+      const place = placeOf(world, structure);
+      const look = lookOf(place);
       // World.reset restarts the ids, so an id can come back as another type.
-      if (entry !== undefined && (entry.type !== structure.type || entry.look !== look)) {
+      if (entry !== undefined && entry.type !== structure.type) {
         this.construction.forget(entry.resize);
         destroyEntry(entry);
         entry = undefined;
       }
       if (entry === undefined) {
-        entry = entryOf(structure, this.drawing(structure, ground), look);
+        entry = entryOf(structure, this.drawing(structure, place), look);
         entry.shadow.zIndex = SHADOW_Z;
         this.buildingContainer.addChild(entry.shadow, entry.body);
         this.byId.set(structure.id, entry);
         if (isNew && this.isChanged(entry)) placed.push(entry);
+      } else if (entry.look !== look) {
+        entry.look = look;
+        entry.drawing = this.drawing(structure, place);
+        entry.shadow.context = entry.drawing.shadow;
       }
       const grey = view !== 'none' && !isSource(view, structure.type);
       // A park is ground.
@@ -175,11 +189,11 @@ export class StructureRenderer {
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
   }
 
-  private drawing({ type, id }: Structure, ground: ParkGround | undefined): Drawing {
-    const variant = ground ? 0 : id % VARIANTS;
-    const key = `${type}:${variant}:${lookOf(ground)}`;
+  private drawing({ type, id }: Structure, place: Place): Drawing {
+    const variant = place.ground ? 0 : id % VARIANTS;
+    const key = `${type}:${variant}:${lookOf(place)}`;
     let drawing = this.drawings.get(key);
-    if (drawing === undefined) this.drawings.set(key, (drawing = draw(type, variant, ground)));
+    if (drawing === undefined) this.drawings.set(key, (drawing = draw(type, variant, place)));
     return drawing;
   }
 

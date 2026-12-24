@@ -59,6 +59,31 @@ describe('StructureRenderer', () => {
     expect(shared.destroyed).toBe(true);
   });
 
+  it('shows another drawing when a turn or a road brings the street to another wall, and goes on with the same building', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const block = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }];
+    const { id } = world.getStructureMap().addStructure({ type: 'fire_station', footprint: block, anchor: block[0] })!;
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    const draw = (direction: Direction) => {
+      const city = seenFrom(world, new Turn(direction, 8, 8));
+      depth.update(city);
+      renderer.render(city, depth);
+      const body = renderer.drawn(id)!.body as Graphics;
+      return { body, context: body.context };
+    };
+    // Without any road the front is the south side.
+    const lonely = draw(0);
+    world.getMap().setTile(3, 5, createTile(3, 5, TileType.ROAD));
+    expect(draw(0).context).toBe(lonely.context);
+    world.getMap().setTile(5, 3, createTile(5, 3, TileType.ROAD));
+    const sides = ([0, 1, 2, 3] as const).map(draw);
+    expect(new Set(sides.map(({ context }) => context)).size).toBe(4);
+    expect(sides.every(({ body }) => body === lonely.body)).toBe(true);
+    expect(draw(0).context).toBe(sides[0].context);
+    renderer.destroy();
+  });
+
   it('draws a park again when another one comes beside it, and gives it the same look from every side', () => {
     const world = new World(8, 8, { regenerate: false });
     const place = (x: number, y: number) => {

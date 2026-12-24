@@ -1,11 +1,12 @@
 /** One recipe per placed structure; each has a shape and a roof colour nothing else uses. Pure. */
 
 import type { StructureType } from '@/game/core/StructureMap';
+import type { Street } from '@/game/render/streetSides';
 import { CIVIC_WINDOWS, FIRE, HOSPITAL, POLICE, POWER_PLANT, ROOF_UNIT, SCHOOL, SKYLIGHT, WATER_TOWER } from '../style/buildingColors';
 import { PAVEMENT, WATER } from '../style/groundColors';
-import { CONCRETE, FLOWERS, LEAF, METAL, METAL_DARK, POOL, SOIL, TRUNK, WHITE, WOOD_DARK } from '../style/sharedColors';
+import { CONCRETE, FLOWERS, LAWN, LEAF, METAL, METAL_DARK, POOL, SOIL, TRUNK, WHITE, WOOD_DARK } from '../style/sharedColors';
 import { inShade } from '../style/tone';
-import { BuildingKit, both, wallPx, type Wall } from './buildingKit';
+import { BuildingKit, both, wallPx, type Side, type Wall, type Walls } from './buildingKit';
 import { parkLook, type ParkJoins, type ParkLook } from './decorationPlacement';
 import { fracToLocal, massingBoxFaces, type FracRect } from './massingGeometry';
 
@@ -20,25 +21,72 @@ const around = (cx: number, cy: number, halfX: number, halfY: number): FracRect 
   y1: cy + halfY,
 });
 
+/**
+ * A building with a long front, drawn for a street on the lower left; for one on the lower right alone, x and y change places. One sees
+ * its front, and with a street behind it its back. On a corner its short wall, the side, has a door too.
+ */
+interface Plan {
+  view: 'front' | 'back';
+  isCorner: boolean;
+  rect: (r: FracRect) => FracRect;
+  at: (x: number, y: number) => [number, number];
+  front: (walls: Walls) => Wall;
+  side: (walls: Walls) => Wall;
+  /** Part of a wall. */
+  span: (from: number, to: number) => { u0: number; u1: number };
+  axis: (along: 'x' | 'y') => 'x' | 'y';
+}
+
+function planFor(street: Street): Plan {
+  const own = { view: street === 'away' ? 'back' : 'front', isCorner: street === 'SW+SE' } as const;
+  if (street !== 'SE') {
+    return { ...own, rect: (r) => r, at: (x, y) => [x, y], front: ({ sw }) => sw, side: ({ se }) => se, span: (u0, u1) => ({ u0, u1 }), axis: (along) => along };
+  }
+  return {
+    ...own,
+    rect: ({ x0, y0, x1, y1 }) => ({ x0: y0, y0: x0, x1: y1, y1: x1 }),
+    at: (x, y) => [y, x],
+    front: ({ se }) => se,
+    side: ({ sw }) => sw,
+    // The end of a wall that is left on one is right on the other.
+    span: (from, to) => ({ u0: 1 - to, u1: 1 - from }),
+    axis: (along) => (along === 'x' ? 'y' : 'x'),
+  };
+}
+
+const looksAt = (street: Street, { side }: { side: Side }): boolean => street.includes(side);
+
+/** A roller door for deliveries. */
+function shutter(k: BuildingKit, w: Wall, u0: number, u1: number, top: number): void {
+  k.patch(w, u0, u1, 0, top, METAL_DARK);
+  for (let z = 1; z + 1.6 < top; z += 2.6) k.patch(w, u0 + wallPx(w, 0.8), u1 - wallPx(w, 0.8), z, z + 1.7, FIRE.shutter);
+}
+
+/** Dustbins behind a building. */
+function bins(k: BuildingKit, { rect }: Plan, x: number, y: number): void {
+  for (const [at, color] of [[x, LEAF.shade], [x + 0.13, METAL_DARK]] as const) k.prop(rect(around(at, y, 0.05, 0.05)), 0, 5, color, color);
+}
+
 /** A little ball tree on the forecourt. Low, so that it hides no sign. */
-function tree(k: BuildingKit, x: number, y: number, r = 5): void {
+function tree(k: BuildingKit, [x, y]: readonly [number, number], r = 5): void {
   k.line([fracToLocal(x, y, 0), fracToLocal(x, y, r)], TRUNK, 1.8);
   k.bush(x, y, r * 0.75, r);
 }
 
-/** Along x, as big as the cars on the streets; `load`: a van. */
-function parkedCar(k: BuildingKit, x: number, y: number, body: number, stripe: number, load = false): void {
+/** Along the front, as big as the cars on the streets; `load`: a van. */
+function parkedCar(k: BuildingKit, { rect, front }: Plan, x: number, y: number, body: number, stripe: number, load = false): void {
   const r = { x0: x, y0: y, x1: x + 0.34, y1: y + 0.17 };
-  k.masses.push({ rect: r, top: 4 });
-  const { sw } = k.prop(r, 0.8, 4, body, body);
-  k.patch(sw, 0, 1, 1.4, 2.8, stripe);
+  k.masses.push({ rect: rect(r), top: 4 });
+  k.patch(front(k.prop(rect(r), 0.8, 4, body, body)), 0, 1, 1.4, 2.8, stripe);
   const cabin = load ? { ...r, x1: x + 0.25 } : { ...r, x0: x + 0.07, x1: x + 0.25 };
-  k.prop(cabin, 4.8, load ? 4.4 : 2.4, load ? body : 0x7390a6, body);
+  k.prop(rect(cabin), 4.8, load ? 4.4 : 2.4, load ? body : 0x7390a6, body);
 }
 
-// ---- police: blue roof, watch tower with a blue beacon, gold shield, patrol cars ----
+// ---- police: blue roof, watch tower with a blue beacon; at the street a gold shield and patrol cars ----
 
-function police(k: BuildingKit): void {
+function police(k: BuildingKit, street: Street): void {
+  const plan = planFor(street);
+  const { rect, at, span } = plan;
   const tower = k.box({ x0: 0.14, y0: 0.14, x1: 0.62, y1: 0.62 }, 0, 58, POLICE.tower, POLICE.roof);
   for (const w of both(tower)) {
     k.patch(w, 0, 1, 45, 55, POLICE.blue);
@@ -47,24 +95,38 @@ function police(k: BuildingKit): void {
   k.rim({ x0: 0.14, y0: 0.14, x1: 0.62, y1: 0.62 }, 58, WHITE, POLICE.roof);
   k.round(0.38, 0.38, [[58, 0.09, POLICE.beacon], [66, 0.08, POLICE.beacon], [69, 0.04, 0]], 0xb5d6ff, 6);
 
-  const hall = k.box({ x0: 0.14, y0: 0.62, x1: 1.86, y1: 1.62 }, 0, 25, POLICE.wall, POLICE.blue);
-  for (const w of both(hall)) {
-    k.patch(w, 0, 1, 10, 14, POLICE.blue);
-    // The shield takes the left end of the street wall.
-    k.windows(w, 16, 22, 1, { ...CIVIC_WINDOWS, pitch: 10, u0: w.side === 'SW' ? 0.3 : 0 });
+  const hall = k.box(rect({ x0: 0.14, y0: 0.62, x1: 1.86, y1: 1.62 }), 0, 25, POLICE.wall, POLICE.blue);
+  const [front, side] = [plan.front(hall), plan.side(hall)];
+  const windows = { ...CIVIC_WINDOWS, pitch: 10 };
+  for (const w of [front, side]) k.patch(w, 0, 1, 10, 14, POLICE.blue);
+  k.windows(side, 16, 22, 1, windows);
+  if (plan.isCorner) policeDoor(k, side, 0.5);
+  else k.windows(side, 3, 8, 2, windows);
+  k.mansard(rect({ x0: 0.1, y0: 0.58, x1: 1.9, y1: 1.66 }), 25, 9, 0.24, POLICE.blue, POLICE.roof);
+  if (plan.view === 'back') {
+    k.windows(front, 16, 22, 1, windows);
+    k.windows(front, 3, 8, 2, { ...windows, ...span(0.02, 0.7) });
+    k.patch(front, 0.78, 0.86, 0, 9, POLICE.door);
+    bins(k, plan, 1.7, 1.74);
+    for (const x of [0.3, 0.42, 0.9, 1.02]) k.bush(...at(x, 1.74), 0, 2.8);
+    return;
   }
-  k.mansard({ x0: 0.1, y0: 0.58, x1: 1.9, y1: 1.66 }, 25, 9, 0.24, POLICE.blue, POLICE.roof);
-  k.patch(hall.se, 0.36, 0.64, 0, 9.5, POLICE.door);
-  k.patch(hall.se, 0.3, 0.7, 9.5, 11, WHITE);
-  shield(k, hall.sw);
-  for (const x of [0.24, 0.36, 0.48]) k.bush(x, 1.72, 0, 2.8);
-  parkedCar(k, 0.78, 1.71, WHITE, POLICE.blue);
-  parkedCar(k, 1.27, 1.71, WHITE, POLICE.blue);
-  tree(k, 1.8, 1.78);
+  // The shield takes one end of the street wall.
+  k.windows(front, 16, 22, 1, { ...windows, ...span(0.3, 1) });
+  shield(k, front, span(0.13, 0.13).u0);
+  policeDoor(k, front, span(0.34, 0.34).u0);
+  for (const x of [0.24, 0.36]) k.bush(...at(x, 1.72), 0, 2.8);
+  parkedCar(k, plan, 0.92, 1.71, WHITE, POLICE.blue);
+  parkedCar(k, plan, 1.36, 1.71, WHITE, POLICE.blue);
+  tree(k, at(1.82, 1.78));
 }
 
-function shield(k: BuildingKit, w: Wall): void {
-  const u = 0.17;
+function policeDoor(k: BuildingKit, w: Wall, u: number): void {
+  k.patch(w, u - wallPx(w, 4.2), u + wallPx(w, 4.2), 0, 9.5, POLICE.door);
+  k.patch(w, u - wallPx(w, 5.6), u + wallPx(w, 5.6), 9.5, 11, WHITE);
+}
+
+function shield(k: BuildingKit, w: Wall, u: number): void {
   const half = wallPx(w, 6);
   k.poly(
     [w.at(u - half, 18), w.at(u, 20), w.at(u + half, 18), w.at(u + half, 10), w.at(u, 4), w.at(u - half, 10)],
@@ -73,15 +135,17 @@ function shield(k: BuildingKit, w: Wall): void {
   );
 }
 
-// ---- fire: red walls, white garage doors with an engine behind some, hose tower ----
+// ---- fire: red walls, hose tower; at the street white garage doors with an engine behind some ----
 
-function fire(k: BuildingKit): void {
+function fire(k: BuildingKit, street: Street): void {
   const { red, darkRed, roof, stripe } = FIRE;
 
   const tower = k.box({ x0: 0.14, y0: 0.14, x1: 0.68, y1: 0.68 }, 0, 76, red, darkRed);
   for (const w of both(tower)) {
     k.patch(w, 0, 1, 70, 74, WHITE);
     for (const z of [58, 46, 34]) k.pane(w, 0.3, 0.7, z, z + 8, CIVIC_WINDOWS.lit);
+    // Hoses hung up to dry, towards the yard.
+    if (street === 'away') for (const u of [0.12, 0.2, 0.8, 0.88]) k.line([w.at(u, 68), w.at(u, 36)], inShade(FIRE.stripe, w.shade), 1.6);
   }
   k.mansard({ x0: 0.1, y0: 0.1, x1: 0.72, y1: 0.72 }, 76, 9, 0.27, darkRed);
 
@@ -90,11 +154,24 @@ function fire(k: BuildingKit): void {
   for (const w of both(hall)) {
     k.patch(w, 0, 1, 28, 32, WHITE);
     k.patch(w, 0, 1, 19, 20.5, stripe);
-    garageDoors(k, w, w.side === 'SW' ? 3 : 2);
+    if (looksAt(street, w)) garageDoors(k, w, w.side === 'SW' ? 3 : 2);
+    else yardWall(k, w);
     k.windows(w, 21.5, 26.5, 1, CIVIC_WINDOWS);
   }
   k.rim(base, 32, WHITE, roof);
   k.box({ x0: 1.2, y0: 0.95, x1: 1.6, y1: 1.3 }, 32, 5, ...ROOF_UNIT);
+}
+
+/** Without a street: a small door, a reel of hose, and windows. */
+function yardWall(k: BuildingKit, w: Wall): void {
+  k.patch(w, wallPx(w, 4), wallPx(w, 11), 0, 11, WHITE);
+  const reel = (radius: number, color: number): void => {
+    const c = w.at(wallPx(w, 17), 7);
+    k.poly(Array.from({ length: 10 }, (_, i) => ({ x: c.x + radius * Math.cos((i * Math.PI) / 5), y: c.y + radius * Math.sin((i * Math.PI) / 5) })), inShade(color, w.shade));
+  };
+  reel(4, FIRE.stripe);
+  reel(1.7, FIRE.bay);
+  k.windows(w, 5, 13, 2, { ...CIVIC_WINDOWS, u0: wallPx(w, 23), u1: 0.97 });
 }
 
 function garageDoors(k: BuildingKit, w: Wall, count: number): void {
@@ -116,40 +193,56 @@ function garageDoors(k: BuildingKit, w: Wall, count: number): void {
   }
 }
 
-// ---- hospital: white block, red crosses on roof and walls, helipad ----
+// ---- hospital: white block, red crosses on roof and wall, helipad; at the street the way in and an ambulance ----
 
-function hospital(k: BuildingKit): void {
+function hospital(k: BuildingKit, street: Street): void {
+  const plan = planFor(street);
+  const { rect, at, span } = plan;
   const { wall, roof, red, teal } = HOSPITAL;
   const windows = { lit: HOSPITAL.glass, dark: HOSPITAL.glassDark, pitch: 8, fill: 0.74 };
 
-  const main = { x0: 0.12, y0: 0.12, x1: 1.88, y1: 0.92 };
+  const main = rect({ x0: 0.12, y0: 0.12, x1: 1.88, y1: 0.92 });
   const block = k.box(main, 0, 62, wall, roof);
   for (const w of both(block)) {
     for (let floor = 0; floor < 5; floor++) {
       k.windows(w, 4 + floor * 12, 10 + floor * 12, floor, { ...windows, u1: 0.98 });
     }
   }
-  wallCross(k, block.se, 0.5, 44, 9);
+  wallCross(k, plan.side(block), 0.5, 44, 9);
   k.rim(main, 62, teal, roof);
-  k.flat(around(0.55, 0.52, 0.3, 0.1), 62, red);
-  k.flat(around(0.55, 0.52, 0.1, 0.3), 62, red);
-  helipad(k, 1.4, 0.52, 62);
+  k.flat(rect(around(0.55, 0.52, 0.3, 0.1)), 62, red);
+  k.flat(rect(around(0.55, 0.52, 0.1, 0.3)), 62, red);
+  helipad(k, ...at(1.4, 0.52), 62);
 
-  const front = { x0: 0.12, y0: 0.92, x1: 1.88, y1: 1.74 };
-  const entrance = k.box(front, 0, 26, wall, roof);
-  for (const w of both(entrance)) {
+  const low = rect({ x0: 0.12, y0: 0.92, x1: 1.88, y1: 1.74 });
+  const walls = k.box(low, 0, 26, wall, roof);
+  for (const w of both(walls)) {
     k.patch(w, 0, 1, 23, 26, teal);
     k.windows(w, 14, 20, 11, windows);
   }
-  k.rim(front, 26, WHITE, roof);
-  k.patch(entrance.sw, 0.55, 0.93, 0, 11, HOSPITAL.door);
-  k.patch(entrance.sw, 0.5, 0.98, 11, 13, red);
-  wallCross(k, entrance.sw, 0.25, 11, 8);
-  k.windows(entrance.se, 3, 10, 12, windows);
-  tree(k, 0.2, 1.88, 4.4);
-  for (const x of [0.33, 0.44, 0.55]) k.bush(x, 1.9, 0, 2.8);
-  parkedCar(k, 0.68, 1.8, WHITE, HOSPITAL.red, true);
-  tree(k, 1.83, 1.85, 4.4);
+  k.rim(low, 26, WHITE, roof);
+  const [front, side] = [plan.front(walls), plan.side(walls)];
+  const entrance = (w: Wall, from: number, to: number): void => {
+    const [door, canopy] = [span(from + 0.05, to - 0.05), span(from, to)];
+    k.patch(w, door.u0, door.u1, 0, 11, HOSPITAL.door);
+    k.patch(w, canopy.u0, canopy.u1, 11, 13, red);
+  };
+  if (plan.isCorner) entrance(side, 0.22, 0.78);
+  else k.windows(side, 3, 10, 12, windows);
+  if (plan.view === 'back') {
+    k.windows(front, 3, 10, 12, { ...windows, ...span(0.02, 0.6) });
+    shutter(k, front, 0.68, 0.9, 11);
+    bins(k, plan, 1.12, 1.84);
+    tree(k, at(0.2, 1.86), 4.4);
+    for (const x of [0.4, 0.51, 0.62]) k.bush(...at(x, 1.86), 0, 2.8);
+    return;
+  }
+  entrance(front, 0.5, 0.98);
+  wallCross(k, front, span(0.25, 0.25).u0, 11, 8);
+  tree(k, at(0.2, 1.88), 4.4);
+  for (const x of [0.33, 0.44, 0.55]) k.bush(...at(x, 1.9), 0, 2.8);
+  parkedCar(k, plan, 0.68, 1.8, WHITE, HOSPITAL.red, true);
+  tree(k, at(1.83, 1.85), 4.4);
 }
 
 /** Red cross on a white square; `arm` is half its size in px. */
@@ -172,28 +265,48 @@ function helipad(k: BuildingKit, x: number, y: number, z: number): void {
   k.flat({ x0: x - 0.05, y0: y - 0.02, x1: x + 0.05, y1: y + 0.02 }, z, WHITE);
 }
 
-// ---- school: yellow walls, teal roof, bell cupola, orange court, flag ----
+// ---- school: yellow walls, teal roof, bell cupola; at the street a lawn and a flag, behind it an orange court ----
 
-function school(k: BuildingKit): void {
+function school(k: BuildingKit, street: Street): void {
+  const plan = planFor(street);
+  const { rect, at, axis } = plan;
   const { wall, roof } = SCHOOL;
   const windows = { ...CIVIC_WINDOWS, pitch: 9, fill: 0.7 };
 
-  const hall = k.gable({ x0: 0.12, y0: 0.14, x1: 1.88, y1: 0.86 }, 0, 27, 12, 'x', wall, roof);
+  const hall = k.gable(rect({ x0: 0.12, y0: 0.14, x1: 1.88, y1: 0.86 }), 0, 27, 12, axis('x'), wall, roof);
   for (const w of both(hall)) {
     for (const floor of [0, 1]) k.windows(w, 4 + floor * 12, 11 + floor * 12, floor, windows);
   }
-  const cupola = k.box({ x0: 0.8, y0: 0.36, x1: 1.12, y1: 0.68 }, 34, 16, WHITE, WHITE);
+  const door = (w: Wall, u: number, half: number): void => k.patch(w, u - wallPx(w, half), u + wallPx(w, half), 0, 12, SCHOOL.door);
+  if (plan.isCorner) door(plan.side(hall), 0.5, 4);
+  const cupola = k.box(rect({ x0: 0.8, y0: 0.36, x1: 1.12, y1: 0.68 }), 34, 16, WHITE, WHITE);
   for (const w of both(cupola)) k.patch(w, 0.25, 0.75, 4, 13, SCHOOL.bell);
-  k.mansard({ x0: 0.76, y0: 0.32, x1: 1.16, y1: 0.72 }, 50, 9, 0.19, roof);
+  k.mansard(rect({ x0: 0.76, y0: 0.32, x1: 1.16, y1: 0.72 }), 50, 9, 0.19, roof);
 
-  court(k);
-  for (const x of [0.95, 1.25, 1.55]) tree(k, x, 0.93, 4.2);
-  const wing = k.gable({ x0: 0.12, y0: 0.86, x1: 0.68, y1: 1.86 }, 0, 20, 9, 'y', wall, roof);
-  k.windows(wing.se, 5, 13, 5, windows);
-  k.patch(wing.sw, 0.32, 0.68, 0, 12, SCHOOL.door);
-  flag(k);
+  if (plan.view === 'front') {
+    k.flat(rect({ x0: 0.7, y0: 0.88, x1: 1.88, y1: 1.88 }), 0, LAWN);
+    // The way to the hall.
+    k.flat(rect({ x0: 1.2, y0: 0.86, x1: 1.38, y1: 1.9 }), 0, PAVEMENT.base);
+    door(plan.front(hall), plan.span(0.665, 0.665).u0, 4);
+    for (const [x, y] of [[0.98, 1.2], [1.62, 1.2], [0.98, 1.66], [1.62, 1.66]] as const) tree(k, at(x, y), 4.2);
+  } else {
+    court(k);
+    for (const x of [0.95, 1.25, 1.55]) tree(k, [x, 0.93], 4.2);
+  }
+  const wing = k.gable(rect({ x0: 0.12, y0: 0.86, x1: 0.68, y1: 1.86 }), 0, 20, 9, axis('y'), wall, roof);
+  k.windows(plan.side(wing), 5, 13, 5, windows);
+  if (plan.view === 'back') {
+    k.windows(plan.front(wing), 5, 13, 6, windows);
+    return;
+  }
+  door(plan.front(wing), 0.5, 3.4);
+  const [x, y] = at(1.78, 0.98);
+  const [foot, top] = [fracToLocal(x, y, 0), fracToLocal(x, y, 44)];
+  k.line([foot, top], METAL, 1.5);
+  k.poly([top, { x: top.x + 8, y: top.y + 7.6 }, { x: top.x, y: top.y + 9 }], SCHOOL.door);
 }
 
+/** Only seen from behind, where the front is on the far side. */
 function court(k: BuildingKit): void {
   const P = fracToLocal;
   k.flat({ x0: 0.72, y0: 0.95, x1: 1.88, y1: 1.88 }, 0, SCHOOL.court, true);
@@ -203,15 +316,10 @@ function court(k: BuildingKit): void {
   k.line([P(0.8, 1.03, 0), P(1.8, 1.03, 0), P(1.8, 1.8, 0), P(0.8, 1.8, 0), P(0.8, 1.03, 0)], WHITE, 1.2);
 }
 
-function flag(k: BuildingKit): void {
-  const P = fracToLocal;
-  k.line([P(1.78, 0.98, 0), P(1.78, 0.98, 44)], METAL, 1.5);
-  k.poly([P(1.78, 0.98, 44), P(2.05, 1.0, 41), P(1.78, 0.98, 35)], SCHOOL.door);
-}
+// ---- power plant: two cooling towers, hall with a yellow bolt at the street ----
 
-// ---- power plant: two cooling towers, hall with a yellow bolt ----
-
-function powerPlant(k: BuildingKit): void {
+/** Never turned towards the street: its smoke must stay where it is. */
+function powerPlant(k: BuildingKit, street: Street): void {
   coolingTower(k, 0.55, 0.55);
   coolingTower(k, 1.45, 0.55);
 
@@ -219,13 +327,14 @@ function powerPlant(k: BuildingKit): void {
   const hall = k.box(base, 0, 25, POWER_PLANT.hall, POWER_PLANT.roof);
   for (const w of both(hall)) {
     k.patch(w, 0, 1, 21, 25, POWER_PLANT.bolt);
-    // The bolt takes the left end of the street wall.
-    const u0 = w.side === 'SW' ? 0.42 : 0.05;
-    k.windows(w, 5, 15, 1, { lit: CIVIC_WINDOWS.lit, dark: METAL_DARK, pitch: 9, fill: 0.6, u0, share: 0.7 });
+    // The bolt or a door for deliveries takes the left end of the wall.
+    const sign = wallPx(w, 24);
+    k.windows(w, 5, 15, 1, { lit: CIVIC_WINDOWS.lit, dark: METAL_DARK, pitch: 9, fill: 0.6, u0: sign, u1: 0.98, share: 0.7 });
+    if (!looksAt(street, w)) shutter(k, w, wallPx(w, 5), wallPx(w, 19), 15);
   }
   k.rim(base, 25, WHITE, POWER_PLANT.roof);
   k.flat({ x0: 0.28, y0: 1.24, x1: 1.72, y1: 1.5 }, 25, SKYLIGHT, true);
-  boltSign(k, hall.sw);
+  for (const w of both(hall)) if (looksAt(street, w)) boltSign(k, w);
 }
 
 function coolingTower(k: BuildingKit, x: number, y: number): void {
@@ -247,8 +356,8 @@ function coolingTower(k: BuildingKit, x: number, y: number): void {
 }
 
 function boltSign(k: BuildingKit, w: Wall): void {
-  const u = 0.2;
   const px = wallPx(w, 1);
+  const u = 12 * px;
   k.patch(w, u - 9 * px, u + 9 * px, 1, 20, POWER_PLANT.sign);
   const bolt = [[2, 19], [-6, 9], [-1, 9], [-3, 2], [6, 12], [1, 12]];
   k.poly(bolt.map(([dx, z]) => w.at(u + dx * px, z)), POWER_PLANT.bolt);
@@ -345,7 +454,7 @@ function park(k: BuildingKit, { look, joins: [north, east, south, west] }: ParkG
   hedges(0.92, !south, !east);
 }
 
-const RECIPES: Record<Exclude<CivicType, 'park'>, (k: BuildingKit) => void> = {
+const RECIPES: Record<Exclude<CivicType, 'park'>, (k: BuildingKit, street: Street) => void> = {
   police_station: police,
   fire_station: fire,
   hospital,
@@ -354,10 +463,10 @@ const RECIPES: Record<Exclude<CivicType, 'park'>, (k: BuildingKit) => void> = {
   water_tower: waterTower,
 };
 
-/** `ground`: only of a park, a lone one if there is none. */
-export function drawCivicBuilding(type: CivicType, seed: number, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
+/** `street` has no say in a water tower and a park. `ground`: only of a park, a lone one if there is none. */
+export function drawCivicBuilding(type: CivicType, seed: number, street: Street, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
   const k = new BuildingKit('normal', seed);
   if (type === 'park') park(k, ground);
-  else RECIPES[type](k);
+  else RECIPES[type](k, street);
   return k;
 }
