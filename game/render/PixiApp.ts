@@ -13,7 +13,8 @@ import type { DataView } from './dataView';
 import { BuildingColors, GROUND_MATRIX, NO_DATA_COLOR, greyGround } from './dataViewColors';
 import { StructureRenderer } from './StructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
-import { LifeRenderer } from './life/LifeRenderer';
+import { FADE_ZOOM, LifeRenderer } from './life/LifeRenderer';
+import { Construction } from './life/construction';
 import type { View } from './life/carTraffic';
 import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
@@ -160,10 +161,11 @@ export class PixiApp {
     this.app.stage.addChild(this.selectionContainer);
 
     // Initialize renderers, each bound to its own container.
-    this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry);
+    const construction = new Construction();
+    this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry, construction);
     this.gridRenderer = new GridRenderer(this.gridContainer);
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
-    this.structureRenderer = new StructureRenderer(this.buildingContainer);
+    this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
@@ -189,6 +191,11 @@ export class PixiApp {
       if (this.app && this.app.renderer.resolution !== (window.devicePixelRatio || 1)) this.resize(this.app.screen.width, this.app.screen.height);
       const visibleBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
+      if (this.app && this.camera) {
+        // After a long gap, as in a tab that was hidden, half the city would rise at once.
+        const live = this.app.ticker.elapsedMS < 1000;
+        construction.step(this.app.ticker.deltaMS / 1000, live && !viewing && !this.reducedMotion.matches && this.camera.getZoom() > FADE_ZOOM[0]);
+      }
       const colorOf = this.buildingColors.of(this.dataView, this.world);
       if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) {
         this.groundContainer.filters = viewing ? [this.groundFilter] : [];
@@ -210,12 +217,12 @@ export class PixiApp {
       if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
-        this.lifeRenderer?.render(this.world, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed());
+        this.lifeRenderer?.render(this.world, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction);
       }
       if (!viewing) this.dataViewOverlay?.clear();
       else if (visibleBounds) this.dataViewOverlay?.render(this.world, this.dataView, colorOf, visibleBounds);
       if (this.utilityOverlay && this.world) {
-        this.utilityOverlay.render(this.world, depth, visibleBounds);
+        this.utilityOverlay.render(this.world, depth, visibleBounds, construction);
       }
       if (this.selectionRenderer && this.world && this.camera) {
         const rev = this.world.getTerrainRevision();
@@ -340,6 +347,11 @@ export class PixiApp {
    */
   getTileRenderer(): TileRenderer | null {
     return this.tileRenderer;
+  }
+
+  /** For marking what a tool changed. */
+  getStructureRenderer(): StructureRenderer | null {
+    return this.structureRenderer;
   }
 
   /**

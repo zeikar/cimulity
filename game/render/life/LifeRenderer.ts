@@ -14,16 +14,17 @@ import type { DepthOrder } from '../depthOrder';
 import { iterateVisibleTiles, type TileBounds, type VisibleTileBounds } from '../viewportCulling';
 import { CarTraffic, carOpacity, carPose, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_COLORS, CAR_SWATCHES, drawCar } from './carShape';
+import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
 import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
 
-const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES];
+const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES];
 
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
 const PACE = [0, 1, 1.3, 1.6];
 
-/** Cars and smoke are gone below the first zoom and fully there from the second. */
-const FADE_ZOOM = [0.42, 0.5] as const;
+/** Cars, smoke and dust are gone below the first zoom and fully there from the second. */
+export const FADE_ZOOM = [0.42, 0.5] as const;
 
 /** Seconds from one step to the next while the view moves, when every frame is dear and nobody watches a car. */
 const DRAG_STEP = 0.05;
@@ -68,8 +69,11 @@ export class LifeRenderer {
   private readonly texture: Texture;
   /** Per chimney, until the city changes. */
   private readonly smokeZ = new Map<string, number>();
+  private dustZ: ReadonlyMap<Dust, number> = new Map();
   private lastBounds = '';
   private lastRevision = -1;
+  /** Dust was drawn or smoke held back, so the next frame differs from this one. */
+  private building = false;
   /** What the points of the meshes were written for. */
   private drawn: View | null = null;
   /** Seconds since then, by the frame clock and at the pace of the game. */
@@ -97,6 +101,7 @@ export class LifeRenderer {
     view: View,
     seconds: number,
     speed: number,
+    construction: Construction,
   ): void {
     const opacity = clamp01((view.zoom - FADE_ZOOM[0]) / (FADE_ZOOM[1] - FADE_ZOOM[0]));
     if (opacity === 0) {
@@ -106,11 +111,11 @@ export class LifeRenderer {
     let listed: readonly PickTarget[] | undefined;
     const buildings = () => (listed ??= listBuildings());
     const cityChanged = depth.revision !== this.lastRevision;
-    this.prepareLayers(world, depth, buildings, bounds.terrain, view);
+    this.prepareLayers(world, depth, buildings, bounds.terrain, view, construction);
     this.since += seconds;
     this.waiting += seconds * PACE[speed];
     const { drawn } = this;
-    if (drawn !== null && !cityChanged) {
+    if (drawn !== null && !cityChanged && !this.building) {
       const viewMoved = drawn.left !== view.left || drawn.top !== view.top || drawn.right !== view.right || drawn.bottom !== view.bottom;
       // The meshes lie on the map, so a drag moves them without new points.
       if (viewMoved ? this.since < DRAG_STEP : this.waiting === 0) return;
@@ -119,6 +124,7 @@ export class LifeRenderer {
     this.clock += this.waiting;
     this.traffic.step(this.waiting, streetsOf(world), view);
     this.drawn = view;
+    this.building = construction.isActive();
     this.since = 0;
     this.waiting = 0;
 
@@ -134,7 +140,10 @@ export class LifeRenderer {
       drawCar(layer.writer, car.kind, CAR_COLORS[car.color], carPose(car, world.getTerrain()), opacity * carOpacity(car));
     }
     for (const chimney of smokingChimneys(world, depth, view)) {
-      drawPuffs(this.layer(this.smokeZIndex(chimney, depth, buildings)).writer, puffsAbove(chimney, this.clock), opacity);
+      drawPuffs(this.layer(this.smokeZIndex(chimney, depth, buildings)).writer, puffsAbove(chimney, this.clock), opacity * construction.inUse(chimney.tile));
+    }
+    for (const dust of construction.clouds()) {
+      drawPuffs(this.layer(this.dustZ.get(dust)!).writer, construction.puffsOf(dust), opacity, DUST_SWATCHES);
     }
     for (const layer of this.layers.values()) layer.upload();
   }
@@ -158,9 +167,12 @@ export class LifeRenderer {
   }
 
   /** Have all layers ready when the view moves by a tile or the city changes, because then the stage changes anyway. */
-  private prepareLayers(world: World, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: TileBounds, view: View): void {
+  private prepareLayers(
+    world: World, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: TileBounds, view: View, construction: Construction,
+  ): void {
     const key = `${bounds.minX},${bounds.maxX},${bounds.minY},${bounds.maxY}`;
-    if (depth.revision !== this.lastRevision) this.smokeZ.clear();
+    const cityChanged = depth.revision !== this.lastRevision;
+    if (cityChanged) this.smokeZ.clear();
     else if (key === this.lastBounds) return;
     this.lastBounds = key;
     this.lastRevision = depth.revision;
@@ -168,6 +180,8 @@ export class LifeRenderer {
     for (const { x, y } of iterateVisibleTiles(bounds)) {
       if (world.getMap().getTile(x, y)?.type === TileType.ROAD) used.add(depth.roadZIndex(depth.layerAt(x, y)));
     }
+    if (cityChanged) this.dustZ = dustZIndices(construction.clouds(), depth, buildings());
+    for (const dust of construction.clouds()) used.add(this.dustZ.get(dust)!);
     for (const z of used) this.layer(z);
     for (const [z, layer] of this.layers) {
       if (used.has(z)) continue;

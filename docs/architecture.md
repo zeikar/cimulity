@@ -65,7 +65,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │  - Camera (pan/zoom transforms with bounds + zoom limits)    │
 │  - IsoTransform (coordinate conversion)                      │
 │  - TileRenderer, StructureRenderer, DecorationRenderer,      │
-│    SelectionRenderer, LifeRenderer (cars and smoke)          │
+│    SelectionRenderer, LifeRenderer (cars, smoke, dust)       │
 │  - depthOrder (one draw order for the building layer)        │
 │  - visuals/ registry: DiamondTileVisual, ZoneBuildingVisual  │
 │  - viewportCulling (visible-tile bounds)                     │
@@ -189,10 +189,11 @@ cimulity/
 │   │   ├── SelectionRenderer.ts  # Hover, selection and preview
 │   │   ├── areaOutline.ts        # One outline round many tiles (pure)
 │   │   ├── life/                 # What moves by itself
-│   │   │   ├── LifeRenderer.ts   # Pixi meshes for cars and smoke, one per road layer
+│   │   │   ├── LifeRenderer.ts   # Pixi meshes for cars, smoke and dust, one per road layer
 │   │   │   ├── carTraffic.ts     # Where the cars are and how many (pure)
 │   │   │   ├── carShape.ts       # Sedan, van and truck as flat polygons (pure)
 │   │   │   ├── chimneySmoke.ts   # Which chimneys smoke, and their puffs (pure)
+│   │   │   ├── construction.ts   # Buildings that rise, and the dust of building and demolition (pure)
 │   │   │   └── quadWriter.ts     # Colored quads for a mesh that changes every frame (pure)
 │   │   ├── dataView.ts           # DataView type: 'none' and the five views
 │   │   ├── dataViewColors.ts     # Color ramps, the grey of the rest, colour per building and per tile of land (pure)
@@ -430,6 +431,11 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
   - `smokingChimneys` takes the `chimneys` that `BuildingKit` reports for a recipe, of power plants and of factories that have power and at least one worker, at most `MAX_CHIMNEYS`. The workers are those of the Jobs view (`buildingEmploymentShares`), read again only when the labor market is. `puffsAbove` is a function of a clock, so nothing is stored per puff. `smokeZIndex` puts the smoke in front of the whole block of its building, or behind the first building there that covers a part of it.
   - `LifeRenderer` writes all of it into one unbatched mesh per road layer (and one for each building that covers smoke), and a frame changes only the points, because adding or sorting objects would make Pixi collect the whole stage again. Nothing is written while the game is paused and neither the view nor the city changes, and only every 0.05 s while the view moves, because the meshes move with the map. In a big city all of it, with what Pixi does for the meshes, adds about 0.5 ms to a frame at zoom 1 and 0.9 ms at zoom 0.5, and 0.3 ms on average while dragging.
   - The frame clock moves them, at 1, 1.3 and 1.6 times the pace for the game speeds 1x, 2x and 3x; while the game is paused they stand still. They are gone below zoom 0.42, while a data view is on, and with `prefers-reduced-motion`. `buildingPick.ts` does not know them, so they never catch a click.
+- **Building and demolition** (`construction.ts`): a building that is new, grew or merged rises over 0.34 s, and dust shows where one was built or pulled down.
+  - It is driven by what a tick or a tool marked as changed (`TileRenderer.markBuildingsChanged`, `StructureRenderer.markTilesChanged`), never by mounting, so loading a city or scrolling shows none of it. Growth means another level, density or size; a loss of power or tenants is not growth. One that stood there before, or that two merged into, rises from the old height.
+  - Buildings that look the same share a drawing, so only the scale of each one's own `Graphics` changes, round the middle of its ground (Pixi's `origin`, which leaves the position alone). Picking, the save and the simulation have the finished building from the first frame. Status badges and smoke wait for a new roof, by their opacity.
+  - The buildings of one pass start one after the other, from the back of the map to the front, all within 0.45 s. The clock is that of the frames, not of the game, so it also runs while paused. Nothing of it shows below zoom 0.42, in a data view, with `prefers-reduced-motion`, or after a gap of a second between two frames (a tab that was hidden).
+  - `LifeRenderer` draws the dust, just in front of its building. Clouds with nothing between them share a mesh (`dustZIndices`). A pass of 12 buildings in the largest saved city adds about 0.4 ms to each frame while they rise.
 - **Viewport culling**: `viewportCulling.visibleTileBounds()` returns **separate `terrain` and `buildings` tile-index ranges** from camera state; the buildings range is expanded by `MAX_BUILDING_LIFT_PX` so tall buildings near the viewport edge aren't clipped. `TileRenderer` mounts only tiles within those bounds, and unmounts/destroys their visuals when they leave the view (they're rebuilt on remount).
 - **What a frame draws**: when only the view changed (a pan, a zoom, a window resize), `TileRenderer` draws what came into view and leaves the rest alone. Tiles and buildings that a tick or a tool changed are marked, and only those are redrawn, with the roads beside a marked tile (a road's drawing follows its neighbours) and every building in view that gained or lost power. It redraws everything in view after `markDirty()` (a reset, dev seeding) and after a terrain edit, which it sees by the terrain revision. `redraw.integration.test.ts` compares the result with a renderer that redraws everything.
 - **Data views**: while one is on, only the data has colour, and it lies on the thing it is about.

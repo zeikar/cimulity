@@ -377,6 +377,7 @@ export class GameSession {
       tr.markTilesChanged(result.affectedTiles);
       tr.markBuildingsChanged(result.removedBuildingIds);
     }
+    this.pixiApp?.getStructureRenderer()?.markTilesChanged(result.changedTiles);
     this.scheduleSave();
     const sound = TOOL_SOUNDS[tool];
     if (sound) this.soundPlayer.play(sound);

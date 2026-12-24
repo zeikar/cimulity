@@ -88,6 +88,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
     unmount: vi.fn((o) => o.destroy()),
     getBadgePoint: () => ({ x: 0, y: 0 }),
     setTint: vi.fn(),
+    setSize: vi.fn(),
     getSilhouette: () => silhouetteOf([]),
   };
   const buildingTypes = ['residential', 'commercial', 'industrial'] as const;
@@ -134,6 +135,7 @@ describe('TileRenderer — structureRect propagation', () => {
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
       setTint: vi.fn(),
+      setSize: vi.fn(),
       getSilhouette: () => silhouetteOf([]),
     };
     const registry = new VisualRegistry();
@@ -339,6 +341,7 @@ describe('road developedNeighbors wiring', () => {
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
       setTint: vi.fn(),
+      setSize: vi.fn(),
       getSilhouette: () => silhouetteOf([]),
     };
     for (const t of ['residential', 'commercial', 'industrial'] as const) registry.registerBuilding(t, stubBuilding);

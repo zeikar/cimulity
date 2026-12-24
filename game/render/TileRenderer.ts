@@ -27,11 +27,13 @@ import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
 import { DepthOrder } from './depthOrder';
 import type { PickTarget } from './buildingPick';
+import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
 import { BuildingType } from '../core/Building';
 import type { World } from '../core/World';
 import type { Building } from '../core/Building';
+import type { Rect } from '../core/buildingFootprint';
 import type { Terrain } from '../core/Terrain';
 import type { GameMap } from '../core/Map';
 import type { BuildingVisual } from './visuals/TileVisual';
@@ -106,6 +108,10 @@ interface BuildingEntry {
   powered: boolean;
   /** As given to setTint(). */
   tint: number | null;
+  /** Where it stands and what it has grown to, so that growth can be told from a loss of power or of tenants. */
+  rect: Rect;
+  grown: string;
+  resize: Resize;
 }
 
 export class TileRenderer {
@@ -132,7 +138,12 @@ export class TileRenderer {
   /** Some building has a tint. */
   private tinted = false;
 
-  constructor(terrainContainer: Container, buildingContainer: Container, registry?: VisualRegistry) {
+  constructor(
+    terrainContainer: Container,
+    buildingContainer: Container,
+    registry?: VisualRegistry,
+    private readonly construction = new Construction(),
+  ) {
     this.terrainContainer = terrainContainer;
     this.buildingContainer = buildingContainer;
     this.registry = registry ?? buildRegistry();
@@ -208,20 +219,33 @@ export class TileRenderer {
       // ---- Incremental building pass ----
       if (this.pendingBuildingChanges.length > 0) {
         const buildings = map.getBuildings();
+        /** Those that grew, by id, with the height that stood there before. */
+        const grown = new Map<number, number>();
+        const gone: Site[] = [];
         for (const id of this.pendingBuildingChanges) {
           const building = buildings.getBuilding(id);
-          if (building === null) {
-            // Building was removed — unmount if we have it.
-            const entry = this.buildingById.get(id);
-            if (entry) this.unmountBuilding(id, entry);
-          } else if (!visibleBounds || isBuildingVisible(building.footprint, visibleBounds.buildings)) {
+          const entry = this.buildingById.get(id);
+          if (building !== null && (!visibleBounds || isBuildingVisible(building.footprint, visibleBounds.buildings))) {
+            const before = entry && { grown: entry.grown, top: this.siteOf(entry).top };
             this.syncBuilding(building, world);
-          } else {
-            const entry = this.buildingById.get(id);
-            if (entry) this.unmountBuilding(id, entry);
+            if (this.buildingById.get(id)!.grown !== before?.grown) grown.set(id, before?.top ?? 0);
+          } else if (entry) {
+            if (building === null) gone.push(this.siteOf(entry));
+            this.unmountBuilding(id, entry);
           }
         }
         this.pendingBuildingChanges = [];
+        for (const site of gone) {
+          // Two that merged stand on as a part of the new one, which rises from their height.
+          const heir = buildings.getBuildingAt(site.rect.x, site.rect.y)?.id;
+          const top = heir === undefined ? undefined : grown.get(heir);
+          if (top === undefined) this.construction.demolish(site);
+          else grown.set(heir!, Math.max(top, site.top));
+        }
+        this.construction.build([...grown].map(([id, before]) => {
+          const entry = this.buildingById.get(id)!;
+          return { site: this.siteOf(entry), before, resize: entry.resize };
+        }));
       }
     }
 
@@ -266,6 +290,10 @@ export class TileRenderer {
       const { x, y } = building.structureRect;
       yield { silhouette: visual.getSilhouette(displayObject), at: displayObject.position, z: displayObject.zIndex, tile: { x, y } };
     }
+  }
+
+  private siteOf({ displayObject, visual, rect }: BuildingEntry): Site {
+    return { rect, at: { x: displayObject.x, y: displayObject.y }, top: groundMiddle(rect).y - visual.getSilhouette(displayObject).minY };
   }
 
   private sigOf(b: VisibleTileBounds | undefined): string | null {
@@ -340,19 +368,23 @@ export class TileRenderer {
       powered,
     };
 
+    const { structureRect: rect, level, density } = building;
+    const state = { powered, rect, grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
     const existing = this.buildingById.get(building.id);
     if (!existing) {
       const displayObject = visual.mount(input, this.buildingContainer);
-      this.buildingById.set(building.id, { displayObject, visual, powered, tint: null });
+      const resize = (width: number, height: number) => visual.setSize(displayObject, width, height);
+      this.buildingById.set(building.id, { ...state, displayObject, visual, tint: null, resize });
     } else {
       visual.update(input, existing.displayObject);
-      existing.powered = powered;
+      Object.assign(existing, state);
     }
     this.syncYardCellsForBuilding(building, terrain);
   }
 
   /** Unmount a building by id and remove from the map. */
   private unmountBuilding(id: number, entry: BuildingEntry): void {
+    this.construction.forget(entry.resize);
     // Route through visual.unmount so sibling Graphics (e.g. drop-shadow) are cleaned up too.
     entry.visual.unmount(entry.displayObject);
     this.buildingById.delete(id);

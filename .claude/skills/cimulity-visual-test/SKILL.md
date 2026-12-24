@@ -190,6 +190,7 @@ Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by
 
 - **Direct mutation of `window.__cimulityWorld`** in tests when `__cimulity.dev.seedScene` would do — the dev API takes care of `markDirty()` + id-floor automatically.
 - **Judging a preview by its fill.** The fill is faint on grass on purpose; the white-on-dark outline round the whole area is what must be readable. The preview needs a real pointer over the canvas. After a click that built something, the pointer has to enter another tile.
+- **A screenshot right after growth, placing or demolition.** Buildings rise and dust settles for up to about 1.2 s, so wait before judging a building. `seedScene` and `markDirty` show the finished scene at once. To film the motion, stop `pixiApp.app.ticker`, act, and call `ticker.update(ticker.lastTime + 50)` before each picture.
 - **Forgetting to reset the camera** before screenshotting. The camera opens on the city, or on flat land when the map is empty, not on the seeded test area. Always call `dev.setCameraTile(...)` before the screenshot.
 - **Trusting HMR for renderer cache changes**. If your change is in `ZoneBuildingVisual` / `zoneBuildings.ts` / `palette.ts` / `DiamondTileVisual.ts`, hard-reload the page after the edit — the renderer's display-object map + the visual's `GraphicsContext` cache survive HMR.
 - **Screenshotting without `clearExisting: false`** when iterating on a single scene. Each `seedScene` call wipes prior buildings; if you want to add to an existing scene, pass `clearExisting: false`.

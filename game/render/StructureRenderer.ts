@@ -2,10 +2,12 @@
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import type { World } from '../core/World';
-import type { Structure, StructureType } from '../core/StructureMap';
+import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
+import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
 import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
 import { tileToScreenWithHeight } from './IsoTransform';
+import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
@@ -22,9 +24,28 @@ interface Entry {
   grey?: GraphicsContext;
   shadow: Graphics;
   silhouette: Silhouette;
+  anchor: TileCoord;
+  resize: Resize;
 }
 
 function draw(structure: Structure): Entry {
+  const entry = { ...drawingOf(structure), anchor: structure.anchor };
+  entry.body.origin = entry.shadow.origin = groundMiddle(structureFootprintSize(structure.type));
+  return {
+    ...entry,
+    resize(width, height) {
+      entry.body.scale.set(width, height);
+      entry.shadow.scale.set(height);
+    },
+  };
+}
+
+function siteOf({ type, anchor, body, silhouette }: Entry): Site {
+  const rect = { ...anchor, ...structureFootprintSize(type) };
+  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY };
+}
+
+function drawingOf(structure: Structure): Omit<Entry, 'anchor' | 'resize'> {
   if (structure.type === 'central_station') {
     const faces = new GraphicsContext();
     drawCentralStation(faces, structure.id);
@@ -57,12 +78,24 @@ function destroyEntry({ body, faces, grey, shadow }: Entry): void {
 
 export class StructureRenderer {
   private readonly byId = new Map<number, Entry>();
+  /** What a tool changed since the last frame. */
+  private readonly changed = new Set<string>();
 
-  constructor(private readonly buildingContainer: Container) {}
+  constructor(private readonly buildingContainer: Container, private readonly construction = new Construction()) {}
+
+  /** A structure that comes or goes is only seen being built or pulled down if a tool did it, not when it is loaded or scrolls into view. */
+  markTilesChanged(tiles: ReadonlyArray<TileCoord>): void {
+    for (const { x, y } of tiles) this.changed.add(`${x},${y}`);
+  }
+
+  private isChanged({ anchor: { x, y } }: Entry): boolean {
+    return this.changed.has(`${x},${y}`);
+  }
 
   render(world: World, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none'): void {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
+    const placed: Entry[] = [];
 
     for (const structure of world.getStructureMap().iterStructures()) {
       if (visibleBounds && !isBuildingVisible(structure.footprint, visibleBounds.buildings)) continue;
@@ -79,6 +112,7 @@ export class StructureRenderer {
         entry.shadow.zIndex = SHADOW_Z;
         this.buildingContainer.addChild(entry.shadow, entry.body);
         this.byId.set(structure.id, entry);
+        if (this.isChanged(entry)) placed.push(entry);
       }
       const grey = view !== 'none' && !isSource(view, structure.type);
       const context = grey ? (entry.grey ??= greyContext(entry.faces)) : entry.faces;
@@ -96,9 +130,13 @@ export class StructureRenderer {
 
     for (const [id, entry] of this.byId) {
       if (visibleIds.has(id)) continue;
+      if (this.isChanged(entry)) this.construction.demolish(siteOf(entry));
+      this.construction.forget(entry.resize);
       destroyEntry(entry);
       this.byId.delete(id);
     }
+    this.changed.clear();
+    this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: 0, resize: entry.resize })));
   }
 
   /** The structures as they are drawn now, for picking. */

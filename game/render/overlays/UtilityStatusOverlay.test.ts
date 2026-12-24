@@ -5,6 +5,7 @@ import { TileType, createTile } from '@/game/core/Tile';
 import { executeClick, executeDrag } from '@/game/engine/CommandDispatcher';
 import { Tool } from '@/game/tools';
 import { TileRenderer, buildPixiAppRegistry } from '../TileRenderer';
+import { Construction } from '../life/construction';
 import { UtilityStatusOverlay } from './UtilityStatusOverlay';
 
 describe('UtilityStatusOverlay', () => {
@@ -25,7 +26,7 @@ describe('UtilityStatusOverlay', () => {
     const render = () => {
       tiles.markDirty();
       tiles.render(world);
-      overlay.render(world, tiles.getDepthOrder());
+      overlay.render(world, tiles.getDepthOrder(), undefined, new Construction());
     };
     const zIndexOf = (x: number, y: number) => tiles.getDepthOrder().zIndexAt(x, y);
 
@@ -62,7 +63,7 @@ describe('UtilityStatusOverlay', () => {
     const above = new Container();
     const overlay = new UtilityStatusOverlay(above, buildings, registry);
     const icons = () => {
-      overlay.render(world, tiles.getDepthOrder());
+      overlay.render(world, tiles.getDepthOrder(), undefined, new Construction());
       return { slope: above.children.length, ground: buildings.children.length };
     };
     // Tile 3 is flat and powered, 5 is a ramp, and the uneven ground between takes no zone.

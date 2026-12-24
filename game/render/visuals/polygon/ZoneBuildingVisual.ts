@@ -1,6 +1,7 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { tileToScreenWithHeight } from '@/game/render/IsoTransform';
 import { silhouetteOf, type Silhouette } from '@/game/render/buildingPick';
+import { groundMiddle } from '@/game/render/life/construction';
 import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
 import type { Condition } from './buildingKit';
 import type { Point } from './massingGeometry';
@@ -79,6 +80,12 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const { x, y } = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
     body.position.set(x, y);
     drawn.shadow.position.set(x, y);
+    body.origin = drawn.shadow.origin = groundMiddle(input.structureRect);
+  }
+
+  setSize(body: Container, width: number, height: number): void {
+    body.scale.set(width, height);
+    this.mounted.get(body)?.shadow.scale.set(height);
   }
 
   setTint(body: Container, tint: number | null): void {

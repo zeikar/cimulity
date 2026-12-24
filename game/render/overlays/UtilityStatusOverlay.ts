@@ -40,6 +40,8 @@ import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
 import { requiredMilestone } from '@/game/core/milestones';
 import type { DepthOrder } from '../depthOrder';
+import type { Construction } from '../life/construction';
+import { clamp01 } from '../life/quadWriter';
 import type { VisibleTileBounds } from '../viewportCulling';
 import { isBuildingVisible, iterateVisibleTiles } from '../viewportCulling';
 import type { VisualRegistry } from '../visuals/visualRegistry';
@@ -182,7 +184,7 @@ export class UtilityStatusOverlay {
     this.registry = registry;
   }
 
-  render(world: World, depth: DepthOrder, visibleBounds?: VisibleTileBounds): void {
+  render(world: World, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, construction: Construction): void {
     const pw = world.getPowerMap();
     const wm = world.getWaterMap();
     const map = world.getMap();
@@ -232,6 +234,8 @@ export class UtilityStatusOverlay {
       const input = buildingToVisualInput(building, renderHeight, powered);
       const { x, y } = buildingVisual.getBadgePoint(input);
       gfx.position.set(x, y - 6);
+      // Not before the roof is up. By its opacity: adding it only then would make Pixi collect the whole stage again.
+      gfx.alpha = clamp01(construction.inUse(building.structureRect) * 5);
     }
 
     // Unmount icons for buildings no longer needing them.

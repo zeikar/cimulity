@@ -150,7 +150,7 @@ const SOFT_RINGS = [[0, 1], [0.6, 1], [0.85, 0.55], [1, 0]] as const;
  * Round like the bushes of the building kit: a shaded disc and a lighter one towards the light. The lighter ones come
  * after all shaded ones, so puffs that touch become one cloud.
  */
-export function drawPuffs(out: QuadWriter, puffs: readonly Puff[], opacity: number): void {
+export function drawPuffs(out: QuadWriter, puffs: readonly Puff[], opacity: number, [light, shaded] = SMOKE_SWATCHES): void {
   const softDisc = (cx: number, cy: number, r: number, color: number, solid: number) => {
     const at = (i: number, part: number) => {
       const { x, y } = SOFT_ROUND[i % SOFT_ROUND.length];
@@ -170,8 +170,8 @@ export function drawPuffs(out: QuadWriter, puffs: readonly Puff[], opacity: numb
     });
     for (const quad of FILL) out.quad(quad, color, 1, solid);
   };
-  for (const { x, y, radius, opacity: own, soft } of puffs) (soft ? softDisc : hardDisc)(x, y, radius, SMOKE_SHADED, own * opacity);
+  for (const { x, y, radius, opacity: own, soft } of puffs) (soft ? softDisc : hardDisc)(x, y, radius, shaded, own * opacity);
   for (const { x, y, radius, opacity: own, soft } of puffs) {
-    (soft ? softDisc : hardDisc)(x - radius * 0.14, y - radius * 0.2, radius * 0.78, SMOKE, own * opacity);
+    (soft ? softDisc : hardDisc)(x - radius * 0.14, y - radius * 0.2, radius * 0.78, light, own * opacity);
   }
 }

@@ -69,6 +69,8 @@ export interface BuildingVisual {
   update(input: BuildingVisualInput, displayObject: Container): void;
   /** The whole building in shades of one colour, or as it is for null. Stays through update(). */
   setTint(displayObject: Container, tint: number | null): void;
+  /** Size it round the middle of its ground, for a building that rises: 1 and 1 when it stands. */
+  setSize(displayObject: Container, width: number, height: number): void;
   unmount(displayObject: Container): void;
   dispose?(): void;
   /** Middle of the building's highest roof (stacks, signs and masts excluded), in the coordinate
