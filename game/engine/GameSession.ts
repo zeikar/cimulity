@@ -286,7 +286,7 @@ export class GameSession {
     this.pixiApp?.setGrid(gridFor(tool));
     this.pointerHandler?.dropAction();
     this.clearPlan();
-    // Select outlines the building drawn under the pointer, the other tools the ground: a still pointer must not keep the old target.
+    // Tools differ in what they take of the drawing under the pointer (meantByDrawn): a still pointer must not keep the old target.
     this.pointerHandler?.refreshHover();
   }
 
@@ -739,11 +739,13 @@ export class GameSession {
           tr.markBuildingsChanged(agg.changedBuildingIds);
         }
         if (agg.changedBuildingIds.length > 0) {
-          // On the next frame, because picking sees a building only once it is drawn. Only for Select: with
-          // another tool this would bring back the plan that a click has just cleared.
+          // On the next frame, because picking sees a building only once it is drawn. With a tool that builds, only
+          // while the plan of one tile shows: a click has just cleared it, or a refused drag still shows why.
           cancelAnimationFrame(this.hoverFrame); // They would pile up in a hidden tab.
           this.hoverFrame = requestAnimationFrame(() => {
-            if (this.toolManager.getCurrentTool() === Tool.SELECT) this.pointerHandler?.refreshHover();
+            const { start, end } = this.planned ?? {};
+            const pointing = start && end && start.x === end.x && start.y === end.y;
+            if (pointing || this.toolManager.getCurrentTool() === Tool.SELECT) this.pointerHandler?.refreshHover();
           });
         }
         this.scheduleSave();
