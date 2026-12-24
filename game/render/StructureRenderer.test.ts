@@ -3,6 +3,7 @@ import { Container, type Graphics } from 'pixi.js';
 import { World } from '../core/World';
 import type { DataView } from './dataView';
 import { DepthOrder } from './depthOrder';
+import { Construction } from './life/construction';
 import { StructureRenderer } from './StructureRenderer';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
 
@@ -72,6 +73,32 @@ describe('StructureRenderer', () => {
       expect(same).toBe(park);
     }
     expect(tops('none')).toEqual([tower, park]);
+    renderer.destroy();
+  });
+
+  it('fades the shadow with its structure, hides it under a low block, and leaves both to the scaffolding during construction', () => {
+    const world = new World(6, 6, { regenerate: false });
+    const container = new Container();
+    const construction = new Construction();
+    const renderer = new StructureRenderer(container, construction);
+    const depth = new DepthOrder();
+    const frame = (seconds: number, view: DataView = 'none') => {
+      construction.step(seconds, true);
+      depth.update(world);
+      renderer.render(world, depth, undefined, view);
+      return [...renderer.pickTargets(world)][0].resize;
+    };
+    world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } });
+    renderer.markTilesChanged([{ x: 1, y: 1 }]);
+    expect(frame(0)).toBeNull();
+    const resize = frame(9)!;
+    const [shadow, body] = container.children;
+    resize(1, 0.25);
+    expect([body.alpha, shadow.alpha]).toEqual([0.25, 0.25]);
+    frame(0, 'traffic');
+    expect(shadow.visible).toBe(false);
+    frame(0);
+    expect(shadow.visible).toBe(true);
     renderer.destroy();
   });
 

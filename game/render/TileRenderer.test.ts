@@ -8,10 +8,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { GraphicsContext, type Container } from 'pixi.js';
+import { Container, GraphicsContext } from 'pixi.js';
 import { TileRenderer, isDevelopedLand } from './TileRenderer';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { silhouetteOf } from './buildingPick';
+import { Construction } from './life/construction';
 import { World } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import type { TerrainTileVisual, BuildingVisual, TileVisualInput, BuildingVisualInput } from './visuals/TileVisual';
@@ -178,6 +179,29 @@ describe('TileRenderer — power and draw order', () => {
     renderer.markDirty();
     renderer.render(world);
     expect(vi.mocked(update).mock.lastCall?.[0].powered).toBe(true);
+  });
+
+  it('tells the visual on which side the street lies, which keeps the look through growth', () => {
+    const world = new World(4, 4, { regenerate: false });
+    world.getMap().getBuildings().addBuilding({ ...lot(0, 1), frontage: 'E' });
+    const registry = makeStubRegistry(makeStubTerrainVisual());
+    new TileRenderer(makeContainer(), makeContainer(), registry).render(world);
+    expect(vi.mocked(registry.getBuilding('residential').mount).mock.lastCall?.[0].frontage).toBe('E');
+  });
+
+  it('leaves the opacity of a building under construction to the scaffolding', () => {
+    const world = new World(4, 4, { regenerate: false });
+    const construction = new Construction();
+    const renderer = new TileRenderer(new Container(), new Container(), undefined, construction);
+    const frame = (seconds: number) => {
+      construction.step(seconds, true);
+      renderer.render(world);
+      return [...renderer.pickTargets(world)].map(({ resize }) => resize === null);
+    };
+    frame(0);
+    renderer.markBuildingsChanged([world.getMap().getBuildings().addBuilding(lot(0, 1))!.id]);
+    expect(frame(0)).toEqual([true]);
+    expect(frame(9)).toEqual([false]);
   });
 
   it('refreshes the draw order of mounted buildings when another one appears', () => {

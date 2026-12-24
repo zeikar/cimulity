@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
 import { World } from '@/game/core/World';
 import { TileType, createTile } from '@/game/core/Tile';
@@ -74,6 +74,26 @@ describe('UtilityStatusOverlay', () => {
     expect(badge(0)).toBe(0);
     expect(badge(0.7)).toBe(0);
     expect(badge(2)).toBe(1);
+    overlay.destroy();
+    tiles.destroy();
+  });
+
+  it('asks for the badge point of the look that the building is drawn with', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const { id } = world.getMap().getBuildings().addBuilding({
+      type: 'residential', level: 1, density: 0, age: 0, abandoned: false, frontage: 'E',
+      anchor: { x: 3, y: 3 }, footprint: [{ x: 3, y: 3 }], structureRect: { x: 3, y: 3, w: 1, h: 1 },
+    })!;
+    const registry = buildPixiAppRegistry();
+    const visual = registry.getBuilding('residential');
+    const [mount, badge] = [vi.spyOn(visual, 'mount'), vi.spyOn(visual, 'getBadgePoint')];
+    const buildings = new Container();
+    const tiles = new TileRenderer(new Container(), buildings, registry);
+    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry);
+    tiles.render(world);
+    overlay.render(world, tiles.getDepthOrder(), undefined, new Construction());
+    expect(badge.mock.lastCall![0]).toEqual(mount.mock.lastCall![0]);
+    expect(badge.mock.lastCall![0]).toMatchObject({ buildingId: id, frontage: 'E' });
     overlay.destroy();
     tiles.destroy();
   });

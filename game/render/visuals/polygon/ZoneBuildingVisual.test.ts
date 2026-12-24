@@ -151,4 +151,26 @@ describe('ZoneBuildingVisual', () => {
     expect(shown.context.destroyed).toBe(false);
     visual.dispose();
   });
+
+  it('lets go of drawings that one building has grown out of', () => {
+    const visual = new ZoneBuildingVisual();
+    const body = visual.mount(input, new Container()) as Graphics;
+    const drawing = body.context;
+    for (let i = 0; i < 1200; i++) visual.update({ ...input, buildingId: i, type: 'commercial', level: 2 + (i % 4), structureRect: { x: i % 60, y: i >> 5, w: 1, h: 1 } }, body);
+    expect(drawing.destroyed).toBe(true);
+    expect(body.context.destroyed).toBe(false);
+    visual.dispose();
+  });
+
+  it('puts the badge on the low block while that is what stands there', () => {
+    const visual = new ZoneBuildingVisual();
+    const tower: BuildingVisualInput = { ...input, type: 'commercial', level: 5, density: 2 };
+    const high = visual.getBadgePoint(tower);
+    visual.low = true;
+    const low = visual.getBadgePoint(tower);
+    expect(low.y - high.y).toBeGreaterThan(100);
+    // The middle of a one-tile lot is 16 px below its back corner.
+    expect(16 - low.y).toBeLessThan(20);
+    visual.dispose();
+  });
 });

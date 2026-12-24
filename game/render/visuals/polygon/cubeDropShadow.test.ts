@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SHADOW_COLOR, SHADOW_ALPHA, SHADOW_MIN_LENGTH, apart, cubeShadowPolygon } from './cubeDropShadow';
+import { SHADOW_COLOR, SHADOW_ALPHA, SHADOW_MIN_LENGTH, apart, cubeShadowPolygon, shadowPolygons } from './cubeDropShadow';
 import { shadowOffsetScreen } from '../lighting';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { massingBoxFaces, type Point } from './massingGeometry';
@@ -85,6 +85,12 @@ describe('cubeDropShadow', () => {
     for (let x = -34.3; x < 90; x += 1.7) for (let y = -1.3; y < 70; y += 1.7) {
       expect(covering(pieces, x, y)).toBe(Math.min(1, covering(shadows, x, y)));
     }
+  });
+
+  it('a skyscraper casts no longer shadow than a building of 170 px', () => {
+    const [lower, limit, skyscraper] = [150, 170, 300].map((top) => shadowPolygons([{ rect: { x0: 0, y0: 0, x1: 1, y1: 1 }, top }]));
+    expect(skyscraper).toEqual(limit);
+    expect(lower).not.toEqual(limit);
   });
 
   it('the shadow of a tall slim tower reaches back to its foot', () => {
