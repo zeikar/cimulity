@@ -5,6 +5,7 @@ import type { World } from '../core/World';
 import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
+import type { Drawn } from './BuildingOutline';
 import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
@@ -146,6 +147,11 @@ export class StructureRenderer {
       const structure = world.getStructureMap().getStructure(id);
       if (structure !== null) yield { silhouette, at: body.position, z: body.zIndex, tile: structure.anchor };
     }
+  }
+
+  /** A structure as it is drawn now, null if it is not in view. */
+  drawn(id: number): Drawn | null {
+    return this.byId.get(id) ?? null;
   }
 
   destroy(): void {

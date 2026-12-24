@@ -6,7 +6,8 @@
 import { Application, ColorMatrixFilter, Container, Rectangle, type ColorMatrix } from 'pixi.js';
 import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
-import { SelectionRenderer } from './SelectionRenderer';
+import { BuildingOutline, type Drawn } from './BuildingOutline';
+import { HOVER_COLOR, SELECTED_COLOR, SelectionRenderer } from './SelectionRenderer';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { DataViewOverlay } from './overlays/DataViewOverlay';
 import type { DataView } from './dataView';
@@ -47,6 +48,10 @@ export class PixiApp {
   private camera: Camera | null = null;
   private tileRenderer: TileRenderer | null = null;
   private selectionRenderer: SelectionRenderer | null = null;
+  private hoverOutline: BuildingOutline | null = null;
+  private selectedOutline: BuildingOutline | null = null;
+  private hoverTile: TileCoord | null = null;
+  private selectedTile: TileCoord | null = null;
   private utilityOverlay: UtilityStatusOverlay | null = null;
   private structureRenderer: StructureRenderer | null = null;
   private decorationRenderer: DecorationRenderer | null = null;
@@ -171,6 +176,8 @@ export class PixiApp {
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
     this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry);
     this.selectionRenderer = new SelectionRenderer(this.selectionContainer);
+    this.hoverOutline = new BuildingOutline(this.buildingContainer, HOVER_COLOR);
+    this.selectedOutline = new BuildingOutline(this.buildingContainer, SELECTED_COLOR);
 
     // Before the first render, so no tile is drawn without its texture.
     await preloadFaceTextures();
@@ -225,6 +232,7 @@ export class PixiApp {
         this.utilityOverlay.render(this.world, depth, visibleBounds, construction);
       }
       if (this.selectionRenderer && this.world && this.camera) {
+        this.renderMarks(this.selectionRenderer, 1 / Math.min(1, this.camera.getZoom()));
         const rev = this.world.getTerrainRevision();
         const terrain = this.world.getTerrain();
         this.selectionRenderer.refreshIfDirty(
@@ -303,19 +311,34 @@ export class PixiApp {
     return [...this.tileRenderer.pickTargets(this.world), ...this.structureRenderer.pickTargets(this.world)];
   }
 
-  /**
-   * Update hover tile highlight. When footprintCells is provided and non-empty,
-   * the whole building footprint is outlined.
-   */
-  setHoverTile(tile: TileCoord | null, footprintCells?: ReadonlyArray<TileCoord>): void {
-    this.selectionRenderer?.setHover(tile, footprintCells);
+  /** The tile under the pointer; the next frame marks it, or the building on it. */
+  setHoverTile(tile: TileCoord | null): void {
+    this.hoverTile = tile;
   }
 
-  /**
-   * Update selected tile highlight, with the footprint of what stands there, if anything does.
-   */
-  setSelectedTile(tile: TileCoord | null, footprintCells?: ReadonlyArray<TileCoord>): void {
-    this.selectionRenderer?.setSelected(footprintCells ?? (tile ? [tile] : []));
+  /** The tile whose info is open, marked the same way. */
+  setSelectedTile(tile: TileCoord | null): void {
+    this.selectedTile = tile;
+  }
+
+  /** The building whose lot covers `tile`, null while it is out of view, undefined on ground. A park is ground, like a road. */
+  private buildingOn({ x, y }: TileCoord): Drawn | null | undefined {
+    const building = this.world.getMap().getBuildings().getBuildingAt(x, y);
+    if (building !== null) return this.tileRenderer?.drawn(building.id);
+    const structure = this.world.getStructureMap().getStructureAt(x, y);
+    return structure === null || structure.type === 'park' ? undefined : this.structureRenderer?.drawn(structure.id);
+  }
+
+  /** Asked again in every frame, so a mark follows its tile when a building there grows, merges or goes. */
+  private renderMarks(ground: SelectionRenderer, lineScale: number): void {
+    // The preview of a tool already says where the pointer is.
+    const hoverTile = ground.isPreviewing() ? null : this.hoverTile;
+    const hovered = hoverTile ? this.buildingOn(hoverTile) : null;
+    const selected = this.selectedTile ? this.buildingOn(this.selectedTile) : null;
+    ground.setHover(hovered === undefined ? hoverTile : null);
+    ground.setSelected(selected === undefined ? this.selectedTile : null);
+    this.selectedOutline?.render(selected ?? null, lineScale);
+    this.hoverOutline?.render(hovered && hovered.body !== selected?.body ? hovered : null, lineScale);
   }
 
   /** Switch the data view; the next frame draws it. */
@@ -403,6 +426,8 @@ export class PixiApp {
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
     this.selectionRenderer?.destroy();
+    this.hoverOutline?.destroy();
+    this.selectedOutline?.destroy();
 
     // Explicitly destroy each layer container before app.destroy().
     // Pixi 8 app.destroy({ children: true }) does cascade to app.stage children,
@@ -437,6 +462,8 @@ export class PixiApp {
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
     this.selectionRenderer = null;
+    this.hoverOutline = null;
+    this.selectedOutline = null;
     this.groundContainer = null;
     this.groundFilter = null;
     this.terrainContainer = null;

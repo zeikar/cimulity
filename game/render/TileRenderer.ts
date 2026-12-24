@@ -26,6 +26,7 @@ import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
 import { DepthOrder } from './depthOrder';
+import type { Drawn } from './BuildingOutline';
 import type { PickTarget } from './buildingPick';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingPowered } from '../core/PowerMap';
@@ -290,6 +291,12 @@ export class TileRenderer {
       const { x, y } = building.structureRect;
       yield { silhouette: visual.getSilhouette(displayObject), at: displayObject.position, z: displayObject.zIndex, tile: { x, y } };
     }
+  }
+
+  /** A building as it is drawn now, null if it is not in view. */
+  drawn(id: number): Drawn | null {
+    const entry = this.buildingById.get(id);
+    return entry ? { body: entry.displayObject, silhouette: entry.visual.getSilhouette(entry.displayObject) } : null;
   }
 
   private siteOf({ displayObject, visual, rect }: BuildingEntry): Site {

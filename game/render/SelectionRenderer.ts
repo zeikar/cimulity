@@ -1,5 +1,6 @@
 /**
- * Hover and selection highlight renderer
+ * Marks on the ground: the hovered and the selected tile, the place that `Show` went to, and what a tool would do.
+ * A building is marked by BuildingOutline instead.
  */
 
 import { Container, Graphics } from 'pixi.js';
@@ -10,6 +11,8 @@ import { outlineLoops } from './areaOutline';
 
 const REJECT_COLOR = 0xff3b30;
 const MARK_COLOR = 0xffd23f;
+export const HOVER_COLOR = 0xffffff;
+export const SELECTED_COLOR = 0xffff00;
 const MUTED_COLOR = 0x6a6a6a;
 const STANDARD_ALPHA = 0.4;
 const MUTED_ALPHA = 0.2;
@@ -45,9 +48,7 @@ export class SelectionRenderer {
   private markedGraphics: Graphics;
   private dragPreviewGraphics: Graphics;
   private currentHover: TileCoord | null = null;
-  private currentHoverFootprint: ReadonlyArray<TileCoord> | undefined = undefined;
-  private lastHoverFootprintSig: string | null = null;
-  private currentSelected: ReadonlyArray<TileCoord> = [];
+  private currentSelected: TileCoord | null = null;
   private currentMarked: ReadonlyArray<TileCoord> = [];
   private currentDragPreview: DragPreviewInput = {
     standardTiles: [],
@@ -79,33 +80,21 @@ export class SelectionRenderer {
     this.container.addChild(this.hoverGraphics); // Hover on top
   }
 
-  /**
-   * Update hover highlight. When footprintCells is provided and non-empty,
-   * outlines the footprint as a whole (same style). Falls back to the
-   * single-cell outline when undefined or empty.
-   */
-  setHover(tile: TileCoord | null, footprintCells?: ReadonlyArray<TileCoord>): void {
-    const sig = footprintCells && footprintCells.length > 0
-      ? [...footprintCells].sort((a, b) => a.y - b.y || a.x - b.x).map((c) => `${c.x},${c.y}`).join(';')
-      : null;
-    const tileUnchanged = this.coordsEqual(this.currentHover, tile);
-    const sigUnchanged = sig === this.lastHoverFootprintSig;
-    if (tileUnchanged && sigUnchanged) return;
-
+  setHover(tile: TileCoord | null): void {
+    if (this.coordsEqual(this.currentHover, tile)) return;
     this.currentHover = tile;
-    this.currentHoverFootprint = footprintCells;
-    this.lastHoverFootprintSig = sig;
     this.renderHover();
   }
 
-  /**
-   * Update selection highlight: one line round all of `cells`, none when empty.
-   */
-  setSelected(cells: ReadonlyArray<TileCoord>): void {
-    if (cells.length === this.currentSelected.length && cells.every((cell, i) => this.coordsEqual(cell, this.currentSelected[i]))) return;
-
-    this.currentSelected = cells;
+  setSelected(tile: TileCoord | null): void {
+    if (this.coordsEqual(this.currentSelected, tile)) return;
+    this.currentSelected = tile;
     this.renderSelected();
+  }
+
+  isPreviewing(): boolean {
+    const { standardTiles, rejectedTiles, affectedFootprintTiles } = this.currentDragPreview;
+    return standardTiles.length > 0 || rejectedTiles.length > 0 || affectedFootprintTiles.length > 0;
   }
 
   /** Mark the place that `Show` went to, none when empty: drawn like everything here above trees and buildings, which can hide it. */
@@ -195,17 +184,12 @@ export class SelectionRenderer {
 
   private renderHover(): void {
     this.hoverGraphics.clear();
-    if (!this.currentHover) return;
-    const cells =
-      this.currentHoverFootprint && this.currentHoverFootprint.length > 0
-        ? this.currentHoverFootprint
-        : [this.currentHover];
-    this.drawOutline(this.hoverGraphics, cells, [OUTLINE_EDGE, { color: 0xffffff, width: 2, alpha: 0.7 }]);
+    if (this.currentHover) this.drawOutline(this.hoverGraphics, [this.currentHover], [OUTLINE_EDGE, { color: HOVER_COLOR, width: 2, alpha: 0.7 }]);
   }
 
   private renderSelected(): void {
     this.selectedGraphics.clear();
-    this.drawOutline(this.selectedGraphics, this.currentSelected, [OUTLINE_EDGE, { color: 0xffff00, width: 2, alpha: 0.7 }]);
+    if (this.currentSelected) this.drawOutline(this.selectedGraphics, [this.currentSelected], [OUTLINE_EDGE, { color: SELECTED_COLOR, width: 2, alpha: 0.7 }]);
   }
 
   private renderMarked(): void {
@@ -217,10 +201,7 @@ export class SelectionRenderer {
   private renderDragPreview(): void {
     this.dragPreviewGraphics.clear();
     const { standardTiles, rejectedTiles, affectedFootprintTiles, muted, standardColor } = this.currentDragPreview;
-    const empty = standardTiles.length === 0 && rejectedTiles.length === 0 && affectedFootprintTiles.length === 0;
-    // The preview already says where the pointer is; a second outline inside it would only divide it.
-    this.hoverGraphics.visible = empty;
-    if (empty) return;
+    if (!this.isPreviewing()) return;
 
     // Pass 2: build deduped reject union (rejectedTiles ∪ affectedFootprintTiles).
     const rejectUnionMap = new Map<string, TileCoord>();

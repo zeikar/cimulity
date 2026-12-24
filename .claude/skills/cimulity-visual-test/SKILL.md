@@ -189,6 +189,7 @@ Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by
 ## Anti-patterns
 
 - **Direct mutation of `window.__cimulityWorld`** in tests when `__cimulity.dev.seedScene` would do — the dev API takes care of `markDirty()` + id-floor automatically.
+- **Looking for the mark of a building on the ground.** A hovered (white) or selected (yellow) building has the line round its own silhouette, and buildings in front cover it. Only ground, roads, empty zones and parks get the tile diamond. Move the pointer off the map for a picture without the white line.
 - **Judging a preview by its fill.** The fill is faint on grass on purpose; the white-on-dark outline round the whole area is what must be readable. The preview needs a real pointer over the canvas. After a click that built something, the pointer has to enter another tile.
 - **A screenshot right after growth, placing or demolition.** Buildings rise and dust settles for up to about 1.2 s, so wait before judging a building. `seedScene` and `markDirty` show the finished scene at once. To film the motion, stop `pixiApp.app.ticker`, act, and call `ticker.update(ticker.lastTime + 50)` before each picture.
 - **Forgetting to reset the camera** before screenshotting. The camera opens on the city, or on flat land when the map is empty, not on the seeded test area. Always call `dev.setCameraTile(...)` before the screenshot.

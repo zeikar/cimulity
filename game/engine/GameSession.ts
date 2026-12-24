@@ -267,9 +267,9 @@ export class GameSession {
     this.pointerHandler?.refreshHover();
   }
 
-  /** Mark the tile whose info is open, with the whole building on it; call again after a tick, which can merge or remove that building. */
+  /** Mark the tile whose info is open, or the building on it. */
   setSelectedTile(tile: TileCoord | null): void {
-    this.pixiApp?.setSelectedTile(tile, tile ? this.footprintAt(tile) : undefined);
+    this.pixiApp?.setSelectedTile(tile);
   }
 
   /** Cells of the building on `tile`, if one stands there. */
@@ -486,7 +486,7 @@ export class GameSession {
     this.clearPlan();
     this.pixiApp?.setSelectedTile(null);
     this.pixiApp?.getSelectionRenderer()?.setMarked([]);
-    this.pixiApp?.setHoverTile(null, undefined);
+    this.pixiApp?.setHoverTile(null);
     // Step 7: mark renderer dirty.
     this.pixiApp?.getTileRenderer()?.markDirty();
   }
@@ -599,9 +599,7 @@ export class GameSession {
     // Initialize PixiJS app
     const pixiApp = new PixiApp(world, {
       onTileHover: (tile) => {
-        const owner = tile ? world.getMap().getBuildings().getBuildingAt(tile.x, tile.y) : null;
-        const footprintCells = owner ? owner.footprint : undefined;
-        pixiApp.setHoverTile(tile, footprintCells);
+        pixiApp.setHoverTile(tile);
         this.callbacks.onTileHover?.(tile);
       },
       onTileClick: (tile) => this.callbacks.onTileClick(tile),
@@ -650,13 +648,9 @@ export class GameSession {
     pixiApp.setGrid(gridFor(this.toolManager.getCurrentTool()));
 
     // Setup input handlers
-    const refreshHover = (tile: TileCoord | null) => {
-      pixiApp.setHoverTile(tile, tile ? this.footprintAt(tile) : undefined);
-    };
-
     const pointerHandler = new PointerHandler(canvas, camera, world, {
       onTileHover: (tile) => {
-        refreshHover(tile);
+        pixiApp.setHoverTile(tile);
         if (tile === null) this.clearPlan();
         else this.showPlan(tile, tile);
         this.callbacks.onTileHover?.(tile);
@@ -664,7 +658,7 @@ export class GameSession {
       onTileClick: (tile, screen) => {
         // Single-tile execution goes through the dispatcher, same as drags
         this.act(tile, tile, screen, (held) => executeClick(held, tile, world));
-        refreshHover(tile);
+        pixiApp.setHoverTile(tile);
         this.callbacks.onTileClick(tile);
         // SELECT clicks emit an info snapshot and where the pointer was;
         // other tools clear the panel.
@@ -676,7 +670,7 @@ export class GameSession {
       onTileDrag: (start, end, screen) => {
         // Resolve path with the current tool at drag time
         this.act(start, end, screen, (tool) => executeDrag(tool, start, end, world));
-        refreshHover(end);
+        pixiApp.setHoverTile(end);
       },
       onDragPreview: (start, end) => this.showPlan(start, end),
       dragPans: () => {
