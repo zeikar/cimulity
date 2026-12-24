@@ -62,7 +62,6 @@ describe('tileText on a building', () => {
   it.each<[GrowthBlocker[], string, string]>([
     [[], 'good', 'Growing. The next step comes by itself.'],
     [['abandoned', 'road'], 'warn', 'Abandoned. Level 3 needs 45% land value. It fills again when the value recovers.'],
-    [['full'], 'plain', 'Fully grown for this lot.'],
     [['road'], 'warn', 'Not growing. It has no road in front.'],
     [['unpaid'], 'warn', "Not growing. Last month's upkeep was not fully paid."],
     [['water'], 'warn', 'Not growing. Join its road to a water tower.'],
@@ -73,6 +72,14 @@ describe('tileText on a building', () => {
     [['density-demand'], 'plain', 'Fully grown for now. It gets denser when demand is high, or near a Central Station.'],
   ])('%j', (blockers, tone, text) => {
     expect(line(home(blockers))).toEqual({ tone, text });
+  });
+
+  it('says how a fully grown building joins, and what a narrow shop gains by it', () => {
+    const grown = (building: Partial<TileBuildingInfo>) => line(home(['full'], { level: 5, density: 1, ...building }));
+    const joins = 'Fully grown. With a fully grown neighbour of the same zone it can become one building of up to 3 by 3 tiles, if their two lots make a rectangle.';
+    expect(grown({})).toEqual({ tone: 'plain', text: joins });
+    expect(grown({ type: 'commercial' })).toEqual({ tone: 'plain', text: `${joins} Two tiles wide, it can become a skyscraper.` });
+    expect(grown({ type: 'commercial', lotWidth: 2, maxDensity: 2, density: 2 })).toEqual({ tone: 'plain', text: joins });
   });
 
   it('says of shops and offices that they can become a skyscraper, and when one is', () => {

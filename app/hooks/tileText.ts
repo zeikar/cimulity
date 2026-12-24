@@ -4,7 +4,7 @@ import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
-import { ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
+import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
 import { PARK_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN } from '@/game/core/LandValueMap';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import type { StructureType } from '@/game/core/StructureMap';
@@ -119,14 +119,15 @@ function landValueHint(info: TileInfo, { type, lotWidth }: TileBuildingInfo, nee
 
 /** The first thing in the way of the next step. */
 function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: number): TileText['lines'][number] {
-  const { type, level, maxDensity, abandoned, besideRoad, blockers } = building;
+  const { type, level, lotWidth, maxDensity, abandoned, besideRoad, blockers } = building;
   const warn = (text: string) => ({ tone: 'warn' as const, text });
   const plain = (text: string) => ({ tone: 'plain' as const, text });
   // Without power it also pays less, so that comes first, and a fully grown building must say it too.
   switch (abandoned || info.powered ? blockers[0] : 'power') {
     case undefined: return { tone: 'good', text: 'Growing. The next step comes by itself.' };
     case 'abandoned': return warn(`Abandoned. Level ${level} needs ${neededPercent(landValueNeeded(type, level))} land value. It fills again when the value recovers.`);
-    case 'full': return plain('Fully grown for this lot.');
+    // The rule, not whether this one will join: its neighbours can have joined into other shapes.
+    case 'full': return plain(`Fully grown. With a fully grown neighbour of the same zone it can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if their two lots make a rectangle.${type === 'commercial' && lotWidth === 1 ? ' Two tiles wide, it can become a skyscraper.' : ''}`);
     case 'road': return warn('Not growing. It has no road in front.');
     case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
     case 'unpaid': return warn("Not growing. Last month's upkeep was not fully paid.");
