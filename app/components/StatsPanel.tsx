@@ -41,7 +41,8 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
             {tax.buttons.map(({ rate, name, net, chosen }) => (
               <button key={rate} aria-pressed={chosen} className={`${BUTTON} h-11 ${chosen ? ON : ''}`} onClick={() => onTax(rate)}>
                 <span className="block">{name}</span>
-                <span className={`block text-[12px] ${net < 0 ? 'text-bad' : ''}`}>{net > 0 && '+'}{formatNumber(net)}</span>
+                {/* Red is too dark to read on the green of the chosen button. */}
+                <span className={`block text-[12px] ${net < 0 && !chosen ? 'text-bad' : ''}`}>{net > 0 && '+'}{formatNumber(net)}</span>
               </button>
             ))}
           </div>
