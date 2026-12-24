@@ -1,4 +1,4 @@
-import { Container, Graphics, type GraphicsContext } from 'pixi.js';
+import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import type { Rect } from '@/game/core/buildingFootprint';
 import { tileToScreenWithHeight } from '@/game/render/IsoTransform';
 import { silhouetteOf, type Silhouette } from '@/game/render/buildingPick';
@@ -116,6 +116,8 @@ export class ZoneBuildingVisual implements BuildingVisual {
   private readonly unused = new Set<Look>();
   /** The low blocks, by size. */
   private readonly blocks = new Map<string, Drawing>();
+  /** Nothing, for a building without a front. Pixi reads the drawing of a hidden Graphics too, and one destroyed since then stops its ticker for good. */
+  private readonly noFront = new GraphicsContext();
   /** Per mounted building. Drop shadows are its siblings, so they can sort below every building. */
   private readonly mounted = new WeakMap<Container, Mounted>();
 
@@ -190,7 +192,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const look = this.look(input);
     this.use(look);
     const shown = this.shownFor(look, input);
-    const drawn: Mounted = { body: new Graphics(shown.body.faces), front: new Graphics(shown.front?.faces), shadow: new Graphics(shown.body.shadow), look, shown, tint: null };
+    const drawn: Mounted = { body: new Graphics(shown.body.faces), front: new Graphics(shown.front?.faces ?? this.noFront), shadow: new Graphics(shown.body.shadow), look, shown, tint: null };
     drawn.front.visible = shown.front !== null;
     const building = new Container({ children: [drawn.body, drawn.front] });
     drawn.shadow.zIndex = SHADOW_Z;
@@ -204,7 +206,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
     shadow.context = shown.body.shadow;
     body.context = contextOf(shown.body, tint);
     front.visible = shown.front !== null;
-    if (shown.front) front.context = contextOf(shown.front, tint);
+    front.context = shown.front ? contextOf(shown.front, tint) : this.noFront;
   }
 
   update(input: BuildingVisualInput, building: Container): void {
@@ -279,6 +281,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
       destroyPainted(block);
       block.shadow.destroy();
     }
+    this.noFront.destroy();
     this.looks.clear();
     this.blocks.clear();
     this.unused.clear();

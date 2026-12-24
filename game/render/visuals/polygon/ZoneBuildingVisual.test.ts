@@ -196,10 +196,14 @@ describe('ZoneBuildingVisual', () => {
     const parent = new Container();
     const other = { ...input, buildingId: 5, level: 3 };
     const [a, b] = [visual.mount(input, parent), visual.mount(other, parent)];
-    visual.unmount(visual.mount({ ...input, type: 'commercial' }, parent));
+    const shop = visual.mount({ ...input, type: 'commercial' }, parent);
+    const unused = layers(shop);
+    visual.unmount(shop);
     const day = [...layers(a), ...layers(b)];
-    const before = colorsOf(bodyOf(a));
+    const [before, doorBefore] = layers(a).map(colorsOf);
+    expect(unused.some(({ destroyed }) => destroyed)).toBe(false);
     visual.evening = true;
+    expect(unused.every(({ destroyed }) => destroyed)).toBe(true);
     visual.update(input, a);
     // The other one still shows what it has.
     expect(day.map(({ destroyed }) => destroyed)).toEqual([true, true, false, false]);
@@ -208,11 +212,28 @@ describe('ZoneBuildingVisual', () => {
     const evening = [...layers(a), ...layers(b)];
     expect(colorsOf(bodyOf(a))).toContain(LAMPLIGHT);
     expect(colorsOf(bodyOf(a))).not.toEqual(before);
+    expect(doorBefore.length).toBeGreaterThan(0);
+    expect(colorsOf(layers(a)[1])).not.toEqual(doorBefore);
     visual.evening = false;
     visual.update(input, a);
     visual.update(other, b);
     expect(evening.every(({ destroyed }) => destroyed)).toBe(true);
     expect(colorsOf(bodyOf(a))).toEqual(before);
+    visual.dispose();
+  });
+
+  // Pixi reads the drawing of a hidden Graphics too, and a destroyed one stops its ticker for good.
+  it.each([['a turn hides its front', 'away', false], ['it is a low block', 'SW', true]] as const)('has no destroyed drawing when the light changes after %s', (_, street, low) => {
+    const visual = new ZoneBuildingVisual();
+    // From behind its front is empty.
+    const house = { ...input, buildingId: 2 };
+    const building = visual.mount(house, new Container());
+    visual.low = low;
+    visual.update({ ...house, street }, building);
+    expect(building.children.map(({ visible }) => visible)).toEqual([true, false]);
+    visual.evening = true;
+    visual.update({ ...house, street }, building);
+    expect(layers(building).map(({ destroyed }) => destroyed)).toEqual([false, false]);
     visual.dispose();
   });
 

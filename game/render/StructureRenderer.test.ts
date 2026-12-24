@@ -10,7 +10,7 @@ import { DepthOrder } from './depthOrder';
 import { Construction } from './life/construction';
 import { StructureRenderer } from './StructureRenderer';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
-import { LAMPLIGHT } from './visuals/style/evening';
+import { LAMPLIGHT, duskOnGround } from './visuals/style/evening';
 
 describe('StructureRenderer', () => {
   it('redraws when a reset hands an id to another type', () => {
@@ -106,6 +106,20 @@ describe('StructureRenderer', () => {
     expect(colors(draw(true, true))).not.toEqual(colors(draw(false, true)));
     expect(evening.destroyed).toBe(true);
     expect(colors(draw(false))).toEqual(before);
+    renderer.destroy();
+  });
+
+  it('gives a park the light of the ground in the evening', () => {
+    const world = new World(4, 4, { regenerate: false });
+    const { id } = world.getStructureMap().addStructure({ type: 'park', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } })!;
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    depth.update(world);
+    const fills = (evening: boolean) => {
+      renderer.render(world, depth, undefined, 'none', false, evening);
+      return (renderer.drawn(id)!.body as Graphics).context.instructions.flatMap(({ action, data }) => (action === 'fill' ? [data.style.color] : []));
+    };
+    expect(fills(true)).toEqual(fills(false).map(duskOnGround));
     renderer.destroy();
   });
 
