@@ -36,6 +36,8 @@ const STREETS: Record<Side, readonly Street[]> = { SW: ['SW', 'SW+SE'], SE: ['SE
 export type Wall = {
   side: Side;
   at: (u: number, z: number, out?: number) => Point;
+  /** Where `u` is on its axis of the lot, in tiles. */
+  along: (u: number) => number;
   tiles: number;
   h: number;
   shade: number;
@@ -272,6 +274,7 @@ export class BuildingKit {
         h,
         shade: LIGHT.left,
         at: (u, z, out = 0) => fracToLocal(r.x0 + w * u, r.y1 + out, z0 + z),
+        along: (u) => r.x0 + w * u,
       },
       se: {
         side: 'SE',
@@ -279,6 +282,7 @@ export class BuildingKit {
         h,
         shade: LIGHT.right,
         at: (u, z, out = 0) => fracToLocal(r.x1 + out, r.y1 - d * u, z0 + z),
+        along: (u) => r.y1 - d * u,
       },
     };
   }

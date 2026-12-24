@@ -203,8 +203,8 @@ export type Front = 'home' | 'door' | 'open' | 'shop';
 
 /** Of the pavement, in tiles, at its outer side. */
 const VERGE = 0.1;
-/** Of the way to a door, in tiles, between two short pieces of hedge. */
-const WAY = [0.31, 0.69] as const;
+/** Of the way to a door, in tiles, between two short pieces of hedge. The recipes for homes keep to it. */
+export const WAY = [0.31, 0.69] as const;
 /** Out of 100 pieces of hedge, how many are left out, so that one can walk through. */
 const GAPS = 20;
 const VERGE_SALT = 12;
