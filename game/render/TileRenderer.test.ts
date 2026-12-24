@@ -174,13 +174,15 @@ describe('TileRenderer — yards', () => {
       const renderer = new TileRenderer(terrain, makeContainer(), makeStubRegistry(makeStubTerrainVisual()));
       renderer.render(city);
       /** Where a yard is drawn now. */
-      const yards = () => vi.mocked(terrain.addChild).mock.calls.flat()
-        .flatMap((child) => child instanceof Graphics && !child.destroyed ? [child.context.bounds] : [])
-        .map(({ minX, minY }) => `${minX},${minY}`).sort();
-      return { renderer, yards };
+      const contexts = () => vi.mocked(terrain.addChild).mock.calls.flat()
+        .flatMap((child) => child instanceof Graphics && !child.destroyed ? [child.context] : []);
+      const yards = () => contexts().map(({ bounds: { minX, minY } }) => `${minX},${minY}`).sort();
+      return { renderer, contexts, yards };
     };
-    const { renderer, yards } = draw();
+    const { renderer, contexts, yards } = draw();
     expect(yards()).toHaveLength(8);
+    // More than the bare ground, except below the two houses.
+    expect(contexts().filter(({ instructions }) => instructions.length > 1)).toHaveLength(6);
 
     buildings.setLot(buildings.getBuilding(house.id)!, { x: 1, y: 3, w: 1, h: 2 });
     renderer.markBuildingsChanged([house.id]);

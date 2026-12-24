@@ -163,7 +163,8 @@ const HALLS: readonly Hall[] = [
 ];
 
 function stackCount(level: number, density: number, long: number, wide: boolean): number {
-  let count = level === 3 ? 1 : 2;
+  // A full block has twelve one-tile factories: with two stacks each it is a forest of chimneys.
+  let count = level === 3 || long === 1 ? 1 : 2;
   if (density === 2 && wide) count += long >= 4 ? 2 : 1;
   return count;
 }

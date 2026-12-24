@@ -115,6 +115,14 @@ describe('every size, state, form and condition', () => {
     flat.mockRestore();
   });
 
+  it('a factory on one tile has one stack at most, a full-grown larger one has two or more', () => {
+    for (const form of numbers(FORMS)) for (const state of STATES) {
+      const stacks = (w: number) => draw({ type: 'industrial', w, form, ...state }).chimneys.length;
+      expect(stacks(1)).toBe(state.level < 3 ? 0 : 1);
+      if (state.level === 5) expect(stacks(2)).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it('a badge stands on a roof, clear of every stack and silo', () => {
     const problems = new Set<string>();
     const chimney = vi.spyOn(BuildingKit.prototype, 'chimney');

@@ -33,7 +33,7 @@ import { Construction, groundMiddle, type Resize, type Site } from './life/const
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
 import { BuildingType } from '../core/Building';
-import type { Rect } from '../core/buildingFootprint';
+import { contains, type Rect } from '../core/buildingFootprint';
 import type { BuildingVisual } from './visuals/TileVisual';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
@@ -409,7 +409,7 @@ export class TileRenderer {
       visual.update(input, existing.displayObject);
       Object.assign(existing, state);
     }
-    this.syncYardCellsForBuilding(building, terrain);
+    this.syncYardCellsForBuilding(building, terrain, turnOf(world));
   }
 
   /** Unmount a building by id and remove from the map. */
@@ -423,19 +423,20 @@ export class TileRenderer {
 
   /** Mount or update yard polygons for all lot (footprint) cells of a building.
    * The building (in buildingContainer) draws on top, so its margin reveals the yard underneath. */
-  private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView): void {
+  private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView, turn: Turn): void {
     // A lot can give up land while the building stands.
     if (building.footprint.length < this.countYards(building.id)) this.unmountYardsForBuilding(building.id);
     // Mount or update yards for all footprint cells.
     for (const [i, cell] of building.footprint.entries()) {
+      const open = !contains(building.structureRect, cell);
       const key = `${building.id}:${i}`;
       const existing = this.yardByKey.get(key);
       if (existing) {
         // Update — building may have changed type via merge etc.
-        updateYardCell(existing.gfx, cell, building.type, terrain);
+        updateYardCell(existing.gfx, cell, building.type, terrain, turn, open);
         existing.type = building.type;
       } else {
-        const gfx = mountYardCell(this.terrainContainer, cell, building.type, terrain);
+        const gfx = mountYardCell(this.terrainContainer, cell, building.type, terrain, turn, open);
         this.yardByKey.set(key, { gfx, type: building.type });
       }
     }

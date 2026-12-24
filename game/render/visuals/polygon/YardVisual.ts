@@ -8,6 +8,8 @@ import { tileCornerHeights } from '@/game/render/terrain/tileCornerHeights';
 import { getYardTexture } from './faceTexture';
 import { terrainTriFillMatrix } from './terrainTriFillMatrix';
 import { planDiamondShading } from './diamondShading';
+import type { Turn } from '@/game/render/turn';
+import { drawYardDetails } from './yardDetails';
 
 // Must match DiamondTileVisual.TERRAIN_TEXTURE_PX_PER_CELL so yards tile seamlessly with terrain.
 const TERRAIN_TEXTURE_PX_PER_CELL = 16;
@@ -27,15 +29,18 @@ function yardZIndex({ x, y }: { x: number; y: number }, terrain: TerrainView): n
  * Yard polygon: flat diamond at the cell's render height, fill = building's
  * zone color desaturated 40% toward white, no height. Lives in the
  * terrainContainer so the building (in buildingContainer) sits on top.
+ * `open`: no building stands on this tile of the lot.
  */
 export function mountYardCell(
   parent: Container,
   cell: { x: number; y: number },
   type: BuildingType,
   terrain: TerrainView,
+  turn: Turn,
+  open: boolean,
 ): Graphics {
   const gfx = new Graphics();
-  drawYardDiamond(gfx, cell, type, terrain);
+  drawYardDiamond(gfx, cell, type, terrain, turn, open);
   gfx.zIndex = yardZIndex(cell, terrain);
   parent.addChild(gfx);
   return gfx;
@@ -46,9 +51,11 @@ export function updateYardCell(
   cell: { x: number; y: number },
   type: BuildingType,
   terrain: TerrainView,
+  turn: Turn,
+  open: boolean,
 ): void {
   gfx.clear();
-  drawYardDiamond(gfx, cell, type, terrain);
+  drawYardDiamond(gfx, cell, type, terrain, turn, open);
   gfx.zIndex = yardZIndex(cell, terrain);
 }
 
@@ -57,6 +64,8 @@ function drawYardDiamond(
   cell: { x: number; y: number },
   type: BuildingType,
   terrain: TerrainView,
+  turn: Turn,
+  open: boolean,
 ): void {
   // Pixi v8 reliable predicate: cells exist in Terrain — but for yards we
   // always inherit the cell's render height; cornerHeights via tileCornerHeights
@@ -136,6 +145,8 @@ function drawYardDiamond(
     gfx.closePath();
     gfx.fill({ color });
   }
+
+  if (open) drawYardDetails(gfx, { top, right, left }, type, turn.coreTile(cell), turn.direction);
 
   // Suppress unused-param lint for isWater (kept for parity with DiamondTileVisual idiom):
   void isWater;
