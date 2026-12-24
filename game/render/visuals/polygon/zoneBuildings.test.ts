@@ -107,6 +107,14 @@ describe('every size, state, form and condition', () => {
     expect([...problems]).toEqual([]);
   });
 
+  it('no lawn hides the shadow of tall homes on their own lot', () => {
+    const flat = vi.spyOn(BuildingKit.prototype, 'flat');
+    for (const density of [1, 2] as const) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const form of numbers(FORMS)) draw({ w, h, density, form });
+    expect(flat.mock.calls.filter(([, z]) => z === 0)).toEqual([]);
+    expect(flat).toHaveBeenCalled();
+    flat.mockRestore();
+  });
+
   it('a badge stands on a roof, clear of every stack and silo', () => {
     const problems = new Set<string>();
     const chimney = vi.spyOn(BuildingKit.prototype, 'chimney');
@@ -141,6 +149,13 @@ describe('conditions', () => {
       expect(unpowered.shapes.map((s) => s.points)).toEqual(normal.shapes.map((s) => s.points));
       expect([unpowered.top, derelict.top]).toEqual([normal.top, normal.top]);
     }
+  });
+
+  it('without power no crown of a skyscraper is lit', () => {
+    const litCrowns = (condition: Condition) => numbers(FORMS).filter((form) => (
+      draw({ type: 'commercial', w: 2, h: 2, density: 2, form, condition }).shapes.some(({ color }) => color === 0xffe27a)));
+    expect(litCrowns('normal')).toEqual([0, 2, 3, 4]); // The slanted glass tower has none.
+    expect(litCrowns('unpowered')).toEqual([]);
   });
 
   it.each(TYPES)('%s: without power every window that changes goes near-black', (type) => {

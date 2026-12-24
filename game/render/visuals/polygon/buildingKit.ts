@@ -501,7 +501,7 @@ export class BuildingKit {
   // ---- wall details ----
 
   /** The one place that knows what a window looks like in each condition. */
-  private glass(lit: boolean, litColor: number, darkColor: number): number {
+  glass(lit: boolean, litColor: number, darkColor: number): number {
     if (this.condition === 'unpowered') return DARK_GLASS;
     if (this.condition === 'derelict') return lit ? BOARD : HOLE;
     return lit ? litColor : darkColor;

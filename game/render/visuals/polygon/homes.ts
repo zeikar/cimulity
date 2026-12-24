@@ -340,7 +340,6 @@ function dormers(k: BuildingKit, r: FracRect, eave: number, rise: number, axis: 
 function courtyardFlats(k: BuildingKit, w: number, h: number, style: HomeStyle): void {
   const r = lot(w, h, 0.11);
   const depth = 0.88;
-  k.flat(lot(w, h, 0.1), 0, LAWN);
   // One form for the high wing; a plain lower wing beside it.
   const wing = { ...style, form: 0, top: style.top - 10, wall: style.second };
   if (style.flip) {
@@ -355,7 +354,7 @@ function courtyardFlats(k: BuildingKit, w: number, h: number, style: HomeStyle):
   k.bush(w - 0.3, h - 0.85, 0, 7);
 }
 
-/** Towers of flats: on a shared base with a roof garden, or straight from the lawn. */
+/** Towers of flats: on a shared base with a roof garden, or straight on the grass of the lot, which no lawn may cover: shadows lie below everything drawn here. */
 function homeTowers(k: BuildingKit, w: number, h: number, style: HomeStyle): void {
   const { top, wall, form, flip } = style;
   const long = Math.max(w, h);
@@ -366,8 +365,6 @@ function homeTowers(k: BuildingKit, w: number, h: number, style: HomeStyle): voi
   if (onBase) {
     homeStoreys(k, k.box(base, 0, baseH, form === 1 ? style.second : wall, LAWN), 0, 3, style);
     parapet(k, base, baseH, CREAM);
-  } else {
-    k.flat(base, 0, LAWN);
   }
   /** Side of a tower across the lot, and along it. */
   const deep = Math.min(1.45, (Math.min(w, h) - 0.18) * 0.8);

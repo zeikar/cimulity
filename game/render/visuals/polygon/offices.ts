@@ -285,7 +285,7 @@ const TOWERS: readonly Tower[] = [
     const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
     const eave = top - 16;
     k.drum(x, y, radius, z0, eave - z0, Math.round((eave - z0) / 13), 7, { wall: s.facade === 'curtain' ? s.glass : s.second, roof: s.roof, glass: s.glass, dark: s.darkGlass, lit: LIT, fill: 0.7 });
-    k.round(x, y, [[eave, radius * 0.8, CROWN_LIGHT], [eave + 5, radius * 0.8, 0]], s.roof, 10);
+    k.round(x, y, [[eave, radius * 0.8, k.glass(true, CROWN_LIGHT, CROWN_LIGHT)], [eave + 5, radius * 0.8, 0]], s.roof, 10);
     k.round(x, y, [[eave + 5, radius * 0.8, 0x57a39a], [eave + 11, radius * 0.6, 0x57a39a], [top, radius * 0.12, 0]], 0x57a39a, 8);
     k.round(x, y, [[top, 0.025, 0xdfe5e8], [top + 14, 0.008, 0]], WHITE, 4);
   },
