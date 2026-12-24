@@ -1,12 +1,14 @@
 /**
- * Smoke from factories at work and steam from the power plants. A dark or an abandoned factory has none, so the smoke
- * says something about it. Nothing is remembered: the puffs follow from the clock.
+ * Smoke from factories at work and steam from the power plants. A factory that is dark, abandoned or without a single
+ * worker has none, so the smoke says something about it. Nothing is remembered: the puffs follow from the clock.
  */
 
 import { isBuildingPowered } from '../../core/PowerMap';
+import type { CommuteFlow } from '../../core/laborMarket';
 import type { World } from '../../core/World';
 import type { TileCoord } from '../../types/coordinates';
 import { covers, silhouetteOf, type PickTarget } from '../buildingPick';
+import { buildingEmploymentShares } from '../dataViewColors';
 import type { DepthOrder } from '../depthOrder';
 import { tileToScreenWithHeight } from '../IsoTransform';
 import { hash01, type Chimney } from '../visuals/polygon/buildingKit';
@@ -50,6 +52,20 @@ function chimneysOf(key: string, draw: () => { chimneys: readonly Chimney[] }): 
   return chimneys;
 }
 
+/** By the flows they were read from: getFlows() returns a new array whenever the labor market is computed again, and only then. */
+const employmentByFlows = new WeakMap<ReadonlyArray<CommuteFlow>, ReturnType<typeof buildingEmploymentShares>>();
+
+/** What the Jobs view says of each building. */
+function employmentOf(world: World): ReturnType<typeof buildingEmploymentShares> {
+  const flows = world.getLaborMarket().getFlows();
+  let employment = employmentByFlows.get(flows);
+  if (employment === undefined) {
+    employment = buildingEmploymentShares(world.getMap(), world.getMap().getBuildings(), flows);
+    employmentByFlows.set(flows, employment);
+  }
+  return employment;
+}
+
 /** The chimneys in view that smoke, at most `MAX_CHIMNEYS`, back to front. */
 export function smokingChimneys(world: World, depth: DepthOrder, view: View): SmokingChimney[] {
   const found: SmokingChimney[] = [];
@@ -65,9 +81,11 @@ export function smokingChimneys(world: World, depth: DepthOrder, view: View): Sm
   for (const { type, id, anchor } of world.getStructureMap().iterStructures()) {
     if (type === 'power_plant') add(anchor, id, chimneysOf(type, () => drawCivicBuilding(type, id)));
   }
+  const employment = employmentOf(world);
   for (const building of world.getMap().getBuildings().iterBuildings()) {
     const { type, id, level, density, abandoned, structureRect } = building;
     if (type !== 'industrial' || abandoned || !isBuildingPowered(building, world.getPowerMap())) continue;
+    if (!employment.get(id)?.share) continue;
     const { x, y, w, h } = structureRect;
     const draw = () => drawZoneBuilding({ type, level, density, w, h, variant: 0, condition: 'normal' });
     add({ x, y }, id, chimneysOf(`${level}:${density}:${w}x${h}`, draw));

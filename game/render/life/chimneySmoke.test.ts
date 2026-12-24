@@ -17,15 +17,20 @@ const PLANT = { x: 0, y: 0 };
 
 const square = (x: number, y: number) => [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];
 
-/** A power plant and a road along y = 2 that carries its power. */
+function addRoad(world: World, y: number): void {
+  for (let x = 0; x < world.getMap().getWidth(); x++) world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
+}
+
+/** A power plant, a road along y = 2 that carries its power, and at its far end homes with workers for two factories. */
 function poweredWorld(size = 30): World {
   const world = new World(size, size);
-  for (let x = 0; x < size; x++) world.getMap().setTile(x, 2, createTile(x, 2, TileType.ROAD));
+  addRoad(world, 2);
   world.getStructureMap().addStructure({ type: 'power_plant', anchor: PLANT, footprint: square(PLANT.x, PLANT.y) });
+  for (const x of [size - 4, size - 2]) addBuilding(world, x, 3, { type: 'residential' });
   return world;
 }
 
-function addBuilding(world: World, x: number, y: number, { h = 2, ...changes }: { type?: 'industrial' | 'commercial'; abandoned?: boolean; w?: number; h?: number } = {}): void {
+function addBuilding(world: World, x: number, y: number, { h = 2, ...changes }: { type?: 'industrial' | 'commercial' | 'residential'; frontage?: 'N' | 'W'; abandoned?: boolean; w?: number; h?: number } = {}): void {
   const w = changes.w ?? 2;
   const added = world.getMap().getBuildings().addBuilding({
     type: 'industrial',
@@ -50,6 +55,7 @@ function orderOf(world: World): DepthOrder {
 
 function smokeOf(world: World, view = EVERYWHERE): SmokingChimney[] {
   world.getPowerMap().recompute(world.getMap(), world.getStructureMap());
+  world.markLaborDirty();
   return smokingChimneys(world, orderOf(world), view);
 }
 
@@ -84,17 +90,33 @@ describe('smokingChimneys', () => {
   it('are never those of an abandoned or a dark factory, or of another building', () => {
     const world = poweredWorld();
     addBuilding(world, 6, 3, { abandoned: true });
-    addBuilding(world, 10, 10);
     addBuilding(world, 14, 3, { type: 'commercial' });
+    // This one has workers, but its road does not come from the plant.
+    addRoad(world, 9);
+    addBuilding(world, 10, 10);
+    addBuilding(world, 14, 10, { type: 'residential' });
     expect(fromFactories(smokeOf(world))).toEqual([]);
+    expect(world.getEmployed()).toBeGreaterThan(200);
+  });
+
+  it('are never those of a factory where nobody works, until somebody does', () => {
+    const world = poweredWorld();
+    // The homes at the far end fill the two nearest of these.
+    for (const x of [6, 10, 14]) addBuilding(world, x, 3);
+    const at = () => [...new Set(fromFactories(smokeOf(world)).map(({ tile }) => tile.x))].sort((a, b) => a - b);
+    expect(at()).toEqual([10, 14]);
+    addBuilding(world, 2, 3, { type: 'residential' });
+    expect(at()).toEqual([6, 10, 14]);
   });
 
   it('are only those in view, and never more than the cap, which leaves the power plant alone', () => {
     const world = poweredWorld(130);
-    const road = (x: number, y: number) => world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
-    for (let y = 3; y < 8; y++) road(3, y);
-    for (let x = 3; x < 130; x++) road(x, 8);
-    for (let x = 4; x < 128; x += 2) for (const y of [0, 3, 6, 9]) addBuilding(world, x, y);
+    for (let y = 3; y < 20; y++) world.getMap().setTile(3, y, createTile(3, y, TileType.ROAD));
+    for (const y of [5, 8, 11, 14, 17, 20]) addRoad(world, y);
+    for (let x = 4; x < 120; x += 2) {
+      for (const y of [3, 6, 9, 12]) addBuilding(world, x, y);
+      for (const y of [15, 18, 21]) addBuilding(world, x, y, { type: 'residential' });
+    }
     const all = smokeOf(world);
     expect(all).toHaveLength(MAX_CHIMNEYS);
     expect(all.length - fromFactories(all).length).toBe(2);
@@ -114,7 +136,7 @@ describe('smokingChimneys', () => {
 
   it('come back to front', () => {
     const world = poweredWorld();
-    addBuilding(world, 6, 8);
+    addBuilding(world, 6, 8, { frontage: 'W' });
     addBuilding(world, 6, 3);
     for (let y = 3; y < 9; y++) world.getMap().setTile(5, y, createTile(5, y, TileType.ROAD));
     expect([...new Set(fromFactories(smokeOf(world)).map(({ tile }) => tile.y))]).toEqual([3, 8]);
