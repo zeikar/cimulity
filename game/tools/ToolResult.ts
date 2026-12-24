@@ -14,4 +14,6 @@ export interface ToolResult {
   affectedTiles: ReadonlyArray<TileCoord>;
   /** IDs of buildings removed as a side-effect of this action. */
   removedBuildingIds: ReadonlyArray<number>;
+  /** IDs of buildings that gave up yard to this action. One that a later tile of the same drag removes is in both lists. */
+  cutBuildingIds: ReadonlyArray<number>;
 }

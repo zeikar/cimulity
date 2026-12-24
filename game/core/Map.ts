@@ -4,6 +4,7 @@
 
 import { type Tile, createTile, isZoneType } from './Tile';
 import { BuildingMap, type Building } from './Building';
+import { contains, lotBboxOf, lotInFrontOf } from './buildingFootprint';
 
 export class GameMap {
   private readonly width: number;
@@ -59,33 +60,34 @@ export class GameMap {
   /**
    * Atomic tile write + building reconciliation.
    *
-   * If the incoming tile type matches the current type, returns { changed: false, removedBuilding: null } — no write, no cost.
-   * If the current tile is zoned AND the new type differs, snapshots the owning Building (if any) BEFORE
-   * removing it, then writes the new tile. Returns the snapshot so callers can emit the removed id + footprint.
+   * If the incoming tile type matches the current type, nothing is written: `changed` is false and both buildings are null.
+   * If the current tile is zoned AND the new type differs, a building that stands on it is removed, and one that only
+   * has its yard there gives up this row and the land behind it. Either is returned so callers can redraw it.
    * For non-zoned → non-zoned rewrites (e.g. ROAD→DIRT bulldoze) no building removal occurs.
    *
    * POWER_PLANT and WATER_TOWER tile rewrites at this layer do NOT auto-remove the owning StructureMap entry
    * — that is the dispatcher's responsibility via the `remove-structure` command path.
    */
-  setTileAndReconcile(x: number, y: number, tile: Tile): { changed: boolean; removedBuilding: Building | null } {
+  setTileAndReconcile(x: number, y: number, tile: Tile): { changed: boolean; removedBuilding: Building | null; cutBuilding: Building | null } {
     const current = this.getTile(x, y);
-    if (!current) return { changed: false, removedBuilding: null };
     // Same-type: no write needed
-    if (current.type === tile.type) return { changed: false, removedBuilding: null };
+    if (!current || current.type === tile.type) return { changed: false, removedBuilding: null, cutBuilding: null };
 
     let removedBuilding: Building | null = null;
-    // If current tile is zoned and the type is changing, remove any owning building first
+    let cutBuilding: Building | null = null;
     if (isZoneType(current.type)) {
       const existing = this.buildingMap.getBuildingAt(x, y);
-      if (existing !== null) {
-        // Snapshot before removal so caller gets the full footprint + id
+      if (existing !== null && contains(existing.structureRect, current)) {
         removedBuilding = existing;
         this.buildingMap.removeBuilding(existing.id);
+      } else if (existing !== null) {
+        cutBuilding = existing;
+        this.buildingMap.setLot(existing, lotInFrontOf(lotBboxOf(existing.footprint), existing.frontage, current));
       }
     }
 
     this.tiles[y * this.width + x] = tile;
-    return { changed: true, removedBuilding };
+    return { changed: true, removedBuilding, cutBuilding };
   }
 
   /**

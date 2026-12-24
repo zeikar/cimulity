@@ -6,6 +6,7 @@
  */
 
 import { Tool } from './Tool';
+import { contains } from '../core/buildingFootprint';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import type { Tile } from '../core/Tile';
 import { SEA_LEVEL, MAX_ELEVATION, tileVertices, tilesTouchingVertex } from '../core/Terrain';
@@ -125,8 +126,8 @@ export interface ToolPreview {
   readonly rejected: TileCoord[];
   /** True iff the tool is transactional (ROAD, or RAIL, whose refusal planAction adds) AND `rejected.length > 0`. */
   readonly allOrNothingBlocked: boolean;
-  /** Buildings the action would remove with their whole footprint: under bulldoze, or under a
-   *  zone of another type. The same tiles Map.setTileAndReconcile removes a building for. */
+  /** Buildings the action would remove: under bulldoze, or under a zone of another type. The same
+   *  tiles Map.setTileAndReconcile removes a building for, so not those that only lose yard. */
   readonly affectedBuildingIds: ReadonlySet<number>;
 }
 
@@ -166,7 +167,7 @@ export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World): 
       // affectedBuildingIds: zone buildings only; structures (power plants) are removed at dispatch time and do not surface here.
       if (!isZoneType(currentTile.type)) continue;
       const building = map.getBuildings().getBuildingAt(x, y);
-      if (building !== null) {
+      if (building !== null && contains(building.structureRect, { x, y })) {
         affectedBuildingIds.add(building.id);
       }
     }
@@ -180,7 +181,7 @@ export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World): 
     if (isRefusal(c)) rejected.push(tile);
     if (c !== 'emit' || !(tool in ZONE_TILE)) continue;
     const building = world.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
-    if (building !== null) affectedBuildingIds.add(building.id);
+    if (building !== null && contains(building.structureRect, tile)) affectedBuildingIds.add(building.id);
   }
   return { pathTiles: [...tiles], rejected, allOrNothingBlocked: tool === Tool.ROAD && rejected.length > 0, affectedBuildingIds };
 }

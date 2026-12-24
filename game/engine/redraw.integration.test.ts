@@ -151,9 +151,9 @@ describe('what TileRenderer leaves alone is still right', () => {
   function act(world: World, seen: ReturnType<typeof viewer>, execute: () => ToolResult, turn = NOT_TURNED): number {
     const powered = () => new Map(buildings(world).map((b) => [b.id, isBuildingPowered(b, world.getPowerMap())]));
     const before = powered();
-    const { changedTiles, affectedTiles, removedBuildingIds } = execute();
+    const { changedTiles, affectedTiles, removedBuildingIds, cutBuildingIds } = execute();
     seen.tiles.markTilesChanged([...changedTiles, ...affectedTiles].map((tile) => turn.tile(tile)));
-    seen.tiles.markBuildingsChanged(removedBuildingIds);
+    seen.tiles.markBuildingsChanged([...removedBuildingIds, ...cutBuildingIds]);
     return [...powered()].filter(([id, on]) => before.has(id) && before.get(id) !== on).length;
   }
 

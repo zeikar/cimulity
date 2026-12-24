@@ -467,7 +467,7 @@ export class GameSession {
   private markIfChanged(tool: Tool, result: ToolResult): void {
     if (result.changedTiles.length === 0) return;
     // A terrain edit redraws more than these: the renderer sees it by the terrain revision.
-    this.pixiApp?.markChanged([...result.changedTiles, ...result.affectedTiles], result.removedBuildingIds);
+    this.pixiApp?.markChanged([...result.changedTiles, ...result.affectedTiles], [...result.removedBuildingIds, ...result.cutBuildingIds]);
     this.scheduleSave();
     const sound = TOOL_SOUNDS[tool];
     if (sound) this.soundPlayer.play(sound);

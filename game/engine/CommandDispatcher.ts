@@ -182,10 +182,10 @@ function whyNotPaid(commands: readonly ToolCommand[], cost: number, world: World
  * those states from occurring.
  */
 export function applyCommands(commands: ToolCommand[], world: World): ToolResult {
-  if (commands.length === 0) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [] };
+  if (commands.length === 0) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [], cutBuildingIds: [] };
 
   const total = commands.reduce((s, c) => s + commandCost(c, world), 0);
-  if (whyNotPaid(commands, total, world) !== null) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [] };
+  if (whyNotPaid(commands, total, world) !== null) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [], cutBuildingIds: [] };
   // Less than the total only for a removal-only batch (see the JSDoc above). Never call trySpend(0).
   const charge = Math.min(total, world.getMoney());
   if (charge > 0) world.trySpend(charge);
@@ -194,6 +194,7 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
   const changedTiles: TileCoord[] = [];
   const affectedTiles: TileCoord[] = [];
   const removedBuildingIds: number[] = [];
+  const cutBuildingIds: number[] = [];
   let landValueInvalidated = false;
   let powerInvalidated = false;
   let waterInvalidated = false;
@@ -371,13 +372,15 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
           affectedTiles.push(coord);
         }
       }
+      if (rec.cutBuilding !== null) cutBuildingIds.push(rec.cutBuilding.id);
     }
   }
   if (landValueInvalidated) {
     world.markLandValueDirty();
   }
-  if (removedBuildingIds.length > 0) {
-    // A removed building changed the OD set; fold into the single trafficInvalidated path below.
+  if (removedBuildingIds.length + cutBuildingIds.length > 0) {
+    // A removed building, or one whose lot touches fewer roads, changed the OD set; fold into the
+    // single trafficInvalidated path below.
     // markLaborDirty() in that block cascades to markDemandDirty() — no explicit call needed here.
     trafficInvalidated = true;
   }
@@ -420,7 +423,7 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
     world.markTrafficDirty();
     world.markLaborDirty();
   }
-  return { changedTiles, affectedTiles, removedBuildingIds };
+  return { changedTiles, affectedTiles, removedBuildingIds, cutBuildingIds };
 }
 
 export function executeClick(
@@ -441,7 +444,7 @@ export function executeDrag(
     world.getMap().getTile(t.x, t.y)
   );
   if (tiles.length === 0) {
-    return { changedTiles: [], affectedTiles: [], removedBuildingIds: [] };
+    return { changedTiles: [], affectedTiles: [], removedBuildingIds: [], cutBuildingIds: [] };
   }
   return applyCommands(buildToolCommands(tool, tiles, world, start), world);
 }

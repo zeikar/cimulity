@@ -7,7 +7,9 @@ import { lotBboxOf } from './buildingFootprint';
 import { buildingCapacity } from './buildingCapacity';
 import { GROWTH_COOLDOWN_INTERVALS, HOME_TURNS, ZONE_MAX_LEVEL } from './growthConstants';
 import { classifyEmptyZoneSpawnBlock, footprintCells, lotOf, maxDensityForLot, structureDepth } from './zoneGrowth';
+import { executeClick, executeDrag, planAction } from '../engine/CommandDispatcher';
 import { inspectTile } from '../engine/inspectTile';
+import { Tool } from '../tools/Tool';
 import { deserializeWorldInto, serializeWorld } from './mapSerialization';
 
 const TILES: Record<string, TileType> = {
@@ -210,6 +212,70 @@ describe('lots are measured again at every growth pass', () => {
     // Neither the number of a building nor the order in which they are walked changes.
     expect(buildingsOf(world).map(({ id }) => id)).toEqual([first.id, second.id]);
     expect(lotOfId(world, second.id)).toEqual({ x: 2, y: 4, w: 1, h: 1 });
+  });
+});
+
+describe.each(['N', 'S', 'W', 'E'] as const)('bulldozing or rezoning behind a house that faces %s', (side) => {
+  /** The tile `along` the road and `away` from it, 0 beside it. */
+  const at = (along: number, away: number) =>
+    ({ N: { x: along, y: 2 + away }, S: { x: along, y: 8 - away }, W: { x: 2 + away, y: along }, E: { x: 8 - away, y: along } })[side];
+  /** `wide` tiles from `along`, `deep` from the road. */
+  const rect = (along: number, wide: number, deep: number) =>
+    lotBboxOf(Array.from({ length: wide * deep }, (_, i) => at(along + (i % wide), Math.floor(i / wide))));
+
+  /** A house two wide and one deep beside one that is one wide and two deep, both on lots 4 deep. */
+  function row() {
+    const world = new World(12, 12, { regenerate: false });
+    for (let along = 3; along <= 5; along++) {
+      for (let away = -1; away < 4; away++) {
+        const { x, y } = at(along, away);
+        world.getMap().setTile(x, y, createTile(x, y, away < 0 ? TileType.ROAD : TileType.ZONE_RESIDENTIAL));
+      }
+    }
+    serve(world);
+    const flat = putBuilding(world, rect(3, 2, 4), side, { structureRect: rect(3, 2, 1) });
+    const deep = putBuilding(world, rect(5, 1, 4), side, { structureRect: rect(5, 1, 2) });
+    return { world, flat, deep };
+  }
+  const standing = (world: World) => buildingsOf(world).map(({ id }) => id);
+
+  describe.each([Tool.BULLDOZE, Tool.ZONE_COMMERCIAL])('%s', (tool) => {
+    it('leaves the house and the rows in front of the tile', () => {
+      const { world, flat, deep } = row();
+      expect(planAction(tool, at(4, 2), at(4, 2), world)).toMatchObject({ reason: null, removes: [] });
+      const result = executeClick(tool, at(4, 2), world);
+      expect(result).toMatchObject({ removedBuildingIds: [], cutBuildingIds: [flat.id], affectedTiles: [] });
+      expect(standing(world)).toEqual([flat.id, deep.id]);
+      const kept = () => [flat, deep].map(({ footprint, structureRect }) => [lotBboxOf(footprint), structureRect]);
+      const expected = [[rect(3, 2, 2), rect(3, 2, 1)], [rect(5, 1, 4), rect(5, 1, 2)]];
+      expect(kept()).toEqual(expected);
+      expect(buildingAt(world, at(3, 3).x, at(3, 3).y)).toBeNull();
+
+      const loaded = new World(12, 12, { regenerate: false });
+      expect(deserializeWorldInto(loaded, serializeWorld(world))).toBe(true);
+      expect(buildingsOf(loaded)).toEqual(buildingsOf(world));
+
+      passes(world, 1);
+      expect(kept()).toEqual(expected);
+    });
+
+    it('takes a house that stands on the tile', () => {
+      const { world, flat, deep } = row();
+      expect([...planAction(tool, at(5, 1), at(5, 1), world).preview.affectedBuildingIds]).toEqual([deep.id]);
+      expect(executeClick(tool, at(5, 1), world)).toMatchObject({ removedBuildingIds: [deep.id], cutBuildingIds: [] });
+      expect(standing(world)).toEqual([flat.id]);
+    });
+
+    it.each([[[3, 3], [5, 1]], [[5, 1], [3, 3]]])('dragged from %j to %j takes only the houses the preview names', ([a0, a1], [b0, b1]) => {
+      const { world, flat, deep } = row();
+      const drag = [tool, at(a0, a1), at(b0, b1), world] as const;
+      expect([...planAction(...drag).preview.affectedBuildingIds]).toEqual([deep.id]);
+      const { removedBuildingIds, cutBuildingIds } = executeDrag(...drag);
+      expect(removedBuildingIds).toEqual([deep.id]);
+      expect(cutBuildingIds).toContain(flat.id);
+      expect(standing(world)).toEqual([flat.id]);
+      expect(lotBboxOf(flat.footprint)).toEqual(rect(3, 2, 1));
+    });
   });
 });
 

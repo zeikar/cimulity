@@ -69,6 +69,16 @@ export function contains({ x, y, w, h }: Rect, at: { x: number; y: number }): bo
   return at.x >= x && at.x < x + w && at.y >= y && at.y < y + h;
 }
 
+/** What is left of a lot when it loses the row of `cut` and all land behind it. */
+export function lotInFrontOf({ x, y, w, h }: Rect, frontage: Frontage, cut: { x: number; y: number }): Rect {
+  switch (frontage) {
+    case 'N': return { x, y, w, h: cut.y - y };
+    case 'S': return { x, y: cut.y + 1, w, h: y + h - cut.y - 1 };
+    case 'W': return { x, y, w: cut.x - x, h };
+    case 'E': return { x: cut.x + 1, y, w: x + w - cut.x - 1, h };
+  }
+}
+
 /** The rectangle two others make together, or null when they do not make one without a gap. */
 export function exactUnion(a: Rect, b: Rect): Rect | null {
   const x = Math.min(a.x, b.x);
