@@ -3,7 +3,7 @@
  */
 
 import type { Container, Mesh } from 'pixi.js';
-import type { Terrain } from '../core/Terrain';
+import type { TerrainView } from './cityView';
 import { edgeFaces } from './mapEdge';
 import { destroyQuadMesh, quadMesh } from './quadMesh';
 
@@ -22,7 +22,7 @@ export class MapEdgeRenderer {
   constructor(private readonly container: Container) {}
 
   /** Both edges at once: apart from the tiles, so that culling a tile cannot take away a face still in view. */
-  render(terrain: Terrain, rev: number): void {
+  render(terrain: TerrainView, rev: number): void {
     if (rev === this.lastRev) return;
     this.lastRev = rev;
     this.destroy();

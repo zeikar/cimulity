@@ -6,10 +6,11 @@
  */
 
 import type { World } from '../../core/World';
-import { ELEVATION_HEIGHT, type Terrain } from '../../core/Terrain';
+import { ELEVATION_HEIGHT } from '../../core/Terrain';
 import { TileType } from '../../core/Tile';
 import { createRng } from '../../core/prng';
 import type { ScreenCoord } from '../../types/coordinates';
+import type { TerrainView } from '../cityView';
 import { tileToScreen } from '../IsoTransform';
 import { roadAutoTile } from '../roadAutoTile';
 import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
@@ -428,7 +429,7 @@ export function carOpacity({ departing, arriving, done, path, gaveUp }: Car): nu
 }
 
 /** Height of the ground at a point of the map, in px. */
-function groundLift(terrain: Terrain, { x, y }: ScreenCoord): number {
+function groundLift(terrain: TerrainView, { x, y }: ScreenCoord): number {
   const [tx, ty] = [Math.floor(x), Math.floor(y)];
   const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(tx, ty);
   const [u, v] = [x - tx, y - ty];
@@ -436,7 +437,7 @@ function groundLift(terrain: Terrain, { x, y }: ScreenCoord): number {
 }
 
 /** The car on its axles, which stand on the ground. */
-export function carPose({ x, y, front, rear }: Car, terrain: Terrain): CarPose {
+export function carPose({ x, y, front, rear }: Car, terrain: TerrainView): CarPose {
   const dir = { x: (front.x - rear.x) / AXLE_DISTANCE, y: (front.y - rear.y) / AXLE_DISTANCE };
   const [frontLift, rearLift] = [groundLift(terrain, front), groundLift(terrain, rear)];
   const { topH, rightH, leftH } = terrain.getTileCornerHeights(x, y);

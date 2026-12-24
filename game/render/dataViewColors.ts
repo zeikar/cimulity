@@ -4,6 +4,7 @@
  */
 
 import type { GameMap } from '@/game/core/Map';
+import type { BuildingView, CityView, MapView } from './cityView';
 import type { Building, BuildingMap } from '@/game/core/Building';
 import type { StructureType } from '@/game/core/StructureMap';
 import type { World } from '@/game/core/World';
@@ -93,7 +94,7 @@ export function greyGround(color: number): number {
  * What the land of a tile is worth, as its colour; null for land worth nothing and where nothing can grow:
  * roads, water and structures. A lot has one value, the one at its anchor, as in growth and tile info.
  */
-export function landColor(world: World, x: number, y: number): number | null {
+export function landColor(world: CityView, x: number, y: number): number | null {
   const map = world.getMap();
   if (map.getTile(x, y)?.type === TileType.ROAD || world.isWater(x, y) || world.getStructureMap().getStructureAt(x, y) !== null) return null;
   const at = map.getBuildings().getBuildingAt(x, y)?.anchor ?? { x, y };
@@ -105,7 +106,7 @@ export function landColor(world: World, x: number, y: number): number | null {
 export const ZONE_LETTER_COLORS = { fill: 0xffffff, edge: 0x000000 } as const;
 
 /** The letter of a zoned tile where nothing stands yet, as in the demand bars; null for every other tile. */
-export function emptyZoneLetter(map: GameMap, x: number, y: number): 'R' | 'C' | 'I' | null {
+export function emptyZoneLetter(map: MapView, x: number, y: number): 'R' | 'C' | 'I' | null {
   const type = map.getTile(x, y)?.type;
   if (type === undefined || !isZoneType(type) || map.getBuildings().getBuildingAt(x, y) !== null) return null;
   return type === TileType.ZONE_RESIDENTIAL ? 'R' : type === TileType.ZONE_COMMERCIAL ? 'C' : 'I';
@@ -149,9 +150,10 @@ export class BuildingColors {
   private readonly jobs = new Map<number, number>();
 
   /** For one frame: it reads the city as it is now. */
-  of(view: DataView, world: World): (building: Building) => number | null {
-    if (view === 'utilities') return (building) => utilityColor(building, world);
-    if (view === 'services') return (building) => serviceColor(building, world);
+  of(view: DataView, world: World): (building: BuildingView) => number | null {
+    const inCore = ({ id }: BuildingView) => world.getMap().getBuildings().getBuilding(id)!;
+    if (view === 'utilities') return (building) => utilityColor(inCore(building), world);
+    if (view === 'services') return (building) => serviceColor(inCore(building), world);
     // Abandoned ones too, because they count.
     if (view === 'land') return ({ type }) => (type === 'residential' ? null : WORKPLACE_COLORS[type]);
     if (view !== 'jobs') return () => null;

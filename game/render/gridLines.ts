@@ -2,7 +2,7 @@
  * Tile sides for the building grid, sorted by what can be done with the ground beside them. Pure: no Pixi.
  */
 
-import type { Terrain } from '../core/Terrain';
+import type { TerrainView } from './cityView';
 import type { ScreenCoord } from '../types/coordinates';
 import { projectTileCornerScreen } from './IsoTransform';
 
@@ -12,7 +12,7 @@ export type GridGround = (typeof GRID_GROUNDS)[number];
 export type GridLine = readonly [ScreenCoord, ScreenCoord];
 
 /** Every tile side once, under the better ground of the two tiles it divides, so that each usable tile is closed. */
-export function gridLines(terrain: Terrain): Record<GridGround, GridLine[]> {
+export function gridLines(terrain: TerrainView): Record<GridGround, GridLine[]> {
   const width = terrain.getWidth();
   const height = terrain.getHeight();
   const lines: Record<GridGround, GridLine[]> = { flat: [], slope: [], rest: [] };

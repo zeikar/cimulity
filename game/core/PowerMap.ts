@@ -61,7 +61,7 @@ export class PowerMap {
  */
 export function isBuildingPowered(
   building: { footprint: ReadonlyArray<{ x: number; y: number }> },
-  power: PowerMap,
+  power: Pick<PowerMap, 'isPowered'>,
 ): boolean {
   for (const c of building.footprint) {
     if (power.isPowered(c.x, c.y)) return true;

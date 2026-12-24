@@ -7,7 +7,8 @@
  */
 
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
-import { ELEVATION_HEIGHT, MAX_ELEVATION, type Terrain } from '@/game/core';
+import { ELEVATION_HEIGHT, MAX_ELEVATION } from '@/game/core';
+import type { TerrainView } from './cityView';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { computeTerrainZIndex } from './terrain/terrainZIndex';
 
@@ -95,7 +96,7 @@ export function screenToTile(screen: ScreenCoord): TileCoord {
  */
 export function screenToTileWithTerrain(
   screen: ScreenCoord,
-  terrain: Terrain,
+  terrain: TerrainView,
   mapWidth: number,
   mapHeight: number,
 ): TileCoord {

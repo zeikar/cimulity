@@ -34,7 +34,7 @@ import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, showWaterFrame } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
-import type { Building } from '../core/Building';
+import type { BuildingView } from './cityView';
 import type { Reach } from '../core/reach';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
@@ -232,7 +232,7 @@ export class PixiApp {
         if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
       }
       if (this.tileRenderer && this.world) {
-        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: Building) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints(), LOW_VIEWS.has(this.dataView));
+        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints(), LOW_VIEWS.has(this.dataView));
       }
       if (this.camera && this.app) {
         this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);

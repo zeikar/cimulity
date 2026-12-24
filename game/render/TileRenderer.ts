@@ -25,6 +25,7 @@ import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
+import type { BuildingView, CityView, MapView, TerrainView } from './cityView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import type { FadeTarget } from './seeThrough';
@@ -32,11 +33,7 @@ import { Construction, groundMiddle, type Resize, type Site } from './life/const
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
 import { BuildingType } from '../core/Building';
-import type { World } from '../core/World';
-import type { Building } from '../core/Building';
 import type { Rect } from '../core/buildingFootprint';
-import type { Terrain } from '../core/Terrain';
-import type { GameMap } from '../core/Map';
 import type { BuildingVisual } from './visuals/TileVisual';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
@@ -154,7 +151,7 @@ export class TileRenderer {
   }
 
   /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
-  render(world: World, visibleBounds?: VisibleTileBounds, tintOf: ((building: Building) => number | null) | null = null, low = false): void {
+  render(world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
     const terrain = world.getTerrain();
@@ -189,8 +186,9 @@ export class TileRenderer {
         }
         for (const index of stale) {
           if (!this.tiles.has(index)) continue;
-          const tile = map.getTile(index % mapWidth, Math.floor(index / mapWidth))!;
-          this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, map);
+          const [x, y] = [index % mapWidth, Math.floor(index / mapWidth)];
+          const tile = map.getTile(x, y)!;
+          this.syncTile(index, x, y, tile.type, tile.level, terrain, map);
         }
         this.pendingTileChanges = [];
       }
@@ -236,7 +234,7 @@ export class TileRenderer {
         if (!redrawAll && this.tiles.has(index)) continue;
         const tile = map.getTile(x, y);
         if (!tile) continue;
-        this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, map);
+        this.syncTile(index, x, y, tile.type, tile.level, terrain, map);
       }
       for (const [idx, entry] of this.tiles) {
         const x = idx % mapWidth;
@@ -289,7 +287,7 @@ export class TileRenderer {
   }
 
   /** The zone buildings as they are drawn now, for picking and for seeing through. */
-  *pickTargets(world: World): Generator<FadeTarget> {
+  *pickTargets(world: CityView): Generator<FadeTarget> {
     const buildings = world.getMap().getBuildings();
     for (const [id, { displayObject, visual, resize }] of this.buildingById) {
       // Null for one demolished since the last frame: still drawn, but gone.
@@ -350,7 +348,7 @@ export class TileRenderer {
    * Terrain visual is never unmounted when a building is created on that tile —
    * both layers coexist (see file-level comment).
    */
-  private syncTile(index: number, x: number, y: number, type: TileType, level: number, terrain: Terrain, map: GameMap): void {
+  private syncTile(index: number, x: number, y: number, type: TileType, level: number, terrain: TerrainView, map: MapView): void {
     const existing = this.tiles.get(index);
     const visual = this.registry.getTerrain(type);
     const tileElevation = terrain.getTileElevation(x, y);
@@ -382,7 +380,7 @@ export class TileRenderer {
   }
 
   /** Mount or update a building's visual. */
-  private syncBuilding(building: Building, world: World): void {
+  private syncBuilding(building: BuildingView, world: CityView): void {
     const terrain = world.getTerrain();
     const visual = this.registry.getBuilding(building.type);
     const powered = isBuildingPowered(building, world.getPowerMap());
@@ -423,7 +421,7 @@ export class TileRenderer {
 
   /** Mount or update yard polygons for all lot (footprint) cells of a building.
    * The building (in buildingContainer) draws on top, so its margin reveals the yard underneath. */
-  private syncYardCellsForBuilding(building: Building, terrain: Terrain): void {
+  private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView): void {
     // Mount or update yards for all footprint cells.
     for (const cell of building.footprint) {
       const key = `${building.id}:${cell.x}:${cell.y}`;

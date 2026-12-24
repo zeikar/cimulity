@@ -2,7 +2,8 @@
  * The cut through the land along the two map edges that face the viewer. Pure: no Pixi.
  */
 
-import { SEA_LEVEL, type Terrain } from '../core/Terrain';
+import { SEA_LEVEL } from '../core/Terrain';
+import type { TerrainView } from './cityView';
 import type { ScreenCoord } from '../types/coordinates';
 import { projectTileCornerScreen } from './IsoTransform';
 
@@ -18,7 +19,7 @@ export interface EdgeFace {
 }
 
 /** One face of earth for each tile along the two edges, and one of water over it where the tile's side is submerged. */
-export function edgeFaces(terrain: Terrain): EdgeFace[] {
+export function edgeFaces(terrain: TerrainView): EdgeFace[] {
   const width = terrain.getWidth();
   const height = terrain.getHeight();
   const faces: EdgeFace[] = [];

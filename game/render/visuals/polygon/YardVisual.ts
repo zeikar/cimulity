@@ -3,7 +3,7 @@ import { projectTileCornerScreen } from '@/game/render/IsoTransform';
 import { computeTerrainZIndex } from '@/game/render/terrain/terrainZIndex';
 import { baseColor, lerpToWhite } from './cubePalette';
 import type { BuildingType } from '@/game/core/Building';
-import type { Terrain } from '@/game/core/Terrain';
+import type { TerrainView } from '@/game/render/cityView';
 import { tileCornerHeights } from '@/game/render/terrain/tileCornerHeights';
 import { getYardTexture } from './faceTexture';
 import { terrainTriFillMatrix } from './terrainTriFillMatrix';
@@ -19,7 +19,7 @@ function terrainCornerUv(vx: number, vy: number) {
  * Half a step above its own tile, below the next one. With equal keys the later mount would win,
  * and culling can mount a tile again while its yard stays.
  */
-function yardZIndex({ x, y }: { x: number; y: number }, terrain: Terrain): number {
+function yardZIndex({ x, y }: { x: number; y: number }, terrain: TerrainView): number {
   return computeTerrainZIndex(terrain.getRenderHeight(x, y), x, y) + 0.5;
 }
 
@@ -32,7 +32,7 @@ export function mountYardCell(
   parent: Container,
   cell: { x: number; y: number },
   type: BuildingType,
-  terrain: Terrain,
+  terrain: TerrainView,
 ): Graphics {
   const gfx = new Graphics();
   drawYardDiamond(gfx, cell, type, terrain);
@@ -45,7 +45,7 @@ export function updateYardCell(
   gfx: Graphics,
   cell: { x: number; y: number },
   type: BuildingType,
-  terrain: Terrain,
+  terrain: TerrainView,
 ): void {
   gfx.clear();
   drawYardDiamond(gfx, cell, type, terrain);
@@ -56,7 +56,7 @@ function drawYardDiamond(
   gfx: Graphics,
   cell: { x: number; y: number },
   type: BuildingType,
-  terrain: Terrain,
+  terrain: TerrainView,
 ): void {
   // Pixi v8 reliable predicate: cells exist in Terrain — but for yards we
   // always inherit the cell's render height; cornerHeights via tileCornerHeights

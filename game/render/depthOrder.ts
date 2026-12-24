@@ -11,7 +11,7 @@
  * A track counts as a road here, because trains run on it.
  */
 
-import type { World } from '../core/World';
+import type { CityView } from './cityView';
 import type { Rect } from '../core/buildingFootprint';
 import { structureFootprintSize } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
@@ -72,7 +72,7 @@ export class DepthOrder {
   /** Counts the changes of the city. */
   revision = 0;
 
-  update(world: World): void {
+  update(world: CityView): void {
     this.revision++;
     const map = world.getMap();
     const rects: Rect[] = [];

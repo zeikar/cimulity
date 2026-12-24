@@ -5,9 +5,8 @@
  */
 
 import { Graphics, type Container, type Mesh } from 'pixi.js';
-import type { Building } from '../core/Building';
 import type { Reach } from '../core/reach';
-import type { Terrain } from '../core/Terrain';
+import type { BuildingView, TerrainView } from './cityView';
 import type { TileCoord } from '../types/coordinates';
 import { outlineLoops } from './areaOutline';
 import { projectTileCornerScreen } from './IsoTransform';
@@ -35,14 +34,14 @@ export class ReachRenderer {
   }
 
   /** The tint of each building, for TileRenderer. */
-  tints(): ((building: Building) => number | null) | null {
+  tints(): ((building: BuildingView) => number | null) | null {
     if (this.reach === null) return null;
     const { harms, buildings } = this.reach;
     return ({ id }) => (buildings.has(id) ? (harms ? COLORS.harm : COLORS.good) : null);
   }
 
   /** `lineScale` widens the line on a map zoomed out. */
-  render(terrain: Terrain, rev: number, lineScale: number): void {
+  render(terrain: TerrainView, rev: number, lineScale: number): void {
     const { reach } = this;
     const now = [reach, rev, lineScale];
     if (now.every((value, i) => value === this.drawn[i])) return;

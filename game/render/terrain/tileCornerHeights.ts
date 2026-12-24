@@ -1,4 +1,4 @@
-import type { Terrain } from "@/game/core/Terrain";
+import type { TerrainView } from "../cityView";
 
 export type CornerHeights = {
   topH: number;
@@ -16,6 +16,6 @@ export type CornerHeights = {
  *   bottomH = vertex (x + 1, y + 1)
  *   leftH   = vertex (x, y + 1)
  */
-export function tileCornerHeights(terrain: Terrain, x: number, y: number): CornerHeights {
+export function tileCornerHeights(terrain: TerrainView, x: number, y: number): CornerHeights {
   return terrain.getTileCornerHeights(x, y);
 }

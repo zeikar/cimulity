@@ -59,7 +59,7 @@ export class WaterMap {
  */
 export function isBuildingWatered(
   building: { footprint: ReadonlyArray<{ x: number; y: number }> },
-  water: WaterMap,
+  water: Pick<WaterMap, 'isWatered'>,
 ): boolean {
   for (const c of building.footprint) {
     if (water.isWatered(c.x, c.y)) return true;

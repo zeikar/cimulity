@@ -1,7 +1,7 @@
 /** Draws every player-placed structure. Trees, benches and flowerbeds in parks are DecorationRenderer's. */
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import type { World } from '../core/World';
+import type { CityView } from './cityView';
 import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
@@ -114,7 +114,7 @@ export class StructureRenderer {
     return this.changed.has(`${x},${y}`);
   }
 
-  render(world: World, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none'): void {
+  render(world: CityView, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none'): void {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
     const placed: Entry[] = [];
@@ -165,7 +165,7 @@ export class StructureRenderer {
   }
 
   /** The structures as they are drawn now, for picking and for seeing through. */
-  *pickTargets(world: World): Generator<FadeTarget> {
+  *pickTargets(world: CityView): Generator<FadeTarget> {
     for (const [id, entry] of this.byId) {
       // Null for one demolished since the last frame: still drawn, but gone.
       const structure = world.getStructureMap().getStructure(id);

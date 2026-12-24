@@ -8,9 +8,7 @@
  */
 
 import { Graphics, GraphicsContext, type Container } from 'pixi.js';
-import type { Building } from '@/game/core/Building';
-import type { World } from '@/game/core/World';
-import type { Terrain } from '@/game/core/Terrain';
+import type { BuildingView, CityView, TerrainView } from '../cityView';
 import { TileType } from '@/game/core/Tile';
 import { ISO_CONFIG, projectTileCornerScreen } from '../IsoTransform';
 import { tileCornerHeights } from '../terrain/tileCornerHeights';
@@ -66,7 +64,7 @@ export class DataViewOverlay {
   constructor(private readonly container: Container) {}
 
   /** `colorOf`: what the view says about each building. */
-  render(world: World, view: DataView, colorOf: (building: Building) => number | null, visibleBounds: VisibleTileBounds): void {
+  render(world: CityView, view: DataView, colorOf: (building: BuildingView) => number | null, visibleBounds: VisibleTileBounds): void {
     const rev = world.getTerrainRevision();
     if (view !== this.view || rev !== this.lastTerrainRev) this.clear();
     this.view = view;
@@ -127,7 +125,7 @@ export class DataViewOverlay {
   }
 
   /** Takes the place of the patch that `key` had. */
-  private add(key: number, variant: Patch['variant'], x: number, y: number, terrain: Terrain, shape: TilePoint[][], alpha: number): Patch {
+  private add(key: number, variant: Patch['variant'], x: number, y: number, terrain: TerrainView, shape: TilePoint[][], alpha: number): Patch {
     const old = this.patches.get(key);
     if (old) this.remove(key, old);
     const corners = tileCornerHeights(terrain, x, y);
