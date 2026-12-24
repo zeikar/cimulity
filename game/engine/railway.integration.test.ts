@@ -19,7 +19,7 @@ import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import { inspectTile } from './inspectTile';
-import { BLOCKS, flatWorld, place, run, servicedTown } from './happinessTestTown';
+import { BLOCKS, CITY, flatWorld, place, run, servicedTown } from './happinessTestTown';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -127,7 +127,9 @@ describe('what the tools say beforehand', () => {
   it('a further station counts the riders it has once tracks join them all, and the first one says nothing', () => {
     const world = town(12, [[3, 17]]);
     world.setMoney(1_000_000);
-    expect(planAction(Tool.CENTRAL_STATION, EAST, EAST, flatWorld()).rail).toBeNull();
+    const empty = flatWorld();
+    empty.setMilestone(CITY);
+    expect(planAction(Tool.CENTRAL_STATION, EAST, EAST, empty)).toMatchObject({ reason: null, rail: null });
     expect(inspectTile(world, WEST)!.structure!.rail).toEqual({ joined: false, riders: 0, others: false });
     const { rail } = planAction(Tool.CENTRAL_STATION, EAST, EAST, world);
     expect(rail!.joins).toBe(true);
@@ -135,6 +137,31 @@ describe('what the tools say beforehand', () => {
     executeClick(Tool.CENTRAL_STATION, EAST, world);
     executeDrag(Tool.RAIL, WEST, EAST, world);
     expect(world.getRiders().riders).toBe(rail!.more);
+  });
+
+  it('beside a line with riders, both count only what is added, and a loose track apart from it has no trains', () => {
+    const world = joinable();
+    world.setMoney(1_000_000);
+    executeDrag(Tool.RAIL, WEST, EAST, world);
+    const first = world.getRiders().riders;
+    expect(first).toBeGreaterThan(0);
+
+    // Some commuters live or work as near to this one as to the station in the east.
+    const third = at(23, 5);
+    const { rail: station } = planAction(Tool.CENTRAL_STATION, third, third, world);
+    expect(station!.more).toBeGreaterThan(0);
+    executeClick(Tool.CENTRAL_STATION, third, world);
+    expect(world.getRiders().riders).toBe(first);
+
+    const loose = [at(8, 23), at(12, 23)] as const;
+    expect(planAction(Tool.RAIL, ...loose, world).rail).toEqual({ more: 0, joins: false });
+    executeDrag(Tool.RAIL, ...loose, world);
+    expect(inspectTile(world, loose[0])!.rail).toEqual({ trains: false });
+
+    const { rail: line } = planAction(Tool.RAIL, EAST, third, world);
+    executeDrag(Tool.RAIL, EAST, third, world);
+    expect(line).toEqual({ more: world.getRiders().riders - first, joins: true });
+    expect(line!.more).toBe(station!.more);
   });
 });
 
