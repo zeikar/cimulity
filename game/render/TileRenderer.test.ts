@@ -394,6 +394,17 @@ describe('TileRenderer — low blocks', () => {
     renderer.render(world);
     expect([visual.low, updates()]).toEqual([false, 2]);
   });
+
+  it('leaves the drawings of the buildings behind them in their light until they are seen again', () => {
+    const registry = makeStubRegistry(makeStubTerrainVisual());
+    const visual = registry.getBuilding('residential');
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), registry);
+    const lightAt = (low: boolean, evening: boolean) => {
+      renderer.render(new World(6, 6, { regenerate: false }), undefined, null, low, 1, 'none', evening);
+      return visual.evening;
+    };
+    expect([lightAt(false, true), lightAt(true, false), lightAt(false, true), lightAt(true, false), lightAt(false, false)]).toEqual([true, true, true, true, false]);
+  });
 });
 
 describe('TileRenderer — terrain revision dirty detection', () => {

@@ -220,7 +220,8 @@ export class TileRenderer {
       this.evening = evening;
       for (const visual of BUILDING_TYPES.map((type) => this.registry.getBuilding(type))) {
         visual.low = low;
-        visual.evening = evening;
+        // A low block is the same by day and in the evening. Traffic and Land value are by day, and to draw the whole city again behind their blocks is slow.
+        if (!low) visual.evening = evening;
       }
     }
     const greenChanged = (view === 'none') !== (this.view === 'none');
