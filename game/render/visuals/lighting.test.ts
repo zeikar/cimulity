@@ -11,7 +11,7 @@ import {
   faceBrightness,
   shadowOffsetScreen,
 } from './lighting';
-import { SHADOW_ALPHA } from './polygon/cubeDropShadow';
+import { SHADOW_ALPHA } from './style/tone';
 
 describe('LIGHT_DIR_WORLD', () => {
   it('x component is negative (light from the west, screen ~10 o\'clock)', () => {

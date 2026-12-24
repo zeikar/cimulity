@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SHADOW_COLOR, SHADOW_ALPHA, SHADOW_MIN_LENGTH, apart, cubeShadowPolygon, shadowPolygons } from './cubeDropShadow';
+import { SHADOW_MIN_LENGTH, apart, cubeShadowPolygon, shadowPolygons } from './cubeDropShadow';
 import { shadowOffsetScreen } from '../lighting';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { massingBoxFaces, type Point } from './massingGeometry';
@@ -16,12 +16,13 @@ const expectedOffset = (mainLift: number): { ox: number; oy: number } => {
 };
 
 describe('cubeDropShadow', () => {
-  it('SHADOW_COLOR is 0x000000', () => {
-    expect(SHADOW_COLOR).toBe(0x000000);
-  });
-
-  it('SHADOW_ALPHA is 0.35', () => {
-    expect(SHADOW_ALPHA).toBe(0.35);
+  it('a soft rim goes round the whole shadow', () => {
+    const masses = [{ rect: { x0: 0, y0: 0, x1: 1, y1: 1 }, top: 60 }];
+    const width = (grow: number) => {
+      const xs = shadowPolygons(masses, grow).flat().map(({ x }) => x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(width(3)).toBeCloseTo(width(0) + 6, 6);
   });
 
   it('shadow direction tracks LIGHT_DIR_WORLD via shadowOffsetScreen (2:1 iso aspect for current pure-west light)', () => {

@@ -166,12 +166,12 @@ describe('conditions', () => {
     expect(litCrowns('unpowered')).toEqual([]);
   });
 
-  it.each(TYPES)('%s: without power every window that changes goes near-black', (type) => {
+  it.each(TYPES)('%s: without power every window that changes goes dark', (type) => {
     for (const state of STATES.slice(1)) for (const form of numbers(FORMS)) { // a level 1 factory shed has no glass
       const lit = draw({ type, ...state, form }).shapes;
       const glass = draw({ type, ...state, form, condition: 'unpowered' }).shapes.filter((shape, i) => shape.color !== lit[i].color);
       expect(glass.length, `${type} ${state.level} ${state.density} ${form}`).toBeGreaterThan(0);
-      expect(Math.max(...glass.flatMap(({ color }) => [color >> 16, (color >> 8) & 255, color & 255]))).toBeLessThan(0x30);
+      expect(Math.max(...glass.flatMap(({ color }) => [color >> 16, (color >> 8) & 255, color & 255]))).toBeLessThan(0x68);
     }
   });
 });

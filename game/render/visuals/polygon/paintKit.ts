@@ -1,5 +1,6 @@
 import { GraphicsContext, type Graphics } from 'pixi.js';
-import { SHADOW_ALPHA, SHADOW_COLOR, shadowPolygons } from './cubeDropShadow';
+import { OUTLINE_ALPHA, SHADOW_COLOR, SHADOW_LAYERS, ink } from '../style/tone';
+import { shadowPolygons } from './cubeDropShadow';
 import type { Point } from './massingGeometry';
 import type { BuildingKit, Mass } from './buildingKit';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
@@ -24,7 +25,7 @@ export function paintFaces(kit: Pick<BuildingKit, 'shapes'>): GraphicsContext {
       return;
     }
     ctx.fill({ color, alpha });
-    if (outline) ctx.stroke({ color: 0x000000, width: OUTLINE_PX, alpha: 0.5 });
+    if (outline) ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA });
   });
   return ctx;
 }
@@ -51,6 +52,9 @@ export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {
   const ctx = new GraphicsContext();
   ctx.batchMode = 'batch';
   if (masses.length === 0) return ctx;
-  for (const polygon of shadowPolygons(masses)) ctx.poly(flat(polygon));
-  return ctx.fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+  for (const { grow, alpha } of SHADOW_LAYERS) {
+    for (const polygon of shadowPolygons(masses, grow)) ctx.poly(flat(polygon));
+    ctx.fill({ color: SHADOW_COLOR, alpha });
+  }
+  return ctx;
 }

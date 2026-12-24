@@ -20,7 +20,7 @@ import {
   deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, platformShapes, trackShadow, turnedTrack, type Gate,
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
-import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/polygon/cubeDropShadow';
+import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/style/tone';
 import { SHADOW_Z, greyContext, paintFaces } from './visuals/polygon/paintKit';
 
 /** From the place of the cars of a layer. */

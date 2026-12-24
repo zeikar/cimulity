@@ -3,7 +3,8 @@
 import { both, inset, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import { shadeColor } from './cubePalette';
 import type { FracRect } from './massingGeometry';
-import { LAWN, longAxis, lot, onAxis, parapet, rectOnAxis, split, type Span } from './recipeParts';
+import { longAxis, lot, onAxis, parapet, rectOnAxis, split, type Span } from './recipeParts';
+import { LAWN } from '../style/sharedColors';
 import { silhouetteTopPx, type ZoneLook } from './zoneLooks';
 
 /** By quarter: brick, garden, terracotta, harbour. */

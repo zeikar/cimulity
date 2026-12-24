@@ -5,11 +5,6 @@ import { massingBoxFaces, type Point } from './massingGeometry';
 
 type CubeFaces = { top: Point[]; left: Point[]; right: Point[] };
 
-export const SHADOW_COLOR = 0x000000;
-
-// Grounding cue — visible against light terrain but stays a soft drop shadow, not a hard black blob.
-export const SHADOW_ALPHA = 0.35;
-
 // Minimum on-screen shadow length (in screen-pixel magnitude along the light's projected
 // direction) so even very low cubes still ground visually. Applied as a post-clamp on the
 // height-derived offset from shadowOffsetScreen() — clamping the FULL VECTOR magnitude,
@@ -65,8 +60,17 @@ export function apart(polygons: ReadonlyArray<Point[]>): Point[][] {
 /** A building higher than this casts no longer shadow, so that a skyscraper does not darken the street behind the next one. */
 const TALLEST_SHADOW_PX = 170;
 
-export function shadowPolygons(masses: ReadonlyArray<Mass>): Point[][] {
-  return apart(masses.map(({ rect, top }) => cubeShadowPolygon(massingBoxFaces(rect, 0, Math.min(top, TALLEST_SHADOW_PX)))));
+/** A convex polygon made `px` wider all round, with round corners as they look on the ground. */
+function grown(points: Point[], px: number): Point[] {
+  const ring = Array.from({ length: 8 }, (_, i) => ({ x: px * Math.cos((i * Math.PI) / 4), y: (px / 2) * Math.sin((i * Math.PI) / 4) }));
+  return convexHull(points.flatMap((p) => ring.map((d) => ({ x: p.x + d.x, y: p.y + d.y }))));
+}
+
+export function shadowPolygons(masses: ReadonlyArray<Mass>, grow = 0): Point[][] {
+  return apart(masses.map(({ rect, top }) => {
+    const shadow = cubeShadowPolygon(massingBoxFaces(rect, 0, Math.min(top, TALLEST_SHADOW_PX)));
+    return grow > 0 ? grown(shadow, grow) : shadow;
+  }));
 }
 
 /** Andrew's monotone chain; collinear points are dropped. */

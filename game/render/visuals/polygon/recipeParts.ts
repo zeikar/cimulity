@@ -3,9 +3,6 @@
 import type { Axis, BuildingKit } from './buildingKit';
 import type { FracRect } from './massingGeometry';
 
-export const LAWN = 0x69b04a;
-export const WHITE = 0xffffff;
-
 export type Span = readonly [number, number];
 
 /** The lot without a margin. */

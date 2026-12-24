@@ -1,0 +1,94 @@
+/**
+ * Colours of buildings. No imports.
+ * Lists of four lists are by neighbourhood (quarter): old brick, garden, terracotta, harbour.
+ */
+
+// ---- homes: warm walls, coloured pitched roofs, small windows ----
+
+export const HOME_WALLS = [
+  [0xea9c70, 0xf6c78c, 0xdc8562, 0xfae0b4],
+  [0xfdefd2, 0xfaccb4, 0xdbeac6, 0xfce9a4],
+  [0xfde4ae, 0xfbcf96, 0xf6e9c0, 0xfbdb8c],
+  [0xfaecce, 0xf4dcae, 0xfce9c2, 0xeedfbe],
+] as const;
+export const HOME_ROOFS = [
+  [0x7579a2, 0xad715a, 0x677ca0, 0xbd614e],
+  [0x7189ab, 0xc58a9e, 0x62a09c, 0xcd7c60],
+  [0xdf6d58, 0xc75c4c, 0xc07f5a, 0xea8c62],
+  [0x5c7ea6, 0xd06655, 0x6a78a4, 0x6b9f98],
+] as const;
+/** Few lamps are on by day. Dark panes are blue, so that a home without power, with none of the one and grey ones of the other, stands out. */
+export const HOME_WINDOWS = { lit: 0xffd988, dark: 0x86a6c0, share: 0.18 } as const;
+/** On a tower, where many dark panes and lamps would look like confetti: near the wall in lightness. */
+export const HOME_TOWER_WINDOWS = { lit: 0xffe0a0, dark: 0x90afb9, share: 0.07 } as const;
+/** Balconies and roof edges of flats: cream, and peach on brick, where cream would flash. */
+export const BALCONY = { onPale: 0xfdedcb, onBrick: 0xf5d2b0 } as const;
+export const HOME_DOORS = [0xa8674a, 0x5c9a86, 0xcf5f52, 0x5f7fae] as const;
+export const HOME_CHIMNEY = [0xc98a6e, 0x8c6458] as const;
+export const HOME_PLINTH = 0xc9a283;
+
+// ---- shops, offices and skyscrapers: warm white frames, one family of teal-blue glass, flat roofs, striped awnings ----
+
+export const SHOP_WALLS = [
+  [0xe59676, 0xf7e6cb, 0xd1806a, 0xf0bf98],
+  [0xfdf5e2, 0xf4eeda, 0xf8efd0, 0xeae9d4],
+  [0xfae3b6, 0xfdf0d4, 0xf0d5a2, 0xf8d8ae],
+  [0xebe7d4, 0xf9eed8, 0xd9dfd0, 0xf0e4ca],
+] as const;
+/** The deck inside the white rim of a flat roof. */
+export const SHOP_ROOFS = [0xe4d8c8, 0xdbd8cb, 0xe8dac0, 0xddd0c2] as const;
+export const SIGNS = [0xe8604c, 0x3fa9a2, 0xf2a840, 0x5d93d4] as const;
+/** Frame of the all-glass tower. */
+export const GLASS_FRAMES = [0xe0a284, 0xfcf8f1, 0xf6e4c0, 0xf4eee2] as const;
+/** [pane, darker pane]: one family, apart in lightness and a little in green. */
+export const GLASSES = [[0x74c0d4, 0x55a6c0], [0x7accc8, 0x55aeb2], [0x86cbdc, 0x5fafc8], [0x6fb8d2, 0x4f9bbb]] as const;
+/** A pane that mirrors the sky. */
+export const GLASS_LIT = 0xa9dfea;
+export const GLASS_SKY = 0xdcf4f8;
+export const SHOP_WINDOWS = { lit: 0xffe6a4, dark: 0x7cb3c4 } as const;
+export const CROWN_LIGHT = 0xffe27a;
+export const COPPER = 0x6cb5ae;
+export const ROOF_UNIT = [0xc6c8d0, 0xf2f0ec] as const;
+
+// ---- factories: brick and ochre halls, violet-grey metal roofs, red and white stacks ----
+
+export const PLANT_WALLS = [
+  [0xd97f58, 0xe59a66, 0xc56c50, 0xdfa678],
+  [0xe2d3b8, 0xefbf6a, 0xcfc2a8, 0xe0c78e],
+  [0xefbb60, 0xe08f58, 0xd8b87e, 0xe8a25c],
+  [0xb0bd9c, 0xe8a662, 0xa2b3b8, 0xdcbd70],
+] as const;
+export const PLANT_ROOFS = [0x8f8b9d, 0xb0adb8, 0xa19daa, 0x929fab] as const;
+export const SKYLIGHT = 0xb5e6f0;
+/** [shaft, one band, the other band] of each kind of stack. */
+export const STACKS = [[0xe0d8ce, 0xe06a55, 0xfcf4ea], [0xcf8a70, 0xcf8a70, 0xfcf4ea], [0xc6ccd2, 0xe06a55, 0xeef0f0]] as const;
+export const VENT = 0x858390;
+export const HAZARD = 0xf7cb52;
+export const LOADING_DOOR = 0x747886;
+export const PLANT_PLINTH = 0x94827a;
+export const TANK = { body: 0xf4ede0, cap: 0xfaf9f6, band: 0x7ba3bb, rust: 0xe08a5c, top: 0xd5d6da } as const;
+export const PLANT_WINDOWS = { lit: 0xffe6a4, dark: 0x7c8092 } as const;
+
+// ---- placed buildings: one colour each that no zone building has as its largest surface ----
+
+export const CIVIC_WINDOWS = { lit: 0xffe6a4, dark: 0x83a5c0 } as const;
+export const POLICE = { wall: 0xfbf5e8, tower: 0xf4f0e6, blue: 0x6c93c9, roof: 0x92b2dd, door: 0x4a6190, beacon: 0x5a9cf5, badge: 0xf6cd5c } as const;
+export const FIRE = { red: 0xe0705c, darkRed: 0xb9564a, roof: 0xe2d4c0, stripe: 0xf7d680, shutter: 0xb9bdc4, bay: 0x6a5a62 } as const;
+export const HOSPITAL = { wall: 0xfdf9f0, roof: 0xebe5da, red: 0xe8483a, teal: 0x5fbfc0, door: 0x4f98a6, glass: 0xd2f0f5, glassDark: 0x84b9ca, deck: 0x7d8794, ring: 0xf6d65a } as const;
+export const SCHOOL = { wall: 0xf7dc98, roof: 0x72abaa, bell: 0xb8965a, door: 0xc8705c, court: 0xe8a177 } as const;
+export const POWER_PLANT = { tower: 0xf3e9dc, band: 0xe06a55, mouth: 0x857c7c, hall: 0xb4bac4, roof: 0x8d92a0, sign: 0x4a4f60, bolt: 0xffdb4a } as const;
+export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, leg: 0x98a4ae, slab: 0xd6d0c6 } as const;
+/** The Central Station and the gatehouses of the railway. */
+export const STATION = { wall: 0xeebf8b, roof: 0x7fb9ba, roofGlass: 0xb4dfe6, trim: 0xfdf3dd, clock: 0xfffaee, hand: 0x4a4250, glassLit: 0xffdc8e, glassDark: 0x6d8aa4 } as const;
+export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail: 0xf0eeee, buffer: 0xe25a45, post: 0x5a4f58 } as const;
+export const TRAIN = { body: 0xfcf8f1, roof: 0xdde0e2, band: 0xe8604c, window: 0x54708f } as const;
+
+// ---- conditions ----
+
+/** Panes of a building without power: no lamp, no reflection. */
+export const NO_POWER_GLASS = 0x4a4f63;
+/** An abandoned building fades to this, with boards, holes and dusty panes for windows. */
+export const DUST = 0x847b75;
+export const DUSTY_GLASS = 0x9a9088;
+export const BOARD = 0xcdb189;
+export const HOLE = 0x4b4346;

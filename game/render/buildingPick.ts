@@ -4,10 +4,10 @@ import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { polygonContains } from './IsoTransform';
 
 /** A filled polygon, with an edge of `OUTLINE_PX` around it if `outline`, or an open line of `line` px. */
-export type DrawnShape = { readonly points: ReadonlyArray<ScreenCoord>; readonly line?: number; readonly outline?: boolean };
+export type DrawnShape = { readonly points: ReadonlyArray<ScreenCoord>; readonly line?: number; readonly outline?: boolean; readonly alpha?: number };
 
-/** Half of it lies outside the polygon. */
-export const OUTLINE_PX = 1;
+/** Half of it lies outside the polygon. At 1 px the lines of roofs, which rise by half a pixel per pixel, break into dots on a screen with one pixel per px. */
+export const OUTLINE_PX = 1.4;
 
 /** Pixi draws a corner pointed as long as its tip is at most this many half widths from the corner. */
 const MITER_LIMIT = 10;

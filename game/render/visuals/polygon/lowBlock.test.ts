@@ -4,13 +4,14 @@ import { drawLowBlock } from './lowBlock';
 import { massingBoxFaces } from './massingGeometry';
 
 const TYPES = ['central_station', 'power_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school'] as const;
-const BLOCK_FACES = 3;
+/** Of the plain block: its faces and their lines. */
+const BLOCK_SHAPES = drawLowBlock(1, 1).shapes.length;
 
 describe('drawLowBlock', () => {
   it('gives every structure a sign of its own, all of it on the roof', () => {
     const signs = TYPES.map((type) => {
       const size = type === 'water_tower' ? 1 : 2;
-      const sign = drawLowBlock(size, size, type).shapes.slice(BLOCK_FACES).map(({ points }) => points);
+      const sign = drawLowBlock(size, size, type).shapes.slice(BLOCK_SHAPES).map(({ points }) => points);
       const roof = massingBoxFaces({ x0: 0.1, y0: 0.1, x1: size - 0.1, y1: size - 0.1 }, 9, 0).top;
       expect(sign.flat().every((p) => polygonContains(roof, p)), type).toBe(true);
       return JSON.stringify(sign);
@@ -19,6 +20,6 @@ describe('drawLowBlock', () => {
   });
 
   it('leaves the block of a zone building plain', () => {
-    expect(drawLowBlock(2, 1).shapes).toHaveLength(BLOCK_FACES);
+    expect(drawLowBlock(2, 1).shapes.filter(({ line }) => line === undefined)).toHaveLength(3);
   });
 });

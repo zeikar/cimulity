@@ -4,7 +4,10 @@
  * The order of the calls is the painter's order: back parts first.
  */
 
-import { shadeColor } from './cubePalette';
+import { BOARD, DUST, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildingColors';
+import { CREAM, LEAF, WHITE } from '../style/sharedColors';
+import { LIGHT, OUTLINE_ALPHA, glassInShade, inShade, ink } from '../style/tone';
+import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { fracToLocal, massingBoxFaces, massingGableFaces, type FracRect, type Point } from './massingGeometry';
 
 export type Shape = { points: Point[]; color: number; outline?: boolean; line?: number; alpha?: number };
@@ -57,17 +60,8 @@ export type FrontGable = {
   roof: number;
 };
 
-/** Brightness per surface of everything drawn with the kit. The central station has its own, close to these. */
-const SHADE = { left: 0.74, right: 1, slopeSW: 0.86, slopeSE: 1, slopeBack: 0.66 } as const;
-const DUST = 0x77716a;
-const BOARD = 0xb79b72;
-const HOLE = 0x1d1b1a;
-const DARK_GLASS = 0x1c242c;
-const EAVE_TRIM = 0xfff4dc;
-const EAVE_TRIM_SHADED = 0xe8dcc4;
-const ROUND_EDGE = 0x2b2622;
-const SAWTOOTH_FRAME = 0xf3efe2;
-const BUSH = 0x4f9a3c;
+const EAVE_TRIM = CREAM;
+const EAVE_TRIM_SHADED = inShade(CREAM, 0.85);
 
 export type DrumStyle = { wall: number; roof: number; glass: number; dark: number; lit: number; fill?: number };
 
@@ -78,6 +72,11 @@ const EAVE = 0.04;
 /** Screen radii of a ground circle one tile in radius. */
 const CIRCLE_X = 45.25;
 const CIRCLE_Y = 22.6;
+/** The line between two faces of one solid. */
+const FOLD = { px: 1, alpha: 0.42 };
+/** Of the panes of an abandoned building; the others are dusty. All holes, and a tower of glass would be nearly black. */
+const BOARDED = 0.25;
+const BROKEN = 0.2;
 /** Angle where the shaded part of a round body ends. */
 const ROUND_SHADE_ANGLE = Math.PI * 0.62;
 
@@ -138,7 +137,7 @@ export class BuildingKit {
   constructor(readonly condition: Condition, readonly seed: number) {}
 
   private tone(color: number): number {
-    return this.condition === 'derelict' ? shadeColor(mix(color, DUST, 0.72), 0.82) : color;
+    return this.condition === 'derelict' ? inShade(mix(color, DUST, 0.72), 0.82) : color;
   }
 
   private roof(r: FracRect, z: number): void {
@@ -164,6 +163,40 @@ export class BuildingKit {
     this.shapes.push({ points, color: this.tone(color), outline });
   }
 
+  /**
+   * The faces of one solid. Its silhouette gets the outline; an edge between two of its faces gets one thin line, because the
+   * faces differ in lightness already, and two outlines side by side look like a gap.
+   */
+  solid(faces: ReadonlyArray<readonly [Point[], number]>): void {
+    const isSame = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+    const edges = faces.map(([points]) => points.map((a, i) => [a, points[(i + 1) % points.length]] as const));
+    const folds: Shape[] = [];
+    const rims: Shape[] = [];
+    faces.forEach(([points, color], face) => {
+      const line = ink(this.tone(color));
+      const twin = edges[face].map(([a, b]) => edges.findIndex((others, other) => other !== face && others.some(([c, d]) => (isSame(a, d) && isSame(b, c)) || (isSame(a, c) && isSame(b, d)))));
+      edges[face].forEach((edge, i) => {
+        if (twin[i] > face) folds.push({ points: [...edge], color: line, line: FOLD.px, alpha: FOLD.alpha });
+      });
+      // One line for as many edges as follow each other, so that their corners are pointed. It starts after a shared edge.
+      const n = points.length;
+      const start = twin.findIndex((other) => other >= 0) + 1;
+      let run: Point[] = [];
+      for (let k = 0; k <= n; k++) {
+        const i = (start + k) % n;
+        if (k < n && twin[i] < 0) {
+          if (run.length === 0) run.push(edges[face][i][0]);
+          run.push(edges[face][i][1]);
+        } else if (run.length > 0) {
+          rims.push({ points: run, color: line, line: OUTLINE_PX, alpha: OUTLINE_ALPHA });
+          run = [];
+        }
+      }
+    });
+    for (const [points, color] of faces) this.poly(points, color);
+    this.shapes.push(...folds, ...rims);
+  }
+
   line(points: Point[], color: number, width = 1): void {
     this.shapes.push({ points, color: this.tone(color), line: width });
   }
@@ -179,11 +212,27 @@ export class BuildingKit {
   }
 
   /** Round bush with `r` in px. */
-  bush(cx: number, cy: number, z: number, r: number, color = BUSH): void {
+  bush(cx: number, cy: number, z: number, r: number, color: number = LEAF.light): void {
     const c = fracToLocal(cx, cy, z + r * 0.8);
-    const lightSide = { x: c.x + r * 0.12, y: c.y - r * 0.18 };
-    this.poly(circle(c, r, r * 0.9, 9), shadeColor(color, 0.7));
-    this.poly(circle(lightSide, r * 0.74, r * 0.74 * 0.9, 9), color);
+    const lightSide = { x: c.x + r * 0.1, y: c.y - r * 0.18 };
+    // Yellow-green in the common shade would turn to olive.
+    this.poly(circle(c, r, r * 0.92, 10), color === LEAF.light ? LEAF.shade : inShade(color, 0.5));
+    this.poly(circle(lightSide, r * 0.76, r * 0.76 * 0.92, 10), color);
+  }
+
+  /** On top of a flat-roofed box: a raised rim round a sunken deck. `width` in tiles: under 2 px on the screen it would break into dots at zoom 1. */
+  rim(r: FracRect, z: number, rim: number, deck: number, width = 0.08): void {
+    const inner = inset(r, Math.min(width, (r.x1 - r.x0) * 0.16, (r.y1 - r.y0) * 0.16));
+    const P = fracToLocal;
+    const [north, east, west] = [P(inner.x0, inner.y0, z), P(inner.x1, inner.y0, z), P(inner.x0, inner.y1, z)];
+    const below = (p: Point): Point => ({ x: p.x, y: p.y + 2 });
+    this.flat(r, z, rim);
+    // Only its back edges have a line: one more between the rim and the wall below it is glitter on every roof of the city.
+    this.shapes.push({ points: [P(r.x0, r.y1, z), P(r.x0, r.y0, z), P(r.x1, r.y0, z)], color: this.tone(ink(rim)), line: OUTLINE_PX, alpha: OUTLINE_ALPHA });
+    this.flat(inner, z, deck);
+    // The inner sides that face the viewer are those at the back.
+    this.poly([north, east, below(east), below(north)], inShade(rim, 0.7));
+    this.poly([north, west, below(west), below(north)], inShade(rim, 0.84));
   }
 
   // ---- bodies ----
@@ -196,14 +245,14 @@ export class BuildingKit {
         side: 'SW',
         tiles: w,
         h,
-        shade: SHADE.left,
+        shade: LIGHT.left,
         at: (u, z, out = 0) => fracToLocal(r.x0 + w * u, r.y1 + out, z0 + z),
       },
       se: {
         side: 'SE',
         tiles: d,
         h,
-        shade: SHADE.right,
+        shade: LIGHT.right,
         at: (u, z, out = 0) => fracToLocal(r.x1 + out, r.y1 - d * u, z0 + z),
       },
     };
@@ -220,9 +269,7 @@ export class BuildingKit {
   /** A box that is only a detail (roof unit, sign, chimney): no shadow of its own, and no badge on it. */
   prop(r: FracRect, z0: number, h: number, wall: number, roof: number): Walls {
     const faces = massingBoxFaces(r, z0, h);
-    this.poly(faces.left, shadeColor(wall, SHADE.left), true);
-    this.poly(faces.right, wall, true);
-    this.poly(faces.top, roof, true);
+    this.solid([[faces.left, inShade(wall, LIGHT.left)], [faces.right, wall], [faces.top, roof]]);
     this.top = Math.max(this.top, z0 + h);
     return this.walls(r, z0, h);
   }
@@ -237,10 +284,9 @@ export class BuildingKit {
     const to = P(b.x1 - half, b.y1 - half, z + rise);
     const [n, e, s, west] = [P(b.x0, b.y0, z), P(b.x1, b.y0, z), P(b.x1, b.y1, z), P(b.x0, b.y1, z)];
     // Behind the front slopes where the roof is steep, a strip above them where it is flat.
-    this.poly([n, e, to, from], shadeColor(roof, SHADE.slopeBack));
-    this.poly([n, west, from], shadeColor(roof, SHADE.slopeBack));
-    this.poly(w >= d ? [west, s, to, from] : [west, s, to], shadeColor(roof, SHADE.slopeSW), true);
-    this.poly(w >= d ? [s, e, to] : [s, e, from, to], roof, true);
+    this.poly([n, e, to, from], inShade(roof, LIGHT.slopeBack));
+    this.poly([n, west, from], inShade(roof, LIGHT.slopeBack));
+    this.solid([[w > d ? [west, s, to, from] : [west, s, to], inShade(roof, LIGHT.slopeSW)], [w >= d ? [s, e, to] : [s, e, from, to], roof]]);
     this.masses.push({ rect: r, top: z + rise / 2 });
     // The middle of a pointed roof is its tip.
     this.roof(r, z + rise);
@@ -254,9 +300,11 @@ export class BuildingKit {
     const e = P(r.x1, r.y0, z0 + zE);
     const s = P(r.x1, r.y1, z0 + zS);
     const w = P(r.x0, r.y1, z0 + zW);
-    this.poly([s, w, P(r.x0, r.y1, z0), P(r.x1, r.y1, z0)], shadeColor(wall, SHADE.left), true);
-    this.poly([e, s, P(r.x1, r.y1, z0), P(r.x1, r.y0, z0)], wall, true);
-    this.poly([n, e, s, w], shadeColor(roof, axis === 'x' ? SHADE.slopeSE : SHADE.slopeSW), true);
+    this.solid([
+      [[s, w, P(r.x0, r.y1, z0), P(r.x1, r.y1, z0)], inShade(wall, LIGHT.left)],
+      [[e, s, P(r.x1, r.y1, z0), P(r.x1, r.y0, z0)], wall],
+      [[n, e, s, w], inShade(roof, axis === 'x' ? LIGHT.slopeSE : LIGHT.slopeSW)],
+    ]);
     this.masses.push({ rect: r, top: z0 + (low + high) / 2 });
     this.roof(r, z0 + (low + high) / 2);
     this.top = Math.max(this.top, z0 + high);
@@ -268,9 +316,11 @@ export class BuildingKit {
     const t = inset(r, d);
     const P = fracToLocal;
     const part = (z: number) => inset(r, (d * z) / h);
-    this.poly([P(t.x1, t.y1, z0 + h), P(t.x0, t.y1, z0 + h), P(r.x0, r.y1, z0), P(r.x1, r.y1, z0)], shadeColor(wall, SHADE.left), true);
-    this.poly([P(t.x1, t.y0, z0 + h), P(t.x1, t.y1, z0 + h), P(r.x1, r.y1, z0), P(r.x1, r.y0, z0)], wall, true);
-    this.poly(massingBoxFaces(t, z0 + h, 0).top, roof, true);
+    this.solid([
+      [[P(t.x1, t.y1, z0 + h), P(t.x0, t.y1, z0 + h), P(r.x0, r.y1, z0), P(r.x1, r.y1, z0)], inShade(wall, LIGHT.left)],
+      [[P(t.x1, t.y0, z0 + h), P(t.x1, t.y1, z0 + h), P(r.x1, r.y1, z0), P(r.x1, r.y0, z0)], wall],
+      [massingBoxFaces(t, z0 + h, 0).top, roof],
+    ]);
     this.masses.push({ rect: r, top: z0 + h });
     this.roof(t, z0 + h);
     const { sw, se } = this.walls(r, z0, h);
@@ -293,16 +343,15 @@ export class BuildingKit {
     };
     const walls = this.walls(r, z0, h);
     const faces = massingBoxFaces(r, z0, h);
-    this.poly(faces.left, shadeColor(wall, SHADE.left), true);
-    this.poly(faces.right, wall, true);
+    this.solid([[faces.left, inShade(wall, LIGHT.left)], [faces.right, wall]]);
     // From the back eave (the last strip) to the front one.
     for (let i = VAULT_STRIPS - 1; i >= 0; i--) {
       const shade = [0.8, 0.94, 1, 0.9, 0.72, 0.62][i] * (alongX ? 0.95 : 1);
-      this.poly([P(a0, i), P(a1, i), P(a1, i + 1), P(a0, i + 1)], shadeColor(roof, shade));
+      this.poly([P(a0, i), P(a1, i), P(a1, i + 1), P(a0, i + 1)], inShade(roof, shade));
     }
     const end = Array.from({ length: VAULT_STRIPS + 1 }, (_, i) => P(a1, i));
-    this.poly(end, shadeColor(wall, alongX ? SHADE.right : SHADE.left), true);
-    this.line([P(a0, 0), P(a1, 0)], ROUND_EDGE);
+    this.poly(end, inShade(wall, alongX ? LIGHT.right : LIGHT.left), true);
+    this.line([P(a0, 0), P(a1, 0)], ink(roof));
     this.masses.push({ rect: r, top: z0 + h + rise / 2 });
     this.roof(r, z0 + h + rise);
     return walls;
@@ -324,9 +373,9 @@ export class BuildingKit {
         const isLit = hash01(this.seed, 7, i, floor) < 0.36;
         const from = Math.PI * (1 - (i + 0.06) / n);
         const to = Math.PI * (1 - (i + 0.94) / n);
-        const shade = (from + to) / 2 > ROUND_SHADE_ANGLE ? SHADE.left : SHADE.right;
-        const color = shadeColor(this.glass(isLit, lit, i % 2 ? dark : glass), isLit ? 0.9 + 0.1 * shade : shade);
-        this.shapes.push({ points: [at(from, z), at(to, z), at(to, z + storey * fill), at(from, z + storey * fill)], color });
+        const shade = (from + to) / 2 > ROUND_SHADE_ANGLE ? LIGHT.left : LIGHT.right;
+        const color = isLit ? inShade(lit, 0.9 + 0.1 * shade) : glassInShade(i % 2 ? dark : glass, shade);
+        this.glassPoly([at(from, z), at(to, z), at(to, z + storey * fill), at(from, z + storey * fill)], color, shade, hash01(this.seed, 9, i, floor));
       }
     }
     const rect = { x0: cx - radius * 0.88, y0: cy - radius * 0.88, x1: cx + radius * 0.88, y1: cy + radius * 0.88 };
@@ -342,19 +391,21 @@ export class BuildingKit {
     const deckEast = fracToLocal(t.x1, t.y0, z + h);
     const deckSouth = fracToLocal(t.x1, t.y1, z + h);
     const deckWest = fracToLocal(t.x0, t.y1, z + h);
-    this.poly([fracToLocal(r.x0, r.y1, z), south, deckSouth, deckWest], shadeColor(roof, SHADE.slopeSW), true);
-    this.poly([south, fracToLocal(r.x1, r.y0, z), deckEast, deckSouth], roof, true);
-    this.poly([deckNorth, deckEast, deckSouth, deckWest], deck, true);
+    this.solid([
+      [[fracToLocal(r.x0, r.y1, z), south, deckSouth, deckWest], inShade(roof, LIGHT.slopeSW)],
+      [[south, fracToLocal(r.x1, r.y0, z), deckEast, deckSouth], roof],
+      [[deckNorth, deckEast, deckSouth, deckWest], deck],
+    ]);
     this.roof(r, z + h);
   }
 
   /** House with a pitched roof; `h` is the height of its walls. */
   gable(r: FracRect, z0: number, h: number, rise: number, axis: Axis, wall: number, roof: number): Walls {
     const faces = massingGableFaces(r, z0, h, rise, axis);
-    if (faces.slopeBack) this.poly(faces.slopeBack, shadeColor(roof, SHADE.slopeBack), true);
-    this.poly(faces.wallSW, shadeColor(wall, SHADE.left), true);
-    this.poly(faces.wallSE, wall, true);
-    this.poly(faces.gable.points, shadeColor(wall, axis === 'x' ? SHADE.right : SHADE.left));
+    if (faces.slopeBack) this.poly(faces.slopeBack, inShade(roof, LIGHT.slopeBack), true);
+    // The gable is a part of the wall below it.
+    const end = [...faces.gable.points, ...(axis === 'x' ? faces.wallSE : faces.wallSW).slice(2)];
+    this.solid([[axis === 'x' ? faces.wallSW : end, inShade(wall, LIGHT.left)], [axis === 'x' ? end : faces.wallSE, wall]]);
     this.gableFrontSlope(r, z0 + h, rise, axis, roof);
 
     const ridge = z0 + h + rise;
@@ -372,13 +423,13 @@ export class BuildingKit {
       const mid = (r.y0 + r.y1) / 2;
       const ridgeEnd = P(r.x1 + EAVE, mid, ridge);
       const slope = [P(r.x0 - EAVE, mid, ridge), ridgeEnd, front, P(r.x0 - EAVE, r.y1 + EAVE, eave - 1)];
-      this.poly(slope, shadeColor(roof, SHADE.slopeSW), true);
+      this.poly(slope, inShade(roof, LIGHT.slopeSW), true);
       this.line([P(r.x1 + EAVE, r.y0, eave), ridgeEnd, front], EAVE_TRIM, 1.5);
     } else {
       const mid = (r.x0 + r.x1) / 2;
       const ridgeEnd = P(mid, r.y1 + EAVE, ridge);
       const slope = [P(mid, r.y0 - EAVE, ridge), ridgeEnd, front, P(r.x1 + EAVE, r.y0 - EAVE, eave - 1)];
-      this.poly(slope, shadeColor(roof, SHADE.slopeSE), true);
+      this.poly(slope, inShade(roof, LIGHT.slopeSE), true);
       this.line([P(r.x0, r.y1 + EAVE, eave), ridgeEnd, front], EAVE_TRIM_SHADED, 1.5);
     }
   }
@@ -400,22 +451,12 @@ export class BuildingKit {
     const nearEaveAtWall = P(g.to, 0, g.eave);
     const nearFoot = P(g.to, g.out, 0);
 
-    this.poly([ridgeFront, ridgeBack, P(g.from, 0, g.eave), farEave], shadeColor(g.roof, SHADE.slopeBack), true);
-    this.poly(
-      [P(g.from, g.out, 0), nearFoot, nearEave, ridgeFront, farEave],
-      shadeColor(g.wall, alongY ? SHADE.right : SHADE.left),
-      true,
-    );
-    this.poly(
-      [nearFoot, P(g.to, 0, 0), nearEaveAtWall, nearEave],
-      shadeColor(g.wall, alongY ? SHADE.left : SHADE.right),
-      true,
-    );
-    this.poly(
-      [ridgeFront, ridgeBack, nearEaveAtWall, nearEave],
-      shadeColor(g.roof, alongY ? SHADE.slopeSW : SHADE.slopeSE),
-      true,
-    );
+    this.solid([
+      [[ridgeFront, ridgeBack, P(g.from, 0, g.eave), farEave], inShade(g.roof, LIGHT.slopeBack)],
+      [[P(g.from, g.out, 0), nearFoot, nearEave, ridgeFront, farEave], inShade(g.wall, alongY ? LIGHT.right : LIGHT.left)],
+      [[nearFoot, P(g.to, 0, 0), nearEaveAtWall, nearEave], inShade(g.wall, alongY ? LIGHT.left : LIGHT.right)],
+      [[ridgeFront, ridgeBack, nearEaveAtWall, nearEave], inShade(g.roof, alongY ? LIGHT.slopeSW : LIGHT.slopeSE)],
+    ]);
     this.line([farEave, ridgeFront, nearEave], EAVE_TRIM, 1.5);
   }
 
@@ -423,8 +464,7 @@ export class BuildingKit {
   sawtooth(r: FracRect, axis: Axis, { h, teeth, rise, wall, roof, glass }: Sawtooth): Walls {
     const alongX = axis === 'x';
     const faces = massingBoxFaces(r, 0, h);
-    this.poly(faces.left, shadeColor(wall, SHADE.left), true);
-    this.poly(faces.right, wall, true);
+    this.solid([[faces.left, inShade(wall, LIGHT.left)], [faces.right, wall]]);
 
     /** a: along the axis from the back of the hall; b: across it. */
     const P = (a: number, b: number, z: number) =>
@@ -432,7 +472,7 @@ export class BuildingKit {
     const length = alongX ? r.x1 - r.x0 : r.y1 - r.y0;
     const [b0, b1] = alongX ? [r.y0, r.y1] : [r.x0, r.x1];
     const frame = (b1 - b0) * 0.08;
-    const glassColor = shadeColor(this.glass(true, glass, glass), alongX ? 1 : 0.85);
+    const glassColor = this.glass(inShade(glass, alongX ? 1 : 0.85), alongX ? 1 : 0.85);
     const top = h + rise;
 
     for (let i = 0; i < teeth; i++) {
@@ -441,9 +481,11 @@ export class BuildingKit {
       const crestBack = P(a1, b0, top);
       const crestFront = P(a1, b1, top);
       const foot = P(a1, b1, h);
-      this.poly([P(a0, b0, h), crestBack, crestFront, P(a0, b1, h)], roof, true);
-      this.poly([P(a0, b1, h), crestFront, foot], shadeColor(wall, alongX ? SHADE.left : SHADE.right), true);
-      this.poly([P(a1, b0, h), crestBack, crestFront, foot], shadeColor(SAWTOOTH_FRAME, alongX ? 1 : 0.8), true);
+      this.solid([
+        [[P(a0, b0, h), crestBack, crestFront, P(a0, b1, h)], roof],
+        [[P(a0, b1, h), crestFront, foot], inShade(wall, alongX ? LIGHT.left : LIGHT.right)],
+        [[P(a1, b0, h), crestBack, crestFront, foot], inShade(WHITE, alongX ? 1 : 0.8)],
+      ]);
       const pane = [
         P(a1, b0 + frame, h + 2),
         P(a1, b0 + frame, top - 1.5),
@@ -479,7 +521,7 @@ export class BuildingKit {
       const [z0, r0, color] = sections[i];
       const [z1, r1] = sections[i + 1];
       const shaded = [...arc(z0, r0, Math.PI, ROUND_SHADE_ANGLE), ...arc(z1, r1, ROUND_SHADE_ANGLE, Math.PI)];
-      this.poly(shaded, shadeColor(color, SHADE.left));
+      this.poly(shaded, inShade(color, LIGHT.left));
       this.poly([...arc(z0, r0, ROUND_SHADE_ANGLE, 0), ...arc(z1, r1, 0, ROUND_SHADE_ANGLE)], color);
     }
 
@@ -487,7 +529,14 @@ export class BuildingKit {
     const [top, topRadius] = sections[sections.length - 1];
     this.poly(arc(top, topRadius, 0, Math.PI * 2), cap, true);
     for (const side of [-1, 1]) {
-      this.line(sections.map(([z, r]) => ({ x: c.x + side * r * CIRCLE_X, y: c.y - z })), ROUND_EDGE);
+      const edge = ([z, r]: RoundSection): Point => ({ x: c.x + side * r * CIRCLE_X, y: c.y - z });
+      for (let i = 0; i + 1 < sections.length; i++) {
+        // One line for as long as the colour stays the same.
+        let end = i + 1;
+        while (end + 1 < sections.length && sections[end][2] === sections[i][2]) end++;
+        this.line(sections.slice(i, end + 1).map(edge), ink(sections[i][2]));
+        i = end - 1;
+      }
     }
 
     // Only a body that stands on the ground has a shadow of its own.
@@ -500,27 +549,29 @@ export class BuildingKit {
 
   // ---- wall details ----
 
-  /** The one place that knows what a window looks like in each condition. */
-  glass(lit: boolean, litColor: number, darkColor: number): number {
-    if (this.condition === 'unpowered') return DARK_GLASS;
-    if (this.condition === 'derelict') return lit ? BOARD : HOLE;
-    return lit ? litColor : darkColor;
+  /**
+   * The one place that knows what a window looks like in each condition. `color` is what it has as a rule, already in its light;
+   * `roll` in 0..1 picks which panes of an abandoned building are boarded or broken.
+   */
+  glass(color: number, shade = 1, roll = 1): number {
+    if (this.condition === 'unpowered') return glassInShade(NO_POWER_GLASS, shade);
+    if (this.condition === 'derelict') return inShade(roll < BOARDED ? BOARD : roll < BOARDED + BROKEN ? HOLE : DUSTY_GLASS, shade);
+    return color;
   }
 
   /** Painted rect on a wall, z in px from its base. */
   patch(w: Wall, u0: number, u1: number, z0: number, z1: number, color: number): void {
-    this.poly(wallRect(w, u0, u1, z0, z1), shadeColor(color, w.shade));
+    this.poly(wallRect(w, u0, u1, z0, z1), inShade(color, w.shade));
   }
 
   /** One pane of glass that is always lit or always dark. */
   pane(w: Wall, u0: number, u1: number, z0: number, z1: number, color: number, lit = true): void {
-    const points = wallRect(w, u0, u1, z0, z1);
-    this.shapes.push({ points, color: shadeColor(this.glass(lit, color, color), w.shade) });
+    this.glassPoly(wallRect(w, u0, u1, z0, z1), (lit ? inShade : glassInShade)(color, w.shade), w.shade);
   }
 
-  /** Glass that is not on an upright wall. */
-  glassPoly(points: Point[], lit: boolean, litColor: number, darkColor: number): void {
-    this.shapes.push({ points, color: this.glass(lit, litColor, darkColor) });
+  /** Glass of any form; see `glass`. */
+  glassPoly(points: Point[], color: number, shade?: number, roll?: number): void {
+    this.shapes.push({ points, color: this.glass(color, shade, roll) });
   }
 
   /** One storey of separate windows; `row` picks which of them are lit. */
@@ -529,12 +580,12 @@ export class BuildingKit {
     const n = Math.max(1, Math.round((w.tiles * (u1 - u0) * 32) / pitch));
     const du = (u1 - u0) / n;
     for (let i = 0; i < n; i++) {
-      const lit = hash01(this.seed, w.side === 'SW' ? 1 : 2, i, row) < share;
+      const side = w.side === 'SW' ? 1 : 2;
+      const lit = hash01(this.seed, side, i, row) < share;
       const a = u0 + du * (i + (1 - fill) / 2);
       // Lit glass glows: the shaded wall does not dim it fully.
-      const shade = lit && this.condition === 'normal' ? 0.9 + 0.1 * w.shade : w.shade;
-      const color = shadeColor(this.glass(lit, litColor, dark), shade);
-      this.shapes.push({ points: wallRect(w, a, a + du * fill, z0, z1), color });
+      const color = lit ? inShade(litColor, 0.9 + 0.1 * w.shade) : inShade(dark, w.shade);
+      this.glassPoly(wallRect(w, a, a + du * fill, z0, z1), color, w.shade, hash01(this.seed, side + 10, i, row));
     }
   }
 
@@ -548,7 +599,7 @@ export class BuildingKit {
       const e = u0 + ((u1 - u0) * (i + 1)) / n;
       this.poly(
         [w.at(s, z), w.at(e, z), w.at(e, z - drop, out), w.at(s, z - drop, out)],
-        shadeColor(i % 2 ? stripeB : stripeA, w.shade),
+        inShade(i % 2 ? stripeB : stripeA, w.shade),
       );
     }
   }

@@ -3,7 +3,8 @@
 import { both, inset, mix, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import { shadeColor } from './cubePalette';
 import type { FracRect } from './massingGeometry';
-import { LAWN, WHITE, longAxis, lot, onAxis, parapet, rectOnAxis, split } from './recipeParts';
+import { longAxis, lot, onAxis, parapet, rectOnAxis, split } from './recipeParts';
+import { LAWN, WHITE } from '../style/sharedColors';
 import { silhouetteTopPx, skyscraperClass, type ZoneLook } from './zoneLooks';
 
 /** By quarter: brick, garden, terracotta (sandstone), harbour (steel). */
@@ -216,7 +217,7 @@ function glassRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis:
   for (let i = 0; i < rows; i++) for (let j = 0; j < columns; j++) {
     const quad = [P((i + 0.12) / rows, (j + 0.1) / columns), P((i + 0.12) / rows, (j + 0.9) / columns), P((i + 0.88) / rows, (j + 0.9) / columns), P((i + 0.88) / rows, (j + 0.1) / columns)];
     // It mirrors the sky, so it is brighter towards the top and calmer than the windows.
-    k.glassPoly(quad, false, LIT, mix(i === rows - 1 ? darkGlass : glass, SKY, 0.5 - (0.4 * i) / rows));
+    k.glassPoly(quad, mix(i === rows - 1 ? darkGlass : glass, SKY, 0.5 - (0.4 * i) / rows));
   }
 }
 
@@ -285,7 +286,7 @@ const TOWERS: readonly Tower[] = [
     const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
     const eave = top - 16;
     k.drum(x, y, radius, z0, eave - z0, Math.round((eave - z0) / 13), 7, { wall: s.facade === 'curtain' ? s.glass : s.second, roof: s.roof, glass: s.glass, dark: s.darkGlass, lit: LIT, fill: 0.7 });
-    k.round(x, y, [[eave, radius * 0.8, k.glass(true, CROWN_LIGHT, CROWN_LIGHT)], [eave + 5, radius * 0.8, 0]], s.roof, 10);
+    k.round(x, y, [[eave, radius * 0.8, k.glass(CROWN_LIGHT)], [eave + 5, radius * 0.8, 0]], s.roof, 10);
     k.round(x, y, [[eave + 5, radius * 0.8, 0x57a39a], [eave + 11, radius * 0.6, 0x57a39a], [top, radius * 0.12, 0]], 0x57a39a, 8);
     k.round(x, y, [[top, 0.025, 0xdfe5e8], [top + 14, 0.008, 0]], WHITE, 4);
   },
