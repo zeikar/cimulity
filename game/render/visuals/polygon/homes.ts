@@ -58,12 +58,12 @@ function house(k: BuildingKit, { level, w, h }: ZoneLook, style: HomeStyle): voi
   const across: Span = [side, side + width];
 
   if (!atFront) HOUSE_FORMS[style.form](k, axis, along, across, FLOORS[level], level, style);
-  garden(k, axis, atFront ? [0.06, start] : [start + length, long - 0.06], short, style);
+  garden(k, axis, atFront ? [0.06, start] : [start + length, long - 0.06], short, !atFront, style);
   if (atFront) HOUSE_FORMS[style.form](k, axis, along, across, FLOORS[level], level, style);
 }
 
-/** What stands on the free end of the lot. */
-function garden(k: BuildingKit, axis: Axis, [from, to]: Span, short: number, { variant }: HomeStyle): void {
+/** What stands on the free end of the lot. `before` the house trees and bushes keep to the sides: in the middle they would hide the door. */
+function garden(k: BuildingKit, axis: Axis, [from, to]: Span, short: number, before: boolean, { variant }: HomeStyle): void {
   const room = to - from;
   if (room < 0.12) return;
   const mid = (from + to) / 2;
@@ -81,13 +81,13 @@ function garden(k: BuildingKit, axis: Axis, [from, to]: Span, short: number, { v
     roundTree(k, ...onAxis(axis, mid, short * 0.24), Math.min(5.5, 4 + room * 4), LEAF_2);
     k.bush(...onAxis(axis, mid, short * 0.74), 0, 3.6);
   } else if (kind === 3) {
-    for (const [i, across] of [0.24, 0.4, 0.56, 0.72].entries()) {
+    for (const [i, across] of (before ? [0.24, 0.72] :[0.24, 0.4, 0.56, 0.72]).entries()) {
       k.bush(...onAxis(axis, mid, short * across), 0, 3);
       const { x, y } = k.point(...onAxis(axis, mid, short * across), 3.4);
       k.poly([{ x: x - 1.5, y }, { x, y: y - 1.2 }, { x: x + 1.5, y }, { x, y: y + 1.2 }], FLOWERS[(variant + i) % 4]);
     }
   } else {
-    roundTree(k, ...onAxis(axis, mid, short * 0.64), 5 + (variant % 3) * 0.5, LEAF);
+    roundTree(k, ...onAxis(axis, mid, short * (before ? 0.24 : 0.64)), 5 + (variant % 3) * 0.5, LEAF);
   }
 }
 

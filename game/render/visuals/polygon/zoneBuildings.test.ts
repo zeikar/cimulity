@@ -4,7 +4,7 @@ import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { HOME_DOORS, NO_POWER_GLASS } from '../style/buildingColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { WILD } from '../style/yardColors';
-import { BuildingKit, type Condition } from './buildingKit';
+import { BuildingKit, type Condition, type Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { WAY } from './roadDrawing';
 import {
@@ -20,10 +20,12 @@ const draw = (l: Partial<ZoneLook>) => drawZoneBuilding(look(l));
 /** Every state that a building can be in. */
 const STATES = [...[1, 2, 3, 4, 5].map((level) => ({ level, density: 0 as const })), { level: 5, density: 1 as const }, { level: 5, density: 2 as const }];
 
+const DOOR_COLORS = new Set(HOME_DOORS.flatMap((color) => [inShade(color, LIGHT.left), color]));
+const isDoor = ({ front, color, points }: Shape, side: 'SW' | 'SE') => front?.includes(side) && DOOR_COLORS.has(color) && points.length === 4;
+
 /** The doors on one side of a home as [from, to] along its wall, in tiles. */
 function doorsOf(look: ZoneLook, side: 'SW' | 'SE'): [number, number][] {
-  const colors = new Set(HOME_DOORS.flatMap((color) => [inShade(color, LIGHT.left), color]));
-  return drawZoneBuilding(look).shapes.filter(({ front, color, points }) => front?.includes(side) && colors.has(color) && points.length === 4).map(({ points }) => {
+  return drawZoneBuilding(look).shapes.filter((shape) => isDoor(shape, side)).map(({ points }) => {
     // Its two feet are the lower corners on the ground.
     const feet = [...points].sort((a, b) => a.x - b.x).reduce<typeof points>((found, point) => {
       const last = found.at(-1);
@@ -57,6 +59,27 @@ describe('the doors of homes', () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  // The roof of a porch hides most of the door below it, and nothing else may hide more.
+  it('are not hidden by what stands in front of them: at least a third of one on every street wall is seen', () => {
+    const hidden: string[] = [];
+    for (const { level, density } of STATES) for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) {
+      for (const w of [1, 2, 3, 4]) for (const h of [1, 2, 3, 4]) for (const side of ['SW', 'SE'] as const) {
+        if (level < 5 && Math.min(w, h) > 1) continue;
+        const shapes = draw({ level, density, form, variant, w, h }).shapes.filter(({ front }) => !front || front.includes(side));
+        const seen = shapes.map((door, i) => {
+          if (!isDoor(door, side)) return 0;
+          const [x, y] = (['x', 'y'] as const).map((key) => door.points.map((point) => point[key]));
+          const [x0, y0] = [Math.min(...x), Math.min(...y)];
+          const spots = numbers(12 * 12).map((n) => ({ x: x0 + ((n % 12) + 0.51) * (Math.max(...x) - x0) / 12, y: y0 + (Math.floor(n / 12) + 0.51) * (Math.max(...y) - y0) / 12 })).filter((spot) => contains(door.points, spot));
+          const later = shapes.slice(i + 1).filter((shape) => shape.line === undefined && !shape.alpha && !isDoor(shape, side));
+          return spots.filter((spot) => !later.some(({ points }) => contains(points, spot))).length / spots.length;
+        });
+        if (Math.max(...seen) < 1 / 3) hidden.push(`L${level}D${density} form ${form} v${variant} ${w}x${h} ${side}: ${Math.max(...seen).toFixed(2)}`);
+      }
+    }
+    expect(hidden).toEqual([]);
   });
 });
 

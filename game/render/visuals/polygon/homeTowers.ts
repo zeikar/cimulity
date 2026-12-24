@@ -31,7 +31,8 @@ export function homeTowers(k: BuildingKit, w: number, h: number, style: TowerSty
   if (two) TOWERS[(style.form + 2) % FORMS](k, at(long - along - 0.26), axis, { ...style, top: Math.round(style.top * 0.46), wall: style.second });
   // In front of the walls, so they cannot lie on the ground like the rest of the garden.
   roundTree(k, ...onAxis(axis, 0.62, short - 0.24), 5.2, LEAF_2);
-  roundTree(k, ...onAxis(axis, long - 0.28, short - 0.24), 6, LEAF);
+  // Where the lot is one tile wide, the same place would be right before the door of the narrow side.
+  roundTree(k, ...onAxis(axis, long - 0.28, short >= 2 ? short - 0.24 : 0.24), 6, LEAF);
   if (short >= 2) roundTree(k, ...onAxis(axis, long - 0.24, 0.7), 5.6, LEAF);
 }
 
