@@ -14,6 +14,7 @@ import { roadAutoTile } from './roadAutoTile';
 import { shadowOffsetScreen } from './visuals/lighting';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { wallArch } from './visuals/polygon/centralStationGeometry';
+import { LOW_BLOCK_PX } from './visuals/polygon/lowBlock';
 import { fracToLocal, massingBoxFaces, type Point } from './visuals/polygon/massingGeometry';
 import { RAIL as RAIL_COLORS, STATION } from './visuals/style/buildingColors';
 import { inShade, ink, LIGHT } from './visuals/style/tone';
@@ -299,17 +300,27 @@ export function hasPillar(tile: TrackTile, isRoad: (x: number, y: number) => boo
   return x === tile.x + 0.5 && y === tile.y + 0.5 && roadAutoTile((dx, dy) => isRoad(tile.x + dx, tile.y + dy)).kind === 'straight';
 }
 
-export function pillarShapes(tile: TrackTile): Shape[] {
-  const { x, y, z } = middleOf(tile);
+export const pillarShapes = (tile: TrackTile): Shape[] => pillarAt(middleOf(tile), 0);
+
+/** Below a point of the track, on something `foot` px high. */
+function pillarAt({ x, y, z }: TrackPoint, foot: number): Shape[] {
   const rect = { x0: x - PILLAR_HALF, y0: y - PILLAR_HALF, x1: x + PILLAR_HALF, y1: y + PILLAR_HALF };
   const under = z - DECK_THICK - CAP.height;
-  const post = massingBoxFaces(rect, z - DECK_TOP, DECK_TOP - DECK_THICK - CAP.height);
+  const post = massingBoxFaces(rect, z - DECK_TOP + foot, DECK_TOP - DECK_THICK - CAP.height - foot);
   // It widens below the deck.
   const cap = massingBoxFaces({ x0: x - CAP.half, y0: y - CAP.half, x1: x + CAP.half, y1: y + CAP.half }, under, CAP.height);
   return [post, cap].flatMap(({ left, right }): Shape[] => [
     { points: left, color: inShade(CONCRETE, 0.66), outline: true },
     { points: right, color: inShade(CONCRETE, 0.9), outline: true },
   ]);
+}
+
+/** In place of a gatehouse, which would tower over a low block: the end of the track, on a pillar that stands on the block. */
+export function pierShapes({ x, y, side: { dx, dy }, ground }: Gate, deck: (tile: TrackTile) => Shape[]): Shape[] {
+  // Short, or it would cover the sign on the block.
+  const at = (inwards: number): TrackPoint => (
+    { x: x + 0.5 + dx * (0.5 - inwards), y: y + 0.5 + dy * (0.5 - inwards), z: ground + DECK_TOP, nx: dy, ny: -dx });
+  return [...pillarAt(at(0.24), LOW_BLOCK_PX), ...deck({ x, y, looseStart: false, looseEnd: true, points: [at(0), at(0.36)] })];
 }
 
 export function gateShapes({ x, y, side: { dx, dy }, ground }: Gate): Shape[] {

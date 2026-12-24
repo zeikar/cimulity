@@ -17,7 +17,7 @@ import { NO_DATA_COLOR } from './dataViewColors';
 import type { DepthOrder } from './depthOrder';
 import { trainRun, type TrainRun } from './life/trainRun';
 import {
-  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, platformShapes, trackShadow, turnedTrack, type Gate,
+  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, trackShadow, turnedTrack, type Gate,
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/style/tone';
@@ -106,12 +106,12 @@ export class RailRenderer {
           this.picks.push({ silhouette: silhouetteOf(shapes), tile: { x: tile.x, y: tile.y }, body: decks });
         }
       }
-      // One would tower over the low block of its station.
-      for (const gate of low ? [] : tracks.flatMap((track) => track.gates)) {
-        const body = this.mount(gateShapes(gate), 0);
-        this.picks.push({ silhouette: silhouetteOf(gateShapes(gate)), tile: { x: gate.x, y: gate.y }, body });
-        // Like the station that it belongs to.
-        if (viewing) body.tint = NO_DATA_COLOR;
+      for (const gate of tracks.flatMap((track) => track.gates)) {
+        const body = this.mount(low ? pierShapes(gate, deck) : gateShapes(gate), 0);
+        this.picks.push({ silhouette: silhouetteOf(low ? pierShapes(gate, deckShapes) : gateShapes(gate)), tile: { x: gate.x, y: gate.y }, body });
+        // A gatehouse is grey like its station, the end of a track as clear as the track.
+        if (viewing && low) body.alpha = VIEW_ALPHA;
+        else if (viewing) body.tint = NO_DATA_COLOR;
         this.gates.push({ gate, body });
       }
       // It would darken the colours of a data view.
@@ -123,7 +123,8 @@ export class RailRenderer {
       }
     }
     for (const { gate: { x, y, side }, body } of this.gates) {
-      body.zIndex = depth.zIndexAt(x, y) + (side.dx + side.dy > 0 ? 0.1 : -0.1);
+      // The end of a track stands on the block, also on its far side.
+      body.zIndex = depth.zIndexAt(x, y) + (low || side.dx + side.dy > 0 ? 0.1 : -0.1);
     }
   }
 

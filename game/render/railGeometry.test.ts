@@ -5,7 +5,7 @@ import { ORTHOGONAL } from '../core/roadGraph';
 import type { Structure } from '../core/StructureMap';
 import { ELEVATION_HEIGHT, Terrain } from '../core/Terrain';
 import {
-  DECK_HALF, deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, platformShapes, trackShadow, type Track, type TrackPoint,
+  DECK_HALF, deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, trackShadow, type Track, type TrackPoint, type TrackTile,
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { fracToLocal } from './visuals/polygon/massingGeometry';
@@ -192,6 +192,22 @@ describe('the shapes', () => {
   it('open the gatehouse towards the viewer only on the sides that he sees', () => {
     const mouth = (dx: number, dy: number) => gateShapes({ x: 5, y: 5, side: ORTHOGONAL.find((side) => side.dx === dx && side.dy === dy)!, ground: 12 }).length > 3;
     expect([mouth(1, 0), mouth(0, 1), mouth(-1, 0), mouth(0, -1)]).toEqual([true, true, false, false]);
+  });
+
+  it('goes on over a low block without a gap, from every side and on high ground', () => {
+    const high = new Terrain(SIZE, SIZE);
+    for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) high.unsafeSetVertexHeight(x, y, 2);
+    const lines: [Cell, Cell][] = [[[7, 5], [8, 5]], [[4, 5], [3, 5]], [[5, 7], [5, 8]], [[5, 4], [5, 3]]];
+    for (const terrain of [new Terrain(SIZE, SIZE), high]) for (const cells of lines) {
+      const { tiles, gates: [gate] } = lay(cells, [station(1, 5, 5)], terrain);
+      const over: TrackTile[] = [];
+      expect(pierShapes(gate, (tile) => { over.push(tile); return []; })).toHaveLength(4); // its pillar
+      const [edge, end] = over[0].points;
+      const ends = tiles.flatMap(({ points }) => [points[0], points[points.length - 1]]);
+      expect(ends.some(({ x, y, z }) => x === edge.x && y === edge.y && z === edge.z)).toBe(true);
+      // The roof begins 0.1 tiles inside the lot.
+      for (const at of [end.x, end.y]) expect(Math.abs(at - 6)).toBeLessThan(0.9 - DECK_HALF);
+    }
   });
 
   it('keep the gatehouse on the tile of its station, at the edge to the track', () => {
