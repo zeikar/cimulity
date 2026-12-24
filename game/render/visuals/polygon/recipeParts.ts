@@ -1,10 +1,10 @@
 /** Helpers that the recipes for homes, offices and factories share. Pure. */
 
-import { CIRCLE_X, CIRCLE_Y, both, wallPx, type Axis, type BuildingKit, type Side, type Wall } from './buildingKit';
+import { CIRCLE_X, CIRCLE_Y, both, hash01, wallPx, type Axis, type BuildingKit, type Side, type Wall } from './buildingKit';
 import { fracToLocal, type FracRect, type Point } from './massingGeometry';
 import { HOME_WINDOWS } from '../style/buildingColors';
 import { CREAM, TRUNK, type LEAF, type LEAF_2 } from '../style/sharedColors';
-import { LIGHT } from '../style/tone';
+import { LIGHT, inShade } from '../style/tone';
 
 export type Span = readonly [number, number];
 
@@ -59,8 +59,12 @@ export function roundTree(k: BuildingKit, x: number, y: number, r: number, leaf:
 export function gardenDoor(k: BuildingKit, w: Wall, u: number, half: number, top: number): void {
   const [frame, pane] = [wallPx(w, half), wallPx(w, half - 1)];
   k.patch(w, u - frame, u + frame, 0, top, CREAM);
-  k.pane(w, u - pane, u + pane, 0.8, top - 1, HOME_WINDOWS.dark);
+  const lit = isGardenDoorLit(k, w.side, Math.floor(w.along(u)));
+  k.glassPoly([w.at(u - pane, top - 1), w.at(u + pane, top - 1), w.at(u + pane, 0.8), w.at(u - pane, 0.8)], inShade(HOME_WINDOWS.dark, w.shade), w.shade, 1, lit);
 }
+
+/** Never by day. `tile`: which one of the wall it is in. */
+export const isGardenDoorLit = (k: BuildingKit, side: Side, tile = 0): boolean => k.isLit(hash01(k.seed, 16, side === 'SW' ? 1 : 2, tile), 0);
 
 /** Raised rim of a flat roof, with a band of its colour on the two visible walls below it. */
 export function parapet(k: BuildingKit, r: FracRect, z: number, color: number, deck: number, band = 2): void {

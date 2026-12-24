@@ -9,7 +9,7 @@ import { LIGHT, inShade } from '../style/tone';
 import { BALCONY_OUT, BALCONY_PAST, balcony, balconyColor, cornerBalcony, plants, recess } from './balcony';
 import { ROUND_SHADE_FROM, both, hash01, inset, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import type { FracRect, Point } from './massingGeometry';
-import { ROUND_WALLS, gardenDoor, longAxis, onAxis, onCircle, parapet, rectOnAxis, roundTree, split } from './recipeParts';
+import { ROUND_WALLS, gardenDoor, isGardenDoorLit, longAxis, onAxis, onCircle, parapet, rectOnAxis, roundTree, split } from './recipeParts';
 import { FORMS, skyscraperClass } from './zoneLooks';
 
 const STOREY = 12;
@@ -167,7 +167,7 @@ const TOWERS: readonly Tower[] = [
       if (i === 0) for (const [side, turn, light] of ROUND_WALLS) {
         const opening = [at(turn + half, 9), at(turn - half, 9), at(turn - half, 0), at(turn + half, 0)];
         k.poly(opening, inShade(CREAM, light));
-        k.glassPoly([at(turn + half * 0.7, 8), at(turn - half * 0.7, 8), at(turn - half * 0.7, 0.8), at(turn + half * 0.7, 0.8)], inShade(WINDOWS.dark, light), light);
+        k.glassPoly([at(turn + half * 0.7, 8), at(turn - half * 0.7, 8), at(turn - half * 0.7, 0.8), at(turn + half * 0.7, 0.8)], inShade(WINDOWS.dark, light), light, 1, isGardenDoorLit(k, side));
         k.atStreet(side, () => k.poly(opening, inShade(s.door, light)));
       }
     }

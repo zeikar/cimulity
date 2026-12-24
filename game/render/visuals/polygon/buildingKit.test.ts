@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { BOARD, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildingColors';
 import { BuildingKit, type Condition, type Shape } from './buildingKit';
+import { gardenDoor } from './recipeParts';
 
 const RECT = { x0: 0, y0: 0, x1: 1, y1: 1 };
 const edgesOf = (shapes: Shape[], isRim: boolean) =>
@@ -42,6 +43,16 @@ describe('a building in the evening', () => {
       expect(day.map(({ points }) => points)).toEqual(evening.map(({ points }) => points));
       expect(lit.slice(-2)).toEqual([true, false]);
     }
+  });
+
+  it('has a lamp behind half of the doors to a garden, which are all dark by day', () => {
+    const count = (evening: boolean) => Array.from({ length: 200 }, (_, seed) => {
+      const k = new BuildingKit('normal', seed, evening);
+      for (const w of Object.values(k.walls(RECT, 0, 20))) gardenDoor(k, w, 0.5, 4, 8.5);
+      return lamps(k.shapes).filter(Boolean).length;
+    }).reduce((a, b) => a + b);
+    expect(Math.abs(count(true) / 400 - 0.5)).toBeLessThan(0.08);
+    expect(count(false)).toBe(0);
   });
 
   it('is dark without power or people, and has no light of its own by day', () => {
