@@ -104,7 +104,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.CENTRAL_STATION]: building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
-  [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),
+  [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want, also from a road.'),
   [Tool.BULLDOZE]: {
     name: 'Bulldoze',
     group: 'Bulldoze',

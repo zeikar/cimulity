@@ -45,6 +45,7 @@ export default defineConfig({
         'game/tools/RoadTool.ts',
         'game/tools/BulldozeTool.ts',
         'game/tools/ToolActions.ts',
+        'game/tools/groundHold.ts',
         'game/tools/toolKeys.ts',
         'game/engine/CommandDispatcher.ts',
         'game/engine/inspectTile.ts',

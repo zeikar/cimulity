@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], reason: null, offRoad: false,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], reason: null, offRoad: false, hold: null,
     ...fields,
   };
 }
@@ -164,9 +164,20 @@ describe('refusalText', () => {
     [Tool.BULLDOZE, 5, 4, 'There is nothing to bulldoze here.'],
     [Tool.TERRAIN_UP, 0, 3, 'Ground under roads, zones and buildings cannot be reshaped.'],
     [Tool.TERRAIN_DOWN, 6, 6, 'The ground cannot go lower here.'],
-    [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is already level, or something beside it holds it in place.'],
+    [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is already level.'],
   ])('%s at %i, %i: %s', (tool, x, y, text) => {
     expect(refusalText(planAction(tool, { x, y }, { x, y }, city()), null)).toBe(text);
+  });
+
+  it.each([
+    [{ by: 'road', side: 'lower', from: 'road' }, 'The lower road beside it holds the ground. Bulldoze that part, then drag Level from the other road.'],
+    [{ by: 'zone', side: 'higher', from: 'road' }, 'The zoned land beside it holds the ground. Bulldoze that part, then drag Level from the road.'],
+    [{ by: 'building', side: null, from: null }, 'The building beside it holds the ground. Bulldoze it, then use Level.'],
+    [{ by: null, side: null, from: 'road' }, 'The road beside it holds the ground. Drag Level from there.'],
+    [{ by: null, side: null, from: null }, 'The ground around it is too steep. Level a larger area.'],
+  ] as const)('Road and Level say the same of held ground: $0', (hold, text) => {
+    expect(refusalText(plan(Tool.TERRAIN_LEVEL, { reason: 'ground', changes: 0, hold }), null)).toBe(text);
+    expect(refusalText(plan(Tool.ROAD, { reason: 'slope', changes: 0, hold }), null)).toBe(`Too steep for a road. ${text}`);
   });
 
   it('says what a tool costs and what the treasury holds', () => {

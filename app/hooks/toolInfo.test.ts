@@ -79,7 +79,7 @@ describe('TOOL_INFO', () => {
     [Tool.CENTRAL_STATION, '3,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
     [Tool.TERRAIN_UP, '20 a tile that changes. Lifts the ground one step.'],
     [Tool.TERRAIN_DOWN, '20 a tile that changes. Digs the ground one step; at sea level it becomes water.'],
-    [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want.'],
+    [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want, also from a road.'],
     [Tool.BULLDOZE, '2 a tile, or 2 for a whole placed building. Works without money too.'],
   ])('%s: %s', (tool, description) => {
     expect(TOOL_INFO[tool].description(NEW)).toBe(description);

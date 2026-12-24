@@ -5,6 +5,7 @@ import { MILESTONES } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
 import { SETTLEMENT_RESERVE } from '@/game/core/World';
 import { Tool } from '@/game/tools';
+import type { GroundHold, Holder } from '@/game/tools/groundHold';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
@@ -16,11 +17,22 @@ const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'noth
 const GROUND: Partial<Record<Tool, string>> = {
   [Tool.TERRAIN_UP]: 'The ground cannot go higher here.',
   [Tool.TERRAIN_DOWN]: 'The ground cannot go lower here.',
-  [Tool.TERRAIN_LEVEL]: 'The ground is already level, or something beside it holds it in place.',
+  [Tool.TERRAIN_LEVEL]: 'The ground is already level.',
 };
 
+const HOLDERS: Record<Holder, string> = { road: 'road', zone: 'zoned land', building: 'building' };
+
+/** What holds ground that Level cannot even out, and what to do. Road says it too, or the two would send the player to each other. */
+function holdText({ by, side, from }: GroundHold): string {
+  if (by === null) return from === null ? 'The ground around it is too steep. Level a larger area.' : `The ${HOLDERS[from]} beside it holds the ground. Drag Level from there.`;
+  const remove = by === 'building' ? 'it' : 'that part';
+  if (from === null) return `The ${HOLDERS[by]} beside it holds the ground. Bulldoze ${remove}, then use Level.`;
+  const alike = by === from;
+  return `The ${alike ? `${side} ` : ''}${HOLDERS[by]} beside it holds the ground. Bulldoze ${remove}, then drag Level from the ${alike ? 'other ' : ''}${HOLDERS[from]}.`;
+}
+
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, reason, cost, money }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, reason, cost, money, hold }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -31,11 +43,11 @@ export function refusalText({ tool, reason, cost, money }: ActionPlan, lockedTex
     case 'zone': return 'This land is zoned. Bulldoze it first.';
     case 'road': return 'A road is in the way. Bulldoze it first.';
     case 'water': return 'There is water here. Use Raise first.';
-    case 'slope': return tool === Tool.ROAD ? 'Too steep for a road. Use Level first.' : 'The ground is not flat. Use Level first.';
+    case 'slope': return tool === Tool.ROAD ? `Too steep for a road. ${hold ? holdText(hold) : 'Use Level first.'}` : 'The ground is not flat. Use Level first.';
     case 'same': return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
     case 'nothing': return 'There is nothing to bulldoze here.';
     case 'occupied': return 'Ground under roads, zones and buildings cannot be reshaped.';
-    case 'ground': return GROUND[tool] ?? null;
+    case 'ground': return hold ? holdText(hold) : GROUND[tool] ?? null;
   }
 }
 

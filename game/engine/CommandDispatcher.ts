@@ -24,6 +24,8 @@ import { SEA_LEVEL, tilesTouchingVertex } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
+import { levelHold, roadHold } from '../tools/groundHold';
+import type { GroundHold } from '../tools/groundHold';
 import type { VertexEditCommand } from '../tools/ToolCommand';
 
 /**
@@ -449,6 +451,8 @@ export interface ActionPlan {
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
+  /** What to do where Level alone does not help: only for Road with 'slope' and Level with 'ground', else null. */
+  readonly hold: GroundHold | null;
 }
 
 /** Why a path gives no commands. */
@@ -500,6 +504,10 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     if (reason !== null) preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
   }
 
+  let hold: GroundHold | null = null;
+  if (tool === Tool.ROAD && reason === 'slope') hold = roadHold(world, preview.rejected[0]);
+  else if (tool === Tool.TERRAIN_LEVEL && reason === 'ground') hold = levelHold(world, tiles, start);
+
   return {
     tool,
     preview,
@@ -513,5 +521,6 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     ],
     reason,
     offRoad,
+    hold,
   };
 }

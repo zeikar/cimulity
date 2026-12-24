@@ -6,6 +6,8 @@ import type { ScreenCoord } from '@/game/types/coordinates';
 import { refusalText } from '@/app/hooks/actionText';
 
 const SHOWN_MS = 3000;
+/** What holds the ground and the two steps out take longer to read. */
+const HOLD_SHOWN_MS = 7000;
 
 export interface RefusalBubbleProps {
   /** Null while there is nothing to say. A new object starts the time again. */
@@ -19,7 +21,7 @@ export interface RefusalBubbleProps {
 export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProps) {
   useEffect(() => {
     if (refused === null) return;
-    const timer = setTimeout(onDone, SHOWN_MS);
+    const timer = setTimeout(onDone, refused.plan.hold ? HOLD_SHOWN_MS : SHOWN_MS);
     return () => clearTimeout(timer);
   }, [refused, onDone]);
 

@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { createRng } from '../core/prng';
+import { TileType, isZoneType } from '../core/Tile';
+import { tileVertices } from '../core/Terrain';
+import { World } from '../core/World';
+import { executeClick, executeDrag, planAction } from '../engine/CommandDispatcher';
+import type { TileCoord } from '../types/coordinates';
+import { levelHold } from './groundHold';
+import { Tool } from './Tool';
+
+const { ROAD, BULLDOZE, TERRAIN_LEVEL: LEVEL, ZONE_RESIDENTIAL: HOMES, WATER_TOWER } = Tool;
+
+function plain(size: number): World {
+  const world = new World(size, size, { regenerate: false });
+  world.setMilestone(3);
+  world.setMoney(1e9);
+  return world;
+}
+
+const planAt = (world: World, tool: Tool, at: TileCoord) => planAction(tool, at, at, world);
+const heights = (world: World, { x, y }: TileCoord) => tileVertices(x, y).map(([vx, vy]) => world.getTerrain().getVertexHeight(vx, vy));
+
+function kindAt(world: World, { x, y }: TileCoord): string | null {
+  const type = world.getMap().getTile(x, y)?.type;
+  if (type === undefined || type === TileType.GRASS || type === TileType.DIRT) return null;
+  return type === TileType.ROAD ? 'road' : isZoneType(type) ? 'zone' : 'building';
+}
+
+/** Does once what the hold of `tile` says; the tiles around it are all that a player sees. */
+function obey(world: World, tile: TileCoord): void {
+  const { by, side, from } = planAt(world, ROAD, tile).hold!;
+  const around = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => ({ x: tile.x + dx, y: tile.y + dy }));
+  const corners = tileVertices(tile.x, tile.y).map(String);
+  const shared = (at: TileCoord) => tileVertices(at.x, at.y).filter((v) => corners.includes(String(v))).map(([vx, vy]) => world.getTerrain().getVertexHeight(vx, vy));
+  const starts = around.filter((at) => from !== null && kindAt(world, at) === from && shared(at).every((h) => h === Math.min(...heights(world, at))));
+  // Of two roads, the other one than the higher or the lower.
+  const wanted = (at: TileCoord) => side === null ? 0 : (side === 'higher' ? 1 : -1) * Math.min(...heights(world, at));
+  const start = starts.sort((a, b) => wanted(a) - wanted(b))[0];
+  if (from !== null) expect(start, JSON.stringify({ tile, by, side, from })).toBeDefined();
+  if (by !== null) {
+    const level = start && Math.min(...heights(world, start));
+    const part = around.filter((at) => kindAt(world, at) === by && (!start || shared(at).some((h) => h !== level)));
+    expect(part.length, JSON.stringify({ tile, by, side, from })).toBeGreaterThan(0);
+    for (const at of part) executeClick(BULLDOZE, at, world);
+  }
+  if (start) executeDrag(LEVEL, start, tile, world);
+  else executeClick(LEVEL, tile, world);
+}
+
+describe('ground that is held', () => {
+  const gap = { x: 5, y: 5 };
+  /** A road at y 4, another at y 6 and the gap between; corners of the gap and of the second road from the north, clockwise. The three towns of the evidence in which nothing but a bulldozer helped. */
+  it.each([
+    ['8F3A21C0', [2, 2, 2, 1], [1, 2, 2, 1], 'lower'],
+    ['00C0FFEE', [2, 2, 4, 2], [2, 4, 4, 2], 'higher'],
+    ['5EED0007', [3, 3, 1, 2], [2, 1, 1, 2], 'lower'],
+  ] as const)('as on map %s, corners %j: Road and Level say the same, and doing it joins the roads', (_, corners, next, side) => {
+    const world = plain(12);
+    const [north] = corners;
+    for (let vx = 0; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, vy <= 5 ? north : vx <= 5 ? next[0] : next[1]);
+    expect(heights(world, gap)).toEqual(corners);
+    for (const y of [4, 6]) expect(executeDrag(ROAD, { x: 3, y }, { x: 7, y }, world).changedTiles).toHaveLength(5);
+
+    for (const tool of [ROAD, LEVEL]) expect(planAt(world, tool, gap)).toMatchObject({ reason: tool === ROAD ? 'slope' : 'ground', hold: { by: 'road', side, from: 'road' } });
+    obey(world, gap);
+    expect(executeClick(ROAD, gap, world).changedTiles).toEqual([gap]);
+    // The bulldozed part is a gap of its own now, and what it says works again.
+    const end = { x: 5, y: 6 };
+    for (let i = 0; i < 4 && planAt(world, ROAD, end).reason === 'slope'; i++) {
+      if (planAt(world, ROAD, end).hold === null) executeClick(LEVEL, end, world);
+      else obey(world, end);
+    }
+    expect(executeClick(ROAD, end, world).changedTiles).toEqual([end]);
+  });
+
+  it('needs no bulldozer where all that is built stands at one height', () => {
+    const world = plain(12);
+    for (let vx = 0; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, vx === 5 && vy === 6 ? 1 : 2);
+    executeClick(ROAD, { x: 5, y: 4 }, world);
+    executeClick(HOMES, { x: 6, y: 5 }, world);
+    // A click takes the height of the one low corner, to which the others cannot go.
+    expect(planAt(world, ROAD, gap).hold).toEqual({ by: null, side: null, from: 'road' });
+    obey(world, gap);
+    expect(heights(world, gap)).toEqual([2, 2, 2, 2]);
+  });
+
+  it('names a building or zoned land, and is nothing where a click with Level is enough or the ground is level', () => {
+    const world = plain(12);
+    expect(planAt(world, LEVEL, gap)).toMatchObject({ reason: 'ground', hold: null });
+    world.getTerrain().unsafeSetVertexHeight(6, 6, 2);
+    expect(planAt(world, ROAD, gap)).toMatchObject({ reason: 'slope', hold: null });
+    for (const vx of [6, 7]) for (const vy of [6, 7]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
+    executeClick(ROAD, { x: 5, y: 4 }, world);
+    executeClick(WATER_TOWER, { x: 6, y: 6 }, world);
+    expect(planAt(world, ROAD, gap).hold).toEqual({ by: 'building', side: 'higher', from: 'road' });
+    executeClick(BULLDOZE, { x: 6, y: 6 }, world);
+    executeClick(HOMES, { x: 6, y: 6 }, world);
+    expect(planAt(world, ROAD, gap).hold).toEqual({ by: 'zone', side: 'higher', from: 'road' });
+  });
+
+  it('is said also of level ground that a drag cannot move to another height, and of ground too steep to move', () => {
+    const world = plain(12);
+    for (const x of [4, 5, 6]) for (const y of [4, 5, 6]) if (x !== 5 || y !== 5) executeClick(ROAD, { x, y }, world);
+    for (const vx of [10, 11]) for (const vy of [5, 6]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
+    expect(levelHold(world, [gap], { x: 10, y: 5 })).toEqual({ by: 'road', side: null, from: null });
+
+    const steep = plain(12);
+    for (let vx = 0; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) steep.getTerrain().unsafeSetVertexHeight(vx, vy, 1 + 3 * Math.min(2, Math.max(0, vx - 5)));
+    expect(planAt(steep, LEVEL, gap)).toMatchObject({ reason: 'ground', hold: { by: null, from: null } });
+  });
+
+  it('is always a way out: on real hills with random roads, zones and towers, doing what it says makes every tile fit for a road', () => {
+    const next = createRng(21);
+    const pick = (n: number) => Math.floor(next() * n);
+    const seen: Record<string, number> = {};
+    for (const seed of [0x8F3A21C0, 0x00C0FFEE, 0x5EED0007]) {
+      const world = plain(32);
+      world.reset({ regenerate: true, seed });
+      world.setMilestone(3);
+      for (let i = 0; i < 3000; i++) {
+        world.setMoney(1e9);
+        const at = { x: pick(32), y: pick(32) };
+        const to = { x: Math.min(31, at.x + pick(5)), y: Math.min(31, at.y + pick(5)) };
+        if (i % 2 === 0) executeDrag([ROAD, ROAD, HOMES, WATER_TOWER, LEVEL, BULLDOZE][pick(6)], at, pick(2) ? { x: to.x, y: at.y } : { x: at.x, y: to.y }, world);
+        const tile = { x: Math.min(30, Math.max(1, at.x + pick(5) - 2)), y: Math.min(30, Math.max(1, at.y + pick(5) - 2)) };
+        for (let round = 0; planAt(world, ROAD, tile).reason === 'slope'; round++) {
+          expect(round, `${seed} ${JSON.stringify(tile)} ${heights(world, tile)}`).toBeLessThan(3);
+          const { hold } = planAt(world, ROAD, tile);
+          const key = hold ? `${hold.by} ${hold.from}` : 'level';
+          seen[key] = (seen[key] ?? 0) + 1;
+          if (hold) obey(world, tile);
+          else executeClick(LEVEL, tile, world);
+        }
+      }
+    }
+    for (const key of ['level', 'road road', 'road null', 'null road']) expect(seen[key], key).toBeGreaterThan(0);
+  });
+});
