@@ -4,11 +4,13 @@ import { DEFAULT_TICK_MS } from '../../core/GameLoop';
 import { World, ZONE_GROWTH_INTERVAL } from '../../core/World';
 import type { Building } from '../../core/Building';
 import type { Rect } from '../../core/buildingFootprint';
+import { BuildingOutline } from '../BuildingOutline';
 import { silhouetteOf, type PickTarget } from '../buildingPick';
 import { DepthOrder } from '../depthOrder';
 import { StructureRenderer } from '../StructureRenderer';
 import { TileRenderer } from '../TileRenderer';
 import type { VisibleTileBounds } from '../viewportCulling';
+import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { SHADOW_Z } from '../visuals/polygon/paintKit';
 import { silhouetteTopPx } from '../visuals/polygon/zoneBuildings';
 import { MAX_BUILDING_LIFT_PX } from '../viewportCulling';
@@ -19,6 +21,7 @@ import { SCAFFOLD_DOWN, SCAFFOLD_UP } from './scaffold';
 const drawing = new GraphicsContext();
 const site = (x: number, y: number, { w = 1, h = 1, top = 30 } = {}): Site => ({
   rect: { x, y, w, h }, at: { x: (x - y) * 32, y: (x + y) * 16 }, top, masses: [{ rect: { x0: 0.1, y0: 0.1, x1: w - 0.1, y1: h - 0.1 }, top }], drawing,
+  silhouette: silhouetteOf([]),
 });
 const running = () => {
   const construction = new Construction();
@@ -145,15 +148,13 @@ describe('Construction', () => {
     expect(construction.clouds().map(({ site: { rect } }) => rect.x)).toEqual([1, 2]);
   });
 
-  it('keeps a roof free until it is finished; what lay on the old one goes without a jump', () => {
+  it('keeps a roof free until it is finished, from the first frame, because all on it is placed by the new roof', () => {
     const construction = running();
     construction.build([{ site: site(1, 1), before: [], resize: vi.fn() }]);
     construction.build([{ site: site(5, 5), before: [site(5, 5, { top: 20 })], resize: vi.fn() }]);
     const inUse = () => [1, 5, 9].map((at) => construction.inUse({ x: at, y: at }));
-    expect(inUse()).toEqual([0, 1, 1]);
-    construction.step(0.05, true);
-    expect(inUse()[1]).toBeGreaterThan(0.5);
-    construction.step(buildSeconds(30) - 0.06, true);
+    expect(inUse()).toEqual([0, 0, 1]);
+    construction.step(buildSeconds(30) - 0.01, true);
     expect(inUse()).toEqual([0, 0, 1]);
     construction.step(0.1, true);
     expect(Math.min(...inUse())).toBeGreaterThan(0);
@@ -372,7 +373,7 @@ describe('what is seen being built', () => {
   });
 
   it('is dust where a building was pulled down, and nothing else is left of one that was being built', () => {
-    const { add, map, tiles, render, construction, kinds, scaffolding } = scene();
+    const { add, map, tiles, render, kinds, scaffolding } = scene();
     render();
     const house = add({ x: 1, y: 1, w: 1, h: 1 });
     tiles.markBuildingsChanged([house.id]);
@@ -383,13 +384,12 @@ describe('what is seen being built', () => {
     render();
     expect(kinds()).toEqual(['built', 'demolished']);
     expect(scaffolding.children).toHaveLength(0);
-    construction.step(0.1, true);
   });
 
   it('is scaffolding on both sides of the building, between its neighbours, and none once it is done', () => {
     const { add, tiles, render, construction, scaffolding } = scene();
     render();
-    const house = add({ x: 3, y: 3, w: 2, h: 2 }, { level: 5 });
+    const house = add({ x: 3, y: 3, w: 2, h: 2 }, { level: 3 });
     tiles.markBuildingsChanged([house.id]);
     render();
     const seen = () => scaffolding.children.filter(({ alpha }) => alpha > 0).length;
@@ -425,5 +425,123 @@ describe('what is seen being built', () => {
     construction.step(0.6 * buildSeconds(35), true);
     render();
     expect([olds(), opacity()]).toEqual([0, 1]);
+  });
+
+  /** Two homes that merge into one. `before`: what was drawn of them, and where. */
+  function merging() {
+    const s = scene();
+    const [a, b] = [s.add({ x: 1, y: 1, w: 1, h: 1 }, { level: 3 }), s.add({ x: 2, y: 1, w: 1, h: 1 }, { level: 3 })];
+    s.render();
+    const before = [a, b].map(({ id }) => s.tiles.drawn(id)!).map(({ body, silhouette }) => ({ x: body.x, y: body.y, silhouette }));
+    s.map.removeBuilding(a.id);
+    s.map.removeBuilding(b.id);
+    const merged = s.add({ x: 1, y: 1, w: 2, h: 1 }, { level: 3 });
+    s.tiles.markBuildingsChanged([a.id, b.id, merged.id]);
+    s.render();
+    return { ...s, before, merged };
+  }
+
+  it('has the line of what is seen: round both old buildings, then round the new one', () => {
+    const { tiles, render, construction, before, merged } = merging();
+    const layer = new Container();
+    const outline = new BuildingOutline(layer, 0xffffff);
+    const line = () => {
+      outline.render(tiles.drawn(merged.id), 1);
+      const { x, y, scale, context: { bounds } } = layer.children[0] as Graphics;
+      return { height: scale.y, left: x + bounds.minX, right: x + bounds.maxX, top: y + bounds.minY };
+    };
+    const points = before.flatMap(({ x, y, silhouette }) => silhouette.shapes.flatMap((shape) => shape.points.map((p) => ({ x: x + p.x, y: y + p.y }))));
+    const old = line();
+    expect(old.height).toBe(1);
+    const reaches = [
+      Math.min(...points.map(({ x }) => x)) - old.left,
+      old.right - Math.max(...points.map(({ x }) => x)),
+      Math.min(...points.map(({ y }) => y)) - old.top,
+    ];
+    expect(Math.min(...reaches)).toBeGreaterThan(3);
+    expect(Math.max(...reaches)).toBeLessThan(6);
+
+    construction.step(0.4 * buildSeconds(35), true);
+    render();
+    const { body, standIn } = tiles.drawn(merged.id)!;
+    expect(standIn).toBeNull();
+    expect(line().height).toBe(body.scale.y);
+  });
+
+  it('is marked on the ground while nothing stands there', () => {
+    const { world, structures, construction, render } = scene();
+    render();
+    const footprint = [0, 1].flatMap((y) => [0, 1].map((x) => ({ x: 6 + x, y: 6 + y })));
+    const { id } = world.getStructureMap().addStructure({ type: 'hospital', footprint, anchor: { x: 6, y: 6 } })!;
+    structures.markTilesChanged(footprint);
+    render();
+    const mark = () => structures.drawn(id)!.standIn;
+    expect(mark()).toMatchObject({ minX: -64, maxX: 64, minY: 0, maxY: 64 });
+    // Not before one can no longer see through it.
+    while (mark() !== null) {
+      expect(structures.drawn(id)!.body.alpha).toBeLessThan(1);
+      construction.step(0.01, true);
+    }
+    expect(structures.drawn(id)!.body.alpha).toBe(1);
+  });
+
+  it.each(['hospital', 'central_station'] as const)('is scaffolding also round a placed %s, lift on lift where it stands', (type) => {
+    const { world, structures, tiles, construction, render, scaffolding } = scene();
+    render();
+    const footprint = [0, 1].flatMap((y) => [0, 1].map((x) => ({ x: 6 + x, y: 4 + y })));
+    const { id } = world.getStructureMap().addStructure({ type, footprint, anchor: { x: 6, y: 4 } })!;
+    structures.markTilesChanged(footprint);
+    render();
+    const [work] = construction.underWay();
+    expect(work.lifts.length).toBeGreaterThan(2);
+    construction.step(work.seconds / 2, true);
+    render();
+    const { body } = structures.drawn(id)!;
+    const z = tiles.getDepthOrder().zIndexAt(6, 4);
+    const seen = scaffolding.children.map(({ x, y, zIndex }) => ({ x, y, zIndex: zIndex - z }));
+    expect(seen).toEqual(work.lifts.flatMap(({ rect, z: high, inside }) => {
+      const foot = fracToLocal(rect.x0, rect.y0, high);
+      const at = { x: body.x + foot.x, y: body.y + foot.y };
+      return [{ ...at, zIndex: expect.closeTo(-0.3) }, { ...at, zIndex: expect.closeTo(inside ? -0.3 : 0.3) }];
+    }));
+  });
+
+  it('lies in this order: scaffolding, the line round the building, the building, what stood there, scaffolding', () => {
+    const { tiles, scaffolding, merged } = merging();
+    const layer = new Container();
+    const drawn = tiles.drawn(merged.id)!;
+    new BuildingOutline(layer, 0xffffff).render(drawn, 1);
+    const places = [...new Set(scaffolding.children.map(({ zIndex }) => zIndex))].sort((a, b) => a - b);
+    expect(places).toHaveLength(3);
+    const [back, old, front] = places;
+    const all = [back, layer.children[0].zIndex, drawn.body.zIndex, old, front];
+    expect(all).toEqual([...all].sort((a, b) => a - b));
+    expect(new Set(all).size).toBe(5);
+  });
+
+  it('shares the scaffolding between buildings of one size', () => {
+    const { add, tiles, render, scaffolding } = scene();
+    render();
+    tiles.markBuildingsChanged([1, 5].map((x) => add({ x, y: 1, w: 1, h: 1 }).id));
+    render();
+    const contexts = (scaffolding.children as Graphics[]).map(({ context }) => context);
+    expect(contexts.length).toBeGreaterThan(2);
+    expect(new Set(contexts).size).toBe(2);
+  });
+
+  it('lets a placed structure fade in, as it does a new building', () => {
+    const { world, structures, construction, render } = scene();
+    render();
+    const { id } = world.getStructureMap().addStructure({ type: 'park', footprint: [{ x: 5, y: 1 }], anchor: { x: 5, y: 1 } })!;
+    structures.markTilesChanged([{ x: 5, y: 1 }]);
+    render();
+    const seen = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      construction.step(0.01, true);
+      seen.add(structures.drawn(id)!.body.alpha);
+    }
+    expect(Math.min(...seen)).toBe(0);
+    expect([...seen].filter((alpha) => alpha > 0 && alpha < 1).length).toBeGreaterThan(5);
+    expect(Math.max(...seen)).toBe(1);
   });
 });

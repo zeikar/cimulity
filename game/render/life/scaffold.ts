@@ -24,6 +24,8 @@ const BAY = 0.42;
 export interface Lift {
   rect: FracRect;
   z: number;
+  /** It only carries those above it, up through a lower part of the building, whose walls then hide it. */
+  inside: boolean;
 }
 
 type Group = { rect: FracRect; masses: Mass[] };
@@ -53,7 +55,10 @@ function groupsOf(masses: readonly Mass[]): Group[] {
   return groups;
 }
 
-/** The lifts round a building, from `from` px up. They step in where the building does, and part where its towers do. */
+/**
+ * The lifts round a building. They step in where the building does, and part where its towers do. A tower on a roof `from` px
+ * high has its own from the ground up, because that roof is not there yet while they go up.
+ */
 export function liftsRound(masses: readonly Mass[], from = 0): Lift[] {
   const high = masses.filter(({ rect: { x0, y0, x1, y1 }, top }) => top - from >= LOWEST_PX && Math.min(x1 - x0, y1 - y0) >= THINNEST);
   return groupsOf(high).flatMap(({ rect: { x0, y0, x1, y1 }, masses: group }) => {
@@ -61,7 +66,13 @@ export function liftsRound(masses: readonly Mass[], from = 0): Lift[] {
     const top = Math.max(...group.map((mass) => mass.top).filter((other) => other < lowest + LOWEST_PX));
     const count = Math.max(1, Math.round((top - from) / LIFT_PX));
     const rect = { x0: x0 - ROOM, y0: y0 - ROOM, x1: x1 + ROOM, y1: y1 + ROOM };
-    return [...Array.from({ length: count }, (_, i) => ({ rect, z: from + i * LIFT_PX })), ...liftsRound(group, top)];
+    // A little closer together, so that they end at the roof.
+    const under = Math.ceil(from / LIFT_PX);
+    return [
+      ...Array.from({ length: under }, (_, i) => ({ rect, z: (i * from) / under, inside: true })),
+      ...Array.from({ length: count }, (_, i) => ({ rect, z: from + i * LIFT_PX, inside: false })),
+      ...liftsRound(group, top),
+    ];
   });
 }
 

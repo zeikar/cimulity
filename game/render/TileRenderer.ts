@@ -296,13 +296,15 @@ export class TileRenderer {
   /** A building as it is drawn now, null if it is not in view. */
   drawn(id: number): Drawn | null {
     const entry = this.buildingById.get(id);
-    return entry ? { body: entry.displayObject, silhouette: entry.visual.getSilhouette(entry.displayObject) } : null;
+    return entry
+      ? { body: entry.displayObject, silhouette: entry.visual.getSilhouette(entry.displayObject), standIn: this.construction.standIn(entry.resize) }
+      : null;
   }
 
   private siteOf({ displayObject, visual, rect }: BuildingEntry): Site {
+    const silhouette = visual.getSilhouette(displayObject);
     return {
-      rect, at: { x: displayObject.x, y: displayObject.y },
-      top: groundMiddle(rect).y - visual.getSilhouette(displayObject).minY, ...visual.getDrawing(displayObject),
+      rect, at: { x: displayObject.x, y: displayObject.y }, top: groundMiddle(rect).y - silhouette.minY, silhouette, ...visual.getDrawing(displayObject),
     };
   }
 

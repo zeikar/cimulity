@@ -12,6 +12,8 @@ import { OUTLINE_PX, type Silhouette } from './buildingPick';
 export interface Drawn {
   body: Container;
   silhouette: Silhouette;
+  /** What is seen there at full height while one can see through `body`, which then hides no line behind it. */
+  standIn: Silhouette | null;
 }
 
 /** Bottom one first: how far each line reaches beyond the building, in px. The dark one separates it from pale walls and bright grass. */
@@ -32,7 +34,8 @@ export class BuildingOutline {
       graphics.removeFromParent();
       return;
     }
-    const { body, silhouette } = drawn;
+    const { body, standIn } = drawn;
+    const silhouette = standIn ?? drawn.silhouette;
     if (silhouette !== this.silhouette || lineScale !== this.lineScale) {
       this.silhouette = silhouette;
       this.lineScale = lineScale;
@@ -46,7 +49,8 @@ export class BuildingOutline {
     }
     graphics.position.copyFrom(body.position);
     graphics.origin.copyFrom(body.origin);
-    graphics.scale.copyFrom(body.scale);
+    if (standIn === null) graphics.scale.copyFrom(body.scale);
+    else graphics.scale.set(1);
     // Ranks are whole numbers, and dust lies half a step in front of its building.
     graphics.zIndex = body.zIndex - 0.25;
     if (graphics.parent === null) this.buildingContainer.addChild(graphics);

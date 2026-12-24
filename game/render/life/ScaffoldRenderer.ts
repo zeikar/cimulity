@@ -49,7 +49,7 @@ export class ScaffoldRenderer {
         back.y = front.y = foot - DROP_PX * (1 - stands);
         back.alpha = front.alpha = Math.min(1, 2 * stands);
         back.zIndex = z + BEHIND;
-        front.zIndex = z + IN_FRONT;
+        front.zIndex = z + (lift.inside ? BEHIND : IN_FRONT);
       }
       for (const building of old) {
         building.alpha = t < SCAFFOLD_UP ? 1 : 0;

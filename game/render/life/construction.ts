@@ -11,7 +11,7 @@ import type { Rect } from '../../core/buildingFootprint';
 import type { TileCoord, ScreenCoord } from '../../types/coordinates';
 import { hash01, type Mass } from '../visuals/polygon/buildingKit';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
-import type { PickTarget } from '../buildingPick';
+import { silhouetteOf, type PickTarget, type Silhouette } from '../buildingPick';
 import type { DepthOrder } from '../depthOrder';
 import type { Puff } from './chimneySmoke';
 import { clamp01 } from './quadWriter';
@@ -30,9 +30,8 @@ const TALLEST = [162, 2] as const;
 const WAVE = [0.05, 0.45] as const;
 /** The part of its height at which a new building comes into sight. */
 const NEW_HEIGHT = 0.4;
-/** Smoke comes in over the first time once the building stands, and is gone after the second when work begins. */
+/** Smoke comes in over this time once the building stands. */
 const FIRST_SMOKE_SECONDS = 0.8;
-const LAST_SMOKE_SECONDS = 0.15;
 
 const DUST_SECONDS = { built: 0.6, demolished: 0.75 } as const;
 
@@ -44,6 +43,7 @@ export interface Site {
   top: number;
   masses: readonly Mass[];
   drawing: GraphicsContext;
+  silhouette: Silhouette;
 }
 
 /** Gives a drawing a part of its height, and an opacity. */
@@ -54,6 +54,8 @@ export interface Work {
   site: Site;
   /** What stood there: seen until the scaffolding is up. */
   before: readonly Site[];
+  /** The shape of all that together, or of the bare ground, from where the new drawing is placed. */
+  standIn: Silhouette;
   /** None round what lies flat, like a park. */
   lifts: readonly Lift[];
   start: number;
@@ -87,6 +89,13 @@ export function lookAt(t: number, { site, before }: Pick<Work, 'site' | 'before'
     height: isNew && x === 0 ? 0 : from + (1 - from) * x * x * (3 - 2 * x),
     opacity: isNew ? clamp01(4 * x) : t < SCAFFOLD_UP ? 0 : 1,
   };
+}
+
+function standInFor({ rect: { w, h }, at }: Site, before: readonly Site[]): Silhouette {
+  if (before.length === 0) return silhouetteOf([{ points: [fracToLocal(0, 0, 0), fracToLocal(w, 0, 0), fracToLocal(w, h, 0), fracToLocal(0, h, 0)] }]);
+  return silhouetteOf(before.flatMap(({ silhouette, at: old }) => silhouette.shapes.map((shape) => (
+    { ...shape, points: shape.points.map(({ x, y }) => ({ x: x + old.x - at.x, y: y + old.y - at.y })) }
+  ))));
 }
 
 /** The puffs of a cloud of dust, back to front, or none once it has settled. */
@@ -166,7 +175,9 @@ export class Construction {
     const wait = Math.min(WAVE[0], WAVE[1] / sites.length);
     const order = [...sites].sort(({ site: { rect: a } }, { site: { rect: b } }) => a.x + a.y - b.x - b.y || a.x - b.x);
     order.forEach(({ site, before, resize }, i) => {
-      const work = { site, before, lifts: liftsRound(site.masses), start: this.clock + i * wait, seconds: buildSeconds(site.top) };
+      const work = {
+        site, before, standIn: standInFor(site, before), lifts: liftsRound(site.masses), start: this.clock + i * wait, seconds: buildSeconds(site.top),
+      };
       this.works.set(resize, work);
       this.size(resize, work);
       this.dusts.push({ site, kind: 'built', start: work.start });
@@ -184,12 +195,16 @@ export class Construction {
     if (work && work.start > this.clock) this.dusts = this.dusts.filter(({ site, kind }) => kind !== 'built' || site !== work.site);
   }
 
+  /** What to outline instead of a drawing as long as one can see through it, or null. */
+  standIn(resize: Resize): Silhouette | null {
+    const work = this.works.get(resize);
+    return work !== undefined && lookAt(this.progress(work), work).opacity < 1 ? work.standIn : null;
+  }
+
   /** How far the building with its corner on `tile` is in use, 0..1: 0 while work goes on there, and what lies on its roof must wait. */
   inUse({ x, y }: TileCoord): number {
-    for (const { site: { rect }, before, start, seconds } of this.works.values()) {
-      if (rect.x !== x || rect.y !== y) continue;
-      const age = this.clock - start;
-      return clamp01(Math.max(before.length > 0 ? 1 - age / LAST_SMOKE_SECONDS : 0, (age - seconds) / FIRST_SMOKE_SECONDS));
+    for (const { site: { rect }, start, seconds } of this.works.values()) {
+      if (rect.x === x && rect.y === y) return clamp01((this.clock - start - seconds) / FIRST_SMOKE_SECONDS);
     }
     return 1;
   }

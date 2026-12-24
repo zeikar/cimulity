@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Mass } from '../visuals/polygon/buildingKit';
+import { STATION_MASSES } from '../visuals/polygon/centralStationGeometry';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
 import { drawZoneBuilding, type ZoneLook } from '../visuals/polygon/zoneBuildings';
 import { LIFT_PX, SCAFFOLD_DOWN, SCAFFOLD_UP, liftShapes, liftStands, liftsRound, type Lift } from './scaffold';
@@ -61,6 +62,22 @@ describe('liftStands', () => {
     expect(at((SCAFFOLD_UP + SCAFFOLD_DOWN) / 2)).toEqual([1, 1, 1, 1, 1]);
     expect(at(1)).toEqual([0, 0, 0, 0, 0]);
     for (let t = 0; t <= 1; t += 0.01) at(t).forEach((stands, i, all) => { if (i > 0 && stands > 0) expect(all[i - 1]).toBeCloseTo(1); });
+  });
+
+  it.each([
+    ['Central Station', STATION_MASSES],
+    ['the fire station', drawCivicBuilding('fire_station', 1).masses],
+    ['a tower on a tower on a base', [box(0, 0, 3, 3, 18), box(0.5, 0.5, 2.5, 2.5, 45), box(1, 1, 2, 2, 90)]],
+  ])('reaches down to the ground also where %s steps in', (_, masses) => {
+    const steps = liftsRound(masses);
+    expect(new Set(steps.map(({ rect }) => rect.x1)).size).toBeGreaterThan(1);
+    for (let t = 0; t <= 1; t += 0.01) {
+      const seen = steps.filter((lift) => liftStands(lift, topOf(steps), t) > 0);
+      for (const { rect, z } of seen) {
+        const below = seen.filter((other) => other.rect.x1 === rect.x1 && other.z < z && other.z + LIFT_PX >= z - 0.01);
+        expect(z === 0 || below.some((other) => liftStands(other, topOf(steps), t) >= 0.5)).toBe(true);
+      }
+    }
   });
 
   it('shows nothing before its turn or after its time', () => {

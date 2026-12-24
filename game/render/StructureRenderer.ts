@@ -36,8 +36,9 @@ function draw(structure: Structure): Entry {
   entry.body.origin = entry.shadow.origin = groundMiddle(structureFootprintSize(structure.type));
   return {
     ...entry,
-    resize(height) {
+    resize(height, opacity) {
       entry.body.scale.y = height;
+      entry.body.alpha = opacity;
       entry.shadow.scale.set(height);
     },
   };
@@ -45,7 +46,7 @@ function draw(structure: Structure): Entry {
 
 function siteOf({ type, anchor, body, silhouette, masses, faces }: Entry): Site {
   const rect = { ...anchor, ...structureFootprintSize(type) };
-  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawing: faces };
+  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawing: faces, silhouette };
 }
 
 function drawingOf(structure: Structure): Omit<Entry, 'anchor' | 'resize'> {
@@ -155,7 +156,8 @@ export class StructureRenderer {
 
   /** A structure as it is drawn now, null if it is not in view. */
   drawn(id: number): Drawn | null {
-    return this.byId.get(id) ?? null;
+    const entry = this.byId.get(id);
+    return entry ? { body: entry.body, silhouette: entry.silhouette, standIn: this.construction.standIn(entry.resize) } : null;
   }
 
   destroy(): void {
