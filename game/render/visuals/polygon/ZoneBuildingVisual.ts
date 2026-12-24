@@ -1,44 +1,100 @@
 import { Container, Graphics, type GraphicsContext } from 'pixi.js';
+import type { Rect } from '@/game/core/buildingFootprint';
 import { tileToScreenWithHeight } from '@/game/render/IsoTransform';
 import { silhouetteOf, type Silhouette } from '@/game/render/buildingPick';
 import { groundMiddle } from '@/game/render/life/construction';
 import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
-import type { BuildingKit, Condition, Mass } from './buildingKit';
+import type { BuildingKit, Condition, Mass, Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './paintKit';
 import { drawLowBlock } from './lowBlock';
+import type { Street } from '../../streetSides';
+import { bodyShapes, frontShapes } from './streetFront';
 import { drawZoneBuilding, lookKey, zoneLookOf } from './zoneBuildings';
 
-interface Drawing {
+interface Painted {
   faces: GraphicsContext;
   /** Drawn the first time a data view shows it. */
   grey?: GraphicsContext;
+}
+
+interface Drawing extends Painted {
   shadow: GraphicsContext;
-  badge: Point;
   silhouette: Silhouette;
+  badge: Point;
   masses: readonly Mass[];
 }
 
-interface Look extends Drawing {
+/** What lies on the walls at the street. */
+interface Front extends Painted {
+  /** Of the body too. */
+  silhouette: Silhouette;
+}
+
+/** The body is the same from every side, so that a turn draws only the fronts again. */
+interface Look {
   key: string;
+  /** With the doors and signs of every street. */
+  shapes: readonly Shape[];
+  body: Drawing;
+  /** Null where there is nothing to draw: a home from behind. */
+  fronts: Map<Street, Front | null>;
   /** Mounted buildings that have it. */
   users: number;
 }
 
-function paint(kit: BuildingKit): Drawing {
-  return { faces: paintFaces(kit), shadow: paintShadow(kit.masses), badge: kit.badge, silhouette: silhouetteOf(kit.shapes), masses: kit.masses };
+/** What a building shows. */
+interface Shown {
+  body: Drawing;
+  front: Front | null;
+}
+
+interface Mounted {
+  body: Graphics;
+  front: Graphics;
+  shadow: Graphics;
+  look: Look;
+  shown: Shown;
+  tint: number | null;
+}
+
+function paint(kit: BuildingKit, shapes = kit.shapes): Drawing {
+  return { faces: paintFaces({ shapes }), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(shapes), badge: kit.badge, masses: kit.masses };
 }
 
 /** Drawings kept at least, for buildings out of view that come back. */
 const MAX_UNUSED = 400;
 
-function destroyDrawing({ faces, grey, shadow }: Drawing): void {
+function destroyPainted({ faces, grey }: Painted): void {
   faces.destroy();
   grey?.destroy();
-  shadow.destroy();
 }
 
-function conditionOf(input: BuildingVisualInput): Condition {
+function destroyLook({ body, fronts }: Look): void {
+  for (const painted of [body, ...fronts.values()]) if (painted) destroyPainted(painted);
+  body.shadow.destroy();
+}
+
+function contextOf(painted: Painted, tint: number | null): GraphicsContext {
+  return tint === null ? painted.faces : (painted.grey ??= greyContext(painted.faces));
+}
+
+function frontOf(shapes: Shape[], { silhouette }: Drawing): Front | null {
+  if (shapes.length === 0) return null;
+  const own = silhouetteOf(shapes);
+  return {
+    faces: paintFaces({ shapes }),
+    silhouette: {
+      shapes: [...silhouette.shapes, ...shapes.filter((shape) => shape.front)],
+      minX: Math.min(silhouette.minX, own.minX),
+      maxX: Math.max(silhouette.maxX, own.maxX),
+      minY: Math.min(silhouette.minY, own.minY),
+      maxY: Math.max(silhouette.maxY, own.maxY),
+    },
+  };
+}
+
+function conditionOf(input: Pick<BuildingVisualInput, 'abandoned' | 'powered'>): Condition {
   if (input.abandoned) return 'derelict';
   return input.powered ? 'normal' : 'unpowered';
 }
@@ -55,25 +111,32 @@ export class ZoneBuildingVisual implements BuildingVisual {
   private readonly unused = new Set<Look>();
   /** The low blocks, by size. */
   private readonly blocks = new Map<string, Drawing>();
-  /** Per mounted body. Drop shadows are its siblings, so they can sort below every building. */
-  private readonly mounted = new WeakMap<Container, { shadow: Graphics; look: Look; shown: Drawing; tint: number | null }>();
+  /** Per mounted building. Drop shadows are its siblings, so they can sort below every building. */
+  private readonly mounted = new WeakMap<Container, Mounted>();
 
-  private look(input: BuildingVisualInput): Look {
+  private look(input: Omit<BuildingVisualInput, 'street'>): Look {
     const condition = conditionOf(input);
     const zoneLook = zoneLookOf({ ...input, id: input.buildingId });
     const key = `${lookKey(zoneLook)}:${condition}`;
-    let look = this.looks.get(key);
-    if (look === undefined) {
-      look = { ...paint(drawZoneBuilding({ ...zoneLook, condition })), key, users: 0 };
-      this.looks.set(key, look);
-      this.unused.add(look);
+    let found = this.looks.get(key);
+    if (found === undefined) {
+      const kit = drawZoneBuilding({ ...zoneLook, condition });
+      found = { key, shapes: kit.shapes, body: paint(kit, bodyShapes(kit.shapes)), fronts: new Map(), users: 0 };
+      this.looks.set(key, found);
+      this.unused.add(found);
     }
-    return look;
+    return found;
   }
 
   /** What to draw for a building with this look now. */
-  private shownFor(look: Look, { structureRect: { w, h } }: BuildingVisualInput): Drawing {
-    if (!this.low) return look;
+  private shownFor({ shapes, body, fronts }: Look, { street, structureRect }: BuildingVisualInput): Shown {
+    if (this.low) return { body: this.block(structureRect), front: null };
+    let front = fronts.get(street);
+    if (front === undefined) fronts.set(street, (front = frontOf(frontShapes(shapes, street), body)));
+    return { body, front };
+  }
+
+  private block({ w, h }: Rect): Drawing {
     const size = `${w}x${h}`;
     let block = this.blocks.get(size);
     if (block === undefined) this.blocks.set(size, (block = paint(drawLowBlock(w, h))));
@@ -92,7 +155,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
       if (this.unused.size <= Math.max(MAX_UNUSED, this.looks.size - this.unused.size)) break;
       this.unused.delete(oldest);
       this.looks.delete(oldest.key);
-      destroyDrawing(oldest);
+      destroyLook(oldest);
     }
   }
 
@@ -100,84 +163,95 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const look = this.look(input);
     this.use(look);
     const shown = this.shownFor(look, input);
-    const body = new Graphics(shown.faces);
-    const shadow = new Graphics(shown.shadow);
-    shadow.zIndex = SHADOW_Z;
-    parent.addChild(shadow, body);
-    this.mounted.set(body, { shadow, look, shown, tint: null });
-    this.update(input, body);
-    return body;
+    const drawn: Mounted = { body: new Graphics(shown.body.faces), front: new Graphics(shown.front?.faces), shadow: new Graphics(shown.body.shadow), look, shown, tint: null };
+    drawn.front.visible = shown.front !== null;
+    const building = new Container({ children: [drawn.body, drawn.front] });
+    drawn.shadow.zIndex = SHADOW_Z;
+    parent.addChild(drawn.shadow, building);
+    this.mounted.set(building, drawn);
+    this.update(input, building);
+    return building;
   }
 
-  update(input: BuildingVisualInput, body: Container): void {
-    const drawn = this.mounted.get(body);
-    if (!(body instanceof Graphics) || drawn === undefined) return;
+  private show({ body, front, shadow, shown, tint }: Mounted): void {
+    shadow.context = shown.body.shadow;
+    body.context = contextOf(shown.body, tint);
+    front.visible = shown.front !== null;
+    if (shown.front) front.context = contextOf(shown.front, tint);
+  }
+
+  update(input: BuildingVisualInput, building: Container): void {
+    const drawn = this.mounted.get(building);
+    if (drawn === undefined) return;
     const before = drawn.look;
     const look = this.look(input);
     if (before !== look) this.use(look);
     drawn.look = look;
     const shown = this.shownFor(look, input);
-    if (drawn.shown !== shown) {
+    if (drawn.shown.body !== shown.body || drawn.shown.front !== shown.front) {
       drawn.shown = shown;
-      drawn.shadow.context = shown.shadow;
-      this.setTint(body, drawn.tint);
+      this.show(drawn);
     }
     if (before !== look) this.release(before);
     const { x, y } = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
-    body.position.set(x, y);
+    building.position.set(x, y);
     drawn.shadow.position.set(x, y);
-    body.origin = drawn.shadow.origin = groundMiddle(input.structureRect);
+    building.origin = drawn.shadow.origin = groundMiddle(input.structureRect);
   }
 
-  setHeight(body: Container, height: number, opacity: number): void {
-    body.scale.y = height;
-    body.alpha = opacity;
-    const shadow = this.mounted.get(body)?.shadow;
+  setHeight(building: Container, height: number, opacity: number): void {
+    building.scale.y = height;
+    building.alpha = opacity;
+    const shadow = this.mounted.get(building)?.shadow;
     shadow?.scale.set(height);
     // At 0 what stood here before is drawn instead, and has no shadow of its own.
     if (shadow) shadow.alpha = opacity || 1;
   }
 
-  setTint(body: Container, tint: number | null): void {
-    const drawn = this.mounted.get(body);
-    if (!(body instanceof Graphics) || drawn === undefined) return;
-    const { shown } = drawn;
+  setTint(building: Container, tint: number | null): void {
+    const drawn = this.mounted.get(building);
+    if (drawn === undefined) return;
     drawn.tint = tint;
-    body.context = tint === null ? shown.faces : (shown.grey ??= greyContext(shown.faces));
-    body.tint = tint ?? 0xffffff;
+    this.show(drawn);
+    building.tint = tint ?? 0xffffff;
   }
 
-  unmount(body: Container): void {
-    const drawn = this.mounted.get(body);
-    if (!(body instanceof Graphics) || drawn === undefined) return;
-    destroySharing(drawn.shadow);
-    destroySharing(body);
+  unmount(building: Container): void {
+    const drawn = this.mounted.get(building);
+    if (drawn === undefined) return;
+    for (const graphics of [drawn.shadow, drawn.body, drawn.front]) destroySharing(graphics);
+    building.destroy();
     this.release(drawn.look);
   }
 
-  getBadgePoint(input: BuildingVisualInput): Point {
+  getBadgePoint(input: Omit<BuildingVisualInput, 'street'>): Point {
     const origin = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
-    const { badge } = this.shownFor(this.look(input), input);
+    const { badge } = this.low ? this.block(input.structureRect) : this.look(input).body;
     return { x: origin.x + badge.x, y: origin.y + badge.y };
   }
 
-  getSilhouette(body: Container): Silhouette {
-    return this.shownBy(body).silhouette;
+  getSilhouette(building: Container): Silhouette {
+    const { body, front } = this.shownBy(building);
+    return (front ?? body).silhouette;
   }
 
-  getDrawing(body: Container): { drawing: GraphicsContext; masses: readonly Mass[] } {
-    const { faces, masses } = this.shownBy(body);
-    return { drawing: faces, masses };
+  getDrawings(building: Container): { drawings: GraphicsContext[]; masses: readonly Mass[] } {
+    const { body, front } = this.shownBy(building);
+    return { drawings: front ? [body.faces, front.faces] : [body.faces], masses: body.masses };
   }
 
-  private shownBy(body: Container): Drawing {
-    const drawn = this.mounted.get(body);
+  private shownBy(building: Container): Shown {
+    const drawn = this.mounted.get(building);
     if (drawn === undefined) throw new Error('ZoneBuildingVisual: not a mounted building');
     return drawn.shown;
   }
 
   dispose(): void {
-    for (const drawing of [...this.looks.values(), ...this.blocks.values()]) destroyDrawing(drawing);
+    for (const look of this.looks.values()) destroyLook(look);
+    for (const block of this.blocks.values()) {
+      destroyPainted(block);
+      block.shadow.destroy();
+    }
     this.looks.clear();
     this.blocks.clear();
     this.unused.clear();

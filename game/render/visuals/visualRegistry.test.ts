@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import { GraphicsContext } from 'pixi.js';
 import { VisualRegistry } from './visualRegistry';
 import { TileType } from '@/game/core/Tile';
 import { buildPixiAppRegistry } from '@/game/render/TileRenderer';
@@ -27,7 +26,7 @@ function makeBuildingVisual(dispose?: () => void): BuildingVisual {
     dispose,
     getBadgePoint: () => ({ x: 0, y: 0 }),
     setTint: vi.fn(),
-    setHeight: vi.fn(), getDrawing: () => ({ drawing: new GraphicsContext(), masses: [] }),
+    setHeight: vi.fn(), getDrawings: () => ({ drawings: [], masses: [] }),
     getSilhouette: () => silhouetteOf([]),
   };
 }

@@ -1,11 +1,11 @@
 /** Recipes for factories: halls with metal roofs, loading doors with a yellow edge, and banded stacks from level 3. Pure. */
 
-import { both, wallPx, type Axis, type BuildingKit, type RoundSection, type Walls } from './buildingKit';
+import { both, wallPx, type Axis, type BuildingKit, type RoundSection, type Wall, type Walls } from './buildingKit';
 import { HAZARD, LOADING_DOOR, PLANT_PLINTH, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, SKYLIGHT, STACKS, TANK, VENT } from '../style/buildingColors';
 import { CONCRETE, CRATE, METAL_DARK, WHITE, WOOD } from '../style/sharedColors';
 import { PLANT_YARD } from '../style/yardColors';
 import type { FracRect } from './massingGeometry';
-import { longAxis, lot, onAxis, rectOnAxis, split, type Span } from './recipeParts';
+import { BOTH_SIDES, endSide, longAxis, longSide, lot, onAxis, rectOnAxis, split, type Span } from './recipeParts';
 import { silhouetteTopPx, type ZoneLook } from './zoneLooks';
 
 const HALL_WINDOWS = { ...PLANT_WINDOWS, pitch: 8, fill: 0.7 };
@@ -54,7 +54,8 @@ export function factory(k: BuildingKit, look: ZoneLook): void {
   if (siloApron > 0) {
     const crossLength = across[1] - across[0];
     const wanted = density === 0 ? 1 : 2 * Math.floor(crossLength / 0.8);
-    const count = Math.max(1, Math.min(wanted, Math.floor(crossLength / 0.42)));
+    // One less than there is room for: a street can be on this side too, and its loading door must be seen.
+    const count = Math.max(1, Math.min(wanted, Math.floor(crossLength / 0.42) - 1));
     for (let i = 0; i < count; i++) silo(k, ...onAxis(axis, long - 0.3, across[0] + 0.22 + i * 0.42), [22, 32, 42][density] + (i % 2) * 4);
   }
 }
@@ -65,7 +66,10 @@ type Shed = (k: BuildingKit, r: FracRect, axis: Axis, top: number, style: PlantS
 
 const SHEDS: readonly Shed[] = [
   (k, r, axis, top, { wall }) => loadingDoors(k, k.gable(r, 0, top - 5, 5, axis, wall, PLANT_ROOFS[1]), top),
-  (k, r, axis, top, { wall, metal }) => loadingDoors(k, k.vault(r, axis, 0, 5, top - 5, wall, metal), 8),
+  (k, r, axis, top, { wall, metal }) => {
+    // Under the arch there is room for a higher door.
+    for (const w of both(k.vault(r, axis, 0, 5, top - 5, wall, metal))) loadingWall(k, w, w.side === endSide(axis) ? 12 : 8);
+  },
   // A workshop beside a yard with crates.
   (k, r, axis, top, { wall, second }) => {
     const [hall, yard] = split(r, axis, 0.6);
@@ -76,11 +80,12 @@ const SHEDS: readonly Shed[] = [
     k.prop({ x0: x - 0.18, y0: y - 0.12, x1: x, y1: y + 0.06 }, 0, 8, WOOD, CRATE);
   },
   (k, r, axis, top, { wall, metal }) => loadingDoors(k, k.wedge(r, 0, top - 6, top + 1, axis, wall, metal), top - 5),
-  // A shed and a tank.
+  // A shed and a tank, which stands clear of the door.
   (k, r, axis, top, { wall, metal }) => {
     const [hall, yard] = split(r, axis, 0.62);
     loadingDoors(k, k.gable(hall, 0, top - 6, 6, axis === 'x' ? 'y' : 'x', wall, metal), top - 2);
-    k.round((yard.x0 + yard.x1) / 2, (yard.y0 + yard.y1) / 2, [[0, 0.14, TANK.body], [6, 0.14, TANK.band], [8, 0.14, TANK.body], [13, 0.14, 0]], TANK.cap);
+    const [x, y] = axis === 'x' ? [(yard.x0 + yard.x1) / 2, yard.y0 + 0.16] : [yard.x0 + 0.16, (yard.y0 + yard.y1) / 2];
+    k.round(x, y, [[0, 0.14, TANK.body], [6, 0.14, TANK.band], [8, 0.14, TANK.body], [13, 0.14, 0]], TANK.cap);
   },
 ];
 
@@ -118,20 +123,22 @@ const HALLS: readonly Hall[] = [
     const walls = k.gable(strip, top - 11, 6, 6, axis, second, metal);
     for (const w of both(walls)) k.windows(w, 1.5, 5, 9, { pitch: 7, fill: 0.8, share: 1, lit: SKYLIGHT, dark: SKYLIGHT });
   },
-  // Half a hall, half tanks.
-  (k, axis, along, across, top, level, density, { wall, metal }) => {
+  // Half a hall, half tanks, and in front of them a loading dock: they would hide the doors of the hall.
+  (k, axis, along, across, top, level, density, { wall, second, metal }) => {
     const length = along[1] - along[0];
     const cut = along[0] + length * (level === 2 ? 0.55 : 0.5);
     const rise = 7;
     const hall = rectOnAxis(axis, [along[0], cut], across);
-    loadingDoors(k, k.sawtooth(hall, axis, { h: top - rise, teeth: Math.max(1, Math.round((cut - along[0]) / 0.5)), rise, wall, roof: metal, glass: SKYLIGHT }), top - rise);
+    loadingDoors(k, k.sawtooth(hall, axis, { h: top - rise, teeth: Math.max(1, Math.round((cut - along[0]) / 0.5)), rise, wall, roof: metal, glass: SKYLIGHT }), top - rise, [longSide(axis)]);
     const width = across[1] - across[0];
     const radius = Math.min((along[1] - cut) * 0.44, width * 0.23, 0.34);
     const count = Math.max(1, Math.floor(width / (radius * 2.15)));
     const rows = Math.max(1, Math.floor((along[1] - cut) / (radius * 2.3)));
     for (let j = 0; j < rows; j++) for (let i = 0; i < count; i++) {
       const height = Math.max(11, top - 12) - (i % 2) * 4 + density * 3;
-      tank(k, ...onAxis(axis, cut + ((along[1] - cut) * (j + 0.5)) / rows + 0.02, across[0] + (width * (i + 0.5)) / count), radius, height);
+      const [a, b] = [cut + ((along[1] - cut) * (j + 0.5)) / rows + 0.02, across[0] + (width * (i + 0.5)) / count];
+      if (j < rows - 1 || i < count - 1) tank(k, ...onAxis(axis, a, b), radius, height);
+      else loadingDoors(k, k.box(rectOnAxis(axis, [a - radius * 0.9, along[1]], [b - radius * 0.9, across[1]]), 0, 12, second, metal), 12);
     }
   },
   // Blocks of different height with pipes over them.
@@ -232,20 +239,25 @@ function badgeClearOfStacks(k: BuildingKit, axis: Axis, along: Span, across: Spa
   k.moveBadge(...onAxis(axis, along[0] + (along[1] - along[0]) * a, across[0] + (across[1] - across[0]) * b));
 }
 
-/** Dark plinth and loading doors on both walls, and a row of windows when the hall is high enough. */
-function loadingDoors(k: BuildingKit, walls: Walls, height: number): void {
-  for (const w of both(walls)) {
-    k.patch(w, 0, 1, 0, 2, PLANT_PLINTH);
-    const count = Math.max(1, Math.floor(w.tiles / 0.8));
-    const half = Math.min(0.32, wallPx(w, 5.5));
-    const doorTop = Math.min(12, height - 3);
-    for (let i = 0; i < count; i++) {
-      const u = (i + 0.5) / count;
+function loadingDoors(k: BuildingKit, walls: Walls, height: number, sides = BOTH_SIDES): void {
+  for (const w of both(walls)) loadingWall(k, w, height, sides.includes(w.side));
+}
+
+/** Loading doors at the street, and on any other side air vents in their places. A row of windows when the hall is high enough. */
+function loadingWall(k: BuildingKit, w: Wall, height: number, hasDoors = true): void {
+  k.patch(w, 0, 1, 0, 2, PLANT_PLINTH);
+  const count = Math.max(1, Math.floor(w.tiles / 0.8));
+  const half = Math.min(0.32, wallPx(w, 5.5));
+  if (height > 22) k.windows(w, height - 8, height - 4, 1, HALL_WINDOWS);
+  else if (height > 11 && count === 1) for (const from of [0.05, 0.5 + half + 0.05]) k.windows(w, 5, 9, 1, { ...HALL_WINDOWS, u0: from, u1: from + 0.4 - half });
+  const doorTop = Math.min(12, height - 3);
+  const places = Array.from({ length: count }, (_, i) => (i + 0.5) / count);
+  for (const u of places) for (const z of [2.5, 5, 7.5]) if (z + 1.4 < doorTop) k.patch(w, u - half * 0.9, u + half * 0.9, z, z + 1.4, VENT);
+  if (hasDoors) k.atStreet(w.side, () => {
+    for (const u of places) {
       k.patch(w, u - half, u + half, 0, doorTop, LOADING_DOOR);
       k.patch(w, u - half, u + half, Math.max(3, doorTop - 3), doorTop, HAZARD);
     }
-    if (height > 22) k.windows(w, height - 8, height - 4, 1, HALL_WINDOWS);
-    else if (height > 11 && count === 1) for (const from of [0.05, 0.5 + half + 0.05]) k.windows(w, 5, 9, 1, { ...HALL_WINDOWS, u0: from, u1: from + 0.4 - half });
-  }
+  });
 }
 

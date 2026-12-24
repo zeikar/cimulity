@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Container, type Graphics } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { World } from '../../core/World';
 import { TileRenderer } from '../TileRenderer';
 import { Construction } from './construction';
@@ -25,7 +25,8 @@ describe('ScaffoldRenderer', () => {
       tiles.render(world);
       scaffold.render(construction, tiles.getDepthOrder());
     };
-    const destroyed = () => (layer.children as Graphics[]).filter(({ context }) => context.destroyed).length;
+    const drawn = () => layer.children.flatMap((child) => (child instanceof Graphics ? [child] : (child.children as Graphics[])));
+    const destroyed = () => drawn().filter(({ context }) => context.destroyed).length;
     frame(0);
     const before = layer.children.length;
 
@@ -39,7 +40,7 @@ describe('ScaffoldRenderer', () => {
     expect(destroyed()).toBe(0);
 
     // All of it is over, and nothing of it stays.
-    const shown = [...construction.underWay()].flatMap((work) => work.before.map(({ drawing }) => drawing));
+    const shown = [...construction.underWay()].flatMap((work) => work.before.flatMap(({ drawings }) => drawings));
     frame(9);
     frame(0);
     expect(layer.children).toHaveLength(before);

@@ -191,7 +191,7 @@ export class DecorationRenderer {
         const objects = pavementObjects(x, y, roadAutoTile(isRoadAt), {
           isRoad: isRoadAt,
           canPlant: (dx, dy) => isOpen(x + dx, y + dy),
-          isShop: (dx, dy) => frontAt(map, { x: x + dx, y: y + dy }, { x, y }) === 'shop',
+          isShop: (dx, dy) => frontAt(map, { x: x + dx, y: y + dy }) === 'shop',
           isWater,
         });
         for (const { key, kind, u, v, scale } of objects) {

@@ -53,8 +53,10 @@ function viewer(world: CityView) {
   const drawings = (layer: Container) =>
     layer.children
       .map((child): [number, string] => {
-        const { context, x, y, tint } = child as Graphics;
-        const shapes = context.instructions.map(({ action, data }) => {
+        const { x, y, tint } = child;
+        // A zone building has two drawings.
+        const parts = child instanceof Graphics ? [child] : (child.children as Graphics[]).filter(({ visible }) => visible);
+        const shapes = parts.flatMap(({ context }) => context.instructions).map(({ action, data }) => {
           const { style, path } = data as { style: { color: number; alpha: number }; path: { instructions: unknown } };
           return [action, style.color, style.alpha, path.instructions];
         });

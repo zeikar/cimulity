@@ -2,7 +2,8 @@ import { GraphicsContext, type Graphics } from 'pixi.js';
 import { OUTLINE_ALPHA, SHADOW_COLOR, SHADOW_LAYERS, ink } from '../style/tone';
 import { shadowPolygons } from './cubeDropShadow';
 import type { Point } from './massingGeometry';
-import type { BuildingKit, Mass } from './buildingKit';
+import type { BuildingKit, Mass, Shape } from './buildingKit';
+import { boxed, boxesMeet, type Boxed } from './streetFront';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
 
@@ -11,22 +12,50 @@ export const SHADOW_Z = -1_000_000;
 
 const flat = (points: ReadonlyArray<Point>) => points.flatMap(({ x, y }) => [x, y]);
 
+/** So many fills back a shape looks for one of its look: a wall with its windows. */
+const LOOK_BACK = 12;
+/** How much farther than its width a line reaches at a pointed corner. */
+const MITER = 2.5;
+
+const isAlike = (a: Shape, b: Shape): boolean =>
+  !a.outline && !b.outline && a.color === b.color && a.line === b.line && (a.alpha ?? 1) === (b.alpha ?? 1);
+
+/**
+ * Shapes of one look share a fill or a stroke, because every one keeps more than a kilobyte in memory. One moves back to those
+ * before it, like the lit windows of a wall, if it lies on nothing in between.
+ */
+function fillsOf(shapes: ReadonlyArray<Shape>): Shape[][] {
+  const fills: Boxed[][] = [];
+  for (const shape of shapes) {
+    const own = boxed(shape);
+    let found: Boxed[] | undefined;
+    for (let i = fills.length - 1; i >= Math.max(0, fills.length - LOOK_BACK); i--) {
+      if (isAlike(fills[i][0].shape, shape)) {
+        found = fills[i];
+        break;
+      }
+      if (fills[i].some((other) => boxesMeet(own, other, (own.reach + other.reach) * MITER))) break;
+    }
+    if (found) found.push(own);
+    else fills.push([own]);
+  }
+  return fills.map((fill) => fill.map(({ shape }) => shape));
+}
+
 export function paintFaces(kit: Pick<BuildingKit, 'shapes'>): GraphicsContext {
   const ctx = new GraphicsContext();
   // Pixi stops batching a context at 200 vertices, and most buildings have more.
   ctx.batchMode = 'batch';
-  kit.shapes.forEach(({ points, color, line, outline, alpha = 1 }, i) => {
-    ctx.poly(flat(points), line === undefined);
-    // Shapes of one look that follow each other share a fill or a stroke: every one keeps more than a kilobyte in memory.
-    const next = kit.shapes[i + 1];
-    if (next && !outline && !next.outline && next.color === color && next.line === line && (next.alpha ?? 1) === alpha) return;
+  for (const shapes of fillsOf(kit.shapes)) {
+    const [{ color, line, outline, alpha = 1 }] = shapes;
+    for (const { points } of shapes) ctx.poly(flat(points), line === undefined);
     if (line !== undefined) {
       ctx.stroke({ color, width: line, alpha, miterLimit: MITER_LIMIT });
-      return;
+      continue;
     }
     ctx.fill({ color, alpha });
     if (outline) ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
-  });
+  }
   return ctx;
 }
 

@@ -96,7 +96,8 @@ describe('UtilityStatusOverlay', () => {
     const overlay = new UtilityStatusOverlay(new Container(), buildings, registry);
     tiles.render(world);
     overlay.render(world, tiles.getDepthOrder(), undefined, new Construction());
-    expect(badge.mock.lastCall![0]).toEqual(mount.mock.lastCall![0]);
+    // The street has no say in it.
+    expect({ ...badge.mock.lastCall![0], street: 'SE' }).toEqual(mount.mock.lastCall![0]);
     expect(badge.mock.lastCall![0]).toMatchObject({ buildingId: id, frontage: 'E' });
     overlay.destroy();
     tiles.destroy();

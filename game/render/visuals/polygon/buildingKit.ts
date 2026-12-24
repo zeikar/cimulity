@@ -8,9 +8,18 @@ import { BOARD, DUST, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildin
 import { CREAM, LEAF, WHITE } from '../style/sharedColors';
 import { LIGHT, OUTLINE_ALPHA, glassInShade, inShade, ink } from '../style/tone';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
+import type { Street } from '@/game/render/streetSides';
 import { fracToLocal, massingBoxFaces, massingGableFaces, type FracRect, type Point } from './massingGeometry';
 
-export type Shape = { points: Point[]; color: number; outline?: boolean; line?: number; alpha?: number };
+export type Shape = {
+  points: Point[];
+  color: number;
+  outline?: boolean;
+  line?: number;
+  alpha?: number;
+  /** Only there with one of these streets: see `atStreet`. */
+  front?: readonly Street[];
+};
 /** A ground rect and the height of what stands on it. */
 export type Mass = { rect: FracRect; top: number };
 /** Middle of the opening in anchor-local px, and half its width. */
@@ -19,9 +28,13 @@ export type Condition = 'normal' | 'unpowered' | 'derelict';
 /** Tile axis a ridge or a row of teeth runs along. */
 export type Axis = 'x' | 'y';
 
+export type Side = 'SW' | 'SE';
+/** The streets that a wall on this side looks at. */
+const STREETS: Record<Side, readonly Street[]> = { SW: ['SW', 'SW+SE'], SE: ['SE', 'SW+SE'] };
+
 /** A visible wall: u in 0..1 left to right on screen, z in px above its base, out in tiles from it. */
 export type Wall = {
-  side: 'SW' | 'SE';
+  side: Side;
   at: (u: number, z: number, out?: number) => Point;
   tiles: number;
   h: number;
@@ -151,6 +164,17 @@ export class BuildingKit {
   /** Put the badge elsewhere on the highest roof. */
   moveBadge(x: number, y: number): void {
     this.badge = fracToLocal(x, y, this.roofZ);
+  }
+
+  /**
+   * What is only there if the wall on one side looks at a street, or only with some streets, and nothing that has a mass or a
+   * roof. Every building of the city draws such a part of its own again after a turn, so let it be small: a door that hides a window.
+   */
+  atStreet(on: Side | readonly Street[], draw: () => void): void {
+    const from = this.shapes.length;
+    draw();
+    const front = typeof on === 'string' ? STREETS[on] : on;
+    for (const shape of this.shapes.slice(from)) shape.front = front;
   }
 
   // ---- plain shapes ----

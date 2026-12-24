@@ -10,6 +10,7 @@ import type { TileType } from '@/game/core/Tile';
 import type { BuildingType } from '@/game/core/Building';
 import type { Frontage, Rect } from '@/game/core/buildingFootprint';
 import type { CornerHeights } from '../terrain/tileCornerHeights';
+import type { Street } from '../streetSides';
 import type { Turn } from '../turn';
 import type { Silhouette } from '../buildingPick';
 import type { Mass } from './polygon/buildingKit';
@@ -66,6 +67,8 @@ export interface BuildingVisualInput {
   frontage: Frontage;
   /** From which side the city is seen, because the look follows the place in core. Test fixtures may omit it. */
   turn?: Turn;
+  /** The walls that look at a street. */
+  street: Street;
   /** Render reads core state; muted derelict variant when true. */
   abandoned: boolean;
   /** Windows are dark when false. */
@@ -94,9 +97,9 @@ export interface BuildingVisual {
   dispose?(): void;
   /** Middle of the building's highest roof (stacks, signs and masts excluded), in the coordinate
    * frame `mount()` uses. The overlay puts status badges here without duplicating geometry math. */
-  getBadgePoint(building: BuildingVisualInput): { x: number; y: number };
+  getBadgePoint(building: Omit<BuildingVisualInput, 'street'>): { x: number; y: number };
   /** What `displayObject` covers as it is drawn now, relative to its position. */
   getSilhouette(displayObject: Container): Silhouette;
-  /** The drawing `displayObject` shows now, without a data view, and the masses it is made of. */
-  getDrawing(displayObject: Container): { drawing: GraphicsContext; masses: readonly Mass[] };
+  /** The drawings `displayObject` shows now, without a data view, the lowest first, and the masses it is made of. */
+  getDrawings(displayObject: Container): { drawings: readonly GraphicsContext[]; masses: readonly Mass[] };
 }

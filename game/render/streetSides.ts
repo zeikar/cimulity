@@ -1,0 +1,33 @@
+/** Which of the two walls that one sees of a building look at a street: only those have its doors, awnings and signs. Pure. */
+
+import type { Frontage, Rect } from '../core/buildingFootprint';
+import { TileType } from '../core/Tile';
+import { depthAxisFromFrontage } from '../core/zoneGrowth';
+import { turnOf, type CityView } from './cityView';
+
+/** By the side of the picture. A turn shows another of the four, but nothing else of the building changes with it. */
+export type Street = 'away' | 'SW' | 'SE' | 'SW+SE';
+
+/** Lies a road beside this side of `rect`? In the picture, like `dx` and `dy`. */
+function isAtRoad(world: CityView, { x, y, w, h }: Rect, dx: number, dy: number): boolean {
+  const map = world.getMap();
+  for (let i = 0; i < (dx === 0 ? w : h); i++) {
+    const [tx, ty] = dx === 0 ? [x + i, dy > 0 ? y + h : y - 1] : [dx > 0 ? x + w : x - 1, y + i];
+    if (map.getTile(tx, ty)?.type === TileType.ROAD) return true;
+  }
+  return false;
+}
+
+/**
+ * Every wall beside a road is a front, so a corner building has two. `frontage`, in core, is one also when its road is gone.
+ * Placed buildings have none: without any road theirs is the south side.
+ */
+export function streetOf(world: CityView, rect: Rect, frontage?: Frontage): Street {
+  const isLonely = frontage === undefined && ![[0, 1], [1, 0], [0, -1], [-1, 0]].some(([dx, dy]) => isAtRoad(world, rect, dx, dy));
+  const kept = isLonely ? 'S' : frontage;
+  const inwards = kept && depthAxisFromFrontage(kept);
+  const way = inwards && turnOf(world).way({ x: -inwards.dx, y: -inwards.dy });
+  const sw = way?.y === 1 || isAtRoad(world, rect, 0, 1);
+  const se = way?.x === 1 || isAtRoad(world, rect, 1, 0);
+  return sw && se ? 'SW+SE' : sw ? 'SW' : se ? 'SE' : 'away';
+}

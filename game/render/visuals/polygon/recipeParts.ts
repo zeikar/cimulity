@@ -1,6 +1,6 @@
 /** Helpers that the recipes for homes, offices and factories share. Pure. */
 
-import { both, type Axis, type BuildingKit } from './buildingKit';
+import { both, type Axis, type BuildingKit, type Side } from './buildingKit';
 import type { FracRect } from './massingGeometry';
 import { TRUNK, type LEAF, type LEAF_2 } from '../style/sharedColors';
 
@@ -20,6 +20,12 @@ export const rectOnAxis = (axis: Axis, along: Span, across: Span): FracRect => {
 
 /** The longer side; on a square lot the look decides. */
 export const longAxis = (w: number, h: number, flip: boolean): Axis => (w === h ? (flip ? 'x' : 'y') : w > h ? 'x' : 'y');
+
+/** Of what lies along `axis`: the wall at its end, and the long one. */
+export const endSide = (axis: Axis): Side => (axis === 'x' ? 'SE' : 'SW');
+export const longSide = (axis: Axis): Side => (axis === 'x' ? 'SW' : 'SE');
+/** For a part of a building of which both walls can have a door. */
+export const BOTH_SIDES: readonly Side[] = ['SW', 'SE'];
 
 /** A rect along `axis`, cut at the part `t` of its length: back part, front part. */
 export function split(r: FracRect, axis: Axis, t: number): [FracRect, FracRect] {

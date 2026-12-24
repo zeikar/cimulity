@@ -142,12 +142,15 @@ class Picture {
       const { color, alpha, width } = data.style as { color: number; alpha: number; width?: number };
       return JSON.stringify([action, color, alpha, width, data.path.instructions]);
     }).join();
-    return [this.ground, this.buildings, this.badges].flatMap(({ children }, layer) => children.flatMap((child) => {
+    const seenIn = ({ children }: Container, within: string): string[] => children.flatMap((child) => {
       if (!child.visible || child.alpha === 0) return [];
-      const what = child instanceof Sprite ? `${child.texture.label} ${child.tint}` : `${ofContext((child as Graphics).context)} ${child.tint}`;
-      const { position: { x, y }, scale, zIndex, alpha } = child;
-      return what.startsWith(' ') ? [] : [[layer, x, y, scale.x, scale.y, zIndex, alpha, what].join(' ')];
-    })).sort();
+      const { position: { x, y }, scale, zIndex, alpha, tint } = child;
+      const at = [within, x, y, scale.x, scale.y, zIndex, alpha, tint].join(' ');
+      if (!(child instanceof Sprite || child instanceof Graphics)) return seenIn(child, at);
+      const what = child instanceof Sprite ? child.texture.label : ofContext(child.context);
+      return what === '' ? [] : [`${at} ${what}`];
+    });
+    return [this.ground, this.buildings, this.badges].flatMap((layer, i) => seenIn(layer, `${i}`)).sort();
   }
 
   destroy(): void {
@@ -263,7 +266,8 @@ describe('a city drawn piece by piece', () => {
     const picture = new Picture(town.world);
     const look: Look = { direction: 0, zoom: 1, view: 'none', from: 0, to: SIZE };
     picture.draw(look);
-    const contexts = [...picture.ground.children, ...picture.buildings.children].flatMap((child) => (child instanceof Graphics ? [child.context] : []));
+    const contextsIn = ({ children }: Container): GraphicsContext[] => children.flatMap((child) => (child instanceof Graphics ? [child.context] : contextsIn(child)));
+    const contexts = [...contextsIn(picture.ground), ...contextsIn(picture.buildings)];
     const users = () => contexts.reduce((sum, context) => sum + (context.destroyed ? 0 : context.listenerCount('update')), 0);
     expect(users()).toBeGreaterThan(100);
     // One of two that share a drawing goes, and the other stays.
@@ -300,7 +304,7 @@ describe('what stands on the ground', () => {
       expect(given!.coreTile({ x, y })).toEqual(core);
       if (type === TileType.ROAD) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const front = fronts!(dx, dy);
-        expect(front).toBe(frontAt(world.getMap(), turn.coreTile({ x: x + dx, y: y + dy }), core));
+        expect(front).toBe(frontAt(world.getMap(), turn.coreTile({ x: x + dx, y: y + dy })));
         if (front !== null) seen.fronts++;
       } else {
         expect(slopeMark).toBe(slopeMarkAt(world, core));
@@ -325,7 +329,7 @@ describe('what stands on the ground', () => {
     const turn = new Turn(direction, SIZE, SIZE);
     new TileRenderer(ground, new Container()).render(seenFrom(world, turn));
     const place = ({ x, y }: { x: number; y: number }) => `${(x + 1e-6).toFixed(2)} ${(y + 1e-6).toFixed(2)}`;
-    const drawn = ground.children.flatMap((child) => (child as Graphics).context.instructions).flatMap(({ action, data }) => {
+    const drawn = ground.children.flatMap((child) => (child instanceof Graphics ? child.context.instructions : [])).flatMap(({ action, data }) => {
       if (action !== 'fill' || data.style.color !== TUFT.color) return [];
       return data.path.instructions.filter((part) => part.action === 'poly').map(({ data: [points] }) => place({ x: points[0] - TUFT.shape[0][0], y: points[1] - TUFT.shape[0][1] }));
     });

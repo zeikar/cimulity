@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Container, type Graphics } from 'pixi.js';
+import { Container, type Graphics, type GraphicsContext } from 'pixi.js';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import type { BuildingVisualInput } from '../TileVisual';
 import { SHADOW_Z } from './paintKit';
@@ -13,9 +13,14 @@ const input: BuildingVisualInput = {
   density: 0,
   structureRect: { x: 0, y: 0, w: 1, h: 1 },
   frontage: 'S',
+  street: 'SW',
   abandoned: false,
   powered: true,
 };
+
+const layers = (building: Container) => (building.children as Graphics[]).map(({ context }) => context);
+const bodyOf = (building: Container) => layers(building)[0];
+const colorsOf = ({ instructions }: GraphicsContext) => instructions.map(({ data }) => (data as { style: { color: number } }).style.color);
 
 describe('ZoneBuildingVisual', () => {
   it('adds a building and its shadow, and unmount removes both', () => {
@@ -31,18 +36,36 @@ describe('ZoneBuildingVisual', () => {
   it('shares one drawing per state and swaps it when the power goes', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
-    const [a, b] = [visual.mount(input, parent), visual.mount(input, parent)] as Graphics[];
-    expect(a.context).toBe(b.context);
+    const [a, b] = [visual.mount(input, parent), visual.mount(input, parent)];
+    expect(layers(a).every((drawing, i) => drawing === layers(b)[i])).toBe(true);
     visual.update({ ...input, powered: false }, a);
-    expect(a.context).not.toBe(b.context);
+    expect(bodyOf(a)).not.toBe(bodyOf(b));
     visual.dispose();
+  });
+
+  it('draws only the front again when a turn or a road brings the street to another wall, and keeps it for the way back', () => {
+    const visual = new ZoneBuildingVisual();
+    const building = visual.mount(input, new Container());
+    const [body, front] = layers(building);
+    // From behind there is no door.
+    visual.update({ ...input, street: 'away' }, building);
+    expect(visual.getDrawings(building).drawings.every((drawing) => drawing === body)).toBe(true);
+    expect(building.children.map(({ visible }) => visible)).toEqual([true, false]);
+    visual.update({ ...input, street: 'SE' }, building);
+    expect(bodyOf(building)).toBe(body);
+    expect(layers(building)[1]).not.toBe(front);
+    expect(visual.getDrawings(building).drawings.every((drawing, i) => drawing === layers(building)[i])).toBe(true);
+    visual.update(input, building);
+    expect(layers(building)[1]).toBe(front);
+    visual.dispose();
+    expect([body.destroyed, front.destroyed]).toEqual([true, true]);
   });
 
   it('draws an abandoned building the same with or without power, and unlike any lived-in one', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
     const drawing = (state: Partial<BuildingVisualInput>) =>
-      (visual.mount({ ...input, ...state }, parent) as Graphics).context;
+      bodyOf(visual.mount({ ...input, ...state }, parent));
     const abandoned = drawing({ abandoned: true });
     expect(drawing({ abandoned: true, powered: false })).toBe(abandoned);
     expect(abandoned).not.toBe(drawing({}));
@@ -53,32 +76,34 @@ describe('ZoneBuildingVisual', () => {
   it('takes one grey drawing for every tint, keeps it through an update, and gets its own back', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
-    const [a, b] = [visual.mount(input, parent), visual.mount(input, parent)] as Graphics[];
-    const own = a.context;
+    const [a, b] = [visual.mount(input, parent), visual.mount(input, parent)];
+    const own = layers(a);
     visual.setTint(a, 0xff0000);
     visual.setTint(b, 0x0000ff);
-    expect(a.context).toBe(b.context);
-    expect(a.context).not.toBe(own);
-    const colors = a.context.instructions.map(({ data }) => (data as { style: { color: number } }).style.color);
-    expect(colors.every((color) => (color >> 16) === (color & 0xff))).toBe(true);
-    expect(own.instructions.map(({ data }) => (data as { style: { color: number } }).style.color)).not.toEqual(colors);
+    layers(a).forEach((grey, i) => {
+      expect(grey).toBe(layers(b)[i]);
+      expect(grey).not.toBe(own[i]);
+      expect(colorsOf(grey).every((color) => (color >> 16) === (color & 0xff))).toBe(true);
+      expect(colorsOf(own[i])).not.toEqual(colorsOf(grey));
+    });
     visual.update({ ...input, powered: false }, a);
     expect(a.tint).toBe(0xff0000);
     visual.update(input, a);
     visual.setTint(a, null);
-    expect([a.context, a.tint]).toEqual([own, 0xffffff]);
+    layers(a).forEach((drawing, i) => expect(drawing).toBe(own[i]));
+    expect(a.tint).toBe(0xffffff);
     visual.dispose();
   });
 
-  it('batches both drawings, and lets go of them when the building is unmounted', () => {
+  it('batches its drawings, and lets go of them when the building is unmounted', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
     const body = visual.mount(input, parent);
-    const drawings = (parent.children as Graphics[]).map((g) => g.context);
-    expect(drawings.map((d) => d.batchMode)).toEqual(['batch', 'batch']);
+    const drawings = [(parent.children[0] as Graphics).context, ...layers(body)];
+    expect(drawings.map((d) => d.batchMode)).toEqual(['batch', 'batch', 'batch']);
     visual.unmount(body);
     for (const event of ['update', 'unload'] as const) {
-      expect(drawings.map((d) => d.listenerCount(event))).toEqual([0, 0]);
+      expect(drawings.map((d) => d.listenerCount(event))).toEqual([0, 0, 0]);
     }
     visual.dispose();
   });
@@ -108,16 +133,18 @@ describe('ZoneBuildingVisual', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
     const tower: BuildingVisualInput = { ...input, buildingId: 2, type: 'commercial', level: 5, density: 2 };
-    const [home, office] = [input, tower].map((b) => visual.mount(b, parent)) as Graphics[];
-    const own = office.context;
+    const [home, office] = [input, tower].map((b) => visual.mount(b, parent));
+    const own = bodyOf(office);
     visual.low = true;
     visual.update(input, home);
     visual.update(tower, office);
-    expect(office.context).toBe(home.context);
+    expect(bodyOf(office)).toBe(bodyOf(home));
+    expect(office.children.map(({ visible }) => visible)).toEqual([true, false]);
     expect(-visual.getSilhouette(office).minY).toBeLessThan(20);
     visual.low = false;
     visual.update(tower, office);
-    expect(office.context).toBe(own);
+    expect(bodyOf(office)).toBe(own);
+    expect(office.children.map(({ visible }) => visible)).toEqual([true, true]);
     visual.dispose();
   });
 
@@ -127,38 +154,38 @@ describe('ZoneBuildingVisual', () => {
     const city = Array.from({ length: 1200 }, (_, i): BuildingVisualInput => ({
       ...input, buildingId: i, type: 'commercial', level: 2 + (i % 4), structureRect: { x: i % 60, y: i >> 5, w: 1, h: 1 },
     }));
-    const bodies = city.map((b) => visual.mount(b, parent)) as Graphics[];
-    const drawings = bodies.map((body) => body.context);
+    const bodies = city.map((b) => visual.mount(b, parent));
+    const drawings = bodies.map(bodyOf);
     expect(new Set(drawings).size).toBeGreaterThan(600);
     city.forEach((b, i) => visual.update({ ...b, powered: false }, bodies[i]));
     expect(drawings.some((drawing) => drawing.destroyed)).toBe(false);
     city.forEach((b, i) => visual.update(b, bodies[i]));
-    expect(bodies.every((body, i) => body.context === drawings[i])).toBe(true);
+    expect(bodies.every((body, i) => bodyOf(body) === drawings[i])).toBe(true);
     visual.dispose();
   });
 
   it('lets go of drawings that no building has shown for long, never of one that shows', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
-    const shown = visual.mount(input, parent) as Graphics;
+    const shown = bodyOf(visual.mount(input, parent));
     const at = (x: number, y: number): BuildingVisualInput => ({ ...input, structureRect: { x, y, w: 1, h: 1 }, type: 'commercial' });
-    const first = visual.mount(at(1, 0), parent) as Graphics;
-    const drawing = first.context;
+    const first = visual.mount(at(1, 0), parent);
+    const drawing = bodyOf(first);
     visual.unmount(first);
     // Looks repeat after a while, so take many places, ids and levels.
     for (let i = 0; i < 1200; i++) visual.unmount(visual.mount({ ...at(2 + (i % 60), 1 + (i >> 5)), buildingId: i, level: 2 + (i % 4) }, parent));
     expect(drawing.destroyed).toBe(true);
-    expect(shown.context.destroyed).toBe(false);
+    expect(shown.destroyed).toBe(false);
     visual.dispose();
   });
 
   it('lets go of drawings that one building has grown out of', () => {
     const visual = new ZoneBuildingVisual();
-    const body = visual.mount(input, new Container()) as Graphics;
-    const drawing = body.context;
+    const body = visual.mount(input, new Container());
+    const drawing = bodyOf(body);
     for (let i = 0; i < 1200; i++) visual.update({ ...input, buildingId: i, type: 'commercial', level: 2 + (i % 4), structureRect: { x: i % 60, y: i >> 5, w: 1, h: 1 } }, body);
     expect(drawing.destroyed).toBe(true);
-    expect(body.context.destroyed).toBe(false);
+    expect(bodyOf(body).destroyed).toBe(false);
     visual.dispose();
   });
 

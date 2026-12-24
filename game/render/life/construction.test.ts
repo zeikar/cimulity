@@ -18,9 +18,9 @@ import { Construction, buildSeconds, dustPuffs, dustZIndices, groundMiddle, look
 import { ScaffoldRenderer } from './ScaffoldRenderer';
 import { SCAFFOLD_DOWN, SCAFFOLD_UP } from './scaffold';
 
-const drawing = new GraphicsContext();
+const drawings = [new GraphicsContext()];
 const site = (x: number, y: number, { w = 1, h = 1, top = 30 } = {}): Site => ({
-  rect: { x, y, w, h }, at: { x: (x - y) * 32, y: (x + y) * 16 }, top, masses: [{ rect: { x0: 0.1, y0: 0.1, x1: w - 0.1, y1: h - 0.1 }, top }], drawing,
+  rect: { x, y, w, h }, at: { x: (x - y) * 32, y: (x + y) * 16 }, top, masses: [{ rect: { x0: 0.1, y0: 0.1, x1: w - 0.1, y1: h - 0.1 }, top }], drawings,
   silhouette: silhouetteOf([]),
 });
 const running = () => {
@@ -414,7 +414,7 @@ describe('what is seen being built', () => {
     const { add, map, tiles, render, construction, scaffolding, built } = scene();
     const [a, b] = [add({ x: 1, y: 1, w: 1, h: 1 }, { level: 3 }), add({ x: 2, y: 1, w: 1, h: 1 }, { level: 3 })];
     render();
-    const old = built.children.filter(({ zIndex }) => zIndex !== SHADOW_Z).map((body) => (body as Graphics).context.instructions[0]);
+    const old = built.children.filter(({ zIndex }) => zIndex !== SHADOW_Z).map(({ children }) => (children[0] as Graphics).context.instructions[0]);
     map.removeBuilding(a.id);
     map.removeBuilding(b.id);
     tiles.markBuildingsChanged([a.id, b.id, add({ x: 1, y: 1, w: 2, h: 1 }, { level: 3 }).id]);

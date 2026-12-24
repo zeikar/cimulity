@@ -94,6 +94,11 @@ describe('streetGreen', () => {
     expect(doors.flatMap(({ things }) => things).length).toBeGreaterThan(20);
   });
 
+  it('has a lawn without a hedge in front of a tower, whose door is where two tiles meet', () => {
+    expect(along(3, 'tower').lawn).toHaveLength(1);
+    expect(along(3, 'tower').things).toEqual([]);
+  });
+
   it('has a flower box in front of every second shop', () => {
     expect(along(3, 'shop').things.map(({ prop }) => prop)).toEqual(['trough-y']);
     expect(along(4, 'shop').things).toEqual([]);

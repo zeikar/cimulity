@@ -140,7 +140,7 @@ function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   else drawDrop(gfx);
 }
 
-function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn): BuildingVisualInput {
+function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn): Omit<BuildingVisualInput, 'street'> {
   return {
     buildingId: building.id,
     type: building.type,

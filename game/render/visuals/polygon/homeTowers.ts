@@ -57,15 +57,17 @@ function row(k: BuildingKit, w: Wall, z: number, id: number, u0: number, u1: num
   k.windows(w, z + (doors ? 0.5 : 4), z + (doors ? 9 : 9.5), id, { ...WINDOWS, u0, u1, fill: doors ? 0.5 : 0.4, pitch: doors ? 9 : 10 });
 }
 
-function groundFloor(k: BuildingKit, walls: Walls, door: number): void {
+function groundFloor(k: BuildingKit, walls: Walls, { door }: TowerStyle): void {
   for (const w of both(walls)) {
     k.patch(w, 0, 1, 0, 2, HOME_PLINTH);
     row(k, w, 0, 0, 0.06, 0.36);
     row(k, w, 0, 1, 0.64, 0.94);
     const half = wallPx(w, 4);
-    k.patch(w, 0.5 - half, 0.5 + half, 0, 8.5, door);
-    // The porch.
-    balcony(k, w, 0.5 - half * 1.7, 0.5 + half * 1.7, 9.2, { color: WHITE });
+    k.atStreet(w.side, () => {
+      k.patch(w, 0.5 - half, 0.5 + half, 0, 8.5, door);
+      // The porch.
+      balcony(k, w, 0.5 - half * 1.7, 0.5 + half * 1.7, 9.2, { color: WHITE });
+    });
   }
 }
 
@@ -88,7 +90,6 @@ const TOWERS: readonly Tower[] = [
   (k, r, _axis, s) => {
     const deck = s.top - 20;
     const walls = k.box(r, 0, deck, s.wall, s.roof);
-    groundFloor(k, walls, s.door);
     const { sw, se } = walls;
     const color = balconyColor(s.wall);
     const length = Math.min(0.34, sw.tiles * 0.4, se.tiles * 0.4);
@@ -104,6 +105,7 @@ const TOWERS: readonly Tower[] = [
       row(k, w, z, floor + 200, left ? 0.92 - px : 0.08, left ? 0.92 : 0.08 + px);
       balcony(k, w, left ? -past : 1 - own, left ? own : 1 + past, z, { color, seed: s.variant * 100 + floor * 2 + (left ? 0 : 1) });
     }, 1);
+    groundFloor(k, walls, s);
     roofGarden(k, r, deck, color);
     penthouse(k, r, deck, s);
   },
@@ -114,7 +116,6 @@ const TOWERS: readonly Tower[] = [
     const color = balconyColor(s.wall);
     const part = (own: FracRect, top: number, id: number): void => {
       const walls = k.box(own, 0, top - 12, s.wall, s.roof);
-      groundFloor(k, walls, s.door);
       const narrow = walls.sw.tiles > walls.se.tiles ? walls.se : walls.sw;
       const [from, to] = narrow.side === 'SW' ? [0.34, 0.94] : [0.06, 0.66];
       recess(k, narrow, from, to, storeyOf(narrow), s.wall);
@@ -127,6 +128,7 @@ const TOWERS: readonly Tower[] = [
           row(k, w, z, floor + id + 80, 0.9 - wallPx(w, 9), 0.9);
         }
       }, 1);
+      groundFloor(k, walls, s);
       k.hip(own, top - 12, 12, id ? inShade(s.roof, 0.88) : s.roof, 0.05);
     };
     part(back, s.top, 0);
@@ -140,9 +142,15 @@ const TOWERS: readonly Tower[] = [
     const count = countOf(eave);
     const storey = eave / count;
     k.roundBody(x, y, [[0, radius, s.wall], [storey, radius, inShade(s.wall, 0.86)], [eave, radius, 0]], s.roof);
+    const at = onCircle(x, y, radius);
+    const half = 0.12 / radius / 2;
     for (let i = 0; i < count; i++) {
       roundWindows(k, x, y, radius, storey * i, i, radius > 0.4 ? 5 : 3);
       if (i > 0) ringBalcony(k, x, y, radius + BALCONY_OUT * 0.8, storey * i, s.variant * 50 + i, balconyColor(s.wall));
+      // The points of the circle that face the two streets. The first balcony is its porch.
+      if (i === 0) for (const [side, turn, light] of [['SW', 0.75, LIGHT.left], ['SE', 0.25, LIGHT.right]] as const) {
+        k.atStreet(side, () => k.poly([at(turn + half, 9), at(turn - half, 9), at(turn - half, 0), at(turn + half, 0)], inShade(s.door, light)));
+      }
     }
     k.round(x, y, [[eave, radius * 1.08, s.roof], [eave + 11, radius * 0.4, 0]], s.roof, 10);
     k.roundBody(x, y, [[eave + 11, radius * 0.34, s.wall], [s.top - 1, radius * 0.34, 0]], CREAM);
@@ -158,7 +166,6 @@ const TOWERS: readonly Tower[] = [
       const own = part === 1 ? r : split(r, axis, part)[0];
       const to = Math.round((s.top - 11) * tops[i]);
       const walls = k.box(own, z, to - z, s.wall, s.roof);
-      if (i === 0) groundFloor(k, walls, s.door);
       const [from, until] = axis === 'x' ? [0.04, 0.62] : [0.38, 0.96];
       const facing = axis === 'x' ? walls.se : walls.sw;
       recess(k, facing, from, until, i === 0 ? storeyOf(facing) : 0, s.wall);
@@ -173,6 +180,7 @@ const TOWERS: readonly Tower[] = [
           row(k, w, at, id + 200, w.side === 'SW' ? 0.05 : 0.95 - px, w.side === 'SW' ? 0.05 + px : 0.95);
         }
       }, i === 0 ? 1 : 0);
+      if (i === 0) groundFloor(k, walls, s);
       if (last) k.hip(own, to, 11, s.roof, 0.05);
       else roofGarden(k, own, to, color);
       z = to;
@@ -182,7 +190,6 @@ const TOWERS: readonly Tower[] = [
   (k, r, _axis, s) => {
     const deck = s.top - 14;
     const walls = k.box(r, 0, deck, s.wall, s.roof);
-    groundFloor(k, walls, s.door);
     const color = balconyColor(s.wall);
     const length = Math.min(0.4, walls.sw.tiles * 0.44, walls.se.tiles * 0.44);
     for (const w of both(walls)) recess(k, w, w.side === 'SW' ? 1 - length / w.tiles : 0, w.side === 'SW' ? 1 : length / w.tiles, storeyOf(w), s.wall);
@@ -192,6 +199,7 @@ const TOWERS: readonly Tower[] = [
       row(k, w, z, floor + 200, left ? 0.08 : 0.92 - px, left ? 0.08 + px : 0.92);
       if (!left) cornerBalcony(k, walls, length, z, { color, seed: s.variant * 40 + floor });
     }, 1);
+    groundFloor(k, walls, s);
     k.mansard(inset(r, -0.04), deck, 11, 0.2, s.roof, inShade(s.roof, 0.86));
     const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
     k.prop({ x0: x - 0.13, y0: y - 0.13, x1: x + 0.13, y1: y + 0.13 }, deck + 11, 5, s.wall, CREAM);

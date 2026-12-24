@@ -198,8 +198,8 @@ export function quaySides(isRoad: Probe, isWater: Probe): QuaySide[] {
   });
 }
 
-/** What stands beside a street: a home, the one tile of it with the door, a public building or a shop. */
-export type Front = 'home' | 'door' | 'public' | 'shop';
+/** What stands beside a street: a garden of a home, a home with its door, a tower of homes, a public building or a shop. */
+export type Front = 'home' | 'door' | 'tower' | 'public' | 'shop';
 
 /** Of the pavement, in tiles, at its outer side. */
 const VERGE = 0.1;
@@ -213,7 +213,7 @@ const VERGE_SALT = 12;
 export interface StreetThing { prop: Extract<Prop, `${'hedge' | 'hedge-short' | 'trough'}-${'x' | 'y'}`>; u: number; v: number }
 
 /**
- * A strip of lawn with a clipped hedge along the pavement, in front of homes and public buildings, and flower boxes in front of
+ * A strip of lawn with a clipped hedge along the pavement, in front of homes and public buildings, without one in front of towers, and flower boxes in front of
  * every second shop. All of it is so low that it covers nothing.
  */
 export function streetGreen(coreAt: CoreAt, { kind, arms }: RoadDescriptor, isRoad: Probe, front: (dx: number, dy: number) => Front | null): { lawn: TilePoint[][]; things: StreetThing[] } {
@@ -234,6 +234,7 @@ export function streetGreen(coreAt: CoreAt, { kind, arms }: RoadDescriptor, isRo
     const [beside, next] = [coreAt(dx, dy), axis === 'x' ? coreAt(1, 0) : coreAt(0, 1)];
     const strips = lies === 'door' ? [[0, WAY[0]], [WAY[1], 1]] : [[0, 1]];
     for (const [from, to] of strips) lawn.push([at(from, 0), at(to, 0), at(to, VERGE), at(from, VERGE)].map(({ u, v }): TilePoint => [u, v]));
+    if (lies === 'tower') return;
     for (const half of [0, 1] as const) {
       // The way over the crossing.
       const arm = SIDES[axis === 'x' ? (half ? 1 : 3) : half ? 2 : 0];

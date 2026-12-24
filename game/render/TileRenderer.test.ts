@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { Container, Graphics, GraphicsContext } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { TileRenderer, frontAt, isDevelopedLand } from './TileRenderer';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { silhouetteOf } from './buildingPick';
@@ -92,7 +92,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
     unmount: vi.fn((o) => o.destroy()),
     getBadgePoint: () => ({ x: 0, y: 0 }),
     setTint: vi.fn(),
-    setHeight: vi.fn(), getDrawing: () => ({ drawing: new GraphicsContext(), masses: [] }),
+    setHeight: vi.fn(), getDrawings: () => ({ drawings: [], masses: [] }),
     getSilhouette: () => silhouetteOf([]),
   };
   const buildingTypes = ['residential', 'commercial', 'industrial'] as const;
@@ -140,7 +140,7 @@ describe('TileRenderer — structureRect propagation', () => {
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
       setTint: vi.fn(),
-      setHeight: vi.fn(), getDrawing: () => ({ drawing: new GraphicsContext(), masses: [] }),
+      setHeight: vi.fn(), getDrawings: () => ({ drawings: [], masses: [] }),
       getSilhouette: () => silhouetteOf([]),
     };
     const registry = new VisualRegistry();
@@ -239,19 +239,19 @@ describe('TileRenderer — streets', () => {
     expect(redrawn()).toEqual(expect.arrayContaining(['1,3', '2,3']));
   });
 
-  it('tells the road what stands beside it, with the door on one tile only', () => {
+  it('tells the road what stands beside it, with the way to a door on every tile of a home but not of its garden', () => {
     const world = street();
     const map = world.getMap();
-    const at = (x: number) => frontAt(map, { x, y: 2 }, { x, y: 3 });
+    const at = (x: number) => frontAt(map, { x, y: 2 });
     expect(at(1)).toBeNull();
     const building = map.getBuildings().addBuilding({ ...home, footprint: lot, anchor: lot[0], frontage: 'S', structureRect: { x: 1, y: 2, w: 2, h: 1 } })!;
-    expect([at(0), at(1), at(2), at(3)]).toEqual([null, 'door', 'home', null]);
-    // From another side the door is no door, and the garden is a garden of a home.
-    expect(frontAt(map, { x: 1, y: 2 }, { x: 0, y: 2 })).toBe('home');
-    expect(frontAt(map, { x: 1, y: 1 }, { x: 0, y: 1 })).toBe('home');
+    expect([at(0), at(1), at(2), at(3)]).toEqual([null, 'door', 'door', null]);
+    expect(frontAt(map, { x: 1, y: 1 })).toBe('home');
+    building.density = 2;
+    expect(at(2)).toBe('tower');
     building.abandoned = true;
     expect(at(2)).toBeNull();
-    expect(frontAt(map, { x: 9, y: 9 }, { x: 9, y: 8 })).toBeNull();
+    expect(frontAt(map, { x: 9, y: 9 })).toBeNull();
   });
 
   it.each([0, 1, 2, 3] as const)('are drawn again when a home comes or goes beside them, seen from side %i', (direction) => {
@@ -543,7 +543,7 @@ describe('road developedNeighbors wiring', () => {
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
       setTint: vi.fn(),
-      setHeight: vi.fn(), getDrawing: () => ({ drawing: new GraphicsContext(), masses: [] }),
+      setHeight: vi.fn(), getDrawings: () => ({ drawings: [], masses: [] }),
       getSilhouette: () => silhouetteOf([]),
     };
     for (const t of ['residential', 'commercial', 'industrial'] as const) registry.registerBuilding(t, stubBuilding);

@@ -94,14 +94,17 @@ const KIOSKS: readonly Kiosk[] = [
       k.round(x, y, [[7, 0.13, s.sign], [11.5, 0.012, 0]], s.sign, 6);
     }
   },
-  // Round pavilion.
+  // Round pavilion, with a porch at the street.
   (k, r, s) => {
     k.flat(r, 0, SHOP_YARD.light);
     const radius = Math.min(r.x1 - r.x0, r.y1 - r.y0) * 0.44;
     const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+    const porch = (rect: FracRect, side: 'sw' | 'se'): void => k.pane(k.prop(rect, 0, s.top - 5, s.sign, WHITE)[side], 0.2, 0.8, 0, s.top - 8, SHOP_WINDOWS.lit);
     k.drum(x, y, radius, 0, s.top - 3, 1, 7, { wall: s.wall, roof: s.roof, glass: s.glass, dark: s.darkGlass, lit: SHOP_WINDOWS.lit, fill: 0.7 });
     k.round(x, y, [[s.top - 3, radius * 1.16, s.sign], [s.top, radius * 1.16, 0]], WHITE, 10);
     k.round(x, y, [[s.top, 0.09, MAST], [s.top + 5, 0.09, 0]], s.sign, 6);
+    k.atStreet('SW', () => porch({ x0: x - 0.13, y0: y + radius * 0.8, x1: x + 0.13, y1: r.y1 }, 'sw'));
+    k.atStreet('SE', () => porch({ x0: x + radius * 0.8, y0: y - 0.13, x1: r.x1, y1: y + 0.13 }, 'se'));
   },
   // Diner with a rising roof and a sign on a pole.
   (k, r, s) => {
@@ -155,8 +158,10 @@ function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Styl
 
   if (form === 0) {
     block(r, top, s, 1);
+    // At the far edge the roof unit stands in front of it.
+    if (sign) roofSign(k, r, top, level === 5 ? 11 : 8, s, ['away']);
     roofUnit(k, r, top, s);
-    if (sign) roofSign(k, r, top, level === 5 ? 11 : 8, s);
+    if (sign) roofSign(k, r, top, level === 5 ? 11 : 8, s, ['SW', 'SE']);
     else if (level === 4) stairHut(k, r, top, s);
   } else if (form === 1) {
     // Steps down towards the street, with a garden on the step.
@@ -192,7 +197,11 @@ function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Styl
     if (z0 === 0) shopFront(k, walls, SHOP_FLOOR, s);
     floors(k, walls, z0 === 0 ? SHOP_FLOOR : 0, low, 1, s);
     glassRoof(k, r, z0 + low, top, axis, s);
-    if (sign) roofSign(k, { ...r, y1: r.y0 + 0.2, x1: r.x0 + (r.x1 - r.x0) * (axis === 'x' ? 0.5 : 1) }, top - 2, 9, s);
+    const part = (from: number, to: number, a: Axis): number => from + (to - from) * (axis === a ? 0.5 : 1);
+    if (sign) {
+      roofSign(k, { ...r, y1: r.y0 + 0.2, x1: part(r.x0, r.x1, 'x') }, top - 2, 9, s, ['away', 'SW']);
+      roofSign(k, { ...r, x1: r.x0 + 0.2, y1: part(r.y0, r.y1, 'y') }, top - 2, 9, s, ['SE']);
+    }
   } else {
     // Two slabs side by side, of different height and facade.
     const [back, front] = split(r, axis, 0.5);
@@ -324,12 +333,16 @@ const TOWERS: readonly Tower[] = [
 
 // ---- parts ----
 
-/** Shop windows and a striped awning on both walls, so the road side does not matter. */
+/** Shop windows and a striped awning at the street, over small windows and a band in the colour of the sign: so one knows a shop from its other sides too. */
 function shopFront(k: BuildingKit, walls: Walls, height: number, { sign }: Style): void {
   const windows = { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: 0.04, u1: 0.96 };
   for (const w of both(walls)) {
-    k.windows(w, 1, height - 5, 0, windows);
-    k.awning(w, 0.02, 0.98, height - 1, sign, WHITE);
+    k.windows(w, 3.5, height - 5, 0, { ...windows, fill: 0.5 });
+    k.patch(w, 0.02, 0.98, height - 4, height - 1, sign);
+    k.atStreet(w.side, () => {
+      k.windows(w, 1, height - 5, 0, windows);
+      k.awning(w, 0.02, 0.98, height - 1, sign, WHITE);
+    });
   }
 }
 
@@ -478,12 +491,16 @@ function roofUnit(k: BuildingKit, r: FracRect, z: number, { variant }: Style): v
   }
 }
 
-/** Board that stands on the front roof edge. */
-function roofSign(k: BuildingKit, r: FracRect, z: number, height: number, { sign }: Style): void {
-  const margin = (r.x1 - r.x0) * 0.16;
-  const y1 = r.y1 - 0.1;
-  const board = k.prop({ x0: r.x0 + margin, y0: y1 - 0.07, x1: r.x1 - margin, y1 }, z, height, sign, WHITE);
-  k.patch(board.sw, 0.12, 0.88, height * 0.35, height * 0.65, WHITE);
+/** Board on the roof edge above the street, one of these `sides`. If that is at the back, one sees the plain back of the board. A corner has one too. */
+function roofSign(k: BuildingKit, r: FracRect, z: number, height: number, { sign }: Style, sides: readonly ('away' | 'SW' | 'SE')[] = ['away', 'SW', 'SE']): void {
+  for (const side of sides) k.atStreet(side === 'SW' ? ['SW', 'SW+SE'] : [side], () => {
+    const axis: Axis = side === 'SE' ? 'y' : 'x';
+    const [from, to] = axis === 'x' ? [r.x0, r.x1] : [r.y0, r.y1];
+    const margin = (to - from) * 0.16;
+    const edge = axis === 'y' ? r.x1 - 0.1 : side === 'away' ? r.y0 + 0.1 : r.y1 - 0.1;
+    const board = k.prop(rectOnAxis(axis, [from + margin, to - margin], [edge - 0.07, edge]), z, height, sign, WHITE);
+    if (side !== 'away') k.patch(axis === 'x' ? board.sw : board.se, 0.12, 0.88, height * 0.35, height * 0.65, WHITE);
+  });
 }
 
 /** Stands in the other back corner than `roofUnit`. */

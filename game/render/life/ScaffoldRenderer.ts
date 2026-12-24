@@ -69,7 +69,7 @@ export class ScaffoldRenderer {
     });
     // Back to front, because they share a place in the draw order.
     const old = [...before].sort(({ rect: a }, { rect: b }) => a.x + a.y - b.x - b.y)
-      .map((site) => new Graphics({ context: site.drawing, ...site.at }));
+      .flatMap(({ drawings, at: place }) => drawings.map((context) => new Graphics({ context, ...place })));
     for (const graphics of [...old, ...lifts.flatMap(({ back, front }) => [back, front])]) this.buildingContainer.addChild(graphics);
     const drawn = { lifts, old, top: LIFT_PX + Math.max(...work.lifts.map(({ z }) => z)) };
     this.drawn.set(work, drawn);

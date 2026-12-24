@@ -42,7 +42,8 @@ export interface Site {
   at: ScreenCoord;
   top: number;
   masses: readonly Mass[];
-  drawing: GraphicsContext;
+  /** The lowest first. */
+  drawings: readonly GraphicsContext[];
   silhouette: Silhouette;
 }
 

@@ -1,11 +1,11 @@
 /** Recipes for homes: sloped roofs and small windows with warm light, in every form and quarter. Pure. */
 
-import { both, inset, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
+import { both, inset, wallPx, type Axis, type BuildingKit, type Side, type Wall, type Walls } from './buildingKit';
 import { HOME_CHIMNEY, HOME_DOORS, HOME_PLINTH, HOME_ROOFS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS } from '../style/buildingColors';
 import { CREAM, FLOWERS, LAWN, LEAF, LEAF_2, POOL, SOIL, WHITE } from '../style/sharedColors';
 import { inShade } from '../style/tone';
 import type { FracRect } from './massingGeometry';
-import { longAxis, lot, onAxis, parapet, rectOnAxis, roundTree, split, type Span } from './recipeParts';
+import { BOTH_SIDES, endSide, longAxis, longSide, lot, onAxis, parapet, rectOnAxis, roundTree, split, type Span } from './recipeParts';
 import { balcony, balconyColor, recess } from './balcony';
 import { homeTowers } from './homeTowers';
 import { isHomeTower, silhouetteTopPx, type ZoneLook } from './zoneLooks';
@@ -106,7 +106,7 @@ const longHouse: HouseForm = (k, axis, along, across, floors, level, { top, wall
   const r = rectOnAxis(axis, along, across);
   if (level === 2 || level === 3) chimney(k, ...onAxis(axis, along[0] + 0.16, across[0] + length(across) * 0.3), top + 3);
   const walls = k.gable(r, 0, eave, rise, axis, wall, roof);
-  houseWindows(k, walls, axis, floors, eave / floors, true, door);
+  houseWindows(k, walls, axis, floors, eave / floors, BOTH_SIDES, door);
   if (level < 4) return;
   const to = along[1] - length(along) * 0.12;
   const from = to - Math.min(0.62, length(along) * 0.45);
@@ -124,7 +124,7 @@ const crossHouse: HouseForm = (k, axis, along, across, floors, level, { top, wal
     const own: Span = flip ? [along[1] - wide, along[1]] : [along[0], along[0] + wide];
     const r = rectOnAxis(axis, own, [across[0] - 0.04, across[1] + 0.05]);
     if (level === 2 || level === 3) chimney(k, ...onAxis(axis, own[0] + wide / 2, across[0] + 0.03), top + 3);
-    houseWindows(k, k.gable(r, 0, eave, rise, other(axis), wall, roof), other(axis), floors, eave / floors, true, door);
+    houseWindows(k, k.gable(r, 0, eave, rise, other(axis), wall, roof), other(axis), floors, eave / floors, flip ? BOTH_SIDES : [longSide(axis)], door);
   };
   const wing = (): void => {
     const own: Span = flip ? [along[0], along[1] - wide + 0.02] : [along[0] + wide - 0.02, along[1]];
@@ -132,7 +132,7 @@ const crossHouse: HouseForm = (k, axis, along, across, floors, level, { top, wal
     const lower = level >= 3 ? eave - eave / floors + 2 : Math.max(7, eave - 2);
     const r = rectOnAxis(axis, own, [across[0] + back, across[1] - back * 0.4]);
     const wingFloors = Math.max(1, floors - 1);
-    houseWindows(k, k.gable(r, 0, lower, rise - 3, axis, level >= 3 ? second : wall, roof), axis, wingFloors, lower / wingFloors, false, door);
+    houseWindows(k, k.gable(r, 0, lower, rise - 3, axis, level >= 3 ? second : wall, roof), axis, wingFloors, lower / wingFloors, flip ? [] : [endSide(axis)], door);
   };
   if (flip) { wing(); main(); } else { main(); wing(); }
 };
@@ -144,15 +144,16 @@ const villa: HouseForm = (k, axis, along, across, floors, level, { top, wall, ro
   const r = rectOnAxis(axis, along, across);
   if (level === 2 || level === 3) chimney(k, ...onAxis(axis, along[0] + 0.12, across[0] + 0.1), top + 3);
   const walls = k.box(r, 0, eave, wall, roof);
-  houseWindows(k, walls, 'y', floors, eave / floors, true, door);
-  houseWindows(k, walls, 'x', floors, eave / floors, false, door);
+  houseWindows(k, walls, 'y', floors, eave / floors, BOTH_SIDES, door);
   k.hip(r, eave, rise, roof, 0.05);
-  if (level >= 2) {
-    const porch = k.walls(r, 0, eave).sw;
-    k.poly([porch.at(0.08, 10), porch.at(0.92, 10), porch.at(0.92, 7, 0.13), porch.at(0.08, 7, 0.13)], CREAM, true);
-    for (const u of [0.1, 0.5, 0.9]) k.line([porch.at(u, 7, 0.12), porch.at(u, 0, 0.12)], CREAM, 1.4);
-  }
-  if (level === 4) balcony(k, walls.se, 0.3, 0.7, eave / floors + 0.5, { color: CREAM, out: 0.08 });
+  // One porch, also on a corner, and the balcony on the other wall.
+  for (const [streets, porch, side] of [[['SW', 'SW+SE'], walls.sw, walls.se], [['SE'], walls.se, walls.sw], [['away'], null, walls.se]] as const) k.atStreet(streets, () => {
+    if (level >= 2 && porch) {
+      k.poly([porch.at(0.08, 10), porch.at(0.92, 10), porch.at(0.92, 7, 0.13), porch.at(0.08, 7, 0.13)], CREAM, true);
+      for (const u of [0.1, 0.5, 0.9]) k.line([porch.at(u, 7, 0.12), porch.at(u, 0, 0.12)], CREAM, 1.4);
+    }
+    if (level === 4) balcony(k, side, 0.3, 0.7, eave / floors + 0.5, { color: CREAM, out: 0.08 });
+  });
 };
 
 /** Long house with a square tower on its corner. */
@@ -168,12 +169,14 @@ const towerHouse: HouseForm = (k, axis, along, across, floors, level, { top, wal
     const body = top - towerRise;
     for (const side of both(k.box(t, 0, body, second, roof))) {
       for (let z = body - 9; z > 9; z -= 11) k.windows(side, z, z + 6, Math.round(z), { ...HOME_WINDOWS, u0: 0.2, u1: 0.8, pitch: 12 });
+      // At the front end the tower covers the middle of both walls.
+      if (flip) k.atStreet(side.side, () => k.patch(side, 0.25, 0.75, 0, 8, door));
     }
     k.hip(t, body, towerRise, inShade(roof, 0.88), 0.03);
   };
   // At the back end it looks over the roof, at the front end it covers the corner.
   if (!flip) towerWalls(onAxis(axis, along[0] - 0.02, across[0] - 0.04));
-  houseWindows(k, k.gable(r, 0, eave, rise, axis, wall, roof), axis, floors, eave / floors, true, door);
+  houseWindows(k, k.gable(r, 0, eave, rise, axis, wall, roof), axis, floors, eave / floors, flip ? [] : BOTH_SIDES, door);
   if (flip) towerWalls(onAxis(axis, along[1] - size + 0.03, across[1] - size + 0.06));
 };
 
@@ -190,43 +193,45 @@ const pairOfHouses: HouseForm = (k, axis, along, across, floors, level, { top, w
   units.forEach(([own, ridge, color], i) => {
     const eave = ridge - rise;
     const walls = k.gable(rectOnAxis(axis, own, across), 0, eave, rise, other(axis), color, i ? inShade(roof, 0.86) : roof);
-    houseWindows(k, walls, other(axis), floors, eave / floors, i === 1, door);
+    houseWindows(k, walls, other(axis), floors, eave / floors, i === 1 ? BOTH_SIDES : [longSide(axis)], door);
   });
 };
 
 const HOUSE_FORMS: readonly HouseForm[] = [longHouse, crossHouse, villa, towerHouse, pairOfHouses];
 
-/** Door and windows on the long wall, windows at the gable end. */
-function houseWindows(k: BuildingKit, { sw, se }: Walls, axis: Axis, floors: number, storey: number, onFront: boolean, door: number): void {
-  const [front, end] = axis === 'y' ? [se, sw] : [sw, se];
-  const high = Math.min(storey - 3, 10);
-  for (let floor = 0; floor < floors; floor++) {
-    const [z0, z1] = [storey * floor + 3, storey * floor + high];
-    k.windows(end, z0, z1, 20 + floor, { ...HOME_WINDOWS, pitch: 12 });
-    if (!onFront) continue;
-    if (floor > 0) {
-      k.windows(front, z0, z1, floor + 1, HOME_WINDOWS);
-      continue;
-    }
-    const doorEnd = 0.5 + wallPx(front, 5);
-    k.windows(front, z0, z1, 0, { ...HOME_WINDOWS, u1: 0.45, pitch: 10 });
-    k.patch(front, 0.5, doorEnd, 0, Math.min(8, storey - 1), door);
-    k.windows(front, z0, z1, 1, { ...HOME_WINDOWS, u0: doorEnd + 0.04, pitch: 10 });
-  }
+/** Windows on both walls of a house with its ridge along `axis`, and doors on these `sides` of it. */
+function houseWindows(k: BuildingKit, walls: Walls, axis: Axis, floors: number, storey: number, sides: readonly Side[], door: number): void {
+  for (const w of both(walls)) wallWindows(k, w, w.side === endSide(axis) ? 20 : 0, floors, storey, sides.includes(w.side) ? door : null);
 }
 
-/** A door and windows on the street side of a front gable; `sills` has one height per floor. */
+/** A small window, and at a street a door over it, unless the wall never has one. `half` its width and its height are in px. */
+function doorOrWindow(k: BuildingKit, w: Wall, u: number, half: number, top: number, row: number, door: number | null): void {
+  const px = wallPx(w, half);
+  k.windows(w, 3, top - 0.5, row + 50, { ...HOME_WINDOWS, u0: u - px, u1: u + px, pitch: 2 * half, fill: 0.8 });
+  if (door !== null) k.atStreet(w.side, () => k.patch(w, u - px, u + px, 0, top, door));
+}
+
+function wallWindows(k: BuildingKit, w: Wall, firstRow: number, floors: number, storey: number, door: number | null): void {
+  const high = Math.min(storey - 3, 10);
+  const half = wallPx(w, 2.5);
+  k.windows(w, 3, high, firstRow, { ...HOME_WINDOWS, u1: 0.45 - half, pitch: 10 });
+  k.windows(w, 3, high, firstRow + 1, { ...HOME_WINDOWS, u0: 0.55 + half, pitch: 10 });
+  doorOrWindow(k, w, 0.5, 2.5, Math.min(8, storey - 1), firstRow, door);
+  for (let floor = 1; floor < floors; floor++) k.windows(w, storey * floor + 3, storey * floor + high, firstRow + floor + 1, HOME_WINDOWS);
+}
+
+/** Windows in a front gable, and a door at a street; `sills` has one height per floor. */
 function frontGableWindows(k: BuildingKit, r: FracRect, axis: Axis, { from, to, out }: { from: number; to: number; out: number }, sills: number[], unit: number, door: number): void {
   const wall = axis === 'y'
     ? k.walls({ ...r, y0: from, y1: to, x1: r.x1 + out }, 0, 0).se
     : k.walls({ ...r, x0: from, x1: to, y1: r.y1 + out }, 0, 0).sw;
   sills.forEach((z, floor) => {
     const row = unit * 7 + floor;
-    if (floor === 0) {
-      k.patch(wall, 0.16, 0.42, 0, 9, door);
-      k.windows(wall, z, z + 6, row, { ...HOME_WINDOWS, u0: 0.5, u1: 0.95, pitch: 12 });
-    } else {
+    if (floor > 0) {
       k.windows(wall, z, z + 6, row, { ...HOME_WINDOWS, u0: 0.08, u1: 0.92, pitch: 9 });
+    } else {
+      doorOrWindow(k, wall, 0.29, 0.13 * wall.tiles * 32, 9, row, door);
+      k.windows(wall, z, z + 6, row, { ...HOME_WINDOWS, u0: 0.5, u1: 0.95, pitch: 12 });
     }
   });
 }
@@ -245,7 +250,8 @@ function terrace(k: BuildingKit, w: number, h: number, { top, wall, second, roof
   const r = rectOnAxis(axis, along, across);
   const walls = k.gable(r, 0, eave, rise, axis, wall, roof);
   const storey = eave / 4;
-  houseWindows(k, walls, axis, 4, storey, false, door);
+  // The gables cover the long wall.
+  wallWindows(k, axis === 'x' ? walls.se : walls.sw, 20, 4, storey, door);
   const units = Math.max(2, Math.round(length(along) / 0.55));
   for (let i = 0; i < units; i++) {
     const from = along[0] + (length(along) * i) / units;
@@ -356,11 +362,13 @@ function smallTower(k: BuildingKit, style: HomeStyle): void {
   }
   flats(k, { x0: 0.14, y0: 0.14, x1: 0.8, y1: 0.8 }, baseH, style, 6);
   k.bush(base.x1 - 0.16, base.y1 - 0.16, baseH, 4.5);
+  // On the ground they would hide the doors.
+  if (!onBase) return;
   k.bush(base.x1 - 0.5, base.y1 - 0.14, baseH, 4.5);
   k.bush(base.x1 - 0.14, base.y1 - 0.55, baseH, 4.5);
 }
 
-/** Rows of windows; how the wall between them looks depends on the look. The ground floor has the door. Only dense homes have balconies that stand out. */
+/** Rows of windows; how the wall between them looks depends on the look. The ground floor has the doors. Only dense homes have balconies that stand out. */
 function homeStoreys(k: BuildingKit, walls: Walls, firstRow: number, count: number, { variant, form, door, wall, second, dense }: HomeStyle): void {
   const kind = dense ? 'balconies' : (variant + form) % 3 === 1 ? 'bays' : 'plain';
   const color = balconyColor(wall);
@@ -370,13 +378,22 @@ function homeStoreys(k: BuildingKit, walls: Walls, firstRow: number, count: numb
     const wide = Math.min(0.5, wallPx(w, 24));
     return (w.side === 'SW') === atCorner ? [0.95 - wide, 0.95] : [0.05, 0.05 + wide];
   };
+  const groundFloor = (w: Wall, z: number): void => {
+    // A staircase for every tile, where the hedge along the street is open.
+    const stairs = Math.max(1, Math.round(w.tiles));
+    // Beside the round tower of its corner.
+    const aside = stairs === 1 && form === 2 ? (w.side === 'SW' ? -0.16 : 0.16) : 0;
+    for (let n = 0; n < stairs; n++) {
+      k.windows(w, z + 4, z + 9, 100 + n, { ...HOME_WINDOWS, u0: n / stairs, u1: (n + 0.4) / stairs + aside });
+      k.windows(w, z + 4, z + 9, 110 + n, { ...HOME_WINDOWS, u0: (n + 0.6) / stairs + aside, u1: (n + 1) / stairs });
+      doorOrWindow(k, w, (n + 0.5) / stairs + aside, 3, 9, 120 + n, door);
+    }
+  };
   const row = (w: Wall, i: number, z: number): void => {
     const at = firstRow + i;
     if (at === 0) {
       k.patch(w, 0, 1, 0, 2, HOME_PLINTH);
-      k.patch(w, 0.42, 0.42 + wallPx(w, 6), 0, 9, door);
-      k.windows(w, z + 4, z + 9, 0, { ...HOME_WINDOWS, u1: 0.4 });
-      k.windows(w, z + 4, z + 9, 9, { ...HOME_WINDOWS, u0: 0.62 });
+      groundFloor(w, z);
       return;
     }
     if (kind === 'balconies') {

@@ -35,11 +35,10 @@ import type { FadeTarget } from './seeThrough';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
-import { doorOf, type BuildingType } from '../core/Building';
+import type { BuildingType } from '../core/Building';
 import { contains, lotBboxOf, type Rect } from '../core/buildingFootprint';
 import type { GameMap } from '../core/Map';
 import type { World } from '../core/World';
-import { depthAxisFromFrontage } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
 import type { BuildingVisual } from './visuals/TileVisual';
 import type { Front } from './visuals/polygon/roadDrawing';
@@ -47,6 +46,7 @@ import { hasSlopeMark } from './visuals/polygon/zoneMarks';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
 import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
+import { streetOf, type Street } from './streetSides';
 import type { Turn } from './turn';
 
 /**
@@ -65,8 +65,8 @@ export function isDevelopedLand(type: TileType): boolean {
   return isZoneType(type) || DEVELOPED_STRUCTURE_TYPES.has(type);
 }
 
-/** What a tile shows to the tile `street` beside it. Both in core. */
-export function frontAt(map: GameMap, { x, y }: TileCoord, street: TileCoord): Front | null {
+/** What a tile of core shows to a street beside it. */
+export function frontAt(map: GameMap, { x, y }: TileCoord): Front | null {
   const type = map.getTile(x, y)?.type;
   if (type === undefined) return null;
   // A park has hedges of its own.
@@ -74,8 +74,8 @@ export function frontAt(map: GameMap, { x, y }: TileCoord, street: TileCoord): F
   const building = isZoneType(type) ? map.getBuildings().getBuildingAt(x, y) : null;
   if (building === null || building.abandoned || building.type === 'industrial') return null;
   if (building.type === 'commercial') return contains(building.structureRect, { x, y }) ? 'shop' : null;
-  const [door, inwards] = [doorOf(building), depthAxisFromFrontage(building.frontage)];
-  return door.x === x && door.y === y && street.x === x - inwards.dx && street.y === y - inwards.dy ? 'door' : 'home';
+  // The door of a tower is in the middle of it, wherever two tiles meet.
+  return !contains(building.structureRect, { x, y }) ? 'home' : building.density === 2 && building.structureRect.w * building.structureRect.h > 1 ? 'tower' : 'door';
 }
 
 /** Does the mark for zoned ground too uneven to build on lie on this tile? In core. */
@@ -87,9 +87,9 @@ export function slopeMarkAt(core: World, { x, y }: TileCoord): boolean {
 }
 
 /** All of a building that the ground of its lot and the roads beside it depend on: hedges, doors and flower boxes. */
-const groundLook = ({ type, abandoned, frontage, structureRect: { x, y, w, h }, footprint }: BuildingView): string => {
+const groundLook = ({ type, density, abandoned, frontage, structureRect: { x, y, w, h }, footprint }: BuildingView): string => {
   const lot = lotBboxOf(footprint);
-  return [type, abandoned, frontage, x, y, w, h, lot.x, lot.y, lot.w, lot.h].join();
+  return [type, density, abandoned, frontage, x, y, w, h, lot.x, lot.y, lot.w, lot.h].join();
 };
 
 const BUILDING_TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -142,6 +142,8 @@ interface BuildingEntry {
   visual: BuildingVisual;
   /** Drawn with power. */
   powered: boolean;
+  /** The walls drawn as fronts. */
+  street: Street;
   /** As given to setTint(). */
   tint: number | null;
   /** Where it stands and what it has grown to, so that growth can be told from a loss of power or of tenants. */
@@ -328,13 +330,14 @@ export class TileRenderer {
     }
 
     // One new building can move the rank of every other, and one cut road can take the power of a
-    // whole district, so all of them are looked at.
+    // whole district, so all of them are looked at. A road that comes or goes beside one makes a wall a front or a side.
     if (cityChanged || viewChanged || lowChanged) {
-      for (const [id, { displayObject, powered }] of this.buildingById) {
+      for (const [id, { displayObject, powered, street }] of this.buildingById) {
         const building = map.getBuildings().getBuilding(id);
         if (building === null) continue;
         displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
-        if (lowChanged || isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
+        const isStale = isBuildingPowered(building, world.getPowerMap()) !== powered || streetOf(world, building.structureRect, building.frontage) !== street;
+        if (lowChanged || isStale) this.syncBuilding(building, world);
       }
     }
 
@@ -386,14 +389,14 @@ export class TileRenderer {
   private siteOf({ displayObject, visual, rect }: BuildingEntry): Site {
     const silhouette = visual.getSilhouette(displayObject);
     return {
-      rect, at: { x: displayObject.x, y: displayObject.y }, top: groundMiddle(rect).y - silhouette.minY, silhouette, ...visual.getDrawing(displayObject),
+      rect, at: { x: displayObject.x, y: displayObject.y }, top: groundMiddle(rect).y - silhouette.minY, silhouette, ...visual.getDrawings(displayObject),
     };
   }
 
-  /** For what may go on being seen in the scaffolding: with a drawing of its own, because the shared one can be destroyed once no building has it. */
+  /** For what may go on being seen in the scaffolding: with drawings of its own, because the shared ones can be destroyed once no building has them. */
   private oldSiteOf(entry: BuildingEntry): Site {
     const site = this.siteOf(entry);
-    return { ...site, drawing: site.drawing.clone() };
+    return { ...site, drawings: site.drawings.map((drawing) => drawing.clone()) };
   }
 
   private sigOf(b: VisibleTileBounds | undefined): string | null {
@@ -453,7 +456,7 @@ export class TileRenderer {
     const vertexHeight = (dx: number, dy: number) => heightAt(x + dx, y + dy);
     const turn = turnOf(world);
     const fronts = type === TileType.ROAD && this.view === 'none'
-      ? (dx: number, dy: number) => frontAt(coreOf(world).getMap(), turn.coreTile({ x: x + dx, y: y + dy }), turn.coreTile({ x, y }))
+      ? (dx: number, dy: number) => frontAt(coreOf(world).getMap(), turn.coreTile({ x: x + dx, y: y + dy }))
       : undefined;
     const sameZone = isZoneType(type) && map.getBuildings().getBuildingAt(x, y) === null
       ? (dx: number, dy: number) => map.getTile(x + dx, y + dy)?.type === type
@@ -480,6 +483,7 @@ export class TileRenderer {
     const terrain = world.getTerrain();
     const visual = this.registry.getBuilding(building.type);
     const powered = isBuildingPowered(building, world.getPowerMap());
+    const street = streetOf(world, building.structureRect, building.frontage);
     const input = {
       buildingId: building.id,
       type: building.type,
@@ -488,13 +492,14 @@ export class TileRenderer {
       structureRect: building.structureRect,
       frontage: building.frontage,
       turn: turnOf(world),
+      street,
       renderHeight: terrain.getRenderHeight(building.structureRect.x, building.structureRect.y),
       abandoned: building.abandoned,
       powered,
     };
 
     const { structureRect: rect, level, density } = building;
-    const state = { powered, rect, lot: lotBboxOf(building.footprint), ground: groundLook(building), grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
+    const state = { powered, street, rect, lot: lotBboxOf(building.footprint), ground: groundLook(building), grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
     const existing = this.buildingById.get(building.id);
     if (!existing) {
       const displayObject = visual.mount(input, this.buildingContainer);

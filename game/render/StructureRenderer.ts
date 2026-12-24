@@ -66,7 +66,7 @@ function entryOf({ type, anchor }: Structure, drawing: Drawing, look: string): E
 
 function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: Entry): Site {
   const rect = { ...anchor, ...structureFootprintSize(type) };
-  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawing: faces, silhouette };
+  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette };
 }
 
 function draw(type: StructureType, variant: number, ground: ParkGround | undefined): Drawing {

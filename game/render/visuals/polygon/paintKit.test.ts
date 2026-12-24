@@ -27,8 +27,11 @@ describe('paintFaces', () => {
     { points: triangle(80), color: 0xff0000 },
   ];
 
-  it('paints the same points in the same colours and order as every shape by itself', () => {
-    expect(painted([paintFaces({ shapes })])).toEqual(painted(shapes.map((shape) => paintFaces({ shapes: [shape] }))));
+  const alone = (of: Shape[]) => painted(of.map((shape) => paintFaces({ shapes: [shape] })));
+
+  it('paints the same points in the same colours as every shape by itself', () => {
+    const sorted = (list: unknown[]) => list.map((one) => JSON.stringify(one)).sort();
+    expect(sorted(painted([paintFaces({ shapes })]))).toEqual(sorted(alone(shapes)));
   });
 
   it('draws no corner longer than the pointer knows, or the outline of a flat roof ends in needles', () => {
@@ -36,8 +39,18 @@ describe('paintFaces', () => {
     expect(new Set(limits)).toEqual(new Set([MITER_LIMIT]));
   });
 
-  it('has one fill or stroke for shapes of one look that follow each other', () => {
-    // The outline is a stroke of its own.
-    expect(paintFaces({ shapes }).instructions).toHaveLength(shapes.length - 2 + 1);
+  it('has one fill or stroke for shapes of one look, also with others between them', () => {
+    // Two reds, one of them half clear, a green with its outline and one without, and two widths of line.
+    expect(paintFaces({ shapes }).instructions).toHaveLength(7);
+  });
+
+  it('keeps the order of shapes that lie on each other', () => {
+    const [red, green] = [0xff0000, 0x00ff00];
+    const pile: Shape[] = [{ points: triangle(0), color: red }, { points: triangle(2), color: green }, { points: triangle(3), color: red }, { points: triangle(20), color: green }];
+    // The last one lies on nothing, so it joins the first green one.
+    expect(painted([paintFaces({ shapes: pile })])).toEqual(alone([pile[0], pile[1], pile[3], pile[2]]));
+    // A line reaches beyond its points.
+    const near: Shape[] = [{ points: triangle(0), color: red }, { points: triangle(6), color: green, line: 3 }, { points: triangle(12), color: red }];
+    expect(paintFaces({ shapes: near }).instructions).toHaveLength(3);
   });
 });
