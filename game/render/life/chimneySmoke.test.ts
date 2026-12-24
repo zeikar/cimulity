@@ -112,11 +112,11 @@ describe('smokingChimneys', () => {
 
   it('are only those in view, and never more than the cap, which leaves the power plant alone', () => {
     const world = poweredWorld(130);
-    for (let y = 3; y < 20; y++) world.getMap().setTile(3, y, createTile(3, y, TileType.ROAD));
-    for (const y of [5, 8, 11, 14, 17, 20]) addRoad(world, y);
+    for (let y = 3; y < 23; y++) world.getMap().setTile(3, y, createTile(3, y, TileType.ROAD));
+    for (const y of [5, 8, 11, 14, 17, 20, 23]) addRoad(world, y);
     for (let x = 4; x < 120; x += 2) {
       for (const y of [3, 6, 9, 12]) addBuilding(world, x, y);
-      for (const y of [15, 18, 21]) addBuilding(world, x, y, { type: 'residential' });
+      for (const y of [15, 18, 21, 24]) addBuilding(world, x, y, { type: 'residential' });
     }
     const all = smokeOf(world);
     expect(all).toHaveLength(MAX_CHIMNEYS);

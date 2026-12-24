@@ -6,6 +6,7 @@ import { BuildingKit, hash01 } from './buildingKit';
 import { factory } from './factories';
 import { homes } from './homes';
 import { shops } from './offices';
+import { WILD } from '../style/yardColors';
 import { NOT_TURNED, type Turn } from '../../turn';
 import { formAt, lookVariant, quarterAt, type ZoneLook } from './zoneLooks';
 
@@ -35,5 +36,8 @@ export function drawZoneBuilding(look: ZoneLook): BuildingKit {
 }
 
 function weeds(k: BuildingKit, { w, h, variant }: ZoneLook): void {
-  for (let i = 0; i < 2 + w; i++) k.bush(w * (0.1 + 0.85 * hash01(variant, i, 5)), h * 0.97, 0, 3.4, 0x9c9a3a);
+  // Alive, so without the dust that covers everything else: in its colour they were stones.
+  const wild = new BuildingKit('normal', variant);
+  for (let i = 0; i < 2 + w; i++) wild.bush(w * (0.1 + 0.85 * hash01(variant, i, 5)), h * 0.97, 0, 3.4, WILD.light);
+  k.shapes.push(...wild.shapes);
 }

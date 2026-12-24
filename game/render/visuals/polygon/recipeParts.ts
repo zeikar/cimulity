@@ -1,7 +1,8 @@
 /** Helpers that the recipes for homes, offices and factories share. Pure. */
 
-import type { Axis, BuildingKit } from './buildingKit';
+import { both, type Axis, type BuildingKit } from './buildingKit';
 import type { FracRect } from './massingGeometry';
+import { TRUNK, type LEAF, type LEAF_2 } from '../style/sharedColors';
 
 export type Span = readonly [number, number];
 
@@ -26,8 +27,19 @@ export function split(r: FracRect, axis: Axis, t: number): [FracRect, FracRect] 
   return axis === 'x' ? [{ ...r, x1: at }, { ...r, x0: at }] : [{ ...r, y1: at }, { ...r, y0: at }];
 }
 
-/** Coloured line along the two visible top edges. */
-export function parapet(k: BuildingKit, r: FracRect, z: number, color: number, width = 2): void {
-  const { sw, se } = k.walls(r, 0, z);
-  k.line([sw.at(0, z), sw.at(1, z), se.at(1, z)], color, width);
+/** A tree on the lot of a building, no higher than a bush at the same place would be: `r` in px. */
+export function roundTree(k: BuildingKit, x: number, y: number, r: number, leaf: typeof LEAF | typeof LEAF_2): void {
+  const foot = k.point(x, y, 0);
+  const crown = (dx: number, dy: number, size: number) => Array.from({ length: 12 }, (_, i) => (
+    { x: foot.x + dx + size * Math.cos((i * Math.PI) / 6), y: foot.y - 3.5 - r + dy + size * Math.sin((i * Math.PI) / 6) }));
+  k.poly([{ x: foot.x - 1, y: foot.y - 5 }, { x: foot.x + 1, y: foot.y - 5 }, { x: foot.x + 1.2, y: foot.y }, { x: foot.x - 1.2, y: foot.y }], TRUNK);
+  k.poly(crown(0, 0, r + 0.6), leaf.line);
+  k.poly(crown(0, 0, r - 0.5), leaf.shade);
+  k.poly(crown(r * 0.08, -r * 0.16, r * 0.72), leaf.light);
+}
+
+/** Raised rim of a flat roof, with a band of its colour on the two visible walls below it. */
+export function parapet(k: BuildingKit, r: FracRect, z: number, color: number, deck: number, band = 2): void {
+  for (const w of both(k.walls(r, 0, z))) k.patch(w, 0, 1, z - band, z, color);
+  k.rim(r, z, color, deck);
 }

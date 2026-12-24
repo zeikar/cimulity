@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
+import { NO_POWER_GLASS } from '../style/buildingColors';
+import { LIGHT, SHADOW_COLOR, glassInShade } from '../style/tone';
+import { WILD } from '../style/yardColors';
 import { BuildingKit, type Condition } from './buildingKit';
 import type { Point } from './massingGeometry';
 import {
@@ -123,6 +126,31 @@ describe('every size, state, form and condition', () => {
     }
   });
 
+  it('the one stack of a small factory tells its level: one pair of bands at level 3, two after that', () => {
+    const chimney = vi.spyOn(BuildingKit.prototype, 'chimney');
+    const bands = (level: number, form: number, variant: number) => {
+      chimney.mockClear();
+      draw({ type: 'industrial', level, form, variant });
+      return chimney.mock.calls[0][2].length - 2;
+    };
+    for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) {
+      expect([3, 4, 5].map((level) => bands(level, form, variant))).toEqual([2, 4, 4]);
+    }
+    chimney.mockRestore();
+  });
+
+  it('only dense homes have a column of balconies up the wall', () => {
+    const balconies = (l: Partial<ZoneLook>) => draw(l).shapes.filter(({ color, alpha }) => color === SHADOW_COLOR && alpha).length;
+    for (const form of numbers(FORMS)) {
+      expect(balconies({ form }), `${form}`).toBe(0);
+      expect(balconies({ form, density: 1 }), `${form}`).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it('weeds round an abandoned building are not covered with dust', () => {
+    for (const type of TYPES) expect(draw({ type, condition: 'derelict' }).shapes.some(({ color }) => color === WILD.light)).toBe(true);
+  });
+
   it('a badge stands on a roof, clear of every stack and silo', () => {
     const problems = new Set<string>();
     const chimney = vi.spyOn(BuildingKit.prototype, 'chimney');
@@ -172,6 +200,15 @@ describe('conditions', () => {
       const glass = draw({ type, ...state, form, condition: 'unpowered' }).shapes.filter((shape, i) => shape.color !== lit[i].color);
       expect(glass.length, `${type} ${state.level} ${state.density} ${form}`).toBeGreaterThan(0);
       expect(Math.max(...glass.flatMap(({ color }) => [color >> 16, (color >> 8) & 255, color & 255]))).toBeLessThan(0x68);
+    }
+  });
+
+  it('without power the glass of an office mirrors nothing: one tone on each wall', () => {
+    const dark = [LIGHT.left, LIGHT.right].map((light) => glassInShade(NO_POWER_GLASS, light));
+    for (const level of [2, 3, 4, 5]) for (const form of numbers(FORMS)) for (const quarter of numbers(QUARTERS)) {
+      const [lit, unpowered] = (['normal', 'unpowered'] as const).map((condition) => draw({ type: 'commercial', level, form, quarter, condition }).shapes);
+      const glass = unpowered.filter(({ color }, i) => color !== lit[i].color);
+      expect(glass.filter(({ color }) => !dark.includes(color)), `${level} ${form} ${quarter}`).toEqual([]);
     }
   });
 });
