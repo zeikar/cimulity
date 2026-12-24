@@ -14,6 +14,7 @@ import { DataViewOverlay } from './overlays/DataViewOverlay';
 import type { DataView } from './dataView';
 import { BuildingColors, GROUND_MATRIX, NO_DATA_COLOR, greyGround } from './dataViewColors';
 import { StructureRenderer } from './StructureRenderer';
+import { RailRenderer } from './RailRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { FADE_ZOOM, LifeRenderer } from './life/LifeRenderer';
 import { Construction } from './life/construction';
@@ -58,6 +59,7 @@ export class PixiApp {
   private selectedTile: TileCoord | null = null;
   private utilityOverlay: UtilityStatusOverlay | null = null;
   private structureRenderer: StructureRenderer | null = null;
+  private railRenderer: RailRenderer | null = null;
   private decorationRenderer: DecorationRenderer | null = null;
   private lifeRenderer: LifeRenderer | null = null;
   private scaffoldRenderer: ScaffoldRenderer | null = null;
@@ -183,6 +185,7 @@ export class PixiApp {
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
     this.reachRenderer = new ReachRenderer(this.reachContainer);
     this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
+    this.railRenderer = new RailRenderer(this.buildingContainer);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
     this.scaffoldRenderer = new ScaffoldRenderer(this.buildingContainer);
@@ -236,6 +239,7 @@ export class PixiApp {
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.world, depth, visibleBounds, this.dataView);
       }
+      this.railRenderer?.render(this.world, depth, viewing);
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.world, depth, visibleBounds, viewing);
@@ -454,6 +458,7 @@ export class PixiApp {
     this.mapEdgeRenderer?.destroy();
     this.reachRenderer?.destroy();
     this.structureRenderer?.destroy();
+    this.railRenderer?.destroy();
     this.decorationRenderer?.destroy();
     this.lifeRenderer?.destroy();
     this.scaffoldRenderer?.destroy();
@@ -493,6 +498,7 @@ export class PixiApp {
     this.mapEdgeRenderer = null;
     this.reachRenderer = null;
     this.structureRenderer = null;
+    this.railRenderer = null;
     this.decorationRenderer = null;
     this.lifeRenderer = null;
     this.scaffoldRenderer = null;

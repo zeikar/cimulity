@@ -450,6 +450,11 @@ export function carPose({ x, y, front, rear }: Car, terrain: Terrain): CarPose {
   };
 }
 
+/** In the lane away from the viewer, behind a pillar in the middle of the road: the right one of those who drive south or west. */
+export function isInFarLane({ to }: Pick<Car, 'to'>): boolean {
+  return to === 2 || to === 3;
+}
+
 export function streetsOf(world: World): Streets {
   const map = world.getMap();
   const buildings = map.getBuildings();

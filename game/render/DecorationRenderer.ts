@@ -136,8 +136,9 @@ export class DecorationRenderer {
     const map = world.getMap();
     const isRoad = (x: number, y: number): boolean =>
       map.getTile(x, y)?.type === TileType.ROAD;
+    // A tree would grow through the deck of a track.
     const isPlainGrass = (x: number, y: number): boolean =>
-      map.getTile(x, y)?.type === TileType.GRASS && !world.isWater(x, y) && structureMap.getStructureAt(x, y) === null;
+      map.getTile(x, y)?.type === TileType.GRASS && !world.isWater(x, y) && structureMap.getStructureAt(x, y) === null && !world.getRails().has(x, y);
 
     for (const { x, y } of iterateVisibleTiles(visibleBounds.buildings)) {
       const candidate = streetTreeForCell(x, y, isRoad, isPlainGrass);

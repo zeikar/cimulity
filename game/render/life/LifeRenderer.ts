@@ -12,13 +12,16 @@ import { TileType } from '../../core/Tile';
 import type { PickTarget } from '../buildingPick';
 import type { DepthOrder } from '../depthOrder';
 import { iterateVisibleTiles, type TileBounds, type VisibleTileBounds } from '../viewportCulling';
-import { CarTraffic, carOpacity, carPose, streetsOf, type Car, type View } from './carTraffic';
+import { CarTraffic, carOpacity, carPose, isInFarLane, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_COLORS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
 import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
 
 const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES];
+
+/** From the place of the cars of a layer. The pillars lie between, see RailRenderer. */
+const BEHIND_PILLARS = -0.2;
 
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
 const PACE = [0, 1, 1.3, 1.6];
@@ -136,7 +139,8 @@ export class LifeRenderer {
       // Between two tiles it counts to the one behind, or its tail would show in front of a building there.
       const [rearX, rearY] = [Math.floor(car.rear.x), Math.floor(car.rear.y)];
       const own = depth.layerAt(car.x, car.y);
-      const layer = this.layer(depth.roadZIndex(isRoad(rearX, rearY) ? Math.min(own, depth.layerAt(rearX, rearY)) : own));
+      const z = depth.roadZIndex(isRoad(rearX, rearY) ? Math.min(own, depth.layerAt(rearX, rearY)) : own);
+      const layer = this.layer(world.getRails().has(car.x, car.y) && isInFarLane(car) ? z + BEHIND_PILLARS : z);
       drawCar(layer.writer, car.kind, CAR_COLORS[car.color], carPose(car, world.getTerrain()), opacity * carOpacity(car));
     }
     for (const chimney of smokingChimneys(world, depth, view)) {
@@ -178,7 +182,10 @@ export class LifeRenderer {
     this.lastRevision = depth.revision;
     const used = new Set(smokingChimneys(world, depth, view).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
     for (const { x, y } of iterateVisibleTiles(bounds)) {
-      if (world.getMap().getTile(x, y)?.type === TileType.ROAD) used.add(depth.roadZIndex(depth.layerAt(x, y)));
+      if (world.getMap().getTile(x, y)?.type !== TileType.ROAD) continue;
+      const z = depth.roadZIndex(depth.layerAt(x, y));
+      used.add(z);
+      if (world.getRails().has(x, y)) used.add(z + BEHIND_PILLARS);
     }
     if (cityChanged) this.dustZ = dustZIndices(construction.clouds(), depth, buildings());
     for (const dust of construction.clouds()) used.add(this.dustZ.get(dust)!);

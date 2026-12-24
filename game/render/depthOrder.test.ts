@@ -74,7 +74,12 @@ describe('DepthOrder', () => {
     const world = new World(SIZE, SIZE, { regenerate: false });
     const map = world.getMap();
     const isRoad = (x: number, y: number) => x % 4 === 2 || y % 3 === 1 || (x === y && x > 6);
-    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (isRoad(x, y)) map.setTile(x, y, createTile(x, y, TileType.ROAD));
+    // A track counts as a road, whatever it stands on.
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+      if (!isRoad(x, y)) continue;
+      if (x % 5 !== 0) map.setTile(x, y, createTile(x, y, TileType.ROAD));
+      if (x % 5 < 2) world.getRails().set(x, y, true);
+    }
     const depth = new DepthOrder();
     depth.update(world);
     let checked = 0;

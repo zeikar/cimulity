@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../../core/World';
 import { ELEVATION_HEIGHT, type Terrain } from '../../core/Terrain';
 import { TileType, createTile } from '../../core/Tile';
-import { AXLE_DISTANCE, CarTraffic, LANE, MAX_CARS, carOpacity, carPose, carsPerTile, roadSpeed, streetsOf, type Car, type Streets, type View } from './carTraffic';
+import { AXLE_DISTANCE, CarTraffic, LANE, MAX_CARS, carOpacity, carPose, carsPerTile, isInFarLane, roadSpeed, streetsOf, type Car, type Streets, type View } from './carTraffic';
 
 const FRAME = 1 / 60;
 const EVERYWHERE: View = { left: -10_000, top: -10_000, right: 10_000, bottom: 10_000, zoom: 1 };
@@ -58,6 +58,8 @@ describe('CarTraffic', () => {
         // To the right of the direction of travel, seen from above with y down.
         const right = (front.x - x - 0.5) * -dy + (front.y - y - 0.5) * dx;
         if (Math.abs(right - LANE) > 0.02) wrongLane++;
+        // The far lane has the smaller coordinate across the road.
+        if (isInFarLane({ to }) !== ((to % 2 === 0 ? front.x - x : front.y - y) < 0.5)) wrongLane++;
       }
     });
     expect(straight).toBeGreaterThan(10_000);

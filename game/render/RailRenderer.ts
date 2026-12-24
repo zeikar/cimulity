@@ -1,0 +1,122 @@
+/**
+ * Draws the viaducts: per road layer (see depthOrder.ts) one drawing of the pillars, which cars pass, and one of the decks
+ * above them; per gatehouse one beside its station; and one of all shadows on the ground.
+ *
+ * The draw order changes with every tick that changes a tile, mostly without any effect here, so it is compared first.
+ */
+
+import { Graphics, GraphicsContext, type Container } from 'pixi.js';
+import { centralStations } from '../core/downtown';
+import { railLines } from '../core/railway';
+import { TileType } from '../core/Tile';
+import type { World } from '../core/World';
+import { NO_DATA_COLOR } from './dataViewColors';
+import type { DepthOrder } from './depthOrder';
+import {
+  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, platformShapes, trackShadow, type Gate,
+} from './railGeometry';
+import type { Shape } from './visuals/polygon/buildingKit';
+import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/polygon/cubeDropShadow';
+import { SHADOW_Z, greyContext, paintFaces } from './visuals/polygon/paintKit';
+
+/** From the place of the cars of a layer. */
+const PILLARS = -0.1;
+const DECKS = 0.1;
+/** The colours of a data view must stay readable below a deck. */
+const VIEW_ALPHA = 0.4;
+
+export class RailRenderer {
+  private drawn: Graphics[] = [];
+  private gates: { gate: Gate; body: Graphics }[] = [];
+  private depthRevision = -1;
+  private railRevision = -1;
+  private viewing = false;
+  /** Everything that the drawings depend on. */
+  private key = '';
+
+  constructor(private readonly buildingContainer: Container) {}
+
+  /** Call it once the draw order of the frame is known. `viewing`: a data view is on. */
+  render(world: World, depth: DepthOrder, viewing: boolean): void {
+    const rails = world.getRails();
+    if (depth.revision === this.depthRevision && rails.revision === this.railRevision && viewing === this.viewing) return;
+    this.depthRevision = depth.revision;
+    this.railRevision = rails.revision;
+    this.viewing = viewing;
+
+    const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
+    const lines = railLines(rails, centralStations(world.getStructureMap().iterStructures()));
+    const tracks = lines.map((line) => layTrack(line, rails.width, world.getTerrain()));
+    // From the back of the map to the front, because the decks of a layer share a drawing.
+    const pieces = tracks.flatMap(({ tiles, platforms }) => tiles.map((tile) => ({
+      tile,
+      platforms: platforms.filter((platform) => platform.tile === tile),
+      layer: depth.layerAt(tile.x, tile.y),
+      pillar: hasPillar(tile, isRoad),
+    }))).sort((a, b) => a.tile.x + a.tile.y - b.tile.x - b.tile.y);
+
+    const key = JSON.stringify([
+      rails.revision, world.getTerrainRevision(), viewing,
+      lines.map(({ stops }) => stops.map(({ station, at }) => [station.id, at])),
+      pieces.map(({ layer, pillar }) => [layer, pillar]),
+    ]);
+    if (key !== this.key) {
+      this.clear();
+      this.key = key;
+
+      const deck = viewing ? plainDeckShapes : deckShapes;
+      for (const layer of new Set(pieces.map((piece) => piece.layer))) {
+        const inLayer = pieces.filter((piece) => piece.layer === layer);
+        const pillars = this.mount(inLayer.flatMap(({ tile, pillar }) => (pillar ? pillarShapes(tile) : [])), depth.roadZIndex(layer) + PILLARS);
+        const decks = this.mount(
+          inLayer.flatMap(({ tile, platforms }) => [...deck(tile), ...platforms.flatMap((platform) => platformShapes(platform, !viewing))]),
+          depth.roadZIndex(layer) + DECKS,
+        );
+        if (viewing) pillars.alpha = decks.alpha = VIEW_ALPHA;
+      }
+      for (const gate of tracks.flatMap((track) => track.gates)) {
+        const body = this.mount(gateShapes(gate), 0);
+        // Like the station that it belongs to.
+        if (viewing) body.tint = NO_DATA_COLOR;
+        this.gates.push({ gate, body });
+      }
+      // It would darken the colours of a data view.
+      if (!viewing && pieces.length > 0) {
+        const shadow = new GraphicsContext();
+        shadow.batchMode = 'batch';
+        for (const { tile } of pieces) shadow.poly(trackShadow(tile).flatMap(({ x, y }) => [x, y]));
+        this.add(shadow.fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA }), SHADOW_Z);
+      }
+    }
+    for (const { gate: { x, y, side }, body } of this.gates) {
+      body.zIndex = depth.zIndexAt(x, y) + (side.dx + side.dy > 0 ? 0.1 : -0.1);
+    }
+  }
+
+  private mount(shapes: Shape[], zIndex: number): Graphics {
+    const faces = paintFaces({ shapes });
+    if (!this.viewing) return this.add(faces, zIndex);
+    const grey = greyContext(faces);
+    faces.destroy();
+    return this.add(grey, zIndex);
+  }
+
+  private add(context: GraphicsContext, zIndex: number): Graphics {
+    const graphics = new Graphics(context);
+    graphics.zIndex = zIndex;
+    this.buildingContainer.addChild(graphics);
+    this.drawn.push(graphics);
+    return graphics;
+  }
+
+  private clear(): void {
+    for (const graphics of this.drawn) graphics.destroy({ context: true });
+    this.drawn = [];
+    this.gates = [];
+  }
+
+  destroy(): void {
+    this.clear();
+    // buildingContainer is owned by PixiApp.
+  }
+}

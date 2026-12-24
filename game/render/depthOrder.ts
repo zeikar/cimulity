@@ -8,6 +8,7 @@
  * What moves on roads must not change this order all the time, because that is slow. So the cells also
  * lie in layers: a new one begins wherever a road follows something else, and everything on the
  * roads of a layer can be drawn at once, after all earlier layers and before the rest of its own.
+ * A track counts as a road here, because trains run on it.
  */
 
 import type { World } from '../core/World';
@@ -80,7 +81,9 @@ export class DepthOrder {
       rects.push({ ...anchor, ...structureFootprintSize(type) });
     }
     this.width = map.getWidth();
-    this.ranks = depthRanks(this.width, map.getHeight(), rects, (x, y) => map.getTile(x, y)?.type === TileType.ROAD);
+    const rails = world.getRails();
+    const isWay = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD || rails.has(x, y);
+    this.ranks = depthRanks(this.width, map.getHeight(), rects, isWay);
   }
 
   zIndexAt(x: number, y: number): number {
