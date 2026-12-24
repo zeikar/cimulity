@@ -60,7 +60,7 @@ export interface Car {
   speed: number;
   /** Seconds it has stood still on this tile. */
   waited: number;
-  /** Seconds since it began to fade away in a jam, 0 before. */
+  /** Seconds since it began to fade away in a jam or where the player cut its road, 0 before. */
   gaveUp: number;
   tilesLeft: number;
   /** Axles, in tiles of the map. The rear one is towed, which turns the car smoothly. */
@@ -337,12 +337,14 @@ export class CarTraffic {
 
     const gone = new Set<Car>();
     for (const car of this.cars) {
-      if (car.gaveUp > 0 || (car.waited > GIVE_UP && isAtTileEnd(car))) {
+      const [x, y] = [car.x + STEP[car.to].x, car.y + STEP[car.to].y];
+      const cut = !car.arriving && !streets.isRoad(x, y);
+      if (car.gaveUp > 0 || ((cut || car.waited > GIVE_UP) && isAtTileEnd(car))) {
         car.gaveUp += seconds;
         if (car.gaveUp > FADE_SECONDS) gone.add(car);
         continue;
       }
-      const room = this.roomFor(car, at);
+      const room = Math.min(this.roomFor(car, at), cut ? car.path.length - car.done - 0.05 : Infinity);
       const free = roadSpeed(streets.traffic(car.x, car.y)) * (car.path.bent ? TURN_SPEED : 1);
       const speed = Math.min(free, Math.max(0, room) * 3);
       car.speed += Math.max(-4 * seconds, Math.min(1.5 * seconds, speed - car.speed));
@@ -352,9 +354,7 @@ export class CarTraffic {
       car.done += way;
 
       if (car.done >= car.path.length) {
-        const [x, y] = [car.x + STEP[car.to].x, car.y + STEP[car.to].y];
-        // The road ahead is gone when the player has just cut it.
-        if (car.arriving || !streets.isRoad(x, y)) {
+        if (car.arriving) {
           gone.add(car);
           continue;
         }

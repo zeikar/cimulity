@@ -215,15 +215,26 @@ describe('CarTraffic', () => {
     expect(diagonal / all).toBeGreaterThan(0.95);
   });
 
-  it('leaves a road that is demolished under it or ahead of it', () => {
-    const traffic = drive(city(['################']), 10, () => {});
+  it('leaves a road that is demolished under it, and stops and fades before one that is demolished ahead of it', () => {
     const half = city(['########........']);
-    let beyond = 0;
-    for (let i = 0; i < 600; i++) {
+    let faded = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const traffic = drive(city(['################']), 10, () => {}, seed);
       traffic.step(FRAME, half, EVERYWHERE);
-      beyond += traffic.cars.filter(({ x }) => x > 7).length;
+      // Later ones turn round before the cut.
+      const heading = new Set(traffic.cars.filter(({ x, to }) => x === 7 && to === 1));
+      for (let i = 0; i < 300; i++) {
+        const before = new Map(traffic.cars.map((car) => [car, carOpacity(car)]));
+        traffic.step(FRAME, half, EVERYWHERE);
+        expect(traffic.cars.every(({ front }) => front.x <= 8)).toBe(true);
+        for (const [car, opacity] of before) {
+          const now = traffic.cars.includes(car) ? carOpacity(car) : 0;
+          if (now === 0 && heading.has(car)) faded++;
+          expect(opacity - now).toBeLessThan(0.05);
+        }
+      }
     }
-    expect(beyond).toBe(0);
+    expect(faded).toBeGreaterThan(3);
   });
 
   it('does not turn into a building or a road that is gone', () => {
