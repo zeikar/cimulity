@@ -46,7 +46,9 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
               </button>
             ))}
           </div>
-          <p className="pt-1 text-[12px] text-dim">{tax.line}</p>
+          {/* Next to the buttons: on a phone the lines below them can lie under the edge of the sheet. */}
+          {tax.starts && <p className="pt-1 text-[12px]">{tax.starts}</p>}
+          {tax.lines.map((line) => <p key={line} className="pt-1 text-[12px] text-dim">{line}</p>)}
         </>
       )}
       <div className="my-1.5 border-t border-line" />

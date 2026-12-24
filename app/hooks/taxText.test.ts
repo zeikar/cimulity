@@ -30,14 +30,19 @@ describe('taxText', () => {
     }
   });
 
-  it.each<[TaxRate, string]>([
-    ['low', '24 a person a month. Buildings grow a third faster, happiness +10%.'],
-    ['normal', '30 a person a month.'],
-    ['high', '36 a person a month. Buildings grow half as fast, happiness -15%.'],
-  ])('says what %s does, and when it starts', (rate, line) => {
-    expect(taxText({ ...city, taxRate: rate, nextTaxRate: rate })!.line).toBe(line);
-    const other = rate === 'normal' ? 'low' : 'normal';
-    expect(taxText({ ...city, taxRate: other, nextTaxRate: rate })!.line).toBe(`${line} Starts next month.`);
+  it('says what all three do, whichever is chosen', () => {
+    for (const nextTaxRate of RATES) {
+      expect(taxText({ ...city, nextTaxRate })!.lines).toEqual([
+        'Low: 24 a person, buildings grow a third faster, happiness +10%.',
+        'Normal: 30 a person.',
+        'High: 36 a person, buildings grow half as fast, happiness -15%.',
+      ]);
+    }
+  });
+
+  it.each<[TaxRate, string]>([['low', 'Low'], ['normal', 'Normal'], ['high', 'High']])('says when %s starts, until it is in force', (rate, name) => {
+    expect(taxText({ ...city, taxRate: rate, nextTaxRate: rate })!.starts).toBeNull();
+    expect(taxText({ ...city, taxRate: rate === 'normal' ? 'low' : 'normal', nextTaxRate: rate })!.starts).toBe(`${name} starts next month.`);
   });
 
   it('states what the simulation does', () => {

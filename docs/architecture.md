@@ -103,7 +103,7 @@ cimulity/
 │   │   ├── cityStatus.ts         # Everything the panels derive from a TickUpdate: the four below in one call
 │   │   ├── laborStatus.ts        # Job numbers and the no-jobs warning, from labor-market scalars
 │   │   ├── budgetStatus.ts       # Net flow, funded % and the money warning, from budget scalars
-│   │   ├── taxText.ts            # The tax buttons of Stats and the line under them
+│   │   ├── taxText.ts            # The tax buttons of Stats and what each rate does
 │   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
 │   │   ├── migrationStatus.ts    # "Homes fill" text, and whether happiness has slowed homes for a while
 │   │   └── sampleStats.ts        # Time series for Stats and the warnings that wait: append, same-tick replace, restart
