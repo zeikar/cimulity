@@ -3,6 +3,7 @@ import { SHADOW_ALPHA, SHADOW_COLOR, cubeShadowPolygon } from './cubeDropShadow'
 import { massingBoxFaces, type Point } from './massingGeometry';
 import type { BuildingKit, Mass } from './buildingKit';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
+import { greyOf } from '@/game/render/dataViewColors';
 
 /** Shadows lie on the ground, below every building in the same container. */
 export const SHADOW_Z = -1_000_000;
@@ -22,6 +23,18 @@ export function paintFaces(kit: BuildingKit): GraphicsContext {
     if (outline) ctx.stroke({ color: 0x000000, width: OUTLINE_PX, alpha: 0.5 });
   }
   return ctx;
+}
+
+/** The same drawing without its colours, for a data view to tint. */
+export function greyContext(context: GraphicsContext): GraphicsContext {
+  const grey = context.clone();
+  for (const [i, instruction] of grey.instructions.entries()) {
+    if (instruction.action === 'texture') continue;
+    const { data } = instruction;
+    // The clone shares the styles with the original.
+    grey.instructions[i] = { ...instruction, data: { ...data, style: { ...data.style, color: greyOf(data.style.color) } } } as typeof instruction;
+  }
+  return grey;
 }
 
 export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {

@@ -108,6 +108,7 @@ export default defineConfig({
         'app/hooks/cityStatus.ts',
         'app/hooks/migrationStatus.ts',
         'game/render/roadAutoTile.ts',
+        'game/render/roadSurface.ts',
         'game/render/visuals/polygon/roadHalfWidth.ts',
         'game/render/visuals/polygon/decorationPlacement.ts',
         'game/render/visuals/polygon/massingGeometry.ts',

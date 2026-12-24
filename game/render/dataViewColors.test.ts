@@ -1,13 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import {
-  RAMP_GREEN,
-  RAMP_YELLOW,
-  RAMP_RED,
+  BuildingColors,
+  JOBS_RAMP,
   NO_DATA_COLOR,
-  congestionColor,
-  employmentColor,
+  TRAFFIC_RAMP,
   buildingEmploymentShares,
+  greyGround,
+  greyOf,
+  rampColor,
 } from './dataViewColors';
+import { channels, contrast, GROUND } from './groundTestColors';
+import { World } from '@/game/core/World';
 import { GameMap } from '@/game/core/Map';
 import { BuildingMap, type BuildingType } from '@/game/core/Building';
 import { TileType, createTile } from '@/game/core/Tile';
@@ -40,106 +43,104 @@ function addBuilding(
   });
 }
 
+/** A road with homes on one side and shops on the other. */
+function town(): World {
+  const world = new World(10, 10, { regenerate: false });
+  for (let x = 1; x <= 6; x++) world.getMap().setTile(x, 1, createTile(x, 1, TileType.ROAD));
+  addBuilding(world.getMap().getBuildings(), 1, 0, 'residential', 'S', { level: 2 });
+  addBuilding(world.getMap().getBuildings(), 2, 0, 'residential', 'S', { abandoned: true });
+  addBuilding(world.getMap().getBuildings(), 5, 0, 'commercial', 'S', { level: 5 });
+  world.markLaborDirty();
+  return world;
+}
+
 const idxOf = (w: number, x: number, y: number) => y * w + x;
 
-// ---------------------------------------------------------------------------
-// Exported palette constants
-// ---------------------------------------------------------------------------
+describe('the ramps', () => {
+  // Machado, Oliveira and Fernandes 2009, severity 1, on linear RGB.
+  const SIGHT = {
+    normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+    deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  };
+  type Sight = keyof typeof SIGHT;
+  const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  /** CIE Lab of a colour as such an eye sees it. */
+  function lab(color: number, sight: Sight): number[] {
+    const rgb = channels(color).map(linear);
+    const seen = SIGHT[sight].map((row) => Math.min(1, Math.max(0, row.reduce((sum, m, i) => sum + m * rgb[i], 0))));
+    const [x, y, z] = [[0.4339, 0.3763, 0.1899], [0.2126, 0.7152, 0.0722], [0.0177, 0.1095, 0.8729]]
+      .map((row) => row.reduce((sum, m, i) => sum + m * seen[i], 0))
+      .map((t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116));
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  }
+  const apart = (a: number, b: number, sight: Sight) => Math.hypot(...lab(a, sight).map((v, i) => v - lab(b, sight)[i]));
+  const cases = (Object.keys(SIGHT) as Sight[]).flatMap((sight) =>
+    ([['traffic', TRAFFIC_RAMP], ['jobs', JOBS_RAMP]] as const).map(([name, ramp]) => [name, sight, ramp] as const));
 
-describe('palette constants', () => {
-  const red = (c: number) => (c >> 16) & 0xff;
-  const green = (c: number) => (c >> 8) & 0xff;
-  const blue = (c: number) => c & 0xff;
-
-  // Assert the SEMANTIC properties the ramps rely on, not the literal hex —
-  // a hue tweak should not break these unless it inverts the ramp meaning.
-  it('RAMP_GREEN is green-dominant, RAMP_RED is red-dominant', () => {
-    expect(green(RAMP_GREEN)).toBeGreaterThan(red(RAMP_GREEN));
-    expect(red(RAMP_RED)).toBeGreaterThan(green(RAMP_RED));
+  it.each(cases)('%s runs one way from dark to light with %s', (_, sight, ramp) => {
+    const lightness = Array.from({ length: 21 }, (_, i) => lab(rampColor(ramp, i / 20), sight)[0]);
+    const up = lightness[20] > lightness[0] ? 1 : -1;
+    for (let i = 1; i < lightness.length; i++) expect((lightness[i] - lightness[i - 1]) * up).toBeGreaterThan(0);
+    expect(Math.abs(lightness[20] - lightness[0])).toBeGreaterThan(35);
   });
 
-  it('RAMP_YELLOW has strong red AND green (the ramp midpoint)', () => {
-    expect(red(RAMP_YELLOW)).toBeGreaterThan(0x80);
-    expect(green(RAMP_YELLOW)).toBeGreaterThan(0x80);
+  it.each(cases)('the ends and stops of %s stand apart from each other and from grey with %s', (_, sight, ramp) => {
+    ramp.forEach((color, i) => {
+      for (const other of [...ramp.slice(i + 1), NO_DATA_COLOR]) expect(apart(color, other, sight)).toBeGreaterThan(15);
+    });
   });
 
-  it('NO_DATA_COLOR is a neutral grey (channels roughly equal)', () => {
-    expect(Math.abs(red(NO_DATA_COLOR) - green(NO_DATA_COLOR))).toBeLessThanOrEqual(8);
-    expect(Math.abs(green(NO_DATA_COLOR) - blue(NO_DATA_COLOR))).toBeLessThanOrEqual(8);
+  it('gives its stops at even steps, and its ends beyond them', () => {
+    expect([0, 1 / 3, 2 / 3, 1].map((t) => rampColor(JOBS_RAMP, t))).toEqual(JOBS_RAMP);
+    expect([-1, 2].map((t) => rampColor(TRAFFIC_RAMP, t))).toEqual([TRAFFIC_RAMP[0], TRAFFIC_RAMP[2]]);
+    expect(rampColor([0x000000, 0x204060], 0.5)).toBe(0x102030);
   });
 });
 
-// ---------------------------------------------------------------------------
-// congestionColor
-// ---------------------------------------------------------------------------
+describe('the grey map', () => {
+  const spread = (color: number) => Math.max(...channels(color)) - Math.min(...channels(color));
 
-describe('congestionColor', () => {
-  it('returns RAMP_GREEN at 0', () => {
-    expect(congestionColor(0)).toBe(RAMP_GREEN);
+  it('takes all colour from a building and keeps what is lighter lighter', () => {
+    const greys = [0x000000, 0xb83232, 0xc77b4a, 0xffffff].map(greyOf);
+    expect(greys.map(spread)).toEqual([0, 0, 0, 0]);
+    expect(greys).toEqual([...greys].sort((a, b) => a - b));
+    // Tinted, a white wall is nearly the colour of the legend.
+    expect(greys.at(-1)! & 0xff).toBeGreaterThan(250);
   });
 
-  it('returns RAMP_RED at 255', () => {
-    expect(congestionColor(255)).toBe(RAMP_RED);
-  });
-
-  it('returns approximately RAMP_YELLOW at midpoint 127.5', () => {
-    // At v=128, t≈0.502, just past the midpoint → interpolating YELLOW→RED
-    // starting with t_inner ≈ 0.004; the result should be very close to yellow.
-    const mid = congestionColor(128);
-    // Extract channels of RAMP_YELLOW for comparison tolerance.
-    const yR = (RAMP_YELLOW >> 16) & 0xff; // 0xff
-    const yG = (RAMP_YELLOW >> 8) & 0xff;  // 0xdc
-    const yB = RAMP_YELLOW & 0xff;          // 0x00
-    const mR = (mid >> 16) & 0xff;
-    const mG = (mid >> 8) & 0xff;
-    const mB = mid & 0xff;
-    // Allow ±6 per channel (the nudge is < 1% into the YELLOW→RED range).
-    expect(Math.abs(mR - yR)).toBeLessThanOrEqual(6);
-    expect(Math.abs(mG - yG)).toBeLessThanOrEqual(6);
-    expect(Math.abs(mB - yB)).toBeLessThanOrEqual(6);
-  });
-
-  it('red channel increases monotonically from 0→255', () => {
-    let prevR = -1;
-    for (let v = 0; v <= 255; v += 5) {
-      const r = (congestionColor(v) >> 16) & 0xff;
-      expect(r).toBeGreaterThanOrEqual(prevR);
-      prevR = r;
+  it('leaves the ground nearly grey, calmer than it was, with water darker and bluer than any land', () => {
+    const { water, ...land } = GROUND;
+    for (const color of Object.values(land)) {
+      expect(spread(greyGround(color))).toBeLessThan(20);
+      expect(contrast(greyGround(color), greyGround(water))).toBeLessThan(contrast(0xffffff, water));
     }
-  });
-
-  it('clamps values below 0', () => {
-    expect(congestionColor(-10)).toBe(congestionColor(0));
-  });
-
-  it('clamps values above 255', () => {
-    expect(congestionColor(300)).toBe(congestionColor(255));
+    const [r, , b] = channels(greyGround(water));
+    expect(b - r).toBeGreaterThan(15);
+    for (const color of [land.grass, land.sand, land.rock, land.dirt]) expect(greyGround(color)).toBeGreaterThan(greyGround(water));
   });
 });
 
-// ---------------------------------------------------------------------------
-// employmentColor
-// ---------------------------------------------------------------------------
-
-describe('employmentColor', () => {
-  it('returns RAMP_RED at share 0 (bad: no employment)', () => {
-    expect(employmentColor(0)).toBe(RAMP_RED);
+describe('BuildingColors', () => {
+  it('colours a building in Jobs by its share, says nothing of an abandoned one, and follows the city', () => {
+    const world = town();
+    const colors = new BuildingColors();
+    const home = [...world.getMap().getBuildings().iterBuildings()].find((b) => b.type === 'residential')!;
+    const shares = () => buildingEmploymentShares(world.getMap(), world.getMap().getBuildings(), world.getLaborMarket().getFlows());
+    for (const b of world.getMap().getBuildings().iterBuildings()) {
+      const { share, hasData } = shares().get(b.id)!;
+      expect(colors.of('jobs', world)(b)).toBe(hasData ? rampColor(JOBS_RAMP, share) : null);
+    }
+    expect(colors.of('jobs', world)(home)).not.toBeNull();
+    home.abandoned = true;
+    world.markLaborDirty();
+    expect(colors.of('jobs', world)(home)).toBeNull();
   });
 
-  it('returns RAMP_GREEN at share 1 (good: fully employed)', () => {
-    expect(employmentColor(1)).toBe(RAMP_GREEN);
-  });
-
-  it('returns approximately RAMP_YELLOW at share 0.5', () => {
-    expect(employmentColor(0.5)).toBe(RAMP_YELLOW);
-  });
-
-  it('clamps below 0', () => {
-    expect(employmentColor(-0.5)).toBe(employmentColor(0));
-  });
-
-  it('clamps above 1', () => {
-    expect(employmentColor(1.5)).toBe(employmentColor(1));
+  it('says nothing about buildings in Traffic', () => {
+    const world = town();
+    const [building] = world.getMap().getBuildings().iterBuildings();
+    expect(new BuildingColors().of('traffic', world)(building)).toBeNull();
   });
 });
 

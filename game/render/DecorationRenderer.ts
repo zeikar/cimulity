@@ -28,6 +28,7 @@ import {
   getTreeTexture,
   getBenchTexture,
   getFlowerbedTexture,
+  getGreyTexture,
 } from './visuals/polygon/faceTexture';
 import { TileType } from '@/game/core/Tile';
 
@@ -48,9 +49,13 @@ function resolveTexture(kind: ParkObjectKind): Texture | null {
 // never reorders distinct tiles.
 const WITHIN_TILE_DEPTH = 0.01;
 
+/** Between the ground and the buildings, which a view is about more often. */
+const GREY_TINT = 0xe4e4e4;
+
 export class DecorationRenderer {
   private readonly buildingContainer: Container;
   private readonly byKey: Map<string, Sprite> = new Map();
+  private grey = false;
 
   constructor(buildingContainer: Container) {
     this.buildingContainer = buildingContainer;
@@ -76,23 +81,26 @@ export class DecorationRenderer {
     // Only after a non-null texture: record the key as visible.
     visibleKeys.add(key);
 
-    const existing = this.byKey.get(key);
-    if (!existing) {
-      // Mount
-      const sprite = new Sprite(tex);
+    let sprite = this.byKey.get(key);
+    if (!sprite) {
+      sprite = new Sprite();
       sprite.anchor.set(0.5, 1.0);
-      sprite.position.set(screenX, screenY);
-      sprite.zIndex = zIndex;
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
-    } else {
-      // Update — reposition in case terrain elevation changed under the tile.
-      existing.position.set(screenX, screenY);
-      existing.zIndex = zIndex;
     }
+    const texture = this.grey ? getGreyTexture(tex) : tex;
+    if (sprite.texture !== texture) {
+      sprite.texture = texture;
+      sprite.tint = this.grey ? GREY_TINT : 0xffffff;
+    }
+    // Every time, in case terrain elevation changed under the tile.
+    sprite.position.set(screenX, screenY);
+    sprite.zIndex = zIndex;
   }
 
-  render(world: World, depth: DepthOrder, visibleBounds: VisibleTileBounds): void {
+  /** `grey`: a data view is on. */
+  render(world: World, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean): void {
+    this.grey = grey;
     const structureMap = world.getStructureMap();
     const terrain = world.getTerrain();
 

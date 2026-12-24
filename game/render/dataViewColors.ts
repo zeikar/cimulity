@@ -1,89 +1,93 @@
 /**
- * Pure color-mapping utilities for the data-view overlay. No Pixi, no React.
- *
- * Provides two 3-stop color ramps (congestion and employment) and a helper
- * that buckets per-building employment shares from commute-flow data, so the
- * render overlay can recolor tiles without any core mutation.
+ * Pure colours of the data views: the ramps, the grey of everything else, and which building gets
+ * which colour. No Pixi, no React.
  */
 
 import type { GameMap } from '@/game/core/Map';
-import type { BuildingMap } from '@/game/core/Building';
+import type { Building, BuildingMap } from '@/game/core/Building';
+import type { World } from '@/game/core/World';
 import { accessNodeFor } from '@/game/core/roadGraph';
 import type { CommuteFlow } from '@/game/core/laborMarket';
 import { buildingCapacity } from '@/game/core/buildingCapacity';
+import type { DataView } from './dataView';
 
 // ---------------------------------------------------------------------------
-// Ramp palette — exported so legend components can reference the same stops.
+// Ramps. Every step also differs in lightness, so they read without telling red from green.
 // ---------------------------------------------------------------------------
 
-export const RAMP_GREEN = 0x2ecc40;
-export const RAMP_YELLOW = 0xffdc00;
-export const RAMP_RED = 0xff4136;
-/**
- * Color returned for buildings NOT participating in the labor market —
- * i.e. abandoned, or zero workers/capacity (level 0). Road-less occupied
- * buildings are NOT "no data"; they show red (share 0, hasData true).
- */
-export const NO_DATA_COLOR = 0x777777;
+/** Free to jammed. The jam is darkest, because it is what the player looks for. */
+export const TRAFFIC_RAMP: readonly number[] = [0xffe9a8, 0xf28c28, 0x9c1230];
+/** Nobody has a job to everybody has. Not green at the good end: a pale green is grey to who cannot see red or green. */
+export const JOBS_RAMP: readonly number[] = [0xb8242f, 0xe0702a, 0xeab440, 0x98dcff];
+/** Tint of a building that a view has nothing to say about. */
+export const NO_DATA_COLOR = 0xd2d2d0;
 
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
+/** Red, green and blue of 0xRRGGBB. */
+const channels = (color: number): number[] => [16, 8, 0].map((shift) => (color >> shift) & 0xff);
+const pack = (rgb: number[]): number => rgb.reduce((sum, c) => sum * 256 + Math.min(255, Math.max(0, Math.round(c))), 0);
+const luma = ([r, g, b]: number[]): number => 0.299 * r + 0.587 * g + 0.114 * b;
 
-/** Clamp `v` to [lo, hi]. */
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
-/**
- * Extract an 8-bit channel from a packed 0xRRGGBB integer.
- * channel: 0=R, 1=G, 2=B
- */
-function channelByte(color: number, channel: 0 | 1 | 2): number {
-  return (color >> (16 - channel * 8)) & 0xff;
-}
-
-/**
- * Integer-channel linear interpolation between two 0xRRGGBB colors.
- * t must be in [0, 1].
- */
-function lerpColor(colorA: number, colorB: number, t: number): number {
-  const r = Math.round(channelByte(colorA, 0) + (channelByte(colorB, 0) - channelByte(colorA, 0)) * t);
-  const g = Math.round(channelByte(colorA, 1) + (channelByte(colorB, 1) - channelByte(colorA, 1)) * t);
-  const b = Math.round(channelByte(colorA, 2) + (channelByte(colorB, 2) - channelByte(colorA, 2)) * t);
-  return (r << 16) | (g << 8) | b;
+/** Colour at `t` in 0..1, its stops evenly spaced. */
+export function rampColor(stops: readonly number[], t: number): number {
+  const at = Math.min(1, Math.max(0, t)) * (stops.length - 1);
+  const i = Math.min(Math.floor(at), stops.length - 2);
+  const [from, to] = [channels(stops[i]), channels(stops[i + 1])];
+  return pack(from.map((c, k) => c + (to[k] - c) * (at - i)));
 }
 
 // ---------------------------------------------------------------------------
-// Public color-mapping functions
+// The grey map
 // ---------------------------------------------------------------------------
 
 /**
- * Map a raw traffic congestion value [0, 255] to a GREEN → YELLOW → RED ramp.
- * Values outside [0, 255] are clamped.
+ * A colour of a building or tree while a view is on. Light, because a tint is multiplied with it: white
+ * walls take the data colour as it is, and roofs, windows and shaded walls stay darker shades of it.
  */
-export function congestionColor(v: number): number {
-  const clamped = clamp(v, 0, 255);
-  const t = clamped / 255;
-  // First half: GREEN → YELLOW; second half: YELLOW → RED.
-  if (t < 0.5) {
-    return lerpColor(RAMP_GREEN, RAMP_YELLOW, t * 2);
+export function greyOf(color: number): number {
+  const grey = 125 + luma(channels(color)) * 0.51;
+  return pack([grey, grey, grey]);
+}
+
+/** What the ground becomes: calmer in contrast, and blue rather than yellow only as far as water needs to be told from land. */
+const GROUND = { lift: 0.36, contrast: 0.45, blue: 0.08 };
+
+/** The same as the matrix of a Pixi ColorMatrixFilter. */
+export const GROUND_MATRIX = [0, 1, 2, 3].flatMap((row) => {
+  if (row === 3) return [0, 0, 0, 1, 0];
+  const { lift, contrast, blue } = GROUND;
+  const tint = [-blue / 2, 0, blue][row];
+  return [contrast * 0.299 - tint, contrast * 0.587, contrast * 0.114 + tint, 0, lift];
+});
+
+export function greyGround(color: number): number {
+  const rgb = channels(color);
+  return pack([0, 5, 10].map((row) => rgb.reduce((sum, c, i) => sum + c * GROUND_MATRIX[row + i], GROUND_MATRIX[row + 4] * 255)));
+}
+
+// ---------------------------------------------------------------------------
+// Buildings
+// ---------------------------------------------------------------------------
+
+/** What `view` says about each building, as its colour; null where it says nothing. */
+export class BuildingColors {
+  /** getFlows() returns a new array whenever the labor market is computed again, and only then. */
+  private flows: ReadonlyArray<CommuteFlow> | null = null;
+  /** By building id. */
+  private readonly jobs = new Map<number, number>();
+
+  /** For one frame: it reads the city as it is now. */
+  of(view: DataView, world: World): (building: Building) => number | null {
+    if (view !== 'jobs') return () => null;
+    const flows = world.getLaborMarket().getFlows();
+    if (flows !== this.flows) {
+      this.flows = flows;
+      this.jobs.clear();
+      for (const [id, { share, hasData }] of buildingEmploymentShares(world.getMap(), world.getMap().getBuildings(), flows)) {
+        if (hasData) this.jobs.set(id, rampColor(JOBS_RAMP, share));
+      }
+    }
+    return ({ id }) => this.jobs.get(id) ?? null;
   }
-  return lerpColor(RAMP_YELLOW, RAMP_RED, (t - 0.5) * 2);
-}
-
-/**
- * Map an employment share [0, 1] to a RED → YELLOW → GREEN ramp.
- * share 0 = fully unemployed (bad), share 1 = fully employed (good).
- * Values outside [0, 1] are clamped.
- */
-export function employmentColor(share: number): number {
-  const clamped = clamp(share, 0, 1);
-  // Reverse ramp: RED (bad, low share) → YELLOW → GREEN (good, full share).
-  if (clamped < 0.5) {
-    return lerpColor(RAMP_RED, RAMP_YELLOW, clamped * 2);
-  }
-  return lerpColor(RAMP_YELLOW, RAMP_GREEN, (clamped - 0.5) * 2);
 }
 
 // ---------------------------------------------------------------------------

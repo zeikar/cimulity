@@ -4,11 +4,13 @@ import { silhouetteOf, type Silhouette } from '@/game/render/buildingPick';
 import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
 import type { Condition } from './buildingKit';
 import type { Point } from './massingGeometry';
-import { SHADOW_Z, paintFaces, paintShadow } from './paintKit';
+import { SHADOW_Z, greyContext, paintFaces, paintShadow } from './paintKit';
 import { drawZoneBuilding, lookVariant } from './zoneBuildings';
 
 interface Look {
   faces: GraphicsContext;
+  /** Drawn the first time a data view shows it. */
+  grey?: GraphicsContext;
   shadow: GraphicsContext;
   badge: Point;
   silhouette: Silhouette;
@@ -33,7 +35,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
   readonly layer = 'building' as const;
   private readonly looks = new Map<string, Look>();
   /** Per mounted body. Drop shadows are its siblings, so they can sort below every building. */
-  private readonly mounted = new WeakMap<Container, { shadow: Graphics; look: Look }>();
+  private readonly mounted = new WeakMap<Container, { shadow: Graphics; look: Look; tint: number | null }>();
 
   private look(input: BuildingVisualInput): Look {
     const { type, level, density, buildingId, structureRect: { w, h } } = input;
@@ -60,7 +62,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const shadow = new Graphics(look.shadow);
     shadow.zIndex = SHADOW_Z;
     parent.addChild(shadow, body);
-    this.mounted.set(body, { shadow, look });
+    this.mounted.set(body, { shadow, look, tint: null });
     this.update(input, body);
     return body;
   }
@@ -69,14 +71,23 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const drawn = this.mounted.get(body);
     if (!(body instanceof Graphics) || drawn === undefined) return;
     const look = this.look(input);
-    if (body.context !== look.faces) {
-      body.context = look.faces;
+    if (drawn.look !== look) {
       drawn.shadow.context = look.shadow;
       drawn.look = look;
+      this.setTint(body, drawn.tint);
     }
     const { x, y } = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
     body.position.set(x, y);
     drawn.shadow.position.set(x, y);
+  }
+
+  setTint(body: Container, tint: number | null): void {
+    const drawn = this.mounted.get(body);
+    if (!(body instanceof Graphics) || drawn === undefined) return;
+    const { look } = drawn;
+    drawn.tint = tint;
+    body.context = tint === null ? look.faces : (look.grey ??= greyContext(look.faces));
+    body.tint = tint ?? 0xffffff;
   }
 
   unmount(body: Container): void {
@@ -99,8 +110,9 @@ export class ZoneBuildingVisual implements BuildingVisual {
   }
 
   dispose(): void {
-    for (const { faces, shadow } of this.looks.values()) {
+    for (const { faces, grey, shadow } of this.looks.values()) {
       faces.destroy();
+      grey?.destroy();
       shadow.destroy();
     }
     this.looks.clear();

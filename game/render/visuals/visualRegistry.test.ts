@@ -24,6 +24,7 @@ function makeBuildingVisual(dispose?: () => void): BuildingVisual {
     unmount: vi.fn(),
     dispose,
     getBadgePoint: () => ({ x: 0, y: 0 }),
+    setTint: vi.fn(),
     getSilhouette: () => silhouetteOf([]),
   };
 }

@@ -104,6 +104,8 @@ interface BuildingEntry {
   visual: BuildingVisual;
   /** Drawn with power. */
   powered: boolean;
+  /** As given to setTint(). */
+  tint: number | null;
 }
 
 export class TileRenderer {
@@ -127,6 +129,8 @@ export class TileRenderer {
   /** Last observed terrain revision; everything in view is redrawn when it changes. */
   private lastTerrainRev: number = -1;
   private readonly depth = new DepthOrder();
+  /** Some building has a tint. */
+  private tinted = false;
 
   constructor(terrainContainer: Container, buildingContainer: Container, registry?: VisualRegistry) {
     this.terrainContainer = terrainContainer;
@@ -134,7 +138,8 @@ export class TileRenderer {
     this.registry = registry ?? buildRegistry();
   }
 
-  render(world: World, visibleBounds?: VisibleTileBounds): void {
+  /** `tintOf`: the colour of each building while a data view is on. */
+  render(world: World, visibleBounds?: VisibleTileBounds, tintOf: ((building: Building) => number) | null = null): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
     const terrain = world.getTerrain();
@@ -229,6 +234,17 @@ export class TileRenderer {
         displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
         if (isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
       }
+    }
+
+    if (tintOf !== null || this.tinted) {
+      for (const [id, entry] of this.buildingById) {
+        const building = map.getBuildings().getBuilding(id);
+        const tint = building === null || tintOf === null ? null : tintOf(building);
+        if (tint === entry.tint) continue;
+        entry.visual.setTint(entry.displayObject, tint);
+        entry.tint = tint;
+      }
+      this.tinted = tintOf !== null;
     }
 
     this.lastSig = newSig;
@@ -327,7 +343,7 @@ export class TileRenderer {
     const existing = this.buildingById.get(building.id);
     if (!existing) {
       const displayObject = visual.mount(input, this.buildingContainer);
-      this.buildingById.set(building.id, { displayObject, visual, powered });
+      this.buildingById.set(building.id, { displayObject, visual, powered, tint: null });
     } else {
       visual.update(input, existing.displayObject);
       existing.powered = powered;

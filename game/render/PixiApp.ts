@@ -3,13 +3,14 @@
  * Handles initialization, cleanup, and React integration
  */
 
-import { Application, Container } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Rectangle, type ColorMatrix } from 'pixi.js';
 import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { SelectionRenderer } from './SelectionRenderer';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { DataViewOverlay } from './overlays/DataViewOverlay';
 import type { DataView } from './dataView';
+import { BuildingColors, GROUND_MATRIX, NO_DATA_COLOR, greyGround } from './dataViewColors';
 import { StructureRenderer } from './StructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { LifeRenderer } from './life/LifeRenderer';
@@ -26,6 +27,7 @@ import { frontmostAt, type PickTarget } from './buildingPick';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
+import type { Building } from '../core/Building';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
 export interface PixiAppCallbacks {
@@ -48,8 +50,13 @@ export class PixiApp {
   private lifeRenderer: LifeRenderer | null = null;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private dataViewOverlay: DataViewOverlay | null = null;
+  private readonly buildingColors = new BuildingColors();
+  /** Takes the colour out of the ground while a data view is on. */
+  private groundFilter: ColorMatrixFilter | null = null;
   private gridRenderer: GridRenderer | null = null;
   private mapEdgeRenderer: MapEdgeRenderer | null = null;
+  /** Holds the terrain, the grid and the map edge. */
+  private groundContainer: Container | null = null;
   private terrainContainer: Container | null = null;
   private gridContainer: Container | null = null;
   private mapEdgeContainer: Container | null = null;
@@ -57,9 +64,7 @@ export class PixiApp {
   private dataViewContainer: Container | null = null;
   private overlayContainer: Container | null = null;
   private selectionContainer: Container | null = null;
-  // Stores the requested view so pre-init setDataView() calls survive until
-  // init() constructs the overlay.
-  private pendingDataView: DataView = 'none';
+  private dataView: DataView = 'none';
   private world: World;
   private callbacks: PixiAppCallbacks;
   private fpsUpdateInterval: number = 0;
@@ -109,8 +114,18 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: terrain → grid → map edge → building → data view → overlay → selection.
+    // Create explicit layer containers in draw order: ground (terrain → grid → map edge) → data view → building → overlay → selection.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
+    this.groundContainer = new Container();
+    // The whole stage, and not measured in every frame.
+    this.groundContainer.filterArea = new Rectangle(-1e5, -1e5, 2e5, 2e5);
+    this.groundFilter = new ColorMatrixFilter({
+      resolution: 'inherit',
+      // Four samples of every pixel of a phone's screen are a lot of memory, and its pixels are small.
+      antialias: this.app.renderer.resolution < 2,
+    });
+    this.groundFilter.matrix = GROUND_MATRIX as ColorMatrix;
+
     this.terrainContainer = new Container();
     // Elevation-aware iso depth sort: higher cells (and their south/east walls)
     // must draw after lower neighbors. See DiamondTileVisual.computeTerrainZIndex.
@@ -122,8 +137,7 @@ export class PixiApp {
     this.buildingContainer = new Container();
     this.buildingContainer.sortableChildren = true; // buildings sort within their own layer
 
-    // Data-view colored-diamond layer sits above buildings but below the utility
-    // badge overlay so badges remain readable on top of the recolor.
+    // Above the ground, which has lost its colours, and below everything built: no wall takes the colour of a road.
     this.dataViewContainer = new Container();
     this.dataViewContainer.sortableChildren = false;
 
@@ -133,11 +147,10 @@ export class PixiApp {
     this.selectionContainer = new Container();
     this.selectionContainer.sortableChildren = false;
 
-    this.app.stage.addChild(this.terrainContainer);
-    this.app.stage.addChild(this.gridContainer);
-    this.app.stage.addChild(this.mapEdgeContainer);
-    this.app.stage.addChild(this.buildingContainer);
+    this.groundContainer.addChild(this.terrainContainer, this.gridContainer, this.mapEdgeContainer);
+    this.app.stage.addChild(this.groundContainer);
     this.app.stage.addChild(this.dataViewContainer);
+    this.app.stage.addChild(this.buildingContainer);
     this.app.stage.addChild(this.overlayContainer);
     this.app.stage.addChild(this.selectionContainer);
 
@@ -149,8 +162,6 @@ export class PixiApp {
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
-    // Apply any view requested before init() completed.
-    this.dataViewOverlay.setActiveView(this.pendingDataView);
     this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry);
     this.selectionRenderer = new SelectionRenderer(this.selectionContainer);
 
@@ -164,33 +175,38 @@ export class PixiApp {
     const depth = this.tileRenderer.getDepthOrder();
     this.structureRenderer.render(this.world, depth, visibleBounds);
     if (this.decorationRenderer && this.world && visibleBounds) {
-      this.decorationRenderer.render(this.world, depth, visibleBounds);
+      this.decorationRenderer.render(this.world, depth, visibleBounds, false);
     }
 
     // Setup render loop
     this.app.ticker.add(() => {
       const visibleBounds = this.computeVisibleBounds();
+      const viewing = this.dataView !== 'none';
+      const colorOf = this.buildingColors.of(this.dataView, this.world);
+      if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) {
+        this.groundContainer.filters = viewing ? [this.groundFilter] : [];
+        if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
+      }
       if (this.tileRenderer && this.world) {
-        this.tileRenderer.render(this.world, visibleBounds);
+        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: Building) => colorOf(building) ?? NO_DATA_COLOR : null);
       }
       if (this.camera && this.app) {
         this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
       if (this.structureRenderer && this.world) {
-        this.structureRenderer.render(this.world, depth, visibleBounds);
+        this.structureRenderer.render(this.world, depth, visibleBounds, viewing);
       }
       if (this.decorationRenderer && this.world && visibleBounds) {
-        this.decorationRenderer.render(this.world, depth, visibleBounds);
+        this.decorationRenderer.render(this.world, depth, visibleBounds, viewing);
       }
-      if (this.pendingDataView !== 'none' || this.reducedMotion.matches) this.lifeRenderer?.hide();
+      if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
         this.lifeRenderer?.render(this.world, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed());
       }
-      if (this.dataViewOverlay && this.world) {
-        this.dataViewOverlay.render(this.world, visibleBounds);
-      }
+      if (!viewing) this.dataViewOverlay?.clear();
+      else if (visibleBounds) this.dataViewOverlay?.render(this.world, this.dataView, colorOf, visibleBounds);
       if (this.utilityOverlay && this.world) {
         this.utilityOverlay.render(this.world, depth, visibleBounds);
       }
@@ -272,15 +288,9 @@ export class PixiApp {
     this.selectionRenderer?.setSelected(footprintCells ?? (tile ? [tile] : []));
   }
 
-  /**
-   * Switch the active data-view overlay (traffic / jobs / none).
-   *
-   * Stores pendingDataView so calls before init() survive construction order;
-   * applies live when the overlay already exists.
-   */
+  /** Switch the data view; the next frame draws it. */
   setDataView(view: DataView): void {
-    this.pendingDataView = view;
-    this.dataViewOverlay?.setActiveView(view);
+    this.dataView = view;
   }
 
   /** Show the tile grid round `ground` and all better ground, or none for null. */
@@ -354,7 +364,7 @@ export class PixiApp {
     this.structureRenderer?.destroy();
     this.decorationRenderer?.destroy();
     this.lifeRenderer?.destroy();
-    this.dataViewOverlay?.destroy();
+    this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
     this.selectionRenderer?.destroy();
 
@@ -363,9 +373,8 @@ export class PixiApp {
     // so this is a defensive double-cleanup — it ensures any shared-cache
     // scenarios (e.g. visuals holding refs to these containers) are released
     // deterministically, before the renderer context is torn down.
-    this.terrainContainer?.destroy({ children: true });
-    this.gridContainer?.destroy({ children: true });
-    this.mapEdgeContainer?.destroy({ children: true });
+    this.groundContainer?.destroy({ children: true });
+    this.groundFilter?.destroy();
     this.buildingContainer?.destroy({ children: true });
     this.dataViewContainer?.destroy({ children: true });
     this.overlayContainer?.destroy({ children: true });
@@ -391,6 +400,8 @@ export class PixiApp {
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
     this.selectionRenderer = null;
+    this.groundContainer = null;
+    this.groundFilter = null;
     this.terrainContainer = null;
     this.gridContainer = null;
     this.mapEdgeContainer = null;

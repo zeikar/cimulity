@@ -1,19 +1,13 @@
 /**
- * Render-only data-view overlay. Draws colored isometric diamond patches over
- * road tiles (Traffic view) or building footprint cells (Jobs view).
+ * What a data view paints on the ground: the asphalt of the roads (Traffic) or a pale lot under
+ * each building (Jobs). Its container lies above the ground and below everything built.
  *
- * Data sources:
- *   Traffic — world.getTrafficMap()
- *   Jobs     — world.getLaborMarket().getFlows() + buildingEmploymentShares()
- *
- * Both getTrafficMap() and getLaborMarket() drain DIRTINESS on read (they
- * recompute when dirty), not data — so calling them every frame is safe and
- * always yields a fresh snapshot without double-computing.
- *
- * Never mutates core; all writes go through Graphics only.
+ * getTrafficMap() and getLaborMarket() compute only what is out of date, so reading them every
+ * frame is safe. Never mutates core.
  */
 
-import { Graphics, Container } from 'pixi.js';
+import { Graphics, type Container } from 'pixi.js';
+import type { Building } from '@/game/core/Building';
 import type { World } from '@/game/core/World';
 import type { Terrain } from '@/game/core/Terrain';
 import { TileType } from '@/game/core/Tile';
@@ -22,185 +16,116 @@ import { tileCornerHeights } from '../terrain/tileCornerHeights';
 import type { VisibleTileBounds } from '../viewportCulling';
 import { isBuildingVisible, iterateVisibleTiles } from '../viewportCulling';
 import type { DataView } from '../dataView';
-import {
-  congestionColor,
-  employmentColor,
-  buildingEmploymentShares,
-  NO_DATA_COLOR,
-} from '../dataViewColors';
+import { TRAFFIC_RAMP, rampColor } from '../dataViewColors';
+import { roadAutoTile } from '../roadAutoTile';
+import { roadSurface, type TilePoint } from '../roadSurface';
+import { planDiamondShading } from '../visuals/polygon/diamondShading';
+import { shadeColor } from '../visuals/polygon/cubePalette';
+
+/** The lot is paler than its building, and its yard shows through. */
+export const LOT_ALPHA = 0.5;
+const LOT: TilePoint[][] = [[[0, 0], [1, 0], [1, 1], [0, 1]]];
+
+/** By congestion. */
+const TRAFFIC_COLORS = Array.from({ length: 256 }, (_, congestion) => rampColor(TRAFFIC_RAMP, congestion / 255));
+
+/** One tile, drawn in white and tinted, so that a new colour costs no new drawing. */
+interface Patch {
+  gfx: Graphics;
+  /** Of the slope. */
+  brightness: number;
+  /** Which of the eight tiles round a road are roads: its shape follows them. */
+  neighbors: number;
+  color: number;
+}
 
 export class DataViewOverlay {
-  private container: Container;
-  private activeView: DataView = 'none';
-  // Keyed by tile index y*width+x. One Graphics per tile or footprint cell.
-  private diamonds: Map<number, Graphics> = new Map();
-  // Last-drawn color per key — the steady-state redraw-skip cache.
-  // MUST be cleared together with diamonds so a fresh Graphics is created only
-  // when the cache no longer holds the key (prevents blank-overlay bug).
-  private colorByKey: Map<number, number> = new Map();
-  private lastTerrainRev: number = -1;
-  // Jobs-view flow cache: avoid recomputing buildingEmploymentShares every frame.
-  // getFlows() returns a new array reference only when the labor market recomputes,
-  // so reference equality is a reliable dirty signal.
-  private lastFlows: ReadonlyArray<import('@/game/core/laborMarket').CommuteFlow> | null = null;
-  private cachedShares: Map<number, import('../dataViewColors').BuildingEmploymentEntry> | null = null;
+  private view: DataView = 'none';
+  /** By tile index y * width + x. */
+  private readonly patches = new Map<number, Patch>();
+  private lastTerrainRev = -1;
 
-  constructor(container: Container) {
-    this.container = container;
-  }
+  constructor(private readonly container: Container) {}
 
-  /**
-   * Destroys all live diamond Graphics objects and resets every cache field.
-   * The SINGLE clear path — called from setActiveView (on view change), the
-   * 'none' render path, and destroy(). Keeping it singular ensures diamonds
-   * and colorByKey are always in sync.
-   */
-  private clearDiamonds(): void {
-    for (const gfx of this.diamonds.values()) {
-      gfx.destroy();
-    }
-    this.diamonds.clear();
-    this.colorByKey.clear();
-    this.lastTerrainRev = -1;
-    // Invalidate the Jobs-view share cache so the next render recomputes fresh.
-    this.lastFlows = null;
-    this.cachedShares = null;
-  }
-
-  setActiveView(view: DataView): void {
-    if (view === this.activeView) return;
-    // Clear stale diamonds so Traffic↔Jobs and ↔None never share live keys.
-    this.clearDiamonds();
-    this.activeView = view;
-  }
-
-  render(world: World, visibleBounds?: VisibleTileBounds): void {
-    if (this.activeView === 'none') {
-      this.clearDiamonds();
-      return;
-    }
-
-    // Terrain-revision check: when the terrain mutates, all cached polygon
-    // coords are stale (corner heights changed), so force a redraw this frame.
+  /** `colorOf`: what the view says about each building. */
+  render(world: World, view: DataView, colorOf: (building: Building) => number | null, visibleBounds: VisibleTileBounds): void {
     const rev = world.getTerrainRevision();
-    const forceRedraw = rev !== this.lastTerrainRev;
-    if (forceRedraw) {
-      this.lastTerrainRev = rev;
-    }
+    if (view !== this.view || rev !== this.lastTerrainRev) this.clear();
+    this.view = view;
+    this.lastTerrainRev = rev;
 
     const map = world.getMap();
-    const terrain = world.getTerrain();
     const width = map.getWidth();
-    const height = map.getHeight();
     const needed = new Set<number>();
 
-    if (this.activeView === 'traffic') {
+    if (view === 'traffic') {
+      const isRoad = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD;
       const traffic = world.getTrafficMap();
-      const tileBounds = visibleBounds
-        ? visibleBounds.terrain
-        : { minX: 0, maxX: width, minY: 0, maxY: height };
-
-      for (const { x, y } of iterateVisibleTiles(tileBounds)) {
-        const tile = map.getTile(x, y);
-        if (!tile || tile.type !== TileType.ROAD) continue;
-
+      for (const { x, y } of iterateVisibleTiles(visibleBounds.terrain)) {
         const congestion = traffic.getCongestion(x, y);
-        // Skip free-flow roads — keeps unloaded roads visually readable.
-        if (congestion <= 0) continue;
-
+        // A road that nobody uses stays grey.
+        if (congestion === 0 || !isRoad(x, y)) continue;
         const key = y * width + x;
         needed.add(key);
-
-        const color = congestionColor(congestion);
-        this.mountOrRedraw(key, x, y, color, terrain, forceRedraw, 0.55);
+        let neighbors = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) neighbors = neighbors * 2 + Number(isRoad(x + dx, y + dy));
+        let patch = this.patches.get(key);
+        if (patch?.neighbors !== neighbors) {
+          patch?.gfx.destroy();
+          const shape = roadSurface(roadAutoTile((dx, dy) => isRoad(x + dx, y + dy)));
+          patch = this.add(key, neighbors, x, y, world.getTerrain(), shape, 1);
+        }
+        this.paint(patch, TRAFFIC_COLORS[congestion]);
       }
     } else {
-      // Jobs view: tint each building footprint cell by employment share.
-      // getFlows() returns a stable array reference until the labor market
-      // recomputes (new array on any dirty-trigger). Reference equality is
-      // sufficient to skip rebuilding all 4 Maps at frame rate.
-      const flows = world.getLaborMarket().getFlows();
-      const buildings = map.getBuildings();
-      if (flows !== this.lastFlows || this.cachedShares === null) {
-        this.cachedShares = buildingEmploymentShares(map, buildings, flows);
-        this.lastFlows = flows;
-      }
-      const shares = this.cachedShares;
-      const buildBounds = visibleBounds
-        ? visibleBounds.buildings
-        : { minX: 0, maxX: width, minY: 0, maxY: height };
-
-      for (const building of buildings.iterBuildings()) {
-        if (!isBuildingVisible(building.footprint, buildBounds)) continue;
-
-        const entry = shares.get(building.id);
-        const color = entry?.hasData
-          ? employmentColor(entry.share)
-          : NO_DATA_COLOR;
-
-        for (const cell of building.footprint) {
-          const key = cell.y * width + cell.x;
+      for (const building of map.getBuildings().iterBuildings()) {
+        const color = colorOf(building);
+        if (color === null || !isBuildingVisible(building.footprint, visibleBounds.buildings)) continue;
+        for (const { x, y } of building.footprint) {
+          const key = y * width + x;
           needed.add(key);
-          this.mountOrRedraw(key, cell.x, cell.y, color, terrain, forceRedraw, 0.5);
+          const patch = this.patches.get(key) ?? this.add(key, 0, x, y, world.getTerrain(), LOT, LOT_ALPHA);
+          this.paint(patch, color);
         }
       }
     }
 
-    // Prune stale entries no longer in this frame's needed set.
-    for (const [key, gfx] of this.diamonds) {
-      if (!needed.has(key)) {
-        gfx.destroy();
-        this.diamonds.delete(key);
-        this.colorByKey.delete(key);
-      }
+    for (const [key, { gfx }] of this.patches) {
+      if (needed.has(key)) continue;
+      gfx.destroy();
+      this.patches.delete(key);
     }
   }
 
-  /**
-   * Mount a new Graphics for `key` if absent, or redraw it if the color changed
-   * or a terrain-revision forced a full refresh. Cheap no-op in the steady state.
-   */
-  private mountOrRedraw(
-    key: number,
-    x: number,
-    y: number,
-    color: number,
-    terrain: Terrain,
-    forceRedraw: boolean,
-    alpha: number,
-  ): void {
-    let gfx = this.diamonds.get(key);
-    const needsDraw = !gfx || forceRedraw || this.colorByKey.get(key) !== color;
-    if (!needsDraw) return;
-
-    if (!gfx) {
-      gfx = new Graphics();
-      this.diamonds.set(key, gfx);
-      this.container.addChild(gfx);
+  private add(key: number, neighbors: number, x: number, y: number, terrain: Terrain, shape: TilePoint[][], alpha: number): Patch {
+    const corners = tileCornerHeights(terrain, x, y);
+    const top = projectTileCornerScreen({ x, y }, 'top', corners.topH);
+    const right = projectTileCornerScreen({ x, y }, 'right', corners.rightH);
+    const left = projectTileCornerScreen({ x, y }, 'left', corners.leftH);
+    const gfx = new Graphics();
+    // Roads and lots lie on one plane, so three corners give every point.
+    for (const part of shape) {
+      gfx.poly(part.map(([u, v]) => ({
+        x: top.x + (right.x - top.x) * u + (left.x - top.x) * v,
+        y: top.y + (right.y - top.y) * u + (left.y - top.y) * v,
+      })));
     }
-
-    const tile = { x, y };
-    const c = tileCornerHeights(terrain, x, y);
-    const top    = projectTileCornerScreen(tile, 'top',    c.topH);
-    const right  = projectTileCornerScreen(tile, 'right',  c.rightH);
-    const bottom = projectTileCornerScreen(tile, 'bottom', c.bottomH);
-    const left   = projectTileCornerScreen(tile, 'left',   c.leftH);
-
-    gfx.clear();
-    gfx.beginPath();
-    gfx.moveTo(top.x,    top.y);
-    gfx.lineTo(right.x,  right.y);
-    gfx.lineTo(bottom.x, bottom.y);
-    gfx.lineTo(left.x,   left.y);
-    gfx.closePath();
-    gfx.fill({ color, alpha });
-
-    this.colorByKey.set(key, color);
+    gfx.fill({ color: 0xffffff, alpha });
+    const plan = planDiamondShading(corners);
+    const patch: Patch = { gfx, neighbors, color: 0xffffff, brightness: plan.diagonal === 'tb' ? plan.brightnessWest : plan.brightnessNorth };
+    this.patches.set(key, patch);
+    this.container.addChild(gfx);
+    return patch;
   }
 
-  destroy(): void {
-    // clearDiamonds destroys all Graphics and resets caches; container is
-    // owned by PixiApp and destroyed there.
-    this.clearDiamonds();
+  private paint(patch: Patch, color: number): void {
+    if (patch.color === color) return;
+    patch.color = color;
+    patch.gfx.tint = shadeColor(color, patch.brightness);
+  }
+
+  clear(): void {
+    for (const { gfx } of this.patches.values()) gfx.destroy();
+    this.patches.clear();
   }
 }

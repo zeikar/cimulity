@@ -67,6 +67,8 @@ export interface BuildingVisual {
   readonly layer: 'building';
   mount(input: BuildingVisualInput, parent: Container): Container;
   update(input: BuildingVisualInput, displayObject: Container): void;
+  /** The whole building in shades of one colour, or as it is for null. Stays through update(). */
+  setTint(displayObject: Container, tint: number | null): void;
   unmount(displayObject: Container): void;
   dispose?(): void;
   /** Middle of the building's highest roof (stacks, signs and masts excluded), in the coordinate

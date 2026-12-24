@@ -9,7 +9,7 @@
  */
 
 import type { DataView } from '@/game/render/dataView';
-import { RAMP_GREEN, RAMP_YELLOW, RAMP_RED } from '@/game/render/dataViewColors';
+import { JOBS_RAMP, TRAFFIC_RAMP } from '@/game/render/dataViewColors';
 import { BUTTON, ON, Panel } from './ui';
 
 export const DATA_VIEW_LABELS: Record<DataView, string> = { none: 'None', traffic: 'Traffic', jobs: 'Jobs' };
@@ -17,8 +17,8 @@ export const DATA_VIEW_LABELS: Record<DataView, string> = { none: 'None', traffi
 // Convert a packed 0xRRGGBB integer to a CSS hex string.
 const css = (color: number) => '#' + color.toString(16).padStart(6, '0');
 
-/** Three stops, as in congestionColor and employmentColor. */
-function Legend({ stops, from, to }: { stops: number[]; from: string; to: string }) {
+/** Evenly spaced stops, as in rampColor. */
+function Legend({ stops, from, to }: { stops: readonly number[]; from: string; to: string }) {
   return (
     <div className="mt-3 text-[12px]">
       <div className="h-3 rounded-[3px]" style={{ background: `linear-gradient(to right, ${stops.map(css).join(', ')})` }} />
@@ -44,10 +44,10 @@ export function DataViewPanel({ active, onSelect, className, onClose }: DataView
           </button>
         ))}
       </div>
-      {active === 'traffic' && <Legend stops={[RAMP_GREEN, RAMP_YELLOW, RAMP_RED]} from="Free" to="Jammed" />}
+      {active === 'traffic' && <Legend stops={TRAFFIC_RAMP} from="Free" to="Jammed" />}
       {active === 'jobs' && (
         <>
-          <Legend stops={[RAMP_RED, RAMP_YELLOW, RAMP_GREEN]} from="No jobs filled" to="All filled" />
+          <Legend stops={JOBS_RAMP} from="No jobs filled" to="All filled" />
           <p className="mt-2 text-[12px] text-dim">Homes: residents with a job. Shops and industry: jobs taken. Grey: nobody there.</p>
         </>
       )}

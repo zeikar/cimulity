@@ -11,6 +11,9 @@ import { isBuildingPowered } from '../core/PowerMap';
 import { createRng } from '../core/prng';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
+import { DataViewOverlay } from '../render/overlays/DataViewOverlay';
+import { BuildingColors, NO_DATA_COLOR } from '../render/dataViewColors';
+import type { DataView } from '../render/dataView';
 import { tileToScreen } from '../render/IsoTransform';
 import { visibleTileBounds, type VisibleTileBounds } from '../render/viewportCulling';
 import { Tool } from '../tools/Tool';
@@ -40,23 +43,31 @@ function viewer(world: World) {
   const built = new Container();
   const tiles = new TileRenderer(ground, built);
   const structures = new StructureRenderer(built);
+  const painted = new Container();
+  const overlay = new DataViewOverlay(painted);
+  const colors = new BuildingColors();
   return {
     tiles,
-    render(bounds: VisibleTileBounds) {
-      tiles.render(world, bounds);
-      structures.render(world, tiles.getDepthOrder(), bounds);
+    /** As PixiApp does it. */
+    render(bounds: VisibleTileBounds, view: DataView = 'none') {
+      const viewing = view !== 'none';
+      const colorOf = colors.of(view, world);
+      tiles.render(world, bounds, viewing ? (building) => colorOf(building) ?? NO_DATA_COLOR : null);
+      structures.render(world, tiles.getDepthOrder(), bounds, viewing);
+      if (viewing) overlay.render(world, view, colorOf, bounds);
+      else overlay.clear();
     },
     /** Every drawing with its place, shapes and colours, back to front. Only drop shadows share a zIndex; their order does not show. */
     picture() {
-      return [ground, built].map((layer) =>
+      return [ground, painted, built].map((layer) =>
         layer.children
           .map((child): [number, string] => {
-            const { context, x, y } = child as Graphics;
+            const { context, x, y, tint } = child as Graphics;
             const shapes = context.instructions.map(({ action, data }) => {
               const { style, path } = data as { style: { color: number; alpha: number }; path: { instructions: unknown } };
               return [action, style.color, style.alpha, path.instructions];
             });
-            return [child.zIndex, JSON.stringify([x, y, shapes])];
+            return [child.zIndex, JSON.stringify([x, y, tint, shapes])];
           })
           .sort(([za, a], [zb, b]) => za - zb || (a < b ? -1 : Number(a > b)))
       );
@@ -173,5 +184,32 @@ describe('what TileRenderer leaves alone is still right', () => {
     }
     expect([...done].sort()).toEqual([...tools].sort());
     expect(switched).toBeGreaterThan(20);
+  });
+
+  it('while data views open and close over a city that grows, loses power and is rebuilt', () => {
+    const rand = createRng(3);
+    const world = town();
+    run(world, 100);
+    const view = randomView(rand);
+    const seen = viewer(world);
+    const tools = [Tool.ROAD, Tool.BULLDOZE, Tool.POWER_PLANT, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN];
+    const drawn = new Set<DataView>();
+    let shown: DataView = 'none';
+    for (let frame = 0; frame < 150; frame++) {
+      if (rand() < 0.3) shown = (['none', 'traffic', 'jobs'] as const)[Math.floor(rand() * 3)];
+      if (rand() < 0.2) view.move();
+      if (rand() < 0.5) {
+        const { changedTiles, changedBuildingIds } = world.tick();
+        seen.tiles.markTilesChanged(changedTiles);
+        seen.tiles.markBuildingsChanged(changedBuildingIds);
+      }
+      if (rand() < 0.4) act(world, seen, () => executeClick(tools[Math.floor(rand() * tools.length)], { x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) }, world));
+      seen.render(view.bounds(), shown);
+      const fresh = viewer(world);
+      fresh.render(view.bounds(), shown);
+      expect(seen.picture()).toEqual(fresh.picture());
+      if (seen.picture()[1].length > 0) drawn.add(shown);
+    }
+    expect([...drawn].sort()).toEqual(['jobs', 'traffic']);
   });
 });

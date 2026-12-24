@@ -5,6 +5,7 @@
 import { Assets, Texture } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
 import { BRIGHTEST } from '../lighting';
+import { greyOf } from '@/game/render/dataViewColors';
 
 // next.config sets basePath '/cimulity' in production; mirror it here via the
 // inlined env var so runtime asset URLs resolve under GitHub Pages (Next does
@@ -42,6 +43,8 @@ let benchTexture: Texture | null = null;
 let flowerbedTexture: Texture | null = null;
 /** Ground texture → the same one BRIGHTEST times as bright, for slopes in the light: a tint can only darken. */
 const sunlit = new Map<Texture, Texture>();
+/** Decoration texture → the same one without colour, for the data views. */
+const grey = new Map<Texture, Texture>();
 
 function loadTexture(url: string): Promise<Texture | null> {
   // No asset loader without a browser (headless vitest mounts visuals directly).
@@ -58,22 +61,41 @@ function loadTexture(url: string): Promise<Texture | null> {
     });
 }
 
-function addSunlit(texture: Texture): void {
-  const { resource, width, height } = texture.source;
+/** A copy of `texture` that `change` has drawn on, or null where a canvas cannot be used. */
+function changedCopy({ source: { resource, width, height } }: Texture, change: (context: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void): Texture | null {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
+  // Not its `filter`: Safari has none on a canvas.
   const context = canvas.getContext('2d');
-  if (!context) return;
+  if (!context) return null;
   context.drawImage(resource, 0, 0);
-  // Not `filter`: Safari has none on a canvas.
-  context.globalCompositeOperation = 'lighter';
-  context.globalAlpha = BRIGHTEST - 1;
-  context.drawImage(resource, 0, 0);
-  const bright = Texture.from(canvas);
-  bright.source.scaleMode = 'nearest';
-  bright.source.wrapMode = 'repeat';
-  sunlit.set(texture, bright);
+  change(context, canvas);
+  const copy = Texture.from(canvas);
+  copy.source.scaleMode = 'nearest';
+  copy.source.wrapMode = 'repeat';
+  return copy;
+}
+
+function addSunlit(texture: Texture): void {
+  const copy = changedCopy(texture, (context) => {
+    context.globalCompositeOperation = 'lighter';
+    context.globalAlpha = BRIGHTEST - 1;
+    context.drawImage(texture.source.resource, 0, 0);
+  });
+  if (copy) sunlit.set(texture, copy);
+}
+
+function addGrey(texture: Texture): void {
+  const copy = changedCopy(texture, (context, { width, height }) => {
+    const image = context.getImageData(0, 0, width, height);
+    for (let i = 0; i < image.data.length; i += 4) {
+      const [r, g, b] = image.data.subarray(i, i + 3);
+      image.data.fill(greyOf((r << 16) | (g << 8) | b) & 0xff, i, i + 3);
+    }
+    context.putImageData(image, 0, 0);
+  });
+  if (copy) grey.set(texture, copy);
 }
 
 /**
@@ -101,6 +123,14 @@ export async function preloadFaceTextures(): Promise<void> {
   for (const texture of [grassTexture, roadTexture, dirtTexture, sandTexture, rockTexture]) {
     if (texture && !sunlit.has(texture)) addSunlit(texture);
   }
+  for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture]) {
+    if (texture && !grey.has(texture)) addGrey(texture);
+  }
+}
+
+/** The texture without its colours, or as it is if it has no such copy. */
+export function getGreyTexture(texture: Texture): Texture {
+  return grey.get(texture) ?? texture;
 }
 
 /** The texture BRIGHTEST times as bright, or null if it has no such copy. */

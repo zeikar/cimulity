@@ -48,6 +48,26 @@ describe('ZoneBuildingVisual', () => {
     visual.dispose();
   });
 
+  it('takes one grey drawing for every tint, keeps it through an update, and gets its own back', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const [a, b] = [visual.mount(input, parent), visual.mount(input, parent)] as Graphics[];
+    const own = a.context;
+    visual.setTint(a, 0xff0000);
+    visual.setTint(b, 0x0000ff);
+    expect(a.context).toBe(b.context);
+    expect(a.context).not.toBe(own);
+    const colors = a.context.instructions.map(({ data }) => (data as { style: { color: number } }).style.color);
+    expect(colors.every((color) => (color >> 16) === (color & 0xff))).toBe(true);
+    expect(own.instructions.map(({ data }) => (data as { style: { color: number } }).style.color)).not.toEqual(colors);
+    visual.update({ ...input, powered: false }, a);
+    expect(a.tint).toBe(0xff0000);
+    visual.update(input, a);
+    visual.setTint(a, null);
+    expect([a.context, a.tint]).toEqual([own, 0xffffff]);
+    visual.dispose();
+  });
+
   it('batches both drawings, and lets go of them when the building is unmounted', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
