@@ -57,7 +57,7 @@ export interface GameCanvasProps {
   onCommandsReady?: () => void;
   /** Controlled overlay view; synced to the engine on mount and on every change. */
   dataView?: DataView;
-  /** The tile whose info is open; it is marked on the map. A new object after every tick, because its building can change. */
+  /** The tile whose info is open; it is marked on the map. */
   selected?: TileCoord | null;
 }
 
