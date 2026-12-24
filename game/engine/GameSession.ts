@@ -44,6 +44,7 @@ import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
 import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
+import { TileType } from '../core/Tile';
 
 // Drag-preview colors sourced from the shared palette so there's one source of truth.
 const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
@@ -61,15 +62,16 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.SCHOOL]: TILE_COLORS['school'],
   [Tool.PARK]: TILE_COLORS['park'],
   [Tool.CENTRAL_STATION]: TILE_COLORS['central_station'],
+  [Tool.RAIL]: 0xc9c5ba,
 };
 
 function shapesLand(tool: Tool): boolean {
   return tool === Tool.TERRAIN_UP || tool === Tool.TERRAIN_DOWN || tool === Tool.TERRAIN_LEVEL;
 }
 
-/** The worst ground whose tiles the grid outlines with `tool` in hand. Zones and roads also go on even slopes. */
+/** The worst ground whose tiles the grid outlines with `tool` in hand. Zones and roads also go on even slopes, and a track on any ground. */
 function gridFor(tool: Tool): GridGround | null {
-  if (tool === Tool.SELECT) return null;
+  if (tool === Tool.SELECT || tool === Tool.RAIL) return null;
   if (isStructureType(tool)) return 'flat';
   return shapesLand(tool) ? 'rest' : 'slope';
 }
@@ -78,6 +80,7 @@ function gridFor(tool: Tool): GridGround | null {
 const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
   [Tool.SELECT]: null,
   [Tool.ROAD]: 'place',
+  [Tool.RAIL]: 'place',
   [Tool.ZONE_RESIDENTIAL]: 'place',
   [Tool.ZONE_COMMERCIAL]: 'place',
   [Tool.ZONE_INDUSTRIAL]: 'place',
@@ -97,7 +100,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 24 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 26 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -140,12 +143,15 @@ export interface TickUpdate {
   nextTaxRate: TaxRate;
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
+  /** People who take the train to work, and what they pay for the next settled month; `monthlyIncome` is without it. */
+  railRiders: number;
+  monthlyFares: number;
   /** See nextStep.ts. */
   nextSteps: readonly NextStep[];
 }
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'nextSteps'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'railRiders' | 'monthlyFares' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
@@ -158,6 +164,8 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     taxRate: world?.getTaxRate() ?? 'normal',
     nextTaxRate: world?.getNextTaxRate() ?? 'normal',
     centralStations: centralStationCount(structures),
+    railRiders: world?.getRiders().riders ?? 0,
+    monthlyFares: world?.monthlyFares() ?? 0,
     nextSteps: world ? nextSteps(world) : [],
   };
 }
@@ -200,7 +208,7 @@ export interface GameSessionCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** What the held tool would do where the pointer is, planned again after every tick; null while no footprint shows. */
   onAction?: (plan: ActionPlan | null) => void;
-  /** After a click or drag: the plan and where the pointer was, or the first tile that refuses a road, if it changed nothing. If it did, null, or the same for a building that no road touches yet (`offRoad`). */
+  /** After a click or drag: the plan and where the pointer was, or the first tile that refuses a road or track, if it changed nothing. If it did, null, or the same for a building that no road touches yet (`offRoad`). */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   onToolChange?: (tool: Tool) => void;
   /** Escape while Select is already held: it has no tool to drop, so it closes a panel. */
@@ -363,7 +371,7 @@ export class GameSession {
     }
   }
 
-  /** Where the first tile that refuses a whole road is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
+  /** Where the first tile that refuses a whole road or track is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
   private refusingTile({ preview }: ActionPlan): ScreenCoord | null {
     const camera = this.pixiApp?.getCamera();
     if (!preview.allOrNothingBlocked || !camera) return null;
@@ -691,8 +699,14 @@ export class GameSession {
         const tool = this.toolManager.getCurrentTool();
         return tool === Tool.SELECT || (isStructureType(tool) && tool !== Tool.PARK);
       },
-      // Only Select asks what a thing is; every other tool acts on the ground under the pointer.
-      pickDrawn: (point) => this.toolManager.getCurrentTool() === Tool.SELECT ? pixiApp.pickBuilding(point) : null,
+      // Only Select asks what a thing is, and Rail whether it is a station; every other tool acts on the ground under the pointer.
+      pickDrawn: (point) => {
+        const tool = this.toolManager.getCurrentTool();
+        if (tool !== Tool.SELECT && tool !== Tool.RAIL) return null;
+        const drawn = pixiApp.pickBuilding(point);
+        if (tool === Tool.SELECT || drawn === null) return drawn;
+        return world.getMap().getTile(drawn.x, drawn.y)?.type === TileType.CENTRAL_STATION ? drawn : null;
+      },
       onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });
     this.pointerHandler = pointerHandler;

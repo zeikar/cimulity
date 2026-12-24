@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { Blackout } from '@/game/core/blackout';
@@ -15,7 +15,7 @@ const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'indust
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -122,7 +122,7 @@ describe('milestoneStatus', () => {
 
   it('open jobs that no road joins to the jobless come before more jobs, but not before homes', () => {
     const jobs = { unemployed: 5, employed: 100, jobsCapacity: 170 };
-    for (const wanted of [['commercial'], ['commercial', 'industrial']] as const) expect(status(100, 1, { wanted, ...jobs }).advice).toBe('Workers without a job have no road to the open jobs: join them.');
+    for (const wanted of [['commercial'], ['commercial', 'industrial']] as const) expect(status(100, 1, { wanted, ...jobs }).advice).toBe('Workers without a job have no road to the open jobs: build one.');
     expect(status(100, 1, { wanted: ['commercial'], ...jobs, jobsCapacity: 100 }).advice).toMatch(/^To grow, zone shops/);
     expect(status(100, 1, jobs).advice).toMatch(/^Zone more blocks/);
   });
@@ -192,6 +192,16 @@ describe('milestoneStatus', () => {
     expect(unhappy({ ...high, centralStations: 5, money: 0 })).toMatch(/: cut taxes or add parks\.$/);
   });
 
+  it('counts the train fares in full at every rate', () => {
+    const high = { taxRate: 'high', nextTaxRate: 'high', monthlyIncome: 150_000, monthlyFares: 6000 } as const;
+    expect(status(900, CITY, { ...high, monthlyUpkeep: 131_000 }).advice).toMatch(/lower it in Stats/);
+    expect(status(900, CITY, { ...high, monthlyUpkeep: 131_001 }).advice).not.toMatch(/lower it in Stats/);
+    // 106,000 a month towards a station of 729,000.
+    const needs = (money: number) => status(3000, METROPOLIS, { centralStations: 5, nextTaxRate: 'low', monthlyFares: 6000, money }).needs;
+    expect(needs(622_999)).toMatch(/: raise the tax in Stats\.$/);
+    expect(needs(623_000)).toMatch(/costs 729,000\.$/);
+  });
+
   it('the unhappy advice outranks the stations, but not the happiness Megacity waits for; beside a notice the stations are back', () => {
     const slowed = true;
     expect(status(3000, METROPOLIS, { slowed, centralStations: 3 })).toMatchObject({ needs: null, advice: 'Unhappy: land value is low. Add services and parks near homes.' });
@@ -226,7 +236,7 @@ describe('milestoneStatus', () => {
 
   it('asks an unhappy city to join the open jobs that the jobless cannot reach, not for more of them', () => {
     const jobs = { slowed: true, unemployed: 20, employed: 80, jobsCapacity: 150 };
-    expect(status(1200, CITY, { ...jobs, lack: 'jobs' }).advice).toBe('Workers without a job have no road to the open jobs: join them.');
+    expect(status(1200, CITY, { ...jobs, lack: 'jobs' }).advice).toBe('Workers without a job have no road to the open jobs: build one.');
     expect(status(1200, CITY, { ...jobs, lack: 'land' }).advice).toMatch(/^Unhappy: land value/);
   });
 
@@ -256,9 +266,9 @@ describe('milestoneStatus', () => {
 
 describe('milestoneMessage', () => {
   it.each([
-    [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*Need flat ground\? Level costs 20 a tile\.$/],
+    [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*Need flat ground\? Level costs 20 a tile\.$/],
     [2, 'Your village is now a', 'Town!', [Tool.PARK], 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\..* Shops within 4 tiles help homes too, and industry that close holds them back\.$/],
-    [3, 'Your town is now a', 'City!', [Tool.CENTRAL_STATION], 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
+    [3, 'Your town is now a', 'City!', [Tool.CENTRAL_STATION, Tool.RAIL], 'Unlocked: Central Station and Rail.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare\. Tall buildings cost more to serve\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
     [4, 'Your city is now a', 'Metropolis!', [], 'Services now reach 27 tiles beside the road instead of 18, and 18 in the row behind instead of 12.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by your busiest roads \(Data, Traffic\)\. Jobs, services and parks keep people happy\. Shaping land now costs 150 a tile\.$/],
     [5, 'Your metropolis is now a', 'Megacity!', [], 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
   ])('tier %i', (to, lead, tier, unlocks, gives, body) => {
@@ -295,6 +305,15 @@ describe('locked tools', () => {
     );
   });
 
+  it('says the same of Rail, which the toolbar shows only from City on and which no tier asks for', () => {
+    expect(lockedToolMessage(Tool.RAIL, 35, 0, [])).toBe('Rail unlocks at City, after Town.');
+    expect(lockedToolMessage(Tool.RAIL, 640, 2, ['park'])).toBe('Rail unlocks at City: population 640 / 800. City also needs: Park.');
+    expect(lockedToolMessage(Tool.RAIL, 800, CITY, [])).toBeNull();
+    expect(MILESTONES.map((_, tier) => onToolbar(Tool.RAIL, tier))).toEqual([false, false, false, true, true, true]);
+    expect(Object.values(Tool).filter((tool) => !onToolbar(tool, 0))).toEqual([Tool.RAIL]);
+    expect(missingForNext(CITY, [])).toEqual(['central_station']);
+  });
+
   it('gives only the order for a later tier', () => {
     expect(lockedToolMessage(Tool.CENTRAL_STATION, 35, 0, ['power_plant'])).toBe('Central Station unlocks at City, after Town.');
     expect(lockedToolMessage(Tool.PARK, 35, 0, [])).toBe('Park unlocks at Town, after Village.');
@@ -311,7 +330,7 @@ describe('locked tools', () => {
   it('toolLockedUntil names the tier until it is reached', () => {
     expect(toolLockedUntil(Tool.POLICE_STATION, 0)).toBe('Village');
     expect(toolLockedUntil(Tool.POLICE_STATION, 1)).toBeNull();
-    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(7);
+    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(8);
     expect(Object.values(Tool).every((tool) => toolLockedUntil(tool, CITY) === null)).toBe(true);
   });
 });

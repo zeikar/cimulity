@@ -13,7 +13,7 @@ describe('TOOL_INFO', () => {
     const tools = TOOL_GROUPS.flatMap((group) => group.tools);
     expect(tools).toEqual(Object.keys(TOOL_INFO));
     expect([...tools].sort()).toEqual(Object.values(Tool).sort());
-    expect(new Set(tools.map((tool) => TOOL_INFO[tool].name)).size).toBe(17);
+    expect(new Set(tools.map((tool) => TOOL_INFO[tool].name)).size).toBe(18);
   });
 
   it('quotes the price one click really costs', () => {
@@ -72,6 +72,7 @@ describe('TOOL_INFO', () => {
 
   it.each([
     [Tool.ROAD, '10 a tile, then 2 a month. Carries power, water and services.'],
+    [Tool.RAIL, '500 a tile, then 15 a month. Drag from one Central Station to another, above roads, water and hills.'],
     [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Needs a road and power.'],
     [Tool.ZONE_COMMERCIAL, '5 a tile. Shops and jobs. Raises the land value of homes within 4 tiles. Needs a road and power.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Fine on cheap land. Homes within 4 tiles lose land value. Needs a road and power.'],

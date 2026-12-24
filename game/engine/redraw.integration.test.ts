@@ -168,7 +168,7 @@ describe('what TileRenderer leaves alone is still right', () => {
     const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
     const done = new Set<Tool>();
     let switched = 0;
-    for (let frame = 0; frame < 500; frame++) {
+    for (let frame = 0; frame < 700; frame++) {
       if (rand() < 0.2) view.move();
       // Often enough to keep land free for the other tools.
       const tool = rand() < 0.4 ? Tool.BULLDOZE : tools[Math.floor(rand() * tools.length)];

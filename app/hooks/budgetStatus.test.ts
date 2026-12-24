@@ -26,7 +26,7 @@ describe('budgetStatus', () => {
   ])(
     'money=%i income=%i upkeep=%i perMille=%i → netFlow=%i fundedPercent=%i underfunded=%s',
     (money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille, netFlow, fundedPercent, underfunded, runwayMonths, warning) => {
-      const result = budgetStatus({ population: 100, money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille, taxCanRise: false });
+      const result = budgetStatus({ population: 100, money, monthlyIncome, monthlyFares: 0, monthlyUpkeep, serviceFundingPerMille, taxCanRise: false });
       // Full-object assertion: catches a transposed return literal that a partial
       // check on runwayMonths/warning alone would miss.
       expect(result).toEqual({
@@ -39,15 +39,21 @@ describe('budgetStatus', () => {
     },
   );
 
+  it('counts the train fares as income', () => {
+    const base = { population: 900, money: 5000, monthlyIncome: 500, monthlyUpkeep: 1500, serviceFundingPerMille: 1000, taxCanRise: true };
+    expect(budgetStatus({ ...base, monthlyFares: 1000 })).toMatchObject({ netFlow: 0, runwayMonths: null, warning: null });
+    expect(budgetStatus({ ...base, monthlyFares: 500 })).toMatchObject({ netFlow: -500, runwayMonths: 10 });
+  });
+
   it('asks for a higher tax where there is one', () => {
-    const warning = (money: number, serviceFundingPerMille = 1000) => budgetStatus({ population: 900, money, monthlyIncome: 500, monthlyUpkeep: 1500, serviceFundingPerMille, taxCanRise: true }).warning;
+    const warning = (money: number, serviceFundingPerMille = 1000) => budgetStatus({ population: 900, money, monthlyIncome: 500, monthlyFares: 0, monthlyUpkeep: 1500, serviceFundingPerMille, taxCanRise: true }).warning;
     expect(warning(5000)).toBe('The money runs out in about 5 months. Raise the tax or cut spare services.');
     expect(warning(999)).toBe('The next month goes unpaid and stops growth. Raise the tax or cut spare services.');
     expect(warning(0, 800)).toBe('Upkeep only 80% paid: no growth until a full month is paid. Raise the tax or bulldoze spare services.');
   });
 
   it('blames having no people for a city without any, and gives no advice that would not help', () => {
-    const empty = (money: number, serviceFundingPerMille = 1000) => budgetStatus({ population: 0, money, monthlyIncome: 0, monthlyUpkeep: 200, serviceFundingPerMille, taxCanRise: true }).warning;
+    const empty = (money: number, serviceFundingPerMille = 1000) => budgetStatus({ population: 0, money, monthlyIncome: 0, monthlyFares: 0, monthlyUpkeep: 200, serviceFundingPerMille, taxCanRise: true }).warning;
     expect(empty(2401)).toBeNull();
     expect(empty(2400)).toBe('Nobody lives here to pay tax: the money runs out in about 12 months.');
     expect(empty(200)).toBe('Nobody lives here to pay tax: the money runs out in about 1 month.');
@@ -60,7 +66,7 @@ describe('budgetStatus', () => {
 // game/core imports; this pins the copy to the core constant.
 describe('budgetStatus — full-funding constant', () => {
   it('reads exactly FUNDING_FULL_PER_MILLE as fully funded and one less as underfunded', () => {
-    const base = { population: 100, money: 0, monthlyIncome: 0, monthlyUpkeep: 0, taxCanRise: false };
+    const base = { population: 100, money: 0, monthlyIncome: 0, monthlyFares: 0, monthlyUpkeep: 0, taxCanRise: false };
     expect(budgetStatus({ ...base, serviceFundingPerMille: FUNDING_FULL_PER_MILLE }).underfunded).toBe(false);
     expect(budgetStatus({ ...base, serviceFundingPerMille: FUNDING_FULL_PER_MILLE - 1 }).underfunded).toBe(true);
   });

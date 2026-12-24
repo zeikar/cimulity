@@ -3,7 +3,7 @@
 import type { ActionPlan } from '@/game/engine';
 import { MILESTONES } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { SETTLEMENT_RESERVE } from '@/game/core/World';
+import { RAIL_FARE, SETTLEMENT_RESERVE } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 import type { GroundHold, Holder } from '@/game/tools/groundHold';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
@@ -12,13 +12,15 @@ import type { ToolCity } from './toolInfo';
 type Reason = NonNullable<ActionPlan['reason']>;
 
 /** Reasons that do not turn the footprint red: moving along an existing road must not fill the strip with red. */
-const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'nothing', 'occupied', 'ground']);
+const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'nothing', 'occupied', 'ground', 'one-station']);
 
 const GROUND: Partial<Record<Tool, string>> = {
   [Tool.TERRAIN_UP]: 'The ground cannot go higher here.',
   [Tool.TERRAIN_DOWN]: 'The ground cannot go lower here.',
   [Tool.TERRAIN_LEVEL]: 'The ground is already level.',
 };
+
+const TRACK_ENDS = 'Drag between stations, roads or open land.';
 
 const HOLDERS: Record<Holder, string> = { road: 'road', zone: 'zoned land', building: 'building' };
 
@@ -40,12 +42,19 @@ export function refusalText({ tool, reason, cost, money, hold }: ActionPlan, loc
     case 'money': return `Not enough money: this costs ${formatNumber(cost)}, you have ${formatNumber(money)}.`;
     case 'reserve': return `Until this is a ${MILESTONES[1].name}, keep ${formatNumber(SETTLEMENT_RESERVE)} for its first homes. This costs ${formatNumber(cost)}, you have ${formatNumber(money)}.`;
     case 'off-map': return 'That goes past the edge of the map.';
-    case 'building': return 'A building is in the way. Bulldoze it first.';
-    case 'zone': return 'This land is zoned. Bulldoze it first.';
+    // A track goes round what lies between its ends.
+    case 'building': return tool === Tool.RAIL ? `A track cannot start or end on a building. ${TRACK_ENDS}` : 'A building is in the way. Bulldoze it first.';
+    case 'zone': return tool === Tool.RAIL ? `A track cannot start or end on zoned land. ${TRACK_ENDS}` : 'This land is zoned. Bulldoze it first.';
     case 'road': return 'A road is in the way. Bulldoze it first.';
+    case 'track': return 'A track is in the way. Bulldoze it first.';
+    case 'branch': return 'Tracks cannot branch. Start at a station or at the end of a track.';
+    case 'no-way': return 'Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.';
+    case 'one-station': return 'Drag from this station to another one.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope': return tool === Tool.ROAD ? `Too steep for a road. ${hold ? holdText(hold) : 'Use Level first.'}` : 'The ground is not flat. Use Level first.';
-    case 'same': return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
+    case 'same':
+      if (tool === Tool.RAIL) return 'There is track here already.';
+      return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
     case 'nothing': return 'There is nothing to bulldoze here.';
     case 'occupied': return 'Ground under roads, zones and buildings cannot be reshaped.';
     case 'ground': return hold ? holdText(hold) : GROUND[tool] ?? null;
@@ -63,6 +72,18 @@ function count(n: number, noun: string): string {
   return `${formatNumber(n)} ${noun}${n === 1 ? '' : 's'}`;
 }
 
+function morePeople(n: number): string {
+  return n === 1 ? '1 more person' : `${formatNumber(n)} more people`;
+}
+
+/** What new track does for the trains. */
+function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
+  if (!joins) return 'It joins no two stations yet.';
+  if (more === 0) return 'No more people would take the train.';
+  const one = more === 1;
+  return `${morePeople(more)} ${one ? 'takes' : 'take'} the train and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
+}
+
 /** Names a single building: the ground under the pointer can belong to another one than the tower drawn there. */
 function removedText(removes: ActionPlan['removes']): string {
   if (removes.length === 0) return '';
@@ -72,8 +93,12 @@ function removedText(removes: ActionPlan['removes']): string {
 }
 
 /** What the action will cost and take away, where that is more than the price in the description. */
-function effectText({ tool, tiles, changes, cost, money, removes }: ActionPlan, city: ToolCity): string | null {
-  const { name, group, description } = TOOL_INFO[tool];
+function effectText({ tool, tiles, changes, cost, money, removes, tracksRemoved, rail }: ActionPlan, city: ToolCity): string | null {
+  const { name, group, upkeep, description } = TOOL_INFO[tool];
+  if (rail !== null) {
+    if (tool !== Tool.RAIL) return `${name} ${priceText(cost, upkeep)}. Joined by rail, ${rail.more === 0 ? 'no more people' : morePeople(rail.more)} would take the train.`;
+    return tiles === 1 && rail.more === 0 ? null : `${name}, ${count(tiles, 'tile')}, ${priceText(cost, upkeep * tiles)}. ${trackEffect(rail)}`;
+  }
   if (group === 'Terrain') {
     const changed = count(changes, 'tile');
     // One click changes tiles around the one it is on, so the price of one tile is not the price of a click.
@@ -82,7 +107,10 @@ function effectText({ tool, tiles, changes, cost, money, removes }: ActionPlan, 
   }
   const removed = removedText(removes);
   // Bulldoze takes no more than the treasury has.
-  if (group === 'Bulldoze') return removes.length === 0 ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}`;
+  if (group === 'Bulldoze') {
+    const tracks = tracksRemoved === 0 ? '' : ` Removes ${count(tracksRemoved, 'tile')} of track. What is under it stays.`;
+    return removed + tracks === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tracks}`;
+  }
   if (group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) return null;
   if (tiles === 1 && removes.length === 0) return null;
   return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}`;

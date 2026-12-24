@@ -69,7 +69,7 @@ const UTILITIES = [
 const percent = (type: BuildingType, level: number) => `${Math.round(landValueNeeded(type, level) * 100)}%`;
 
 const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note: string }> = {
-  traffic: { legend: <Ramp stops={TRAFFIC_RAMP} from="Free" to="Jammed" />, note: 'Grey: a road that nobody takes to work.' },
+  traffic: { legend: <Ramp stops={TRAFFIC_RAMP} from="Free" to="Jammed" />, note: 'Grey: a road that nobody drives to work.' },
   jobs: {
     legend: <Steps labels={['<25%', '25%+', '50%+', '75%+', 'All']} />,
     note: 'Homes: residents with a job. Shops and industry: jobs taken. Grey: nobody there.',

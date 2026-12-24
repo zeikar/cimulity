@@ -203,7 +203,7 @@ describe('the advice to a Settlement with people', () => {
   const MORE_HOMES = 'Shops and industry need workers: zone more homes beside a road.';
   const MORE_SHOPS = 'To grow, zone more shops beside a road.';
   const WAIT = 'More buildings are on the way.';
-  const NO_ROAD_TO_JOBS = 'Workers without a job have no road to the open jobs: join them.';
+  const NO_ROAD_TO_JOBS = 'Workers without a job have no road to the open jobs: build one.';
 
   it.each<[string, Action[], string, Action[]]>([
     ['homes only', [[HOMES, 10, 11, 12, 14]], NO_JOBS, [[SHOPS, 14, 11], [INDUSTRY, 15, 11]]],
@@ -356,7 +356,7 @@ describe('the advice from Village on, with every building in place', () => {
   it('asks to join open jobs by road, not for more of them', () => {
     const city = new City(1).build(...BUILT, [HOMES, 10, 11, 20, 12], [SHOPS, 21, 11, 25, 12], [INDUSTRY, 26, 11, 29, 12], [ROAD, 10, 30, 30, 30], [POWER_PLANT, 10, 28], [INDUSTRY, 12, 31, 24, 32]).run(3 * ZONE_GROWTH_INTERVAL);
     expect(city.world.getUnemployed()).toBeGreaterThan(0);
-    expect(city.card).toMatchObject({ notice: null, needs: null, advice: 'Workers without a job have no road to the open jobs: join them.' });
+    expect(city.card).toMatchObject({ notice: null, needs: null, advice: 'Workers without a job have no road to the open jobs: build one.' });
     expect(city.build([ROAD, 30, 11, 30, 29]).world.getUnemployed()).toBe(0);
     expect(city.run(1).card.advice).not.toMatch(/^Workers/);
   });

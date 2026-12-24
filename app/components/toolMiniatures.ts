@@ -69,6 +69,14 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     k.flat(rect(0, 0.14, 1, 0.86), 0, 0x5e5e5e);
     for (const x of [0.08, 0.41, 0.74]) k.flat(rect(x, 0.46, x + 0.18, 0.54), 0, WHITE);
   },
+  [Tool.RAIL](k) {
+    ground(k, TILE_COLORS.grass);
+    const CONCRETE = 0xc9c5ba;
+    for (const x of [0.14, 0.7]) k.box(rect(x, 0.42, x + 0.16, 0.58), 0, 18, CONCRETE, CONCRETE);
+    k.box(rect(0, 0.24, 1, 0.76), 18, 6, CONCRETE, 0x8d8578);
+    for (let x = 0.06; x < 0.95; x += 0.17) k.flat(rect(x, 0.29, x + 0.07, 0.71), 24, 0x5a4a3c);
+    for (const y of [0.4, 0.6]) k.line([fracToLocal(0, y, 24), fracToLocal(1, y, 24)], WHITE, 2.2);
+  },
   [Tool.ZONE_RESIDENTIAL](k) {
     ground(k, TILE_COLORS.zone_residential);
     k.prop(rect(0.3, 0.2, 0.42, 0.32), 0, 40, 0x8d5a44, 0x4a3a34);

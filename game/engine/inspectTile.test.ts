@@ -487,7 +487,7 @@ describe('inspectTile', () => {
       anchor: { x: 1, y: 1 },
     });
     const info = inspectTile(world, { x: 2, y: 2 });
-    expect(info!.structure).toEqual({ type: 'power_plant', connected: false });
+    expect(info!.structure).toEqual({ type: 'power_plant', connected: false, rail: null });
     expect(info!.building).toBeNull();
   });
 

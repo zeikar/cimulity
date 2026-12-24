@@ -1,5 +1,5 @@
-// budgetStatus: display-only derived arithmetic over the population and the four
-// budget scalars (money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille) that
+// budgetStatus: display-only derived arithmetic over the population and the five
+// budget scalars (money, monthlyIncome, monthlyFares, monthlyUpkeep, serviceFundingPerMille) that
 // World already tracks. Lives beside laborStatus.ts — no game/core imports, no
 // React, no side effects.
 
@@ -16,6 +16,7 @@ export type BudgetInput = {
   population: number;
   money: number;
   monthlyIncome: number;
+  monthlyFares: number;
   monthlyUpkeep: number;
   serviceFundingPerMille: number;
   /** There is a higher tax rate to choose. */
@@ -31,8 +32,8 @@ export type BudgetStatus = {
 };
 
 export function budgetStatus(input: BudgetInput): BudgetStatus {
-  const { population, money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille, taxCanRise } = input;
-  const netFlow = monthlyIncome - monthlyUpkeep;
+  const { population, money, monthlyIncome, monthlyFares, monthlyUpkeep, serviceFundingPerMille, taxCanRise } = input;
+  const netFlow = monthlyIncome + monthlyFares - monthlyUpkeep;
   // WHY "funded N%", not a service level: this is the share of last month's
   // upkeep bill actually PAID (see fundingPerMille in game/core/serviceFunding.ts),
   // not a measure of how well any particular service is covered.

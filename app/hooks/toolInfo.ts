@@ -6,7 +6,7 @@ import { PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { METROPOLIS } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { BULLDOZE_COST, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
+import { BULLDOZE_COST, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
 /** How far a service covers enough for buildings to grow, in steps along a road from its tile at the building; toolInfo.test.ts measures it. */
@@ -27,6 +27,8 @@ export interface ToolCity {
 
 export interface ToolInfo {
   name: string;
+  /** For a toolbar button, where the whole name does not fit. */
+  short?: string;
   group: ToolGroup;
   /** Price of a tile (for a terrain tool, of one that changes), or of a whole building. */
   cost: (city: ToolCity) => number;
@@ -91,6 +93,13 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     upkeep: ROAD_UPKEEP,
     description: () => `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Carries power, water and services.`,
   },
+  [Tool.RAIL]: {
+    name: 'Rail',
+    group: 'Road',
+    cost: () => RAIL_COST,
+    upkeep: RAIL_UPKEEP,
+    description: () => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another, above roads, water and hills.`,
+  },
   [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
   [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Shops and jobs. Raises the land value of homes within ${WORKPLACE_RADIUS} tiles.`),
   // Three lines with the touch hint on a phone 390 px wide, like the services; one more word makes it four.
@@ -102,7 +111,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.HOSPITAL]: building(Tool.HOSPITAL, 'Hospital', service),
   [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', service),
   [Tool.PARK]: building(Tool.PARK, 'Park', () => `Raises land value within ${PARK_RADIUS} tiles.`),
-  [Tool.CENTRAL_STATION]: building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`),
+  [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`), short: 'Station' },
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want, also from a road.'),

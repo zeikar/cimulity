@@ -8,6 +8,7 @@
  * `VertexEditCommand`    — set terrain vertex heights in deterministic order
  * `PlaceStructureCommand` — place a power plant, water tower, police station, fire station, hospital, school, or park anchored at (x, y)
  * `RemoveStructureCommand`— atomically remove a structure by id
+ * `TrackCommand`          — lay or remove the track over one tile
  * `ToolCommand`           — discriminated union of the above
  */
 
@@ -57,4 +58,12 @@ export interface RemoveStructureCommand {
   readonly structureId: number;
 }
 
-export type ToolCommand = TileWriteCommand | VertexEditCommand | PlaceStructureCommand | RemoveStructureCommand;
+/** The tile below stays what it is. */
+export interface TrackCommand {
+  readonly kind: 'track';
+  readonly x: number;
+  readonly y: number;
+  readonly on: boolean;
+}
+
+export type ToolCommand = TileWriteCommand | VertexEditCommand | PlaceStructureCommand | RemoveStructureCommand | TrackCommand;

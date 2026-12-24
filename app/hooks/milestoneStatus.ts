@@ -2,7 +2,7 @@
 // tools (goal card, toolbar tooltip, strip). Pure, so the wording stays under test.
 
 import { WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
-import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
+import { METROPOLIS, MILESTONES, RAIL_FROM, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost, terrainPrice } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
@@ -39,7 +39,7 @@ const UNHAPPY_ADVICE_FROM = 2;
 const REWARD: readonly string[] = [
   `Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them, and services reach two tiles from a road. Need flat ground? Level costs ${TERRAIN_COST[1]} a tile.`,
   `Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back.`,
-  'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Tall buildings cost more to serve, so income slows as the city grows up. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
+  'Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare. Tall buildings cost more to serve. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
   'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by your busiest roads (Data, Traffic). Jobs, services and parks keep people happy.',
   'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.',
 ];
@@ -61,7 +61,9 @@ export type MilestoneInput = {
   /** In force, and chosen for next month. */
   taxRate: TaxRate;
   nextTaxRate: TaxRate;
+  /** Tax alone. The fares do not change with the rate. */
   monthlyIncome: number;
+  monthlyFares: number;
   monthlyUpkeep: number;
   /** See stepOf in cityStatus.ts. */
   nextStep: NextStep | null;
@@ -102,7 +104,7 @@ function missingLine(milestone: number, missing: readonly StructureType[]): stri
 }
 
 /** People without a job beside jobs without people. */
-const APART = 'Workers without a job have no road to the open jobs: join them.';
+const APART = 'Workers without a job have no road to the open jobs: build one.';
 
 function zoneMore(types: readonly BuildingType[], jobsStand: boolean, nearServices = false): string {
   // Both do not fit beside "more".
@@ -185,10 +187,10 @@ function goalOf(population: number, milestone: number): MilestoneStatus['goal'] 
 }
 
 /** The next rate down must pay the bills, or the budget warning would ask to raise the tax again. */
-export function canLowerTax({ taxRate, nextTaxRate, monthlyIncome, monthlyUpkeep }: Pick<MilestoneInput, 'taxRate' | 'nextTaxRate' | 'monthlyIncome' | 'monthlyUpkeep'>): boolean {
+export function canLowerTax({ taxRate, nextTaxRate, monthlyIncome, monthlyFares, monthlyUpkeep }: Pick<MilestoneInput, 'taxRate' | 'nextTaxRate' | 'monthlyIncome' | 'monthlyFares' | 'monthlyUpkeep'>): boolean {
   if (nextTaxRate === 'low') return false;
   const lower = nextTaxRate === 'high' ? 'normal' : 'low';
-  return (monthlyIncome * TAX[lower].perPerson) / TAX[taxRate].perPerson >= monthlyUpkeep;
+  return (monthlyIncome * TAX[lower].perPerson) / TAX[taxRate].perPerson + monthlyFares >= monthlyUpkeep;
 }
 
 /** Only once the people are there: until then it can still change. */
@@ -202,14 +204,14 @@ function missingHappiness(input: MilestoneInput): string | null {
 }
 
 function missingStations(input: MilestoneInput): { text: string; tooDear: boolean } | null {
-  const { milestone, centralStations, money, nextTaxRate, monthlyIncome, monthlyUpkeep } = input;
+  const { milestone, centralStations, money, nextTaxRate, monthlyIncome, monthlyFares, monthlyUpkeep } = input;
   const next = MILESTONES[milestone + 1];
   if (next?.centralStations === undefined || centralStations >= next.centralStations) return null;
   const cost = structureCost('central_station', centralStations);
   const tooDear = cost > money;
   // Low can delay a Megacity by hundreds of days. From Normal to High gains nothing here: the people come later.
   // A choice starts next month, too late for a station that this month's money pays for.
-  const raise = nextTaxRate === 'low' && cost - money > monthlyIncome - monthlyUpkeep;
+  const raise = nextTaxRate === 'low' && cost - money > monthlyIncome + monthlyFares - monthlyUpkeep;
   const how = tooDear ? `The next costs ${formatNumber(cost)}${raise ? ': raise the tax in Stats' : ''}.` : 'See busy roads in Data.';
   return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${how}`, tooDear };
 }
@@ -273,9 +275,20 @@ function otherGain(milestone: number): string {
   return `Services now reach ${now.besideRoad} tiles beside the road instead of ${before.besideRoad}, and ${now.secondRow} in the row behind instead of ${before.secondRow}.`;
 }
 
-/** The tools that tier `milestone` unlocks, in the order of the toolbar. */
+/** Index of the tier from which `tool` can be used. */
+function tierOf(tool: Tool): number {
+  if (tool === Tool.RAIL) return RAIL_FROM;
+  return isStructureType(tool) ? requiredMilestone(tool) : 0;
+}
+
+/** The tools that tier `milestone` (1 or higher) unlocks, in the order of Tool. */
 export function toolsUnlockedAt(milestone: number): readonly Tool[] {
-  return Object.values(Tool).filter((tool) => isStructureType(tool) && requiredMilestone(tool) === milestone);
+  return Object.values(Tool).filter((tool) => tierOf(tool) === milestone);
+}
+
+/** A locked building shows what is to come. Rail would only make the opening look fuller, and give the phone's Road group a second row. */
+export function onToolbar(tool: Tool, milestone: number): boolean {
+  return tool !== Tool.RAIL || milestone >= RAIL_FROM;
 }
 
 /** What stays on the card above the message for a new tier: a blackout or unpaid upkeep must not wait until it goes. */
@@ -292,15 +305,14 @@ export function milestoneMessage(to: number, population: number): MilestoneMessa
     lead: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a`,
     tier: `${name}!`,
     unlocks,
-    gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${buildingList(MILESTONES[to].unlocks)}.`,
+    gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
     body: REWARD[to - 1] + land,
   };
 }
 
 /** Name of the tier that unlocks `tool`, or null when it can be used now. */
 export function toolLockedUntil(tool: Tool, milestone: number): string | null {
-  if (!isStructureType(tool)) return null;
-  const required = requiredMilestone(tool);
+  const required = tierOf(tool);
   return required > milestone ? MILESTONES[required].name : null;
 }
 
@@ -312,9 +324,9 @@ export function lockedToolMessage(
   missing: readonly StructureType[],
 ): string | null {
   const tier = toolLockedUntil(tool, milestone);
-  if (tier === null || !isStructureType(tool)) return null;
+  if (tier === null) return null;
   const label = TOOL_INFO[tool].name;
-  const required = requiredMilestone(tool);
+  const required = tierOf(tool);
   if (required > milestone + 1) return `${label} unlocks at ${tier}, after ${MILESTONES[required - 1].name}.`;
   const progress = `${label} unlocks at ${tier}: population ${formatNumber(population)} / ${formatNumber(MILESTONES[required].population)}.`;
   const needs = missingLine(milestone, missing);

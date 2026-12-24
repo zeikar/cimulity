@@ -6,7 +6,7 @@ import type { TaxRate } from '@/game/core/taxes';
 
 const RATES = Object.keys(TAX) as TaxRate[];
 /** 810 people with power. */
-const city = { milestone: CITY, taxRate: 'normal' as TaxRate, nextTaxRate: 'normal' as TaxRate, monthlyIncome: 810 * 30, monthlyUpkeep: 12_448 };
+const city = { milestone: CITY, taxRate: 'normal' as TaxRate, nextTaxRate: 'normal' as TaxRate, monthlyIncome: 810 * 30, monthlyFares: 0, monthlyUpkeep: 12_448 };
 
 describe('taxText', () => {
   it('is null below City', () => {
@@ -19,6 +19,10 @@ describe('taxText', () => {
       { rate: 'normal', name: 'Normal', net: 11_852, chosen: false },
       { rate: 'high', name: 'High', net: 16_712, chosen: true },
     ]);
+  });
+
+  it('adds the same fares at every rate', () => {
+    expect(taxText({ ...city, monthlyFares: 1000 })!.buttons.map(({ net }) => net)).toEqual([7992, 12_852, 17_712]);
   });
 
   it('gives the same whole numbers whatever the rate in force, also with half of the tax of one person', () => {

@@ -192,15 +192,26 @@ function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: Building
   }
 }
 
-function structureText({ type, connected }: NonNullable<TileInfo['structure']>, milestone: number): Omit<TileText, 'note'> {
+/** What the trains do for a station, or could do. */
+function stationLines(rail: NonNullable<TileInfo['structure']>['rail']): TileText['lines'] {
+  if (rail?.joined) return [{ tone: 'good', text: 'Joined by rail.' }];
+  if (!rail?.others) return [];
+  return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
+}
+
+function structureText({ type, connected, rail }: NonNullable<TileInfo['structure']>, milestone: number): Omit<TileText, 'note'> {
   return {
     title: TOOL_INFO[type].name,
     lines: [
       ...(connected || WORKS_WITHOUT_ROAD.has(type) ? [] : [{ tone: 'warn' as const, text: 'Not connected. Put a road next to it.' }]),
       { tone: 'plain', text: STRUCTURE_EFFECTS[type](milestone) },
+      ...stationLines(rail),
     ],
     checks: null,
-    facts: [{ label: 'Upkeep', value: `${formatNumber(structureUpkeep(type))} a month` }],
+    facts: [
+      ...(rail?.joined ? [{ label: 'Take the train here', value: formatNumber(rail.riders) }] : []),
+      { label: 'Upkeep', value: `${formatNumber(structureUpkeep(type))} a month` },
+    ],
   };
 }
 
@@ -208,13 +219,25 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
   if (info.type === TileType.ROAD) {
     return {
       title: TOOL_INFO[Tool.ROAD].name,
-      lines: info.traffic >= 0.5 ? [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] : [],
+      lines: [
+        ...(info.traffic >= 0.5 ? [{ tone: 'plain' as const, text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] : []),
+        ...(info.rail === null ? [] : [{ tone: 'plain' as const, text: 'A track runs above it.' }]),
+      ],
       checks: null,
       facts: [
         { label: 'Traffic', value: percentDown(info.traffic) },
         { label: 'Power', value: info.powered ? 'yes' : 'no' },
         { label: 'Water', value: info.watered ? 'yes' : 'no' },
       ],
+    };
+  }
+  if (info.rail !== null) {
+    const { name, upkeep } = TOOL_INFO[Tool.RAIL];
+    return {
+      title: name,
+      lines: [info.rail.trains ? { tone: 'good', text: 'A train runs here.' } : { tone: 'warn', text: 'No train yet. The track must join two Central Stations.' }],
+      checks: null,
+      facts: [{ label: 'Upkeep', value: `${upkeep} a month` }],
     };
   }
   if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: 'Raise the ground to build here.' }], checks: null, facts: [] };

@@ -41,6 +41,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <div className="my-1.5 border-t border-line" />
       <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
       <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
+      {sim.railRiders > 0 && <Row label="Train fares">{formatNumber(sim.monthlyFares)} a month</Row>}
       {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
       <Row label="Upkeep">{formatNumber(sim.monthlyUpkeep)} a month</Row>
       <Row label="Upkeep paid last month"><span className={budget.underfunded ? 'text-bad' : ''}>{budget.fundedPercent}%</span></Row>
@@ -66,6 +67,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <Row label="Without a job">{formatNumber(labor.withoutJobs)} ({labor.ratePercent}%)</Row>
       {/* jobsCapacity includes road-less capacity that can never fill, so open counts unfilled slots rather than hireable vacancies. */}
       <Row label="Jobs">{formatNumber(labor.jobsCapacity)}, {formatNumber(labor.openings)} open</Row>
+      {sim.railRiders > 0 && <Row label="Take the train">{formatNumber(sim.railRiders)} ({percent(sim.railRiders / sim.employed)})</Row>}
       <Row label="Homes fill">{migration.text}</Row>
       {/* Population and jobs both sum buildingCapacity(), so population is workers plus jobs, not only the people who live here. */}
       <p className="pt-0.5 text-[12px] text-dim">Population counts homes and workplaces.</p>

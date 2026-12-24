@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], reason: null, offRoad: false, hold: null,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, offRoad: false, hold: null,
     ...fields,
   };
 }
@@ -70,6 +70,16 @@ describe('stripText', () => {
     [plan(Tool.BULLDOZE, { cost: 2, removes: ['police_station'] }), 'Bulldoze costs 2. Removes Police.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: ['residential', 'park'] }), 'Bulldoze costs 12. Removes 2 buildings.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
+    [plan(Tool.BULLDOZE, { cost: 2, tracksRemoved: 1 }), 'Bulldoze costs 2. Removes 1 tile of track. What is under it stays.'],
+    [plan(Tool.BULLDOZE, { tiles: 40, changes: 15, cost: 30, removes: ['police_station'], tracksRemoved: 13 }), 'Bulldoze costs 30. Removes Police. Removes 13 tiles of track. What is under it stays.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 620 more people take the train and pay 1,860.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 1, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 1 more person takes the train and pays 3.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 0, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. No more people would take the train.'],
+    [plan(Tool.RAIL, { tiles: 5, changes: 5, cost: 2500, rail: { more: 0, joins: false } }), 'Rail, 5 tiles, 2,500, then 75 a month. It joins no two stations yet.'],
+    [plan(Tool.RAIL, { cost: 500, rail: { more: 40, joins: true } }), 'Rail, 1 tile, 500, then 15 a month. 40 more people take the train and pay 120.'],
+    [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 640, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 640 more people would take the train.'],
+    [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 1, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 1 more person would take the train.'],
+    [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
   });
@@ -77,6 +87,9 @@ describe('stripText', () => {
   it('keeps the description while there is nothing to add to it', () => {
     for (const p of [
       plan(Tool.ROAD, { cost: 10 }),
+      plan(Tool.RAIL, { cost: 500, rail: { more: 0, joins: true } }),
+      plan(Tool.RAIL, { reason: 'same', changes: 0 }),
+      plan(Tool.RAIL, { reason: 'one-station', changes: 0 }),
       plan(Tool.PARK, { cost: 100 }),
       plan(Tool.BULLDOZE, { tiles: 4, changes: 4, cost: 8 }),
       plan(Tool.ROAD, { reason: 'same', changes: 0 }),
@@ -173,6 +186,24 @@ describe('refusalText', () => {
     [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is already level.'],
   ])('%s at %i, %i: %s', (tool, x, y, text) => {
     expect(refusalText(planAction(tool, { x, y }, { x, y }, city()), null)).toBe(text);
+  });
+
+  it('says where a track can go, and what one is in the way of', () => {
+    const world = city();
+    world.setMoney(1_000_000);
+    executeClick(Tool.CENTRAL_STATION, { x: 2, y: 4 }, world);
+    executeDrag(Tool.RAIL, { x: 5, y: 2 }, { x: 7, y: 2 }, world);
+    const refusal = (tool: Tool, [x, y]: readonly [number, number], [toX, toY]: readonly [number, number] = [x, y]) =>
+      refusalText(planAction(tool, { x, y }, { x: toX, y: toY }, world), null);
+    expect(refusal(Tool.RAIL, [0, 3])).toBe('A track cannot start or end on a building. Drag between stations, roads or open land.');
+    expect(refusal(Tool.RAIL, [5, 5], [0, 1])).toBe('A track cannot start or end on zoned land. Drag between stations, roads or open land.');
+    expect(refusal(Tool.RAIL, [6, 2], [6, 5])).toBe('Tracks cannot branch. Start at a station or at the end of a track.');
+    expect(refusal(Tool.RAIL, [2, 5])).toBe('Drag from this station to another one.');
+    expect(refusal(Tool.RAIL, [6, 2])).toBe('There is track here already.');
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 2 }, { x: 4, y: 2 }, world);
+    executeDrag(Tool.RAIL, { x: 5, y: 0 }, { x: 7, y: 0 }, world);
+    expect(refusal(Tool.RAIL, [0, 0], [5, 5])).toBe('Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.');
+    for (const tool of [Tool.ZONE_RESIDENTIAL, Tool.PARK, Tool.POLICE_STATION]) expect(refusal(tool, [5, 2])).toBe('A track is in the way. Bulldoze it first.');
   });
 
   it.each([

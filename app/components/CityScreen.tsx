@@ -28,7 +28,7 @@ import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
-import { lockedToolMessage, toolsUnlockedAt } from '@/app/hooks/milestoneStatus';
+import { lockedToolMessage, onToolbar, toolsUnlockedAt } from '@/app/hooks/milestoneStatus';
 import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
@@ -157,8 +157,10 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   }, []);
 
   const handleGroup = (group: ToolGroup) => {
-    if (TOOL_INFO[currentTool].group === group) return;
-    handleToolChange(lastToolsRef.current[group] ?? TOOL_GROUPS.find(({ name }) => name === group)!.tools[0]);
+    // A key can take a tool in hand that the toolbar does not show yet, and then the group must still lead to the ones it has.
+    const shown = TOOL_GROUPS.find(({ name }) => name === group)!.tools.filter((tool) => onToolbar(tool, sim.milestone));
+    if (shown.includes(currentTool)) return;
+    handleToolChange(shown.find((tool) => tool === lastToolsRef.current[group]) ?? shown[0]);
   };
 
   const handleSpeedSync = useCallback((m: 1 | 2 | 3) => setSpeedMultiplier(m), []);

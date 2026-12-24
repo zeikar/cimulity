@@ -1526,4 +1526,13 @@ describe('firstRefusal', () => {
     expect(firstRefusal(Tool.ZONE_COMMERCIAL, path.slice(2), world)).toBe('building');
     expect(firstRefusal(Tool.BULLDOZE, path, world)).toBeNull();
   });
+
+  it('names a track before the road below it, and only for what cannot go under it', () => {
+    world.getMap().setTile(1, 0, createTile(1, 0, TileType.ROAD));
+    const path = [1, 2].map((x) => ({ x, y: 0 }));
+    for (const { x, y } of path) world.getRails().set(x, y, true);
+    for (const tool of [Tool.ZONE_RESIDENTIAL, Tool.PARK, Tool.SCHOOL]) expect(firstRefusal(tool, path, world), tool).toBe('track');
+    for (const tool of [Tool.ROAD, Tool.BULLDOZE]) expect(firstRefusal(tool, path, world), tool).toBeNull();
+    expect(buildToolCommands(Tool.BULLDOZE, path, world, path[0])).toEqual(path.map(({ x, y }) => ({ kind: 'track', x, y, on: false })));
+  });
 });

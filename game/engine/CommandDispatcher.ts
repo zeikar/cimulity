@@ -11,9 +11,11 @@
 import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
+import { trackWay } from '../tools/RailTool';
 import { buildToolCommands, buildToolPreview, firstRefusal, isStructuredCell, structureFootprint } from '../tools';
-import { ROAD_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, structureCost, terrainPrice } from '../core/World';
-import { centralStationCount } from '../core/downtown';
+import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, structureCost, terrainPrice } from '../core/World';
+import { centralStationCount, centralStations } from '../core/downtown';
+import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { NEEDED_TO_GROW } from '../core/milestones';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
@@ -31,16 +33,21 @@ import type { VertexEditCommand } from '../tools/ToolCommand';
 /**
  * Single place tool→path mapping lives. Each drag tool owns its own path
  * rule: ROAD snaps to H/V/45° lines, BULLDOZE, PARK, all zone and all terrain tools
- * share the filled-rectangle rule (rectDragPath).
+ * share the filled-rectangle rule (rectDragPath). RAIL reads the world to find its way, and has no path where there is none.
  */
 function pathForTool(
   tool: Tool,
   start: TileCoord,
-  end: TileCoord
+  end: TileCoord,
+  world: World
 ): TileCoord[] {
   switch (tool) {
     case Tool.ROAD:
       return snapRoadDragPath(start, end);
+    case Tool.RAIL: {
+      const way = trackWay(world, start, end);
+      return 'tiles' in way ? way.tiles : [];
+    }
     case Tool.ZONE_RESIDENTIAL:
     case Tool.ZONE_COMMERCIAL:
     case Tool.ZONE_INDUSTRIAL:
@@ -94,6 +101,7 @@ function commandCost(cmd: ToolCommand, world: World): number {
   if (cmd.kind === 'vertex-edit') return reshapedTiles(cmd, world).length * terrainPrice(world.getMilestone(), world.getPopulation());
   if (cmd.kind === 'place-structure') return structureCost(cmd.structureType, centralStationCount(world.getStructureMap().iterStructures()));
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
+  if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
   const t = cmd.tile.type;
   if (t === TileType.ROAD) return ROAD_COST;
   if (isZoneType(t)) return ZONE_COST;
@@ -106,13 +114,14 @@ function tileKey(x: number, y: number): string {
 }
 
 /**
- * True when a command only tears something down: a structure removal, or the
+ * True when a command only tears something down: a structure or track removal, or the
  * DIRT tile write that buildBulldozeCommands (game/tools/ToolActions.ts) emits
  * for a ROAD/ZONE clear — the only tool that ever writes DIRT. Drives the
  * zero-treasury escape hatch in applyCommands below.
  */
 function isRemovalCommand(cmd: ToolCommand): boolean {
   if (cmd.kind === 'remove-structure') return true;
+  if (cmd.kind === 'track') return !cmd.on;
   if (cmd.kind === 'tile') return cmd.tile.type === TileType.DIRT;
   return false;
 }
@@ -134,8 +143,8 @@ function whyNotPaid(commands: readonly ToolCommand[], cost: number, world: World
  * Same-zone repaint emits no commands → zero total → free, no trySpend call.
  * Insufficient funds, or terrain work into a Settlement's reserve → silent no-op, empty changedTiles.
  *
- * Exception: a batch made entirely of removal commands (remove-structure, or the
- * DIRT tile writes bulldoze emits) is never rejected for cost — it charges
+ * Exception: a batch made entirely of removal commands (remove-structure, a track taken away, or
+ * the DIRT tile writes bulldoze emits) is never rejected for cost — it charges
  * whatever the treasury can cover, down to zero, and always applies. Demolition
  * is the player's only way to cut monthly upkeep (see the settlement in
  * `World.tick`), so it must stay available even at a zero treasury; blocking it
@@ -322,6 +331,10 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       hospitalInvalidated = true;
       schoolInvalidated = true;
       trafficInvalidated = true;
+    } else if (cmd.kind === 'track') {
+      world.getRails().set(cmd.x, cmd.y, cmd.on);
+      pushChanged(cmd.x, cmd.y);
+      trafficInvalidated = true;
     } else {
       const prevTile = map.getTile(cmd.x, cmd.y);
       const rec = map.setTileAndReconcile(cmd.x, cmd.y, cmd.tile);
@@ -415,7 +428,7 @@ export function executeClick(
   tile: TileCoord,
   world: World
 ): ToolResult {
-  return applyCommands(buildToolCommands(tool, [tile], world, tile), world);
+  return executeDrag(tool, tile, tile, world);
 }
 
 export function executeDrag(
@@ -424,7 +437,7 @@ export function executeDrag(
   end: TileCoord,
   world: World
 ): ToolResult {
-  const tiles = pathForTool(tool, start, end).filter((t) =>
+  const tiles = pathForTool(tool, start, end, world).filter((t) =>
     world.getMap().getTile(t.x, t.y)
   );
   if (tiles.length === 0) {
@@ -447,6 +460,10 @@ export interface ActionPlan {
   readonly money: number;
   /** The kind of every zone building and placed building the action takes away. */
   readonly removes: readonly (BuildingType | StructureType)[];
+  /** Tiles that lose their track and keep what is under it. */
+  readonly tracksRemoved: number;
+  /** For Rail and Central Station, see railForecast. Null for every other tool and where the action changes nothing. */
+  readonly rail: RailForecast | null;
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
@@ -459,7 +476,7 @@ export interface ActionPlan {
 function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): ActionPlan['reason'] {
   const map = world.getMap();
   const refusal = firstRefusal(tool, tiles, world);
-  if (refusal === 'road' || refusal === 'building') {
+  if (refusal === 'road' || refusal === 'building' || refusal === 'track') {
     // Zones and parks go around these, so on a block that has them already they are not in the way: "bulldoze it first" would be bad advice.
     // Ground further along the path that is hilly or wet still is, and for a park zoned land.
     const has = tiles.some(({ x, y }) => {
@@ -474,13 +491,46 @@ function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): A
   return tiles.every(({ x, y }) => isStructuredCell(world, map.getTile(x, y)!, x, y)) ? 'occupied' : 'ground';
 }
 
+/** What the action would do for the trains, by the rules of the simulation. */
+export interface RailForecast {
+  /** How many more people would take the train: with the new track, or with the new station if tracks joined it and all standing ones. */
+  readonly more: number;
+  /** The line of the new track has two or more stations. True for a station. */
+  readonly joins: boolean;
+}
+
+function railForecast(tool: Tool, tiles: readonly TileCoord[], world: World): RailForecast | null {
+  if (tool !== Tool.RAIL && tool !== Tool.CENTRAL_STATION) return null;
+  const stations = centralStations(world.getStructureMap().iterStructures());
+  const flows = world.getLaborMarket().getFlows();
+  const rails = world.getRails();
+  if (tool === Tool.CENTRAL_STATION) {
+    if (stations.length === 0) return null;
+    const [anchor] = tiles;
+    // The highest id, as the real one will have: at equal distance it counts as the further one.
+    const id = Math.max(...stations.map((station) => station.id)) + 1;
+    const withNew = [...stations, { id, type: tool, anchor, footprint: structureFootprint(anchor, tool) }];
+    return { more: ridersIfJoined(withNew, flows, rails.width) - ridersIfJoined(stations, flows, rails.width), joins: true };
+  }
+  const after = new RailMap(rails.width, rails.height);
+  for (const cell of rails.cells()) after.set(cell % rails.width, Math.floor(cell / rails.width), true);
+  for (const { x, y } of tiles) after.set(x, y, true);
+  const first = tiles[0].y * rails.width + tiles[0].x;
+  return {
+    more: splitRiders(after, stations, flows).riders - world.getRiders().riders,
+    joins: railLines(after, stations).some((line) => line.stops.length > 1 && line.tiles.includes(first)),
+  };
+}
+
 /**
  * Plan a click (`start` equals `end`) or a drag without doing it. It builds the very commands
  * that executeClick and executeDrag apply, so what it says is what happens. Pure.
  * SELECT never acts, so the session does not ask for its plan.
  */
 export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: World): ActionPlan {
-  const tiles = pathForTool(tool, start, end).filter((t) => world.getMap().getTile(t.x, t.y));
+  const tiles = pathForTool(tool, start, end, world).filter((t) => world.getMap().getTile(t.x, t.y));
+  const way = tool === Tool.RAIL && tiles.length === 0 ? trackWay(world, start, end) : null;
+  const noTrack = way !== null && 'refusal' in way ? way : null;
   const commands = tiles.length === 0 ? [] : buildToolCommands(tool, tiles, world, start);
   const cost = commands.reduce((sum, c) => sum + commandCost(c, world), 0);
   const money = world.getMoney();
@@ -497,7 +547,12 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   if (reshaped.length > 0) preview = { ...preview, pathTiles: reshaped };
 
   let reason: ActionPlan['reason'];
-  if (tiles.length === 0) reason = 'off-map';
+  if (noTrack !== null) {
+    reason = noTrack.refusal;
+    // A click on a track or a station is only the wrong place to end a drag, so nothing turns red.
+    const refused = reason !== 'same' && reason !== 'one-station' && reason !== 'off-map';
+    preview = { ...preview, pathTiles: reason === 'off-map' ? [] : [noTrack.at], rejected: refused ? [noTrack.at] : [], allOrNothingBlocked: refused };
+  } else if (tiles.length === 0) reason = 'off-map';
   else if (commands.length === 0) reason = whyNoCommands(tool, tiles, world);
   else {
     reason = whyNotPaid(commands, cost, world);
@@ -519,6 +574,8 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
       ...[...preview.affectedBuildingIds].map((id) => world.getMap().getBuildings().getBuilding(id)!.type),
       ...commands.flatMap((c) => (c.kind === 'remove-structure' ? [world.getStructureMap().getStructure(c.structureId)!.type] : [])),
     ],
+    tracksRemoved: commands.filter((c) => c.kind === 'track' && !c.on).length,
+    rail: reason === null ? railForecast(tool, tiles, world) : null,
     reason,
     offRoad,
     hold,

@@ -50,7 +50,9 @@ function wouldBreakStructuredTile(
 type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
 
 /** Why a tile cannot take what the tool would put there. */
-export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'water' | 'slope';
+export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | TrackRefusal;
+/** Only trackWay (RailTool.ts) gives these: no way for a track, and not one tile, is refused. */
+type TrackRefusal = 'branch' | 'no-way' | 'one-station';
 
 type PlaceClassification = 'emit' | 'skip' | Refusal;
 
@@ -79,6 +81,8 @@ function classifyZoneTile(
   const tile = world.getMap().getTile(x, y);
   if (!tile) return 'off-map';
   if (isStructureType(tile.type)) return 'building';
+  // Before the road below it, because Bulldoze takes the track first.
+  if (world.getRails().has(x, y)) return 'track';
   if (tile.type === TileType.ROAD) return 'road';
   if (tile.type === zoneType) return 'skip';
   if (!world.canBuildAt(x, y, 1, 1)) return groundRefusal(world, x, y);
@@ -91,7 +95,7 @@ const ZONE_TILE: Partial<Record<Tool, ZoneTileType>> = {
   [Tool.ZONE_INDUSTRIAL]: TileType.ZONE_INDUSTRIAL,
 };
 
-/** The one mapping from a tool to its placement rule. Bulldoze and terrain tools refuse no tile. */
+/** The one mapping from a tool to its placement rule. Bulldoze and terrain tools refuse no tile, and trackWay finds only tiles that are fine for Rail. */
 function classifyTile(tool: Tool, world: World, x: number, y: number): PlaceClassification {
   if (tool === Tool.ROAD) return classifyRoadTile(world, x, y);
   const zoneType = ZONE_TILE[tool];
@@ -119,7 +123,7 @@ export interface ToolPreview {
   readonly pathTiles: TileCoord[];
   /** Subset of pathTiles that the active tool refuses. */
   readonly rejected: TileCoord[];
-  /** True iff the tool is transactional (ROAD) AND `rejected.length > 0`. */
+  /** True iff the tool is transactional (ROAD, or RAIL, whose refusal planAction adds) AND `rejected.length > 0`. */
   readonly allOrNothingBlocked: boolean;
   /** Buildings the action would remove with their whole footprint: under bulldoze, or under a
    *  zone of another type. The same tiles Map.setTileAndReconcile removes a building for. */
@@ -197,6 +201,8 @@ export function buildToolCommands(
   switch (tool) {
     case Tool.ROAD:
       return buildRoadCommands(tiles, world);
+    case Tool.RAIL:
+      return tiles.map(({ x, y }) => ({ kind: 'track', x, y, on: true }));
     case Tool.BULLDOZE:
       return buildBulldozeCommands(tiles, world);
     case Tool.TERRAIN_UP:
@@ -230,6 +236,7 @@ function buildRoadCommands(tiles: TileCoord[], world: World): ToolCommand[] {
  * untouched. A bulldoze on any cell of a power plant or water tower emits one
  * `remove-structure` per structure in the batch — cost is charged once per
  * structure regardless of how many of its cells the bulldoze path overlaps.
+ * On a tile with a track only the track goes; what is below it takes another bulldoze.
  */
 function buildBulldozeCommands(tiles: TileCoord[], world: World): ToolCommand[] {
   const map = world.getMap();
@@ -241,6 +248,11 @@ function buildBulldozeCommands(tiles: TileCoord[], world: World): ToolCommand[] 
     const currentTile = map.getTile(x, y);
 
     if (!currentTile) continue;
+
+    if (world.getRails().has(x, y)) {
+      commands.push({ kind: 'track', x, y, on: false });
+      continue;
+    }
 
     // Structure tile: emit one remove-structure per structure (dedup by id).
     if (isStructureType(currentTile.type)) {
@@ -312,6 +324,7 @@ function classifyStructurePlacement(
   for (const { x: cx, y: cy } of cells) {
     if (map.getBuildings().getBuildingAt(cx, cy) !== null) return 'building';
     if (world.getStructureMap().getStructureAt(cx, cy) !== null) return 'building';
+    if (world.getRails().has(cx, cy)) return 'track';
     const { type: ground } = map.getTile(cx, cy)!;
     if (ground === TileType.ROAD) return 'road';
     if (isZoneType(ground)) return 'zone';

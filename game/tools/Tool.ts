@@ -17,6 +17,7 @@ export enum Tool {
   SCHOOL = 'school',
   PARK = 'park',
   CENTRAL_STATION = 'central_station',
+  RAIL = 'rail',
   TERRAIN_UP = 'terrain_up',
   TERRAIN_DOWN = 'terrain_down',
   TERRAIN_LEVEL = 'terrain_level',

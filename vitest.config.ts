@@ -45,6 +45,7 @@ export default defineConfig({
         'game/core/mapSerialization.ts',
         'game/core/mergePolicy.ts',
         'game/tools/RoadTool.ts',
+        'game/tools/RailTool.ts',
         'game/tools/BulldozeTool.ts',
         'game/tools/ToolActions.ts',
         'game/tools/groundHold.ts',

@@ -1,10 +1,10 @@
 /**
- * All 17 tools in one row. A window too narrow for them (under 55rem) shows six group buttons, and the
+ * All 18 tools in one row. A window too narrow for them (under 56rem) shows six group buttons, and the
  * tools of the open group beside or above them. The open group is the one of the tool in hand.
  */
 
 import { Tool, TOOL_KEYS } from '@/game/tools';
-import { toolLockedUntil } from '@/app/hooks/milestoneStatus';
+import { onToolbar, toolLockedUntil } from '@/app/hooks/milestoneStatus';
 import { TOOL_GROUPS, TOOL_INFO, shortPrice, tooDear, toolLabel } from '@/app/hooks/toolInfo';
 import type { ToolCity, ToolGroup } from '@/app/hooks/toolInfo';
 import { Glyph, ToolIcon } from './icons';
@@ -26,7 +26,7 @@ export interface ToolbarProps {
 }
 
 function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: Tool; held: boolean; fresh: boolean } & Pick<ToolbarProps, 'money' | 'city' | 'onToolChange'>) {
-  const { name } = TOOL_INFO[tool];
+  const { name, short = name } = TOOL_INFO[tool];
   const cost = TOOL_INFO[tool].cost(city);
   const key = TOOL_KEYS[tool];
   const lockedUntil = toolLockedUntil(tool, city.milestone);
@@ -37,7 +37,7 @@ function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: To
   const quiet = (color: string) => (held ? '' : `${color} group-hover:text-white`);
   return (
     <button
-      className={`${BUTTON} group relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:min-w-10 max-sm:flex-1 min-[55rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[50px] xl:px-[3px] ${look}`}
+      className={`${BUTTON} group relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:min-w-10 max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-[2px] ${look}`}
       aria-label={toolLabel(tool, city, lockedUntil)}
       aria-pressed={held}
       aria-keyshortcuts={key}
@@ -45,9 +45,9 @@ function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: To
       onClick={() => onToolChange(tool)}
     >
       <ToolIcon tool={tool} className={locked ? 'grayscale' : ''} />
-      <span className={`absolute top-0 left-[3px] text-[11px] max-[55rem]:hidden ${quiet('text-dim')}`}>{key}</span>
+      <span className={`absolute top-0 left-[3px] text-[11px] max-[56rem]:hidden ${quiet('text-dim')}`}>{key}</span>
       {locked && <span className="absolute top-px right-px text-warn"><Glyph name="lock" className="size-3.5" /></span>}
-      <span className="tracking-[-0.02em] whitespace-nowrap max-xl:hidden">{name}</span>
+      <span className="tracking-[-0.02em] whitespace-nowrap max-xl:hidden">{short}</span>
       {tool !== Tool.SELECT && <span className={quiet(tooDear(tool, city, money) ? 'text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
     </button>
   );
@@ -55,12 +55,13 @@ function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: To
 
 export function Toolbar({ currentTool, onToolChange, onGroup, money, city, fresh }: ToolbarProps) {
   const openGroup = TOOL_INFO[currentTool].group;
+  const groups = TOOL_GROUPS.map(({ name, tools }) => ({ name, tools: tools.filter((tool) => onToolbar(tool, city.milestone)) }));
   // Only the eight buildings need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
   const stacked = openGroup === 'Buildings' ? 'max-[50rem]:flex-col-reverse max-[50rem]:items-center' : 'max-sm:flex-col-reverse';
   return (
     <div role="toolbar" aria-label="Tools" className={`pointer-events-auto flex max-w-full gap-1 bg-panel p-1 max-sm:w-full sm:rounded-md ${stacked}`}>
-      <div className="flex gap-0.5 max-sm:w-full min-[55rem]:hidden">
-        {TOOL_GROUPS.map(({ name, tools }) => (
+      <div className="flex gap-0.5 max-sm:w-full min-[56rem]:hidden">
+        {groups.map(({ name, tools }) => (
           <button
             key={name}
             className={`${BUTTON} h-11 min-w-11 px-1.5 text-[12px] max-sm:flex-auto max-sm:px-0 max-[24.375rem]:min-w-10 ${name === openGroup ? ON : tools.some((tool) => fresh.includes(tool)) ? FRESH : ''}`}
@@ -71,13 +72,13 @@ export function Toolbar({ currentTool, onToolChange, onGroup, money, city, fresh
           </button>
         ))}
       </div>
-      {TOOL_GROUPS.map(({ name, tools }, i) => (
+      {groups.map(({ name, tools }, i) => (
         <div
           key={name}
           role="group"
           aria-label={name}
           // The button of a group with one tool already is that tool.
-          className={`gap-0.5 max-sm:w-full min-[55rem]:flex ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? 'border-line min-[55rem]:border-l min-[55rem]:pl-1' : ''}`}
+          className={`gap-0.5 max-sm:w-full min-[56rem]:flex ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? 'border-line min-[56rem]:border-l min-[56rem]:pl-1' : ''}`}
         >
           {tools.map((tool) => (
             <ToolButton key={tool} tool={tool} held={tool === currentTool} fresh={fresh.includes(tool)} money={money} city={city} onToolChange={onToolChange} />

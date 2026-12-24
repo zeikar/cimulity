@@ -19,7 +19,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null, rail: null,
 };
 
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
@@ -261,6 +261,10 @@ describe('tileText on everything else', () => {
     ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Raise the ground to build here.' }], facts: [] }],
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }] }],
     ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] }],
+    ['a quiet road under a track', { type: TileType.ROAD, rail: { trains: true } }, { title: 'Road', lines: [{ tone: 'plain', text: 'A track runs above it.' }] }],
+    ['a busy road under a track', { type: TileType.ROAD, traffic: 0.5, rail: { trains: false } }, { lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
+    ['a track with trains over land', { rail: { trains: true } }, { title: 'Rail', lines: [{ tone: 'good', text: 'A train runs here.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
+    ['a track without trains over water', { ground: 'water', rail: { trains: false } }, { title: 'Rail', lines: [{ tone: 'warn', text: 'No train yet. The track must join two Central Stations.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }, RAISES], facts: [{ label: 'Land value', value: '31%' }] }],
     ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Join the road to a power plant.' }, LOWERS] }],
     ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Buildings need flat ground. Bulldoze, then use Level.' }] }],
@@ -287,8 +291,25 @@ describe('tileText on everything else', () => {
     }
   });
 
+  it('says of a station whether rail joins it, once there is another one', () => {
+    const at = (rail: NonNullable<TileInfo['structure']>['rail']) => {
+      const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail } }, 3);
+      return { more: lines.slice(1), facts };
+    };
+    const upkeep = { label: 'Upkeep', value: '600 a month' };
+    expect(at({ joined: false, riders: 0, others: false })).toEqual({ more: [], facts: [upkeep] });
+    expect(at({ joined: false, riders: 0, others: true })).toEqual({
+      more: [{ tone: 'plain', text: 'Join it to another station with Rail: people who live near one and work near the other take the train.' }],
+      facts: [upkeep],
+    });
+    expect(at({ joined: true, riders: 1240, others: true })).toEqual({
+      more: [{ tone: 'good', text: 'Joined by rail.' }],
+      facts: [{ label: 'Take the train here', value: '1,240' }, upkeep],
+    });
+  });
+
   it('quotes the reach of each structure', () => {
-    const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true } }, milestone).lines[0].text;
+    const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true, rail: null } }, milestone).lines[0].text;
     expect(effect('power_plant')).toBe('Powers buildings beside every road connected to it.');
     expect(effect('water_tower')).toBe('Brings water to buildings beside every road connected to it.');
     for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away beside the road, and 12 in the row behind.');

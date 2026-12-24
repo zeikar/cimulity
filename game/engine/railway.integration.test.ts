@@ -17,6 +17,8 @@ import { TrafficMap } from '../core/TrafficMap';
 import { DAYS_PER_MONTH, HAPPINESS_W_BUDGET, HAPPINESS_W_TRAFFIC, RAIL_FARE, RAIL_UPKEEP, ZONE_GROWTH_INTERVAL, budgetHealthScore } from '../core/World';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
+import { executeClick, executeDrag, planAction } from './CommandDispatcher';
+import { inspectTile } from './inspectTile';
 import { BLOCKS, flatWorld, place, run, servicedTown } from './happinessTestTown';
 
 afterEach(() => {
@@ -93,6 +95,46 @@ describe('a joined city', () => {
 
     copy.reset({ regenerate: false });
     expect([copy.getRails().count(), copy.getRiders().riders, copy.monthlyFares(), copy.monthlyUpkeep()]).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('what the tools say beforehand', () => {
+  const WEST = { x: 3, y: 17 };
+  const EAST = { x: 17, y: 17 };
+  const at = (x: number, y: number) => ({ x, y });
+
+  it('Rail counts the riders it then has, and tile info tells of the trains', () => {
+    const world = joinable();
+    const before = inspectTile(world, WEST)!;
+    expect(before.structure!.rail).toEqual({ joined: false, riders: 0, others: true });
+
+    const plan = planAction(Tool.RAIL, WEST, EAST, world);
+    expect(plan.rail).toEqual({ more: expect.any(Number), joins: true });
+    expect(plan.rail!.more).toBeGreaterThan(0);
+    executeDrag(Tool.RAIL, WEST, EAST, world);
+    expect(world.getRiders().riders).toBe(plan.rail!.more);
+    expect(inspectTile(world, WEST)!.structure!.rail).toEqual({ joined: true, riders: plan.rail!.more, others: true });
+    const track = plan.preview.pathTiles[4];
+    expect(inspectTile(world, track)!.rail).toEqual({ trains: true });
+    expect(inspectTile(world, at(0, 0))!.rail).toBeNull();
+
+    executeClick(Tool.BULLDOZE, track, world);
+    expect(world.getRiders().riders).toBe(0);
+    expect(inspectTile(world, plan.preview.pathTiles[0])!.rail).toEqual({ trains: false });
+    expect(planAction(Tool.RAIL, track, track, world).rail).toEqual(plan.rail);
+  });
+
+  it('a further station counts the riders it has once tracks join them all, and the first one says nothing', () => {
+    const world = town(12, [[3, 17]]);
+    world.setMoney(1_000_000);
+    expect(planAction(Tool.CENTRAL_STATION, EAST, EAST, flatWorld()).rail).toBeNull();
+    expect(inspectTile(world, WEST)!.structure!.rail).toEqual({ joined: false, riders: 0, others: false });
+    const { rail } = planAction(Tool.CENTRAL_STATION, EAST, EAST, world);
+    expect(rail!.joins).toBe(true);
+    expect(rail!.more).toBeGreaterThan(0);
+    executeClick(Tool.CENTRAL_STATION, EAST, world);
+    executeDrag(Tool.RAIL, WEST, EAST, world);
+    expect(world.getRiders().riders).toBe(rail!.more);
   });
 });
 
