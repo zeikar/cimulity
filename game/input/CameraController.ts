@@ -61,8 +61,8 @@ export class CameraController {
   private handleWheel = (event: WheelEvent): void => {
     event.preventDefault();
 
-    // Zoom delta (normalize across browsers)
-    const delta = -event.deltaY * 0.001;
+    // A factor, not a step: one notch looks the same at every zoom, 16 to 20%.
+    const factor = Math.exp(-event.deltaY * 0.0015);
 
     // Get cursor position relative to canvas
     const rect = this.canvas.getBoundingClientRect();
@@ -70,7 +70,7 @@ export class CameraController {
     const pivotY = event.clientY - rect.top;
 
     // Zoom around cursor
-    this.camera.zoomAround(delta, { x: pivotX, y: pivotY });
+    this.camera.zoomAround(this.camera.getZoom() * (factor - 1), { x: pivotX, y: pivotY });
     this.notifyCameraUpdate();
   };
 

@@ -246,7 +246,7 @@ tileY = (screenY/16 - screenX/32) / 2
 ### Camera System
 
 - **Pan**: Move cursor within 32px of any window edge, also over the bar and the footer but not over a button, link, side panel or the toolbar; speed scales with proximity (up to 600px/s)
-- **Zoom**: Mouse wheel zooms around cursor position (not center)
+- **Zoom**: Mouse wheel zooms around cursor position (not center), by 16 to 20% per notch at every zoom
 - **Constraints**: The middle of the window never leaves the map (`keepOnMap`, after every pan and zoom); pushed against a side, the view slides along it. Zoom 0.25x - 2x
 - **Opening position**: `startTile` picks the centre of the best 17x17 window: the one with the most built tiles, or on an empty map the one with the most flat land, preferring the middle. In a city it then moves to the middle of what is built in that window. A window resize keeps the middle of the view in place
 - **Algorithm**: scalar position + zoom arithmetic for screen↔world conversion; Pixi container `position` + `scale` applied for rendering
