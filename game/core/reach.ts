@@ -74,16 +74,15 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
       });
       return compare(world, mine, theirs, false, ({ footprint }) => footprint);
     }
-    case 'park': {
+    case 'park':
+    case 'central_station': {
       const [mine, theirs] = groups.map((group) => {
         const scores = amenityScores(group, width, map.getHeight());
         return (x: number, y: number) => scores[y * width + x];
       });
-      return compare(world, mine, theirs);
-    }
-    case 'central_station': {
-      const [mine, theirs] = groups.map((group) => (x: number, y: number) => Number(isDowntown({ iterStructures: () => group }, x, y)));
-      return compare(world, mine, theirs);
+      if (type === 'park') return compare(world, mine, theirs);
+      // Land that becomes downtown gains even where a park gives it as much land value.
+      return compare(world, mine, (x, y) => (isDowntown({ iterStructures: () => others }, x, y) ? theirs(x, y) : 0));
     }
     default: {
       const [mine, theirs] = sources.map((isSource) => {

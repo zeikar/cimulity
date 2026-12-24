@@ -194,6 +194,31 @@ describe('parks and stations', () => {
     const downtown = (x: number, y: number) => isDowntown(world.getStructureMap(), x, y);
     expectSame(planned(world, Tool.CENTRAL_STATION, NEAR), sinceClick(world, Tool.CENTRAL_STATION, NEAR, downtown, ({ anchor }) => downtown(anchor.x, anchor.y)));
   });
+
+  it('a second central station reaches what is then downtown, or has more land value than the first one or a park gave it', () => {
+    const world = town();
+    place(world, Tool.CENTRAL_STATION, NEAR.x, NEAR.y);
+    place(world, Tool.PARK, 22, 13);
+    const at = { x: 22, y: 8 };
+    const reach = planned(world, Tool.CENTRAL_STATION, at)!;
+    const read = (x: number, y: number) => {
+      world.recomputeLandValueIfDirty();
+      return { downtown: isDowntown(world.getStructureMap(), x, y), value: world.getLandValue().getValueBeforeLosses(x, y) };
+    };
+    const before = new Map(tilesWhere(world, () => true).map(({ x, y }) => [`${x},${y}`, read(x, y)]));
+    place(world, Tool.CENTRAL_STATION, at.x, at.y);
+    const gained = (x: number, y: number) => {
+      const [was, is] = [before.get(`${x},${y}`)!, read(x, y)];
+      return is.value > was.value || (is.downtown && !was.downtown);
+    };
+    expect(keys(reach.gains)).toEqual(keys(tilesWhere(world, gained)));
+    const gainers = buildings(world).filter(({ anchor }) => gained(anchor.x, anchor.y));
+    expect([...reach.buildings]).toEqual(gainers.map(({ id }) => id));
+    // Each case is there: more value inside the first downtown, new downtown with no more value, and neither.
+    expect(gainers.some(({ anchor }) => before.get(`${anchor.x},${anchor.y}`)!.downtown)).toBe(true);
+    expect(reach.gains.some(({ x, y }) => read(x, y).value === before.get(`${x},${y}`)!.value)).toBe(true);
+    expect(reach.shared.length).toBeGreaterThan(0);
+  });
 });
 
 describe('shops and industry', () => {
