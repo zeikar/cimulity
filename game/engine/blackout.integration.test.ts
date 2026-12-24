@@ -70,6 +70,15 @@ describe('happiness in a blackout', () => {
     expect(world.getHappiness()).toBeCloseTo(expected(world, 0.75), 8);
   });
 
+  it('is never below 0', () => {
+    const world = flatWorld();
+    // No road and no job, so only the budget adds something, and less than the dark takes.
+    build(world, 5, 6, { type: 'residential', count: 4 });
+    world.setMoney(0);
+    expect(HAPPINESS_W_BUDGET * budgetHealthScore(0, world.monthlyTaxIncome(), world.monthlyUpkeep())).toBeLessThan(BLACKOUT_HAPPINESS);
+    expect(world.getHappiness()).toBe(0);
+  });
+
   it('is a number in a city that has nothing but empty homes in the dark', () => {
     const world = flatWorld();
     place(world, Tool.ROAD, 5, 5);
@@ -80,9 +89,12 @@ describe('happiness in a blackout', () => {
 });
 
 describe('the help at the end of a month', () => {
-  /** Settles one month from `money`. */
-  const settle = (world: World, money = world.getMoney()) => {
-    world.setMoney(money);
+  /** Settles one month, from `savings` after a paid month if they are given, else from what the last month left. */
+  const settle = (world: World, savings?: number) => {
+    if (savings !== undefined) {
+      world.setMoney(savings);
+      world.setServiceFundingPerMille(FUNDING_FULL_PER_MILLE);
+    }
     // Not on a growth pass, which could change the buildings.
     expect(world.setElapsedDays(DAYS_PER_MONTH - 1)).toBe(true);
     world.tick();
@@ -126,6 +138,19 @@ describe('the help at the end of a month', () => {
     expect(ownTax).toBeLessThan(FUNDING_FULL_PER_MILLE);
     expect(settle(world, 0)).toEqual({ money: POWER_PLANT_COST, funding: ownTax });
     expect(settle(world)).toEqual({ money: POWER_PLANT_COST, funding: ownTax });
+  });
+
+  it('does not count as upkeep paid in the month after the power is back either, until the tax covers it', () => {
+    const world = shop();
+    expect(settle(world, 0).money).toBe(POWER_PLANT_COST);
+    executeDrag(Tool.ROAD, { x: 7, y: 5 }, { x: 10, y: 5 }, world);
+    expect(blackout(world)).toBeNull();
+    const [tax, due] = [world.monthlyTaxIncome(), world.monthlyUpkeep()];
+    expect(tax).toBeLessThan(due);
+    expect(settle(world).funding).toBe(fundingPerMille(tax, due));
+    expect(world.getMoney()).toBeGreaterThan(0);
+    build(world, 13, 6, { count: 5 });
+    expect(settle(world).funding).toBe(FUNDING_FULL_PER_MILLE);
   });
 
   it('leaves the upkeep fully paid where the tax covers it', () => {

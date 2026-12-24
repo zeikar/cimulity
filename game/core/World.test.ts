@@ -668,10 +668,13 @@ describe('World.tick() — monthly tax settlement', () => {
       lastAge = probe().age;
     }
 
-    // Day 270: a settlement but not a growth tick — fully paid.
-    world.setMoney(STARTING_FUNDS);
+    // Day 270: a settlement but not a growth tick — fully paid, from savings. Savings count only after a paid month,
+    // because an unpaid one never leaves any.
     const paidDay = shortDay + DAYS_PER_MONTH;
     expect(paidDay % ZONE_GROWTH_INTERVAL).not.toBe(0);
+    tickTo(paidDay - 1);
+    world.setMoney(STARTING_FUNDS);
+    world.setServiceFundingPerMille(FUNDING_FULL_PER_MILLE);
     tickTo(paidDay);
     expect(world.getServiceFundingPerMille()).toBe(FUNDING_FULL_PER_MILLE);
 

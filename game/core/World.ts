@@ -1296,11 +1296,14 @@ export class World {
       const due = this.monthlyUpkeep();
       const paid = Math.min(due, this.money);
       this.trySpend(paid);
-      this.serviceFunding = fundingPerMille(paid, due);
+      // An unpaid month leaves no money of the city's own, so what the next one starts with is help, and that must not
+      // buy growth, also when the power is back by then.
+      const wasUnpaid = this.serviceFunding < FUNDING_FULL_PER_MILLE;
+      this.serviceFunding = fundingPerMille(wasUnpaid ? Math.min(due, tax) : paid, due);
       // Abandoned buildings count too: without this a city whose homes all stand empty would have no way back.
       if (this.money < POWER_PLANT_COST && [...this.map.getBuildings().iterBuildings()].some((b) => !isBuildingPowered(b, this.getPowerMap()))) {
         this.earn(POWER_PLANT_COST - this.money);
-        // The help must not buy growth, also not through savings that were help the month before.
+        // Also when savings paid the rest, or the month after would take this help for savings.
         this.serviceFunding = fundingPerMille(Math.min(due, tax), due);
       }
       this.setTaxRates(this.nextTaxRate, this.nextTaxRate);
