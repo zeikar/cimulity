@@ -226,7 +226,8 @@ describe('inspectTile', () => {
 
   it.each([[1, 0.08], [2, 0.06], [3, 0.04], [4, 0.02], [5, 0]])('reports what shops add and industry takes at the ANCHOR, %i tiles from both, and no more once they are gone', (d, points) => {
     const world = new World(20, 6, { regenerate: false });
-    const [anchor, shop, factory] = [{ x: 8, y: 2 }, { x: 8 - d, y: 2 }, { x: 8 + d, y: 1 }];
+    // Both a row above the anchor: right beside it, they are 2 tiles from the clicked cell.
+    const [anchor, shop, factory] = [{ x: 8, y: 2 }, { x: 8 - d, y: 1 }, { x: 8 + d, y: 1 }];
     // The base must be above the loss, or there is nothing to take it from.
     executeDrag(Tool.ROAD, { x: 0, y: 4 }, { x: 19, y: 4 }, world);
     for (const [type, at, footprint] of [['residential', anchor, [anchor, { x: 8, y: 3 }]], ['commercial', shop, [shop]], ['industrial', factory, [factory]]] as const) {
