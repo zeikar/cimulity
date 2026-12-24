@@ -14,6 +14,8 @@ const MUTED_COLOR = 0x6a6a6a;
 const STANDARD_ALPHA = 0.4;
 const MUTED_ALPHA = 0.2;
 const REJECT_ALPHA = 0.5;
+/** Of the tiles that refuse a whole road: on bright grass half a red is an orange. */
+const BLOCKING_ALPHA = 0.8;
 // Dark edge under the hover and selection lines: they cross pale walls as well as dark roofs.
 const OUTLINE_EDGE = { color: 0x24323a, width: 4, alpha: 0.5 } as const;
 /**
@@ -233,7 +235,7 @@ export class SelectionRenderer {
     this.drawDragTiles(filteredStandard, stdColor, stdAlpha);
 
     // Pass 2: reject union drawn exactly once.
-    this.drawDragTiles([...rejectUnionMap.values()], REJECT_COLOR, REJECT_ALPHA);
+    this.drawDragTiles([...rejectUnionMap.values()], REJECT_COLOR, muted ? BLOCKING_ALPHA : REJECT_ALPHA);
 
     this.drawOutline(this.dragPreviewGraphics, [...filteredStandard, ...rejectUnionMap.values()], PREVIEW_OUTLINE);
   }

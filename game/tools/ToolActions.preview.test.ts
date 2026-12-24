@@ -33,6 +33,17 @@ describe('buildToolPreview - ROAD', () => {
     expect(preview.allOrNothingBlocked).toBe(true);
   });
 
+  it('road drag over one steep tile → only that tile rejected', () => {
+    // Two raised corners make (4,1) an even ramp, which takes a road; (3,1) has only one of them.
+    world.getTerrain().unsafeSetVertexHeight(4, 2, 2);
+    world.getTerrain().unsafeSetVertexHeight(5, 2, 2);
+    const tiles = [1, 2, 3, 4].map((x) => ({ x, y: 1 }));
+    const preview = buildToolPreview(Tool.ROAD, tiles, world);
+    expect(preview.pathTiles).toEqual(tiles);
+    expect(preview.rejected).toEqual([{ x: 3, y: 1 }]);
+    expect(preview.allOrNothingBlocked).toBe(true);
+  });
+
   it('single-tile road preview on triangle wedge → pathTiles=[tile], rejected=[tile], allOrNothingBlocked=true', () => {
     // Vertex (3,3)=2: tile (2,2) corners topH=1, rightH=1, bottomH=2, leftH=1 → not coplanar
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);

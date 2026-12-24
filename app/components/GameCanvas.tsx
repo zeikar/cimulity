@@ -29,7 +29,7 @@ export interface GameCanvasProps {
   onMilestone?: (to: number) => void;
   /** What the held tool would do where the pointer is; null while no footprint shows. */
   onAction?: (plan: ActionPlan | null) => void;
-  /** A click or drag that changed nothing, and where the pointer was; null after one that did change something. */
+  /** A click or drag that changed nothing, and where to say why; null after one that did change something. */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   currentTool?: Tool;
   onToolChange?: (tool: Tool) => void;

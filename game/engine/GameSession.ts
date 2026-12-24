@@ -9,6 +9,7 @@
 import { PixiApp } from '../render/PixiApp';
 import type { DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
+import { tileToScreenWithHeight } from '../render/IsoTransform';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave } from '../core/worldStore';
@@ -194,7 +195,7 @@ export interface GameSessionCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** What the held tool would do where the pointer is, planned again after every tick; null while no footprint shows. */
   onAction?: (plan: ActionPlan | null) => void;
-  /** After a click or drag: the plan and where the pointer was if it changed nothing, null if it did change something. */
+  /** After a click or drag: the plan and where the pointer was, or the first tile that refuses a road, if it changed nothing, null if it did change something. */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   onToolChange?: (tool: Tool) => void;
   /** Escape while Select is already held: it has no tool to drop, so it closes a panel. */
@@ -342,9 +343,20 @@ export class GameSession {
       else this.clearPlan();
       this.callbacks.onRefused?.(null);
     } else {
-      this.showPlan(end, end);
-      this.callbacks.onRefused?.({ plan, screen });
+      this.showPlan(start, end);
+      // A few red tiles refuse a whole road. A lifted finger clears them right after this event, just when the bubble appears.
+      if (plan.preview.allOrNothingBlocked) queueMicrotask(() => this.showPlan(start, end));
+      this.callbacks.onRefused?.({ plan, screen: this.refusingTile(plan) ?? screen });
     }
+  }
+
+  /** Where the first tile that refuses a whole road is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
+  private refusingTile({ preview }: ActionPlan): ScreenCoord | null {
+    const camera = this.pixiApp?.getCamera();
+    if (!preview.allOrNothingBlocked || !camera) return null;
+    const [tile] = preview.rejected;
+    const at = camera.worldToScreen(tileToScreenWithHeight(tile, this.world!.getTerrain().getRenderHeight(tile.x, tile.y)));
+    return at.x > 0 && at.x < window.innerWidth && at.y > 0 && at.y < window.innerHeight ? at : null;
   }
 
   // Redraw tiles and play the tool's sound only if a command actually changed core state,
