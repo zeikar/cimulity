@@ -19,7 +19,6 @@ export const YARD_MARK = 0xe9c468;
 export const WILD = { light: 0xa3a45c, shade: 0x767a41, glow: 0xb9b872 } as const;
 export const WILD_GROUND = { lawn: 0xa9a566, paving: 0xb9ab95, apron: 0x9a9184, bare: 0xb39a76 } as const;
 
-export const FENCE = 0xfdf6e8;
 export const PARASOLS = [0xe8604c, 0xf4b34e, 0x4fb0a8] as const;
 /** Lorries and containers. */
 export const CONTAINERS = [0x5b9bd0, 0xe9834f, 0x5fae8c] as const;
