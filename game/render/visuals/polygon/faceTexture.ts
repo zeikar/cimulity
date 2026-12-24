@@ -55,8 +55,8 @@ let benchTexture: Texture | null = null;
 let flowerbedTexture: Texture | null = null;
 /** A strip that runs from the darkest slope to the brightest, clear in the middle, to be laid over ground of any colour. */
 const shades = new Map<keyof typeof SLOPE, Texture>();
-/** Pixels of the strip. */
-export const SHADE = { length: 128, width: 64 } as const;
+/** Pixels of the strip. Both ends stay even for a while: Pixi repeats every texture of a fill, so at an edge the darkest light would take in some of the brightest. */
+export const SHADE = { length: 128, width: 64, end: 16 } as const;
 /** Decoration texture → the same one without colour, for the data views. */
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
@@ -101,7 +101,7 @@ function drawShade({ shade, sun, strength }: (typeof SLOPE)[keyof typeof SLOPE])
   const { length, width } = SHADE;
   const resource = new Uint8Array(length * width * 4);
   for (let i = 0; i < length; i++) {
-    const light = DARKEST + ((i + 0.5) / length) * (BRIGHTEST - DARKEST);
+    const light = lightAt(i + 0.5);
     const color = light < 1 ? shade : sun;
     const alpha = light < 1 ? (1 - light) * strength[0] : (light - 1) * strength[1];
     const rgba = [((color >> 16) & 255) * alpha, ((color >> 8) & 255) * alpha, (color & 255) * alpha, 255 * alpha];
@@ -194,7 +194,13 @@ export function getShadeTexture(kind: keyof typeof SLOPE): Texture | null {
 
 /** Where on that strip a brightness is, in its pixels. */
 export function shadeAt(light: number): number {
-  return ((light - DARKEST) / (BRIGHTEST - DARKEST)) * SHADE.length;
+  return SHADE.end + ((light - DARKEST) / (BRIGHTEST - DARKEST)) * (SHADE.length - 2 * SHADE.end);
+}
+
+/** The other way round. */
+export function lightAt(u: number): number {
+  const light = DARKEST + ((u - SHADE.end) / (SHADE.length - 2 * SHADE.end)) * (BRIGHTEST - DARKEST);
+  return Math.min(BRIGHTEST, Math.max(DARKEST, light));
 }
 
 /** Grass terrain texture (COLOUR), or null until loaded (caller draws flat grass then). */

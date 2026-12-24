@@ -31,7 +31,8 @@ import { decoHash } from './decorationPlacement';
 import { roadShapes, streetGreen } from './roadDrawing';
 import { tileFillColor } from '@/game/render/visuals/palette';
 import { DiamondTileVisual } from './DiamondTileVisual';
-import { getGrassTexture, getShadeTexture } from './faceTexture';
+import { getGrassTexture, getShadeTexture, lightAt, shadeAt, SHADE } from './faceTexture';
+import { BRIGHTEST, DARKEST } from '../lighting';
 import { TileType } from '@/game/core/Tile';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 
@@ -133,6 +134,16 @@ describe('DiamondTileVisual of streets in town', () => {
 });
 
 describe('DiamondTileVisual on a slope', () => {
+  it('takes no light from the other end of the strip where it is darkest or brightest', () => {
+    for (const light of [DARKEST, 1, BRIGHTEST]) {
+      expect(lightAt(shadeAt(light))).toBeCloseTo(light);
+      // A pixel at the edge of a steep triangle reads some pixels beyond it.
+      expect(shadeAt(light)).toBeGreaterThan(8);
+      expect(shadeAt(light)).toBeLessThan(SHADE.length - 8);
+    }
+    expect([lightAt(0), lightAt(SHADE.length)]).toEqual([DARKEST, BRIGHTEST]);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
