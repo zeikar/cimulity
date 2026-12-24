@@ -15,14 +15,29 @@ import {
 describe('landTreesForCell', () => {
   const alwaysGrass = () => true;
   const neverGrass  = () => false;
+  const noRoad = () => false;
+
+  it('leaves every cell beside a road free, also where no street tree stands', () => {
+    let hosting = 0;
+    for (let x = 0; x < 50; x++) {
+      for (let y = 0; y < 50; y++) {
+        if (landTreesForCell(x, y, noRoad, alwaysGrass).length === 0) continue;
+        hosting++;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          expect(landTreesForCell(x, y, (rx, ry) => rx === x + dx && ry === y + dy, alwaysGrass)).toEqual([]);
+        }
+      }
+    }
+    expect(hosting).toBeGreaterThan(0);
+  });
 
   it('returns [] when isPlainGrass is false (DIRT / owned cell)', () => {
     // Sweep to find a cell that would pass the hash gate, then confirm it
     // returns [] when isPlainGrass says no.
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        if (landTreesForCell(x, y, alwaysGrass).length > 0) {
-          expect(landTreesForCell(x, y, neverGrass)).toEqual([]);
+        if (landTreesForCell(x, y, noRoad, alwaysGrass).length > 0) {
+          expect(landTreesForCell(x, y, noRoad, neverGrass)).toEqual([]);
           return;
         }
       }
@@ -33,8 +48,8 @@ describe('landTreesForCell', () => {
   it('is deterministic — same (x,y) always returns identical LandTree[]', () => {
     for (let x = 0; x < 30; x++) {
       for (let y = 0; y < 30; y++) {
-        const a = landTreesForCell(x, y, alwaysGrass);
-        const b = landTreesForCell(x, y, alwaysGrass);
+        const a = landTreesForCell(x, y, noRoad, alwaysGrass);
+        const b = landTreesForCell(x, y, noRoad, alwaysGrass);
         expect(a).toEqual(b);
       }
     }
@@ -43,7 +58,7 @@ describe('landTreesForCell', () => {
   it('count is always 0, 1, or 2', () => {
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, alwaysGrass);
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
         expect(trees.length).toBeLessThanOrEqual(2);
       }
     }
@@ -52,7 +67,7 @@ describe('landTreesForCell', () => {
   it('key format is "land:x:y:slotIndex"', () => {
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, alwaysGrass);
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
         trees.forEach((t, i) => {
           expect(t.key).toBe(`land:${x}:${y}:${i}`);
           expect(t.slotIndex).toBe(i);
@@ -65,7 +80,7 @@ describe('landTreesForCell', () => {
     let foundPlaced = false;
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, alwaysGrass);
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
         for (const t of trees) {
           expect([0, 1]).toContain(t.variant);
           foundPlaced = true;
@@ -81,7 +96,7 @@ describe('landTreesForCell', () => {
     const DY_BOUND = Math.floor(16 * 0.6); // 9
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, alwaysGrass);
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
         for (const t of trees) {
           expect(Math.abs(t.dx)).toBeLessThanOrEqual(DX_BOUND);
           expect(Math.abs(t.dy)).toBeLessThanOrEqual(DY_BOUND);
@@ -95,7 +110,7 @@ describe('landTreesForCell', () => {
     const total = 100 * 100;
     for (let x = 0; x < 100; x++) {
       for (let y = 0; y < 100; y++) {
-        if (landTreesForCell(x, y, alwaysGrass).length > 0) hosting++;
+        if (landTreesForCell(x, y, noRoad, alwaysGrass).length > 0) hosting++;
       }
     }
     const rate = hosting / total;
@@ -122,7 +137,7 @@ describe('landTreesForCell', () => {
           qualifies(x, y + 1), qualifies(x, y - 1),
         ].filter(Boolean).length;
 
-        const trees = landTreesForCell(x, y, alwaysGrass).length;
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass).length;
         if (nCount >= 2) { sumClustered += trees; cntClustered++; }
         if (nCount === 0) { sumIsolated  += trees; cntIsolated++;  }
       }
@@ -216,7 +231,7 @@ describe('streetTreeForCell', () => {
     expect(foundPlaced).toBe(true);
   });
 
-  it('~50% gate yields a mix of placed and null over a coordinate sweep', () => {
+  it('~35% gate yields a mix of placed and null over a coordinate sweep', () => {
     let placed = 0;
     let skipped = 0;
     for (let x = 0; x < 30; x++) {
@@ -225,11 +240,9 @@ describe('streetTreeForCell', () => {
         if (result !== null) placed++; else skipped++;
       }
     }
-    // With STREET_DENSITY=50 we expect roughly 50% placed; allow 20–80% range
-    // to avoid flakiness while confirming the gate actually fires in both directions.
     const total = placed + skipped;
-    expect(placed).toBeGreaterThan(total * 0.2);
-    expect(placed).toBeLessThan(total * 0.8);
+    expect(placed).toBeGreaterThan(total * 0.25);
+    expect(placed).toBeLessThan(total * 0.45);
   });
 
   describe('dx/dy offset sign toward each of the four road directions', () => {

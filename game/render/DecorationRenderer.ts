@@ -22,7 +22,7 @@ import { tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
 import { isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
-import { parkObjectsForCell, streetTreeForCell, landTreesForCell } from './visuals/polygon/decorationPlacement';
+import { parkObjectsForCell, streetTreeForCell, landTreesForCell, STREET_TREE_SCALE } from './visuals/polygon/decorationPlacement';
 import type { ParkObjectKind } from './visuals/polygon/decorationPlacement';
 import {
   getTreeTexture,
@@ -75,6 +75,7 @@ export class DecorationRenderer {
     screenY: number,
     zIndex: number,
     visibleKeys: Set<string>,
+    scale = 1,
   ): void {
     if (tex === null) return;
 
@@ -85,6 +86,7 @@ export class DecorationRenderer {
     if (!sprite) {
       sprite = new Sprite();
       sprite.anchor.set(0.5, 1.0);
+      sprite.scale.set(scale);
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
     }
@@ -126,7 +128,7 @@ export class DecorationRenderer {
         const posX = screen.x + slot.dx;
         const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + slot.dy;
         const zIndex = baseZ + slot.dy * WITHIN_TILE_DEPTH;
-        this.mountOrUpdate(slot.key, resolveTexture(slot.kind), posX, posY, zIndex, visibleKeys);
+        this.mountOrUpdate(slot.key, resolveTexture(slot.kind), posX, posY, zIndex, visibleKeys, slot.scale);
       }
     }
 
@@ -144,15 +146,14 @@ export class DecorationRenderer {
         const posX = screen.x + candidate.dx;
         const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + candidate.dy;
         const zIndex = depth.zIndexAt(x, y);
-        this.mountOrUpdate(candidate.key, getTreeTexture(candidate.variant), posX, posY, zIndex, visibleKeys);
-        // Roadside cell hosts a street tree — skip land trees to avoid double-placement.
+        this.mountOrUpdate(candidate.key, getTreeTexture(candidate.variant), posX, posY, zIndex, visibleKeys, STREET_TREE_SCALE);
         continue;
       }
 
       // Empty-land pass: only reached when no street tree here. Resolve trees
       // before the screen projection so the terrain read stays off the hot path
       // for the majority of (non-grass) tiles, which yield no trees.
-      const landTrees = landTreesForCell(x, y, isPlainGrass);
+      const landTrees = landTreesForCell(x, y, isRoad, isPlainGrass);
       if (landTrees.length === 0) continue;
       const screen = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
       const baseZ = depth.zIndexAt(x, y);

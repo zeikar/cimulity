@@ -173,7 +173,7 @@ cimulity/
 │   │   ├── viewportCulling.ts    # Visible-tile bounds
 │   │   ├── TileRenderer.ts       # Tile + building mounting; owns the draw order
 │   │   ├── StructureRenderer.ts  # Power plant through central station
-│   │   ├── DecorationRenderer.ts # Trees, benches, flowerbeds
+│   │   ├── DecorationRenderer.ts # Trees (small ones beside a road and in a park), benches, flowerbeds
 │   │   ├── depthOrder.ts         # Back-to-front rank per cell
 │   │   ├── buildingPick.ts       # Which building is drawn under a point (pure)
 │   │   ├── GridRenderer.ts       # Tile grid shown with a tool in hand

@@ -41,6 +41,8 @@ export interface ParkSlot {
   /** Unique stable key for this decoration. */
   key: string;
   kind: ParkObjectKind;
+  /** Of the full-size picture. */
+  scale: number;
   /** Sub-tile screen-space X offset (px) added to the tile-center position. */
   dx: number;
   /** Sub-tile screen-space Y offset (px) added to the tile-center position. */
@@ -62,7 +64,10 @@ const HH = 16; // TILE_HEIGHT / 2
  * Proportion of roadside grass cells that get a street tree (out of 100).
  * Lower = sparser. Tunable without touching any other logic.
  */
-const STREET_DENSITY = 50;
+const STREET_DENSITY = 35;
+
+/** A tree picture is 72 px high and a first home 19: at full size a row of trees hides the road and the homes behind it. */
+export const STREET_TREE_SCALE = 0.6;
 
 export interface StreetTreeCandidate {
   /** Unique stable key for this tree. */
@@ -81,7 +86,7 @@ export interface StreetTreeCandidate {
  * Returns a StreetTreeCandidate (with shoulder-biased screen offset) when:
  *   - isPlainGrass(x, y) is true
  *   - exactly 1 of the 4 orthogonal data neighbors is a road tile
- *   - decoHash(x, y, STREET_SALT) % 100 < STREET_DENSITY (~50 % density)
+ *   - decoHash(x, y, STREET_SALT) % 100 < STREET_DENSITY
  *
  * Returns null for junctions (≥2 road neighbors), non-roadside cells (0 road
  * neighbors), non-grass cells, and cells that fail the hash gate.
@@ -146,6 +151,8 @@ export interface LandTree {
  * Eligibility (GRASS + no structure owner, DIRT excluded) is fully delegated to
  * the isPlainGrass predicate — this function never inspects tile state itself.
  *
+ * None stands beside a road: at full size it would hide the road.
+ *
  * Clustering is hash-driven on orthogonal neighbor coordinates (not isPlainGrass
  * on neighbors) so a cell's tree count stays stable regardless of what gets built
  * on adjacent tiles after placement.
@@ -153,12 +160,14 @@ export interface LandTree {
 export function landTreesForCell(
   x: number,
   y: number,
+  isRoad: (x: number, y: number) => boolean,
   isPlainGrass: (x: number, y: number) => boolean,
 ): LandTree[] {
   if (!isPlainGrass(x, y)) return [];
 
   // Base gate: ~EMPTY_DENSITY% of cells host any trees.
   if (decoHash(x, y, EMPTY_SALT) % 100 >= EMPTY_DENSITY) return [];
+  if (isRoad(x + 1, y) || isRoad(x - 1, y) || isRoad(x, y + 1) || isRoad(x, y - 1)) return [];
 
   // Clustering: count orthogonal neighbors that also pass the base density gate.
   // Deliberately uses decoHash on neighbor coords (not isPlainGrass on neighbors)
@@ -209,6 +218,9 @@ export function landTreesForCell(
 const OFFSET_X = 10; // ~1/3 of half-tile-width (32 px)
 const OFFSET_Y = 6;  // ~1/3 of half-tile-height (16 px)
 
+/** At full size a row of parks looks like wild forest, with its paths and benches covered. */
+const PARK_TREE_SCALE = 0.7;
+
 /**
  * Returns exactly two decoration slots for a 1×1 park tile.
  *
@@ -237,6 +249,7 @@ export function parkObjectsForCell(id: number, ax: number, ay: number): ParkSlot
     {
       key: `park:${id}:0`,
       kind: treeKind,
+      scale: PARK_TREE_SCALE,
       // Tree toward upper-left of the iso diamond.
       dx: -OFFSET_X,
       dy: -OFFSET_Y,
@@ -244,6 +257,7 @@ export function parkObjectsForCell(id: number, ax: number, ay: number): ParkSlot
     {
       key: `park:${id}:1`,
       kind: propKind,
+      scale: 1,
       // Prop toward lower-right of the iso diamond.
       dx: OFFSET_X,
       dy: OFFSET_Y,
