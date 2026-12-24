@@ -12,7 +12,12 @@ const HALF_H = ISO_CONFIG.TILE_HEIGHT / 2;  // 16 px
 /** The steps, in columns and rows of the screen. Larger ones make a step longer than a frame, smaller ones pack the stage more often in a drag. */
 const COLUMN_STEP = 4;
 const ROW_STEP = 4;
-export const STEP_PX = { x: COLUMN_STEP * HALF_W, y: ROW_STEP * HALF_H } as const;
+/** Below this zoom most of the map is in the window, and all of it is drawn: that costs less than to pack the stage at every step. */
+const WHOLE_MAP_ZOOM = 0.8;
+
+/** World px that the window can move at most before the bounds change. */
+export const stepPx = (zoom: number): { x: number; y: number } =>
+  zoom < WHOLE_MAP_ZOOM ? { x: Infinity, y: Infinity } : { x: COLUMN_STEP * HALF_W, y: ROW_STEP * HALF_H };
 
 /** World px that a drawing can reach beside and below its tiles: the shadow of a tower, or a tree at the edge of its tile. */
 export const BESIDE_PX = 48;
@@ -56,6 +61,10 @@ export interface VisibleTileBoundsArgs {
 const NOTHING: TileBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
 export function visibleTileBounds({ cameraX, cameraY, zoom, viewportW, viewportH, mapWidth, mapHeight }: VisibleTileBoundsArgs): VisibleTileBounds {
+  if (zoom < WHOLE_MAP_ZOOM) {
+    const all = { minX: 0, maxX: mapWidth, minY: 0, maxY: mapHeight };
+    return { terrain: all, buildings: all };
+  }
   // The first ones in view, down to a whole step. The last ones are counted from them, so that both edges take their steps in the same frame.
   // A tile lies half in the column before its own, and in two rows.
   const firstColumn = Math.floor((-cameraX / zoom - BESIDE_PX) / HALF_W / COLUMN_STEP) * COLUMN_STEP;

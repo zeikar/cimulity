@@ -11,7 +11,7 @@ import { TileType } from '../../core/Tile';
 import type { PickTarget } from '../buildingPick';
 import { coreOf, turnOf, type CityView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
-import { STEP_PX, boundsKey, isTileVisible, iterateVisibleTiles, type VisibleTileBounds } from '../viewportCulling';
+import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { CarTraffic, carOpacity, carPose, isInFarLane, seenCar, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_SWATCHES, drawCar } from './carShape';
@@ -199,7 +199,7 @@ export class LifeRenderer {
     this.lastBounds = key;
     this.lastRevision = depth.revision;
     // All that can come into view before the bounds change again.
-    const { x: dx, y: dy } = STEP_PX;
+    const { x: dx, y: dy } = stepPx(view.zoom);
     const reach = { ...view, left: view.left - dx, right: view.right + dx, top: view.top - dy, bottom: view.bottom + dy };
     const used = new Set((this.low ? [] : smokingChimneys(world, depth, reach)).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
     for (const { x, y } of iterateVisibleTiles(bounds.terrain)) {

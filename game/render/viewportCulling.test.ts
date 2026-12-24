@@ -6,11 +6,11 @@ import {
   BESIDE_PX,
   MAX_BUILDING_LIFT_PX,
   MAX_TERRAIN_LIFT_PX,
-  STEP_PX,
   boundsKey,
   isBuildingVisible,
   isTileVisible,
   iterateVisibleTiles,
+  stepPx,
   visibleTileBounds,
   type TileBounds,
 } from './viewportCulling';
@@ -32,7 +32,7 @@ function seenTiles(cameraX: number, cameraY: number, zoom: number, lift: number)
 }
 
 describe('visibleTileBounds', () => {
-  const CAMERAS = [[720, -574, 1], [1430, -13, 1], [-300, -1100, 1], [700, 20, 0.75], [900, -400, 0.5], [723.4, -1711.8, 2], [3000, 500, 1], [-2000, -900, 1.3]];
+  const CAMERAS = [[720, -574, 1], [1430, -13, 1], [-300, -1100, 1], [700, 20, 0.8], [900, -400, 0.5], [723.4, -1711.8, 2], [3000, 500, 1], [-2000, -900, 1.3]];
 
   it.each(CAMERAS)('has every tile of which something is seen, camera %d,%d at zoom %d', (cameraX, cameraY, zoom) => {
     for (let shift = 0; shift < 200; shift += 23) {
@@ -56,15 +56,17 @@ describe('visibleTileBounds', () => {
     };
     for (const axis of ['x', 'y'] as const) {
       let changes = 0;
-      for (let px = 1; px <= STEP_PX[axis] * 3; px++) if (keys(axis, px) !== keys(axis, px - 1)) changes++;
+      for (let px = 1; px <= stepPx(1)[axis] * 3; px++) if (keys(axis, px) !== keys(axis, px - 1)) changes++;
       expect(changes, axis).toBe(3);
     }
   });
 
-  it('is the whole map, and stays the same, while all of it is in view', () => {
-    const at = (cameraX: number) => visibleTileBounds({ cameraX, cameraY: 200, zoom: 0.25, ...WINDOW, ...MAP });
-    expect(keysOf(at(720).terrain).size).toBe(64 * 64);
-    expect(boundsKey(at(720).terrain)).toBe(boundsKey(at(790).terrain));
+  it('is the whole map, wherever the window is, when most of the map is in it', () => {
+    for (const zoom of [0.25, 0.75]) for (const cameraX of [720, -900]) {
+      const { terrain, buildings } = visibleTileBounds({ cameraX, cameraY: 200, zoom, ...WINDOW, ...MAP });
+      expect(keysOf(terrain).size).toBe(64 * 64);
+      expect(keysOf(buildings).size).toBe(64 * 64);
+    }
   });
 
   it('is empty when the map is far away', () => {

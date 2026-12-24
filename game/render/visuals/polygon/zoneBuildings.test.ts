@@ -217,7 +217,7 @@ describe('every size, state, form and condition', () => {
     round.mockRestore();
   });
 
-  it('few stacks are red and white: one at most on a lot, and on in no more than a quarter of the looks', () => {
+  it('few stacks are red and white: one at most on a lot, and in no more than a quarter of the looks', () => {
     const round = vi.spyOn(BuildingKit.prototype, 'round');
     for (const state of STATES.filter(({ level }) => level >= 3)) for (const [w, h] of [[1, 1], [2, 1], [2, 2], [4, 4]]) {
       const loud = numbers(LOOK_VARIANTS).map((variant) => {
