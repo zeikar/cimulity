@@ -65,6 +65,9 @@ describe('DepthOrder', () => {
     expect(depth.zIndexAt(0, 0)).toBeLessThan(depth.zIndexAt(0, 1));
     expect(depth.zIndexAt(4, 1)).toBe(depth.zIndexAt(3, 0));
     expect(depth.zIndexAt(0, 1)).toBeLessThan(depth.zIndexAt(3, 0));
+    const { revision } = depth;
+    depth.update(world);
+    expect(depth.revision).not.toBe(revision);
   });
 
   it('has one place for all roads of a layer: before what stands in front of them, after what stands behind', () => {

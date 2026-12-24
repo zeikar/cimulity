@@ -68,8 +68,11 @@ export function depthRanks(
 export class DepthOrder {
   private width = 0;
   private ranks: Int32Array = new Int32Array(0);
+  /** Counts the changes of the city. */
+  revision = 0;
 
   update(world: World): void {
+    this.revision++;
     const map = world.getMap();
     const rects: Rect[] = [];
     for (const { structureRect } of map.getBuildings().iterBuildings()) rects.push(structureRect);

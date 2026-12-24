@@ -53,6 +53,10 @@ describe('drawCar', () => {
   });
 
   it('leans with the slope', () => {
+    // Higher ground on its right: that side rises, the left one sinks.
+    const { width } = CAR_KINDS[0];
+    const [level, tilted] = [draw(0, 0), draw(0, 0, { roll: 12 })];
+    expect([0, 1, 2, 3].map((i) => level[0].ys[i] - tilted[0].ys[i])).toEqual([-width, -width, width, width].map((n) => expect.closeTo(n * 12)));
     // Uphill to the east: its front end rises, its rear sinks.
     const [flat, uphill] = [draw(0, 0), draw(0, 0, { pitch: 12 })];
     const rise = (i: number) => flat[0].ys[i] - uphill[0].ys[i];

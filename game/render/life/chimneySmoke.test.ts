@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
+import { silhouetteOf, type PickTarget } from '../buildingPick';
+import { DepthOrder } from '../depthOrder';
 import { tileToScreenWithHeight } from '../IsoTransform';
+import { BuildingKit } from '../visuals/polygon/buildingKit';
+import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
 import { drawZoneBuilding } from '../visuals/polygon/zoneBuildings';
 import type { View } from './carTraffic';
-import { MAX_CHIMNEYS, SMOKE_SWATCHES, drawPuffs, puffsAbove, smokingChimneys, type SmokingChimney } from './chimneySmoke';
+import { MAX_CHIMNEYS, SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter } from './quadWriter';
 
 const EVERYWHERE: View = { left: -10_000, top: -10_000, right: 10_000, bottom: 10_000, zoom: 1 };
@@ -21,15 +25,16 @@ function poweredWorld(size = 30): World {
   return world;
 }
 
-function addBuilding(world: World, x: number, y: number, changes: { type?: 'industrial' | 'commercial'; level?: number; abandoned?: boolean } = {}): void {
+function addBuilding(world: World, x: number, y: number, { h = 2, ...changes }: { type?: 'industrial' | 'commercial'; abandoned?: boolean; w?: number; h?: number } = {}): void {
+  const w = changes.w ?? 2;
   const added = world.getMap().getBuildings().addBuilding({
     type: 'industrial',
     level: 5,
     density: 2,
     anchor: { x, y },
-    footprint: square(x, y),
+    footprint: Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) })),
     frontage: 'N',
-    structureRect: { x, y, w: 2, h: 2 },
+    structureRect: { x, y, w, h },
     abandoned: false,
     age: 0,
     ...changes,
@@ -37,18 +42,32 @@ function addBuilding(world: World, x: number, y: number, changes: { type?: 'indu
   expect(added).not.toBeNull();
 }
 
+function orderOf(world: World): DepthOrder {
+  const depth = new DepthOrder();
+  depth.update(world);
+  return depth;
+}
+
 function smokeOf(world: World, view = EVERYWHERE): SmokingChimney[] {
   world.getPowerMap().recompute(world.getMap(), world.getStructureMap());
-  return smokingChimneys(world, view);
+  return smokingChimneys(world, orderOf(world), view);
 }
 
 const fromFactories = (chimneys: SmokingChimney[]) => chimneys.filter(({ tile }) => tile.x !== PLANT.x || tile.y !== PLANT.y);
 
 describe('smokingChimneys', () => {
-  it('are the stacks of a factory at work and the towers of the power plant, where they are drawn', () => {
+  it('have their mouth where the top of the stack is drawn', () => {
+    const kit = new BuildingKit('normal', 0);
+    kit.chimney(0.3, 0.7, [[0, 0.4, 0xffffff], [50, 0.2, 0]], 0, 6);
+    const top = fracToLocal(0.3, 0.7, 50);
+    const rim = kit.shapes.find(({ outline }) => outline)!.points;
+    expect(kit.chimneys).toEqual([{ ...top, radius: expect.closeTo(Math.max(...rim.map(({ x }) => x)) - top.x) }]);
+  });
+
+  it.each([[2, 2], [1, 2], [2, 1]])('are the stacks of a factory of %i by %i at work and the towers of the power plant', (w, h) => {
     const world = poweredWorld();
-    addBuilding(world, 6, 3);
-    const stacks = drawZoneBuilding({ type: 'industrial', level: 5, density: 2, w: 2, h: 2, variant: 0, condition: 'normal' }).chimneys;
+    addBuilding(world, 6, 3, { w, h });
+    const stacks = drawZoneBuilding({ type: 'industrial', level: 5, density: 2, w, h, variant: 0, condition: 'normal' }).chimneys;
     const towers = drawCivicBuilding('power_plant', 0).chimneys;
     expect(stacks.length).toBeGreaterThan(0);
     expect(towers).toHaveLength(2);
@@ -80,6 +99,57 @@ describe('smokingChimneys', () => {
     expect(all).toHaveLength(MAX_CHIMNEYS);
     expect(all.length - fromFactories(all).length).toBe(2);
     expect(smokeOf(world, { left: 5000, top: 0, right: 6000, bottom: 500, zoom: 1 })).toEqual([]);
+  });
+
+  it('smoke as long as any of it can be in view', () => {
+    const world = poweredWorld();
+    addBuilding(world, 12, 3);
+    const [stack] = fromFactories(smokeOf(world));
+    const puffs = Array.from({ length: 200 }, (_, i) => puffsAbove(stack, i / 10)).flat();
+    const [highest, farthest] = [Math.min(...puffs.map(({ y, radius }) => y - radius)), Math.max(...puffs.map(({ x, radius }) => x + radius))];
+    const smokes = (view: Partial<View>) => smokeOf(world, { ...EVERYWHERE, ...view }).some(({ seed, x }) => seed === stack.seed && x === stack.x);
+    expect([smokes({ bottom: highest }), smokes({ left: farthest })]).toEqual([true, true]);
+    expect([smokes({ bottom: stack.y - 200 }), smokes({ left: stack.x + 200 })]).toEqual([false, false]);
+  });
+
+  it('come back to front', () => {
+    const world = poweredWorld();
+    addBuilding(world, 6, 8);
+    addBuilding(world, 6, 3);
+    for (let y = 3; y < 9; y++) world.getMap().setTile(5, y, createTile(5, y, TileType.ROAD));
+    expect([...new Set(fromFactories(smokeOf(world)).map(({ tile }) => tile.y))]).toEqual([3, 8]);
+  });
+});
+
+describe('smokeZIndex', () => {
+  const world = poweredWorld();
+  addBuilding(world, 6, 3);
+  addBuilding(world, 6, 5, { type: 'commercial' });
+  for (let x = 0; x < 30; x++) world.getMap().setTile(x, 7, createTile(x, 7, TileType.ROAD));
+  addBuilding(world, 6, 8, { type: 'commercial' });
+  const depth = orderOf(world);
+  const [chimney] = fromFactories(smokeOf(world));
+  const at = (dx: number) => ({ x: chimney.x + dx, y: chimney.y });
+  /** A wall that is drawn over the place `dx` px beside the mouth. */
+  const wall = (y: number, dx: number): PickTarget => {
+    const points = [{ x: -9, y: -60 }, { x: 9, y: -60 }, { x: 9, y: 9 }, { x: -9, y: 9 }];
+    return { silhouette: silhouetteOf([{ points }]), at: at(dx), z: depth.zIndexAt(6, y), tile: { x: 6, y } };
+  };
+
+  it('is in front of the block, for the smoke that nothing covers', () => {
+    const free = smokeZIndex(chimney, depth, [wall(3, 0), wall(5, -60), wall(8, 0)]);
+    expect(free).toBe(depth.roadZIndex(depth.layerAt(6, 3) + 1));
+    expect(free).toBeGreaterThan(depth.zIndexAt(6, 5));
+    expect(free).toBeLessThan(depth.zIndexAt(6, 8));
+  });
+
+  it('is behind a building of the block that covers a part of it, and in front of the factory', () => {
+    // The second one stands clear of the mouth, where the smoke drifts to.
+    for (const dx of [0, 18]) {
+      const covered = smokeZIndex(chimney, depth, [wall(8, 0), wall(5, dx), wall(3, 0)]);
+      expect(covered).toBeLessThan(depth.zIndexAt(6, 5));
+      expect(covered).toBeGreaterThan(depth.zIndexAt(6, 3));
+    }
   });
 });
 
@@ -117,12 +187,22 @@ describe('puffsAbove', () => {
 });
 
 describe('drawPuffs', () => {
-  it('draws round clouds about their middle', () => {
+  it.each([false, true])('draws round clouds about their middle, soft: %s', (soft) => {
     const out = new QuadWriter(SMOKE_SWATCHES);
     out.begin();
-    drawPuffs(out, [{ x: 50, y: 60, radius: 10, opacity: 1 }], 1);
+    drawPuffs(out, [{ x: 50, y: 60, radius: 10, opacity: 1, soft }], 1);
     const points = Array.from({ length: out.length * 4 }, (_, i) => ({ x: out.positions[i * 2], y: out.positions[i * 2 + 1] }));
     expect(points.length).toBeGreaterThan(0);
     for (const { x, y } of points) expect(Math.hypot(x - 50, y - 60)).toBeLessThanOrEqual(10.5);
+    // The upper half of the picture of the colours is clear.
+    const rim = points.flatMap(({ x, y }, i) => (Math.hypot(x - 50, (y - 60) / 0.9) > 9.9 ? [out.uvs[i * 2 + 1]] : []));
+    expect(rim.length).toBeGreaterThan(5);
+    expect(new Set(rim)).toEqual(new Set([soft ? 0.25 : 0.75]));
+  });
+
+  it('draws the steam of cooling towers soft', () => {
+    const [tower] = smokeOf(poweredWorld());
+    expect(puffsAbove(tower, 5).every(({ soft }) => soft)).toBe(true);
+    expect(puffsAbove({ ...tower, radius: 4 }, 5).some(({ soft }) => soft)).toBe(false);
   });
 });

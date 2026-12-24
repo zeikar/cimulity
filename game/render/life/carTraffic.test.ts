@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../../core/World';
+import { ELEVATION_HEIGHT, type Terrain } from '../../core/Terrain';
 import { TileType, createTile } from '../../core/Tile';
-import { AXLE_DISTANCE, CarTraffic, LANE, MAX_CARS, carOpacity, carsPerTile, roadSpeed, streetsOf, type Car, type Streets, type View } from './carTraffic';
+import { AXLE_DISTANCE, CarTraffic, LANE, MAX_CARS, carOpacity, carPose, carsPerTile, roadSpeed, streetsOf, type Car, type Streets, type View } from './carTraffic';
 
 const FRAME = 1 / 60;
 const EVERYWHERE: View = { left: -10_000, top: -10_000, right: 10_000, bottom: 10_000, zoom: 1 };
@@ -125,12 +126,18 @@ describe('CarTraffic', () => {
   });
 
   // The second city is all junctions, where cars could wait for each other in a ring.
-  it.each([['blocks', GRID], ['one big square', plan(8, () => '#')]])('keeps a distance in a lane and never locks up: %s', (_, rows) => {
-    let [pairs, close, longest] = [0, 0, 0];
+  it.each([['blocks', GRID], ['one big square', plan(8, () => '#')]])('keeps a distance and never locks up: %s', (_, rows) => {
+    let [seen, moving, pairs, close, touching] = [0, 0, 0, 0, 0];
+    const middle = ({ front, rear }: Car) => ({ x: (front.x + rear.x) / 2, y: (front.y + rear.y) / 2 });
+    const visible = (car: Car) => carOpacity(car) === 1;
     drive(city(rows), 180, (cars) => {
       for (const car of cars) {
-        longest = Math.max(longest, car.waited);
+        seen++;
+        if (car.speed > 0.05) moving++;
         for (const other of cars) {
+          const [a, b] = [middle(car), middle(other)];
+          // Those in opposite lanes pass at twice LANE. Every pair counts twice.
+          if (other !== car && visible(car) && visible(other) && Math.hypot(a.x - b.x, a.y - b.y) < 0.2) touching++;
           if (other === car || other.x !== car.x || other.y !== car.y || other.from !== car.from || other.done <= car.done) continue;
           pairs++;
           if (other.done - car.done < 0.4) close++;
@@ -139,7 +146,8 @@ describe('CarTraffic', () => {
     });
     expect(pairs).toBeGreaterThan(50);
     expect(close / pairs).toBeLessThan(0.05);
-    expect(longest).toBeLessThan(12);
+    expect(touching / seen).toBeLessThan(0.0005);
+    expect(moving / seen).toBeGreaterThan(0.8);
   });
 
   it('stands still while paused, but fills the roads that come into view', () => {
@@ -156,8 +164,6 @@ describe('CarTraffic', () => {
     // And drops those that are out of view again.
     traffic.step(0, streets, left);
     expect(traffic.cars.every(({ x, y }) => (x - y) * 32 <= 64)).toBe(true);
-    traffic.clear();
-    expect(traffic.cars).toEqual([]);
   });
 
   it('comes into view from beyond its edge where no building is', () => {
@@ -220,10 +226,64 @@ describe('CarTraffic', () => {
     expect(beyond).toBe(0);
   });
 
+  it('does not turn into a building or a road that is gone', () => {
+    const traffic = drive(city(GRID), 20, () => {});
+    const gone = city(GRID.map((row, y) => (y % 8 === 4 ? row.replaceAll('+', '.') : row.replaceAll('B', '.'))));
+    // On the tile it is on, a car goes where it was going.
+    const tiles = new Map(traffic.cars.map((car) => [car, `${car.x},${car.y}`]));
+    let turned = 0;
+    for (let i = 0; i < 300; i++) {
+      traffic.step(FRAME, gone, EVERYWHERE);
+      for (const { x, y, to, ...car } of traffic.cars.filter((c) => tiles.get(c) !== `${c.x},${c.y}`)) {
+        turned++;
+        expect(car.arriving).toBe(false);
+        expect(gone.isRoad(x + [0, 1, 0, -1][to], y + [-1, 0, 1, 0][to])).toBe(true);
+      }
+    }
+    expect(turned).toBeGreaterThan(1000);
+  });
+
+  it('turns into the busier road more often', () => {
+    // From the south, the busy road leads to the right and the quiet one to the left.
+    const streets = city(plan(9, (x, y) => (y === 4 ? (x > 4 ? '#' : '+') : x === 4 && y > 4 ? '#' : '.')));
+    const turns = { left: new Set<string>(), right: new Set<string>() };
+    const ids = new Map<Car, number>();
+    drive(streets, 600, (cars) => {
+      for (const car of cars) {
+        if (!ids.has(car)) ids.set(car, ids.size);
+        if (car.x !== 4 || car.y !== 4 || car.from !== 2 || car.to === 2) continue;
+        turns[car.to === 1 ? 'right' : 'left'].add(`${ids.get(car)} ${car.tilesLeft}`);
+      }
+    });
+    expect(turns.left.size).toBeGreaterThan(0);
+    expect(turns.right.size).toBeGreaterThan(turns.left.size * 3);
+  });
+
   it('is the same again for the same seed', () => {
     const places = (seed: number) => drive(city(GRID), 20, () => {}, seed).cars.map(({ front }) => front);
     expect(places(7)).toEqual(places(7));
     expect(places(7)).not.toEqual(places(8));
+  });
+});
+
+describe('carPose', () => {
+  /** The ground rises by one level per tile to the east. */
+  const ground = { getTileCornerHeights: (x: number) => ({ topH: x, rightH: x + 1, bottomH: x + 1, leftH: x }) } as unknown as Terrain;
+  const car = (front: { x: number; y: number }, rear: { x: number; y: number }) => carPose({ x: 3, y: 5, front, rear } as Car, ground);
+
+  it('climbs with the ground', () => {
+    const uphill = car({ x: 3.6, y: 5.5 }, { x: 3.4, y: 5.5 });
+    expect(uphill.x).toBeCloseTo(3.5);
+    expect(uphill.dir.x).toBeCloseTo(1);
+    expect([uphill.lift, uphill.pitch, uphill.roll].map((n) => n / ELEVATION_HEIGHT)).toEqual([3.5, 1, 0].map((n) => expect.closeTo(n)));
+    expect(car({ x: 3.4, y: 5.5 }, { x: 3.6, y: 5.5 }).pitch / ELEVATION_HEIGHT).toBeCloseTo(-1);
+  });
+
+  it('leans across the slope', () => {
+    // Southbound, the high ground in the east is on its left.
+    const south = car({ x: 3.5, y: 5.6 }, { x: 3.5, y: 5.4 });
+    expect([south.lift, south.pitch, south.roll].map((n) => n / ELEVATION_HEIGHT)).toEqual([3.5, 0, -1].map((n) => expect.closeTo(n)));
+    expect(car({ x: 3.5, y: 5.4 }, { x: 3.5, y: 5.6 }).roll / ELEVATION_HEIGHT).toBeCloseTo(1);
   });
 });
 

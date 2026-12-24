@@ -22,7 +22,7 @@ import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { tileToScreen } from './IsoTransform';
 import { startTile } from './startTile';
-import { frontmostAt } from './buildingPick';
+import { frontmostAt, type PickTarget } from './buildingPick';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
@@ -185,7 +185,8 @@ export class PixiApp {
       }
       if (this.pendingDataView !== 'none' || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
-        this.lifeRenderer?.render(this.world, depth, visibleBounds, this.view(), this.app.ticker.deltaMS / 1000, this.callbacks.gameSpeed());
+        const seconds = this.app.ticker.deltaMS / 1000;
+        this.lifeRenderer?.render(this.world, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed());
       }
       if (this.dataViewOverlay && this.world) {
         this.dataViewOverlay.render(this.world, visibleBounds);
@@ -252,8 +253,12 @@ export class PixiApp {
 
   /** Tile of the building or structure drawn at `point` in world px, or null where none is. */
   pickBuilding(point: ScreenCoord): TileCoord | null {
-    if (!this.tileRenderer || !this.structureRenderer) return null;
-    return frontmostAt(point, [...this.tileRenderer.pickTargets(this.world), ...this.structureRenderer.pickTargets(this.world)]);
+    return frontmostAt(point, this.pickTargets());
+  }
+
+  private pickTargets(): PickTarget[] {
+    if (!this.tileRenderer || !this.structureRenderer) return [];
+    return [...this.tileRenderer.pickTargets(this.world), ...this.structureRenderer.pickTargets(this.world)];
   }
 
   /**

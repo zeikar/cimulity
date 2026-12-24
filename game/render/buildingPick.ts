@@ -86,7 +86,9 @@ function shapeCovers(shape: DrawnShape, p: ScreenCoord): boolean {
   return half > 0 && strokeCovers(shape.points, filled, half, p);
 }
 
-function covers(s: Silhouette, p: ScreenCoord): boolean {
+/** Does the building cover a point of the screen, in world px? */
+export function covers({ silhouette: s, at }: PickTarget, point: ScreenCoord): boolean {
+  const p = { x: point.x - at.x, y: point.y - at.y };
   if (p.x < s.minX || p.x > s.maxX || p.y < s.minY || p.y > s.maxY) return false;
   return s.shapes.some((shape) => shapeCovers(shape, p));
 }
@@ -96,7 +98,7 @@ export function frontmostAt(point: ScreenCoord, targets: Iterable<PickTarget>): 
   let best: PickTarget | null = null;
   for (const target of targets) {
     if (best !== null && target.z <= best.z) continue;
-    if (covers(target.silhouette, { x: point.x - target.at.x, y: point.y - target.at.y })) best = target;
+    if (covers(target, point)) best = target;
   }
   return best?.tile ?? null;
 }

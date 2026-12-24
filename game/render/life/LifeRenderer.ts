@@ -2,19 +2,19 @@
  * Draws what moves in the city, among the buildings.
  *
  * Changing the draw order, or adding and removing objects, makes Pixi collect the whole stage again, about 10 ms in a big
- * city. So a car or a puff is not an object: one mesh per road layer (see depthOrder.ts) holds all cars on it and the smoke
+ * city. So a car or a puff is not an object: one mesh per road layer (see depthOrder.ts) holds all cars on it and most smoke
  * of the layer behind it, and only its points change from frame to frame.
  */
 
 import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
-import { ELEVATION_HEIGHT, type Terrain } from '../../core/Terrain';
 import type { World } from '../../core/World';
 import { TileType } from '../../core/Tile';
+import type { PickTarget } from '../buildingPick';
 import type { DepthOrder } from '../depthOrder';
 import { iterateVisibleTiles, type TileBounds, type VisibleTileBounds } from '../viewportCulling';
-import { AXLE_DISTANCE, CarTraffic, carOpacity, streetsOf, type Car, type Streets, type View } from './carTraffic';
+import { CarTraffic, carOpacity, carPose, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_COLORS, CAR_SWATCHES, drawCar } from './carShape';
-import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokingChimneys, type SmokingChimney } from './chimneySmoke';
+import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
 
 const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES];
@@ -24,6 +24,9 @@ const PACE = [0, 1, 1.3, 1.6];
 
 /** Cars and smoke are gone below the first zoom and fully there from the second. */
 const FADE_ZOOM = [0.42, 0.5] as const;
+
+/** Seconds from one step to the next while the view moves, when every frame is dear and nobody watches a car. */
+const DRAG_STEP = 0.05;
 
 class SwatchMesh {
   readonly writer = new QuadWriter(SWATCHES);
@@ -58,22 +61,20 @@ class SwatchMesh {
   }
 }
 
-/** In front of its whole block, behind the buildings across the next road. */
-const smokeLayer = ({ tile }: SmokingChimney, depth: DepthOrder): number => depth.layerAt(tile.x, tile.y) + 1;
-
-/** Height of the ground at a point of the map, in px. */
-function groundLift(terrain: Terrain, x: number, y: number): number {
-  const [tx, ty] = [Math.floor(x), Math.floor(y)];
-  const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(tx, ty);
-  const [u, v] = [x - tx, y - ty];
-  return ELEVATION_HEIGHT * ((topH * (1 - u) + rightH * u) * (1 - v) + (leftH * (1 - u) + bottomH * u) * v);
-}
-
 export class LifeRenderer {
   private readonly traffic = new CarTraffic();
+  /** By z-index. */
   private readonly layers = new Map<number, SwatchMesh>();
   private readonly texture: Texture;
+  /** Per chimney, until the city changes. */
+  private readonly smokeZ = new Map<string, number>();
   private lastBounds = '';
+  private lastRevision = -1;
+  /** What the points of the meshes were written for. */
+  private drawn: View | null = null;
+  /** Seconds since then, by the frame clock and at the pace of the game. */
+  private since = 0;
+  private waiting = 0;
   /** Seconds the smoke has moved. */
   private clock = 0;
 
@@ -84,88 +85,104 @@ export class LifeRenderer {
     });
   }
 
-  /** `seconds` since the last frame, and the `speed` of the game: 0 while it is paused. */
-  render(world: World, depth: DepthOrder, bounds: VisibleTileBounds, view: View, seconds: number, speed: number): void {
+  /**
+   * `seconds` since the last frame, and the `speed` of the game: 0 while it is paused. `listBuildings` gives those
+   * drawn now, with `depth` as their order.
+   */
+  render(
+    world: World,
+    depth: DepthOrder,
+    listBuildings: () => readonly PickTarget[],
+    bounds: VisibleTileBounds,
+    view: View,
+    seconds: number,
+    speed: number,
+  ): void {
     const opacity = clamp01((view.zoom - FADE_ZOOM[0]) / (FADE_ZOOM[1] - FADE_ZOOM[0]));
     if (opacity === 0) {
       this.hide();
       return;
     }
-    const streets = streetsOf(world);
-    const moved = seconds * PACE[speed];
-    this.clock += moved;
-    this.traffic.step(moved, streets, view);
-    const chimneys = smokingChimneys(world, view);
-    this.prepareLayers(world, depth, bounds.terrain, chimneys);
+    let listed: readonly PickTarget[] | undefined;
+    const buildings = () => (listed ??= listBuildings());
+    const cityChanged = depth.revision !== this.lastRevision;
+    this.prepareLayers(world, depth, buildings, bounds.terrain, view);
+    this.since += seconds;
+    this.waiting += seconds * PACE[speed];
+    const { drawn } = this;
+    if (drawn !== null && !cityChanged) {
+      const viewMoved = drawn.left !== view.left || drawn.top !== view.top || drawn.right !== view.right || drawn.bottom !== view.bottom;
+      // The meshes lie on the map, so a drag moves them without new points.
+      if (viewMoved ? this.since < DRAG_STEP : this.waiting === 0) return;
+    }
+
+    this.clock += this.waiting;
+    this.traffic.step(this.waiting, streetsOf(world), view);
+    this.drawn = view;
+    this.since = 0;
+    this.waiting = 0;
 
     for (const { writer } of this.layers.values()) writer.begin();
     // Cars on one road can hide each other.
     const middle = ({ front, rear }: Car) => front.x + front.y + rear.x + rear.y;
+    const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
     for (const car of [...this.traffic.cars].sort((a, b) => middle(a) - middle(b))) {
-      this.draw(car, streets, world.getTerrain(), depth, opacity);
+      // Between two tiles it counts to the one behind, or its tail would show in front of a building there.
+      const [rearX, rearY] = [Math.floor(car.rear.x), Math.floor(car.rear.y)];
+      const own = depth.layerAt(car.x, car.y);
+      const layer = this.layer(depth.roadZIndex(isRoad(rearX, rearY) ? Math.min(own, depth.layerAt(rearX, rearY)) : own));
+      drawCar(layer.writer, car.kind, CAR_COLORS[car.color], carPose(car, world.getTerrain()), opacity * carOpacity(car));
     }
-    for (const chimney of chimneys) {
-      const { writer } = this.layer(smokeLayer(chimney, depth), depth);
-      drawPuffs(writer, puffsAbove(chimney, this.clock), opacity);
+    for (const chimney of smokingChimneys(world, depth, view)) {
+      drawPuffs(this.layer(this.smokeZIndex(chimney, depth, buildings)).writer, puffsAbove(chimney, this.clock), opacity);
     }
     for (const layer of this.layers.values()) layer.upload();
   }
 
-  private draw(car: Car, streets: Streets, terrain: Terrain, depth: DepthOrder, opacity: number): void {
-    const { front, rear } = car;
-    const dir = { x: (front.x - rear.x) / AXLE_DISTANCE, y: (front.y - rear.y) / AXLE_DISTANCE };
-    const [frontLift, rearLift] = [front, rear].map(({ x, y }) => groundLift(terrain, x, y));
-    const { topH, rightH, leftH } = terrain.getTileCornerHeights(car.x, car.y);
-    const pose = {
-      x: (front.x + rear.x) / 2,
-      y: (front.y + rear.y) / 2,
-      dir,
-      lift: (frontLift + rearLift) / 2,
-      pitch: (frontLift - rearLift) / AXLE_DISTANCE,
-      roll: ELEVATION_HEIGHT * ((leftH - topH) * dir.x - (rightH - topH) * dir.y),
-    };
-    // Between two tiles it counts to the one behind, or its tail would show in front of a building there.
-    const [rearX, rearY] = [Math.floor(rear.x), Math.floor(rear.y)];
-    const layer = depth.layerAt(car.x, car.y);
-    const behind = streets.isRoad(rearX, rearY) ? Math.min(layer, depth.layerAt(rearX, rearY)) : layer;
-    drawCar(this.layer(behind, depth).writer, car.kind, CAR_COLORS[car.color], pose, opacity * carOpacity(car));
+  private smokeZIndex(chimney: SmokingChimney, depth: DepthOrder, buildings: () => readonly PickTarget[]): number {
+    const key = `${chimney.x},${chimney.y},${chimney.seed}`;
+    let z = this.smokeZ.get(key);
+    if (z === undefined) this.smokeZ.set(key, (z = smokeZIndex(chimney, depth, buildings())));
+    return z;
   }
 
-  private layer(index: number, depth: DepthOrder): SwatchMesh {
-    let layer = this.layers.get(index);
+  private layer(z: number): SwatchMesh {
+    let layer = this.layers.get(z);
     if (layer === undefined) {
       layer = new SwatchMesh(this.texture);
-      layer.mesh.zIndex = depth.roadZIndex(index);
+      layer.mesh.zIndex = z;
       this.buildingContainer.addChild(layer.mesh);
-      this.layers.set(index, layer);
+      this.layers.set(z, layer);
     }
     return layer;
   }
 
-  /** Have the layers of all roads in view ready when the view moves by a tile, because then the stage changes anyway. */
-  private prepareLayers(world: World, depth: DepthOrder, bounds: TileBounds, chimneys: SmokingChimney[]): void {
+  /** Have all layers ready when the view moves by a tile or the city changes, because then the stage changes anyway. */
+  private prepareLayers(world: World, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: TileBounds, view: View): void {
     const key = `${bounds.minX},${bounds.maxX},${bounds.minY},${bounds.maxY}`;
-    if (key === this.lastBounds) return;
+    if (depth.revision !== this.lastRevision) this.smokeZ.clear();
+    else if (key === this.lastBounds) return;
     this.lastBounds = key;
-    const used = new Set(chimneys.map((chimney) => smokeLayer(chimney, depth)));
+    this.lastRevision = depth.revision;
+    const used = new Set(smokingChimneys(world, depth, view).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
     for (const { x, y } of iterateVisibleTiles(bounds)) {
-      if (world.getMap().getTile(x, y)?.type === TileType.ROAD) used.add(depth.layerAt(x, y));
+      if (world.getMap().getTile(x, y)?.type === TileType.ROAD) used.add(depth.roadZIndex(depth.layerAt(x, y)));
     }
-    for (const index of used) this.layer(index, depth);
-    for (const [index, layer] of this.layers) {
-      if (used.has(index)) continue;
+    for (const z of used) this.layer(z);
+    for (const [z, layer] of this.layers) {
+      if (used.has(z)) continue;
       layer.destroy();
-      this.layers.delete(index);
+      this.layers.delete(z);
     }
   }
 
   /** Nothing moves and nothing is drawn until the next `render`. */
   hide(): void {
     if (this.layers.size === 0) return;
-    this.traffic.clear();
     for (const layer of this.layers.values()) layer.destroy();
     this.layers.clear();
     this.lastBounds = '';
+    this.drawn = null;
   }
 
   destroy(): void {

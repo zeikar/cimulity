@@ -6,6 +6,7 @@
  */
 
 import type { World } from '../../core/World';
+import { ELEVATION_HEIGHT, type Terrain } from '../../core/Terrain';
 import { TileType } from '../../core/Tile';
 import { createRng } from '../../core/prng';
 import type { ScreenCoord } from '../../types/coordinates';
@@ -13,7 +14,7 @@ import { tileToScreen } from '../IsoTransform';
 import { roadAutoTile } from '../roadAutoTile';
 import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
 import { clamp01 } from './quadWriter';
-import { CAR_COLORS, CAR_KINDS } from './carShape';
+import { CAR_COLORS, CAR_KINDS, type CarPose } from './carShape';
 
 /** What the cars need to know about the city. Every question may be asked about cells outside the map. */
 export interface Streets {
@@ -59,6 +60,8 @@ export interface Car {
   speed: number;
   /** Seconds it has stood still on this tile. */
   waited: number;
+  /** Seconds since it began to fade away in a jam, 0 before. */
+  gaveUp: number;
   tilesLeft: number;
   /** Axles, in tiles of the map. The rear one is towed, which turns the car smoothly. */
   front: ScreenCoord;
@@ -79,8 +82,11 @@ export const MAX_CARS = 140;
 const FREE_SPEED = 1;
 const JAM_SPEED = 0.35;
 const TURN_SPEED = 0.6;
-/** Cars let others pass at a junction, but not for ever: a full ring of junctions would lock itself. */
+/** Seconds a car waits for its way over a junction before it takes any other that is free. */
 const PATIENCE = 3;
+/** And before it fades away: full junctions can lock each other, and it must not drive through another car. */
+const GIVE_UP = 12;
+const FADE_SECONDS = 0.5;
 const FADE = 0.3;
 const MARGIN = 64;
 
@@ -167,6 +173,16 @@ function crosses(a: { from: Side; to: Side }, b: { from: Side; to: Side }): bool
   return !(straight(a) && straight(b) && a.from === b.to);
 }
 
+/** Must a car that is about to go from `ahead.from` to `ahead.to` over a tile wait for `other`, which is on it? */
+function inTheWay(ahead: { from: Side; to: Side }, other: Car): boolean {
+  // One about to leave has only the lane next to its way out still under its tail.
+  const leaves = other.path.length - other.done < 0.15 && ahead.from !== rightOf(other.to);
+  return !leaves && crosses(ahead, other);
+}
+
+/** Where it waits until it can go on. */
+const isAtTileEnd = ({ arriving, done, path }: Car): boolean => !arriving && path.length - done < 0.1;
+
 // ---- the cars ----
 
 export class CarTraffic {
@@ -178,11 +194,6 @@ export class CarTraffic {
 
   constructor(seed = 1) {
     this.random = createRng(seed);
-  }
-
-  clear(): void {
-    this.cars.length = 0;
-    this.inView.fill(0);
   }
 
   /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. */
@@ -287,6 +298,7 @@ export class CarTraffic {
       next: this.nextTurn(x, y, turn, tilesLeft, streets),
       speed: departing ? 0 : roadSpeed(streets.traffic(x, y)),
       waited: 0,
+      gaveUp: 0,
       front: { x: x + front.x, y: y + front.y },
       rear: { x: x + rear.x, y: y + rear.y },
       kind: this.pick(CAR_KINDS.map((_, i) => i), (i) => CAR_KINDS[i].share),
@@ -321,16 +333,22 @@ export class CarTraffic {
     const onTile = new Map<number, Car[]>();
     const at = (x: number, y: number) => onTile.get(y * width + x) ?? [];
     const enter = (car: Car) => onTile.set(car.y * width + car.x, [...at(car.x, car.y), car]);
-    this.cars.forEach(enter);
+    this.cars.filter(({ gaveUp }) => gaveUp === 0).forEach(enter);
 
     const gone = new Set<Car>();
     for (const car of this.cars) {
+      if (car.gaveUp > 0 || (car.waited > GIVE_UP && isAtTileEnd(car))) {
+        car.gaveUp += seconds;
+        if (car.gaveUp > FADE_SECONDS) gone.add(car);
+        continue;
+      }
       const room = this.roomFor(car, at);
       const free = roadSpeed(streets.traffic(car.x, car.y)) * (car.path.bent ? TURN_SPEED : 1);
       const speed = Math.min(free, Math.max(0, room) * 3);
       car.speed += Math.max(-4 * seconds, Math.min(1.5 * seconds, speed - car.speed));
       const way = Math.max(0, Math.min(car.speed * seconds, room));
       if (way < 0.02 * seconds) car.waited += seconds;
+      if (car.waited > PATIENCE && isAtTileEnd(car)) this.takeFreeWay(car, at, streets);
       car.done += way;
 
       if (car.done >= car.path.length) {
@@ -365,6 +383,14 @@ export class CarTraffic {
     Object.assign(car, { x, y, from, ...turn, departing: false, waited: 0 });
   }
 
+  /** Turn another way on the tile ahead, one that nobody blocks. */
+  private takeFreeWay(car: Car, at: (x: number, y: number) => Car[], streets: Streets): void {
+    const [x, y] = [car.x + STEP[car.to].x, car.y + STEP[car.to].y];
+    const from = opposite(car.to);
+    const ways = this.busyRoadsFrom(x, y, streets).filter((to) => to !== from && !at(x, y).some((other) => inTheWay({ from, to }, other)));
+    if (ways.length > 0) car.next = { to: this.pick(ways), arriving: false };
+  }
+
   /** How far a car can go before it is too close to another, or has to let one pass. */
   private roomFor(car: Car, at: (x: number, y: number) => Car[]): number {
     const left = car.path.length - car.done;
@@ -378,10 +404,8 @@ export class CarTraffic {
     if (car.arriving) return room;
     const ahead = { from: opposite(car.to), to: car.next.to };
     for (const other of at(car.x + STEP[car.to].x, car.y + STEP[car.to].y)) {
-      // One about to leave is past the place where the ways meet. It may be waiting for this very car.
-      const inTheWay = other.path.length - other.done > 0.15 && crosses(ahead, other);
       if (other.from === ahead.from) room = Math.min(room, left + other.done - HEADWAY);
-      else if (inTheWay && car.waited < PATIENCE) room = Math.min(room, left - 0.05);
+      else if (inTheWay(ahead, other)) room = Math.min(room, left - 0.05);
     }
     return room;
   }
@@ -395,11 +419,34 @@ export class CarTraffic {
   }
 }
 
-/** 0..1: cars fade in and out at the building where they start and end. */
-export function carOpacity({ departing, arriving, done, path }: Car): number {
+/** 0..1: cars fade in and out at the building where they start and end, and where they give up. */
+export function carOpacity({ departing, arriving, done, path, gaveUp }: Car): number {
   const since = departing ? done / FADE : 1;
   const until = arriving ? (path.length - done) / FADE : 1;
-  return clamp01(Math.min(since, until));
+  return clamp01(Math.min(since, until, 1 - gaveUp / FADE_SECONDS));
+}
+
+/** Height of the ground at a point of the map, in px. */
+function groundLift(terrain: Terrain, { x, y }: ScreenCoord): number {
+  const [tx, ty] = [Math.floor(x), Math.floor(y)];
+  const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(tx, ty);
+  const [u, v] = [x - tx, y - ty];
+  return ELEVATION_HEIGHT * ((topH * (1 - u) + rightH * u) * (1 - v) + (leftH * (1 - u) + bottomH * u) * v);
+}
+
+/** The car on its axles, which stand on the ground. */
+export function carPose({ x, y, front, rear }: Car, terrain: Terrain): CarPose {
+  const dir = { x: (front.x - rear.x) / AXLE_DISTANCE, y: (front.y - rear.y) / AXLE_DISTANCE };
+  const [frontLift, rearLift] = [groundLift(terrain, front), groundLift(terrain, rear)];
+  const { topH, rightH, leftH } = terrain.getTileCornerHeights(x, y);
+  return {
+    x: (front.x + rear.x) / 2,
+    y: (front.y + rear.y) / 2,
+    dir,
+    lift: (frontLift + rearLift) / 2,
+    pitch: (frontLift - rearLift) / AXLE_DISTANCE,
+    roll: ELEVATION_HEIGHT * ((leftH - topH) * dir.x - (rightH - topH) * dir.y),
+  };
 }
 
 export function streetsOf(world: World): Streets {

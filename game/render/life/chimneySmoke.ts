@@ -6,6 +6,8 @@
 import { isBuildingPowered } from '../../core/PowerMap';
 import type { World } from '../../core/World';
 import type { TileCoord } from '../../types/coordinates';
+import { covers, silhouetteOf, type PickTarget } from '../buildingPick';
+import type { DepthOrder } from '../depthOrder';
 import { tileToScreenWithHeight } from '../IsoTransform';
 import { hash01, type Chimney } from '../visuals/polygon/buildingKit';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
@@ -36,6 +38,8 @@ export interface Puff {
   y: number;
   radius: number;
   opacity: number;
+  /** A large one, whose corners and hard rim would show. */
+  soft: boolean;
 }
 
 const chimneysByLook = new Map<string, readonly Chimney[]>();
@@ -46,8 +50,8 @@ function chimneysOf(key: string, draw: () => { chimneys: readonly Chimney[] }): 
   return chimneys;
 }
 
-/** The chimneys in view that smoke, at most `MAX_CHIMNEYS`. */
-export function smokingChimneys(world: World, view: View): SmokingChimney[] {
+/** The chimneys in view that smoke, at most `MAX_CHIMNEYS`, back to front. */
+export function smokingChimneys(world: World, depth: DepthOrder, view: View): SmokingChimney[] {
   const found: SmokingChimney[] = [];
   const add = (tile: TileCoord, id: number, chimneys: readonly Chimney[]) => {
     const origin = tileToScreenWithHeight(tile, world.getTerrain().getRenderHeight(tile.x, tile.y));
@@ -68,7 +72,8 @@ export function smokingChimneys(world: World, view: View): SmokingChimney[] {
     const draw = () => drawZoneBuilding({ type, level, density, w, h, variant: 0, condition: 'normal' });
     add({ x, y }, id, chimneysOf(`${level}:${density}:${w}x${h}`, draw));
   }
-  return found;
+  const rank = ({ tile }: SmokingChimney) => depth.zIndexAt(tile.x, tile.y);
+  return found.sort((a, b) => rank(a) - rank(b));
 }
 
 /** The puffs above a chimney, the oldest first. */
@@ -87,27 +92,68 @@ export function puffsAbove({ x, y, radius, seed }: SmokingChimney, clock: number
       y: y - reach * 1.6 * age ** 0.8,
       radius: radius * (0.7 + 1.1 * age ** 0.7) * size,
       opacity: 0.85 * Math.min(1, age * 8) * (1 - age ** 2),
+      soft: radius > 8,
     };
   });
 }
 
+/** The z-index that the smoke of a chimney needs. `buildings` are those on the screen. */
+export function smokeZIndex(chimney: SmokingChimney, depth: DepthOrder, buildings: readonly PickTarget[]): number {
+  const { x, y } = chimney.tile;
+  // In front of its whole block, so that most smoke shares a mesh, but behind what covers any of it there.
+  let z = depth.roadZIndex(depth.layerAt(x, y) + 1);
+  const own = depth.zIndexAt(x, y);
+  // Four points of each puff find everything but a thin stack in front of a cooling tower's steam.
+  const plume = silhouetteOf(puffsAbove(chimney, 0).map((puff) => ({
+    points: [0, 3, 5, 8].map((i) => ({ x: puff.x + ROUND[i].x * puff.radius, y: puff.y + ROUND[i].y * puff.radius })),
+  })));
+  const points = plume.shapes.flatMap((shape) => shape.points);
+  for (const building of buildings) {
+    if (building.z <= own || building.z >= z) continue;
+    const { at, silhouette: { minX, maxX, minY, maxY } } = building;
+    const near = at.x + maxX > plume.minX && at.x + minX < plume.maxX && at.y + maxY > plume.minY && at.y + minY < plume.maxY;
+    if (near && points.some((point) => covers(building, point))) z = building.z - 0.5;
+  }
+  return z;
+}
+
+const round = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ x: Math.cos((i * 2 * Math.PI) / n), y: Math.sin((i * 2 * Math.PI) / n) * 0.9 }));
 /** Ten corners, and the quads that fill them. A city draws 2,000 discs a frame, so they all use the same points. */
-const ROUND = Array.from({ length: 10 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 5), y: Math.sin((i * Math.PI) / 5) * 0.9 }));
+const ROUND = round(10);
 const corners = ROUND.map((corner) => ({ ...corner }));
 const FILL = [[0, 1, 2, 3], [0, 3, 4, 5], [0, 5, 6, 7], [0, 7, 8, 9]].map((quad) => quad.map((i) => corners[i]));
+
+const SOFT_ROUND = round(24);
+/** From the solid middle to the clear rim: part of the radius, and of the opacity. */
+const SOFT_RINGS = [[0, 1], [0.6, 1], [0.85, 0.55], [1, 0]] as const;
 
 /**
  * Round like the bushes of the building kit: a shaded disc and a lighter one towards the light. The lighter ones come
  * after all shaded ones, so puffs that touch become one cloud.
  */
 export function drawPuffs(out: QuadWriter, puffs: readonly Puff[], opacity: number): void {
-  const disc = (cx: number, cy: number, r: number, color: number, solid: number) => {
+  const softDisc = (cx: number, cy: number, r: number, color: number, solid: number) => {
+    const at = (i: number, part: number) => {
+      const { x, y } = SOFT_ROUND[i % SOFT_ROUND.length];
+      return { x: cx + x * r * part, y: cy + y * r * part };
+    };
+    for (let ring = 1; ring < SOFT_RINGS.length; ring++) {
+      const [[inner, from], [outer, to]] = [SOFT_RINGS[ring - 1], SOFT_RINGS[ring]];
+      for (let i = 0; i < SOFT_ROUND.length; i++) {
+        out.quad([at(i, inner), at(i + 1, inner), at(i + 1, outer), at(i, outer)], color, 1, [from * solid, from * solid, to * solid, to * solid]);
+      }
+    }
+  };
+  const hardDisc = (cx: number, cy: number, r: number, color: number, solid: number) => {
     ROUND.forEach(({ x, y }, i) => {
       corners[i].x = cx + x * r;
       corners[i].y = cy + y * r;
     });
     for (const quad of FILL) out.quad(quad, color, 1, solid);
   };
-  for (const { x, y, radius, opacity: own } of puffs) disc(x, y, radius, SMOKE_SHADED, own * opacity);
-  for (const { x, y, radius, opacity: own } of puffs) disc(x - radius * 0.14, y - radius * 0.2, radius * 0.78, SMOKE, own * opacity);
+  for (const { x, y, radius, opacity: own, soft } of puffs) (soft ? softDisc : hardDisc)(x, y, radius, SMOKE_SHADED, own * opacity);
+  for (const { x, y, radius, opacity: own, soft } of puffs) {
+    (soft ? softDisc : hardDisc)(x - radius * 0.14, y - radius * 0.2, radius * 0.78, SMOKE, own * opacity);
+  }
 }
