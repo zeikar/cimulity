@@ -627,7 +627,7 @@ export class BuildingKit {
 
   /** Glass of any form; see `glass`. `lamp`: one is behind it, which shows in the evening. */
   glassPoly(points: Point[], color: number, shade = 1, roll = 1, lamp = false): void {
-    if (lamp && this.hasLight)this.shapes.push({ points, color: inShade(LAMPLIGHT, 0.9 + 0.1 * shade), lit: true });
+    if (lamp && this.hasLight) this.shapes.push({ points, color: inShade(LAMPLIGHT, 0.9 + 0.1 * shade), lit: true });
     else this.shapes.push({ points, color: this.glass(color, shade, roll) });
   }
 
