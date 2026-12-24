@@ -31,6 +31,27 @@ function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {
 
 const line = (info: TileInfo, milestone = TOWN) => tileText(info, milestone).lines[0];
 
+/** A road along y = 4, and buildings one tile deep, each `[type, x, y, width]`. */
+function town(...buildings: [TileBuildingInfo['type'], number, number, number?][]): World {
+  const world = new World(20, 6, { regenerate: false });
+  executeDrag(Tool.ROAD, { x: 0, y: 4 }, { x: 19, y: 4 }, world);
+  for (const [type, x, y, w = 1] of buildings) {
+    const footprint = Array.from({ length: w }, (_, i) => ({ x: x + i, y }));
+    for (const c of footprint) world.getMap().setTile(c.x, c.y, createTile(c.x, c.y, `zone_${type}` as TileType));
+    world.getMap().getBuildings().addBuilding({ type, footprint, anchor: { x, y }, level: 4, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y, w, h: 1 } });
+  }
+  world.markLaborDirty();
+  return world;
+}
+
+/** The home at 8, 3 of that town with this service cover (0 to 255), where only land value is in the way. */
+function servedHome(cover: number, ...buildings: Parameters<typeof town>): TileInfo {
+  const world = town(...buildings);
+  for (const map of [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()]) map.getRaw().fill(cover);
+  const info = inspectTile(world, { x: 8, y: 3 })!;
+  return { ...info, powered: true, building: { ...info.building!, blockers: ['land-value'] } };
+}
+
 describe('tileText on a building', () => {
   it('names it and counts its people', () => {
     expect(tileText(home([]), TOWN)).toMatchObject({ title: 'Residential, level 3 of 5', note: 'Tile 29, 38. 25 residents' });
@@ -85,14 +106,27 @@ describe('tileText on a building', () => {
   it('names what is missing by itself: traffic, then industry, then a shop, before a park', () => {
     const hint = (tile: Partial<TileInfo>, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], building, tile)).text;
     expect(hint({ landValue: 0.58, congestionPenalty: 0.08, industryLoss: 0.08 })).toMatch(/Traffic takes 8% of it: add a second road\.$/);
-    expect(hint({ landValue: 0.58, congestionPenalty: 0.06, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: build industry further away.');
-    expect(hint({ landValue: 0.58, industryLoss: 0.06 })).toBe('Not growing. Level 4 needs 65% land value. A shop right beside it raises it.');
-    expect(hint({ landValue: 0.62, shopGain: 0.04 })).toMatch(/A shop right beside it raises it\.$/);
+    expect(hint({ landValue: 0.61, congestionPenalty: 0.03, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: build industry further away.');
+    expect(hint({ landValue: 0.58, industryLoss: 0.06 })).toBe('Not growing. Level 4 needs 65% land value. A shop beside the top tile of its lot raises it.');
+    expect(hint({ landValue: 0.62, shopGain: 0.04 })).toMatch(/A shop beside the top tile of its lot raises it\.$/);
     // The four points that a nearer shop would add, or all eight, are not enough here.
     expect(hint({ landValue: 0.6, shopGain: 0.04 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56 })).toMatch(/A park within 4 tiles raises it\.$/);
     // Workplaces gain nothing from a shop.
     expect(hint({ landValue: 0.62 }, { type: 'commercial' })).toMatch(/A park within 4 tiles raises it\.$/);
+  });
+
+  it('names the place where a shop is enough for a wide lot: the far end is not', () => {
+    const lot: Parameters<typeof town>[0] = ['residential', 8, 3, 4];
+    expect(line(servedHome(211, lot)).text).toBe('Not growing. Level 5 needs 85% land value. A shop beside the top tile of its lot raises it.');
+    for (const [x, y] of [[7, 3], [7, 2], [8, 2], [9, 2]]) expect(servedHome(211, lot, ['commercial', x, y]).landValue, `${x}, ${y}`).toBeGreaterThan(0.85);
+    expect(servedHome(211, lot, ['commercial', 12, 3]).landValue).toBeLessThan(0.85);
+  });
+
+  it.each([[230, false], [250, true]])('names industry right beside the home only if moving it is enough, although the mix of zones goes with it (cover %i)', (cover, enough) => {
+    expect(servedHome(cover, ['residential', 8, 3]).landValue >= 0.85).toBe(enough);
+    const { text } = line(servedHome(cover, ['residential', 8, 3], ['industrial', 7, 3]));
+    expect(text).toContain(enough ? 'Industry within 4 tiles takes 8% of it: build industry further away.' : 'A shop beside the top tile');
   });
 
   it('asks less land value of industry', () => {
@@ -112,13 +146,7 @@ describe('tileText on a building', () => {
   });
 
   it.each([[1, '8%'], [2, '6%'], [3, '4%'], [4, '2%']])('shows the whole step of a shop and of industry %i tiles away: %s', (d, value) => {
-    const world = new World(20, 6, { regenerate: false });
-    executeDrag(Tool.ROAD, { x: 0, y: 4 }, { x: 19, y: 4 }, world);
-    for (const [type, x] of [['residential', 8], ['commercial', 8 - d], ['industrial', 8 + d]] as const) {
-      world.getMap().setTile(x, 3, createTile(x, 3, `zone_${type}` as TileType));
-      world.getMap().getBuildings().addBuilding({ type, footprint: [{ x, y: 3 }], anchor: { x, y: 3 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 3, w: 1, h: 1 } });
-    }
-    world.markLaborDirty();
+    const world = town(['residential', 8, 3], ['commercial', 8 - d, 3], ['industrial', 8 + d, 3]);
     const rows = [{ label: 'Gained from shops', value }, { label: 'Lost to industry', value }];
     const facts = (x: number, y: number) => tileText(inspectTile(world, { x, y })!, TOWN).facts;
     expect(facts(8, 3).slice(0, 2)).toEqual(rows);

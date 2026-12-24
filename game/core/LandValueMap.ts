@@ -62,8 +62,10 @@ const CONGESTION_PENALTY_MAX = 0.20; // tunable
 export const WORKPLACE_RADIUS = PARK_RADIUS;
 /** Coefficient of both terms, for a workplace on the tile itself. A home is never nearer than 1 tile, so it gets at most 0.08. */
 const WORKPLACE_EFFECT_MAX = 0.10; // tunable
-/** What a shop right beside a home gives it. */
-export const SHOP_GAIN_MAX = WORKPLACE_EFFECT_MAX * (1 - 1 / (WORKPLACE_RADIUS + 1));
+/** What each kind of zone in the 3×3 around a tile adds. */
+export const ZONE_KIND_GAIN = DIVERSITY_WEIGHT / 3;
+/** What a shop right beside a home gives it, and industry there takes. */
+export const WORKPLACE_EFFECT_BESIDE =WORKPLACE_EFFECT_MAX * (1 - 1 / (WORKPLACE_RADIUS + 1));
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));

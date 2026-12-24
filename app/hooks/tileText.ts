@@ -5,7 +5,7 @@ import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
-import { PARK_RADIUS, SHOP_GAIN_MAX, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
+import { PARK_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN } from '@/game/core/LandValueMap';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import type { StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
@@ -107,9 +107,13 @@ function workplaceLines(type: BuildingType): TileText['lines'] {
 
 function landValueHint(info: TileInfo, type: BuildingType, needed: number, milestone: number): string {
   if (info.landValue + info.congestionPenalty >= needed) return `Traffic takes ${trafficLoss(info)} of it: add a second road.`;
-  if (info.landValue + info.industryLoss >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${workplacePercent(info.industryLoss)} of it: build industry further away.`;
-  // Only where one is enough by itself: for most homes it is not.
-  if (type === 'residential' && info.landValue + SHOP_GAIN_MAX - info.shopGain >= needed) return 'A shop right beside it raises it.';
+  // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
+  // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
+  const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
+  if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${workplacePercent(info.industryLoss)} of it: build industry further away.`;
+  // Only where one is enough by itself: for most homes it is not. It must stand beside the tile from which land value
+  // is measured, the anchor, which is the top one on the screen: at the far end of a wide lot it gives next to nothing.
+  if (type === 'residential' && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop beside the top tile of its lot raises it.';
   if (toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${PARK_RADIUS} tiles raises it.`;
   return 'Better service cover raises it.';
 }
