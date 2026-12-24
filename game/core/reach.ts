@@ -7,7 +7,7 @@ import { lotBboxOf } from './buildingFootprint';
 import type { Rect } from './buildingFootprint';
 import type { Building } from './Building';
 import { isDowntown } from './downtown';
-import { amenityCells, amenityScore, workplaceLots, workplaceScores } from './LandValueMap';
+import { amenityScores, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { propagateServiceCoverage } from './serviceCoveragePropagation';
@@ -22,7 +22,7 @@ export interface Reach {
   readonly harms: boolean;
   /** Tiles that have it from this building alone, or more of it than from the others. For shops and industry only land for homes. */
   readonly gains: readonly Cell[];
-  /** The other tiles it reaches: they have as much already. */
+  /** The other tiles it reaches: they have as much already, or enough cover of a service, whose degree does not count here. */
   readonly shared: readonly Cell[];
   /** Ids of the zone buildings that gain. */
   readonly buildings: ReadonlySet<number>;
@@ -55,37 +55,39 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
   return { harms, gains, shared, buildings };
 }
 
-/** What `own`, all of one type, reach together; null for power plants. */
-export function reachOfStructures(world: World, own: readonly Structure[]): Reach | null {
+/** What `own`, standing or planned, reaches; null for power plants. */
+export function reachOfStructure(world: World, own: Structure): Reach | null {
   const map = world.getMap();
   const width = map.getWidth();
-  const others = world.getStructureMap().getAllStructures().filter(({ id }) => own.every((s) => s.id !== id));
-  const all = { iterStructures: () => [...others, ...own] };
-  const { type } = own[0];
+  const { type } = own;
+  const others = world.getStructureMap().getAllStructures().filter(({ id }) => id !== own.id);
+  const groups = [[own], others];
+  const all = { iterStructures: () => [...others, own] };
+  const sources = [(s: Structure) => s === own, (s: Structure) => s !== own && s.type === type];
   switch (type) {
     case 'power_plant':
       return null;
     case 'water_tower': {
-      const [mine, theirs] = [own, others].map((group) => {
-        const watered = propagateThroughRoadNetwork(map, all, isRoad, (s) => s.type === type && group.includes(s));
+      const [mine, theirs] = sources.map((isSource) => {
+        const watered = propagateThroughRoadNetwork(map, all, isRoad, isSource);
         return (x: number, y: number) => watered[y * width + x];
       });
       return compare(world, mine, theirs, false, ({ footprint }) => footprint);
     }
     case 'park': {
-      const [mine, theirs] = [own, others].map((group) => {
-        const cells = amenityCells(group);
-        return (x: number, y: number) => amenityScore(cells, x, y);
+      const [mine, theirs] = groups.map((group) => {
+        const scores = amenityScores(group, width, map.getHeight());
+        return (x: number, y: number) => scores[y * width + x];
       });
       return compare(world, mine, theirs);
     }
     case 'central_station': {
-      const [mine, theirs] = [own, others].map((group) => (x: number, y: number) => Number(isDowntown({ iterStructures: () => group }, x, y)));
+      const [mine, theirs] = groups.map((group) => (x: number, y: number) => Number(isDowntown({ iterStructures: () => group }, x, y)));
       return compare(world, mine, theirs);
     }
     default: {
-      const [mine, theirs] = [own, others].map((group) => {
-        const cover = propagateServiceCoverage(map, all, isRoad, (s) => s.type === type && group.includes(s), world.serviceRange());
+      const [mine, theirs] = sources.map((isSource) => {
+        const cover = propagateServiceCoverage(map, all, isRoad, isSource, world.serviceRange());
         return (x: number, y: number) => Number(cover[y * width + x] >= SERVICE_COVERAGE_THRESHOLD_RAW);
       });
       return compare(world, mine, theirs);
@@ -111,7 +113,7 @@ export function reachOfWorkplaces(world: World, type: 'commercial' | 'industrial
 /** The reach of what stands on this tile; null for homes, power plants and open ground. */
 export function reachAt(world: World, { x, y }: Cell): Reach | null {
   const structure = world.getStructureMap().getStructureAt(x, y);
-  if (structure !== null) return reachOfStructures(world, [structure]);
+  if (structure !== null) return reachOfStructure(world, structure);
   const building = world.getMap().getBuildings().getBuildingAt(x, y);
   if (building === null || building.type === 'residential') return null;
   const own = lotBboxOf(building.footprint);

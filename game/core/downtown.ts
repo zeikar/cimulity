@@ -14,7 +14,7 @@ export function centralStationCount(structures: Iterable<Structure>): number {
   return count;
 }
 
-export function isDowntown(structures: Structures,x: number, y: number): boolean {
+export function isDowntown(structures: Structures, x: number, y: number): boolean {
   for (const s of structures.iterStructures()) {
     if (s.type !== 'central_station') continue;
     for (const cell of s.footprint) {

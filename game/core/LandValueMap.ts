@@ -80,49 +80,33 @@ export function workplaceLots(map: GameMap, type: BuildingType): Rect[] {
   return map.getBuildings().getAllBuildings().filter((building) => building.type === type).map(({ footprint }) => lotBboxOf(footprint));
 }
 
-/** Per tile, `1 - d / (WORKPLACE_RADIUS + 1)` for the nearest of these lots, and 0 beyond the radius. */
-export function workplaceScores(lots: Iterable<Rect>, w: number, h: number): Float32Array {
-  const scores = new Float32Array(w * h);
-  for (const lot of lots) {
-    const [right, bottom] = [lot.x + lot.w - 1, lot.y + lot.h - 1];
-    for (let y = Math.max(0, lot.y - WORKPLACE_RADIUS); y <= Math.min(h - 1, bottom + WORKPLACE_RADIUS); y++) {
-      for (let x = Math.max(0, lot.x - WORKPLACE_RADIUS); x <= Math.min(w - 1, right + WORKPLACE_RADIUS); x++) {
-        const chebyshev = Math.max(lot.x - x, x - right, lot.y - y, y - bottom, 0);
-        scores[y * w + x] = Math.max(scores[y * w + x], 1 - chebyshev / (WORKPLACE_RADIUS + 1));
-      }
+/** Raises `scores` round `lot` to 1 on it, falling linearly to 1 / (radius + 1) at the edge of the radius. */
+function spread(scores: Float32Array | Float64Array, lot: Rect, radius: number, w: number, h: number): void {
+  const [right, bottom] = [lot.x + lot.w - 1, lot.y + lot.h - 1];
+  for (let y = Math.max(0, lot.y - radius); y <= Math.min(h - 1, bottom + radius); y++) {
+    for (let x = Math.max(0, lot.x - radius); x <= Math.min(w - 1, right + radius); x++) {
+      const chebyshev = Math.max(lot.x - x, x - right, lot.y - y, y - bottom, 0);
+      scores[y * w + x] = Math.max(scores[y * w + x], 1 - chebyshev / (radius + 1));
     }
   }
+}
+
+/** Per tile, what the nearest of these lots gives; 0 beyond WORKPLACE_RADIUS. */
+export function workplaceScores(lots: Iterable<Rect>, w: number, h: number): Float32Array {
+  const scores = new Float32Array(w * h);
+  for (const lot of lots) spread(scores, lot, WORKPLACE_RADIUS, w, h);
   return scores;
 }
 
-interface AmenityCell {
-  readonly x: number;
-  readonly y: number;
-  readonly radius: number;
-}
-
-/** Every cell of the parks and central stations among `structures`, each with the radius it reaches. */
-export function amenityCells(structures: Iterable<Structure>): AmenityCell[] {
-  const cells: AmenityCell[] = [];
+/** Per tile, what the strongest single park or central station gives; they never add up. 64 bits, because rounding would shift land value. */
+export function amenityScores(structures: Iterable<Structure>, w: number, h: number): Float64Array {
+  const scores = new Float64Array(w * h);
   for (const { type, footprint } of structures) {
     if (type !== 'park' && type !== 'central_station') continue;
     const radius = type === 'park' ? PARK_RADIUS : CENTRAL_STATION_RADIUS;
-    for (const { x, y } of footprint) cells.push({ x, y, radius });
+    for (const { x, y } of footprint) spread(scores, { x, y, w: 1, h: 1 }, radius, w, h);
   }
-  return cells;
-}
-
-/**
- * 1 on such a cell, falling linearly to 1/(radius+1) at the radius edge, and 0 beyond it. The
- * strongest single amenity wins; a park and a station never add up.
- */
-export function amenityScore(cells: readonly AmenityCell[], x: number, y: number): number {
-  let score = 0;
-  for (const cell of cells) {
-    const chebyshev = Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y));
-    if (chebyshev <= cell.radius) score = Math.max(score, 1 - chebyshev / (cell.radius + 1));
-  }
-  return score;
+  return scores;
 }
 
 export class LandValueMap {
@@ -211,8 +195,8 @@ export class LandValueMap {
       }
     }
 
-    // Stage 3: amenity proximity — gather the cells once.
-    const amenities = amenityCells(structures.iterStructures());
+    // Stage 3: proximity to amenities, shops and industry.
+    const amenities = amenityScores(structures.iterStructures(), w, h);
 
     const shopScores = workplaceScores(workplaceLots(map, 'commercial'), w, h);
     const industryScores = workplaceScores(workplaceLots(map, 'industrial'), w, h);
@@ -249,7 +233,7 @@ export class LandValueMap {
         const shop = forHomes ? WORKPLACE_EFFECT_MAX * shopScores[ty * w + tx] : 0;
         const industry = forHomes ? WORKPLACE_EFFECT_MAX * industryScores[ty * w + tx] : 0;
 
-        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenityScore(amenities, tx, ty) + shop;
+        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenities[ty * w + tx] + shop;
         const congested = base - CONGESTION_PENALTY_MAX * congestionScore;
         // All clamps run over the SAME base so the reported gain and losses can never disagree
         // with the stored value: on a tile whose base already exceeds 1 the upper clamp

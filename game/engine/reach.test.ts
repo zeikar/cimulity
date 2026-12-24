@@ -14,7 +14,7 @@ import { METROPOLIS } from '../core/milestones';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import type { TileCoord } from '../types/coordinates';
-import { planAction } from './CommandDispatcher';
+import { executeDrag, planAction } from './CommandDispatcher';
 import { CITY, buildings, flatWorld, place, run, streets, zoneBlock } from './happinessTestTown';
 import { plannedReach } from './reach';
 
@@ -28,6 +28,35 @@ function town(milestone = CITY): World {
   run(world, 40);
   expect(buildings(world).length).toBeGreaterThan(30);
   return world;
+}
+
+/** Open ground with a home every third tile of a row, and land zoned for one more. */
+function homes(): World {
+  const world = flatWorld();
+  world.setMoney(10_000);
+  for (const x of [2, 5, 8, 11]) addBuilding(world, 'residential', x, 10);
+  world.getMap().setTile(8, 6, createTile(8, 6, TileType.ZONE_RESIDENTIAL));
+  return world;
+}
+
+/** On a lot two tiles deep. */
+function addBuilding(world: World, type: 'residential' | 'commercial' | 'industrial', x: number, y: number): number {
+  const footprint = [{ x, y }, { x, y: y + 1 }];
+  const zone = { residential: TileType.ZONE_RESIDENTIAL, commercial: TileType.ZONE_COMMERCIAL, industrial: TileType.ZONE_INDUSTRIAL }[type];
+  for (const cell of footprint) world.getMap().setTile(cell.x, cell.y, createTile(cell.x, cell.y, zone));
+  const building = world.getMap().getBuildings().addBuilding({
+    type, footprint, anchor: { x, y }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y, w: 1, h: 2 },
+  });
+  world.markLandValueDirty();
+  world.recomputeLandValueIfDirty();
+  return building!.id;
+}
+
+/** Along the lower side of the homes. Land value needs something to add to and take from. */
+function layRoad(world: World): void {
+  for (let x = 0; x < 20; x++) world.getMap().setTile(x, 12, createTile(x, 12, TileType.ROAD));
+  world.markTrafficDirty();
+  world.markLandValueDirty();
 }
 
 /** The corner of the town, beside its roads, and a place on the other side of it. */
@@ -109,24 +138,48 @@ describe('a water tower', () => {
     expect(second.buildings.size).toBe(0);
     expect(second.shared.length).toBeGreaterThan(100);
   });
+
+  it('reaches a building of which only the far tile is beside the road', () => {
+    const world = homes();
+    world.setMilestone(CITY);
+    layRoad(world);
+    const reach = planned(world, Tool.WATER_TOWER, { x: 0, y: 13 })!;
+    place(world, Tool.WATER_TOWER, 0, 13);
+    expect(world.getWaterMap().isWatered(2, 10)).toBe(false);
+    expect(buildings(world).every((b) => isBuildingWatered(b, world.getWaterMap()))).toBe(true);
+    expect([...reach.buildings]).toEqual(buildings(world).map(({ id }) => id));
+  });
 });
 
 describe('parks and stations', () => {
-  it('a park reaches where land value then rises, also between others', () => {
+  it('a park reaches where land value then rises, also between others, and a drag only from where one can stand', () => {
     const world = town();
     const value = (x: number, y: number) => {
       world.recomputeLandValueIfDirty();
       return world.getLandValue().getValueBeforeLosses(x, y);
     };
-    for (const at of [{ x: 0, y: 8 }, { x: 0, y: 11 }]) {
-      const reach = planned(world, Tool.PARK, at)!;
+    // The last one crosses a road and ends among homes.
+    for (const [start, end] of [[{ x: 0, y: 8 }], [{ x: 0, y: 11 }], [{ x: 0, y: 18 }, { x: 4, y: 19 }]]) {
+      const reach = planned(world, Tool.PARK, start, end)!;
       const before = new Map(tilesWhere(world, () => true).map(({ x, y }) => [`${x},${y}`, value(x, y)]));
-      place(world, Tool.PARK, at.x, at.y);
+      expect(executeDrag(Tool.PARK, start, end ?? start, world).changedTiles).toHaveLength(end ? 2 : 1);
       const rose = (x: number, y: number) => value(x, y) > before.get(`${x},${y}`)!;
       expect(keys(reach.gains)).toEqual(keys(tilesWhere(world, rose)));
       expect([...reach.buildings]).toEqual(buildings(world).filter(({ anchor }) => rose(anchor.x, anchor.y)).map(({ id }) => id));
     }
     expect(planned(world, Tool.PARK, { x: 0, y: 9 })!.shared.length).toBeGreaterThan(0);
+    // Where none can stand, the player still looks for a place.
+    expect(planned(world, Tool.PARK, { x: 21, y: 2 }, { x: 21, y: 4 })!.gains.length).toBeGreaterThan(0);
+  });
+
+  it('water has no use for a park', () => {
+    const world = flatWorld();
+    world.setMilestone(CITY);
+    place(world, Tool.TERRAIN_DOWN, 12, 7);
+    const { gains } = planned(world, Tool.PARK, { x: 12, y: 10 })!;
+    const dry = tilesWhere(world, (x, y) => Math.max(Math.abs(x - 12), Math.abs(y - 10)) <= 4 && !world.isWater(x, y));
+    expect(dry.length).toBeLessThan(9 * 9);
+    expect(keys(gains)).toEqual(keys(dry));
   });
 
   it('a row of parks reaches as one', () => {
@@ -144,27 +197,6 @@ describe('parks and stations', () => {
 });
 
 describe('shops and industry', () => {
-  /** Open ground with a home every third tile of a row, and land zoned for one more. */
-  function homes(): World {
-    const world = flatWorld();
-    world.setMoney(10_000);
-    for (const x of [2, 5, 8, 11]) addBuilding(world, 'residential', x, 10);
-    world.getMap().setTile(8, 6, createTile(8, 6, TileType.ZONE_RESIDENTIAL));
-    return world;
-  }
-  /** On a lot two tiles deep. */
-  function addBuilding(world: World, type: 'residential' | 'commercial' | 'industrial', x: number, y: number): number {
-    const footprint = [{ x, y }, { x, y: y + 1 }];
-    const zone = { residential: TileType.ZONE_RESIDENTIAL, commercial: TileType.ZONE_COMMERCIAL, industrial: TileType.ZONE_INDUSTRIAL }[type];
-    for (const cell of footprint) world.getMap().setTile(cell.x, cell.y, createTile(cell.x, cell.y, zone));
-    const building = world.getMap().getBuildings().addBuilding({
-      type, footprint, anchor: { x, y }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y, w: 1, h: 2 },
-    });
-    world.markLandValueDirty();
-    world.recomputeLandValueIfDirty();
-    return building!.id;
-  }
-
   it.each([
     [Tool.ZONE_COMMERCIAL, 'commercial', false] as const,
     [Tool.ZONE_INDUSTRIAL, 'industrial', true] as const,
@@ -187,15 +219,17 @@ describe('shops and industry', () => {
     expect(next.buildings).toEqual(new Set([buildings(world)[3].id]));
   });
 
-  /** Land value needs something to add to and take from. */
-  function layRoad(world: World): void {
-    for (let x = 0; x < 20; x++) world.getMap().setTile(x, 12, createTile(x, 12, TileType.ROAD));
-    world.markTrafficDirty();
-    world.markLandValueDirty();
-  }
-
-  it('land zoned for homes counts too', () => {
+  it('land zoned for homes counts too, but not where the zone replaces it', () => {
     expect(keys(planned(homes(), Tool.ZONE_COMMERCIAL, { x: 8, y: 3 })!.gains)).toEqual(['8,6']);
+    for (const tool of [Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL]) {
+      const { gains, shared } = planned(homes(), tool, { x: 8, y: 6 }, { x: 9, y: 6 })!;
+      expect(keys(gains)).toEqual(['11,10', '11,11', '5,10', '5,11', '8,10', '8,11']);
+      expect(shared).toEqual([]);
+    }
+  });
+
+  it('a home counts by its anchor alone', () => {
+    expect(planned(homes(), Tool.ZONE_COMMERCIAL, { x: 7, y: 15 })).toMatchObject({ gains: [], shared: [] });
   });
 
   it('leaves out refused tiles and the homes that make way', () => {
@@ -207,6 +241,9 @@ describe('shops and industry', () => {
     expect(reach.buildings.has(second.id)).toBe(false);
     expect(keys(reach.gains)).not.toContain('5,11');
     expect(reach.buildings.has(third.id)).toBe(true);
+    // Also when a shop beside the home already gives as much as the new one would.
+    addBuilding(world, 'commercial', 6, 10);
+    expect(keys(planned(world, Tool.ZONE_COMMERCIAL, { x: 5, y: 11 })!.shared)).not.toContain('5,10');
   });
 });
 
@@ -220,6 +257,15 @@ describe('what stands already', () => {
     place(world, Tool.POLICE_STATION, FAR.x, FAR.y);
     expect(reachAt(world, FAR)).toEqual(second);
     expect(reachAt(world, NEAR)!.shared).toEqual(second!.shared);
+  });
+
+  it('a shop shares the homes that have another one as near, also in its own column', () => {
+    const world = homes();
+    addBuilding(world, 'commercial', 5, 13);
+    expect(reachAt(world, { x: 5, y: 14 })!.buildings.size).toBe(3);
+    addBuilding(world, 'commercial', 5, 6);
+    expect(reachAt(world, { x: 5, y: 14 })).toMatchObject({ gains: [], buildings: new Set() });
+    expect(reachAt(world, { x: 5, y: 14 })!.shared).toHaveLength(6);
   });
 
   it('shops and industry reach homes; homes, power plants and open ground reach nothing', () => {
