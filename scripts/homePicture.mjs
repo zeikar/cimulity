@@ -21,7 +21,7 @@ const SIZE = { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false };
 /** The tile in the middle. */
 const CAMERA = { x: 30.25, y: 27.75 };
 const PICTURES = [
-  { file: 'city.avif', crop: '2200x1800+680+0', width: 2200, quality: 46 },
+  { file: 'city.avif', crop: '2200x1800+680+0', width: 2200, quality: 44 },
   // Downtown alone, for the band above the title on a phone, from the top of the view, where the tallest tower ends.
   { file: 'city-phone.avif', crop: '1880x1220+1000+0', width: 1400, quality: 50 },
 ];
@@ -33,66 +33,68 @@ const ROADS = [
   { x: [23, 53], y: [14, 14] }, { x: [18, 53], y: [19, 19] }, { x: [18, 53], y: [24, 24] }, { x: [18, 53], y: [29, 29] }, { x: [23, 43], y: [34, 34] },
 ];
 
-/** [type, x, y, width, depth, side of the street, level, density]. As in play, only level 5 is denser than 0. */
-const LOTS = [
+/**
+ * Buildings that joined: [type, x, y, width, depth, side of the street, level, density]. They fill their lots. As in play,
+ * they have at most 3 by 3 tiles, one tile along the street stops at density 1, and only level 5 is denser than 0.
+ */
+const JOINED = [
   // Downtown
-  ['commercial', 29, 20, 4, 4, 'S', 5, 2],
-  ['commercial', 34, 20, 2, 2, 'N', 5, 2],
-  ['commercial', 36, 20, 2, 2, 'N', 5, 1],
-  ['commercial', 34, 22, 2, 2, 'S', 5, 1],
-  ['commercial', 36, 22, 2, 2, 'S', 5, 2],
-  ['commercial', 29, 25, 2, 2, 'N', 5, 1],
-  ['commercial', 31, 25, 2, 2, 'N', 5, 2],
-  ['commercial', 34, 25, 2, 2, 'N', 5, 1],
-  ['commercial', 36, 25, 1, 2, 'N', 4, 0],
-  ['commercial', 37, 25, 1, 2, 'N', 5, 0],
-  ['commercial', 34, 27, 1, 2, 'S', 3, 0],
-  ['commercial', 35, 27, 1, 2, 'S', 2, 0],
-  ['commercial', 36, 27, 2, 2, 'S', 3, 0],
-  ['commercial', 39, 20, 2, 2, 'N', 5, 1],
-  ['commercial', 41, 20, 2, 2, 'N', 5, 1],
+  ['commercial', 29, 20, 2, 3, 'W', 5, 2],
+  ['commercial', 31, 20, 2, 1, 'N', 5, 1],
+  ['commercial', 31, 21, 2, 3, 'E', 5, 2],
+  ['commercial', 29, 23, 2, 1, 'S', 5, 1],
+  ['commercial', 34, 20, 3, 2, 'N', 5, 2],
+  ['commercial', 37, 20, 1, 2, 'E', 5, 1],
+  ['commercial', 34, 22, 1, 2, 'W', 5, 1],
+  ['commercial', 35, 22, 3, 2, 'S', 5, 1],
+  ['commercial', 39, 20, 1, 2, 'W', 5, 1],
+  ['commercial', 40, 20, 2, 2, 'N', 5, 2],
+  ['commercial', 42, 20, 1, 2, 'E', 5, 1],
+  ['commercial', 29, 25, 1, 2, 'W', 5, 1],
+  ['commercial', 30, 25, 2, 2, 'N', 5, 2],
+  ['commercial', 32, 25, 1, 2, 'E', 5, 1],
   // Flats
-  ['residential', 29, 15, 4, 4, 'S', 5, 2],
-  ['residential', 24, 20, 2, 4, 'S', 5, 2],
-  ['residential', 26, 20, 2, 2, 'N', 5, 1],
-  ['residential', 26, 22, 2, 2, 'S', 5, 1],
-  ['residential', 34, 15, 2, 4, 'S', 5, 2],
-  ['residential', 36, 15, 2, 2, 'N', 5, 1],
-  ['residential', 36, 17, 2, 2, 'S', 5, 1],
-  ['residential', 29, 27, 2, 2, 'S', 5, 1],
-  ['residential', 31, 27, 1, 2, 'S', 5, 1],
-  ['residential', 32, 27, 1, 2, 'S', 5, 1],
-  // Houses
-  ...houses(19, 20, 'N', [3, 3, 2, 3]),
-  ...houses(19, 22, 'S', [3, 2, 3, 4]),
-  ...houses(19, 25, 'N', [3, 2, 3, 3]),
-  ...houses(19, 27, 'S', [2, 3, 2, 3]),
-  ...houses(24, 15, 'N', [3, 4, 3, 4]),
-  ...houses(24, 17, 'S', [4, 3, 4, 4]),
-  ...houses(24, 25, 'N', [4, 3, 4, 3]),
-  ...houses(24, 27, 'S', [3, 4, 3, 4]),
-  ...houses(24, 30, 'N', [3, 2, 4, 3]),
-  ...houses(24, 32, 'S', [2, 3, 3, 4]),
-  ...houses(29, 30, 'N', [4, 5, 4, 4]),
-  ...houses(29, 32, 'S', [3, 4, 3, 3]),
-  ...houses(34, 12, 'S', [3, 4, 2, 3]),
-  ...houses(34, 30, 'N', [5, 4, 4, 5]),
-  ...houses(34, 32, 'S', [4, 3, 4, 3]),
-  ...houses(39, 15, 'N', [3, 4, 3, 4]),
-  ...houses(39, 17, 'S', [4, 3, 4, 3]),
-  ...houses(39, 30, 'N', [4, 3, 4, 3]),
-  ...houses(44, 30, 'N', [3, 4, 2, 3]),
+  ['residential', 29, 15, 2, 3, 'W', 5, 2],
+  ['residential', 31, 15, 2, 1, 'N', 5, 1],
+  ['residential', 31, 16, 2, 3, 'E', 5, 1],
+  ['residential', 29, 18, 2, 1, 'S', 5, 1],
+  ['residential', 24, 20, 2, 1, 'N', 5, 1],
+  ['residential', 26, 20, 2, 3, 'E', 5, 2],
+  ['residential', 24, 21, 2, 3, 'W', 5, 1],
+  ['residential', 26, 23, 2, 1, 'S', 5, 2],
+  ['residential', 34, 15, 2, 3, 'W', 5, 1],
+  ['residential', 36, 15, 2, 1, 'N', 5, 1],
+  ['residential', 36, 16, 2, 3, 'E', 5, 2],
+  ['residential', 34, 18, 2, 1, 'S', 5, 1],
+  ['residential', 29, 27, 1, 2, 'W', 5, 1],
+  ['residential', 30, 27, 2, 2, 'S', 5, 1],
+  ['residential', 32, 27, 1, 2, 'E', 5, 1],
   // Factories
-  ['industrial', 44, 15, 4, 4, 'S', 5, 1],
-  ['industrial', 44, 20, 2, 2, 'N', 5, 1],
-  ['industrial', 46, 20, 2, 2, 'N', 5, 0],
-  ['industrial', 44, 22, 4, 2, 'S', 5, 1],
-  ['industrial', 49, 20, 4, 4, 'S', 5, 2],
-  ['industrial', 49, 25, 2, 2, 'N', 4, 0],
-  ['industrial', 51, 25, 2, 2, 'N', 5, 1],
-  ['industrial', 49, 27, 1, 2, 'S', 3, 0],
-  ['industrial', 50, 27, 1, 2, 'S', 4, 0],
-  ['industrial', 51, 27, 2, 2, 'S', 3, 0],
+  ['industrial', 44, 15, 2, 3, 'W', 5, 1],
+  ['industrial', 46, 15, 2, 1, 'N', 5, 0],
+  ['industrial', 46, 16, 2, 3, 'E', 5, 2],
+  ['industrial', 44, 18, 2, 1, 'S', 5, 1],
+  ['industrial', 44, 20, 3, 2, 'N', 5, 1],
+  ['industrial', 47, 20, 1, 2, 'E', 5, 0],
+];
+
+/** Zones of small buildings: [type, x, y, width, depth, levels in reading order]. Every tile beside a road has one, and the land behind is their yards. */
+const SMALL = [
+  ['residential', 19, 20, 4, 4, [3, 3, 2, 3, 4, 3, 3, 2, 3, 4]],
+  ['residential', 19, 25, 4, 4, [3, 2, 3, 3, 3, 2, 2, 3, 2, 3]],
+  ['residential', 24, 15, 4, 4, [3, 4, 3, 4, 3, 4, 4, 3, 4, 3, 4, 4]],
+  ['residential', 24, 25, 4, 4, [4, 3, 4, 5, 3, 4, 4, 3, 3, 4, 3, 4]],
+  ['residential', 24, 30, 4, 4, [3, 2, 4, 3, 3, 4, 2, 3, 2, 3, 3, 4]],
+  ['residential', 29, 30, 4, 4, [4, 5, 4, 4, 3, 5, 4, 3, 3, 4, 3, 3]],
+  ['residential', 34, 12, 4, 2, [3, 3, 3, 4, 2, 3]],
+  ['residential', 34, 30, 4, 4, [5, 4, 4, 5, 4, 3, 3, 4, 4, 3, 4, 3]],
+  ['residential', 39, 15, 4, 4, [3, 4, 3, 4, 4, 3, 3, 4, 4, 3, 4, 3]],
+  ['residential', 39, 30, 4, 2, [4, 3, 4, 3, 3, 4]],
+  ['residential', 44, 30, 4, 2, [3, 4, 2, 3, 3]],
+  ['commercial', 34, 25, 4, 4, [5, 4, 5, 4, 4, 5, 3, 4, 3, 4, 3, 4]],
+  ['industrial', 44, 22, 4, 2, [3, 5, 4, 3, 5, 4]],
+  ['industrial', 49, 20, 4, 4, [5, 4, 4, 5, 4, 3, 4, 3, 5, 4]],
+  ['industrial', 49, 25, 4, 4, [4, 5, 3, 4, 3, 4, 3, 4, 3, 4]],
 ];
 
 const STRUCTURES = [
@@ -102,8 +104,26 @@ const STRUCTURES = [
   ['park', 39, 32], ['park', 40, 32], ['park', 41, 32], ['park', 42, 32], ['park', 39, 33], ['park', 40, 33], ['park', 41, 33], ['park', 42, 33],
 ];
 
-function houses(x, y, side, levels) {
-  return levels.map((level, i) => ['residential', x + i, y, 1, 2, side, level, 0]);
+const isRoad = (x, y) => ROADS.some((road) => x >= road.x[0] && x <= road.x[1] && y >= road.y[0] && y <= road.y[1]);
+/** [side, step to it]. A building at a corner faces the first of its two streets in this order, as in play. */
+const SIDES = [['S', 0, 1], ['E', 1, 0], ['W', -1, 0], ['N', 0, -1]];
+
+const cells = (x, y, w, h) => Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) }));
+
+function smallBuildings([type, x0, y0, w, h, levels]) {
+  const buildings = [];
+  const behind = [];
+  for (const { x, y } of cells(x0, y0, w, h)) {
+    const side = SIDES.find(([, dx, dy]) => isRoad(x + dx, y + dy))?.[0];
+    if (side) buildings.push({ type, footprint: [{ x, y }], built: { x, y, w: 1, h: 1 }, frontage: side, level: levels[buildings.length], density: 0 });
+    else behind.push({ x, y });
+  }
+  if (buildings.length !== levels.length) throw new Error(`${x0}, ${y0} has ${buildings.length} buildings, not ${levels.length}`);
+  // Of two streets equally near, the game gives the land to one. Here it is either, because a yard looks the same.
+  for (const { x, y } of behind) {
+    buildings.find(({ built, frontage, footprint }) => footprint.length === 1 && SIDES.some(([side, dx, dy]) => side === frontage && built.x === x + dx && built.y === y + dy)).footprint.push({ x, y });
+  }
+  return buildings;
 }
 
 /** A lake in front of the city and hills behind it. */
@@ -118,14 +138,15 @@ function heightAt(vx, vy) {
 
 function scene() {
   const tiles = [];
-  const cells = (x, y, w, h) => Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) }));
   for (const { x: [x0, x1], y: [y0, y1] } of ROADS) {
     for (const cell of cells(x0, y0, x1 - x0 + 1, y1 - y0 + 1)) tiles.push({ ...cell, type: 'road' });
   }
-  const buildings = LOTS.map(([type, x, y, w, h, frontage, level, density], i) => {
-    const footprint = cells(x, y, w, h);
+  const joined = JOINED.map(([type, x, y, w, h, frontage, level, density]) => ({ type, footprint: cells(x, y, w, h), built: { x, y, w, h }, frontage, level, density }));
+  const buildings = [...joined, ...SMALL.flatMap(smallBuildings)].map(({ built, ...building }, i) => {
+    const { type, footprint, level } = building;
     for (const cell of footprint) tiles.push({ ...cell, type: `zone_${type}`, level });
-    return { id: i + 1, type, footprint, anchor: { x, y }, level, density, frontage };
+    const anchor = { x: Math.min(...footprint.map((cell) => cell.x)), y: Math.min(...footprint.map((cell) => cell.y)) };
+    return { id: i + 1, ...building, anchor, structureRect: built };
   });
   const structures = STRUCTURES.map(([type, x, y]) => {
     const size = type === 'park' || type === 'water_tower' ? 1 : 2;
