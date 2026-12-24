@@ -19,7 +19,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null,
 };
 
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {

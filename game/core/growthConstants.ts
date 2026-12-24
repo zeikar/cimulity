@@ -1,7 +1,9 @@
-// Shared pure constants for growth + merge policy; kept dep-free so mergePolicy.ts (and
-// other core modules that must not import World, e.g. laborMarket.ts) can import without
+// Shared pure constants for growth + merge policy; kept free of runtime imports so mergePolicy.ts
+// (and other core modules that must not import World, e.g. laborMarket.ts) can import without
 // circling through World.ts. Also carries the population-unit basis: POPULATION_PER_LEVEL (the
 // display/economy figure) and POPULATION_PER_TILE_LEVEL (what buildingCapacity actually multiplies).
+
+import type { BuildingType } from './Building';
 
 export const GROWTH_COOLDOWN_INTERVALS = 8;
 
@@ -13,6 +15,11 @@ export const ZONE_MAX_LEVEL = 5;
  * level (i-1) to level i.
  */
 export const LEVEL_THRESHOLDS = [0, 0.1, 0.25, 0.45, 0.65, 0.85] as const;
+
+/** Land value a building needs for `level` (1 or more). Industry needs what the others need one level lower. */
+export function landValueNeeded(type: BuildingType, level: number): number {
+  return LEVEL_THRESHOLDS[type === 'industrial' ? level - 1 : level];
+}
 
 // Minimum depth-cap for a structure: even a 1-wide lot may grow its structure
 // up to this many cells deep. Wider lots (after merge) raise the cap to match

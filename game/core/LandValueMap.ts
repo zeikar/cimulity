@@ -2,8 +2,8 @@
  * Derived influence field: land value per tile.
  * NOT persisted — recomputed from the map on demand.
  *
- * THREE weighted inputs sum to a 1.0 base, PLUS an additive amenity boost and a subtractive
- * road-congestion penalty, all clamped to [0,1]:
+ * THREE weighted inputs sum to a 1.0 base, PLUS two additive terms (amenity, shop) and two
+ * subtractive ones (road congestion, industry), all clamped to [0,1]:
  *   - road proximity    (weight 0.40, Chebyshev distance within radius 6, normalised).
  *   - zone-mix diversity (weight 0.10, distinct zone types in 3×3, divided by 3).
  *   - service coverage   (weight 0.50, the AVERAGE of the four services' normalized
@@ -13,9 +13,12 @@
  *                         CENTRAL_STATION_RADIUS = 8; the strongest one wins, never a sum).
  *   - road congestion    (subtractive −CONGESTION_PENALTY_MAX = 0.20, the strongest
  *                         distance-weighted congestion among ROAD tiles within radius 6).
- *   Final: clamp(0.40 * road + 0.10 * diversity + 0.50 * service + 0.25 * amenity
- *                − 0.20 * congestion, 0, 1).
- *   The amenity term is additive and ≥0; the congestion term is subtractive and ≥0.
+ *   - shop proximity     (additive +WORKPLACE_EFFECT_MAX = 0.10) and industry proximity
+ *                        (subtractive, the same), Chebyshev distance to the nearest building of
+ *                         that kind within radius 4; 0 on commercial and industrial zone tiles.
+ *   Final: clamp(0.40 * road + 0.10 * diversity + 0.50 * service + 0.25 * amenity + 0.10 * shop
+ *                − 0.20 * congestion − 0.10 * industry, 0, 1).
+ *   The two subtractive terms are the losses. The abandonment sweep reads the value before them.
  *
  * DUAL ROLE OF SERVICES: the four coverage services hard-gate level-up, structure-grow,
  * and the density bump at the building anchor in World (all four must be covered), AND
@@ -29,6 +32,8 @@ import type { FireCoverageMap } from './FireCoverageMap';
 import type { HospitalCoverageMap } from './HospitalCoverageMap';
 import type { SchoolCoverageMap } from './SchoolCoverageMap';
 import type { TrafficMap } from './TrafficMap';
+import type { BuildingType } from './Building';
+import { lotBboxOf } from './buildingFootprint';
 import { CENTRAL_STATION_RADIUS } from './downtown';
 import { TileType, isZoneType } from './Tile';
 
@@ -46,33 +51,67 @@ const SERVICE_WEIGHT = 0.50;   // tunable
  * 0.20 matches the WIDEST LEVEL_THRESHOLDS step gap (0.25→0.45→0.65→0.85), so within those
  * bands full congestion pulls a marginal building down about one supported level — enough to
  * gate level-up, structure-grow, and the density bump. It cannot abandon anything: the
- * abandonment sweep reads getUncongestedValue, which omits this term entirely (why, once,
+ * abandonment sweep reads getValueBeforeLosses, which omits this term entirely (why, once,
  * at the sweep in World.tick). The lower gaps are narrower (0.10 and 0.15), so at low land
  * value the same penalty can cross two. Either way it stays below ROAD_WEIGHT (0.40):
  * a congested road is still net-positive versus no road at all. That same inequality makes the
  * clamp's 0-floor unreachable through this term, since congestionScore ≤ roadScore on every tile.
  */
 const CONGESTION_PENALTY_MAX = 0.20; // tunable
+/** How far shops help homes and industry harms them. */
+export const WORKPLACE_RADIUS = PARK_RADIUS;
+/** Coefficient of both terms, for a workplace on the tile itself. A home is never nearer than 1 tile, so it gets at most 0.08. */
+const WORKPLACE_EFFECT_MAX = 0.10; // tunable
+/** What a shop right beside a home gives it. */
+export const SHOP_GAIN_MAX = WORKPLACE_EFFECT_MAX * (1 - 1 / (WORKPLACE_RADIUS + 1));
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Per tile, `1 - d / (WORKPLACE_RADIUS + 1)` for the nearest building of this type, and 0 beyond
+ * the radius. Abandoned buildings count: the sweep reads the shop term, so it must not depend on
+ * the flag that the sweep sets.
+ */
+function workplaceScores(map: GameMap, type: BuildingType, w: number, h: number): Float32Array {
+  const scores = new Float32Array(w * h);
+  for (const building of map.getBuildings().iterBuildings()) {
+    if (building.type !== type) continue;
+    const lot = lotBboxOf(building.footprint);
+    const [right, bottom] = [lot.x + lot.w - 1, lot.y + lot.h - 1];
+    for (let y = Math.max(0, lot.y - WORKPLACE_RADIUS); y <= Math.min(h - 1, bottom + WORKPLACE_RADIUS); y++) {
+      for (let x = Math.max(0, lot.x - WORKPLACE_RADIUS); x <= Math.min(w - 1, right + WORKPLACE_RADIUS); x++) {
+        const chebyshev = Math.max(lot.x - x, x - right, lot.y - y, y - bottom, 0);
+        scores[y * w + x] = Math.max(scores[y * w + x], 1 - chebyshev / (WORKPLACE_RADIUS + 1));
+      }
+    }
+  }
+  return scores;
+}
 
 export class LandValueMap {
   private readonly width: number;
   private readonly height: number;
   private readonly values: Float32Array;
   private readonly congestionPenalties: Float32Array;
-  private readonly uncongestedValues: Float32Array;
+  private readonly industryLosses: Float32Array;
+  private readonly shopGains: Float32Array;
+  private readonly valuesBeforeLosses: Float32Array;
 
   constructor(width: number, height: number) {
     this.width = width;
     this.height = height;
     this.values = new Float32Array(width * height);
     this.congestionPenalties = new Float32Array(width * height);
-    this.uncongestedValues = new Float32Array(width * height);
+    this.industryLosses = new Float32Array(width * height);
+    this.shopGains = new Float32Array(width * height);
+    this.valuesBeforeLosses = new Float32Array(width * height);
   }
 
   /**
    * Recompute the entire influence field from the current map state.
-   * Pure: no side-effects beyond writing to this map's backing arrays
-   * (`values`, `congestionPenalties`, and `uncongestedValues`).
+   * Pure: no side-effects beyond writing to this map's backing arrays.
    *
    * `traffic` must already be a fresh snapshot — this reads it, it never drains it.
    */
@@ -149,6 +188,9 @@ export class LandValueMap {
       }
     }
 
+    const shopScores = workplaceScores(map, 'commercial', w, h);
+    const industryScores = workplaceScores(map, 'industrial', w, h);
+
     // Stage 2: zone-mix diversity score per tile.
     // Count distinct zone types within 3×3 neighbourhood, divide by 3.
     for (let ty = 0; ty < h; ty++) {
@@ -184,15 +226,25 @@ export class LandValueMap {
             coverage.school.getCoverageNormalized(tx, ty)) /
           4;
 
-        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenityScore;
-        // Both clamps run over the SAME base so the reported penalty can never disagree
+        // Land for homes only, zoned or still open, so that open land shows what a home there would get.
+        const type = map.getTile(tx, ty)?.type;
+        const forHomes = type !== TileType.ZONE_COMMERCIAL && type !== TileType.ZONE_INDUSTRIAL;
+        const shop = forHomes ? WORKPLACE_EFFECT_MAX * shopScores[ty * w + tx] : 0;
+        const industry = forHomes ? WORKPLACE_EFFECT_MAX * industryScores[ty * w + tx] : 0;
+
+        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenityScore + shop;
+        const congested = base - CONGESTION_PENALTY_MAX * congestionScore;
+        // All clamps run over the SAME base so the reported gain and losses can never disagree
         // with the stored value: on a tile whose base already exceeds 1 the upper clamp
-        // absorbs part (or all) of the nominal term, and only the remainder is a real loss.
-        const uncongested = Math.min(1, Math.max(0, base));
-        const combined = Math.min(1, Math.max(0, base - CONGESTION_PENALTY_MAX * congestionScore));
+        // absorbs part (or all) of a nominal term, and only the remainder is real.
+        const beforeLosses = clamp01(base);
+        const afterTraffic = clamp01(congested);
+        const combined = clamp01(congested - industry);
         this.values[ty * w + tx] = combined;
-        this.congestionPenalties[ty * w + tx] = uncongested - combined;
-        this.uncongestedValues[ty * w + tx] = uncongested;
+        this.congestionPenalties[ty * w + tx] = beforeLosses - afterTraffic;
+        this.industryLosses[ty * w + tx] = afterTraffic - combined;
+        this.shopGains[ty * w + tx] = beforeLosses - clamp01(base - shop);
+        this.valuesBeforeLosses[ty * w + tx] = beforeLosses;
       }
     }
   }
@@ -223,21 +275,36 @@ export class LandValueMap {
   }
 
   /**
-   * Returns the land value at (x, y) with the congestion term REMOVED — the value the
-   * abandonment sweep reads. Why the sweep must not read the congested value is documented
+   * The land-value points that nearby industry actually takes at (x, y), after traffic has taken
+   * its own. The applied loss, like getCongestionPenalty, and 0 out of bounds.
+   */
+  getIndustryLoss(x: number, y: number): number {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
+    return this.industryLosses[y * this.width + x];
+  }
+
+  /** The land-value points that nearby shops actually add at (x, y), before any loss. 0 out of bounds. */
+  getShopGain(x: number, y: number): number {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
+    return this.shopGains[y * this.width + x];
+  }
+
+  /**
+   * Returns the land value at (x, y) with the congestion and industry terms REMOVED — the value
+   * the abandonment sweep reads. Why the sweep must not read the losses is documented
    * once at the sweep in World.tick; do not restate it here.
    *
-   * Stored separately from `values`/`congestionPenalties` rather than derived as
-   * `getValue(x, y) + getCongestionPenalty(x, y)`: both of those are independently rounded
-   * to float32, so their sum drifts at the ulp level across traffic states. The sweep needs
-   * this value to be byte-identical regardless of the current congestion — that is what makes
-   * its verdict unable to alter its own next input — and only a dedicated array guarantees it.
+   * Stored separately rather than derived as the sum of `getValue(x, y)` and the two losses:
+   * each of those is independently rounded to float32, so their sum drifts at the ulp level
+   * across traffic states. The sweep needs this value to be byte-identical regardless of the
+   * current congestion — that is what makes its verdict unable to alter its own next input —
+   * and only a dedicated array guarantees it.
    *
    * Returns 0 for out-of-bounds coordinates.
    */
-  getUncongestedValue(x: number, y: number): number {
+  getValueBeforeLosses(x: number, y: number): number {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
-    return this.uncongestedValues[y * this.width + x];
+    return this.valuesBeforeLosses[y * this.width + x];
   }
 
   /**

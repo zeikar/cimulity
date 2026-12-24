@@ -4,7 +4,7 @@ import type { BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
-import { LEVEL_THRESHOLDS, ZONE_MAX_LEVEL } from '@/game/core/growthConstants';
+import { ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
 import { PARK_RADIUS } from '@/game/core/LandValueMap';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import type { StructureType } from '@/game/core/StructureMap';
@@ -99,7 +99,7 @@ function growthLine(info: TileInfo, { type, level, abandoned, besideRoad, blocke
   // Without power it also pays less, so that comes first, and a fully grown building must say it too.
   switch (abandoned || info.powered ? blockers[0] : 'power') {
     case undefined: return { tone: 'good', text: 'Growing. The next step comes by itself.' };
-    case 'abandoned': return warn(`Abandoned. Level ${level} needs ${neededPercent(LEVEL_THRESHOLDS[level])} land value. It fills again when the value recovers.`);
+    case 'abandoned': return warn(`Abandoned. Level ${level} needs ${neededPercent(landValueNeeded(type, level))} land value. It fills again when the value recovers.`);
     case 'full': return plain('Fully grown for this lot.');
     case 'road': return warn('Not growing. It has no road in front.');
     case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
@@ -114,7 +114,7 @@ function growthLine(info: TileInfo, { type, level, abandoned, besideRoad, blocke
     case 'school':
       return warn(`Not growing. Needs more ${listNames(SERVICES.filter((service) => blockers.includes(service)).map((service) => SERVICE_NAMES[service]))} cover.`);
     case 'land-value': {
-      const needed = landValueForNextStep(level);
+      const needed = landValueForNextStep(type, level);
       return warn(`Not growing. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, needed, milestone)}`);
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
@@ -124,10 +124,10 @@ function growthLine(info: TileInfo, { type, level, abandoned, besideRoad, blocke
 
 function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'note'> {
   const { type, level, density, maxDensity, lotWidth, abandoned, tax, upkeep, blockers } = building;
-  const needed = abandoned ? LEVEL_THRESHOLDS[level] : landValueForNextStep(level);
+  const needed = abandoned ? landValueNeeded(type, level) : landValueForNextStep(type, level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
   // A fully grown building can still merge with the next one, which takes power and water, but no service and
-  // no land value. What would empty it is the land value before traffic, which is not the one shown.
+  // no land value. What would empty it is the land value before its losses, which is not the one shown.
   const full = blockers[0] === 'full';
   const graded = (label: string, share: number, passed: boolean): TileCheck => ({ label, value: percentDown(share), passed: full ? null : passed });
   const loss = trafficLoss(info);

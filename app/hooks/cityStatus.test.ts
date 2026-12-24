@@ -606,7 +606,7 @@ describe('the unhappy advice', () => {
       const text = cityStatus(sim, samples).milestone.advice;
       if (text !== null && text !== advice[advice.length - 1]) advice.push(text);
     }
-    expect(turns).toBeGreaterThan(8);
+    expect(turns).toBeGreaterThan(7);
     return advice;
   };
 

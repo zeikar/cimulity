@@ -33,7 +33,7 @@ import {
   isUnderSupported,
 } from './zoneGrowth';
 import { lotBboxOf } from './buildingFootprint';
-import { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL } from './growthConstants';
+import { GROWTH_COOLDOWN_INTERVALS, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
@@ -1226,7 +1226,7 @@ export class World {
    *      flags (markLaborDirty at the end of this tick), which resolve at step 3 of the NEXT
    *      tick. One-tick lag, bounded work per tick.
    *      ABANDONMENT is deliberately OUTSIDE that loop: only growth decides on congestion and
-   *      on funding, and the sweep reads the uncongested land value and never the funding
+   *      on funding, and the sweep reads the land value before its losses and never the funding
    *      ratio, so no edge runs from traffic or funding to the verdict. That acyclicity is the
    *      property this design buys; the argument for it is at the sweep in the growth pass below.
    */
@@ -1371,8 +1371,8 @@ export class World {
       // building — abandoned === false after the flip — is still skipped by the
       // growth and merge loops, which a plain `abandoned` check would miss).
       //
-      // The verdict reads the UNCONGESTED land value — NOT the congested `lv.getValue` every
-      // growth gate below reads. Congestion is the one land-value input that `abandoned`
+      // The verdict reads the land value BEFORE its losses to traffic and industry — NOT the
+      // `lv.getValue` every growth gate below reads. Congestion is the one land-value input that `abandoned`
       // feeds back into: condemning a building deletes its commuters, which deletes their
       // congestion, which CAN raise the very value that condemned it — only can, because the
       // congestion score is max-wins over a radius (LandValueMap.ts), so one building's trips
@@ -1382,9 +1382,11 @@ export class World {
       // 67 flips in 134 consecutive samples, and reproduced in World.abandonment.test.ts;
       // the TRAFFIC_CAPACITY JSDoc in trafficAssignment.ts records an earlier occurrence
       // that was closed by retuning a scalar. The remaining inputs — road, diversity,
-      // service, park or central station — are all things the flag cannot change, so reading
-      // only those makes the verdict unable to alter its own next input, whatever the margins
-      // happen to be.
+      // service, park or central station, shops (abandoned ones count too) — are all things the
+      // flag cannot change, so reading only those makes the verdict unable to alter its own next
+      // input, whatever the margins happen to be.
+      // The flag cannot change the INDUSTRY loss either. It is left out so that a factory built
+      // beside homes holds them back and never empties them.
       // SERVICE FUNDING is the second input deliberately kept out of the verdict. The ratio is
       // population-fed — the tax base decides how much of the upkeep gets paid — so condemning
       // on it would run population → tax → ratio → verdict as a REINFORCING month-scale loop:
@@ -1392,15 +1394,14 @@ export class World {
       // shortfall that condemned it, where congestion's loop reverses itself. The sweep
       // therefore reads neither `serviceFunding` nor any field derived from it (the land
       // value's service term is station coverage, which funding does not touch).
-      // Congestion and funding both keep their bite by FREEZING growth — congestion at the
-      // congested `anchorLandValue` gates below, funding through `upkeepFunded` — and neither
-      // ever condemns.
+      // Congestion, industry and funding all keep their bite by FREEZING growth — the first two at
+      // the `anchorLandValue` gates below, funding through `upkeepFunded` — and none ever condemns.
       const frozenThisTick = new Set<number>();
       for (const b of buildings.iterBuildings()) {
         // One read feeds BOTH directions, so abandon and recover can never disagree about
         // the same anchor in the same tick.
-        const lvAt = lv.getUncongestedValue(b.anchor.x, b.anchor.y);
-        const under = isUnderSupported(b.level, lvAt);
+        const lvAt = lv.getValueBeforeLosses(b.anchor.x, b.anchor.y);
+        const under = isUnderSupported(b.type, b.level, lvAt);
         if (b.abandoned) {
           // Frozen regardless of whether it re-occupies this tick.
           frozenThisTick.add(b.id);
@@ -1497,11 +1498,11 @@ export class World {
         // the four service-coverage anchors — feeds BOTH structure-grow and level-up below, at any level.
         // At GROWTH_DEMAND_THRESHOLD there is no imbalance beyond the deadband and no
         // in-migration for this type → no structure-grow, no level-up.
-        // The lookahead level is clamped to ZONE_MAX_LEVEL: LEVEL_THRESHOLDS only has indices
-        // 0..ZONE_MAX_LEVEL, so an unclamped `existing.level + 1` reads undefined at max level —
+        // The lookahead level is clamped to ZONE_MAX_LEVEL: landValueNeeded knows levels up to
+        // ZONE_MAX_LEVEL only, so an unclamped `existing.level + 1` reads undefined at max level —
         // `landValue >= undefined` is always false, which would silently make max-level
         // structure-grow dead code below (the trap this reorder exists to avoid).
-        const threshold = LEVEL_THRESHOLDS[Math.min(existing.level + 1, ZONE_MAX_LEVEL)];
+        const threshold = landValueNeeded(existing.type, Math.min(existing.level + 1, ZONE_MAX_LEVEL));
         const baseCooldown = GROWTH_COOLDOWN_INTERVALS + stagger(existing.id);
         // Homes only: slowing jobs would keep unemployment, and so unhappiness, in place.
         const cooldown = existing.type === 'residential' ? homeCooldown(baseCooldown, pace) : baseCooldown;
@@ -1557,13 +1558,13 @@ export class World {
           // Density-bump branch: building is at max level and its structure already fills its
           // depth cap (the canExtendStructure check above was false); advance density tier.
           // Gains the same four service-coverage anchors as growthGate above, PLUS the same
-          // congested land-value threshold. That check WAS dead code while the sweep read the
-          // same congested value against this same frozen snapshot — nothing below
-          // LEVEL_THRESHOLDS[ZONE_MAX_LEVEL] could survive the sweep to reach here. The sweep
-          // now reads the UNCONGESTED value, so a level-5 building whose anchor is suppressed
-          // purely by traffic survives the sweep and can reach this branch below the threshold.
-          // Two independent reasons it is gated. Freeze semantics: congestion freezes growth,
-          // and density is a growth rung, so it reads the congested value exactly like the
+          // land-value threshold. That check WAS dead code while the sweep read the same value
+          // against this same frozen snapshot — nothing below the need of ZONE_MAX_LEVEL
+          // could survive the sweep to reach here. The sweep now reads the value BEFORE its
+          // losses, so a level-5 building whose anchor is suppressed purely by traffic or
+          // industry survives the sweep and can reach this branch below the threshold.
+          // Two independent reasons it is gated. Freeze semantics: the losses freeze growth,
+          // and density is a growth rung, so it reads the value with them exactly like the
           // level-up and structure-grow rungs above. And feedback: a bump here raises the
           // building's worker or job capacity, which CAN deepen the congestion that suppressed
           // the anchor in the first place — conditionally, since the added capacity only loads
@@ -1588,7 +1589,7 @@ export class World {
             (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
               (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
                 isDowntown(this.structures, existing.anchor.x, existing.anchor.y))) &&
-            anchorLandValue >= LEVEL_THRESHOLDS[ZONE_MAX_LEVEL] &&
+            anchorLandValue >= landValueNeeded(existing.type, ZONE_MAX_LEVEL) &&
             existing.age >= DENSITY_COOLDOWN_INTERVALS &&
             existing.density < maxDensityForLot(lot, existing.frontage) &&
             isBuildingWatered(existing, wm) &&

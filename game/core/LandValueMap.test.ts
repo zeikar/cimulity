@@ -517,15 +517,15 @@ describe('LandValueMap', () => {
     });
   });
 
-  describe('getUncongestedValue: the abandonment sweep\'s congestion-free input', () => {
-    it('(a) with zero traffic, getUncongestedValue equals getValue on every tile', () => {
+  describe('getValueBeforeLosses: the abandonment sweep\'s congestion-free input', () => {
+    it('(a) with zero traffic, getValueBeforeLosses equals getValue on every tile', () => {
       const map = makeMap(5, 5, [{ x: 2, y: 2, type: TileType.ROAD }]);
       const lv = new LandValueMap(5, 5);
       lv.recompute(map, new StructureMap(5, 5), fullCoverage(5, 5), noTraffic(5, 5));
 
       for (let y = 0; y < 5; y++) {
         for (let x = 0; x < 5; x++) {
-          expect(lv.getUncongestedValue(x, y)).toBe(lv.getValue(x, y));
+          expect(lv.getValueBeforeLosses(x, y)).toBe(lv.getValue(x, y));
         }
       }
     });
@@ -548,7 +548,7 @@ describe('LandValueMap', () => {
 
       for (let y = 0; y < 5; y++) {
         for (let x = 0; x < 5; x++) {
-          expect(jammed.getUncongestedValue(x, y)).toBe(quiet.getUncongestedValue(x, y));
+          expect(jammed.getValueBeforeLosses(x, y)).toBe(quiet.getValueBeforeLosses(x, y));
         }
       }
     });
@@ -557,10 +557,10 @@ describe('LandValueMap', () => {
       const lv = new LandValueMap(5, 5);
       lv.recompute(new GameMap(5, 5), new StructureMap(5, 5), zeroCoverage(5, 5), noTraffic(5, 5));
 
-      expect(lv.getUncongestedValue(-1, 0)).toBe(0);
-      expect(lv.getUncongestedValue(0, -1)).toBe(0);
-      expect(lv.getUncongestedValue(5, 0)).toBe(0);
-      expect(lv.getUncongestedValue(0, 5)).toBe(0);
+      expect(lv.getValueBeforeLosses(-1, 0)).toBe(0);
+      expect(lv.getValueBeforeLosses(0, -1)).toBe(0);
+      expect(lv.getValueBeforeLosses(5, 0)).toBe(0);
+      expect(lv.getValueBeforeLosses(0, 5)).toBe(0);
     });
 
     it('(d) is only approximately getValue + getCongestionPenalty — the naive derivation drifts on some congestion bytes, because both addends are independently float32-rounded', () => {
@@ -579,15 +579,119 @@ describe('LandValueMap', () => {
           congestedTraffic(5, 5, [{ x: 2, y: 2, c }]));
 
         const derived = congested.getValue(2, 1) + congested.getCongestionPenalty(2, 1);
-        const stored = congested.getUncongestedValue(2, 1);
+        const stored = congested.getValueBeforeLosses(2, 1);
 
         expect(derived).toBeCloseTo(stored, 6);
         if (derived !== stored) drifted++;
       }
 
-      // The whole reason getUncongestedValue is a stored array rather than
+      // The whole reason getValueBeforeLosses is a stored array rather than
       // getValue(x,y) + getCongestionPenalty(x,y).
       expect(drifted).toBeGreaterThan(0);
+    });
+  });
+
+  describe('shop gain and industry loss', () => {
+    const [W, H] = [30, 12];
+    /** A 2×2 building; its lot reaches from (x, y) to (x+1, y+1). */
+    function build(map: GameMap, type: 'commercial' | 'industrial', x: number, y: number, abandoned = false): void {
+      const footprint = [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];
+      for (const c of footprint) map.setTile(c.x, c.y, createTile(c.x, c.y, `zone_${type}` as TileType));
+      expect(map.getBuildings().addBuilding({
+        type, footprint, anchor: footprint[0], level: 1, density: 0, age: 0, abandoned, frontage: 'S', structureRect: { x, y: y + 1, w: 2, h: 1 },
+      })).not.toBeNull();
+    }
+    /** Full cover everywhere: a base of 0.5 with room above and below. */
+    function valuesOf(map: GameMap, structures = new StructureMap(W, H), traffic = noTraffic(W, H)): LandValueMap {
+      const lv = new LandValueMap(W, H);
+      lv.recompute(map, structures, fullCoverage(W, H), traffic);
+      return lv;
+    }
+
+    it.each([[1, 0.08], [2, 0.06], [3, 0.04], [4, 0.02], [5, 0]])('%i tiles from the lot they are worth %f, up and down, on homes and on open land', (d, points) => {
+      const map = makeMap(W, H, [{ x: 10 - d, y: 5, type: TileType.ZONE_RESIDENTIAL }]);
+      build(map, 'commercial', 10, 5);
+      build(map, 'industrial', 22, 5);
+      const lv = valuesOf(map);
+      // West, east and diagonal: the distance is to the nearest tile of the lot, not to its corner.
+      for (const [dx, dy] of [[-d, 0], [1 + d, 0], [1 + d, 1 + d], [-d, -d]]) {
+        expect(lv.getShopGain(10 + dx, 5 + dy)).toBeCloseTo(points, 6);
+        expect(lv.getIndustryLoss(22 + dx, 5 + dy)).toBeCloseTo(points, 6);
+      }
+      // Two rows off the shop there is no zone-mix diversity, only the 0.5 of the services.
+      if (d > 1) expect(lv.getValue(11 + d, 5)).toBeCloseTo(0.5 + points, 6);
+      if (d > 1) expect(lv.getValue(22 - d, 5)).toBeCloseTo(0.5 - points, 6);
+    });
+
+    it('the nearest one counts, and two do not add up', () => {
+      const map = makeMap(W, H, []);
+      build(map, 'commercial', 4, 5);
+      build(map, 'commercial', 10, 5);
+      build(map, 'industrial', 16, 5);
+      build(map, 'industrial', 22, 5);
+      const lv = valuesOf(map);
+      expect([7, 8].map((x) => lv.getShopGain(x, 5))).toEqual([7, 8].map(() => expect.closeTo(0.06, 6)));
+      expect(lv.getIndustryLoss(18, 5)).toBeCloseTo(0.08, 6);
+    });
+
+    it('neither changes land zoned for shops or industry', () => {
+      const map = makeMap(W, H, [{ x: 8, y: 5, type: TileType.ZONE_COMMERCIAL }, { x: 8, y: 6, type: TileType.ZONE_INDUSTRIAL }]);
+      build(map, 'commercial', 10, 5);
+      build(map, 'industrial', 5, 5);
+      const lv = valuesOf(map);
+      for (const [x, y] of [[8, 5], [8, 6], [10, 5], [5, 5]]) expect([lv.getShopGain(x, y), lv.getIndustryLoss(x, y)]).toEqual([0, 0]);
+      expect(lv.getShopGain(8, 4)).toBeGreaterThan(0);
+      expect(lv.getIndustryLoss(8, 4)).toBeGreaterThan(0);
+    });
+
+    it('a zone without a building does nothing, an abandoned building as much as an occupied one', () => {
+      const zones = valuesOf(makeMap(W, H, [{ x: 10, y: 5, type: TileType.ZONE_COMMERCIAL }, { x: 14, y: 5, type: TileType.ZONE_INDUSTRIAL }]));
+      expect([zones.getShopGain(9, 5), zones.getIndustryLoss(15, 5)]).toEqual([0, 0]);
+
+      const [occupied, empty] = [false, true].map((abandoned) => {
+        const map = makeMap(W, H, []);
+        build(map, 'commercial', 10, 5, abandoned);
+        build(map, 'industrial', 14, 5, abandoned);
+        return valuesOf(map);
+      });
+      expect(occupied.getShopGain(9, 5)).toBeGreaterThan(0);
+      expect(empty.getRaw()).toEqual(occupied.getRaw());
+    });
+
+    it('a shop adds to a park', () => {
+      const map = makeMap(W, H, []);
+      build(map, 'commercial', 10, 5);
+      const structures = new StructureMap(W, H);
+      structures.addStructure({ type: 'park', anchor: { x: 7, y: 5 }, footprint: [{ x: 7, y: 5 }] });
+      expect(valuesOf(map, structures).getValue(8, 5)).toBeCloseTo(0.5 + 0.25 * (4 / 5) + 0.06, 6);
+    });
+
+    it('the losses never add to the value, and together are what is missing, also where the value is cut off at 100%', () => {
+      const map = makeMap(W, H, Array.from({ length: W }, (_, x) => ({ x, y: 4, type: TileType.ROAD })));
+      build(map, 'commercial', 10, 5);
+      build(map, 'industrial', 14, 5);
+      const structures = new StructureMap(W, H);
+      structures.addStructure({ type: 'park', anchor: { x: 12, y: 5 }, footprint: [{ x: 12, y: 5 }] });
+      const lv = valuesOf(map, structures, congestedTraffic(W, H, [{ x: 13, y: 4, c: 120 }]));
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          expect(lv.getValue(x, y)).toBeLessThanOrEqual(lv.getValueBeforeLosses(x, y));
+          expect(lv.getCongestionPenalty(x, y) + lv.getIndustryLoss(x, y)).toBeCloseTo(lv.getValueBeforeLosses(x, y) - lv.getValue(x, y), 6);
+        }
+      }
+      // Beside all of them the value would be 1.21 before losses, so traffic takes nothing and industry less than its 8 points,
+      // and without the shop it would still be 100%.
+      expect(lv.getValueBeforeLosses(13, 5)).toBe(1);
+      expect([lv.getCongestionPenalty(13, 5), lv.getShopGain(13, 5)]).toEqual([0, 0]);
+      expect(lv.getIndustryLoss(13, 5)).toBeLessThan(0.08);
+    });
+
+    it('is 0 off the map', () => {
+      const map = makeMap(W, H, []);
+      build(map, 'commercial', 0, 0);
+      build(map, 'industrial', W - 2, H - 2);
+      const lv = valuesOf(map);
+      for (const [x, y] of [[-1, 0], [0, -1], [W, H - 1], [W - 1, H]]) expect([lv.getShopGain(x, y), lv.getIndustryLoss(x, y)]).toEqual([0, 0]);
     });
   });
 

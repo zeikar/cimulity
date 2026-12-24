@@ -75,8 +75,8 @@ import { roadNeighbours } from './roadGraph';
  * corridor read 184 — for a penalty of `0.20 · (194/255) · 6/7 ≈ 0.130`, roughly
  * one whole `LEVEL_THRESHOLDS` band: enough to FREEZE the level-up, structure-grow,
  * and density rungs on a marginal building, which is the intended bite. It never
- * abandons one: the sweep reads the uncongested land value instead
- * (LandValueMap.getUncongestedValue — why, once, at the sweep in World.tick).
+ * abandons one: the sweep reads the land value before its losses instead
+ * (LandValueMap.getValueBeforeLosses — why, once, at the sweep in World.tick).
  * Because that load is GLOBAL it keeps climbing with the city and does clamp once
  * the corridor's employed population passes 500; the band is deliberately entered
  * before the byte flattens, so the gradient still carries information at the sizes

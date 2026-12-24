@@ -224,6 +224,26 @@ describe('inspectTile', () => {
     expect(inspectTile(world, { x: 3, y: 2 })!.congestionPenalty).toBe(anchorPenalty);
   });
 
+  it.each([[1, 0.08], [2, 0.06], [3, 0.04], [4, 0.02], [5, 0]])('reports what shops add and industry takes at the ANCHOR, %i tiles from both, and no more once they are gone', (d, points) => {
+    const world = new World(20, 6, { regenerate: false });
+    const [anchor, shop, factory] = [{ x: 8, y: 2 }, { x: 8 - d, y: 2 }, { x: 8 + d, y: 1 }];
+    // The base must be above the loss, or there is nothing to take it from.
+    executeDrag(Tool.ROAD, { x: 0, y: 4 }, { x: 19, y: 4 }, world);
+    for (const [type, at, footprint] of [['residential', anchor, [anchor, { x: 8, y: 3 }]], ['commercial', shop, [shop]], ['industrial', factory, [factory]]] as const) {
+      for (const c of footprint) world.getMap().setTile(c.x, c.y, createTile(c.x, c.y, `zone_${type}` as TileType));
+      world.getMap().getBuildings().addBuilding({ type, footprint: [...footprint], anchor: at, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: footprint.length } });
+    }
+    world.markLaborDirty();
+    const info = inspectTile(world, { x: 8, y: 3 })!;
+    expect([info.shopGain, info.industryLoss]).toEqual([expect.closeTo(points, 6), expect.closeTo(points, 6)]);
+    expect(inspectTile(world, shop)).toMatchObject({ shopGain: 0, industryLoss: 0 });
+
+    // Without a tick, as while paused.
+    executeClick(Tool.BULLDOZE, shop, world);
+    executeClick(Tool.BULLDOZE, factory, world);
+    expect(inspectTile(world, anchor)).toMatchObject({ shopGain: 0, industryLoss: 0 });
+  });
+
   it('reports the building ANCHOR service coverage when a non-anchor footprint cell is clicked', () => {
     // World.tick: "Graded fields (land value, coverage) gate at the ANCHOR; binary fields
     // (power, water) scan the FOOTPRINT." All four coverage gates call is*AnchorCovered,

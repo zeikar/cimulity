@@ -192,7 +192,7 @@ describe('growthBlockers and World.tick agree', () => {
       }
     }
     // Land value and demand by hand: a small town does not reach what these steps ask for.
-    vi.spyOn(world.getLandValue(), 'getUncongestedValue').mockReturnValue(0.85);
+    vi.spyOn(world.getLandValue(), 'getValueBeforeLosses').mockReturnValue(0.85);
     const value = vi.spyOn(world.getLandValue(), 'getValue').mockReturnValue(0.85);
     const { residential, commercial, industrial } = DENSITY_DEMAND_BAR;
     const demand = vi.spyOn(world, 'getDemand').mockReturnValue({ residential: residential - 0.01, commercial: commercial - 0.01, industrial: industrial - 0.01 });
@@ -205,7 +205,11 @@ describe('growthBlockers and World.tick agree', () => {
     // Everything has waited long enough now, so only the one thing that is missing holds it back.
     demand.mockReturnValue(DENSITY_DEMAND_BAR);
     value.mockReturnValue(0.84);
+    const denser = () => [...world.getMap().getBuildings().iterBuildings()].filter(({ density }) => density > 0).map(({ type }) => type);
+    expect(denser()).toEqual([]);
     expect(play(world, 40).alone).toContain('land-value');
+    // That is enough for industry, which needs only 65%.
+    expect(new Set(denser())).toEqual(new Set(['industrial']));
     value.mockReturnValue(0.85);
     expect(play(world, 40, () => void world.setServiceFundingPerMille(999)).alone).toContain('unpaid');
     world.setServiceFundingPerMille(1000);

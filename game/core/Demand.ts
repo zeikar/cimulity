@@ -36,8 +36,8 @@ export const SATURATION_RATE = 0.25;
 export const MIN_MARKET = 20 * POPULATION_PER_TILE_LEVEL;
 
 // laborMarket.ts pools C and I into one job type, so they are interchangeable providers and an even
-// split is the only allocation that invents no economic distinction. Named so it can move when C and
-// I get distinct roles.
+// split is the only allocation that invents no economic distinction. What sets them apart is what
+// they do to the land of homes and the land they need themselves (LandValueMap.ts, landValueNeeded).
 export const COMMERCIAL_JOB_SHARE = 0.5;
 
 // The labor axis pins C+I ≈ R, so a 25% commercial share of total building capacity puts the city

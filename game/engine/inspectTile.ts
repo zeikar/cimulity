@@ -57,8 +57,8 @@ export type EmptyZoneState = 'road' | 'power' | 'slope' | 'demand' | 'soon';
  * Readout for the SELECT-tool panel.
  *
  * WHICH CELL a field describes depends on its kind, mirroring the split World.tick gates on.
- * The GRADED fields (`landValue`, `congestionPenalty`, and the four `*Coverage` / `*Covered`
- * pairs) are read at the building ANCHOR when a building occupies the tile, because that is
+ * The GRADED fields (`landValue`, `congestionPenalty`, `industryLoss`, `shopGain`, and the four
+ * `*Coverage` / `*Covered` pairs) are read at the building ANCHOR when a building occupies the tile, because that is
  * the cell the growth gates evaluate, and at the clicked cell otherwise. `powered` / `watered`
  * do NOT follow that rule: a building has them if any footprint cell does, everything else
  * reports the clicked cell. Structures neither use nor need them.
@@ -85,10 +85,13 @@ export interface TileInfo {
   readonly schoolCoverage: number;
   /** True when the raw school coverage meets the simulation gate threshold (same gate as growth). */
   readonly schoolServiceCovered: boolean;
-  /** Land value in [0, 1] — compared against LEVEL_THRESHOLDS by the growth gates. */
+  /** Land value in [0, 1] — compared against landValueNeeded by the growth gates. */
   readonly landValue: number;
   /** Applied land-value penalty from road congestion, in [0, 1] — same unit as `landValue`. */
   readonly congestionPenalty: number;
+  /** Land value that nearby industry takes, and that nearby shops add; same unit, 0 on commercial and industrial zones. */
+  readonly industryLoss: number;
+  readonly shopGain: number;
   /** Congestion of this road tile in [0, 1]; 0 off the road. */
   readonly traffic: number;
   readonly ground: 'flat' | 'slope' | 'water';
@@ -165,7 +168,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
   const powered = building ? isBuildingPowered(building, world.getPowerMap()) : world.getPowerMap().isPowered(coord.x, coord.y);
   const watered = building ? isBuildingWatered(building, world.getWaterMap()) : world.getWaterMap().isWatered(coord.x, coord.y);
 
-  // GRADED readouts — land value, its congestion penalty, and the four service coverages —
+  // GRADED readouts — land value, its losses and shop gain, and the four service coverages —
   // resolve at the building ANCHOR. World.tick states the split this mirrors: "Graded fields
   // (land value, coverage) gate at the ANCHOR; binary fields (power, water) scan the
   // FOOTPRINT." Power and water above are that binary half and correctly scan the footprint.
@@ -195,6 +198,8 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     schoolServiceCovered: schoolRaw >= SERVICE_COVERAGE_THRESHOLD_RAW,
     landValue: world.getLandValue().getValue(gradedCoord.x, gradedCoord.y),
     congestionPenalty: world.getLandValue().getCongestionPenalty(gradedCoord.x, gradedCoord.y),
+    industryLoss: world.getLandValue().getIndustryLoss(gradedCoord.x, gradedCoord.y),
+    shopGain: world.getLandValue().getShopGain(gradedCoord.x, gradedCoord.y),
     traffic: world.getTrafficMap().getCongestionNormalized(coord.x, coord.y),
     ground: world.isWater(coord.x, coord.y) ? 'water' : isFlat(world, coord, coord) ? 'flat' : 'slope',
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,

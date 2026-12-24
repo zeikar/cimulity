@@ -41,7 +41,7 @@ export function canMerge(
   // building's anchor is always one of the two original anchors (union NW = the NW-most lot's
   // anchor), which the abandonment sweep already verified supports THIS level this same tick,
   // so a merge can no longer hand the next sweep a building it abandons despite its fresh
-  // age = 0. Still true now that the sweep reads the congestion-free land value (World.tick),
+  // age = 0. Still true now that the sweep reads the land value before its losses (World.tick),
   // since the next sweep reads that same value.
   if (a.level < ZONE_MAX_LEVEL || b.level < ZONE_MAX_LEVEL) return false;
 

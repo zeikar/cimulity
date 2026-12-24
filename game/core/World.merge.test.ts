@@ -68,11 +68,14 @@ describe("World.tick() — merge (Branch B'')", () => {
   const PARK_Y = R_Y - 1;
   /** Column of the westernmost R lot; the strip is centred between the stations. */
   const X0 = 8;
-  /** Columns free for the job bank (everything at y >= 3 the stations/utilities do not own). */
-  const BANK_COLS = [2, 3, 8, 9, 10, 11, 12, 17, 18, 19, 20, 21, 22];
+  /**
+   * Columns for the job bank, free of stations and utilities at y >= 3, and more than
+   * WORKPLACE_RADIUS from every strip column, so that shops add nothing to the R anchors.
+   */
+  const BANK_COLS = [2, 3, 17, 18, 19, 20, 21, 22];
   /** Job-bank building: 1 wide × 3 deep, frontage 'N', level 3 → 1·3·3·5 = 45 jobs each. */
   const BANK_JOBS_EACH = 45;
-  const BANK_JOBS_TOTAL = BANK_COLS.length * BANK_JOBS_EACH; // 13 × 45 = 585
+  const BANK_JOBS_TOTAL = BANK_COLS.length * BANK_JOBS_EACH; // 8 × 45 = 360
 
   /**
    * A strip of `n` BUILT-OUT 1-wide R parcels, all merge-eligible under the built-out gate.
@@ -104,7 +107,7 @@ describe("World.tick() — merge (Branch B'')", () => {
    * SAME road row, so every job is road-reachable from the R access nodes. Grass keeps them out of
    * the zone-growth loop entirely (it iterates zone tiles), so they never age, level, densify or
    * merge, and level 3 needs only LEVEL_THRESHOLDS[3] = 0.45, which their anchors clear with room
-   * for the congestion penalty. 585 jobs against a worst case of 250 workers (a fully consolidated
+   * for the congestion penalty. 360 jobs against a worst case of 250 workers (a fully consolidated
    * n = 5 strip: 100 + 150) leaves both demand regimes satisfied throughout — see the
    * per-test preconditions.
    */
@@ -313,7 +316,7 @@ describe("World.tick() — merge (Branch B'')", () => {
     // either one standing holds both anchors at the full boost.
     const withParks = ids.map(id => {
       const a = map.getBuildings().getBuilding(id)!.anchor;
-      return world.getLandValue().getUncongestedValue(a.x, a.y);
+      return world.getLandValue().getValueBeforeLosses(a.x, a.y);
     });
     for (let i = 0; i < ids.length; i++) {
       const park = sm.getStructureAt(X0 + i, PARK_Y)!;
@@ -328,11 +331,11 @@ describe("World.tick() — merge (Branch B'')", () => {
     // PARK_BOOST_MAX · (1 − 1/(PARK_RADIUS+1)) = 0.25 · 4/5 = 0.20 at Chebyshev 1
     // (LandValueMap.ts), taking each anchor from ≈ 0.99 to ≈ 0.79. That lands inside
     // [LEVEL_THRESHOLDS[4], LEVEL_THRESHOLDS[5]) = [0.65, 0.85) — one level short — so
-    // maxSupportedLevel is 4 and both level-5 parcels are condemned. The sweep reads the
-    // UNCONGESTED value, which is what these assertions therefore read too.
+    // both level-5 parcels are condemned. The sweep reads the value BEFORE LOSSES, which is what
+    // these assertions therefore read too.
     ids.forEach((id, i) => {
       const a = map.getBuildings().getBuilding(id)!.anchor;
-      const unc = world.getLandValue().getUncongestedValue(a.x, a.y);
+      const unc = world.getLandValue().getValueBeforeLosses(a.x, a.y);
       expect(unc).toBeCloseTo(withParks[i] - 0.25 * (4 / 5), 6);
       expect(unc).toBeLessThan(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
       expect(unc).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL - 1]);
@@ -375,7 +378,7 @@ describe("World.tick() — merge (Branch B'')", () => {
     world.recomputeLandValueIfDirty();
     ids.forEach((id, i) => {
       const a = map.getBuildings().getBuilding(id)!.anchor;
-      expect(world.getLandValue().getUncongestedValue(a.x, a.y)).toBeCloseTo(withParks[i], 6);
+      expect(world.getLandValue().getValueBeforeLosses(a.x, a.y)).toBeCloseTo(withParks[i], 6);
     });
 
     // Recovery pass: the sweep flips both back to occupied, but frozenThisTick holds every
@@ -852,7 +855,7 @@ describe("World.tick() — merge (Branch B'')", () => {
       b.age = SEED_AGE;
     }
     world.markLaborDirty();
-    // 2 × 25 workers (1·1·5·5) before the flip, 2 × 35 after, against 585 reachable jobs — so
+    // 2 × 25 workers (1·1·5·5) before the flip, 2 × 35 after, against 360 reachable jobs — so
     // unemployment is 0 and the MIGRATION_PRESSURE floor holds residential demand positive on
     // BOTH sides of the flip. The merge gate needs nothing more than that.
     expect(world.getLaborMarket().getUnemployed()).toBe(0);

@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { World, ZONE_GROWTH_INTERVAL, DAYS_PER_MONTH } from './World';
+import { World, ZONE_GROWTH_INTERVAL, DAYS_PER_MONTH, DENSITY_COOLDOWN_INTERVALS } from './World';
+import type { Building } from './Building';
 import { LEVEL_THRESHOLDS, POPULATION_PER_LEVEL, POPULATION_PER_TILE_LEVEL } from './growthConstants';
 import { FUNDING_FULL_PER_MILLE } from './serviceFunding';
 import { TRAFFIC_CAPACITY } from './trafficAssignment';
 import { TileType, createTile } from './Tile';
+import { Tool } from '../tools/Tool';
+import { executeClick, executeDrag } from '../engine/CommandDispatcher';
 
 /** Seed a 2×2 power plant at (ax,ay) and recompute power. */
 function seedPower(world: World, ax: number, ay: number): void {
@@ -28,7 +31,7 @@ function tickOneGrowthInterval(world: World): ReturnType<World['tick']> {
 describe('World.tick() — abandonment / dilapidation', () => {
   it('a high-level building on under-supported land is abandoned and excluded from population', () => {
     // Level-2 building with NO road near its anchor → land value 0 →
-    // maxSupportedLevel = 1 → level 2 is under-supported → abandoned.
+    // level 2 is under-supported → abandoned.
     const world = new World(8, 8, { regenerate: false });
     const map = world.getMap();
     map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
@@ -79,7 +82,7 @@ describe('World.tick() — abandonment / dilapidation', () => {
     expect(world.getPopulation()).toBe(0);
 
     // Add a road adjacent to the anchor → land value clears LEVEL_THRESHOLDS[2]=0.25
-    // (roadScore ≈ 0.857 × 0.40 + diversity term) so maxSupportedLevel >= 2 → recovers.
+    // (roadScore ≈ 0.857 × 0.40 + diversity term) → recovers.
     map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
     world.markLandValueDirty();
     tickOneGrowthInterval(world);
@@ -142,7 +145,7 @@ describe('World.tick() — abandonment / dilapidation', () => {
     // value is road proximity plus zone-mix diversity only — no stations and no parks in this
     // fixture — so ROAD_WEIGHT · (1 − 1/(ROAD_RADIUS+1)) + DIVERSITY_WEIGHT · 1/3 =
     // 0.40 · 6/7 + 0.10 · 1/3 ≈ 0.37619 (LandValueMap.ts). That clears
-    // LEVEL_THRESHOLDS[2] = 0.25 but not LEVEL_THRESHOLDS[3] = 0.45, so maxSupportedLevel is 2,
+    // LEVEL_THRESHOLDS[2] = 0.25 but not LEVEL_THRESHOLDS[3] = 0.45, so
     // the level-3 building is condemned on the first sweep, and nothing in the fixture can ever
     // lift it back over 0.45. There are no jobs anywhere, so no commuter loads any road and the
     // congested value the growth gates read is the same number.
@@ -168,8 +171,8 @@ describe('World.tick() — abandonment / dilapidation', () => {
     world.markLandValueDirty();
     // Land value does NOT drain on read — force it before asserting the sweep's input.
     world.recomputeLandValueIfDirty();
-    expect(world.getLandValue().getUncongestedValue(0, 0)).toBeCloseTo(0.4 * (6 / 7) + 0.1 / 3, 6);
-    expect(world.getLandValue().getUncongestedValue(0, 0)).toBeLessThan(LEVEL_THRESHOLDS[3]);
+    expect(world.getLandValue().getValueBeforeLosses(0, 0)).toBeCloseTo(0.4 * (6 / 7) + 0.1 / 3, 6);
+    expect(world.getLandValue().getValueBeforeLosses(0, 0)).toBeLessThan(LEVEL_THRESHOLDS[3]);
 
     // First growth interval: the sweep condemns it, and it ages anyway. The road and power
     // gates are what hold a building's age still, and this fixture passes both — the freeze
@@ -245,6 +248,67 @@ describe('World.tick() — abandonment / dilapidation', () => {
   });
 });
 
+describe('World.tick() — a level-5 home beside a workplace', () => {
+  const HOME = { x: 12, y: 2 };
+
+  /** A served street with a home ready to get denser; without a park its land value is just short of level 5. */
+  function street(park?: { x: number; y: number }): { world: World; home: Building } {
+    const world = new World(30, 8, { regenerate: false });
+    world.setMilestone(3);
+    world.setMoney(1_000_000);
+    executeDrag(Tool.ROAD, { x: 0, y: 3 }, { x: 29, y: 3 }, world);
+    for (const [tool, x, y] of [[Tool.POWER_PLANT, 0, 1], [Tool.WATER_TOWER, 2, 2], [Tool.POLICE_STATION, 3, 1], [Tool.FIRE_STATION, 5, 1], [Tool.HOSPITAL, 7, 1], [Tool.SCHOOL, 9, 1]] as const) {
+      expect(executeClick(tool, { x, y }, world).changedTiles.length).toBeGreaterThan(0);
+    }
+    if (park) executeClick(Tool.PARK, park, world);
+    return { world, home: stand(world, 'residential', HOME.x, 1) };
+  }
+
+  function stand(world: World, type: Building['type'], x: number, depth: number, level = 5): Building {
+    const footprint = Array.from({ length: depth }, (_, i) => ({ x, y: 3 - depth + i }));
+    for (const c of footprint) world.getMap().setTile(c.x, c.y, createTile(c.x, c.y, `zone_${type}` as TileType));
+    const building = world.getMap().getBuildings().addBuilding({
+      type, footprint, anchor: footprint[0], level, density: 0, age: DENSITY_COOLDOWN_INTERVALS, abandoned: false, frontage: 'S',
+      structureRect: { ...footprint[0], w: 1, h: depth },
+    })!;
+    world.markLaborDirty();
+    return building;
+  }
+
+  it.each([[13, 0], [17, 1]])('with a factory at x=%i is never emptied, and has density %i after 200 ticks', (x, density) => {
+    const { world, home } = street({ x: 15, y: 2 });
+    // Level 4 stands on the land of both places, and its 40 jobs for 25 people make homes wanted enough to get denser.
+    stand(world, 'industrial', x, 2, 4);
+    for (let i = 0; i < 200; i++) {
+      world.tick();
+      expect(home.abandoned).toBe(false);
+    }
+    expect(home).toMatchObject({ level: 5, density });
+    // The land under it is good enough, and only what the factory takes is in the way.
+    const lv = world.getLandValue();
+    expect(lv.getValueBeforeLosses(HOME.x, HOME.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[5]);
+    expect(lv.getValue(HOME.x, HOME.y) < LEVEL_THRESHOLDS[5]).toBe(density === 0);
+  });
+
+  it('that needs its shop outlives the end of the shop, and is emptied once when the shop is bulldozed', () => {
+    const { world, home } = street();
+    const shop = stand(world, 'commercial', HOME.x + 1, 1);
+    tickOneGrowthInterval(world);
+    expect(shop.abandoned).toBe(true); // Its own land is too poor for level 5, and shops gain nothing.
+    for (let i = 0; i < 100; i++) {
+      world.tick();
+      expect(home.abandoned).toBe(false);
+    }
+
+    expect(executeClick(Tool.BULLDOZE, shop.anchor, world).changedTiles).toHaveLength(1);
+    tickOneGrowthInterval(world);
+    for (let i = 0; i < 100; i++) {
+      world.tick();
+      expect(home.abandoned).toBe(true);
+    }
+  });
+});
+
 describe('World.tick() — congestion freezes growth, it never condemns', () => {
   /**
    * 1×1 building placed straight onto the (grass) tile that is already there: the
@@ -289,8 +353,9 @@ describe('World.tick() — congestion freezes growth, it never condemns', () => 
   // anchor recovers → re-occupy → the trips come back → abandon again.
   //
   // Arithmetic, all derived from source:
-  //   - Land value at the probe ANCHOR is ROAD proximity ONLY: no stations, no parks, and no
-  //     zone tiles anywhere, so the diversity, service and park terms are all 0. A south-
+  //   - Land value at the probe ANCHOR is ROAD proximity ONLY: no stations, no parks, no zone
+  //     tiles anywhere and no job within WORKPLACE_RADIUS (4) of it, so the diversity, service,
+  //     park and shop terms are all 0. A south-
   //     fronted modal lot spans y ∈ {0,1} with its anchor at (PROBE_X, 0) — the far corner
   //     from the road at y=2 — so the anchor sits at Chebyshev distance 2, NOT at the frontage
   //     cell's distance 1. Hence ROAD_WEIGHT · (1 − 2/(ROAD_RADIUS+1)) = 0.40 · 5/7 ≈ 0.28571
@@ -300,7 +365,7 @@ describe('World.tick() — congestion freezes growth, it never condemns', () => 
   //     is unemployed and the probe's 20 commuters really are out on the road.
   //   - Job capacity is consumed in ascending access-node order (laborMarket.ts) and every
   //     feeder node (x = RES_X0..RES_X0+5) sorts below the probe's (PROBE_X), so the feeders
-  //     fill job nodes x=27..32 and the probe is left the farthest one, x=33. Every one of the
+  //     fill job nodes x=29..34 and the probe is left the farthest one, x=35. Every one of the
   //     140 trips therefore crosses the corridor just east of the probe: load at (25,2) = 140
   //     → byte round(255 · 140 / TRAFFIC_CAPACITY) = round(71.4) = 71, well inside the 255
   //     clamp so the byte still measures the load.
@@ -312,7 +377,7 @@ describe('World.tick() — congestion freezes growth, it never condemns', () => 
   //     penalty ≈ 0.03417, which no longer exceeds the margin: the congested anchor climbs
   //     back to ≈ 0.25154 ≥ 0.25. Those two lines ARE the oscillation — byte 71 condemns, byte
   //     61 pardons, and the condemnation is what produces byte 61.
-  //   - The feeders are all level 1 and maxSupportedLevel floors at 1 (zoneGrowth.ts), so the
+  //   - The feeders are all level 1, which isUnderSupported never condemns (zoneGrowth.ts), so the
   //     load SOURCE can never abandon itself and the jam never self-clears.
   //   - No power plant and no zoning, deliberately: with no zone tile the growth loop's spawn
   //     and per-building branches never run at all, and the merge pass is blocked by its
@@ -322,7 +387,7 @@ describe('World.tick() — congestion freezes growth, it never condemns', () => 
   const WORLD_H = 6;
   const RES_X0 = 2;
   const RES_COLUMNS = 6;
-  const COM_X0 = 27;
+  const COM_X0 = 29;
   const COM_COLUMNS = 7;
   const PROBE_X = 24;
   const FEEDER_WORKERS = 2 * RES_COLUMNS * POPULATION_PER_LEVEL; // 12 modal L1 buildings
@@ -359,7 +424,7 @@ describe('World.tick() — congestion freezes growth, it never condemns', () => 
     const lv = world.getLandValue();
     const out: number[] = [];
     for (let y = 0; y < WORLD_H; y++) {
-      for (let x = 0; x < WORLD_W; x++) out.push(lv.getUncongestedValue(x, y));
+      for (let x = 0; x < WORLD_W; x++) out.push(lv.getValueBeforeLosses(x, y));
     }
     return out;
   }
@@ -388,7 +453,7 @@ describe('World.tick() — congestion freezes growth, it never condemns', () => 
     const lv = world.getLandValue();
     // The gap between these two lines is the whole defect: the growth input says "too
     // congested to be a level 2 here", the verdict input says "this land supports a level 2".
-    expect(lv.getUncongestedValue(probeAnchor.x, probeAnchor.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[2]);
+    expect(lv.getValueBeforeLosses(probeAnchor.x, probeAnchor.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[2]);
     expect(lv.getValue(probeAnchor.x, probeAnchor.y)).toBeLessThan(LEVEL_THRESHOLDS[2]);
     expect(world.getPopulation()).toBe(TOTAL_POPULATION);
 
@@ -539,7 +604,7 @@ describe('World.tick() — congestion freezes growth, it never condemns', () => 
         world.markLaborDirty();
         world.recomputeLandValueIfDirty();
         const lv = world.getLandValue();
-        expect(lv.getUncongestedValue(probeAnchor.x, probeAnchor.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[2]);
+        expect(lv.getValueBeforeLosses(probeAnchor.x, probeAnchor.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[2]);
         expect(lv.getValue(probeAnchor.x, probeAnchor.y)).toBeLessThan(LEVEL_THRESHOLDS[2]);
 
         const abandonedSamples: boolean[] = [];

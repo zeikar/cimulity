@@ -183,6 +183,21 @@ describe('World.tick() — land value gating of growth', () => {
     expect(farBuilding1).toBeNull();
     expect(farBuilding2).toBeNull();
   });
+
+  it('70% land value takes industry from level 4 to 5, but not a shop', () => {
+    const world = new World(12, 6, { regenerate: false });
+    seedServedCluster(world);
+    const [shop, factory] = [SERVED_C, SERVED_I].map((at) => world.getMap().getBuildings().addBuilding({
+      type: at === SERVED_C ? 'commercial' : 'industrial', footprint: [at], anchor: at, level: 4, density: 0, age: 2 * GROWTH_COOLDOWN_INTERVALS,
+      abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: 1 },
+    })!);
+    vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0, commercial: 1, industrial: 1 });
+    for (const read of ['getValue', 'getValueBeforeLosses'] as const) vi.spyOn(world.getLandValue(), read).mockReturnValue(0.7);
+
+    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    expect([shop.level, factory.level]).toEqual([4, 5]);
+    expect([shop.abandoned, factory.abandoned]).toEqual([false, false]);
+  });
 });
 
 describe('World.tick() — density tier', () => {
@@ -2145,22 +2160,21 @@ describe('World.tick() — power gate: merge blocked without power, succeeds wit
  * age ≥ DENSITY_COOLDOWN_INTERVALS, density 0 below the 1-wide lot's tier cap of 1, powered,
  * watered, all four coverages.
  *
- * The park moves one cell out from seedServedCluster's default. At the default the R anchor's
- * inputs sum to 0.8267 + 0.25*(1 - 1/5) = 1.0268 and clamp to 1.0, so the clamp absorbs part
- * of any congestion penalty (clamped jammed value 0.8553 — still over the gate, and the jam
- * test would be vacuous). One cell farther the boost is 0.25*(1 - 2/5) = 0.15, the sum is
- * 0.9767 < 1, and the penalty applies in full.
+ * The park moves three cells out from seedServedCluster's default. At the default the R anchor's
+ * inputs sum past 1 and clamp, so the clamp would absorb part of any congestion penalty. At
+ * Chebyshev 4 the boost is 0.25*(1 - 4/5) = 0.05, and with 0.08 from the shop next door the sum
+ * is 0.8267 + 0.05 + 0.08 = 0.9567 < 1, so the penalty applies in full.
  */
 function seedDensityCongestionFixture(world: World): {
   /** TrafficMap's retained backing array — write the synthetic congestion byte here. */
   trafficRaw: Uint8Array;
   /** Flat index of the R parcel's frontage road cell (SERVED_R.x, 2). */
   frontageIndex: number;
-  /** The R anchor's land value with the congestion term removed — the sweep's input. */
-  uncongestedLv: number;
+  /** The R anchor's land value before its losses — the sweep's input. */
+  beforeLosses: number;
 } {
   const map = world.getMap();
-  seedServedCluster(world, { x: 5, y: 0 }); // Chebyshev 2 from SERVED_R — see above
+  seedServedCluster(world, { x: 3, y: 5 }); // Chebyshev 4 from SERVED_R — see above
 
   map.getBuildings().addBuilding({
     type: 'residential',
@@ -2174,8 +2188,8 @@ function seedDensityCongestionFixture(world: World): {
     structureRect: { x: SERVED_R.x, y: SERVED_R.y, w: 1, h: 1 },
   });
   // Same C/I demand seeders as the density-advance tests above — they keep residential demand
-  // over DENSITY_DEMAND_THRESHOLD and are themselves supported at level 4 (uncongested lv 1.0
-  // at both anchors), so the sweep never freezes the jobs out from under the R parcel.
+  // over DENSITY_DEMAND_THRESHOLD and are themselves supported at level 4 (seedServedCluster
+  // asserts 0.85 at both anchors), so the sweep never freezes the jobs out from under the R parcel.
   map.getBuildings().addBuilding({
     type: 'commercial',
     footprint: [SERVED_C],
@@ -2205,19 +2219,22 @@ function seedDensityCongestionFixture(world: World): {
   // 0.50 measured against a threshold of 0.375 — demand is not what either phase turns on.
   expect(world.getDemand().residential).toBeGreaterThanOrEqual(DENSITY_DEMAND_THRESHOLD);
   // road 0.40*(1 - 1/7) + diversity 0.10*(2/3) + service 0.50*(213+191+234+213)/1020
-  // + park 0.25*(1 - 2/5) = 0.3429 + 0.0667 + 0.4172 + 0.15 = 0.9767.
-  const uncongestedLv = world.getLandValue().getUncongestedValue(SERVED_R.x, SERVED_R.y);
+  // + park 0.25*(1 - 4/5) + shop 0.10*(1 - 1/5) = 0.3429 + 0.0667 + 0.4172 + 0.05 + 0.08 = 0.9567.
+  const beforeLosses = world.getLandValue().getValueBeforeLosses(SERVED_R.x, SERVED_R.y);
   // Supported at max level, so the abandonment sweep (which reads exactly this) lets the
   // parcel through to the density branch in BOTH phases...
-  expect(uncongestedLv).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
+  expect(beforeLosses).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
   // ...and strictly under the clamp, so the jam phase's penalty is not partly swallowed by it.
-  expect(uncongestedLv).toBeLessThan(1);
+  expect(beforeLosses).toBeLessThan(1);
 
   // Materialise the retained byte array identically in both phases (getTrafficMap() drains;
   // getRaw() does not, so every later read of it is the seeded state, never a self-triggered
   // recompute).
-  return { trafficRaw: world.getTrafficMap().getRaw(), frontageIndex: 2 * map.getWidth() + SERVED_R.x, uncongestedLv };
+  return { trafficRaw: world.getTrafficMap().getRaw(), frontageIndex: 2 * map.getWidth() + SERVED_R.x, beforeLosses };
 }
+
+/** What the factory two tiles from SERVED_R takes from it in that fixture, jammed or not. */
+const FACTORY_LOSS = 0.10 * (3 / 5);
 
 /**
  * ONE fixture for the two congestion-SEAM tests below — the blocking/relief pair and the
@@ -2286,7 +2303,7 @@ function seedCongestionSeamFixture(world: World, probeLevel: number): {
   // reachable from the probe's frontage: buildingCapacity(level 4) = 2*1*4*5 = 40 jobs,
   // keeping a reachable-vacancy surplus at BOTH probe levels — net 20 against the L2 probe's
   // 20 workers and net 10 against the L3 probe's 30 — so the labor axis never closes the gate
-  // on its own. Level 5 would exceed maxSupportedLevel at this anchor (lv ≈ 0.72) and
+  // on its own. Level 5 would be under-supported at this anchor (lv ≈ 0.72) and
   // abandon on the first sweep, which would silently make the callers vacuous. Its footprint
   // is left UNZONED, so the growth loop never visits it and it neither ages nor grows.
   expect(map.getBuildings().addExistingBuilding({
@@ -2329,7 +2346,7 @@ function seedCongestionSeamFixture(world: World, probeLevel: number): {
   // The recompute above drains traffic, which is NOT dirty, so the still-zero congestion map
   // leaves the stored value uncongested and the two reads agree.
   const uncongestedLv = 0.40 * (6 / 7) + 0.10 * (1 / 3) + 0.50 * (340 / 1020);
-  expect(world.getLandValue().getUncongestedValue(5, 1)).toBeCloseTo(uncongestedLv, 6);
+  expect(world.getLandValue().getValueBeforeLosses(5, 1)).toBeCloseTo(uncongestedLv, 6);
 
   return { probeId: PROBE_ID, trafficRaw: world.getTrafficMap().getRaw(), frontageIndex: 2 * W + 5, uncongestedLv };
 }
@@ -2421,7 +2438,7 @@ describe('World.tick() — congestion-suppressed land value gates level-up', () 
 
     // Precondition: uncongested, this anchor SUPPORTS level 3 — so anything that condemns the
     // probe below can only have come from the congestion term.
-    expect(world.getLandValue().getUncongestedValue(5, 1)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[3]);
+    expect(world.getLandValue().getValueBeforeLosses(5, 1)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[3]);
 
     const POPULATION_BEFORE = world.getPopulation(); // 30 (probe) + 40 (commercial) = 70
     expect(POPULATION_BEFORE).toBe(buildingCapacity(map.getBuildings().getBuilding(PROBE_ID)!) + 40);
@@ -2481,12 +2498,12 @@ describe('World.tick() — congestion-suppressed land value gates level-up', () 
     // land-value gate closing.
     const world = new World(12, 6, { regenerate: false });
     const map = world.getMap();
-    const { trafficRaw, frontageIndex, uncongestedLv } = seedDensityCongestionFixture(world);
+    const { trafficRaw, frontageIndex, beforeLosses } = seedDensityCongestionFixture(world);
 
     // Nothing written to trafficRaw — that write is the ONLY difference from the jam test.
     expect(trafficRaw[frontageIndex]).toBe(0);
-    // With no congestion the growth gates' congested read equals the sweep's uncongested one.
-    expect(world.getLandValue().getValue(SERVED_R.x, SERVED_R.y)).toBe(uncongestedLv);
+    // With no congestion the growth gates read the sweep's value less what the factory takes.
+    expect(world.getLandValue().getValue(SERVED_R.x, SERVED_R.y)).toBeCloseTo(beforeLosses - FACTORY_LOSS, 6);
     expect(world.getLandValue().getValue(SERVED_R.x, SERVED_R.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick(); // → tick 8, first growth tick
@@ -2502,25 +2519,25 @@ describe('World.tick() — congestion-suppressed land value gates level-up', () 
     // Mutation half of the pair. Identical fixture, identical everything, plus one byte.
     //
     // This is the case Task 2's density gate exists for, and it is only REACHABLE because the
-    // sweep reads the uncongested value: at the congested 0.8052 the parcel is
+    // sweep reads the value before losses: at the congested 0.7252 the parcel is
     // isUnderSupported at level 5, so under the old sweep it went derelict and the branch was
     // dead code. Now it survives, reaches the density branch, and the branch's own congested
     // land-value term is what holds it at density 0.
     const world = new World(12, 6, { regenerate: false });
     const map = world.getMap();
-    const { trafficRaw, frontageIndex, uncongestedLv } = seedDensityCongestionFixture(world);
+    const { trafficRaw, frontageIndex, beforeLosses } = seedDensityCongestionFixture(world);
 
     trafficRaw[frontageIndex] = 255; // full congestion on the parcel's frontage road (3,2)
     world.markLandValueDirty();
     // getLandValue() lazy-allocates but does NOT drain — without this the read below is stale.
     world.recomputeLandValueIfDirty();
 
-    // 0.9767 - 0.20*(255/255)*(1 - 1/7) = 0.9767 - 0.1714 = 0.8052, under the 0.85 gate.
+    // 0.9567 - 0.06 - 0.20*(255/255)*(1 - 1/7) = 0.8967 - 0.1714 = 0.7252, under the 0.85 gate.
     const jammedLv = world.getLandValue().getValue(SERVED_R.x, SERVED_R.y);
-    expect(jammedLv).toBeCloseTo(uncongestedLv - 0.20 * (6 / 7), 6);
+    expect(jammedLv).toBeCloseTo(beforeLosses - FACTORY_LOSS - 0.20 * (6 / 7), 6);
     expect(jammedLv).toBeLessThan(LEVEL_THRESHOLDS[ZONE_MAX_LEVEL]);
     // The sweep's own input is untouched by the byte, so the parcel is still supported.
-    expect(world.getLandValue().getUncongestedValue(SERVED_R.x, SERVED_R.y)).toBe(uncongestedLv);
+    expect(world.getLandValue().getValueBeforeLosses(SERVED_R.x, SERVED_R.y)).toBe(beforeLosses);
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL - 1; i++) world.tick();
     // Tick 8 is inside the TRAFFIC_INTERVAL = 16 window, so the byte the growth pass is about

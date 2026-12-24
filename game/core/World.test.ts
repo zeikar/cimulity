@@ -3448,10 +3448,11 @@ describe('World.reset() — traffic clear (common block)', () => {
 /**
  * Corridor fixture shared by the traffic-feedback tests: 8×6 world, road row at y=2 with a
  * power plant below it, a level-4 residential origin at (0,1) and — with `withJobs` — a level-4 commercial job
- * destination at (5,1). Without the destination the labor matcher produces no commute
+ * destination at (7,1). Without the destination the labor matcher produces no commute
  * flows, so the road row stays at zero congestion: the control for every penalty
- * assertion. Both variants have identical tiles, structures and (zero) coverage, so
- * congestion is the ONLY land-value input that differs between them.
+ * assertion. Both variants have identical tiles, structures and (zero) coverage, and the
+ * shop is more than WORKPLACE_RADIUS from the home and from the tile (2,1) that the tests
+ * read, so congestion is the ONLY land-value input there that differs between them.
  */
 function makeCorridorWorld(opts: { withJobs: boolean }): World {
   const world = new World(8, 6, { regenerate: false });
@@ -3467,9 +3468,9 @@ function makeCorridorWorld(opts: { withJobs: boolean }): World {
   if (opts.withJobs) {
     map.getBuildings().addExistingBuilding({
       id: 2, type: 'commercial',
-      footprint: [{ x: 5, y: 1 }], anchor: { x: 5, y: 1 },
+      footprint: [{ x: 7, y: 1 }], anchor: { x: 7, y: 1 },
       level: 4, density: 0, age: 0, abandoned: false, frontage: 'S',
-      structureRect: { x: 5, y: 1, w: 1, h: 1 },
+      structureRect: { x: 7, y: 1, w: 1, h: 1 },
     });
   }
   // Mirrors what the growth pass and CommandDispatcher do after a building change.

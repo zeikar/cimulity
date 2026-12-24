@@ -3,14 +3,14 @@
  * keeps its own gates, and growthBlockers.test.ts plays whole cities to prove that the two agree.
  */
 
-import type { Building } from './Building';
+import type { Building, BuildingType } from './Building';
 import type { World } from './World';
 import { DENSITY_DEMAND_BAR, GROWTH_DEMAND_THRESHOLD } from './Demand';
 import { isBuildingPowered } from './PowerMap';
 import { isBuildingWatered } from './WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { FUNDING_FULL_PER_MILLE } from './serviceFunding';
-import { LEVEL_THRESHOLDS, ZONE_MAX_LEVEL } from './growthConstants';
+import { ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { lotBboxOf } from './buildingFootprint';
 import { canExtendStructure, hasFrontageRoadAccess, maxDensityForLot } from './zoneGrowth';
 import { isDowntown } from './downtown';
@@ -20,8 +20,8 @@ export type GrowthBlocker =
   | 'police' | 'fire' | 'hospital' | 'school' | 'land-value' | 'demand' | 'density-demand';
 
 /** Land value the next step of an occupied building needs. */
-export function landValueForNextStep(level: number): number {
-  return LEVEL_THRESHOLDS[Math.min(level + 1, ZONE_MAX_LEVEL)];
+export function landValueForNextStep(type: BuildingType, level: number): number {
+  return landValueNeeded(type, Math.min(level + 1, ZONE_MAX_LEVEL));
 }
 
 /** Empty when nothing is in the way: the building then grows once it has waited long enough. */
@@ -41,7 +41,7 @@ export function growthBlockers(world: World, building: Building): GrowthBlocker[
   if (world.getFireCoverageMap().getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW) blockers.push('fire');
   if (world.getHospitalCoverageMap().getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW) blockers.push('hospital');
   if (world.getSchoolCoverageMap().getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW) blockers.push('school');
-  if (world.getLandValue().getValue(x, y) < landValueForNextStep(building.level)) blockers.push('land-value');
+  if (world.getLandValue().getValue(x, y) < landValueForNextStep(building.type, building.level)) blockers.push('land-value');
   const demand = world.getDemand()[building.type];
   if (demand <= GROWTH_DEMAND_THRESHOLD) blockers.push('demand');
   else if (densifying && demand < DENSITY_DEMAND_BAR[building.type] && !isDowntown(world.getStructureMap(), x, y)) blockers.push('density-demand');
