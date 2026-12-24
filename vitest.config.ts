@@ -65,6 +65,7 @@ export default defineConfig({
         'game/render/seeThrough.ts',
         'game/render/BuildingOutline.ts',
         'game/render/areaOutline.ts',
+        'game/render/silhouetteContour.ts',
         'game/render/gridLines.ts',
         'game/render/mapEdge.ts',
         'game/render/life/carTraffic.ts',
