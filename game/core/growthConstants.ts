@@ -21,11 +21,6 @@ export function landValueNeeded(type: BuildingType, level: number): number {
   return LEVEL_THRESHOLDS[type === 'industrial' ? level - 1 : level];
 }
 
-// Minimum depth-cap for a structure: even a 1-wide lot may grow its structure
-// up to this many cells deep. Wider lots (after merge) raise the cap to match
-// their width axis, so structures stay roughly square — see canExtendStructure.
-export const MIN_STRUCTURE_DEPTH_CAP = 2;
-
 /**
  * Population contribution per zone level point — the display/economy basis
  * `POPULATION_PER_TILE_LEVEL` derives from. The chain now runs
@@ -40,15 +35,22 @@ export const POPULATION_PER_LEVEL = 10;
 /**
  * Population/workforce contribution per structure TILE per level — the unit
  * `buildingCapacity` (buildingCapacity.ts) multiplies by structure-rect area
- * and level. Half of `POPULATION_PER_LEVEL` because the modal unmerged
- * building's `structureRect` is exactly 2 tiles (`greedyDepthLot` only walks
- * the depth axis, so every unmerged lot is 1 wide; the depth cap floors at
- * `MIN_STRUCTURE_DEPTH_CAP = 2`): `2 tiles * level * 5 == level * 10`, so the
- * modal SETTLED building's capacity is numerically unchanged from the old
- * `level * POPULATION_PER_LEVEL` formula.
+ * and level. Half of `POPULATION_PER_LEVEL`, so a house that is one tile wide
+ * and two deep, as on a long lot, holds `level * POPULATION_PER_LEVEL`. In a
+ * block of 4x4 tiles a house stands on one tile and holds half of that.
  */
 export const POPULATION_PER_TILE_LEVEL = POPULATION_PER_LEVEL / 2;
 
+/** Longest side of what two neighbours build when they join. A saved building that is larger stays as it is. */
+export const JOINED_MAX_TILES = 3;
+
 export function stagger(id: number): number {
   return ((id ^ (id >>> 16)) * 2654435761 >>> 0) % 7;
+}
+
+/** Growth passes in which the free land of a home zone fills: each tile has its turn in one of them. */
+export const HOME_TURNS = 3;
+
+export function isHomeTurn(x: number, y: number, pass: number): boolean {
+  return ((Math.imul((x * 73856093) ^ (y * 19349663), 2654435761) >>> 20) + pass) % HOME_TURNS === 0;
 }

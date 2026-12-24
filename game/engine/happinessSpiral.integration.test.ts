@@ -55,7 +55,7 @@ describe('happiness cannot cause a death spiral', () => {
   });
 
   it('a town that outgrows its upkeep before the money runs out does so at any happiness', () => {
-    // $586 is just enough at neutral happiness. A slower town would run out first, and unpaid upkeep freezes growth for good.
+    // $1,170 is just enough at neutral happiness. A slower town would run out first, and unpaid upkeep freezes growth for good.
     const populationAfter = (forced: Forced) => {
       pin.happiness = forced;
       const world = new World(30, 30, { regenerate: false });
@@ -72,13 +72,13 @@ describe('happiness cannot cause a death spiral', () => {
       executeDrag(Tool.ZONE_COMMERCIAL, { x: 13, y: 6 }, { x: 15, y: 7 }, world);
       executeDrag(Tool.ZONE_INDUSTRIAL, { x: 16, y: 6 }, { x: 18, y: 7 }, world);
       for (let x = 2; x <= 14; x += 2) place(world, Tool.POLICE_STATION, x, 25);
-      world.setMoney(586);
+      world.setMoney(1170);
       run(world, 900);
       expect(world.getServiceFundingPerMille()).toBe(1000);
       return world.getPopulation();
     };
     const usual = populationAfter(neutral);
-    expect(usual).toBeGreaterThan(300);
+    expect(usual).toBeGreaterThan(200);
     expect(populationAfter(lowest)).toBeGreaterThanOrEqual(usual * 0.95);
     expect(populationAfter(null)).toBeGreaterThanOrEqual(usual * 0.95);
   });
@@ -90,14 +90,17 @@ describe('happiness cannot cause a death spiral', () => {
       run(w, 400);
       for (const i of [1, 3, 6, 7]) zoneBlock(w, i);
     }],
-    ['a broke town that cannot pay for twelve extra stations until it removes them', 1200, (w: World) => {
+    ['a broke town that cannot pay for twenty extra stations until it removes them', 1200, (w: World) => {
       servicedTown(w, 2);
       run(w, 16);
       for (let x = 1; x < 25; x += 2) place(w, Tool.POLICE_STATION, x, 23);
+      for (const y of [1, 3, 5, 7, 13, 15, 17, 19]) place(w, Tool.POLICE_STATION, 23, y);
       w.setMoney(0);
       run(w, 600);
       expect(w.getServiceFundingPerMille()).toBeLessThan(1000);
       executeDrag(Tool.BULLDOZE, { x: 1, y: 23 }, { x: 24, y: 24 }, w);
+      executeDrag(Tool.BULLDOZE, { x: 23, y: 1 }, { x: 24, y: 8 }, w);
+      executeDrag(Tool.BULLDOZE, { x: 23, y: 13 }, { x: 24, y: 20 }, w);
     }],
     ['police missing for 240 ticks', 800, (w: World) => {
       servicedTown(w, 8);

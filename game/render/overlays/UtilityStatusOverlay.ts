@@ -14,8 +14,9 @@
  * spawn (the spawn frontage gate). Conversely a powered empty zone is ALWAYS road-adjacent, so
  * "powered but roadless" cannot happen. Both gates follow lot COVERAGE via
  * classifyEmptyZoneSpawnBlock: it finds the frontage seed whose road-fronting lot (grown along
- * contiguous same-type empty cells) would cover this tile, and takes the road AND power verdicts on
- * that seed — because the spawner checks power on the seed and the lot then absorbs deeper cells.
+ * contiguous same-type empty cells that no other street takes) would cover this tile, and takes the
+ * road AND power verdicts on that seed — because the spawner checks power on the seed and the lot then
+ * absorbs deeper cells. Land that the lot of a standing building will take has no icon.
  * So interior cells of a deep lot are NOT mislabeled (neither a road glyph nor a false bolt); a
  * road across unzoned land does not count (contiguity required); terrain is ignored. Thus on flat ground:
  *   - no road-fronting lot reaches the tile → road glyph (build/extend a road; also unblocks power),

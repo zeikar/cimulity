@@ -52,7 +52,7 @@ export function listNames(names: readonly string[]): string {
   return names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** A price on a toolbar button, which has room for six characters: "81,000", then "243K" and "2.2M". */
+/** A price on a toolbar button, which has room for six characters: "36,000", then "108K" and "2.2M". */
 export function shortPrice(cost: number): string {
   return cost < 100_000 ? formatNumber(cost) : cost.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 }

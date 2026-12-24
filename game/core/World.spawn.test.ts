@@ -1,3 +1,8 @@
+/**
+ * A home tile has its turn in one of three passes (isHomeTurn). The one at (1, 0), which most tests here zone, comes
+ * in the first.
+ */
+
 import { describe, it, expect } from 'vitest';
 import { World, ZONE_GROWTH_INTERVAL, ZONE_MAX_LEVEL, DAYS_PER_MONTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP } from './World';
 import { GROWTH_COOLDOWN_INTERVALS, LEVEL_THRESHOLDS } from './growthConstants';
@@ -195,9 +200,10 @@ describe('World.tick() — zone growth', () => {
   it('spawn is exempt from the funding freeze: a zero-funded coincident settlement + growth tick still creates the building', () => {
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
-    map.setTile(2, 0, createTile(2, 0, TileType.ROAD));
-    seedPower(world, 2, 1); // plant at (2,1)–(3,2) powers road (2,0)
+    // (0,0): a home tile whose turn is in every third pass, as this one is.
+    map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
+    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
+    seedPower(world, 1, 1); // plant at (1,1)–(2,2) powers road (1,0)
     // Proves the plant landed, and that the month is owed with nothing to pay it from.
     expect(world.monthlyUpkeep()).toBe(POWER_PLANT_UPKEEP + ROAD_UPKEEP);
     expect(world.monthlyTaxIncome()).toBe(0);
@@ -208,7 +214,7 @@ describe('World.tick() — zone growth', () => {
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
 
     expect(world.getServiceFundingPerMille()).toBe(0);
-    expect(map.getBuildings().getBuildingAt(1, 0)?.level).toBe(1);
+    expect(map.getBuildings().getBuildingAt(0, 0)?.level).toBe(1);
   });
 
   it('zone with no orthogonal ROAD neighbor stays level 0 across multiple growth intervals', () => {
@@ -368,32 +374,32 @@ describe('WorldTickResult.changedTiles — canonical delta', () => {
 
   it('tick with both DIRT-heal AND zone-growth mutations reports all changed coords; changed === changedTiles.length', () => {
     // Arrange a map where:
-    //   (0,0) = ZONE_RESIDENTIAL (level 0), road-adjacent → will grow on tick ZONE_GROWTH_INTERVAL
-    //   (1,0) = ROAD
-    //   (2,0) = DIRT → will heal on every tick
+    //   (1,0) = ZONE_RESIDENTIAL (level 0), road-adjacent → will grow on tick ZONE_GROWTH_INTERVAL
+    //   (2,0) = ROAD
+    //   (3,0) = DIRT → will heal on every tick
     // We advance to tick ZONE_GROWTH_INTERVAL - 1 without the DIRT tile, then place
     // the DIRT tile just before the final tick so it heals on the same tick that
     // growth fires.
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
-    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    seedPower(world, 1, 1); // plant at (1,1)–(2,2) powers road (1,0)
+    map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
+    map.setTile(2, 0, createTile(2, 0, TileType.ROAD));
+    seedPower(world, 2, 1); // plant at (2,1)–(3,2) powers road (2,0)
 
     // Advance to one tick before the first growth tick.
     for (let i = 0; i < ZONE_GROWTH_INTERVAL - 1; i++) world.tick();
 
     // Now place the DIRT tile; it will heal on the very next tick (= tick ZONE_GROWTH_INTERVAL).
-    map.setTile(2, 0, createTile(2, 0, TileType.DIRT));
+    map.setTile(3, 0, createTile(3, 0, TileType.DIRT));
 
     const result = world.tick(); // tick ZONE_GROWTH_INTERVAL: dirt heals + zone grows
 
-    // Exactly 2 mutations: the DIRT heal at (2,0) and the zone level-up at (0,0).
+    // Exactly 2 mutations: the DIRT heal at (3,0) and the new building at (1,0).
     expect(result.changedTiles.length).toBe(2);
     expect(result.changedTiles).toEqual(
       expect.arrayContaining([
-        { x: 2, y: 0 },
-        { x: 0, y: 0 },
+        { x: 3, y: 0 },
+        { x: 1, y: 0 },
       ]),
     );
     // Hard contract: changed is always changedTiles.length
@@ -405,13 +411,13 @@ describe('World.tick() — building creation and changedBuildingIds', () => {
   it('zone-grows-creates-building: first growth tick on a road-adjacent zone creates a building at level 1', () => {
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
-    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    seedPower(world, 1, 1);
+    map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
+    map.setTile(2, 0, createTile(2, 0, TileType.ROAD));
+    seedPower(world, 2, 1);
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
 
-    const building = map.getBuildings().getBuildingAt(0, 0);
+    const building = map.getBuildings().getBuildingAt(1, 0);
     expect(building).not.toBeNull();
     expect(building?.level).toBe(1);
     expect(building?.type).toBe('residential');
@@ -420,15 +426,15 @@ describe('World.tick() — building creation and changedBuildingIds', () => {
   it('changedBuildingIds emission: growth tick emits the created building id in WorldTickResult', () => {
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
-    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    seedPower(world, 1, 1);
+    map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
+    map.setTile(2, 0, createTile(2, 0, TileType.ROAD));
+    seedPower(world, 2, 1);
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL - 1; i++) world.tick();
     const result = world.tick();
 
     expect(result.changedBuildingIds.length).toBeGreaterThanOrEqual(1);
-    const building = map.getBuildings().getBuildingAt(0, 0);
+    const building = map.getBuildings().getBuildingAt(1, 0);
     expect(building).not.toBeNull();
     expect(result.changedBuildingIds).toContain(building!.id);
   });
@@ -666,28 +672,28 @@ describe('World.tick() — no-building branch creates level-1 building', () => {
   it('zone tile next to road with no building: one tick creates level-1 building AND coord in changedTiles', () => {
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
-    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    seedPower(world, 1, 1);
+    map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
+    map.setTile(2, 0, createTile(2, 0, TileType.ROAD));
+    seedPower(world, 2, 1);
 
     // Advance to the first growth tick
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
 
-    const building = map.getBuildings().getBuildingAt(0, 0);
+    const building = map.getBuildings().getBuildingAt(1, 0);
     expect(building).not.toBeNull();
     expect(building!.level).toBe(1);
     // The creation tick result — need to capture it
     // Re-run from scratch to capture the result
     const world2 = new World(4, 4, { regenerate: false });
     const map2 = world2.getMap();
-    map2.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
-    map2.setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    seedPower(world2, 1, 1);
+    map2.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
+    map2.setTile(2, 0, createTile(2, 0, TileType.ROAD));
+    seedPower(world2, 2, 1);
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL - 1; i++) world2.tick();
     const result = world2.tick(); // the creation tick
 
-    expect(result.changedTiles).toContainEqual({ x: 0, y: 0 });
+    expect(result.changedTiles).toContainEqual({ x: 1, y: 0 });
     expect(result.changedBuildingIds.length).toBeGreaterThanOrEqual(1);
   });
 });

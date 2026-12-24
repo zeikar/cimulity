@@ -70,7 +70,7 @@ describe('happiness moves migration', () => {
 
   it('losing a service that empties homes lowers happiness, and rebuilding it brings happiness back', () => {
     const world = flatWorld();
-    servicedTown(world, 8);
+    servicedTown(world, 7);
     run(world, 600);
     const before = world.getHappiness();
     executeClick(Tool.BULLDOZE, { x: 7, y: 7 }, world);

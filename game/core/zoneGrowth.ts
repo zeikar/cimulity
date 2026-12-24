@@ -2,8 +2,8 @@ import type { World } from './World';
 import type { Building, BuildingType } from './Building';
 import { TileType } from './Tile';
 import type { Frontage, Rect } from './buildingFootprint';
-import { lotBboxOf } from './buildingFootprint';
-import { MIN_STRUCTURE_DEPTH_CAP, landValueNeeded } from './growthConstants';
+import { contains, exactUnion, lotBboxOf } from './buildingFootprint';
+import { landValueNeeded } from './growthConstants';
 
 export function depthAxisFromFrontage(frontage: Frontage): { dx: number; dy: number } {
   switch (frontage) {
@@ -66,55 +66,109 @@ export function countRoadsOnFace(rect: Rect, frontage: Frontage, world: World): 
   return count;
 }
 
-/**
- * Max cells a greedy-depth lot spans (frontage seed + interior, measured along the depth axis).
- * Shared with hasSpawnRoadAccess so the overlay's road cue uses the same reach the spawner does.
- */
+/** Tiles from the street to the end of the deepest lot. */
 const LOT_MAX_DEPTH = 4;
 
+const DIRECTIONS = [
+  { side: 'S', dx: 0, dy: 1 },
+  { side: 'E', dx: 1, dy: 0 },
+  { side: 'W', dx: -1, dy: 0 },
+  { side: 'N', dx: 0, dy: -1 },
+] as const;
+
+/**
+ * Whether land equally far from two streets belongs to the one along x (north or south of it): the longer side of its
+ * zone wins, on a square a coin that is the same for the whole block.
+ */
+function streetAlongX(x: number, y: number, type: TileType, world: World): boolean {
+  const map = world.getMap();
+  const run = (dx: number, dy: number) => {
+    let n = 0;
+    while (map.getTile(x + dx * (n + 1), y + dy * (n + 1))?.type === type) n++;
+    return n;
+  };
+  const [w, e, n, s] = [run(-1, 0), run(1, 0), run(0, -1), run(0, 1)];
+  if (w + e !== n + s) return w + e > n + s;
+  return (Math.imul(((x - w) * 73856093) ^ ((y - n) * 19349663), 2654435761) >>> 16) % 2 === 0;
+}
+
+/**
+ * Whether land with `steps` tiles between it and the street at its `own` side belongs to the lots of another street: a
+ * nearer one, or one round the corner that is as near and has the longer side. Only over ground that a lot from there
+ * could cross.
+ */
+function belongsToAnotherStreet(x: number, y: number, steps: number, own: Frontage, type: TileType, world: World): boolean {
+  const map = world.getMap();
+  const terrain = world.getTerrain();
+  const isWater = (cx: number, cy: number) => world.isWater(cx, cy);
+  const height = terrain.getRenderHeight(x, y);
+  const isAlongX = (side: Frontage) => side === 'N' || side === 'S';
+  return DIRECTIONS.some(({ side, dx, dy }) => {
+    if (side === own) return false;
+    for (let step = 1; step <= steps + 1; step++) {
+      const tile = map.getTile(x + dx * step, y + dy * step);
+      if (tile?.type === TileType.ROAD) {
+        return step <= steps || (isAlongX(side) !== isAlongX(own) && streetAlongX(x, y, type, world) === isAlongX(side));
+      }
+      if (tile?.type !== type || terrain.getRenderHeight(tile.x, tile.y) !== height || !terrain.isFlatTile(tile.x, tile.y, isWater)) return false;
+      const there = map.getBuildings().getBuildingAt(tile.x, tile.y);
+      if (there !== null && there.frontage !== side) return false; // it faces another street and will never take this land
+    }
+    return false;
+  });
+}
+
+/**
+ * The lot of a building: the ground it stands on (`built`) and the land straight behind it, up to LOT_MAX_DEPTH tiles
+ * from the street, as far as it is free or its own already, flat, of the same zone and not the land of another street.
+ */
+export function lotOf(built: Rect, frontage: Frontage, type: TileType, world: World, ownId: number | null = null): Rect {
+  const map = world.getMap();
+  const terrain = world.getTerrain();
+  const isWater = (x: number, y: number) => world.isWater(x, y);
+  const { dx, dy } = depthAxisFromFrontage(frontage);
+  const height = terrain.getRenderHeight(built.x, built.y);
+  const free = (x: number, y: number, steps: number) =>
+    map.getTile(x, y)?.type === type &&
+    (map.getBuildings().getBuildingAt(x, y)?.id ?? ownId) === ownId &&
+    terrain.getRenderHeight(x, y) === height &&
+    terrain.isFlatTile(x, y, isWater) &&
+    !belongsToAnotherStreet(x, y, steps, frontage, type, world);
+  let lot = built;
+  for (let depth = structureDepth(built, frontage); depth < LOT_MAX_DEPTH; depth++) {
+    const row: Rect = {
+      x: dx < 0 ? lot.x - 1 : dx > 0 ? lot.x + lot.w : lot.x,
+      y: dy < 0 ? lot.y - 1 : dy > 0 ? lot.y + lot.h : lot.y,
+      w: dx === 0 ? lot.w : 1,
+      h: dy === 0 ? lot.h : 1,
+    };
+    if (!footprintCells(row).every(({ x, y }) => free(x, y, depth))) break;
+    lot = exactUnion(lot, row)!;
+  }
+  return lot;
+}
+
+/** The lot of a new building beside the road on its `frontage` side. */
 export function greedyDepthLot(
   seed: { x: number; y: number },
   frontage: Frontage,
   seedTileType: TileType,
   world: World,
 ): Rect | null {
-  const map = world.getMap();
-  const terrain = world.getTerrain();
-  const isWater = (x: number, y: number) => world.isWater(x, y);
-  const { dx, dy } = depthAxisFromFrontage(frontage);
-  const anchorHeight = terrain.getRenderHeight(seed.x, seed.y);
-
-  const cells: Array<{ x: number; y: number }> = [{ x: seed.x, y: seed.y }];
-
-  for (let step = 1; step < LOT_MAX_DEPTH; step++) {
-    const nx = seed.x + dx * step;
-    const ny = seed.y + dy * step;
-    const tile = map.getTile(nx, ny);
-    if (tile === null) break;
-    if (tile.type !== seedTileType) break;
-    if (map.getBuildings().getBuildingAt(nx, ny) !== null) break;
-    if (terrain.getRenderHeight(nx, ny) !== anchorHeight) break;
-    if (!terrain.isFlatTile(nx, ny, isWater)) break;
-    cells.push({ x: nx, y: ny });
-  }
-
-  const rect = lotBboxOf(cells);
-
-  if (!validateFootprintRect(rect, seedTileType, world)) return null;
-
+  const built: Rect = { ...seed, w: 1, h: 1 };
+  if (!validateFootprintRect(built, seedTileType, world)) return null;
   // Chosen-frontage validation: the chosen frontage face must actually touch a road.
-  if (countRoadsOnFace(rect, frontage, world) === 0) return null;
-
-  return rect;
+  if (countRoadsOnFace(built, frontage, world) === 0) return null;
+  return lotOf(built, frontage, seedTileType, world);
 }
 
 /**
  * Classify why an empty zone tile is not spawning, for the player-facing empty-zone cue. Walks the
- * same road-fronting lot COVERAGE the spawner uses (contiguous same-type, EMPTY cells within
- * LOT_MAX_DEPTH; terrain ignored), looking for a frontage seed — a cell whose next cell is a road —
- * whose lot (footprint claimed whole at spawn) would cover `seed`. `isPowered(x,y)` is injected
+ * same road-fronting lot COVERAGE the spawner uses (contiguous same-type cells within
+ * LOT_MAX_DEPTH that no other street takes), looking for a frontage seed — a cell whose next cell is
+ * a road — whose lot would cover `seed`. `isPowered(x,y)` is injected
  * (the overlay passes the PowerMap) and is consulted on the FRONTAGE SEED, not on `seed` itself:
- * World.tick checks power on the seed it spawns from (World.ts ~547), then the lot absorbs deeper
+ * World.tick checks power on the seed it spawns from, then the lot absorbs deeper
  * cells, so an interior cell needs no power of its own. Returns:
  *   'road'  — no road-fronting lot can reach the tile (build/extend a road),
  *   'power' — a lot reaches it but NO covering frontage seed is powered (connect power),
@@ -126,9 +180,8 @@ export function greedyDepthLot(
  * Why coverage, not a per-tile test: a road-on-own-face test is too STRICT (interior cells of a
  * deep lot have no road/power on their own face yet are covered by the frontage seed), while a
  * road-within-4 test (pickSeedFrontage) is too LOOSE (it ignores zone-type contiguity, so a road
- * across unzoned land would falsely suppress the cue). Occupancy mirrors the spawn gate too: a
- * building anywhere in the run (including the frontage seed) breaks it, since greedyDepthLot stops
- * at occupied cells and World.tick spawns only from empty seeds.
+ * across unzoned land would falsely suppress the cue). A building in the run ends it, but one that
+ * faces this street takes the land behind it at the next growth pass, so that land has no cue either.
  */
 export function classifyEmptyZoneSpawnBlock(
   seed: { x: number; y: number },
@@ -144,19 +197,22 @@ export function classifyEmptyZoneSpawnBlock(
 
   let roadReachable = false;
   // `seed` sits at depth `step` behind a frontage cell; the road is one cell beyond that cell.
-  for (const { dx, dy } of [
-    { dx: 0, dy: 1 }, { dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: -1 },
-  ]) {
+  for (const { side, dx, dy } of DIRECTIONS) {
     for (let step = 0; step < LOT_MAX_DEPTH; step++) {
       const cx = seed.x + dx * step;
       const cy = seed.y + dy * step;
       if (step > 0) {
         const t = map.getTile(cx, cy);
         if (t === null || t.type !== seedType) break; // contiguity broken before any road frontage
-        if (buildings.getBuildingAt(cx, cy) !== null) break; // an occupied cell blocks the lot
+        const there = buildings.getBuildingAt(cx, cy);
+        if (there !== null) {
+          if (there.frontage === side && contains(lotOf(there.structureRect, side, seedType, world, there.id), seed)) return null;
+          break;
+        }
       }
       const road = map.getTile(cx + dx, cy + dy);
       if (road !== null && road.type === TileType.ROAD) {
+        if (belongsToAnotherStreet(seed.x, seed.y, step, side, seedType, world)) break; // that street's lots take it
         // (cx,cy) is a frontage seed whose lot covers `seed`. If it's powered, a building spawns
         // there and covers `seed` → no cue. Otherwise this approach is power-blocked; another
         // direction may still have a powered seed, so keep looking.
@@ -186,8 +242,6 @@ export function structureRectFillsLotDepth(sr: Rect, lot: Rect, frontage: Fronta
 /**
  * Depth of the structure along the lot's depth axis — the axis isStructureRectInLot does NOT
  * pin (N/S pin sr.w to the lot width, so depth is sr.h; W/E pin sr.h, so depth is sr.w).
- * Exported so mergePolicy's equal-depth gate reads the depth axis from the same place
- * structureDepthCap and canExtendStructure do.
  */
 export function structureDepth(sr: Rect, frontage: Frontage): number {
   return (frontage === 'N' || frontage === 'S') ? sr.h : sr.w;
@@ -202,11 +256,13 @@ export function lotWidthAlongFrontage(lot: Rect, frontage: Frontage): number {
   return (frontage === 'N' || frontage === 'S') ? lot.w : lot.h;
 }
 
-// Cap structure depth at max(MIN_STRUCTURE_DEPTH_CAP, lot width). This keeps
-// narrow lots from growing into thin slabs while letting wider (merged) lots
-// progress toward a square footprint up to the lot's bounds.
+/**
+ * A building grows as deep as it is wide. One tile wide, it may take a second tile where it still keeps a garden or a
+ * yard: only a long lot has that much land, and there neighbours often cannot join.
+ */
 function structureDepthCap(lot: Rect, frontage: Frontage): number {
-  return Math.max(MIN_STRUCTURE_DEPTH_CAP, lotWidthAlongFrontage(lot, frontage));
+  const width = lotWidthAlongFrontage(lot, frontage);
+  return Math.max(width, Math.min(2, (lot.w * lot.h) / width - 1));
 }
 
 /**

@@ -8,10 +8,12 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { Container, GraphicsContext } from 'pixi.js';
+import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { TileRenderer, isDevelopedLand } from './TileRenderer';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { silhouetteOf } from './buildingPick';
+import { seenFrom } from './cityView';
+import { Turn } from './turn';
 import { Construction } from './life/construction';
 import { World } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
@@ -155,6 +157,43 @@ describe('TileRenderer — structureRect propagation', () => {
 
     expect(mountInputs).toHaveLength(1);
     expect(mountInputs[0].structureRect).toEqual(structureRect);
+  });
+});
+
+describe('TileRenderer — yards', () => {
+  it.each([0, 1, 2, 3] as const)('are gone from land that a standing building gave up, seen from side %i', (direction) => {
+    const world = new World(6, 6, { regenerate: false });
+    const buildings = world.getMap().getBuildings();
+    const [house, whole] = [1, 3].map((x) => buildings.addBuilding({
+      type: 'residential', footprint: [1, 2, 3, 4].map((y) => ({ x, y })), anchor: { x, y: 1 }, level: 1, density: 0, age: 0,
+      abandoned: false, frontage: 'S', structureRect: { x, y: 4, w: 1, h: 1 },
+    })!);
+    const city = seenFrom(world, new Turn(direction, 6, 6));
+    const draw = () => {
+      const terrain = makeContainer();
+      const renderer = new TileRenderer(terrain, makeContainer(), makeStubRegistry(makeStubTerrainVisual()));
+      renderer.render(city);
+      /** Where a yard is drawn now. */
+      const yards = () => vi.mocked(terrain.addChild).mock.calls.flat()
+        .flatMap((child) => child instanceof Graphics && !child.destroyed ? [child.context.bounds] : [])
+        .map(({ minX, minY }) => `${minX},${minY}`).sort();
+      return { renderer, yards };
+    };
+    const { renderer, yards } = draw();
+    expect(yards()).toHaveLength(8);
+
+    buildings.setLot(buildings.getBuilding(house.id)!, { x: 1, y: 3, w: 1, h: 2 });
+    renderer.markBuildingsChanged([house.id]);
+    renderer.render(city);
+    expect(yards()).toHaveLength(6);
+    expect(yards()).toEqual(draw().yards());
+
+    // And back again, when that land is free later.
+    buildings.setLot(buildings.getBuilding(house.id)!, { x: 1, y: 1, w: 1, h: 4 });
+    renderer.markBuildingsChanged([house.id, whole.id]);
+    renderer.render(city);
+    expect(yards()).toHaveLength(8);
+    expect(yards()).toEqual(draw().yards());
   });
 });
 

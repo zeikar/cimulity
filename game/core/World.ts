@@ -5,7 +5,7 @@
 
 import { GameMap } from './Map';
 import { TileType, createTile, isZoneType } from './Tile';
-import { doorOf } from './Building';
+import { doorOf, tileTypeFromBuildingType } from './Building';
 import type { Building, BuildingType } from './Building';
 import { LandValueMap } from './LandValueMap';
 import { Demand, DENSITY_DEMAND_BAR, GROWTH_DEMAND_THRESHOLD, MIGRATION_UNEMPLOYMENT_CUTOFF, unemploymentRate } from './Demand';
@@ -32,11 +32,13 @@ import {
   extendStructureToward,
   maxDensityForLot,
   isUnderSupported,
+  lotOf,
+  pickFrontage,
 } from './zoneGrowth';
-import { lotBboxOf } from './buildingFootprint';
-import { GROWTH_COOLDOWN_INTERVALS, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
+import { exactUnion, lotBboxOf } from './buildingFootprint';
+import { GROWTH_COOLDOWN_INTERVALS, isHomeTurn, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { homeCooldown, migrationPace } from './migrationPace';
-import { canMerge, mergedBuildingShape } from './mergePolicy';
+import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
 import { RailMap, splitRiders } from './railway';
@@ -169,7 +171,7 @@ export const SCHOOL_COST = 800;
 /** Cost to place a 1×1 park — cheaper than the 800 service blocks; a small amenity; tunable. */
 export const PARK_COST = 100;
 /** Cost to place the first central station (2×2); see CENTRAL_STATION_COST_GROWTH for the next ones. */
-export const CENTRAL_STATION_COST = 3000;
+export const CENTRAL_STATION_COST = 4000;
 /** Each station standing multiplies the price of the next, so that a rich city always has one to save for. */
 export const CENTRAL_STATION_COST_GROWTH = 3;
 /**
@@ -209,7 +211,7 @@ export const HOSPITAL_UPKEEP = 160;
 export const SCHOOL_UPKEEP = 160;
 /** Monthly upkeep for a park: PARK_COST=100 / 5. */
 export const PARK_UPKEEP = 20;
-/** Monthly upkeep for a central station: CENTRAL_STATION_COST=3000 / 5. */
+/** Monthly upkeep for a central station: less than the ratio above, because its price paces the cities that can afford one and the upkeep does not. */
 export const CENTRAL_STATION_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
@@ -300,7 +302,7 @@ export const MONTHS_PER_YEAR = 12;
  * construction as `changedTiles.length`; it is never independently assigned.
  *
  * Every state mutation (tile write, building create, building level-up, building
- * density bump, abandonment-state flip) MUST push at least one entry into
+ * density bump, change of a lot, abandonment-state flip) MUST push at least one entry into
  * `changedTiles` so that save-scheduling and render-invalidation stay correct.
  * `changed` is a count-only convenience; `changedTiles` is the canonical delta.
  *
@@ -1469,6 +1471,16 @@ export class World {
       this.markDemandDirty();
       const demandVec = this.getDemand();
 
+      // Every lot is measured anew: it gives up land beside a street that is not its own, also when that street is new,
+      // and takes free land behind it, also when that was zoned later.
+      for (const b of buildings.iterBuildings()) {
+        const lot = lotOf(b.structureRect, b.frontage, tileTypeFromBuildingType(b.type), this, b.id);
+        if (lot.w * lot.h === b.footprint.length) continue;
+        changedTiles.push(...b.footprint, ...footprintCells(lot));
+        buildings.setLot(b, lot);
+        changedBuildingIds.push(b.id);
+      }
+
       for (const tile of this.map.iterateTiles()) {
         if (!isZoneType(tile.type)) continue;
         const { x, y } = tile;
@@ -1484,6 +1496,8 @@ export class World {
           if (demandVec[bType] <= GROWTH_DEMAND_THRESHOLD) continue;
           // Spawn uses the seed tile directly — lot/footprint do not exist yet.
           if (!pw.isPowered(x, y)) continue;
+          // Jobs come first: homes that all came at once would wait for work.
+          if (bType === 'residential' && !isHomeTurn(x, y, this.tickCount / ZONE_GROWTH_INTERVAL)) continue;
           const frontage = pickSeedFrontage({ x, y }, this);
           if (frontage === null) continue;
           const lot = greedyDepthLot({ x, y }, frontage, tile.type, this);
@@ -1562,20 +1576,8 @@ export class World {
         const growthGate = upkeepFunded && demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD && landValue >= threshold && existing.age >= cooldown && isBuildingWatered(existing, wm) && isAnchorCovered(door, svc) && isFireAnchorCovered(door, fireSvc) && isHospitalAnchorCovered(door, hospitalSvc) && isSchoolAnchorCovered(door, schoolSvc);
 
         if (canExtendStructure(existing.structureRect, lot, existing.frontage)) {
-          // Branch B' — structure-grow, reachable at ANY level now, not just below max.
-          // Below max this already preceded level-up (bit-identical behaviour there). At max
-          // level this is the one new path: it makes a merged lot's raised depth cap
-          // (max(MIN_STRUCTURE_DEPTH_CAP, frontage-axis width)) reachable, which the old
-          // level-gated routing could never reach. The gain is keyed on that WIDTH, not on merge
-          // generation: a 2-wide lot's cap is still max(2, 2) = 2, so nothing to spend, while
-          // every lot 3 wide and up carries a cap above the floor. Now that the merge shape gate
-          // frees the width axis (widths run 1 → 2 → 3 → 4 rather than doubling), 3-wide is a
-          // reachable shape at all, so ODD runs — which used to strand their leftover — reach the
-          // headroom too, not just runs whose length is a power of two. Getting past width 2 still
-          // takes two merge generations, because greedyDepthLot walks only the depth axis and so
-          // every UNMERGED lot is exactly 1 wide: 1+1 → 2, then 2+1 → 3. And the headroom is only
-          // spendable on land deep enough to spend it — a structure already filling its lot's
-          // depth can never extend however high the cap goes.
+          // Branch B' — structure-grow, at ANY level: two that join are at the last level already,
+          // and the wider lot lets the new building grow deeper (structureDepthCap).
           if (growthGate) {
             const grown = extendStructureToward(existing.structureRect, lot, existing.frontage);
             if (grown !== null) {
@@ -1617,7 +1619,8 @@ export class World {
           // stops at tier 1, only an assembled >=2-wide lot reaches tier 2 — assembling land, not
           // waiting, unlocks the top tier. This gate blocks INCREASES only, but no SIMULATION path
           // can ever exceed the cap: spawns start at density 0, this gate blocks every increase,
-          // and a merge output's cap is never below its inputs' (mergePolicy.test.ts). A save
+          // a lot keeps its width when it is measured anew, and the merge below refuses a pair
+          // whose new lot is too narrow for it. A save
           // carrying an over-cap building (from before this cap existed) is rejected at load —
           // both the envelope version (WORLD_SAVE_VERSION 19) and, independently, the per-building
           // density-vs-lot-width check in mapSerialization.ts. The dev-only devApi seeding path can
@@ -1651,7 +1654,7 @@ export class World {
         }
       }
 
-      // Branch B'' (merge): pairwise width-axis lot consolidation.
+      // Branch B'' (merge): any two neighbours that make a rectangle become one building.
       // Multiple disjoint pairs may merge in a single growth tick — `usedThisTick`
       // ensures each building participates in at most one merge.
       // A merge is densification — only an assembled lot reaches the top density tier
@@ -1660,6 +1663,7 @@ export class World {
         // Checked once per building, not once per pair: no merge below changes any of these.
         const candidates = [...buildings.iterBuildings()].filter((b) =>
           !frozenThisTick.has(b.id) && // derelict / just-re-occupied — no merge this tick
+          isBuiltOut(b) &&
           hasFrontageRoadAccess(b, this) &&
           isBuildingPowered(b, pw) &&
           isBuildingWatered(b, wm));
@@ -1672,7 +1676,12 @@ export class World {
             if (usedThisTick.has(b.id)) continue;
             if (!canMerge(a, b, demandVec)) continue;
 
-            const shape = mergedBuildingShape(a, b);
+            const lot = exactUnion(lotBboxOf(a.footprint), lotBboxOf(b.footprint))!;
+            const shape = mergedBuildingShape(a, b, a.frontage === b.frontage ? a.frontage : pickFrontage(lot, this)!);
+            // The new street corner can lie in a worse place than either old one, and the lot be too narrow along its new street for High.
+            if (shape.density > maxDensityForLot(lot, shape.frontage)) continue;
+            const door = doorOf(shape);
+            if (isUnderSupported(shape.type, shape.level, lv.getValueBeforeLosses(door.x, door.y))) continue;
             buildings.removeBuilding(a.id);
             buildings.removeBuilding(b.id);
             const merged = buildings.addBuilding(shape);

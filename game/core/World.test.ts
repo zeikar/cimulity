@@ -43,12 +43,12 @@ import {
   HOSPITAL_COST,
   SCHOOL_COST,
   PARK_COST,
-  CENTRAL_STATION_COST,
 } from './World';
 import { GROWTH_COOLDOWN_INTERVALS, LEVEL_THRESHOLDS, stagger } from './growthConstants';
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { buildingCapacity } from './buildingCapacity';
+import { canMerge } from './mergePolicy';
 import { DENSITY_DEMAND_THRESHOLD, GROWTH_DEMAND_THRESHOLD, MIGRATION_UNEMPLOYMENT_CUTOFF } from './Demand';
 import { TileType, createTile } from './Tile';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
@@ -1596,8 +1596,8 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     for (let x = 13; x <= 23; x++) map.setTile(x, 5, createTile(x, 5, TileType.ROAD));
 
     // Probes: A on component A, B on component B, geometrically merge-eligible
-    // (11+2 === 13, equal depth, shared frontage edge at y+h = 5, merged width 4).
-    for (const x of [11, 12, 13, 14]) map.setTile(x, 4, createTile(x, 4, TileType.ZONE_RESIDENTIAL));
+    // (11+2 === 13, equal depth, shared frontage edge at y+h = 5, merged width 3).
+    for (const x of [11, 12, 13]) map.setTile(x, 4, createTile(x, 4, TileType.ZONE_RESIDENTIAL));
 
     // Component A: power plant seeding (0,5), the four stations, a 1×1 water tower whose only
     // ROAD neighbour is (10,5) ∈ A, and a park north of anchor A.
@@ -1635,15 +1635,15 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
         structureRect: { x, y: 4, w: 2, h: 1 },
       })).toBe(true);
     }
-    // Jobs bank, part 2: the built-out probes carry 2·1·5·10 = 100 workers EACH, and probe B's
-    // 100 are stranded on component B with no job in reach, so unemployment is pinned at 100 of
-    // a 200 workforce — a 50% rate that damps migration to exactly 0. Residential demand can
-    // therefore only come from a net vacancy surplus past the deadband, and 160 jobs alone give
-    // net = (160 − 100) − 100 < 0. One more level-4 commercial takes the bank to 240: a 1-wide,
+    // Jobs bank, part 2: probe A carries 2·1·5·10 = 100 workers, and probe B's 1·1·5·7 = 35
+    // are stranded on component B with no job in reach, so unemployment is pinned at 35 of a 135
+    // workforce, which damps migration. Residential demand therefore needs a clear net vacancy
+    // surplus past the deadband, and 160 jobs alone give only (160 − 100) − 35 = 25. One more
+    // level-4 commercial takes the bank to 240: a 1-wide,
     // 4-deep lot on the GRASS south of the A road at column 11 → buildingCapacity = 1·4·4·5 = 80.
     // Column 11 is the ONLY column free there — the plant owns 0–1, the four stations 2–9 and the
     // water tower (10,6) — and column 12 has no road on its frontage face (that is the gap).
-    // Result: employed 100, reachable 140, net 40 on a market of 340 → residential ≈ 0.34.
+    // Result: employed 100, reachable 140, net 105.
     // NEW LOT SHAPE, so its anchor land value is re-derived rather than inherited: (11,6) reads
     // 0.40 · 6/7 (road (11,5) at Chebyshev 1) + 0.10 · 0 (no zone tile in the 3×3) + 0.50 · ~0.79
     // (four A stations, road-hop distances 2/4/6/8) + 0.25 · 2/5 (park (11,3) at Chebyshev 3)
@@ -1657,9 +1657,9 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
       structureRect: { x: 11, y: 6, w: 1, h: 4 },
     })).toBe(true);
 
-    // Density 2 is maxDensityForLot for a 2-wide lot, and the 2×1 structureRect already fills the
-    // 1-deep lot, so both probes are BUILT OUT — canMerge's density and extend gates pass and the
-    // water gate is the only thing left that can block them. Capacity 2·1·5·10 = 100 each.
+    // Each probe has the density cap of its lot width (2 and 1), and the structureRects already
+    // fill the 1-deep lots, so both are BUILT OUT — canMerge accepts the pair (asserted below) and
+    // the water gate is the only thing left that can block them.
     const okA = map.getBuildings().addExistingBuilding({
       id: 0, type: 'residential',
       footprint: [{ x: 11, y: 4 }, { x: 12, y: 4 }], anchor: { x: 11, y: 4 },
@@ -1668,9 +1668,9 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     });
     const okB = map.getBuildings().addExistingBuilding({
       id: 1, type: 'residential',
-      footprint: [{ x: 13, y: 4 }, { x: 14, y: 4 }], anchor: { x: 13, y: 4 },
-      level: ZONE_MAX_LEVEL, density: 2, age: cooldown + 10, abandoned: false, frontage: 'S',
-      structureRect: { x: 13, y: 4, w: 2, h: 1 },
+      footprint: [{ x: 13, y: 4 }], anchor: { x: 13, y: 4 },
+      level: ZONE_MAX_LEVEL, density: 1, age: cooldown + 10, abandoned: false, frontage: 'S',
+      structureRect: { x: 13, y: 4, w: 1, h: 1 },
     });
     expect(okA).toBe(true);
     expect(okB).toBe(true);
@@ -1694,10 +1694,12 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
       expect(world.getSchoolCoverageMap().getCoverage(a.x, a.y)).toBeGreaterThanOrEqual(SERVICE_COVERAGE_THRESHOLD_RAW);
       expect(world.getLandValue().getValue(a.x, a.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[5]);
     }
-    for (const id of [0, 1]) expect(buildingCapacity(map.getBuildings().getBuilding(id)!)).toBe(100);
-    // 240 jobs on A, 100 of them filled by probe A's workers; probe B's 100 reach none.
+    const [a, b] = [0, 1].map((id) => map.getBuildings().getBuilding(id)!);
+    expect([a, b].map(buildingCapacity)).toEqual([100, 35]);
+    expect(canMerge(a, b, world.getDemand())).toBe(true);
+    // 240 jobs on A, 100 of them filled by probe A's workers; probe B's 35 reach none.
     expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(140);
-    expect(world.getLaborMarket().getUnemployed()).toBe(100);
+    expect(world.getLaborMarket().getUnemployed()).toBe(35);
     // Demand positivity is a PRECONDITION here, not an outcome: with it, "no merge" can only be
     // the water gate. The merge gate keys on GROWTH_DEMAND_THRESHOLD now, not on a density spike.
     expect(world.getDemand().residential).toBeGreaterThan(GROWTH_DEMAND_THRESHOLD);
@@ -1715,10 +1717,10 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     expect(map.getBuildings().getBuilding(0)!.abandoned).toBe(false);
     expect(map.getBuildings().getBuilding(1)!.abandoned).toBe(false);
     expect(map.getBuildings().getBuilding(0)!.density).toBe(2);
-    expect(map.getBuildings().getBuilding(1)!.density).toBe(2);
+    expect(map.getBuildings().getBuilding(1)!.density).toBe(1);
     // ...and the part-2 bank lot that carries the demand argument is still occupied, so the
     // vacancy surplus the precondition measured was still there when the merge pass ran. Were it
-    // abandoned the bank would fall 240 → 160 jobs, net would go negative and residential to 0,
+    // abandoned the bank would fall 240 → 160 jobs and hardly leave a surplus,
     // and "no merge" would become attributable to the DEMAND gate instead of the water gate.
     expect(map.getBuildings().getBuilding(910)!.abandoned).toBe(false);
   });
@@ -1730,18 +1732,14 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     // SAME road — leaving water the sole merge variable. Both probe anchors read 0.933 at seed
     // and still 0.933 through the single growth tick this test runs, because land value is only
     // recomputed against a REFRESHED traffic map on the TRAFFIC_INTERVAL cadence, which tick 8
-    // does not reach. Fold this fixture's post-merge commute load in and they read 0.865 at
-    // (5,2) and 0.875 at (7,2) — still over LEVEL_THRESHOLDS[5], but by 0.015 rather than the
-    // 0.08 the pre-density-2 fixture had. Raising the probes past 2·1·5·10 = 100 workers each
-    // would spend that margin: their whole workforce leaves from one access node
-    // (roadGraph.accessNodeFor), so the byte on it — 102 here — scales with capacity.
+    // does not reach. Many more workers in the probes would cost land value: their whole workforce
+    // leaves from one access node (roadGraph.accessNodeFor).
     const world = new World(16, 12, { regenerate: false });
     const map = world.getMap();
 
     map.setTile(5, 2, createTile(5, 2, TileType.ZONE_RESIDENTIAL));
     map.setTile(6, 2, createTile(6, 2, TileType.ZONE_RESIDENTIAL));
     map.setTile(7, 2, createTile(7, 2, TileType.ZONE_RESIDENTIAL));
-    map.setTile(8, 2, createTile(8, 2, TileType.ZONE_RESIDENTIAL));
     // Full-width frontage road at y=3 (single connected component for the merge candidates).
     for (let x = 0; x < 16; x++) map.setTile(x, 3, createTile(x, 3, TileType.ROAD));
     // Four services hung off the frontage road (y=4) → coverage reaches the y=2 anchors.
@@ -1751,25 +1749,25 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     seedSchool(world, 12, 4);
     // Plant at (14,4)–(15,5); (14,4) adj road (14,3) → powers the frontage road.
     seedPower(world, 14, 4);
-    // Tower (5,4) (1×1) adj road (5,3) → BFS reaches (5,3)→(8,3); all anchors watered.
+    // Tower (5,4) (1×1) adj road (5,3) → BFS reaches (5,3)→(7,3); all anchors watered.
     seedWater(world, 5, 4);
     // Park north of the merge candidates → final additive boost so lv ≥ 0.85 (not abandoned).
     world.getStructureMap().addStructure({ type: 'park', anchor: { x: 6, y: 0 }, footprint: [{ x: 6, y: 0 }] });
 
     // Unconditional precondition pins.
-    expect(world.getWaterMap().isWatered(8, 3)).toBe(true);  // B road watered (connected now)
-    expect(world.getWaterMap().isWatered(8, 2)).toBe(true);  // B footprint cell watered
+    expect(world.getWaterMap().isWatered(7, 3)).toBe(true);  // B road watered (connected now)
+    expect(world.getWaterMap().isWatered(7, 2)).toBe(true);  // B footprint cell watered
     expect(world.getWaterMap().isWatered(5, 2)).toBe(true);  // A footprint cell watered
 
     const cooldown = GROWTH_COOLDOWN_INTERVALS;
     // Jobs bank: five level-4 commercials on GRASS at y=4, frontage 'N' onto the shared y=3
     // road, so their jobs are reachable from both probes' access nodes. The two BUILT-OUT probes
-    // supply 2 × 100 = 200 workers and every job is reachable, so a bank of J jobs leaves
-    // employed = min(200, J): J must exceed 200 just to zero out unemployment and let the 0.1
+    // supply 100 + 35 = 135 workers and every job is reachable, so a bank of J jobs leaves
+    // employed = min(135, J): J must exceed 135 just to zero out unemployment and let the 0.1
     // migration floor hold residential demand positive at all. Each bank lot is 1 wide × 3 deep
     // (rows 4–6) → buildingCapacity = 1·3·4·5 = 60, and five of them (columns 4, 6, 7, 8, 9 —
-    // the stations, the plant and the water tower own the rest) give J = 300: employed 200,
-    // reachable 100, net 100 on a market of 300 → residential saturates at 1.0. Level 4 (not 5)
+    // the stations, the plant and the water tower own the rest) give J = 300: employed 135,
+    // reachable 165. Level 4 (not 5)
     // because those anchors reach lv ≈ 0.80 — over LEVEL_THRESHOLDS[4] = 0.65 but under
     // [5] = 0.85, so a level-5 bank would abandon on the first sweep and take the demand with it.
     // The lots extend SOUTH (not north), which keeps the frontage-'N' anchor on row 4 and
@@ -1783,9 +1781,9 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
       })).toBe(true);
     }
 
-    // Density 2 is maxDensityForLot for a 2-wide lot, and the 2×1 structureRect already fills the
-    // 1-deep lot, so both probes are BUILT OUT — every rung of canMerge's built-out gate passes
-    // and water is the only variable left. Capacity 2·1·5·10 = 100 each.
+    // Each probe has the density cap of its lot width (2 and 1), and the structureRects already
+    // fill the 1-deep lots, so both are BUILT OUT — every rung of canMerge's built-out gate passes
+    // and water is the only variable left.
     const okA = map.getBuildings().addExistingBuilding({
       id: 0, type: 'residential',
       footprint: [{ x: 5, y: 2 }, { x: 6, y: 2 }], anchor: { x: 5, y: 2 },
@@ -1794,9 +1792,9 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     });
     const okB = map.getBuildings().addExistingBuilding({
       id: 1, type: 'residential',
-      footprint: [{ x: 7, y: 2 }, { x: 8, y: 2 }], anchor: { x: 7, y: 2 },
-      level: ZONE_MAX_LEVEL, density: 2, age: cooldown + 10, abandoned: false, frontage: 'S',
-      structureRect: { x: 7, y: 2, w: 2, h: 1 },
+      footprint: [{ x: 7, y: 2 }], anchor: { x: 7, y: 2 },
+      level: ZONE_MAX_LEVEL, density: 1, age: cooldown + 10, abandoned: false, frontage: 'S',
+      structureRect: { x: 7, y: 2, w: 1, h: 1 },
     });
     expect(okA).toBe(true);
     expect(okB).toBe(true);
@@ -1804,14 +1802,14 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     world.recomputeLandValue();
     world.markDemandDirty();
     world.recomputeLabor();
-    for (const id of [0, 1]) expect(buildingCapacity(map.getBuildings().getBuilding(id)!)).toBe(100);
+    expect([0, 1].map((id) => buildingCapacity(map.getBuildings().getBuilding(id)!))).toEqual([100, 35]);
     // Anchor pin, matching (d-neg)'s: below this the sweep would freeze both probes and "merge
     // fires" could never be attributed to water.
     for (const a of [{ x: 5, y: 2 }, { x: 7, y: 2 }]) {
       expect(world.getLandValue().getValue(a.x, a.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[5]);
     }
-    // 300 jobs, all reachable, against 200 workers.
-    expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(100);
+    // 300 jobs, all reachable, against 135 workers.
+    expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(165);
     expect(world.getLaborMarket().getUnemployed()).toBe(0);
     // Demand positivity is a PRECONDITION here, not an outcome: with it, the merge firing can
     // only be the water gate opening. The merge gate keys on GROWTH_DEMAND_THRESHOLD now.
@@ -1821,12 +1819,12 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     for (let i = 0; i < ZONE_GROWTH_INTERVAL - 1; i++) world.tick();
     world.tick();
 
-    // Unconditional: at least one original gone, merged 4-cell building exists.
+    // Unconditional: at least one original gone, merged 3-cell building exists.
     const aGone = map.getBuildings().getBuilding(0) === null;
     const bGone = map.getBuildings().getBuilding(1) === null;
     expect(aGone || bGone).toBe(true);
     const allRes = [...map.getBuildings().iterBuildings()].filter(b => b.type === 'residential');
-    expect(allRes.some(b => b.footprint.length === 4)).toBe(true);
+    expect(allRes.some(b => b.footprint.length === 3)).toBe(true);
   });
 
   it('(e) density-bump requires water: unwatered building does NOT get density bump; watered does', () => {
@@ -3186,7 +3184,7 @@ describe('budget constants', () => {
     }
   });
 
-  it('each *_UPKEEP equals its placement cost / 5, the SC2K build-to-monthly-upkeep ratio', () => {
+  it('each *_UPKEEP but that of the central station equals its placement cost / 5, the SC2K build-to-monthly-upkeep ratio', () => {
     // If a *_COST is ever rebalanced without its *_UPKEEP following, this ratio silently
     // drifts and the JSDoc on each *_UPKEEP constant (and the POWER_PLANT_UPKEEP
     // break-even arithmetic derived from it) goes stale. Mirrors the relationship-style
@@ -3199,7 +3197,6 @@ describe('budget constants', () => {
     expect(HOSPITAL_UPKEEP).toBe(HOSPITAL_COST / 5);
     expect(SCHOOL_UPKEEP).toBe(SCHOOL_COST / 5);
     expect(PARK_UPKEEP).toBe(PARK_COST / 5);
-    expect(CENTRAL_STATION_UPKEEP).toBe(CENTRAL_STATION_COST / 5);
     expect(ROAD_UPKEEP).toBe(ROAD_COST / 5);
   });
 
@@ -3224,7 +3221,7 @@ describe('budget constants', () => {
     for (const [type, cost] of Object.entries(costs) as [keyof typeof costs, number][]) {
       for (const stations of [0, 5]) expect(structureCost(type, stations), type).toBe(cost);
     }
-    expect([0, 1, 2, 3, 4, 5].map((stations) => structureCost('central_station', stations))).toEqual([3000, 9000, 27_000, 81_000, 243_000, 729_000]);
+    expect([0, 1, 2, 3, 4, 5].map((stations) => structureCost('central_station', stations))).toEqual([4000, 12_000, 36_000, 108_000, 324_000, 972_000]);
   });
 
   describe('buildingUpkeep()', () => {

@@ -32,16 +32,16 @@ describe('stripText', () => {
   });
 
   it('quotes the price the next Central Station has now', () => {
-    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 1 }, null, null)?.text).toBe('Central Station 9,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.');
-    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 27,000, then 600 a month.');
+    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 1, money: 12_000 }, null, null)?.text).toBe('Central Station 12,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.');
+    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 36,000, then 600 a month.');
   });
 
   it('says in amber what the treasury holds when the tool in hand costs more', () => {
     const short = { centralStations: 3, milestone: 3, population: 1000, money: 64_000 };
-    const expected = { tone: 'warn', text: 'Central Station 81,000, then 600 a month. You have 64,000.' };
+    const expected = { tone: 'warn', text: 'Central Station 108,000, then 600 a month. You have 64,000.' };
     expect(stripText(Tool.CENTRAL_STATION, short, null, null)).toEqual(expected);
-    expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 80_999 }, null, null)?.tone).toBe('warn');
-    expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 81_000 }, null, null)?.tone).toBe('plain');
+    expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 107_999 }, null, null)?.tone).toBe('warn');
+    expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 108_000 }, null, null)?.tone).toBe('plain');
     // What is wrong with the land under the pointer comes first.
     expect(stripText(Tool.CENTRAL_STATION, short, plan(Tool.CENTRAL_STATION, { reason: 'zone', changes: 0 }), null)?.tone).toBe('bad');
   });
@@ -237,7 +237,7 @@ describe('refusalText', () => {
     world.setMilestone(3);
     executeClick(Tool.CENTRAL_STATION, { x: 0, y: 0 }, world);
     const at = { x: 4, y: 4 };
-    expect(refusalText(planAction(Tool.CENTRAL_STATION, at, at, world), null)).toBe('Not enough money: this costs 9,000, you have 7,000.');
+    expect(refusalText(planAction(Tool.CENTRAL_STATION, at, at, world), null)).toBe('Not enough money: this costs 12,000, you have 6,000.');
   });
 
   it('gives every tool a sentence for the reasons it can have, and none for an action that works', () => {

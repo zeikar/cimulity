@@ -169,6 +169,8 @@ describe('World.tick() — land value gating of growth', () => {
     map.setTile(8, 0, createTile(8, 0, TileType.ZONE_RESIDENTIAL));
     map.setTile(9, 0, createTile(9, 0, TileType.ZONE_RESIDENTIAL));
     seedPower(world, 2, 1); // plant at (2,1)–(3,2) powers road (2,0)
+    // There is no work here, for which the second home would wait.
+    vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 1, commercial: 0, industrial: 0 });
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL * 40; i++) world.tick();
 
@@ -1624,9 +1626,9 @@ describe("World.tick() — structure-grow (Branch B')", () => {
     expect(map.getBuildings().getBuilding(0)!.structureRect).toEqual({ x: 1, y: 2, w: 1, h: 2 });
   });
 
-  it('repeated ticks: structureRect grows to MIN_STRUCTURE_DEPTH_CAP, then level bumps (yard kept beyond cap)', () => {
-    // Same 1×4 lot setup. id=0, stagger(0)=0, cooldown=8. lot.w=1 so the cap is
-    // max(MIN_STRUCTURE_DEPTH_CAP=2, 1) = 2; structure stops at 1×2.
+  it('repeated ticks: structureRect grows to its depth cap, then level bumps (yard kept beyond cap)', () => {
+    // Same 1×4 lot setup. id=0, stagger(0)=0, cooldown=8. On a lot 1 wide and 4 deep the
+    // structure stops at 1×2.
     // Sequence of growth events:
     //   Grow 1: 1×1 → 1×2  (structure hits cap; lot still has 2 yard cells)
     //   Grow 2: structure cannot extend (cap reached) → level bumps 1→2;
@@ -1718,10 +1720,8 @@ describe("World.tick() — structure-grow (Branch B')", () => {
 
 describe('World.tick() — max-level structure-grow reaches a merged lot\'s raised depth cap (Task 4)', () => {
   it('level-5 building on a 4-wide, 4-deep lot extends structureRect 4×2 → 4×3 → 4×4 across growth passes, never density-bumping in between', () => {
-    // A second-generation (4-wide) merged lot: 4 wide (x=1..4), 4 deep (y=3..6), frontage
-    // 'S'. Its depth cap is max(MIN_STRUCTURE_DEPTH_CAP=2, lot.w=4) = 4 — only reachable at
-    // max level through Task 4's reorder (a first-generation 2-wide lot's cap would still be
-    // max(2,2)=2, no gain).
+    // A lot 4 wide (x=1..4) and 4 deep (y=3..6), frontage 'S', as a save can still hold one. Its
+    // depth cap is its width of 4, which it can only reach by growing at max level.
     const world = new World(25, 13, { regenerate: false });
     const map = world.getMap();
     const sm = world.getStructureMap();
@@ -1866,24 +1866,25 @@ describe('World.tick() — power gate: spawn blocked without power', () => {
   it('zone with full road adjacency does NOT spawn without a power source', () => {
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
-    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
+    // Here and below: a home tile whose turn is in the first pass.
+    map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
+    map.setTile(2, 0, createTile(2, 0, TileType.ROAD));
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
 
-    expect(map.getBuildings().getBuildingAt(0, 0)).toBeNull();
+    expect(map.getBuildings().getBuildingAt(1, 0)).toBeNull();
   });
 
   it('zone with road and a connected power plant spawns a level-1 building', () => {
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(0, 0, createTile(0, 0, TileType.ZONE_RESIDENTIAL));
-    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    seedPower(world, 1, 1); // plant at (1,1)–(2,2) powers road (1,0)
+    map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
+    map.setTile(2, 0, createTile(2, 0, TileType.ROAD));
+    seedPower(world, 2, 1); // plant at (2,1)–(3,2) powers road (2,0)
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
 
-    const b = map.getBuildings().getBuildingAt(0, 0);
+    const b = map.getBuildings().getBuildingAt(1, 0);
     expect(b).not.toBeNull();
     expect(b!.level).toBe(1);
   });

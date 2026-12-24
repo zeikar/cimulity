@@ -711,8 +711,9 @@ describe('inspectTile', () => {
     it('is null once a building stands, and off zones', () => {
       const world = zoned(true);
       for (let i = 0; i < 8; i++) world.tick();
-      expect(inspectTile(world, { x: 5, y: 4 })!.building).not.toBeNull();
-      expect(state(world, 5, 4)).toBeNull();
+      // The tile in front of it has its turn in the first pass.
+      expect(inspectTile(world, { x: 4, y: 4 })!.building).not.toBeNull();
+      expect(state(world, 4, 4)).toBeNull();
       expect(state(world, 5, 1)).toBeNull();
       expect(state(world, 8, 8)).toBeNull();
     });

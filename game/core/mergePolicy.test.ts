@@ -1,48 +1,39 @@
 import { describe, it, expect } from 'vitest';
-import { canMerge, mergedBuildingShape } from './mergePolicy';
+import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
 import type { Building } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
 import { isStructureRectInLot, lotBboxOf } from './buildingFootprint';
 import { buildingCapacity, DENSITY_CAPACITY_UNITS } from './buildingCapacity';
 import { MIGRATION_PRESSURE, WORKPLACE_PRESSURE } from './Demand';
 import { ZONE_MAX_LEVEL } from './growthConstants';
-import { maxDensityForLot } from './zoneGrowth';
+import { canExtendStructure, footprintCells, maxDensityForLot } from './zoneGrowth';
 
-function makeBuilding(opts: {
-  id: number;
-  type?: 'residential' | 'commercial' | 'industrial';
-  frontage?: Frontage;
-  lot: { x: number; y: number; w: number; h: number };
-  structureRect?: { x: number; y: number; w: number; h: number };
-  level?: number;
-  density?: 0 | 1 | 2;
-  age?: number;
-}): Building {
-  const cells = [];
-  for (let y = opts.lot.y; y < opts.lot.y + opts.lot.h; y++) {
-    for (let x = opts.lot.x; x < opts.lot.x + opts.lot.w; x++) {
-      cells.push({ x, y });
-    }
-  }
+let nextId = 0;
+
+/**
+ * Defaults describe a BUILT-OUT parcel — max level, at the lot's own density cap, and a structure
+ * filling the lot (so it can never extend) — because that is canMerge's precondition. Each test then
+ * mutates only the property its gate checks. The density default is the LITERAL cap of a 1-wide lot;
+ * wider fixtures pass their own literal (2). Deriving it from maxDensityForLot would make every
+ * acceptance here structurally incapable of failing the very gate that calls that function.
+ */
+function makeBuilding(lot: Rect, opts: Partial<Omit<Building, 'id' | 'footprint' | 'anchor'>> = {}): Building {
   return {
-    id: opts.id,
-    type: opts.type ?? 'residential',
-    footprint: cells,
-    anchor: { x: opts.lot.x, y: opts.lot.y },
-    // Defaults describe a BUILT-OUT parcel — max level, at the lot's own density cap, and a
-    // structure filling the lot (so it can never extend) — because that is canMerge's
-    // precondition. Each test then mutates only the property its gate checks. The density
-    // default is the LITERAL cap of a 1-wide lot, the shape most fixtures use; wider fixtures
-    // pass their own literal (2). Deriving it from maxDensityForLot would make every acceptance
-    // here structurally incapable of failing the very gate that calls that function.
-    level: opts.level ?? ZONE_MAX_LEVEL,
-    density: opts.density ?? 1,
-    age: opts.age ?? 100,
+    id: nextId++,
+    type: 'residential',
+    footprint: footprintCells(lot),
+    anchor: { x: lot.x, y: lot.y },
+    level: ZONE_MAX_LEVEL,
+    density: 1,
+    age: 100,
     abandoned: false,
-    frontage: opts.frontage ?? 'S',
-    structureRect: opts.structureRect ?? { x: opts.lot.x, y: opts.lot.y, w: opts.lot.w, h: opts.lot.h },
+    frontage: 'S',
+    structureRect: { ...lot },
+    ...opts,
   };
 }
+
+const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 const HIGH_DEMAND = { residential: 0.7, commercial: 0.7, industrial: 0.7 };
 const ZERO_DEMAND = { residential: 0, commercial: 0, industrial: 0 };
@@ -54,576 +45,173 @@ const FLOOR_DEMAND = {
   industrial: WORKPLACE_PRESSURE,
 };
 
+describe('isBuiltOut', () => {
+  // A house 2 deep on a lot 1 wide and 4 deep is as large as it gets.
+  const house = (opts: Parameters<typeof makeBuilding>[1] = {}) => makeBuilding(rect(0, 0, 1, 4), { structureRect: rect(0, 2, 1, 2), ...opts });
+
+  it('is true at the last level, the density cap and the depth cap', () => {
+    expect(isBuiltOut(house())).toBe(true);
+  });
+
+  it.each([
+    ['below the last level', { level: ZONE_MAX_LEVEL - 1 }],
+    ['below the density cap', { density: 0 as const }],
+    ['with room to grow', { structureRect: rect(0, 3, 1, 1) }],
+  ])('is false %s', (_, opts) => {
+    expect(isBuiltOut(house(opts))).toBe(false);
+  });
+});
+
 describe('canMerge', () => {
-  it('happy path: two adjacent 1x4 lots with frontage S', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
+  /** Two neighbours in a row on a street to the south, both 1 wide and 3 deep and built over. */
+  const row = (optsA: Parameters<typeof makeBuilding>[1] = {}, optsB = optsA) =>
+    [makeBuilding(rect(0, 0, 1, 3), optsA), makeBuilding(rect(1, 0, 1, 3), optsB)] as const;
+
+  it('accepts two neighbours in a row, in either order', () => {
+    const [a, b] = row();
     expect(canMerge(a, b, HIGH_DEMAND)).toBe(true);
-  });
-
-  it('symmetry: canMerge(a, b) === canMerge(b, a)', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(canMerge(b, a, HIGH_DEMAND));
-  });
-
-  it('reject: same building (a.id === b.id)', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, a, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject: different types', () => {
-    const a = makeBuilding({ id: 0, type: 'residential', lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, type: 'commercial', lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject: different frontages', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'N' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject: either side below ZONE_MAX_LEVEL', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(true); // baseline: both built out at max level
-
-    const aBelowMax = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S', level: ZONE_MAX_LEVEL - 1,
-    });
-    expect(canMerge(aBelowMax, b, HIGH_DEMAND)).toBe(false);
-
-    const bBelowMax = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S', level: ZONE_MAX_LEVEL - 1,
-    });
-    expect(canMerge(a, bBelowMax, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject: zero demand', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, ZERO_DEMAND)).toBe(false);
+    expect(canMerge(b, a, HIGH_DEMAND)).toBe(true);
   });
 
   it('accepts a built-out pair on the external demand floor alone', () => {
     // The design point of the built-out gate: parcels that have exhausted level-up, density
     // and structure growth consolidate on migration/workplace pressure alone, without waiting
     // for a demand spike that a balanced city never shows.
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, FLOOR_DEMAND)).toBe(true);
+    expect(canMerge(...row(), FLOOR_DEMAND)).toBe(true);
   });
 
-  it('reject: A.age below cooldown', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S', age: 0 });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(false);
+  it('refuses a building with itself, two types, no demand, and a side that is not built out or waited too short', () => {
+    const [a] = row();
+    expect(canMerge(a, a, HIGH_DEMAND)).toBe(false);
+    expect(canMerge(...row({}, { type: 'commercial' }), HIGH_DEMAND)).toBe(false);
+    expect(canMerge(...row(), ZERO_DEMAND)).toBe(false);
+    for (const short of [{ level: ZONE_MAX_LEVEL - 1 }, { density: 0 as const }, { age: 0 }]) {
+      expect(canMerge(...row(short, {}), HIGH_DEMAND), JSON.stringify(short)).toBe(false);
+      expect(canMerge(...row({}, short), HIGH_DEMAND), JSON.stringify(short)).toBe(false);
+    }
   });
 
-  it('reject: lots not adjacent (gap of 1 tile)', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 2, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(false);
+  it('refuses lots that do not make a rectangle without a gap', () => {
+    const a = makeBuilding(rect(0, 0, 1, 3));
+    for (const lot of [rect(2, 0, 1, 3), rect(1, 1, 1, 3), rect(1, 0, 1, 2), rect(1, 3, 1, 3)]) {
+      expect(canMerge(a, makeBuilding(lot), HIGH_DEMAND), JSON.stringify(lot)).toBe(false);
+    }
   });
 
-  it('reject: frontage edges not aligned (S frontage, different back row y)', () => {
-    // A: y=0..3 (h=4), B: y=2..5 (h=4). S frontage means bottom edge = y+h-1.
-    // A bottom = 3, B bottom = 5 — not aligned.
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 2, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject: mismatched lot depth (A 1x4, B 1x3, X-adjacent, frontage S)', () => {
-    // Both srs are 1x2 — equal depth, south-pinned, at the depth cap of 2 and so
-    // unextendable — and both lots are 1 wide at density 1. Frontage edges line up at y=4 and the
-    // lots are X-adjacent, so lot depth (4 vs 3) is the only thing left to reject on. The
-    // default full-lot structureRects would instead trip the equal-sr-depth gate first, since a
-    // full-lot sr on a 4-deep lot is 4 deep and on a 3-deep lot only 3.
-    const a = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 0, y: 2, w: 1, h: 2 },
-    });
-    const baselineB = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 1, y: 2, w: 1, h: 2 },
-    });
-    expect(canMerge(a, baselineB, HIGH_DEMAND)).toBe(true); // baseline: equal lot depth accepts
-
-    const shallowB = makeBuilding({
-      id: 1, lot: { x: 1, y: 1, w: 1, h: 3 }, frontage: 'S',
-      structureRect: { x: 1, y: 2, w: 1, h: 2 },
-    });
-    expect(canMerge(a, shallowB, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject (CRITICAL): merged lot would exceed 4-wide (3+3=6 on N/S frontage)', () => {
-    // Equal widths on both sides, so every built-out and equal-sr-depth gate passes and the
-    // merged-size cap is the only one left — pinned by the 2+2 pair that lands exactly on 4.
-    const okA = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 2, h: 4 }, frontage: 'S', density: 2 });
-    const okB = makeBuilding({ id: 1, lot: { x: 2, y: 0, w: 2, h: 4 }, frontage: 'S', density: 2 });
-    expect(canMerge(okA, okB, HIGH_DEMAND)).toBe(true); // baseline: 2+2 = 4, at the cap
-
-    const a = makeBuilding({ id: 2, lot: { x: 0, y: 0, w: 3, h: 4 }, frontage: 'S', density: 2 });
-    const b = makeBuilding({ id: 3, lot: { x: 3, y: 0, w: 3, h: 4 }, frontage: 'S', density: 2 });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject (CRITICAL): merged lot would exceed 4-tall (3+3=6 on W/E frontage)', () => {
-    const okA = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 4, h: 2 }, frontage: 'W', density: 2 });
-    const okB = makeBuilding({ id: 1, lot: { x: 0, y: 2, w: 4, h: 2 }, frontage: 'W', density: 2 });
-    expect(canMerge(okA, okB, HIGH_DEMAND)).toBe(true); // baseline: 2+2 = 4, at the cap
-
-    const a = makeBuilding({ id: 2, lot: { x: 0, y: 0, w: 4, h: 3 }, frontage: 'W', density: 2 });
-    const b = makeBuilding({ id: 3, lot: { x: 0, y: 3, w: 4, h: 3 }, frontage: 'W', density: 2 });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(false);
-  });
-
-  // Each of the next four cases starts from an accepted baseline pair and mutates only the
-  // property the gate under test checks, asserting the baseline itself still accepts alongside
-  // the mutated reject — so the rejection is attributable to that gate and not some other one.
-
-  it('reject: a side below its own lot-width density cap (tier 0 on a width-1 lot, cap 1)', () => {
-    const a = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    const b = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S' });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(true); // baseline: both at maxDensityForLot = 1
-
-    const bBelowCap = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S', density: 0,
-    });
-    expect(canMerge(a, bBelowCap, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('reject: a structure that can still extend (sr depth 1 on a 1x4 lot, depth cap 2)', () => {
-    // Both srs move together: an sr-depth-2 vs sr-depth-1 pair would trip the equal-sr-depth
-    // gate first, so only a matched shrink isolates the extendability gate.
-    const a = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 0, y: 2, w: 1, h: 2 },
-    });
-    const b = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 1, y: 2, w: 1, h: 2 },
-    });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(true); // baseline: depth 2 == cap, cannot extend
-
-    const aShallow = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 0, y: 3, w: 1, h: 1 },
-    });
-    const bShallow = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 1, y: 3, w: 1, h: 1 },
-    });
-    expect(canMerge(aShallow, bShallow, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('accepts a mixed-width pair (width-1 beside width-2, each built out at its own cap)', () => {
-    // The width axis is free: the two sides sit at DIFFERENT density caps (1 for a 1-wide lot,
-    // 2 for a 2-wide one), each built out on its own terms, and their srs differ on the width
-    // axis (1 vs 2) but share a depth of 4. Under the old equal-dimensions gate this pair was
-    // rejected, which is what made width 3 unreachable and stranded odd runs of narrow lots.
-    const narrow = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S', density: 1 });
-    const wide = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 2, h: 4 }, frontage: 'S', density: 2 });
-
-    // Each side still merges happily with its own width...
-    const narrowTwin = makeBuilding({ id: 2, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S', density: 1 });
-    const wideTwin = makeBuilding({ id: 3, lot: { x: 3, y: 0, w: 2, h: 4 }, frontage: 'S', density: 2 });
-    expect(canMerge(narrow, narrowTwin, HIGH_DEMAND)).toBe(true);
-    expect(canMerge(wide, wideTwin, HIGH_DEMAND)).toBe(true);
-
-    // ...and now with each other, assembling the width-3 lot the doubling-only gate could
-    // never produce.
+  it('refuses buildings in a row that are not equally deep', () => {
+    // Both are as deep as their own width lets them, on lots of equal depth.
+    const narrow = makeBuilding(rect(0, 0, 1, 3), { structureRect: rect(0, 1, 1, 2) });
+    const twin = makeBuilding(rect(1, 0, 1, 3), { structureRect: rect(1, 1, 1, 2) });
+    const wide = makeBuilding(rect(1, 0, 2, 3), { structureRect: rect(1, 1, 2, 2), density: 2 });
+    const wideFull = makeBuilding(rect(1, 0, 2, 3), { density: 2 });
+    expect(canMerge(narrow, twin, HIGH_DEMAND)).toBe(true);
     expect(canMerge(narrow, wide, HIGH_DEMAND)).toBe(true);
-
-    const merged: Building = { ...mergedBuildingShape(narrow, wide), id: 4 };
-    expect(lotBboxOf(merged.footprint)).toEqual({ x: 0, y: 0, w: 3, h: 4 });
-    expect(merged.structureRect).toEqual({ x: 0, y: 0, w: 3, h: 4 });
-    expect(merged.anchor).toEqual({ x: 0, y: 0 }); // union NW
-    expect(merged.level).toBe(ZONE_MAX_LEVEL);
-    expect(merged.density).toBe(2); // narrow side upgraded to the assembled lot's tier
-
-    // Capacity: the narrow side's 4 structure tiles are revalued from tier 1 to tier 2, so the
-    // merge GAINS. 1*4*5*7 = 140 and 2*4*5*10 = 400 in; 3*4*5*10 = 600 out.
-    expect(buildingCapacity(narrow)).toBe(1 * 4 * ZONE_MAX_LEVEL * DENSITY_CAPACITY_UNITS[1]); // 140
-    expect(buildingCapacity(wide)).toBe(2 * 4 * ZONE_MAX_LEVEL * DENSITY_CAPACITY_UNITS[2]); // 400
-    expect(buildingCapacity(merged)).toBe(3 * 4 * ZONE_MAX_LEVEL * DENSITY_CAPACITY_UNITS[2]); // 600
-    expect(buildingCapacity(merged) - (buildingCapacity(narrow) + buildingCapacity(wide)))
-      .toBe(1 * 4 * ZONE_MAX_LEVEL * (DENSITY_CAPACITY_UNITS[2] - DENSITY_CAPACITY_UNITS[1])); // 60
+    expect(isBuiltOut(wideFull)).toBe(true);
+    expect(canMerge(narrow, wideFull, HIGH_DEMAND)).toBe(false);
   });
 
-  it('reject: unequal structureRect depth (1x2 vs 1x3 on equal 1x4 lots, both frontage-pinned)', () => {
-    // Both srs are south-pinned (sr.y + sr.h === lot.y + lot.h) and full-width — states
-    // isStructureRectInLot accepts — and both sit at or past the depth cap of 2, so neither can
-    // extend. That leaves the equal-sr-depth gate as the only one able to reject.
-    const a = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 0, y: 2, w: 1, h: 2 },
-    });
-    const b = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 1, y: 2, w: 1, h: 2 },
-    });
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(true); // baseline: equal sr depth accepts
-
-    const bUnequalSrDepth = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 1, h: 4 }, frontage: 'S',
-      structureRect: { x: 1, y: 1, w: 1, h: 3 },
-    });
-    expect(canMerge(a, bUnequalSrDepth, HIGH_DEMAND)).toBe(false);
+  it('refuses more than 3 built tiles in either direction', () => {
+    expect(canMerge(makeBuilding(rect(0, 0, 1, 2)), makeBuilding(rect(1, 0, 2, 2), { density: 2 }), HIGH_DEMAND)).toBe(true);
+    expect(canMerge(makeBuilding(rect(0, 0, 2, 2), { density: 2 }), makeBuilding(rect(2, 0, 2, 2), { density: 2 }), HIGH_DEMAND)).toBe(false);
+    expect(canMerge(makeBuilding(rect(0, 0, 2, 2), { density: 2, frontage: 'W' }), makeBuilding(rect(0, 2, 2, 2), { density: 2, frontage: 'W' }), HIGH_DEMAND)).toBe(false);
+    expect(canMerge(makeBuilding(rect(0, 0, 1, 4)), makeBuilding(rect(1, 0, 1, 4)), HIGH_DEMAND)).toBe(false);
+    // The lot may be deeper than that: only what is built counts.
+    expect(canMerge(
+      makeBuilding(rect(0, 0, 1, 4), { structureRect: rect(0, 2, 1, 2) }),
+      makeBuilding(rect(1, 0, 1, 4), { structureRect: rect(1, 2, 1, 2) }),
+      HIGH_DEMAND,
+    )).toBe(true);
   });
 
-  it('reject: unequal sr depth on a MIXED-width pair (widths 1 + 2, sr depths 2 vs 4)', () => {
-    // Freeing the width axis must not free the depth axis with it. Baseline: a 1-wide and a
-    // 2-wide lot, both 4 deep, both srs 2 deep — the shared depth cap of a 1- and a 2-wide lot
-    // (max(MIN_STRUCTURE_DEPTH_CAP = 2, lot width)) — so neither side can extend.
-    const narrow = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S', density: 1,
-      structureRect: { x: 0, y: 2, w: 1, h: 2 },
-    });
-    const wide = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 2, h: 4 }, frontage: 'S', density: 2,
-      structureRect: { x: 1, y: 2, w: 2, h: 2 },
-    });
-    expect(canMerge(narrow, wide, HIGH_DEMAND)).toBe(true); // baseline: sr depth 2 on both
-
-    // Only the wide side's sr depth moves, to 4: still south-pinned and spanning the lot's full
-    // width, and now filling the lot's depth, so it still cannot extend.
-    const wideDeep = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 2, h: 4 }, frontage: 'S', density: 2,
-      structureRect: { x: 1, y: 0, w: 2, h: 4 },
-    });
-    expect(isStructureRectInLot(wideDeep.structureRect, lotBboxOf(wideDeep.footprint), 'S')).toBe(true);
-    expect(canMerge(narrow, wideDeep, HIGH_DEMAND)).toBe(false);
+  it('accepts two back to back and two round a corner, when both fill their lots', () => {
+    const north = makeBuilding(rect(0, 0, 1, 1), { frontage: 'N' });
+    expect(canMerge(north, makeBuilding(rect(0, 1, 1, 1), { frontage: 'S' }), HIGH_DEMAND)).toBe(true);
+    expect(canMerge(north, makeBuilding(rect(0, 1, 1, 2), { frontage: 'S' }), HIGH_DEMAND)).toBe(true);
+    expect(canMerge(north, makeBuilding(rect(1, 0, 1, 1), { frontage: 'E' }), HIGH_DEMAND)).toBe(true);
   });
 
-  it('reject: mixed widths summing past the 4-wide lot cap (2 + 3 = 5)', () => {
-    // An over-cap pair the freed width axis newly makes reachable, smallest by wider side (1 + 4
-    // also sums to 5, with a 4-wide side already at the lot cap). Baseline 1 + 3
-    // lands exactly on the cap: 2-deep lots whose default srs fill them, so no side can extend
-    // and every gate but the cap is open.
-    const narrow = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 1, h: 2 }, frontage: 'S', density: 1 });
-    const wide = makeBuilding({ id: 1, lot: { x: 1, y: 0, w: 3, h: 2 }, frontage: 'S', density: 2 });
-    expect(canMerge(narrow, wide, HIGH_DEMAND)).toBe(true); // baseline: mergedW = 4, at the cap
-
-    // Widen the narrow side to 2 (the wide lot slides one tile east to stay edge-adjacent —
-    // identical depth, alignment and adjacency). Its density literal moves to 2 with the width
-    // because gate 8 keys the tier on lot width; the merged width is the only thing under test.
-    const twoWide = makeBuilding({ id: 0, lot: { x: 0, y: 0, w: 2, h: 2 }, frontage: 'S', density: 2 });
-    const wideShifted = makeBuilding({ id: 1, lot: { x: 2, y: 0, w: 3, h: 2 }, frontage: 'S', density: 2 });
-    expect(canMerge(twoWide, wideShifted, HIGH_DEMAND)).toBe(false); // mergedW = 5
+  it('refuses two back to back or round a corner when a yard would lie at the street or between them', () => {
+    const north = makeBuilding(rect(0, 0, 3, 1), { frontage: 'N', density: 2 });
+    // The yard of the other is between them: the two lots make a rectangle, the buildings do not.
+    const farYard = makeBuilding(rect(0, 1, 1, 4), { frontage: 'S', structureRect: rect(0, 3, 1, 2) });
+    expect(isBuiltOut(farYard)).toBe(true);
+    expect(canMerge(makeBuilding(rect(0, 0, 1, 1), { frontage: 'N' }), farYard, HIGH_DEMAND)).toBe(false);
+    // Here the buildings touch as well, but the yards of both would lie at the side street.
+    const east = makeBuilding(rect(0, 0, 3, 1), { frontage: 'E', structureRect: rect(1, 0, 2, 1) });
+    const south = makeBuilding(rect(0, 1, 3, 1), { frontage: 'S', density: 2 });
+    expect(canMerge(north, south, HIGH_DEMAND)).toBe(true);
+    expect(isBuiltOut(east)).toBe(true);
+    expect(canMerge(east, south, HIGH_DEMAND)).toBe(false);
   });
 
-  it('reject (documented gap): naturally-grown cap depths differ across widths (2 vs 3)', () => {
-    // A 1-wide lot's structure stops growing at depth MIN_STRUCTURE_DEPTH_CAP = 2; a 3-wide
-    // lot's stops at 3 (max(2, lot width)). On lots deeper than 2, those two GROWN states have
-    // different sr depths, so the depth gate rejects the pair even though the widths would fit
-    // (1 + 3 = 4). That is a real gap in what the freed width axis can assemble, not a defect of
-    // the gate: the gate accepts deep unequal-width pairs whose depths do match — see the
-    // (1, 3) lot-depth-4 entries in the unequal-width matrix below.
-    //
-    // The baseline's 3-deep narrow sr is hand-built past the 1-wide lot's growth cap (still a
-    // state isStructureRectInLot and canExtendStructure accept) purely to isolate the gate.
-    const narrowDeep = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S', density: 1,
-      structureRect: { x: 0, y: 1, w: 1, h: 3 },
-    });
-    const wideGrown = makeBuilding({
-      id: 1, lot: { x: 1, y: 0, w: 3, h: 4 }, frontage: 'S', density: 2,
-      structureRect: { x: 1, y: 1, w: 3, h: 3 },
-    });
-    expect(canMerge(narrowDeep, wideGrown, HIGH_DEMAND)).toBe(true); // baseline: sr depth 3 on both
-
-    const narrowAtItsCap = makeBuilding({
-      id: 0, lot: { x: 0, y: 0, w: 1, h: 4 }, frontage: 'S', density: 1,
-      structureRect: { x: 0, y: 2, w: 1, h: 2 },
-    });
-    expect(isStructureRectInLot(narrowAtItsCap.structureRect, lotBboxOf(narrowAtItsCap.footprint), 'S')).toBe(true);
-    expect(canMerge(narrowAtItsCap, wideGrown, HIGH_DEMAND)).toBe(false);
+  it('refuses two with equal yards that face different streets', () => {
+    // Buildings and lots both make rectangles here, so only the different street sides refuse.
+    const a = makeBuilding(rect(0, 0, 1, 3), { frontage: 'S', structureRect: rect(0, 1, 1, 2) });
+    const b = makeBuilding(rect(1, 0, 2, 3), { frontage: 'E', structureRect: rect(1, 1, 2, 2) });
+    const asRow = makeBuilding(rect(1, 0, 2, 3), { frontage: 'S', structureRect: rect(1, 1, 2, 2), density: 2 });
+    expect(canMerge(a, asRow, HIGH_DEMAND)).toBe(true);
+    expect(canMerge(a, { ...b, density: 2 }, HIGH_DEMAND)).toBe(false);
   });
 });
 
 describe('mergedBuildingShape', () => {
-  it('happy path: merges two 1x4 lots into a 2x4 building', () => {
-    const a = makeBuilding({
-      id: 0,
-      lot: { x: 0, y: 0, w: 1, h: 4 },
-      frontage: 'S',
-      level: 2,
-      age: 100,
-      structureRect: { x: 0, y: 0, w: 1, h: 4 },
+  it('joins lots and buildings and starts its age anew', () => {
+    const a = makeBuilding(rect(0, 0, 1, 4), { structureRect: rect(0, 2, 1, 2) });
+    const b = makeBuilding(rect(1, 0, 1, 4), { structureRect: rect(1, 2, 1, 2) });
+    expect(mergedBuildingShape(a, b)).toEqual({
+      type: 'residential', footprint: footprintCells(rect(0, 0, 2, 4)), anchor: { x: 0, y: 0 }, level: ZONE_MAX_LEVEL, density: 1,
+      age: 0, abandoned: false, frontage: 'S', structureRect: rect(0, 2, 2, 2),
     });
-    const b = makeBuilding({
-      id: 1,
-      lot: { x: 1, y: 0, w: 1, h: 4 },
-      frontage: 'S',
-      level: 2,
-      age: 100,
-      structureRect: { x: 1, y: 0, w: 1, h: 4 },
-    });
-    const result = mergedBuildingShape(a, b);
-    expect(result.type).toBe('residential');
-    expect(result.level).toBe(2);
-    expect(result.age).toBe(0);
-    expect(result.frontage).toBe('S');
-    expect(result.anchor).toEqual({ x: 0, y: 0 });
-    expect(result.footprint).toHaveLength(8); // 2x4
-    expect(result.structureRect).toEqual({ x: 0, y: 0, w: 2, h: 4 });
   });
 
-  it('unequal structures, equal lot depth: merged structureRect uses union of rects', () => {
-    // Pins mergedBuildingShape's union geometry in isolation. canMerge still cannot admit an
-    // unequal-DEPTH pair (the equal-sr-depth gate), so this input cannot arise through the merge
-    // branch — the union rule still has to be right for the equal-depth pairs that do.
-    // A: 1x4 lot, structureRect = {x:0, y:2, w:1, h:2} (south end, 2 deep)
-    // B: 1x4 lot at x=1, structureRect = {x:1, y:1, w:1, h:3} (south end, 3 deep)
-    // Union: {x:0, y:1, w:2, h:3}
-    const a = makeBuilding({
-      id: 0,
-      lot: { x: 0, y: 0, w: 1, h: 4 },
-      frontage: 'S',
-      level: 2,
-      age: 100,
-      structureRect: { x: 0, y: 2, w: 1, h: 2 },
-    });
-    const b = makeBuilding({
-      id: 1,
-      lot: { x: 1, y: 0, w: 1, h: 4 },
-      frontage: 'S',
-      level: 2,
-      age: 100,
-      structureRect: { x: 1, y: 1, w: 1, h: 3 },
-    });
-    const result = mergedBuildingShape(a, b);
-    expect(result.structureRect).toEqual({ x: 0, y: 1, w: 2, h: 3 });
-    expect(result.anchor).toEqual({ x: 0, y: 0 });
-    expect(result.footprint).toHaveLength(8); // 2x4 lot
-  });
-
-  it('1x1 lots (edge case): merges into 2x1 building', () => {
-    const a = makeBuilding({
-      id: 0,
-      lot: { x: 0, y: 0, w: 1, h: 1 },
-      frontage: 'S',
-      level: 2,
-      age: 100,
-      structureRect: { x: 0, y: 0, w: 1, h: 1 },
-    });
-    const b = makeBuilding({
-      id: 1,
-      lot: { x: 1, y: 0, w: 1, h: 1 },
-      frontage: 'S',
-      level: 2,
-      age: 100,
-      structureRect: { x: 1, y: 0, w: 1, h: 1 },
-    });
-    const result = mergedBuildingShape(a, b);
-    expect(result.anchor).toEqual({ x: 0, y: 0 });
-    expect(result.footprint).toHaveLength(2); // 2x1
-    expect(result.structureRect).toEqual({ x: 0, y: 0, w: 2, h: 1 });
-    expect(result.level).toBe(2);
+  it('takes the street side it is given', () => {
+    const north = makeBuilding(rect(0, 0, 1, 1), { frontage: 'N' });
+    const south = makeBuilding(rect(0, 1, 1, 2), { frontage: 'S' });
+    const merged = mergedBuildingShape(south, north, 'E');
+    expect(merged.frontage).toBe('E');
+    expect(merged.structureRect).toEqual(rect(0, 0, 1, 3));
+    expect(merged.anchor).toEqual({ x: 0, y: 0 });
   });
 });
 
-// Built-out density tier per lot width along the frontage axis, as a literal table rather than
-// read back from maxDensityForLot — the function gate 8 checks against must not also define the
-// fixture it checks.
-const BUILT_OUT_DENSITY: Readonly<Record<1 | 2 | 3, 1 | 2>> = { 1: 1, 2: 2, 3: 2 };
-
-/**
- * One accepted matrix pair, shared by both conservation matrices below so the frontage-pinning
- * geometry every gate reads lives in exactly one place. Two lots side-by-side along the width
- * axis with matching frontage edges, each at ZONE_MAX_LEVEL, at its own width's built-out tier,
- * with a frontage-edge-pinned structureRect spanning its lot's full width axis. The two widths
- * may differ (the shape gate compares DEPTH only); lot depth and sr depth are necessarily shared,
- * the first by the equal-lot-depth geometry gate and the second by the shape gate itself.
- */
-function buildPair(opts: {
-  frontage: Frontage;
-  widthA: 1 | 2 | 3;
-  widthB: 1 | 2 | 3;
-  lotDepth: 2 | 4;
-  srDepth: 2 | 4;
-  idBase: number;
-}): { a: Building; b: Building } {
-  const { frontage, widthA, widthB, lotDepth, srDepth, idBase } = opts;
-  const isNS = frontage === 'N' || frontage === 'S';
-
-  // Lot A at the origin, lot B immediately adjacent along the width axis.
-  const lotA: Rect = isNS
-    ? { x: 0, y: 0, w: widthA, h: lotDepth }
-    : { x: 0, y: 0, w: lotDepth, h: widthA };
-  const lotB: Rect = isNS
-    ? { x: widthA, y: 0, w: widthB, h: lotDepth }
-    : { x: 0, y: widthA, w: lotDepth, h: widthB };
-
-  // structureRect pinned to the frontage edge, spanning the lot's full width axis, at the
-  // requested depth on the depth axis (h for N/S, w for W/E).
-  function srFor(lot: Rect): Rect {
-    switch (frontage) {
-      case 'N': return { x: lot.x, y: lot.y, w: lot.w, h: srDepth };
-      case 'S': return { x: lot.x, y: lot.y + lot.h - srDepth, w: lot.w, h: srDepth };
-      case 'W': return { x: lot.x, y: lot.y, w: srDepth, h: lot.h };
-      case 'E': return { x: lot.x + lot.w - srDepth, y: lot.y, w: srDepth, h: lot.h };
-    }
+describe('people after joining a row', () => {
+  /** A building at its largest on its lot: `width` along the street, `depth` deep, on any of the four sides. */
+  function parcel(frontage: Frontage, offset: number, width: 1 | 2 | 3, depth: number): Building {
+    const alongX = frontage === 'N' || frontage === 'S';
+    const lot = alongX ? rect(offset, 0, width, depth) : rect(0, offset, depth, width);
+    const built = Math.min(depth, Math.max(width, Math.min(2, depth - 1)));
+    const structureRect = {
+      N: rect(lot.x, lot.y, lot.w, built),
+      S: rect(lot.x, lot.y + lot.h - built, lot.w, built),
+      W: rect(lot.x, lot.y, built, lot.h),
+      E: rect(lot.x + lot.w - built, lot.y, built, lot.h),
+    }[frontage];
+    return makeBuilding(lot, { frontage, structureRect, density: width === 1 ? 1 : 2 });
   }
 
-  const a = makeBuilding({
-    id: idBase, lot: lotA, frontage, density: BUILT_OUT_DENSITY[widthA], structureRect: srFor(lotA),
-  });
-  const b = makeBuilding({
-    id: idBase + 1, lot: lotB, frontage, density: BUILT_OUT_DENSITY[widthB], structureRect: srFor(lotB),
-  });
-  return { a, b };
-}
-
-describe('canMerge — merge conservation invariant', () => {
-  // Lot depth is fixed at 4 (large enough to host either sr depth) so the sr-depth variable is
-  // genuinely independent of lot depth, not a restatement of the pre-existing equal-lot-depth
-  // geometry gate. Widths are equal between a and b — no longer forced by the shape gate, which
-  // now only compares sr DEPTH, so these 16 entries pin the equal-density corollary of that
-  // case: EXACT conservation. The unequal-width case, where the merge revalues the narrow side
-  // at the wider lot's tier, is covered by the block below. Level and density are not matrix
-  // axes: the built-out gate accepts exactly one level (ZONE_MAX_LEVEL, makeBuilding's default)
-  // and exactly one density per lot width (buildPair's BUILT_OUT_DENSITY table).
-  const LOT_DEPTH = 4;
-
-  it('conserves capacity across every accepted pair in the matrix', () => {
-    const frontages: Frontage[] = ['N', 'S', 'W', 'E'];
-    const widths: Array<1 | 2> = [1, 2];
-    const srDepths: Array<2 | 4> = [2, 4];
-
-    let entryCount = 0;
-    let idBase = 0;
-    for (const frontage of frontages) {
-      for (const width of widths) {
-        for (const srDepth of srDepths) {
-          const label =
-            `frontage=${frontage} width=${width} density=${BUILT_OUT_DENSITY[width]} srDepth=${srDepth}`;
-          const { a, b } = buildPair({
-            frontage, widthA: width, widthB: width, lotDepth: LOT_DEPTH, srDepth, idBase,
-          });
-          idBase += 2;
-          entryCount += 1;
-
-          // The matrix must only contain states isStructureRectInLot actually accepts —
-          // otherwise a rejection here could masquerade as passing the invariant below.
-          expect(isStructureRectInLot(a.structureRect, lotBboxOf(a.footprint), a.frontage), label).toBe(true);
-          expect(isStructureRectInLot(b.structureRect, lotBboxOf(b.footprint), b.frontage), label).toBe(true);
-
-          // Acceptance first: an entry rejected by an unrelated gate must fail loudly here
-          // rather than skip the arithmetic assertion and pass vacuously.
-          expect(canMerge(a, b, HIGH_DEMAND), label).toBe(true);
-
-          const merged: Building = { ...mergedBuildingShape(a, b), id: idBase };
-          idBase += 1;
-          expect(buildingCapacity(merged), label).toBe(buildingCapacity(a) + buildingCapacity(b));
-
-          // The merged lot is strictly wider than either input along the frontage axis, so its
-          // density cap never falls below the pair's shared tier.
-          expect(merged.density, label).toBeLessThanOrEqual(
-            maxDensityForLot(lotBboxOf(merged.footprint), frontage),
-          );
+  it.each(['N', 'S', 'W', 'E'] as const)('never get fewer on the %s side', (frontage) => {
+    for (const depth of [1, 2, 3, 4]) {
+      for (const width of [1, 2] as const) {
+        const label = `1 + ${width} on lots ${depth} deep`;
+        const [a, b] = [parcel(frontage, 0, 1, depth), parcel(frontage, 1, width, depth)];
+        for (const one of [a, b]) {
+          expect(isStructureRectInLot(one.structureRect, lotBboxOf(one.footprint), frontage), label).toBe(true);
+          expect(canExtendStructure(one.structureRect, lotBboxOf(one.footprint), frontage), label).toBe(false);
         }
-      }
-    }
-
-    // 4 frontages * 2 widths * 2 sr depths.
-    expect(entryCount).toBe(4 * 2 * 2);
-  });
-});
-
-describe('canMerge — unequal-width merge capacity', () => {
-  // Same builder as the equal-width matrix, with the two sides' frontage-axis WIDTHS now
-  // differing — the shape gate compares sr depth only. Side A is the narrow (1-wide, tier-1)
-  // side in every entry, side B the wider tier-2 one, so `srArea(a)` below is the narrow side's
-  // area. Lot depth and sr depth stay shared, as the two gates that read them require.
-  //
-  // Every srDepth-4 entry is hand-built on BOTH sides: 4 exceeds the growth cap of a 1-, 2- and
-  // 3-wide lot alike (max(MIN_STRUCTURE_DEPTH_CAP = 2, lot width)), so those structures fill
-  // their 4-deep lot without growth ever putting them there. They are still states
-  // isStructureRectInLot and save load accept, and canExtendStructure still refuses to extend
-  // them — the same hand-built class the equal-width matrix's own srDepth-4 entries use. The
-  // growth-reachable rows are srDepth 2 on the 4-deep (1, 2) pair and the 2-deep (1, 3) pair.
-  // Kept deliberately: this table is the GATE-level counterpart to World.merge.test.ts's
-  // deep-lot test, which drives the one growth-REACHABLE deep case (1 + 2 -> 3-wide, then 3×3)
-  // through the real World.tick — the simulation covers what growth can build, these entries
-  // cover what the gate accepts at any lot depth, which is the claim docs/architecture.md makes.
-  const ENTRIES: ReadonlyArray<{
-    widthA: 1;
-    widthB: 2 | 3;
-    lotDepth: 2 | 4;
-    srDepth: 2 | 4;
-  }> = [
-    // Width pair (1, 2) on 4-deep lots, at both non-extendable sr depths: 2 is the shared depth
-    // cap of a 1- and a 2-wide lot, 4 fills the lot.
-    { widthA: 1, widthB: 2, lotDepth: 4, srDepth: 2 },
-    { widthA: 1, widthB: 2, lotDepth: 4, srDepth: 4 },
-    // Width pair (1, 3) — the width-4 assembly the old doubling-only gate could never produce.
-    // Shallow, naturally-grown case: 2-deep lots whose structures fill them.
-    { widthA: 1, widthB: 3, lotDepth: 2, srDepth: 2 },
-    // Same pair on 4-deep lots, pinning that the gate accepts equal depth at ANY lot depth.
-    { widthA: 1, widthB: 3, lotDepth: 4, srDepth: 4 },
-  ];
-
-  const srArea = (b: Building) => b.structureRect.w * b.structureRect.h;
-  const cellKeys = (cells: ReadonlyArray<{ x: number; y: number }>) =>
-    cells.map((c) => `${c.x},${c.y}`).sort();
-
-  it('gains exactly the narrow side revalued at tier 2, across every accepted unequal-width pair', () => {
-    const frontages: Frontage[] = ['N', 'S', 'W', 'E'];
-
-    let entryCount = 0;
-    let idBase = 0;
-    for (const frontage of frontages) {
-      for (const entry of ENTRIES) {
-        const label =
-          `frontage=${frontage} widths=${entry.widthA}+${entry.widthB} ` +
-          `lotDepth=${entry.lotDepth} srDepth=${entry.srDepth}`;
-        const { a, b } = buildPair({ frontage, ...entry, idBase });
-        idBase += 2;
-        entryCount += 1;
-
-        // Only states isStructureRectInLot accepts, or addBuilding semantics do not apply and
-        // the entry pins nothing.
-        expect(isStructureRectInLot(a.structureRect, lotBboxOf(a.footprint), frontage), label).toBe(true);
-        expect(isStructureRectInLot(b.structureRect, lotBboxOf(b.footprint), frontage), label).toBe(true);
-
-        // Acceptance first: an entry rejected by an unrelated gate must fail loudly here rather
-        // than skip the arithmetic below and pass vacuously.
+        // Acceptance first: a refused pair must fail loudly rather than pass the arithmetic vacuously.
+        // On lots 2 deep a house keeps a yard and a building 2 wide does not, so these two never join.
+        if (depth === 2 && width === 2) {
+          expect(canMerge(a, b, HIGH_DEMAND), label).toBe(false);
+          continue;
+        }
         expect(canMerge(a, b, HIGH_DEMAND), label).toBe(true);
-
-        const merged: Building = { ...mergedBuildingShape(a, b), id: idBase };
-        idBase += 1;
-
-        // The merged structure is the exact union of the two inputs, valued at tier 2 throughout.
-        expect(buildingCapacity(merged), label).toBe(
-          (srArea(a) + srArea(b)) * ZONE_MAX_LEVEL * DENSITY_CAPACITY_UNITS[2],
-        );
-        // So the gain over the inputs is precisely side A's area moved from tier 1 to tier 2.
-        expect(buildingCapacity(merged) - (buildingCapacity(a) + buildingCapacity(b)), label).toBe(
-          srArea(a) * ZONE_MAX_LEVEL * (DENSITY_CAPACITY_UNITS[2] - DENSITY_CAPACITY_UNITS[1]),
-        );
-        // Restates the exact equality above as the sign the mechanic is judged on. What keeps
-        // it from being vacuous is the ENTRIES table pairing a 1-wide side with a wider one, so
-        // BUILT_OUT_DENSITY hands every entry two different tiers.
-        expect(buildingCapacity(merged), label).toBeGreaterThan(
-          buildingCapacity(a) + buildingCapacity(b),
-        );
-
-        // No holes anywhere in the result of the gate walk: the merged lot is the exact cell
-        // union of the two inputs (not one cell more), ...
-        expect(cellKeys(merged.footprint), label).toEqual(cellKeys([...a.footprint, ...b.footprint]));
-        // ...the merged structure is a legal structureRect for that lot, ...
-        const mergedLot = lotBboxOf(merged.footprint);
-        expect(isStructureRectInLot(merged.structureRect, mergedLot, frontage), label).toBe(true);
-        // ...and its tier is within the assembled lot's own cap.
-        expect(merged.density, label).toBeLessThanOrEqual(maxDensityForLot(mergedLot, frontage));
+        const merged: Building = { ...mergedBuildingShape(a, b), id: nextId++ };
+        // The narrow one moves up to the tier of the wider one; two of equal tier only add up.
+        const gain = width === 1 ? 0 : a.structureRect.w * a.structureRect.h * ZONE_MAX_LEVEL * (DENSITY_CAPACITY_UNITS[2] - DENSITY_CAPACITY_UNITS[1]);
+        expect(buildingCapacity(merged), label).toBe(buildingCapacity(a) + buildingCapacity(b) + gain);
+        expect(isStructureRectInLot(merged.structureRect, lotBboxOf(merged.footprint), frontage), label).toBe(true);
+        expect(merged.density, label).toBeLessThanOrEqual(maxDensityForLot(lotBboxOf(merged.footprint), frontage));
       }
     }
-
-    // 4 frontages * 4 width/depth entries.
-    expect(entryCount).toBe(4 * 4);
   });
 });

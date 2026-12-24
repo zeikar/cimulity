@@ -21,18 +21,21 @@ function place(world: World, tool: Tool, x: number, y: number): void {
   expect(executeClick(tool, { x, y }, world).changedTiles.length).toBeGreaterThan(0);
 }
 
-/** 5x5 blocks of homes on a flat map, zoned first and powered last: the fastest rush to a big population. */
+/**
+ * 7x7 blocks of homes on a flat map, zoned first and powered last: the fastest rush to a big population. One home tile
+ * in three fills at once, the others then wait for work.
+ */
 function rushedHomes(): World {
   const world = new World(40, 40, { regenerate: false });
   world.setMoney(1_000_000);
-  for (let i = 0; i <= 5; i++) {
-    executeDrag(Tool.ROAD, { x: 0, y: 5 * i }, { x: 25, y: 5 * i }, world);
-    executeDrag(Tool.ROAD, { x: 5 * i, y: 0 }, { x: 5 * i, y: 25 }, world);
+  for (let i = 0; i <= 7; i++) {
+    executeDrag(Tool.ROAD, { x: 0, y: 5 * i }, { x: 35, y: 5 * i }, world);
+    executeDrag(Tool.ROAD, { x: 5 * i, y: 0 }, { x: 5 * i, y: 35 }, world);
   }
-  executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 0 }, { x: 25, y: 25 }, world);
+  executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 0 }, { x: 35, y: 35 }, world);
   growthPass(world);
   expect(world.getPopulation()).toBe(0);
-  place(world, Tool.POWER_PLANT, 26, 0);
+  place(world, Tool.POWER_PLANT, 36, 0);
   growthPass(world);
   expect(world.getPopulation()).toBeGreaterThanOrEqual(800);
   return world;
@@ -65,22 +68,22 @@ describe('World milestone', () => {
     SERVICES.forEach((tool, i) => {
       growthPass(world);
       expect(world.getMilestone()).toBe(VILLAGE);
-      place(world, tool, 26, 4 + 4 * i);
+      place(world, tool, 36, 4 + 4 * i);
     });
     growthPass(world);
     expect(world.getMilestone()).toBe(TOWN);
 
     growthPass(world);
     expect(world.getMilestone()).toBe(TOWN);
-    place(world, Tool.PARK, 30, 0);
+    place(world, Tool.PARK, 39, 0);
     growthPass(world);
     expect(world.getMilestone()).toBe(CITY);
   });
 
   it('stays after the population falls and after a required building is demolished', () => {
     const world = rushedHomes();
-    executeClick(Tool.BULLDOZE, { x: 26, y: 0 }, world);
-    executeDrag(Tool.BULLDOZE, { x: 0, y: 0 }, { x: 25, y: 25 }, world);
+    executeClick(Tool.BULLDOZE, { x: 36, y: 0 }, world);
+    executeDrag(Tool.BULLDOZE, { x: 0, y: 0 }, { x: 35, y: 35 }, world);
     growthPass(world);
     expect(world.getPopulation()).toBe(0);
     expect(world.getMilestone()).toBe(VILLAGE);
@@ -88,7 +91,7 @@ describe('World milestone', () => {
 
   it('is raised while upkeep goes unpaid: the funding freeze stops growth, not the milestone', () => {
     const world = rushedHomes();
-    SERVICES.forEach((tool, i) => place(world, tool, 26, 4 + 4 * i));
+    SERVICES.forEach((tool, i) => place(world, tool, 36, 4 + 4 * i));
     world.setServiceFundingPerMille(0);
     growthPass(world);
     expect(world.getServiceFundingPerMille()).toBe(0);

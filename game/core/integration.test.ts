@@ -3,13 +3,14 @@
  *
  * Scenario: 5×5 world. Rows y=0..3 are a 4-column wide R-zone (x=0..3).
  * Row y=4 is a road spanning the full width. Column x=4 is left as GRASS.
- * After one growth tick, exactly 4 buildings should exist — one per x column
+ * Once every home tile had its turn, exactly 4 buildings should exist — one per x column
  * in 0..3 — each with a 1×4 footprint, frontage S, and a 1×1 structureRect
  * at the south row.
  */
 
 import { describe, it, expect } from 'vitest';
 import { World, ZONE_GROWTH_INTERVAL } from './World';
+import { HOME_TURNS } from './growthConstants';
 import { TileType, createTile } from './Tile';
 import { serializeWorld, deserializeWorldInto } from './mapSerialization';
 
@@ -57,19 +58,26 @@ function buildAcceptanceWorld(): World {
   });
   world.markPowerDirty();
   world.recomputePower();
+  // There is no work here, for which the second home would wait.
+  world.getDemand = () => ({ residential: 1, commercial: 0, industrial: 0 });
 
   return world;
 }
 
+/** Until every home tile had its turn. */
+function fill(world: World): void {
+  for (let i = 0; i < HOME_TURNS * ZONE_GROWTH_INTERVAL; i++) world.tick();
+}
+
 // ---------------------------------------------------------------------------
-// Acceptance: first growth tick spawns 4 buildings with correct geometry
+// Acceptance: 4 buildings with correct geometry
 // ---------------------------------------------------------------------------
 
 describe('integration — acceptance: 4×4 R-zone next to road row', () => {
-  it('exactly 4 residential buildings exist after one growth tick', () => {
+  it('exactly 4 residential buildings exist', () => {
     const world = buildAcceptanceWorld();
 
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     const buildings = [...world.getMap().getBuildings().iterBuildings()];
     expect(buildings.length).toBe(4);
@@ -78,7 +86,7 @@ describe('integration — acceptance: 4×4 R-zone next to road row', () => {
 
   it('each building has a 1×4 footprint (4 cells)', () => {
     const world = buildAcceptanceWorld();
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     const buildings = [...world.getMap().getBuildings().iterBuildings()];
     for (const b of buildings) {
@@ -88,7 +96,7 @@ describe('integration — acceptance: 4×4 R-zone next to road row', () => {
 
   it('each building has frontage S', () => {
     const world = buildAcceptanceWorld();
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     const buildings = [...world.getMap().getBuildings().iterBuildings()];
     for (const b of buildings) {
@@ -98,7 +106,7 @@ describe('integration — acceptance: 4×4 R-zone next to road row', () => {
 
   it('each building has a 1×1 structureRect at the south row (y=3)', () => {
     const world = buildAcceptanceWorld();
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     const buildings = [...world.getMap().getBuildings().iterBuildings()];
     for (const b of buildings) {
@@ -110,7 +118,7 @@ describe('integration — acceptance: 4×4 R-zone next to road row', () => {
 
   it('anchors are at {x:0,y:0} through {x:3,y:0} — one per column', () => {
     const world = buildAcceptanceWorld();
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     const buildings = [...world.getMap().getBuildings().iterBuildings()];
     const anchorXSet = new Set(buildings.map((b) => b.anchor.x));
@@ -122,7 +130,7 @@ describe('integration — acceptance: 4×4 R-zone next to road row', () => {
 
   it('no R-zone cell in the 4×4 block is left unowned', () => {
     const world = buildAcceptanceWorld();
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     const buildingMap = world.getMap().getBuildings();
     for (let x = 0; x <= 3; x++) {
@@ -140,7 +148,7 @@ describe('integration — acceptance: 4×4 R-zone next to road row', () => {
 describe('integration — save round-trip smoke', () => {
   it('deserializeWorldInto returns true on a valid serialized world', () => {
     const world = buildAcceptanceWorld();
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     const json = serializeWorld(world);
     const fresh = new World(6, 6, { regenerate: false });
@@ -149,7 +157,7 @@ describe('integration — save round-trip smoke', () => {
 
   it('each building structureRect is bit-exact after round-trip', () => {
     const world = buildAcceptanceWorld();
-    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    fill(world);
 
     // Snapshot building structureRects before serialization.
     const beforeMap = new Map(

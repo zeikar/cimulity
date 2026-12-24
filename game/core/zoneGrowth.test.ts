@@ -369,19 +369,20 @@ describe('classifyEmptyZoneSpawnBlock', () => {
     expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 0 }, world, ALL_POWERED)).toBe('road');     // depth 4 — beyond cap
   });
 
-  it('walled off from the road by an already-spawned building → road (mirrors spawn occupancy)', () => {
-    // Strip (2,0)..(2,3) with road at (2,4), but a building already occupies the road-front cell
-    // (2,3) (it spawned with a 1×1 lot, then the player zoned behind it). greedyDepthLot stops at
-    // the occupied cell, so no lot can reach the empty back cell (2,2) — it IS road-blocked.
-    // Skipping occupancy would walk through the building to the road and wrongly hide the cue.
-    const world = new World(8, 8, { regenerate: false });
-    seedStrip(world, 2, 0, 4);
-    world.getMap().setTile(2, 4, createTile(2, 4, TileType.ROAD));
-    world.getMap().getBuildings().addBuilding({
-      type: 'residential', footprint: [{ x: 2, y: 3 }], anchor: { x: 2, y: 3 },
-      level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 2, y: 3, w: 1, h: 1 },
-    });
-    expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, ALL_POWERED)).toBe('road');
+  it('land behind a standing building → null if that building will take it, road if not', () => {
+    // Strip (2,0)..(2,3) with road at (2,4) and a building on the road-front cell (2,3): the player
+    // zoned behind it. Facing that road it takes the land behind at the next growth pass; one that
+    // faces another street never does.
+    for (const [frontage, block] of [['S', null], ['E', 'road']] as const) {
+      const world = new World(8, 8, { regenerate: false });
+      seedStrip(world, 2, 0, 4);
+      world.getMap().setTile(2, 4, createTile(2, 4, TileType.ROAD));
+      world.getMap().getBuildings().addBuilding({
+        type: 'residential', footprint: [{ x: 2, y: 3 }], anchor: { x: 2, y: 3 },
+        level: 1, density: 0, age: 0, abandoned: false, frontage, structureRect: { x: 2, y: 3, w: 1, h: 1 },
+      });
+      expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, ALL_POWERED)).toBe(block);
+    }
   });
 
   it('decoupled from terrain: road-adjacent slope tile is NOT road-blocked', () => {
@@ -476,22 +477,24 @@ describe('extendStructureToward', () => {
     expect(extendStructureToward(sr, lot, 'E')).toBeNull();
   });
 
-  it('cap = max(MIN_STRUCTURE_DEPTH_CAP, lot width): 1×4 lot stops growing at depth 2', () => {
-    // 1-wide lot: cap = max(2, 1) = 2. Structure 1×2 cannot extend further.
-    const lot = { x: 0, y: 0, w: 1, h: 4 };
-    const sr = { x: 0, y: 0, w: 1, h: 2 };
-    expect(extendStructureToward(sr, lot, 'N')).toBeNull();
+  it('a lot 1 wide stops at depth 2, or at 1 where no garden would be left', () => {
+    // On lots 3 and 4 deep a second tile leaves a garden, on shorter ones it does not.
+    for (const [depth, deepest] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
+      const lot = { x: 0, y: 0, w: 1, h: depth };
+      expect(extendStructureToward({ x: 0, y: 0, w: 1, h: 1 }, lot, 'N'), `${depth} deep`).toEqual(deepest === 2 ? { x: 0, y: 0, w: 1, h: 2 } : null);
+      expect(extendStructureToward({ x: 0, y: 0, w: 1, h: deepest }, lot, 'N'), `${depth} deep`).toBeNull();
+    }
   });
 
-  it('cap = max(MIN_STRUCTURE_DEPTH_CAP, lot width): 4×4 lot grows depth all the way to 4', () => {
-    // 4-wide lot: cap = max(2, 4) = 4. Structure 4×3 still has room to grow.
+  it('a lot grows as deep as it is wide: 4×4 grows all the way to 4', () => {
+    // Structure 4×3 still has room to grow.
     const lot = { x: 0, y: 0, w: 4, h: 4 };
     const sr = { x: 0, y: 0, w: 4, h: 3 };
     expect(extendStructureToward(sr, lot, 'N')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
   });
 
-  it('cap = max(MIN_STRUCTURE_DEPTH_CAP, lot width): 3×4 lot stops growing at depth 3', () => {
-    // 3-wide lot: cap = max(2, 3) = 3. Structure 3×3 cannot extend further even though lot has depth 4.
+  it('a lot grows as deep as it is wide: 3×4 stops at depth 3', () => {
+    // Structure 3×3 cannot extend further even though the lot has depth 4.
     const lot = { x: 0, y: 0, w: 3, h: 4 };
     const sr = { x: 0, y: 0, w: 3, h: 3 };
     expect(extendStructureToward(sr, lot, 'N')).toBeNull();
@@ -515,7 +518,7 @@ describe('canExtendStructure', () => {
   });
 
   it('width-axis flipped for W/E frontage: cap derives from lot.h', () => {
-    // 4×3 lot, frontage='W' (depth axis = x). Width axis = y, so width = lot.h = 3, cap = max(2, 3) = 3.
+    // 4×3 lot, frontage='W' (depth axis = x). Width axis = y, so width = lot.h = 3, cap = 3.
     // Structure 3×3 → at cap (sr.w = 3 = cap, lot.w=4 still has room but cap caps it).
     const lot = { x: 0, y: 0, w: 4, h: 3 };
     const sr = { x: 0, y: 0, w: 3, h: 3 };

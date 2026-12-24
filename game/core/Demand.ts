@@ -11,10 +11,10 @@ export type DemandVector = Readonly<{ residential: number; commercial: number; i
  * `net` — is a sum of `buildingCapacity()` over residential or commercial/industrial buildings. At
  * density 0 that is a multiple of `POPULATION_PER_TILE_LEVEL` (5), not 10 — and now that the 7-
  * and 10-unit density tiers carry real capacity (`DENSITY_CAPACITY_UNITS`), a densified building's
- * contribution is an arbitrary integer, no longer any fixed multiple. The calibration anchor stays
- * the modal DENSITY-0 building-level (structureRect area 2): still 10 units, reading 10/100 = 0.10
- * partial severity (see MIN_MARKET below), so the smallest reachable imbalance a modal building can
- * cause is unchanged regardless of what higher-density buildings elsewhere add to the sums.
+ * contribution is an arbitrary integer, no longer any fixed multiple. The calibration anchor is
+ * what we call a MODAL building-level below: two tiles at DENSITY 0, one house on a long lot or two
+ * in a small block. It is 10 units, reading 10/100 = 0.10 partial severity (see MIN_MARKET below),
+ * regardless of what higher-density buildings elsewhere add to the sums.
  */
 
 // Below a 5% imbalance the city reads as balanced and the labor term contributes nothing — the only

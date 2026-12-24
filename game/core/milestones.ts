@@ -48,7 +48,7 @@ export const METROPOLIS = 4;
  * together because growth past level 1 needs every one of them, so splitting them would
  * hand out a reward that does nothing.
  * Megacity asks for more than size, so that growing fast and badly is not enough. Its sixth station
- * costs 729,000 and is what the money is for: a condition of five never held up a fast player.
+ * costs 972,000 and is what the money is for: a condition of five never held up a fast player.
  */
 export const MILESTONES: readonly Milestone[] = [
   { name: 'Settlement', population: 0 },

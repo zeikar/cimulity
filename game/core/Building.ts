@@ -151,6 +151,16 @@ export class BuildingMap {
     return true;
   }
 
+  /** Gives a standing building another lot. The caller sees to it that the lot is free and holds the building. */
+  setLot(building: Building, lot: Rect): void {
+    for (const c of building.footprint) this.tileOwner[c.y * this.width + c.x] = -1;
+    const footprint: { x: number; y: number }[] = [];
+    for (let y = lot.y; y < lot.y + lot.h; y++) for (let x = lot.x; x < lot.x + lot.w; x++) footprint.push({ x, y });
+    building.footprint = footprint;
+    building.anchor = { x: lot.x, y: lot.y };
+    for (const c of footprint) this.tileOwner[c.y * this.width + c.x] = building.id;
+  }
+
   getBuildingAt(x: number, y: number): Building | null {
     if (!this.isInBounds(x, y)) return null;
     const id = this.tileOwner[y * this.width + x];

@@ -65,8 +65,8 @@ describe('TOOL_INFO', () => {
       executeClick(Tool.CENTRAL_STATION, at, world);
       return cost;
     });
-    expect(prices).toEqual([3000, 9000, 27_000, 81_000, 243_000, 729_000]);
-    expect(prices.map(shortPrice)).toEqual(['3,000', '9,000', '27,000', '81,000', '243K', '729K']);
+    expect(prices).toEqual([4000, 12_000, 36_000, 108_000, 324_000, 972_000]);
+    expect(prices.map(shortPrice)).toEqual(['4,000', '12,000', '36,000', '108K', '324K', '972K']);
     expect([5, 2_187_000].map(shortPrice)).toEqual(['5', '2.2M']);
   });
 
@@ -79,7 +79,7 @@ describe('TOOL_INFO', () => {
     [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along the road.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
-    [Tool.CENTRAL_STATION, '3,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
+    [Tool.CENTRAL_STATION, '4,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
     [Tool.TERRAIN_UP, '20 a tile that changes. Lifts the ground one step.'],
     [Tool.TERRAIN_DOWN, '20 a tile that changes. Digs the ground one step; at sea level it becomes water.'],
     [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want, also from a road.'],
@@ -108,7 +108,7 @@ describe('toolLabel', () => {
     expect(toolLabel(Tool.TERRAIN_UP, NEW, null)).toBe('Raise, 20');
     expect(toolLabel(Tool.POLICE_STATION, NEW, null)).toBe('Police, 800, then 160 a month');
     expect(toolLabel(Tool.POLICE_STATION, NEW, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
-    expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 243,000, then 600 a month');
+    expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 324,000, then 600 a month');
   });
 });
 

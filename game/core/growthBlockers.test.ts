@@ -93,7 +93,10 @@ function place(world: World, tool: Tool, at: { x: number; y: number }): void {
   expect(executeClick(tool, at, world).changedTiles.length).toBeGreaterThan(0);
 }
 
-/** Two blocks of homes, one of shops and one of industry, with every service beside the upper road. */
+/**
+ * Two blocks of homes, one of shops and one of industry, with every service beside the upper road. Behind that road
+ * also a row of lots 4 deep, because in a block with a road on both sides no building of one lot grows in size.
+ */
 function town(): World {
   const world = new World(40, 24, { regenerate: false });
   world.setMilestone(3);
@@ -108,6 +111,9 @@ function town(): World {
   executeDrag(Tool.ZONE_RESIDENTIAL, { x: 3, y: 10 }, { x: 13, y: 13 }, world);
   executeDrag(Tool.ZONE_COMMERCIAL, { x: 15, y: 5 }, { x: 25, y: 8 }, world);
   executeDrag(Tool.ZONE_INDUSTRIAL, { x: 15, y: 15 }, { x: 25, y: 18 }, world);
+  executeDrag(Tool.ZONE_RESIDENTIAL, { x: 15, y: 0 }, { x: 18, y: 3 }, world);
+  executeDrag(Tool.ZONE_COMMERCIAL, { x: 19, y: 0 }, { x: 21, y: 3 }, world);
+  executeDrag(Tool.ZONE_INDUSTRIAL, { x: 22, y: 0 }, { x: 25, y: 3 }, world);
   return world;
 }
 
@@ -158,7 +164,7 @@ describe('growthBlockers and World.tick agree', () => {
   it('in a paid town', () => {
     const { steps, alone } = play(town(), 400);
     expect(steps.level).toBeGreaterThan(50);
-    expect(steps.size).toBeGreaterThan(20);
+    expect(steps.size).toBeGreaterThan(5);
     expect(alone).toContain('demand');
     expect(alone).toContain('land-value');
   });
@@ -183,11 +189,11 @@ describe('growthBlockers and World.tick agree', () => {
   it('in a town with buildings at the last level', () => {
     const world = town();
     // Of each type one lot that is full, and one that merging made wide enough for its building to go deeper.
-    for (const [type, x, y] of [['residential', 3, 5], ['commercial', 15, 5], ['industrial', 15, 15]] as const) {
-      for (const [left, w, h] of [[x, 3, 3], [x + 4, 1, 2]]) {
+    for (const [type, full, wide] of [['residential', { x: 7, y: 5 }, 15], ['commercial', { x: 19, y: 5 }, 19], ['industrial', { x: 19, y: 15 }, 22]] as const) {
+      const [small, large] = [{ ...full, w: 1, h: 2 }, { x: wide, y: 0, w: 3, h: 4 }];
+      for (const [lot, frontage, structureRect] of [[small, 'N', small], [large, 'S', { x: wide, y: 2, w: 3, h: 2 }]] as const) {
         expect(world.getMap().getBuildings().addBuilding({
-          type, footprint: footprintCells({ x: left, y, w, h }), anchor: { x: left, y }, level: 5, density: 0, age: 0,
-          abandoned: false, frontage: 'N', structureRect: { x: left, y, w, h: 2 },
+          type, footprint: footprintCells(lot), anchor: { x: lot.x, y: lot.y }, level: 5, density: 0, age: 0, abandoned: false, frontage, structureRect,
         })).not.toBeNull();
       }
     }

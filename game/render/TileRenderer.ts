@@ -424,6 +424,8 @@ export class TileRenderer {
   /** Mount or update yard polygons for all lot (footprint) cells of a building.
    * The building (in buildingContainer) draws on top, so its margin reveals the yard underneath. */
   private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView): void {
+    // A lot can give up land while the building stands.
+    if (building.footprint.length < this.countYards(building.id)) this.unmountYardsForBuilding(building.id);
     // Mount or update yards for all footprint cells.
     for (const [i, cell] of building.footprint.entries()) {
       const key = `${building.id}:${i}`;
@@ -437,6 +439,12 @@ export class TileRenderer {
         this.yardByKey.set(key, { gfx, type: building.type });
       }
     }
+  }
+
+  private countYards(id: number): number {
+    let count = 0;
+    while (this.yardByKey.has(`${id}:${count}`)) count++;
+    return count;
   }
 
   /** Remove all yard Graphics for a given building id. */

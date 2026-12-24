@@ -149,20 +149,20 @@ describe('milestoneStatus', () => {
 
   it('a Metropolis that cannot pay for the next station hears its price and how to earn it, and where to put it once it can', () => {
     const next = (centralStations: number, money: number, rest: Partial<MilestoneInput> = {}) => status(3000, METROPOLIS, { centralStations, money, ...rest });
-    expect(next(3, 80_999)).toMatchObject({ needs: 'Megacity needs 6 Central Stations (3 now). The next costs 81,000.', advice: 'Zone more blocks, and give them all four services.' });
-    expect(next(3, 81_000)).toMatchObject({ needs: 'Megacity needs 6 Central Stations (3 now). See busy roads in Data.', advice: null });
-    expect(next(5, 728_999).needs).toBe('Megacity needs 6 Central Stations (5 now). The next costs 729,000.');
-    expect(next(5, 0, { laborWarning: 'jobs' })).toMatchObject({ needs: expect.stringMatching(/729,000/), advice: null });
+    expect(next(3, 107_999)).toMatchObject({ needs: 'Megacity needs 6 Central Stations (3 now). The next costs 108,000.', advice: 'Zone more blocks, and give them all four services.' });
+    expect(next(3, 108_000)).toMatchObject({ needs: 'Megacity needs 6 Central Stations (3 now). See busy roads in Data.', advice: null });
+    expect(next(5, 971_999).needs).toBe('Megacity needs 6 Central Stations (5 now). The next costs 972,000.');
+    expect(next(5, 0, { laborWarning: 'jobs' })).toMatchObject({ needs: expect.stringMatching(/972,000/), advice: null });
     expect(next(5, 0, { slowed: true })).toMatchObject({ needs: null, advice: expect.stringMatching(/^Unhappy/) });
     expect(status(8000, METROPOLIS, { centralStations: 5, money: 0, happiness: 0.7 })).toMatchObject({ needs: expect.stringMatching(/75% happiness/), advice: null });
   });
 
   it('asks for a higher tax while Low delays a station, and for a lower one when High has no station to pay for', () => {
-    const start = 'Megacity needs 6 Central Stations (5 now). The next costs 729,000';
+    const start = 'Megacity needs 6 Central Stations (5 now). The next costs 972,000';
     // 100,000 a month.
     const needs = (nextTaxRate: TaxRate, money: number) => status(3000, METROPOLIS, { centralStations: 5, nextTaxRate, money }).needs;
-    expect(needs('low', 628_999)).toBe(`${start}: raise the tax in Stats.`);
-    expect(needs('low', 629_000)).toBe(`${start}.`);
+    expect(needs('low', 871_999)).toBe(`${start}: raise the tax in Stats.`);
+    expect(needs('low', 872_000)).toBe(`${start}.`);
     for (const rate of ['normal', 'high'] as const) expect(needs(rate, 0)).toBe(`${start}.`);
 
     const advice = (nextTaxRate: TaxRate, rest: Partial<MilestoneInput> = {}) => status(3000, METROPOLIS, { nextTaxRate, ...rest }).advice;
@@ -196,10 +196,10 @@ describe('milestoneStatus', () => {
     const high = { taxRate: 'high', nextTaxRate: 'high', monthlyIncome: 150_000, monthlyFares: 6000 } as const;
     expect(status(900, CITY, { ...high, monthlyUpkeep: 131_000 }).advice).toMatch(/lower it in Stats/);
     expect(status(900, CITY, { ...high, monthlyUpkeep: 131_001 }).advice).not.toMatch(/lower it in Stats/);
-    // 106,000 a month towards a station of 729,000.
+    // 106,000 a month towards a station of 972,000.
     const needs = (money: number) => status(3000, METROPOLIS, { centralStations: 5, nextTaxRate: 'low', monthlyFares: 6000, money }).needs;
-    expect(needs(622_999)).toMatch(/: raise the tax in Stats\.$/);
-    expect(needs(623_000)).toMatch(/costs 729,000\.$/);
+    expect(needs(865_999)).toMatch(/: raise the tax in Stats\.$/);
+    expect(needs(866_000)).toMatch(/costs 972,000\.$/);
   });
 
   it('the unhappy advice outranks the stations, but not the happiness Megacity waits for; beside a notice the stations are back', () => {

@@ -1722,11 +1722,11 @@ describe('milestone locks', () => {
     expect(planAction(tool, at, at, world).preview.rejected).toEqual([]);
     expect(executeClick(tool, at, world).changedTiles).toHaveLength(w * h);
     expect(world.getMoney()).toBe(STARTING_FUNDS - cost);
-    world.setMoney(STARTING_FUNDS);
+    world.setMoney(20_000);
     // Only parks fill the area of a drag.
     const parks = tool === Tool.PARK ? 9 : 1;
     expect(executeDrag(tool, { x: 5, y: 5 }, { x: 7, y: 7 }, world).changedTiles).toHaveLength(parks * w * h);
-    expect(world.getMoney()).toBe(STARTING_FUNDS - (type === 'central_station' ? CENTRAL_STATION_COST_GROWTH : parks) * cost);
+    expect(world.getMoney()).toBe(20_000 -(type === 'central_station' ? CENTRAL_STATION_COST_GROWTH : parks) * cost);
   });
 
   it.each(LOCKED)('$type can still be bulldozed while locked', ({ tool }) => {
@@ -1748,27 +1748,27 @@ describe('central_station structure', () => {
     return world;
   }
 
-  it('charges 3,000 once and writes four CENTRAL_STATION tiles', () => {
+  it('charges 4,000 once and writes four CENTRAL_STATION tiles', () => {
     const world = withStation();
-    expect(CENTRAL_STATION_COST).toBe(3000);
-    expect(world.getMoney()).toBe(STARTING_FUNDS - 3000);
+    expect(CENTRAL_STATION_COST).toBe(4000);
+    expect(world.getMoney()).toBe(STARTING_FUNDS - 4000);
     for (const { x, y } of CELLS) expect(world.getMap().getTile(x, y)?.type).toBe(TileType.CENTRAL_STATION);
   });
 
-  it('costs 9,000 as the second, is refused at 8,999, and 3,000 again once the first is gone', () => {
+  it('costs 12,000 as the second, is refused at 11,999, and 4,000 again once the first is gone', () => {
     const world = withStation();
     const at = { x: 5, y: 5 };
-    world.setMoney(8999);
+    world.setMoney(11_999);
     const before = serializeWorld(world);
-    expect(planAction(Tool.CENTRAL_STATION, at, at, world)).toMatchObject({ cost: 9000, reason: 'money' });
+    expect(planAction(Tool.CENTRAL_STATION, at, at, world)).toMatchObject({ cost: 12_000, reason: 'money' });
     expect(executeClick(Tool.CENTRAL_STATION, at, world).changedTiles).toEqual([]);
     expect(serializeWorld(world)).toBe(before);
 
     executeClick(Tool.BULLDOZE, { x: 2, y: 2 }, world);
-    expect(planAction(Tool.CENTRAL_STATION, at, at, world).cost).toBe(3000);
+    expect(planAction(Tool.CENTRAL_STATION, at, at, world).cost).toBe(4000);
     expect(executeClick(Tool.CENTRAL_STATION, at, world).changedTiles).toHaveLength(4);
 
-    world.setMoney(9000);
+    world.setMoney(12_000);
     expect(executeClick(Tool.CENTRAL_STATION, { x: 0, y: 0 }, world).changedTiles).toHaveLength(4);
     expect(world.getMoney()).toBe(0);
   });
@@ -1785,7 +1785,7 @@ describe('central_station structure', () => {
 
   it('previews its whole footprint, red where it cannot stand', () => {
     const world = withStation();
-    world.setMoney(9000);
+    world.setMoney(12_000);
     expect(planAction(Tool.CENTRAL_STATION, { x: 5, y: 5 }, { x: 5, y: 5 }, world).preview).toMatchObject({ rejected: [], pathTiles: { length: 4 } });
     expect(planAction(Tool.CENTRAL_STATION, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview.rejected).toHaveLength(4);
   });

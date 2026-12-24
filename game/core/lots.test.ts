@@ -1,0 +1,377 @@
+import { describe, expect, it, vi } from 'vitest';
+import { World, ZONE_GROWTH_INTERVAL } from './World';
+import { TileType, createTile } from './Tile';
+import type { Building, BuildingType } from './Building';
+import type { Frontage, Rect } from './buildingFootprint';
+import { lotBboxOf } from './buildingFootprint';
+import { buildingCapacity } from './buildingCapacity';
+import { GROWTH_COOLDOWN_INTERVALS, HOME_TURNS, ZONE_MAX_LEVEL } from './growthConstants';
+import { classifyEmptyZoneSpawnBlock, footprintCells, lotOf, maxDensityForLot, structureDepth } from './zoneGrowth';
+import { inspectTile } from '../engine/inspectTile';
+import { deserializeWorldInto, serializeWorld } from './mapSerialization';
+
+const TILES: Record<string, TileType> = {
+  '#': TileType.ROAD, r: TileType.ZONE_RESIDENTIAL, c: TileType.ZONE_COMMERCIAL, i: TileType.ZONE_INDUSTRIAL,
+};
+const FULL_DEMAND = { residential: 1, commercial: 1, industrial: 1 };
+
+/** Flat land drawn as rows of characters: # road, r homes, c shops, i industry, anything else grass. */
+function draw(rows: string[], size = 24): World {
+  const world = new World(size, size, { regenerate: false });
+  rows.forEach((row, y) => [...row].forEach((c, x) => { if (c in TILES) world.getMap().setTile(x, y, createTile(x, y, TILES[c])); }));
+  return world;
+}
+
+function putBuilding(world: World, lot: Rect, frontage: Frontage, opts: Partial<Building> = {}): Building {
+  const built = opts.structureRect ?? lot;
+  const b = world.getMap().getBuildings().addBuilding({
+    type: 'residential', footprint: footprintCells(lot), anchor: { x: lot.x, y: lot.y }, level: 1, density: 0, age: 0,
+    abandoned: false, frontage, structureRect: built, ...opts,
+  });
+  expect(b).not.toBeNull();
+  return world.getMap().getBuildings().getBuildingAt(built.x, built.y)!;
+}
+
+const buildingsOf = (world: World) => [...world.getMap().getBuildings().iterBuildings()];
+const buildingAt = (world: World, x: number, y: number) => world.getMap().getBuildings().getBuildingAt(x, y);
+
+/** Power and water everywhere and demand for everything, so that only the rules about land decide. */
+function serve(world: World): void {
+  vi.spyOn(world.getPowerMap(), 'isPowered').mockReturnValue(true);
+  vi.spyOn(world.getWaterMap(), 'isWatered').mockReturnValue(true);
+  vi.spyOn(world, 'getDemand').mockReturnValue(FULL_DEMAND);
+}
+
+/** Everything a building needs for the last level, everywhere. */
+function serveFully(world: World): void {
+  serve(world);
+  world.setMoney(100_000_000);
+  for (const map of [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()]) {
+    vi.spyOn(map, 'getCoverage').mockReturnValue(255);
+  }
+  vi.spyOn(world.getLandValue(), 'getValue').mockReturnValue(1);
+  vi.spyOn(world.getLandValue(), 'getValueBeforeLosses').mockReturnValue(1);
+}
+
+function passes(world: World, n: number): void {
+  for (let i = 0; i < n * ZONE_GROWTH_INTERVAL; i++) world.tick();
+}
+
+const touchesRoad = (world: World, x: number, y: number) =>
+  [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([dx, dy]) => world.getMap().getTile(x + dx, y + dy)?.type === TileType.ROAD);
+
+/** Every yard tile beside a road. */
+function yardsAtTheStreet(world: World) {
+  return buildingsOf(world).flatMap((b) => b.footprint.filter(({ x, y }) => {
+    const { x: x0, y: y0, w, h } = b.structureRect;
+    return !(x >= x0 && x < x0 + w && y >= y0 && y < y0 + h) && touchesRoad(world, x, y);
+  }));
+}
+
+describe('lotOf', () => {
+  const lotAt = (world: World, x: number, y: number, side: Frontage, type = TileType.ZONE_RESIDENTIAL) => lotOf({ x, y, w: 1, h: 1 }, side, type, world);
+  /** One column of tiles from north to south. */
+  const column = (tiles: string) => draw([...tiles]);
+
+  it('is at most 4 tiles deep', () => {
+    expect(lotAt(column('.rrrrrr#'), 0, 6, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 4 });
+  });
+
+  it('leaves land to a nearer street', () => {
+    const world = column('#rrrrr#');
+    expect(lotAt(world, 0, 5, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 3 });
+    expect(lotAt(world, 0, 1, 'N')).toEqual({ x: 0, y: 1, w: 1, h: 3 });
+    // The middle is as near to both, so the first one to be built has it.
+    putBuilding(world, { x: 0, y: 3, w: 1, h: 3 }, 'S');
+    expect(lotAt(world, 0, 1, 'N')).toEqual({ x: 0, y: 1, w: 1, h: 2 });
+  });
+
+  it('gives land as near to a street round the corner to the longer side of the block', () => {
+    const long = draw(['########', '#rrrrrr#', '#rrrrrr#', '#rrrrrr#', '########']);
+    expect(lotAt(long, 2, 1, 'N')).toEqual({ x: 2, y: 1, w: 1, h: 2 });
+    expect(lotAt(long, 1, 2, 'W')).toEqual({ x: 1, y: 2, w: 1, h: 1 });
+    const turned = draw(['#####', ...Array(6).fill('#rrr#'), '#####']);
+    expect(lotAt(turned, 1, 2, 'W')).toEqual({ x: 1, y: 2, w: 2, h: 1 });
+    expect(lotAt(turned, 2, 1, 'N')).toEqual({ x: 2, y: 1, w: 1, h: 1 });
+  });
+
+  it('decides a square block as a whole', () => {
+    const block = ['######', '#rrrr#', '#rrrr#', '#rrrr#', '#rrrr#', '######'];
+    const alongX = new Set<boolean>();
+    for (let shift = 0; shift < 8; shift++) {
+      const world = draw(block.map((row) => '.'.repeat(shift) + row));
+      const x0 = shift + 1;
+      const rows = [lotAt(world, x0 + 1, 1, 'N'), lotAt(world, x0 + 2, 1, 'N'), lotAt(world, x0 + 1, 4, 'S'), lotAt(world, x0 + 2, 4, 'S')].map(({ h }) => h);
+      const columns = [lotAt(world, x0, 2, 'W'), lotAt(world, x0, 3, 'W'), lotAt(world, x0 + 3, 2, 'E'), lotAt(world, x0 + 3, 3, 'E')].map(({ w }) => w);
+      expect([rows, columns]).toEqual(rows[0] === 2 ? [[2, 2, 2, 2], [1, 1, 1, 1]] : [[1, 1, 1, 1], [2, 2, 2, 2]]);
+      alongX.add(rows[0] === 2);
+    }
+    expect(alongX.size).toBe(2);
+  });
+
+  it('takes land from a nearer street that no lot can reach from there', () => {
+    const open = column('#rrrr#');
+    expect(lotAt(open, 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
+
+    const otherZone = column('#crrr#');
+    expect(lotAt(otherZone, 0, 4, 'S')).toEqual({ x: 0, y: 2, w: 1, h: 3 });
+
+    const slope = column('#rrrr#');
+    slope.getTerrain().unsafeSetVertexHeight(0, 1, 2);
+    expect(lotAt(slope, 0, 4, 'S')).toEqual({ x: 0, y: 2, w: 1, h: 3 });
+
+    // A building there takes it only if it faces that street.
+    putBuilding(open, { x: 0, y: 1, w: 1, h: 1 }, 'N');
+    expect(lotAt(open, 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
+    const facesAway = column('#rrrr#');
+    putBuilding(facesAway, { x: 0, y: 1, w: 1, h: 1 }, 'E');
+    expect(lotAt(facesAway, 0, 4, 'S')).toEqual({ x: 0, y: 2, w: 1, h: 3 });
+  });
+
+  it('ends where the ground is not flat or not as high, at another zone and at another building', () => {
+    const step = column('.rrrr#');
+    for (const [x, y] of [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3]]) step.getTerrain().unsafeSetVertexHeight(x, y, 2);
+    expect(lotAt(step, 0, 4, 'S')).toEqual({ x: 0, y: 4, w: 1, h: 1 });
+    expect(lotAt(column('.rcrr#'), 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
+    const taken = column('.rrrr#');
+    putBuilding(taken, { x: 0, y: 2, w: 1, h: 1 }, 'S');
+    expect(lotAt(taken, 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
+  });
+});
+
+describe('blocks with a road all round', () => {
+  /** A block of `w` by `h` tiles of one zone. */
+  const block = (w: number, h: number, zone: string, size: number) =>
+    draw(['#'.repeat(w + 2), ...Array(h).fill(`#${zone.repeat(w)}#`), '#'.repeat(w + 2)], size);
+
+  it.each(['r', 'c'])('are built at every street and as full when turned (%s)', (zone) => {
+    for (let w = 1; w <= 8; w++) {
+      for (let h = 1; h <= w; h++) {
+        const counts = [[w, h], [h, w]].map(([bw, bh]) => {
+          const world = block(bw, bh, zone, 10);
+          serve(world);
+          passes(world, zone === 'r' ? HOME_TURNS : 1);
+          for (const { x, y } of footprintCells({ x: 1, y: 1, w: bw, h: bh })) {
+            if (touchesRoad(world, x, y)) expect(buildingAt(world, x, y), `${bw}x${bh} at ${x},${y}`).not.toBeNull();
+          }
+          expect(yardsAtTheStreet(world), `${bw}x${bh}`).toEqual([]);
+          return buildingsOf(world).length;
+        });
+        expect(counts[0], `${w}x${h}`).toBe(counts[1]);
+      }
+    }
+  });
+});
+
+describe('lots are measured again at every growth pass', () => {
+  /** A house on a lot 1 wide and 4 deep, facing the road to the south at y = 5. */
+  function house(built = 2): { world: World; id: number } {
+    const world = draw(['....', '.r..', '.r..', '.r..', '.r..', '####']);
+    serve(world);
+    const { id } = putBuilding(world, { x: 1, y: 1, w: 1, h: 4 }, 'S', { structureRect: { x: 1, y: 5 - built, w: 1, h: built } });
+    return { world, id };
+  }
+  const lotOfId = (world: World, id: number) => lotBboxOf(world.getMap().getBuildings().getBuilding(id)!.footprint);
+
+  it('a new road behind frees the yard, which then gets its own building', () => {
+    const { world, id } = house();
+    for (let x = 0; x < 4; x++) world.getMap().setTile(x, 0, createTile(x, 0, TileType.ROAD));
+    const changed = new Set<string>();
+    for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) {
+      const result = world.tick();
+      if (result.changedBuildingIds.includes(id)) for (const { x, y } of result.changedTiles) changed.add(`${x},${y}`);
+    }
+    // The row in the middle follows once a house faces the new road: until then nobody else would take it.
+    expect(lotOfId(world, id)).toEqual({ x: 1, y: 2, w: 1, h: 3 });
+    expect([...changed]).toEqual(expect.arrayContaining(['1,1', '1,2', '1,3', '1,4']));
+    passes(world, HOME_TURNS);
+    expect(lotOfId(world, id)).toEqual({ x: 1, y: 3, w: 1, h: 2 });
+    expect(buildingAt(world, 1, 1)?.frontage).toBe('N');
+    expect(buildingAt(world, 1, 2)).toBe(buildingAt(world, 1, 1));
+  });
+
+  it('what is built never shrinks', () => {
+    const { world, id } = house(4);
+    for (let x = 0; x < 4; x++) world.getMap().setTile(x, 0, createTile(x, 0, TileType.ROAD));
+    passes(world, 1);
+    expect(lotOfId(world, id)).toEqual({ x: 1, y: 1, w: 1, h: 4 });
+    expect(world.getMap().getBuildings().getBuilding(id)!.structureRect).toEqual({ x: 1, y: 1, w: 1, h: 4 });
+  });
+
+  it('land zoned later is taken, and shows no road mark before', () => {
+    const world = draw(['....', '....', '....', '....', '.rr.', '####']);
+    serve(world);
+    const [first, second] = [putBuilding(world, { x: 1, y: 4, w: 1, h: 1 }, 'S'), putBuilding(world, { x: 2, y: 4, w: 1, h: 1 }, 'S')];
+    for (let y = 0; y < 4; y++) world.getMap().setTile(1, y, createTile(1, y, TileType.ZONE_RESIDENTIAL));
+    const mark = (y: number) => classifyEmptyZoneSpawnBlock({ x: 1, y }, world, () => true);
+    expect([0, 1, 2, 3].map(mark)).toEqual(['road', null, null, null]);
+    passes(world, 1);
+    expect(lotOfId(world, first.id)).toEqual({ x: 1, y: 1, w: 1, h: 4 });
+    // Neither the number of a building nor the order in which they are walked changes.
+    expect(buildingsOf(world).map(({ id }) => id)).toEqual([first.id, second.id]);
+    expect(lotOfId(world, second.id)).toEqual({ x: 2, y: 4, w: 1, h: 1 });
+  });
+});
+
+describe('joining', () => {
+  const READY = { level: ZONE_MAX_LEVEL, density: 1, age: GROWTH_COOLDOWN_INTERVALS + 6 } as const;
+
+  /** Lets one growth pass join two built-out houses and returns the buildings left. */
+  function join(rows: string[], a: [Rect, Frontage, Partial<Building>?], b: [Rect, Frontage, Partial<Building>?]) {
+    const world = draw(rows);
+    serveFully(world);
+    for (const [lot, side, opts] of [a, b]) putBuilding(world, lot, side, { ...READY, ...opts });
+    const before = buildingsOf(world).reduce((sum, one) => sum + buildingCapacity(one), 0);
+    return { world, before };
+  }
+  const BLOCK = ['####', '#rr#', '#rr#', '####'];
+
+  it.each([
+    ['back to back', [{ x: 1, y: 1, w: 1, h: 1 }, 'N'], [{ x: 1, y: 2, w: 1, h: 1 }, 'S'], { x: 1, y: 1, w: 1, h: 2 }],
+    ['round a corner', [{ x: 1, y: 1, w: 1, h: 1 }, 'W'], [{ x: 2, y: 1, w: 1, h: 1 }, 'N'], { x: 1, y: 1, w: 2, h: 1 }],
+  ] as const)('two %s become one that lasts and loads again', (_, a, b, lot) => {
+    const { world, before } = join(BLOCK, [...a], [...b]);
+    passes(world, 1);
+    const [merged] = buildingsOf(world).filter(({ footprint }) => footprint.length === 2);
+    expect(merged).toMatchObject({ structureRect: lot, level: ZONE_MAX_LEVEL, abandoned: false });
+    expect(buildingCapacity(merged)).toBeGreaterThanOrEqual(before);
+    expect(merged.density).toBeLessThanOrEqual(maxDensityForLot(lot, merged.frontage));
+
+    const loaded = new World(24, 24, { regenerate: false });
+    expect(deserializeWorldInto(loaded, serializeWorld(world))).toBe(true);
+    expect(buildingsOf(loaded).find(({ id }) => id === merged.id)).toEqual(merged);
+
+    passes(world, 1);
+    expect(world.getMap().getBuildings().getBuilding(merged.id)).toMatchObject({ level: ZONE_MAX_LEVEL, abandoned: false });
+  });
+
+  it.each([
+    ['with a yard between them', [{ x: 1, y: 1, w: 1, h: 1 }, 'N'], [{ x: 1, y: 2, w: 1, h: 4 }, 'S', { structureRect: { x: 1, y: 4, w: 1, h: 2 } }]],
+    ['that would be longer than 3', [{ x: 1, y: 1, w: 1, h: 2 }, 'N'], [{ x: 1, y: 3, w: 1, h: 2 }, 'S']],
+  ] as const)('leaves two back to back %s', (_, a, b) => {
+    const [[lotA, sideA], [lotB, sideB, opts]] = [a, b as readonly [Rect, Frontage, Partial<Building>?]];
+    const end = lotB.y + lotB.h;
+    const { world } = join(['###', ...Array(end - 1).fill('.r.'), '###'], [lotA, sideA], [lotB, sideB, opts]);
+    passes(world, 1);
+    expect(buildingsOf(world)).toHaveLength(2);
+  });
+
+  it('leaves two alone when the land at their common street corner is too weak for the last level', () => {
+    const houses = [[{ x: 1, y: 1, w: 1, h: 1 }, 'W'], [{ x: 2, y: 1, w: 1, h: 1 }, 'N']] as const;
+    for (const [value, left] of [[1, 1], [0.5, 2]] as const) {
+      const { world } = join(BLOCK, [...houses[0]], [...houses[1]]);
+      // The abandonment sweep asks first, once for each of the two; whatever is asked afterwards is about the new one.
+      const swept = new Set(['1,1', '2,1']);
+      vi.spyOn(world.getLandValue(), 'getValueBeforeLosses').mockImplementation((x, y) => swept.delete(`${x},${y}`) ? 1 : value);
+      passes(world, 1);
+      const last = buildingsOf(world).filter(({ level }) => level === ZONE_MAX_LEVEL);
+      expect(last).toHaveLength(left);
+      expect(last.every(({ abandoned }) => !abandoned)).toBe(true);
+    }
+  });
+});
+
+describe('a row on one road', () => {
+  /** Six lots `depth` deep along a road, turned to one of the four sides. */
+  function row(side: Frontage, depth: number, type: BuildingType): World {
+    const world = new World(12, 12, { regenerate: false });
+    const zone = { residential: TileType.ZONE_RESIDENTIAL, commercial: TileType.ZONE_COMMERCIAL, industrial: TileType.ZONE_INDUSTRIAL }[type];
+    for (let along = 0; along < 12; along++) {
+      for (let away = 0; away <= depth; away++) {
+        if (away > 0 && (along < 3 || along > 8)) continue;
+        const [x, y] = { N: [along, 2 + away], S: [along, 9 - away], W: [2 + away, along], E: [9 - away, along] }[side];
+        world.getMap().setTile(x, y, createTile(x, y, away === 0 ? TileType.ROAD : zone));
+      }
+    }
+    serveFully(world);
+    return world;
+  }
+
+  it.each([1, 2, 3, 4])('reaches the same level and size on all four sides, %i deep', (depth) => {
+    const results = (['N', 'S', 'W', 'E'] as const).map((side) => {
+      const world = row(side, depth, 'residential');
+      // Demand stays below the bar for density, so that no two of them ever join.
+      vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0.1, commercial: 0, industrial: 0 });
+      passes(world, 120);
+      return buildingsOf(world).map((b) => [b.frontage === side, b.footprint.length, b.level, structureDepth(b.structureRect, side)].join());
+    });
+    for (const result of results) expect(result).toEqual(Array(6).fill([true, depth, ZONE_MAX_LEVEL, depth > 2 ? 2 : 1].join()));
+  });
+});
+
+describe('a saved city with lots of the old kind', () => {
+  it('loads, loses nobody and has no yard at a street after one pass', () => {
+    const world = draw([
+      '##########', ...Array(4).fill('#rrrrrrrr#'), '##########',
+    ]);
+    const four = { level: 3, structureRect: { x: 4, y: 1, w: 4, h: 4 } };
+    putBuilding(world, { x: 1, y: 1, w: 1, h: 4 }, 'S', { level: 3, structureRect: { x: 1, y: 3, w: 1, h: 2 } });
+    putBuilding(world, { x: 2, y: 1, w: 1, h: 4 }, 'S', { level: 2, structureRect: { x: 2, y: 4, w: 1, h: 1 } });
+    putBuilding(world, { x: 3, y: 1, w: 1, h: 4 }, 'S', { level: 3, structureRect: { x: 3, y: 1, w: 1, h: 4 } });
+    putBuilding(world, { x: 4, y: 1, w: 4, h: 4 }, 'S', four);
+
+    const loaded = new World(24, 24, { regenerate: false });
+    expect(deserializeWorldInto(loaded, serializeWorld(world))).toBe(true);
+    expect(buildingsOf(loaded)).toEqual(buildingsOf(world));
+    serveFully(loaded);
+    expect(yardsAtTheStreet(loaded).length).toBeGreaterThan(0);
+
+    let people = buildingsOf(loaded).reduce((sum, b) => sum + buildingCapacity(b), 0);
+    for (let tick = 1; tick <= 240; tick++) {
+      loaded.tick();
+      const now = buildingsOf(loaded).reduce((sum, b) => sum + buildingCapacity(b), 0);
+      expect(now, `tick ${tick}`).toBeGreaterThanOrEqual(people);
+      people = now;
+      if (tick >= ZONE_GROWTH_INTERVAL) expect(yardsAtTheStreet(loaded), `tick ${tick}`).toEqual([]);
+    }
+    const again = new World(24, 24, { regenerate: false });
+    expect(deserializeWorldInto(again, serializeWorld(loaded))).toBe(true);
+    expect(serializeWorld(again)).toEqual(serializeWorld(loaded));
+  });
+});
+
+describe('when a lot is built', () => {
+  it('homes start within three passes, every third of them in each, and shops in one', () => {
+    const world = draw(['.'.repeat(24), 'r'.repeat(12) + 'c'.repeat(12), '#'.repeat(24), 'r'.repeat(12) + 'i'.repeat(12)]);
+    serve(world);
+    const counts = [1, 2, 3].map(() => {
+      passes(world, 1);
+      return [buildingsOf(world).filter(({ type }) => type === 'residential').length, buildingsOf(world).filter(({ type }) => type !== 'residential').length];
+    });
+    expect(counts.map(([, work]) => work)).toEqual([24, 24, 24]);
+    expect(counts[2][0]).toBe(24);
+    expect(counts[0][0]).toBeGreaterThan(0);
+    expect(counts[1][0]).toBeGreaterThan(counts[0][0]);
+    expect(counts[2][0]).toBeGreaterThan(counts[1][0]);
+  });
+
+  it.each(['flat', 'hills'] as const)('a tile marked "soon" is built within three passes (%s)', (land) => {
+    const size = 48;
+    const world = new World(size, size, { regenerate: false });
+    if (land === 'hills') world.regenerateTerrain(0xC15A1E11);
+    const map = world.getMap();
+    const isWater = (x: number, y: number) => world.isWater(x, y);
+    // Blocks of many sizes, some against the edge of the land and some without a road on one side.
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (isWater(x, y)) continue;
+        const road = y % 13 === 0 || y % 13 === 5 || (x % 17 === 0 && y % 26 < 13) || x % 17 === 6;
+        map.setTile(x, y, createTile(x, y, road ? TileType.ROAD : x % 17 < 12 ? TileType.ZONE_RESIDENTIAL : TileType.ZONE_COMMERCIAL));
+      }
+    }
+    serve(world);
+    const soon = () => [...map.iterateTiles()].filter((tile) => inspectTile(world, tile)!.emptyZone === 'soon');
+    const promised = soon();
+    expect(promised.length).toBeGreaterThan(400);
+    let always = promised;
+    for (let pass = 1; pass <= HOME_TURNS; pass++) {
+      passes(world, 1);
+      const now = new Set(soon().map(({ x, y }) => `${x},${y}`));
+      always = always.filter(({ x, y }) => now.has(`${x},${y}`));
+    }
+    expect(always).toEqual([]);
+    // On broken ground a neighbour that came first can leave a tile out of reach; it then has the road or the slope mark.
+    const built = promised.filter(({ x, y }) => buildingAt(world, x, y) !== null);
+    expect(built.length / promised.length).toBeGreaterThan(land === 'flat' ? 0.999 : 0.99);
+  });
+});

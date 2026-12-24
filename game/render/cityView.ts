@@ -108,7 +108,7 @@ class TurnedTerrain implements TerrainView {
   }
 }
 
-/** Core gives a building another `structureRect` when it grows, and changes its other fields in place. */
+/** Core gives a building another `structureRect` when it grows and another `footprint` with another lot, and changes its other fields in place. */
 class TurnedBuilding implements BuildingView {
   readonly id: number;
   private coreRect: Building['structureRect'] | null = null;

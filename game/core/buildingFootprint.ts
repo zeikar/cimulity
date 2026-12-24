@@ -65,6 +65,19 @@ export function streetCorner({ x, y, w, h }: Rect, frontage: Frontage): { x: num
   return { x: frontage === 'E' ? x + w - 1 : x, y: frontage === 'S' ? y + h - 1 : y };
 }
 
+export function contains({ x, y, w, h }: Rect, at: { x: number; y: number }): boolean {
+  return at.x >= x && at.x < x + w && at.y >= y && at.y < y + h;
+}
+
+/** The rectangle two others make together, or null when they do not make one without a gap. */
+export function exactUnion(a: Rect, b: Rect): Rect | null {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  const w = Math.max(a.x + a.w, b.x + b.w) - x;
+  const h = Math.max(a.y + a.h, b.y + b.h) - y;
+  return w * h === a.w * a.h + b.w * b.h ? { x, y, w, h } : null;
+}
+
 export function isCanonicalRect(rect: Rect): boolean {
   return (
     Number.isInteger(rect.x) && rect.x >= 0 &&

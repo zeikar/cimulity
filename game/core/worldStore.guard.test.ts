@@ -109,6 +109,7 @@ function makeFullApiStub() {
         getAllBuildings: () => [],
         addBuilding: () => null,
         addExistingBuilding: () => false,
+        setLot: () => {},
         removeBuilding: () => {},
         setNextIdFloor: () => {},
         clear: () => {},
@@ -180,7 +181,7 @@ describe('getWorld — sentinel: Test A — API probe fails → fresh World', ()
     };
     // Set the current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -200,7 +201,7 @@ describe('getWorld — sentinel: stub missing getServiceCoverageMap → fresh Wo
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -218,7 +219,7 @@ describe('getWorld — a stub without a method added later → fresh World', () 
     const stub = makeFullApiStub();
     const stash = globalThis as unknown as { __cimulityWorld: unknown; __cimulityWorldGuard: string };
     stash.__cimulityWorld = stub;
-    stash.__cimulityWorldGuard = 'service-v26';
+    stash.__cimulityWorldGuard = 'service-v27';
     expect(getWorld()).toBe(stub);
 
     delete (stub as Partial<typeof stub>)[method];
@@ -249,7 +250,7 @@ describe('getWorld — sentinel: Test C — both checks pass → cached instance
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (globalThis as any).__cimulityWorld = real;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -258,13 +259,13 @@ describe('getWorld — sentinel: Test C — both checks pass → cached instance
 });
 
 describe('getWorld — sentinel: Test D — no pre-seed → fresh World + guard set', () => {
-  it('builds a fresh World and writes service-v26 to globalThis.__cimulityWorldGuard', () => {
+  it('builds a fresh World and writes service-v27 to globalThis.__cimulityWorldGuard', () => {
     // Singleton and guard are already cleared by beforeEach (resetSingleton).
     const result = getWorld();
 
     expect(result).toBeInstanceOf(World);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect((globalThis as any).__cimulityWorldGuard).toBe('service-v26');
+    expect((globalThis as any).__cimulityWorldGuard).toBe('service-v27');
   });
 });
 
@@ -366,7 +367,7 @@ describe('getWorld — stale singleton missing getDemand is discarded', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (globalThis as any).__cimulityWorld = stale;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -390,7 +391,7 @@ describe('WORLD_SINGLETON_GUARD invalidates stale HMR singletons', () => {
     // Calling getWorld() should detect the guard mismatch and build a fresh world:
     const fresh = getWorld();
     expect(fresh).not.toBe(stale);
-    expect(globals.__cimulityWorldGuard).toBe('service-v26');
+    expect(globals.__cimulityWorldGuard).toBe('service-v27');
   });
 });
 
@@ -421,7 +422,7 @@ describe('getWorld — sentinel: stub missing getFireCoverageMap → fresh World
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -444,7 +445,7 @@ describe('getWorld — sentinel: stub missing getHospitalCoverageMap → fresh W
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -467,7 +468,7 @@ describe('getWorld — sentinel: stub missing getSchoolCoverageMap → fresh Wor
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -490,7 +491,7 @@ describe('getWorld — sentinel: stub missing getHappiness → fresh World', () 
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -510,7 +511,7 @@ describe('getWorld — sentinel: stub missing getTrafficMap → fresh World', ()
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -533,7 +534,7 @@ describe('getWorld — sentinel: stub missing getLaborMarket → fresh World', (
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -559,7 +560,7 @@ describe('getWorld — sentinel: stub missing getServiceFundingPerMille → fres
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -581,7 +582,7 @@ describe('getWorld — sentinel: stub missing the milestone API → fresh World'
     (globalThis as any).__cimulityWorld = stale;
     // Current sentinel so only the API probe causes the discard.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     const result = getWorld();
 
@@ -594,7 +595,7 @@ describe('getWorld — sentinel: stub missing the milestone API → fresh World'
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (globalThis as any).__cimulityWorld = stub;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).__cimulityWorldGuard = 'service-v26';
+    (globalThis as any).__cimulityWorldGuard = 'service-v27';
 
     expect(getWorld()).toBe(stub);
   });
