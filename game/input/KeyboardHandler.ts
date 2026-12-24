@@ -17,6 +17,7 @@ export interface KeyboardCallbacks {
   onMuteToggle?: () => void;
   /** A quarter turn of the map, clockwise for 1. */
   onTurn?: (quarters: 1 | -1) => void;
+  onLowToggle?: () => void;
 }
 
 const KEY_TO_TOOL: Record<string, Tool> = {
@@ -80,7 +81,7 @@ export class KeyboardHandler {
 
     const key = shortcutKey(event);
 
-    // Order: pause → speed → mute → turn → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
+    // Order: pause → speed → mute → turn → low → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
     if (key === ' ') {
       // Space presses a focused button. A mouse click leaves no focus on the game's buttons, so this is a keyboard player.
       if (event.target instanceof Element && event.target.closest('button, a')) return;
@@ -109,6 +110,12 @@ export class KeyboardHandler {
       event.preventDefault();
       // Holding the key would spin the map faster than anyone can follow.
       if (!event.repeat) this.callbacks.onTurn?.(quarters);
+      return;
+    }
+
+    if (key === 'x') {
+      event.preventDefault();
+      if (!event.repeat) this.callbacks.onLowToggle?.();
       return;
     }
 

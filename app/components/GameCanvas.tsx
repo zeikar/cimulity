@@ -46,6 +46,8 @@ export interface GameCanvasProps {
   onMuteChange?: (muted: boolean) => void;
   /** Engine → React mirror callback for the side the map is seen from. */
   onTurn?: (direction: Direction) => void;
+  /** Engine → React mirror callback for the low buildings. */
+  onLowChange?: (low: boolean) => void;
   /** The map could not be drawn, so there is no game. */
   onMapFailed?: (webGLOff: boolean) => void;
   /** Page-supplied ref; GameCanvas populates with a speed commander after mount. */
@@ -56,6 +58,8 @@ export interface GameCanvasProps {
   commandMuteRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that turns the map by quarters after mount. */
   commandTurnRef?: React.RefObject<((quarters: number) => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that switches the low buildings after mount. */
+  commandLowRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
   commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
@@ -86,11 +90,13 @@ export function GameCanvas({
   onPauseChange,
   onMuteChange,
   onTurn,
+  onLowChange,
   onMapFailed,
   commandSpeedRef,
   commandPauseRef,
   commandMuteRef,
   commandTurnRef,
+  commandLowRef,
   commandShowRef,
   commandTaxRef,
   onCommandsReady,
@@ -119,6 +125,7 @@ export function GameCanvas({
     onPauseChange,
     onMuteChange,
     onTurn,
+    onLowChange,
     onMapFailed,
   });
 
@@ -142,6 +149,7 @@ export function GameCanvas({
     onPauseChange: (paused: boolean) => callbacksRef.current.onPauseChange?.(paused),
     onMuteChange: (muted: boolean) => callbacksRef.current.onMuteChange?.(muted),
     onTurn: (direction: Direction) => callbacksRef.current.onTurn?.(direction),
+    onLowChange: (low: boolean) => callbacksRef.current.onLowChange?.(low),
     onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
 
@@ -172,6 +180,7 @@ export function GameCanvas({
       onPauseChange,
       onMuteChange,
       onTurn,
+      onLowChange,
       onMapFailed,
     };
     currentToolRef.current = currentTool;
@@ -222,6 +231,9 @@ export function GameCanvas({
     if (commandTurnRef) {
       commandTurnRef.current = (quarters) => sessionRef.current?.turn(quarters);
     }
+    if (commandLowRef) {
+      commandLowRef.current = () => sessionRef.current?.toggleLow();
+    }
     if (commandShowRef) {
       commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
     }
@@ -248,12 +260,13 @@ export function GameCanvas({
       if (commandPauseRef) commandPauseRef.current = null;
       if (commandMuteRef) commandMuteRef.current = null;
       if (commandTurnRef) commandTurnRef.current = null;
+      if (commandLowRef) commandLowRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
       if (commandTaxRef) commandTaxRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandShowRef, commandTaxRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandLowRef, commandShowRef, commandTaxRef, onCommandsReady]);
 
   return (
     <div

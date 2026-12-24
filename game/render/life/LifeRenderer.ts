@@ -79,6 +79,8 @@ export class LifeRenderer {
   private lastRevision = -1;
   /** Dust was drawn or smoke held back, so the next frame differs from this one. */
   private building = false;
+  /** Every building is a low block: smoke would come out of the air. */
+  private low = false;
   /** What the points of the meshes were written for. */
   private drawn: View | null = null;
   /** Seconds since then, by the frame clock and at the pace of the game. */
@@ -108,11 +110,18 @@ export class LifeRenderer {
     speed: number,
     construction: Construction,
     trains: readonly TrainRun[],
+    low: boolean,
   ): void {
     const opacity = clamp01((view.zoom - FADE_ZOOM[0]) / (FADE_ZOOM[1] - FADE_ZOOM[0]));
     if (opacity === 0) {
       this.hide();
       return;
+    }
+    if (low !== this.low) {
+      this.low = low;
+      // The smoke goes and comes back also while the game is paused.
+      this.lastBounds = '';
+      this.drawn = null;
     }
     let listed: readonly PickTarget[] | undefined;
     const buildings = () => (listed ??= listBuildings());
@@ -152,7 +161,7 @@ export class LifeRenderer {
       if (x < minX || x >= maxX || y < minY || y >= maxY) continue;
       drawCarriage(this.layer(depth.roadZIndex(depth.layerAt(x, y)) + TRAINS).writer, part, opacity);
     }
-    for (const chimney of smokingChimneys(world, depth, view)) {
+    for (const chimney of low ? [] : smokingChimneys(world, depth, view)) {
       drawPuffs(this.layer(this.smokeZIndex(chimney, depth, buildings)).writer, puffsAbove(chimney, this.clock), opacity * construction.inUse(chimney.tile));
     }
     for (const dust of construction.clouds()) {
@@ -190,7 +199,7 @@ export class LifeRenderer {
     else if (key === this.lastBounds) return;
     this.lastBounds = key;
     this.lastRevision = depth.revision;
-    const used = new Set(smokingChimneys(world, depth, view).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
+    const used = new Set((this.low ? [] : smokingChimneys(world, depth, view)).map((chimney) => this.smokeZIndex(chimney, depth, buildings)));
     for (const { x, y } of iterateVisibleTiles(bounds.terrain)) {
       if (world.getMap().getTile(x, y)?.type !== TileType.ROAD) continue;
       const z = depth.roadZIndex(depth.layerAt(x, y));

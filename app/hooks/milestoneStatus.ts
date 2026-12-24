@@ -317,7 +317,7 @@ export function skyscraperMessage(at: TileCoord): MilestoneMessage {
     tier: 'Skyscraper!',
     unlocks: [],
     gives: 'Shops and offices at High density become one.',
-    body: 'The more tiles it stands on, the taller it is.',
+    body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right.',
     at,
   };
 }

@@ -1,22 +1,27 @@
-/** Turns the map to either side. Once it is turned, a small map joins the buttons and leads back. */
+/** How the map is looked at: a turn to either side, and all buildings low. Once it is turned, a small map joins the buttons and leads back. */
 
 import type { Direction } from '@/game/render/turn';
 import { Glyph } from './icons';
-import { BUTTON } from './ui';
+import { BUTTON, ON } from './ui';
 
-const SQUARE = `${BUTTON} flex size-11 items-center justify-center lg:size-9`;
+const SQUARE = `${BUTTON} flex size-11 items-center justify-center disabled:cursor-default disabled:opacity-50 lg:size-9`;
 
 /** Where the corner that was at the top at first is now, on the small map. */
 const FIRST_CORNER = [[10, 4.5], [18, 10], [10, 15.5], [2, 10]] as const;
 
 export interface ViewButtonsProps {
   direction: Direction;
+  low: boolean;
+  /** The data view draws all buildings low by itself. */
+  always: boolean;
   /** By quarters, clockwise on the screen. */
   onTurn: (quarters: number) => void;
+  onLowToggle: () => void;
 }
 
-export function ViewButtons({ direction, onTurn }: ViewButtonsProps) {
+export function ViewButtons({ direction, low, always, onTurn, onLowToggle }: ViewButtonsProps) {
   const [cx, cy] = FIRST_CORNER[direction];
+  const pressed = low || always;
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel role="group" aria-label="View" className="pointer-events-auto flex shrink-0 gap-1 self-end rounded-md bg-panel p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end">
@@ -31,6 +36,7 @@ export function ViewButtons({ direction, onTurn }: ViewButtonsProps) {
       )}
       <button className={SQUARE} title="Turn the map left (< key)" aria-label="Turn the map left" aria-keyshortcuts="," onClick={() => onTurn(-1)}><Glyph name="turnLeft" className="size-6" /></button>
       <button className={SQUARE} title="Turn the map right (> key)" aria-label="Turn the map right" aria-keyshortcuts="." onClick={() => onTurn(1)}><Glyph name="turnRight" className="size-6" /></button>
+      <button className={`${SQUARE} ${pressed ? ON : ''}`} title={always ? 'This view draws all buildings low' : 'Low buildings (X)'} aria-label="Low buildings" aria-keyshortcuts="X" aria-pressed={pressed} disabled={always} onClick={onLowToggle}><Glyph name="low" className="size-6" /></button>
     </div>
   );
 }

@@ -38,6 +38,7 @@ export class RailRenderer {
   private depthRevision = -1;
   private railRevision = -1;
   private view: DataView = 'none';
+  private low = false;
   /** Everything that the drawings depend on. */
   private key = '';
 
@@ -59,13 +60,14 @@ export class RailRenderer {
   }
 
   /** Call it once the draw order of the frame is known. */
-  render(world: CityView, depth: DepthOrder, view: DataView): void {
+  render(world: CityView, depth: DepthOrder, view: DataView, low = LOW_VIEWS.has(view)): void {
     const core = coreOf(world);
     const rails = core.getRails();
-    if (depth.revision === this.depthRevision && rails.revision === this.railRevision && view === this.view) return;
+    if (depth.revision === this.depthRevision && rails.revision === this.railRevision && view === this.view && low === this.low) return;
     this.depthRevision = depth.revision;
     this.railRevision = rails.revision;
     this.view = view;
+    this.low = low;
     const viewing = view !== 'none';
 
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
@@ -81,7 +83,7 @@ export class RailRenderer {
     }))).sort((a, b) => a.tile.x + a.tile.y - b.tile.x - b.tile.y);
 
     const key = JSON.stringify([
-      rails.revision, world.getTerrainRevision(), view,
+      rails.revision, world.getTerrainRevision(), view, low,
       lines.map(({ stops }) => stops.map(({ station, at }) => [station.id, at])),
       pieces.map(({ layer, pillar }) => [layer, pillar]),
     ]);
@@ -105,7 +107,7 @@ export class RailRenderer {
         }
       }
       // One would tower over the low block of its station.
-      for (const gate of LOW_VIEWS.has(view) ? [] : tracks.flatMap((track) => track.gates)) {
+      for (const gate of low ? [] : tracks.flatMap((track) => track.gates)) {
         const body = this.mount(gateShapes(gate), 0);
         this.picks.push({ silhouette: silhouetteOf(gateShapes(gate)), tile: { x: gate.x, y: gate.y }, body });
         // Like the station that it belongs to.

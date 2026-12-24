@@ -33,11 +33,11 @@ function setup(direction: Direction = 0) {
   const tiles = new TileRenderer(new Container(), built);
   const structures = new StructureRenderer(built);
   const rails = new RailRenderer(built);
-  const render = (view: DataView = 'none') => {
+  const render = (view: DataView = 'none', low?: boolean) => {
     tiles.markDirty();
     tiles.render(city);
-    structures.render(city, tiles.getDepthOrder(), undefined, view);
-    rails.render(city, tiles.getDepthOrder(), view);
+    structures.render(city, tiles.getDepthOrder(), undefined, view, low);
+    rails.render(city, tiles.getDepthOrder(), view, low);
   };
   /** The tile that a tool acts on, as PixiApp, GameSession and PointerHandler find it together. */
   const target = (tool: Tool, point: ScreenCoord, hold = new DeckHold(), zoom = 1, see = new SeeThrough()) => {
@@ -233,5 +233,10 @@ describe('pointing at a drawn track', () => {
       render(view);
       expect(stationFor(Tool.SELECT), view).toBeUndefined();
     }
+    // Low on request, with nothing else changed.
+    render('none');
+    expect(stationFor(Tool.SELECT)).toEqual(at(3, 8));
+    render('none', true);
+    expect(stationFor(Tool.SELECT)).toBeUndefined();
   });
 });

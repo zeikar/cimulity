@@ -19,6 +19,7 @@ const GLYPHS = {
   // The ground with an arrow round it: a bare curved arrow reads as undo.
   turnLeft: <path {...stroke} strokeWidth={1.8} d="M10 7.5l6 3.7-6 3.7-6-3.7zM18.5 9.5C18 4.5 14 2 9.5 2 6 2 3.5 3.5 1.8 6M1.5 1.8v4.4h4.4" />,
   turnRight: <path {...stroke} strokeWidth={1.8} d="M10 7.5l6 3.7-6 3.7-6-3.7zM1.5 9.5C2 4.5 6 2 10.5 2 14 2 16.5 3.5 18.2 6M18.5 1.8v4.4h-4.4" />,
+  low: <path {...stroke} strokeWidth={1.8} d="M10 10.5l7.5 3.5v1.8L10 19.2 2.5 15.8V14zM10 1v6.5M7 5l3 3 3-3M2.7 14.2L10 17.5l7.3-3.3" />,
   close: <path {...stroke} d="M5 5l10 10M15 5L5 15" />,
   yes: <path {...stroke} d="M4 10.5l4 4 8-9" />,
   lock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,

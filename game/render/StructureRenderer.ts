@@ -114,7 +114,7 @@ export class StructureRenderer {
     return this.changed.has(`${x},${y}`);
   }
 
-  render(world: CityView, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none'): void {
+  render(world: CityView, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none', low = LOW_VIEWS.has(view)): void {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
     const placed: Entry[] = [];
@@ -138,13 +138,12 @@ export class StructureRenderer {
       }
       const grey = view !== 'none' && !isSource(view, structure.type);
       // A park is ground.
-      const block = LOW_VIEWS.has(view) && structure.type !== 'park' ? (entry.block ??= blockOf(structure.type)) : null;
+      const block = low && structure.type !== 'park' ? (entry.block ??= blockOf(structure.type)) : null;
       entry.shadow.visible = block === null;
       const context = block ? block.faces : grey ?(entry.grey ??= greyContext(entry.faces)) : entry.faces;
-      if (entry.body.context !== context) {
-        entry.body.context = context;
-        entry.body.tint = grey ? NO_DATA_COLOR : 0xffffff;
-      }
+      if (entry.body.context !== context) entry.body.context = context;
+      // By itself: a low block is the same drawing with and without a data view.
+      entry.body.tint = grey ? NO_DATA_COLOR : 0xffffff;
       // Seen from another side, another tile of it comes first.
       entry.anchor = structure.anchor;
       const { x, y } = structure.anchor;

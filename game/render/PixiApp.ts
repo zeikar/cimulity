@@ -24,7 +24,7 @@ import type { View } from './life/carTraffic';
 import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
-import { BACKGROUND_COLOR } from './visuals/palette';
+import { BACKGROUND_COLOR, TILE_COLORS } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
@@ -42,6 +42,10 @@ import type { Reach } from '../core/reach';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
 export { isWebGLSupported } from 'pixi.js';
+
+/** Of a low block without a data view, by what stands there. */
+const USE_COLORS = { residential: TILE_COLORS.zone_residential, commercial: TILE_COLORS.zone_commercial, industrial: TILE_COLORS.zone_industrial };
+const ABANDONED_COLOR = 0x8f8a80;
 
 /** The point of the picture in the middle of the window, in px at zoom 1, the zoom, and the side the map is seen from. */
 export interface CameraView {
@@ -109,6 +113,8 @@ export class PixiApp {
   private overlayContainer: Container | null = null;
   private selectionContainer: Container | null = null;
   private dataView: DataView = 'none';
+  /** The player's own choice; some data views draw low whatever it is. */
+  private low = false;
   /** The city itself. Every tile that comes in or goes out of this class is one of its tiles. */
   private world: World;
   private turn: Turn;
@@ -254,6 +260,7 @@ export class PixiApp {
       const turned = this.takeTurn();
       const visibleBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
+      const low = this.low || LOW_VIEWS.has(this.dataView);
       const changed = this.changedTiles.map((tile) => this.turn.tile(tile));
       this.changedTiles = [];
       this.tileRenderer?.markTilesChanged(changed);
@@ -261,7 +268,7 @@ export class PixiApp {
       if (this.app && this.camera) {
         // After a long gap, as in a tab that was hidden, half the city would rise at once.
         const live = this.app.ticker.elapsedMS < 1000;
-        construction.step(this.app.ticker.deltaMS / 1000, live && !viewing && !this.reducedMotion.matches && this.camera.getZoom() > FADE_ZOOM[0]);
+        construction.step(this.app.ticker.deltaMS / 1000, live && !viewing && !low && !this.reducedMotion.matches && this.camera.getZoom() > FADE_ZOOM[0]);
       }
       const colorOf = this.buildingColors.of(this.dataView, this.world);
       if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) {
@@ -269,7 +276,11 @@ export class PixiApp {
         if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
       }
       if (this.tileRenderer && this.world) {
-        this.tileRenderer.render(this.city, visibleBounds, viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints(), LOW_VIEWS.has(this.dataView));
+        const reached = this.reachRenderer?.tints();
+        const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR
+          : low ? (building: BuildingView) => reached?.(building) ?? (building.abandoned ? ABANDONED_COLOR : USE_COLORS[building.type])
+          : reached;
+        this.tileRenderer.render(this.city, visibleBounds, tintOf, low);
       }
       if (this.camera && this.app) {
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
@@ -281,9 +292,9 @@ export class PixiApp {
         if (!viewing) this.reachRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()), this.turn);
       }
       if (this.structureRenderer && this.world) {
-        this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView);
+        this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }
-      this.railRenderer?.render(this.city, depth, this.dataView);
+      this.railRenderer?.render(this.city, depth, this.dataView, low);
       this.renderSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
@@ -292,7 +303,7 @@ export class PixiApp {
       if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
-        this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? []);
+        this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? [], low);
         this.moveWater(seconds);
       }
       if (!viewing) this.dataViewOverlay?.clear();
@@ -524,6 +535,11 @@ export class PixiApp {
   /** Switch the data view; the next frame draws it. */
   setDataView(view: DataView): void {
     this.dataView = view;
+  }
+
+  /** Draw every building as a low block, whatever the data view, or as it is; the next frame does. */
+  setLow(low: boolean): void {
+    this.low = low;
   }
 
   /** Show what a building reaches, or nothing for null. */

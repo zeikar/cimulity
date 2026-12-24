@@ -7,7 +7,7 @@
  */
 
 import { PixiApp, isWebGLSupported } from '../render/PixiApp';
-import type { DataView } from '../render/dataView';
+import { LOW_VIEWS, type DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
 import type { Direction } from '../render/turn';
 import { SoundPlayer } from '../audio/SoundPlayer';
@@ -278,6 +278,8 @@ export interface GameSessionCallbacks {
   onMuteChange?: (muted: boolean) => void;
   /** The side the map is seen from: at start for a city left before, then after every turn. */
   onTurn?: (direction: Direction) => void;
+  /** Fires on every toggle; a session starts with the buildings as they are. */
+  onLowChange?: (low: boolean) => void;
   /** The map could not be drawn, so there is no game: neither time nor shortcuts run. */
   onMapFailed?: (webGLOff: boolean) => void;
 }
@@ -305,6 +307,7 @@ export class GameSession {
   private pendingPauseToggleCount = this.visit?.paused ? 1 : 0;
   // Buffers the requested view so setDataView() calls before pixiApp exists survive.
   private pendingDataView: DataView = 'none';
+  private low = false;
   private disposed = false;
   /** Start and end of the action whose footprint is showing; null while none is. */
   private planned: { start: TileCoord; end: TileCoord } | null = null;
@@ -390,6 +393,15 @@ export class GameSession {
   /** Turn the map by quarters, clockwise on the screen. */
   turn(quarters: number): void {
     this.pixiApp?.turnBy(quarters);
+  }
+
+  /** Draw all buildings low, or as they are. */
+  toggleLow(): void {
+    // Nobody would see it before they leave that view.
+    if (LOW_VIEWS.has(this.pendingDataView)) return;
+    this.low = !this.low;
+    this.pixiApp?.setLow(this.low);
+    this.callbacks.onLowChange?.(this.low);
   }
 
   /** Choose the tax from next month on. */
@@ -666,6 +678,7 @@ export class GameSession {
       onPauseToggle: () => this.togglePaused(),
       onMuteToggle: () => this.toggleMuted(),
       onTurn: (quarters) => this.turn(quarters),
+      onLowToggle: () => this.toggleLow(),
     });
     this.keyboardHandler = keyboardHandler;
     this.callbacks.onMuteChange?.(this.soundPlayer.isMuted());

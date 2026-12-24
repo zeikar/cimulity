@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Container, type Graphics } from 'pixi.js';
 import { World } from '../core/World';
 import type { DataView } from './dataView';
+import { NO_DATA_COLOR } from './dataViewColors';
 import { DepthOrder } from './depthOrder';
 import { Construction } from './life/construction';
 import { StructureRenderer } from './StructureRenderer';
@@ -73,6 +74,23 @@ describe('StructureRenderer', () => {
       expect(same).toBe(park);
     }
     expect(tops('none')).toEqual([tower, park]);
+    renderer.destroy();
+  });
+
+  it('is a low block on request too, white without a data view and grey in one that is not about it', () => {
+    const world = new World(6, 6, { regenerate: false });
+    world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } });
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    depth.update(world);
+    const tints = (['none', 'jobs', 'utilities', 'jobs', 'none'] as const).map((view) => {
+      renderer.render(world, depth, undefined, view, true);
+      const [{ silhouette, resize }] = renderer.pickTargets(world);
+      expect(-silhouette.minY).toBeLessThan(20);
+      expect(resize).not.toBeNull();
+      return (renderer.drawn(world.getStructureMap().getStructureAt(1, 1)!.id)!.body as Graphics).tint;
+    });
+    expect(tints).toEqual([0xffffff, NO_DATA_COLOR, 0xffffff, NO_DATA_COLOR, 0xffffff]);
     renderer.destroy();
   });
 

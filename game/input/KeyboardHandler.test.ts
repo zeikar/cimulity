@@ -84,6 +84,15 @@ describe('KeyboardHandler', () => {
     expect(onToolChange).not.toHaveBeenCalled();
   });
 
+  it('draws the buildings low with x, once while it is held', () => {
+    const onLowToggle = vi.fn();
+    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle, onLowToggle });
+    fire('x');
+    fire('x', null, { repeat: true });
+    expect(onLowToggle).toHaveBeenCalledOnce();
+    expect(onToolChange).not.toHaveBeenCalled();
+  });
+
   it('leaves Space to a focused button or link, which it presses', () => {
     new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
     for (const tag of ['button', 'a']) expect(fire(' ', new FakeElement(tag)).preventDefault).not.toHaveBeenCalled();

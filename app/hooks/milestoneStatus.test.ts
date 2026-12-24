@@ -297,7 +297,8 @@ describe('milestoneMessage', () => {
 describe('skyscraperMessage', () => {
   it('says how to get one, and where it is', () => {
     expect(skyscraperMessage({ x: 4, y: 9 })).toEqual({
-      lead: 'Your city now has a', tier: 'Skyscraper!', unlocks: [], gives: 'Shops and offices at High density become one.', body: 'The more tiles it stands on, the taller it is.', at: { x: 4, y: 9 },
+      lead: 'Your city now has a', tier: 'Skyscraper!', unlocks: [], gives: 'Shops and offices at High density become one.',
+      body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right.', at: { x: 4, y: 9 },
     });
   });
 });
