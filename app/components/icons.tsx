@@ -1,4 +1,5 @@
 import { Tool } from '@/game/tools';
+import { OUTLINE_ALPHA, ink } from '@/game/render/visuals/style/tone';
 import { MINIATURE_VIEW, toolMiniature } from './toolMiniatures';
 
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
@@ -34,11 +35,11 @@ export function Glyph({ name, className = 'size-5' }: { name: GlyphName; classNa
 
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
-const MINIATURES = new Map(Object.values(Tool).map((tool) => [tool, toolMiniature(tool).map(({ points, color, line, outline }, i) => {
+const MINIATURES = new Map(Object.values(Tool).map((tool) => [tool, toolMiniature(tool).map(({ points, color, line, outline, alpha }, i) => {
   const at = points.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   return line === undefined
-    ? <polygon key={i} points={at} fill={css(color)} {...(outline && { stroke: '#000', strokeOpacity: 0.5 })} />
-    : <polyline key={i} points={at} fill="none" stroke={css(color)} strokeWidth={line} />;
+    ? <polygon key={i} points={at} fill={css(color)} {...(outline && { stroke: css(ink(color)), strokeOpacity: OUTLINE_ALPHA })} />
+    : <polyline key={i} points={at} fill="none" stroke={css(color)} strokeWidth={line} strokeOpacity={alpha} />;
 })]));
 
 export function ToolIcon({ tool, className = '' }: { tool: Tool; className?: string }) {

@@ -1,30 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Cimulity">
-  <!-- full-bleed background: doubles as a maskable safe-zone canvas -->
+  <!-- full-bleed background: doubles as a maskable safe-zone canvas. The other colours are those of game/render/visuals/style. -->
   <rect width="512" height="512" fill="#1b2027"/>
 
-  <!-- isometric city tile: top face + two darker side faces -->
-  <polygon points="256,150 430,236 256,322 82,236" fill="#5bbf7b"/>
-  <polygon points="82,236 256,322 256,378 82,292" fill="#3f9d5d"/>
-  <polygon points="256,322 430,236 430,292 256,378" fill="#2f7c49"/>
+  <!-- isometric city tile: grass on earth -->
+  <polygon points="256,202 440,294 256,386 72,294" fill="#abcb5e"/>
+  <polygon points="72,294 256,386 256,430 72,338" fill="#af8259"/>
+  <polygon points="256,386 440,294 440,338 256,430" fill="#cda274"/>
 
-  <!-- C-shaped road: three iso-projected bands on the top face, open to front-right -->
-  <g fill="#2c3138">
-    <polygon points="256,177.5 374.3,236.0 350.0,248.0 231.6,189.6"/>
-    <polygon points="256,177.5 280.4,189.6 162.0,248.0 137.7,236.0"/>
-    <polygon points="162.0,224.0 280.4,282.4 256.0,294.5 137.7,236.0"/>
-  </g>
+  <!-- road between its pavements -->
+  <polygon points="153,253.5 337,345.5 256,386 72,294" fill="#f4dcc0"/>
+  <polygon points="136.4,261.8 320.4,353.8 270.7,378.6 86.7,286.6" fill="#aa9585"/>
+  <polygon points="134.6,281.1 165.8,296.8 156.6,301.4 125.4,285.7" fill="#fbf3e3"/>
+  <polygon points="193.4,310.6 224.7,326.2 215.5,330.8 184.2,315.2" fill="#fbf3e3"/>
+  <polygon points="252.3,340 283.6,355.6 274.4,360.2 243.1,344.6" fill="#fbf3e3"/>
 
-  <!-- small city blocks (muted blue-gray) sitting inside the C -->
-  <g>
-    <polygon points="236,215 270,232 236,249 202,232" fill="#7e90a4"/>
-    <polygon points="202,232 236,249 236,279 202,262" fill="#5f6f82"/>
-    <polygon points="236,249 270,232 270,262 236,279" fill="#4c5a6b"/>
-  </g>
-  <g>
-    <polygon points="292,230 320,244 292,258 264,244" fill="#8a9bb0"/>
-    <polygon points="264,244 292,258 292,284 264,270" fill="#67768a"/>
-    <polygon points="292,258 320,244 320,270 292,284" fill="#516074"/>
-    <!-- small warm accent (lit rooftop) -->
-    <polygon points="292,234 306,241 292,248 278,241" fill="#f4a23c"/>
-  </g>
+  <!-- glass block -->
+  <polygon points="176.9,250.8 259.7,292.2 259.7,140.2 176.9,98.8" fill="#edd8b9"/>
+  <polygon points="259.7,292.2 342.5,250.8 342.5,98.8 259.7,140.2" fill="#fdf5e2"/>
+  <polygon points="259.7,57.4 342.5,98.8 259.7,140.2 176.9,98.8" fill="#e4d8c8"/>
+  <polygon points="187.9,238.3 248.6,268.6 248.6,240.6 187.9,210.3" fill="#479aae"/>
+  <polygon points="270.7,268.6 331.4,238.3 331.4,210.3 270.7,240.6" fill="#74c0d4"/>
+  <polygon points="187.9,192.3 248.6,222.6 248.6,194.6 187.9,164.3" fill="#479aae"/>
+  <polygon points="270.7,222.6 331.4,192.3 331.4,164.3 270.7,194.6" fill="#74c0d4"/>
+  <polygon points="187.9,146.3 248.6,176.6 248.6,148.6 187.9,118.3" fill="#479aae"/>
+  <polygon points="270.7,176.6 331.4,146.3 331.4,118.3 270.7,148.6" fill="#74c0d4"/>
+  <polyline points="176.9,250.8 176.9,98.8 259.7,57.4 342.5,98.8 342.5,250.8 259.7,292.2 176.9,250.8" fill="none" stroke="#655c54" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+
+  <!-- cream house with a red roof -->
+  <polygon points="268.9,300.4 342.5,337.2 342.5,285.2 305.7,216.8 268.9,248.4" fill="#edc686"/>
+  <polygon points="342.5,337.2 419.8,298.6 419.8,246.6 342.5,285.2" fill="#fde4ae"/>
+  <polygon points="383,178.2 305.7,216.8 342.5,285.2 419.8,246.6" fill="#e0705c"/>
+  <polygon points="364.6,312.2 397.7,295.6 397.7,271.6 364.6,288.2" fill="#86a6c0"/>
+  <polygon points="292.8,312.4 318.6,325.3 318.6,291.3 292.8,278.4" fill="#8f4a2f"/>
+  <polyline points="268.9,300.4 268.9,248.4 305.7,216.8 383,178.2 419.8,246.6 419.8,298.6 342.5,337.2 268.9,300.4" fill="none" stroke="#572521" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <polyline points="305.7,216.8 342.5,285.2 419.8,246.6" fill="none" stroke="#572521" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>
