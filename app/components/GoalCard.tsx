@@ -36,7 +36,8 @@ export function GoalCard({ status: { goal, notice, needs, advice }, reached, pop
   const message = reached === null ? null : milestoneMessage(reached, population);
   const place = notice?.at;
   return (
-    <div className="flex min-h-0 flex-col">
+    // data-panel: CameraController does not scroll the map while the mouse is over it.
+    <div data-panel className="flex min-h-0 flex-col">
       {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
           The goal stays outside it: its live population would be read out at every change. */}
       <div role="status" className="flex min-h-0 flex-col">

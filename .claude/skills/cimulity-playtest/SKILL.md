@@ -128,13 +128,15 @@ for (let x = 28; x <= 36; x++) {
 
 ### ⚠ Edge-pan drift — the #1 way a session silently goes wrong
 
-`CameraController` auto-pans whenever the pointer sits within **32 px of any canvas edge**, at up to **600 px/s**, and it keeps panning until the pointer moves back inside. So a click aimed at a tile far from the camera centre puts the mouse in the pan margin, the camera slides away, and every later coordinate computed from a cached camera is wrong — silently. Money is still spent and tiles are still placed, just in the wrong place. Symptoms: placements landing 8–20 tiles off, or a loop that lays a checkerboard because alternate clicks drifted.
+`CameraController` auto-pans whenever the pointer sits within **32 px of any canvas edge** (8 px over the top bar, never over a panel, the goal card or a button), at up to **600 px/s**, and it keeps panning until the pointer moves back inside. So a click aimed at a tile far from the camera centre puts the mouse in the pan margin, the camera slides away, and every later coordinate computed from a cached camera is wrong — silently. Money is still spent and tiles are still placed, just in the wrong place. Symptoms: placements landing 8–20 tiles off, or a loop that lays a checkerboard because alternate clicks drifted.
 
 Three rules that eliminate it:
 
 1. **Only click near the centre.** After `recentre(cx, cy)`, restrict clicks to roughly **±8 tiles** of that centre; anything further, recentre first. A safe target is ≥ 60 px inside every canvas edge and not under a panel (at 1280x720 the toolbar already covers tile +8,+8) — verify with `__kit.isSafe(sx, sy)`.
 2. **Never trust a cached camera — read the live one.** `__kit.screenOf` below derives from `pixiApp.getCamera().getPosition()` each call, so it cannot go stale.
 3. **Park the mouse at the centre when you finish a batch** (`page.mouse.move(centreX, centreY)`), otherwise a pan started by your last click keeps running while you think you are idle.
+
+To move the view on purpose, as a player does, hold an arrow key (600 px/s, with any tool in hand) or turn the wheel (16 to 20% per notch).
 
 Add these to the kit (they depend only on the live camera):
 

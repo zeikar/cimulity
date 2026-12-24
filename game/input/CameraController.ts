@@ -18,6 +18,14 @@ const ARROWS: Record<string, { x: number; y: number }> = {
   ArrowDown: { x: 0, y: -1 },
 };
 
+/** The side panels, the goal card and the tier message. */
+const PANELS = 'aside, [data-panel]';
+
+/** How close to an edge of the window the mouse scrolls the map, in px. */
+const EDGE_MARGIN = 32;
+/** Over the top bar, whose numbers lie within 32 px of the edge: reading them must not move the map, a push against the edge still does. */
+const BAR_MARGIN = 8;
+
 export class CameraController {
   private canvas: HTMLCanvasElement;
   private camera: Camera;
@@ -31,7 +39,7 @@ export class CameraController {
   private heldArrows = new Set<string>();
   /** Pixels a second, at the very edge or with an arrow key. */
   private panSpeed: number = 600;
-  private edgePanMargin: number = 32;
+  private edgePanMargin: number = EDGE_MARGIN;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -57,11 +65,12 @@ export class CameraController {
 
   private handlePointerMove = (event: PointerEvent): void => {
     // Pointing at a control means using it, not moving the map, and a finger has no way past the edge.
-    const onControl = event.target instanceof Element && event.target.closest('button, a, aside, [role=toolbar]');
-    if (onControl || event.pointerType === 'touch' || this.callbacks.isPanning()) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(`button, a, [role=toolbar], ${PANELS}`) || event.pointerType === 'touch' || this.callbacks.isPanning()) {
       this.stopEdgePan();
       return;
     }
+    this.edgePanMargin = target?.closest('header') ? BAR_MARGIN : EDGE_MARGIN;
     const rect = this.canvas.getBoundingClientRect();
     this.pointerX = event.clientX - rect.left;
     this.pointerY = event.clientY - rect.top;
@@ -164,7 +173,7 @@ export class CameraController {
     if (event.ctrlKey || event.metaKey || event.altKey) return this.releaseArrows();
     if (!(event.key in ARROWS)) return;
     // Fields and sliders use these keys themselves, and a panel scrolls with them.
-    if (event.target instanceof Element && event.target.closest('input, textarea, select, aside')) return;
+    if (event.target instanceof Element && event.target.closest(`input, textarea, select, ${PANELS}`)) return;
     event.preventDefault();
     this.heldArrows.add(event.key);
     this.startPanning();
