@@ -18,6 +18,7 @@ import { tileToScreen } from '../render/IsoTransform';
 import { visibleTileBounds, type VisibleTileBounds } from '../render/viewportCulling';
 import { Tool } from '../tools/Tool';
 import type { ToolResult } from '../tools';
+import type { TileCoord } from '../types/coordinates';
 import { executeClick, executeDrag } from './CommandDispatcher';
 import { BLOCKS, buildings, run, servicedTown } from './happinessTestTown';
 
@@ -46,6 +47,18 @@ function viewer(world: World) {
   const painted = new Container();
   const overlay = new DataViewOverlay(painted);
   const colors = new BuildingColors();
+  /** Every drawing with its place, shapes and colours, back to front. Only drop shadows share a zIndex; their order does not show. */
+  const drawings = (layer: Container) =>
+    layer.children
+      .map((child): [number, string] => {
+        const { context, x, y, tint } = child as Graphics;
+        const shapes = context.instructions.map(({ action, data }) => {
+          const { style, path } = data as { style: { color: number; alpha: number }; path: { instructions: unknown } };
+          return [action, style.color, style.alpha, path.instructions];
+        });
+        return [child.zIndex, JSON.stringify([x, y, tint, shapes])];
+      })
+      .sort(([za, a], [zb, b]) => za - zb || (a < b ? -1 : Number(a > b)));
   return {
     tiles,
     /** As PixiApp does it. */
@@ -57,21 +70,10 @@ function viewer(world: World) {
       if (viewing) overlay.render(world, view, colorOf, bounds);
       else overlay.clear();
     },
-    /** Every drawing with its place, shapes and colours, back to front. Only drop shadows share a zIndex; their order does not show. */
-    picture() {
-      return [ground, painted, built].map((layer) =>
-        layer.children
-          .map((child): [number, string] => {
-            const { context, x, y, tint } = child as Graphics;
-            const shapes = context.instructions.map(({ action, data }) => {
-              const { style, path } = data as { style: { color: number; alpha: number }; path: { instructions: unknown } };
-              return [action, style.color, style.alpha, path.instructions];
-            });
-            return [child.zIndex, JSON.stringify([x, y, tint, shapes])];
-          })
-          .sort(([za, a], [zb, b]) => za - zb || (a < b ? -1 : Number(a > b)))
-      );
-    },
+    picture: () => [ground, painted, built].map(drawings),
+    /** What a view paints. The rings of empty zones lie between two tiles in depth. */
+    data: () => drawings(painted).filter(([z]) => Number.isInteger(z)),
+    rings: () => drawings(painted).filter(([z]) => !Number.isInteger(z)),
   };
 }
 
@@ -209,8 +211,44 @@ describe('what TileRenderer leaves alone is still right', () => {
       const fresh = viewer(world);
       fresh.render(view.bounds(), shown);
       expect(seen.picture()).toEqual(fresh.picture());
-      if (seen.picture()[1].length > 0) drawn.add(shown);
+      if (seen.data().length > 0) drawn.add(shown);
     }
     expect([...drawn].sort()).toEqual(views.slice(1).sort());
+  });
+
+  const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+  const everything = { terrain: all, buildings: all };
+
+  // Without a tick in between, as while the game is paused.
+  it.each<[string, DataView, Tool, TileCoord[]]>([
+    ['roads built beside busy ones', 'traffic', Tool.ROAD, Array.from({ length: 19 }, (_, i) => ({ x: i + 2, y: 0 }))],
+    ['raised ground', 'land', Tool.TERRAIN_UP, [{ x: 24, y: 24 }]],
+    ['a new park', 'land', Tool.PARK, [{ x: 24, y: 20 }]],
+  ])('at once for %s', (_, shown, tool, tiles) => {
+    const world = town();
+    run(world, 100);
+    const seen = viewer(world);
+    seen.render(everything, shown);
+    const before = seen.data();
+    for (const tile of tiles) act(world, seen, () => executeClick(tool, tile, world));
+    seen.render(everything, shown);
+    // Else the new viewer would only see what the old one has brought up to date.
+    world.recomputeLandValueIfDirty();
+    const fresh = viewer(world);
+    fresh.render(everything, shown);
+    expect(seen.data()).not.toEqual(before);
+    expect(seen.picture()).toEqual(fresh.picture());
+  });
+
+  it.each<DataView>(['traffic', 'jobs', 'utilities', 'services', 'land'])('for empty zones, which %s tells apart by their type', (shown) => {
+    const world = town();
+    const seen = viewer(world);
+    const rings = [null, Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL, Tool.BULLDOZE].map((tool) => {
+      if (tool) act(world, seen, () => executeClick(tool, { x: 24, y: 20 }, world));
+      seen.render(everything, shown);
+      return JSON.stringify(seen.rings());
+    });
+    expect(new Set(rings).size).toBe(4);
+    expect(rings[4]).toBe(rings[0]);
   });
 });

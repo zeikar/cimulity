@@ -10,7 +10,7 @@
 
 import { LEVEL_THRESHOLDS } from '@/game/core/growthConstants';
 import type { DataView } from '@/game/render/dataView';
-import { JOBS_RAMP, LAND_RAMP, SERVICE_COLORS, TRAFFIC_RAMP, UTILITY_COLORS } from '@/game/render/dataViewColors';
+import { LAND_RAMP, STEP_COLORS, TRAFFIC_RAMP, UTILITY_COLORS } from '@/game/render/dataViewColors';
 import { BUTTON, ON, Panel } from './ui';
 
 export const DATA_VIEW_LABELS: Record<DataView, string> = {
@@ -20,11 +20,25 @@ export const DATA_VIEW_LABELS: Record<DataView, string> = {
 // Convert a packed 0xRRGGBB integer to a CSS hex string.
 const css = (color: number) => '#' + color.toString(16).padStart(6, '0');
 
+/** With a light edge: to some eyes the darkest colours are as black as the panel. */
+const SWATCH = 'rounded-[3px] inset-ring inset-ring-white/50';
+
+/** STEP_COLORS, each over its label. */
+function Steps({ labels }: { labels: readonly string[] }) {
+  return (
+    <ol className="flex gap-0.5 text-center">
+      {STEP_COLORS.map((color, i) => (
+        <li key={color} className="flex-1"><i className={`mb-1 block h-3 ${SWATCH}`} style={{ background: css(color) }} />{labels[i]}</li>
+      ))}
+    </ol>
+  );
+}
+
 /** Evenly spaced stops, as in rampColor. */
 function Ramp({ stops, from, to }: { stops: readonly number[]; from: string; to: string }) {
   return (
     <>
-      <div className="h-3 rounded-[3px]" style={{ background: `linear-gradient(to right, ${stops.map(css).join(', ')})` }} />
+      <div className={`h-3 ${SWATCH}`} style={{ background: `linear-gradient(to right, ${stops.map(css).join(', ')})` }} />
       <div className="mt-1 flex justify-between"><span>{from}</span><span>{to}</span></div>
     </>
   );
@@ -40,32 +54,26 @@ const UTILITIES = [
 const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note: string }> = {
   traffic: { legend: <Ramp stops={TRAFFIC_RAMP} from="Free" to="Jammed" />, note: 'Grey: a road that nobody takes to work.' },
   jobs: {
-    legend: <Ramp stops={JOBS_RAMP} from="No jobs filled" to="All filled" />,
+    legend: <Steps labels={['<25%', '25%+', '50%+', '75%+', 'All']} />,
     note: 'Homes: residents with a job. Shops and industry: jobs taken. Grey: nobody there.',
   },
   utilities: {
     legend: (
       <ul className="grid grid-cols-2 gap-x-2 gap-y-1">
         {UTILITIES.map(([color, label]) => (
-          <li key={label} className="flex items-center gap-1.5"><i className="size-3 shrink-0 rounded-[3px]" style={{ background: css(color) }} />{label}</li>
+          <li key={label} className="flex items-center gap-1.5"><i className={`size-3 shrink-0 ${SWATCH}`} style={{ background: css(color) }} />{label}</li>
         ))}
       </ul>
     ),
     note: 'Power and water come along the roads from the power plants and water towers, which keep their own colours.',
   },
   services: {
-    legend: (
-      <ol className="flex gap-0.5 text-center">
-        {SERVICE_COLORS.map((color, count) => (
-          <li key={color} className="flex-1"><i className="mb-1 block h-3 rounded-[3px]" style={{ background: css(color) }} />{count === 4 ? 'All 4' : count}</li>
-        ))}
-      </ol>
-    ),
+    legend: <Steps labels={['0', '1', '2', '3', 'All 4']} />,
     note: 'How many of police, fire, hospital and school, which keep their own colours, reach each building.',
   },
   land: {
-    legend: <Ramp stops={LAND_RAMP} from="0%" to="100%" />,
-    note: `Buildings need ${Math.round(LEVEL_THRESHOLDS[4] * 100)}% for level 4 and ${Math.round(LEVEL_THRESHOLDS[5] * 100)}% for level 5.`,
+    legend: <Ramp stops={LAND_RAMP} from="1%" to="100%" />,
+    note: `Grey land: worth nothing yet, build a road near it. Level 4 needs ${Math.round(LEVEL_THRESHOLDS[4] * 100)}%, level 5 needs ${Math.round(LEVEL_THRESHOLDS[5] * 100)}%.`,
   },
 };
 

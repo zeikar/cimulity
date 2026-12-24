@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { World } from '../core/World';
-import { BuildingColors, LAND_RAMP, SERVICE_COLORS, UTILITY_COLORS, landColor, rampColor } from '../render/dataViewColors';
+import { BuildingColors, LAND_RAMP, STEP_COLORS, UTILITY_COLORS, landColor, rampColor } from '../render/dataViewColors';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag } from './CommandDispatcher';
 import { BLOCKS, buildings, flatWorld, place, run, servicedTown } from './happinessTestTown';
@@ -11,14 +11,14 @@ import { inspectTile } from './inspectTile';
 /** How many buildings each view gives each of its colours, all checked against tile info. */
 function check(world: World) {
   const colors = new BuildingColors();
-  const counts = { utilities: {} as Record<string, number>, services: Array(SERVICE_COLORS.length).fill(0) as number[] };
+  const counts = { utilities: {} as Record<string, number>, services: Array(STEP_COLORS.length).fill(0) as number[] };
   for (const building of buildings(world)) {
     const info = inspectTile(world, building.footprint.at(-1)!)!;
     const has = info.powered ? (info.watered ? 'both' : 'power') : info.watered ? 'water' : 'neither';
     expect(colors.of('utilities', world)(building)).toBe(UTILITY_COLORS[has]);
     counts.utilities[has] = (counts.utilities[has] ?? 0) + 1;
     const reached = [info.serviceCovered, info.fireServiceCovered, info.hospitalServiceCovered, info.schoolServiceCovered].filter(Boolean).length;
-    expect(colors.of('services', world)(building)).toBe(SERVICE_COLORS[reached]);
+    expect(colors.of('services', world)(building)).toBe(STEP_COLORS[reached]);
     counts.services[reached]++;
   }
   return counts;

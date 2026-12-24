@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JOBS_RAMP, TRAFFIC_RAMP, greyGround } from './dataViewColors';
+import { STEP_COLORS, TRAFFIC_RAMP, greyGround } from './dataViewColors';
 import { PREVIEW_OUTLINE } from './SelectionRenderer';
 import { LOT_ALPHA } from './overlays/DataViewOverlay';
 import { contrast, GROUND, over } from './groundTestColors';
@@ -14,7 +14,7 @@ describe('PREVIEW_OUTLINE', () => {
       [DARKEST, BRIGHTEST].map((brightness): [string, number] => [`${name} on a slope at ${brightness}`, shadeColor(color, brightness)])),
     ...Object.entries(GROUND).map(([name, color]): [string, number] => [`${name} in a data view`, greyGround(color)]),
     ...TRAFFIC_RAMP.map((color): [string, number] => [`road in the traffic view ${color.toString(16)}`, color]),
-    ...JOBS_RAMP.flatMap((color) =>
+    ...STEP_COLORS.flatMap((color) =>
       [GROUND.yardResidential, GROUND.yardCommercial, GROUND.yardIndustrial].map((yard): [string, number] =>
         [`lot in the jobs view ${color.toString(16)}`, over(color, LOT_ALPHA, greyGround(yard))])),
   ];

@@ -7,7 +7,7 @@ import type { GameMap } from '@/game/core/Map';
 import type { Building, BuildingMap } from '@/game/core/Building';
 import type { StructureType } from '@/game/core/StructureMap';
 import type { World } from '@/game/core/World';
-import { TileType } from '@/game/core/Tile';
+import { TileType, isZoneType } from '@/game/core/Tile';
 import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
@@ -15,6 +15,7 @@ import { accessNodeFor } from '@/game/core/roadGraph';
 import type { CommuteFlow } from '@/game/core/laborMarket';
 import { buildingCapacity } from '@/game/core/buildingCapacity';
 import type { DataView } from './dataView';
+import { TILE_COLORS } from './visuals/palette';
 
 // ---------------------------------------------------------------------------
 // Ramps. Every step also differs in lightness, so they read without telling red from green.
@@ -22,12 +23,14 @@ import type { DataView } from './dataView';
 
 /** Free to jammed. The jam is darkest, because it is what the player looks for. */
 export const TRAFFIC_RAMP: readonly number[] = [0xffe9a8, 0xf28c28, 0x9c1230];
-/** Nobody has a job to everybody has. Not green at the good end: a pale green is grey to who cannot see red or green. */
-export const JOBS_RAMP: readonly number[] = [0xb8242f, 0xe0702a, 0xeab440, 0x98dcff];
 /** Who has power and water. */
 export const UTILITY_COLORS = { both: 0x5fcf8a, power: 0xf5b82e, water: 0x2f6fde, neither: 0x7a1238 } as const;
-/** By how many of police, fire, hospital and school reach a building. The last step looks like "all filled" in Jobs. */
-export const SERVICE_COLORS: readonly number[] = [0x6b1238, 0xb8302f, 0xe0702a, 0xeab440, 0x98dcff];
+/**
+ * By how many of police, fire, hospital and school reach a building, or how many quarters of its jobs
+ * are filled. Steps and no ramp: from yellow to blue it would pass through the grey of "no data". Not
+ * green at the good end: a pale green is grey to who cannot see red or green.
+ */
+export const STEP_COLORS: readonly number[] = [0x6b1238, 0xb8302f, 0xe0702a, 0xeab440, 0x98dcff];
 /** Land worth nothing to land worth most. */
 export const LAND_RAMP: readonly number[] = [0xf7efa6, 0xb9cf45, 0x4f9a3a, 0x17506b];
 /** Tint of a building that a view has nothing to say about. */
@@ -97,6 +100,12 @@ export function landColor(world: World, x: number, y: number): number | null {
   return value > 0 ? LAND_STEPS[Math.round(value * 255)] : null;
 }
 
+/** The type of a zoned tile where nothing stands yet, as its colour; null for every other tile. */
+export function emptyZoneColor(map: GameMap, x: number, y: number): number | null {
+  const type = map.getTile(x, y)?.type;
+  return type !== undefined && isZoneType(type) && map.getBuildings().getBuildingAt(x, y) === null ? TILE_COLORS[type] : null;
+}
+
 // ---------------------------------------------------------------------------
 // Structures
 // ---------------------------------------------------------------------------
@@ -124,7 +133,7 @@ function utilityColor(building: Building, world: World): number {
 
 function serviceColor({ anchor: { x, y } }: Building, world: World): number {
   const maps = [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()];
-  return SERVICE_COLORS[maps.filter((map) => map.getCoverage(x, y) >= SERVICE_COVERAGE_THRESHOLD_RAW).length];
+  return STEP_COLORS[maps.filter((map) => map.getCoverage(x, y) >= SERVICE_COVERAGE_THRESHOLD_RAW).length];
 }
 
 /** What `view` says about each building, as its colour; null where it says nothing. */
@@ -144,7 +153,7 @@ export class BuildingColors {
       this.flows = flows;
       this.jobs.clear();
       for (const [id, { share, hasData }] of buildingEmploymentShares(world.getMap(), world.getMap().getBuildings(), flows)) {
-        if (hasData) this.jobs.set(id, rampColor(JOBS_RAMP, share));
+        if (hasData) this.jobs.set(id, STEP_COLORS[Math.floor(share * 4)]);
       }
     }
     return ({ id }) => this.jobs.get(id) ?? null;
