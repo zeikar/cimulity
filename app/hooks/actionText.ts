@@ -128,7 +128,7 @@ export interface StripText {
 export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: ActionPlan | null, lockedText: string | null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
-  if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep)}.` };
+  if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, tool === Tool.RAIL ? ' a tile' : '')}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan, city) : null;

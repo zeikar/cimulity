@@ -57,9 +57,9 @@ export function shortPrice(cost: number): string {
   return cost < 100_000 ? formatNumber(cost) : cost.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 }
 
-/** What a tool costs, without the unit: "5" or "800, then 160 a month". */
-export function priceText(cost: number, upkeep: number): string {
-  return upkeep === 0 ? formatNumber(cost) : `${formatNumber(cost)}, then ${formatNumber(upkeep)} a month`;
+/** What a tool costs: "5" or "800, then 160 a month", with `unit` after the price. */
+export function priceText(cost: number, upkeep: number, unit = ''): string {
+  return `${formatNumber(cost)}${unit}${upkeep === 0 ? '' : `, then ${formatNumber(upkeep)} a month`}`;
 }
 
 function zone(name: string, use: string): ToolInfo {

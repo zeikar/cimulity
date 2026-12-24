@@ -55,6 +55,8 @@ describe('stripText', () => {
     const expected = { tone: 'warn', text: `${LOCKED} Costs 800, then 160 a month.` };
     expect(stripText(Tool.POLICE_STATION, NEW, null, LOCKED)).toEqual(expected);
     expect(stripText(Tool.POLICE_STATION, NEW, plan(Tool.POLICE_STATION, { reason: 'locked', changes: 0 }), LOCKED)).toEqual(expected);
+    // One tile alone joins nothing, so its price must not read as that of a line.
+    expect(stripText(Tool.RAIL, NEW, null, 'Rail unlocks at City, after Town.')?.text).toBe('Rail unlocks at City, after Town. Costs 500 a tile, then 15 a month.');
   });
 
   it.each([
