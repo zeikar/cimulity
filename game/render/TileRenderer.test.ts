@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import { TileRenderer, isDevelopedLand } from './TileRenderer';
+import { TileRenderer, frontAt, isDevelopedLand } from './TileRenderer';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { silhouetteOf } from './buildingPick';
 import { seenFrom } from './cityView';
@@ -196,6 +196,55 @@ describe('TileRenderer — yards', () => {
     renderer.render(city);
     expect(yards()).toHaveLength(8);
     expect(yards()).toEqual(draw().yards());
+  });
+});
+
+describe('TileRenderer — streets', () => {
+  const home = { type: 'residential' as const, level: 1, density: 0 as const, age: 0, abandoned: false };
+  /** A street along y = 3 with a home of two tiles to its north, whose garden lies behind it. */
+  function street(): World {
+    const world = new World(6, 6, { regenerate: false });
+    for (let x = 0; x < 6; x++) world.getMap().setTile(x, 3, createTile(x, 3, TileType.ROAD));
+    for (const x of [1, 2]) for (const y of [1, 2]) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
+    return world;
+  }
+  const lot = [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }];
+
+  it('tells the road what stands beside it, with the door on one tile only', () => {
+    const world = street();
+    const map = world.getMap();
+    const at = (x: number) => frontAt(map, { x, y: 2 }, { x, y: 3 });
+    expect(at(1)).toBeNull();
+    const building = map.getBuildings().addBuilding({ ...home, footprint: lot, anchor: lot[0], frontage: 'S', structureRect: { x: 1, y: 2, w: 2, h: 1 } })!;
+    expect([at(0), at(1), at(2), at(3)]).toEqual([null, 'door', 'home', null]);
+    // From another side the door is no door, and the garden is a garden of a home.
+    expect(frontAt(map, { x: 1, y: 2 }, { x: 0, y: 2 })).toBe('home');
+    expect(frontAt(map, { x: 1, y: 1 }, { x: 0, y: 1 })).toBe('home');
+    building.abandoned = true;
+    expect(at(2)).toBeNull();
+    expect(frontAt(map, { x: 9, y: 9 }, { x: 9, y: 8 })).toBeNull();
+  });
+
+  it.each([0, 1, 2, 3] as const)('are drawn again when a home comes or goes beside them, seen from side %i', (direction) => {
+    const world = street();
+    const turn = new Turn(direction, 6, 6);
+    const city = seenFrom(world, turn);
+    const terrain = makeStubTerrainVisual();
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), makeStubRegistry(terrain));
+    renderer.render(city);
+    const redrawn = () => {
+      const tiles = terrain.updates.splice(0).map(({ x, y }) => turn.coreTile({ x, y })).filter(({ y }) => y === 3).map(({ x }) => x);
+      return tiles.sort((a, b) => a - b);
+    };
+    redrawn();
+    const building = world.getMap().getBuildings().addBuilding({ ...home, footprint: lot, anchor: lot[0], frontage: 'S', structureRect: { x: 1, y: 2, w: 2, h: 1 } })!;
+    renderer.markBuildingsChanged([building.id]);
+    renderer.render(city);
+    expect(redrawn()).toEqual([0, 1, 2, 3]);
+    world.getMap().getBuildings().removeBuilding(building.id);
+    renderer.markBuildingsChanged([building.id]);
+    renderer.render(city);
+    expect(redrawn()).toEqual([0, 1, 2, 3]);
   });
 });
 

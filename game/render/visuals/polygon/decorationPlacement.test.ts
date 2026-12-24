@@ -7,8 +7,14 @@ import {
   PARK_SALT,
   STREET_SALT,
   EMPTY_SALT,
-  EMPTY_DENSITY,
+  beachObject,
+  parkJoins,
+  parkLook,
+  parkPlan,
+  pavementObjects,
 } from './decorationPlacement';
+import { roadAutoTile } from '../../roadAutoTile';
+import { Turn } from '../../turn';
 
 // ── landTreesForCell ─────────────────────────────────────────────────────────
 
@@ -42,7 +48,7 @@ describe('landTreesForCell', () => {
         }
       }
     }
-    throw new Error('No cell passed hash gate in 50×50 sweep — EMPTY_DENSITY may be 0');
+    throw new Error('No cell passed hash gate in 50×50 sweep');
   });
 
   it('is deterministic — same (x,y) always returns identical LandTree[]', () => {
@@ -76,18 +82,14 @@ describe('landTreesForCell', () => {
     }
   });
 
-  it('variant is 0 or 1', () => {
-    let foundPlaced = false;
-    for (let x = 0; x < 50; x++) {
-      for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
-        for (const t of trees) {
-          expect([0, 1]).toContain(t.variant);
-          foundPlaced = true;
-        }
+  it('has every kind', () => {
+    const kinds = new Map<string, number>();
+    for (let x = 0; x < 64; x++) {
+      for (let y = 0; y < 64; y++) {
+        for (const t of landTreesForCell(x, y, noRoad, alwaysGrass)) kinds.set(t.kind, (kinds.get(t.kind) ?? 0) + 1);
       }
     }
-    expect(foundPlaced).toBe(true);
+    expect([...kinds.keys()].sort()).toEqual(['bush', 'tree0', 'tree1', 'tree2']);
   });
 
   it('jitter stays within tile diamond half-extents (HW*0.6=~19, HH*0.6=~9)', () => {
@@ -118,39 +120,85 @@ describe('landTreesForCell', () => {
     expect(rate).toBeLessThan(0.22);
   });
 
-  it('clustering raises average tree count when neighbors also qualify vs isolated cells', () => {
-    // A cell with many qualifying neighbors should on average have more trees
-    // than one whose neighbors do not pass the gate.
-    // We approximate by finding cells whose all-4 neighbors pass vs cells whose
-    // no neighbors pass (using the same decoHash gate the implementation uses).
-    const qualifies = (x: number, y: number) =>
-      decoHash(x, y, EMPTY_SALT) % 100 < EMPTY_DENSITY;
+  it('makes woods and meadows: some parts of the map are full of trees and others almost empty', () => {
+    const inBlock = (bx: number, by: number) => {
+      let cells = 0;
+      for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) cells += landTreesForCell(bx * 6 + x, by * 6 + y, noRoad, alwaysGrass).length > 0 ? 1 : 0;
+      return cells / 36;
+    };
+    const blocks = Array.from({ length: 400 }, (_, i) => inBlock(i % 20, Math.floor(i / 20)));
+    expect(blocks.filter((share) => share > 0.4).length).toBeGreaterThan(20);
+    expect(blocks.filter((share) => share < 0.1).length).toBeGreaterThan(150);
+  });
+});
 
-    let sumClustered = 0, cntClustered = 0;
-    let sumIsolated  = 0, cntIsolated  = 0;
+// ── pavementObjects ──────────────────────────────────────────────────────────
 
-    for (let x = 1; x < 200; x++) {
-      for (let y = 1; y < 200; y++) {
-        if (!qualifies(x, y)) continue; // only look at base-gate-passing cells
-        const nCount = [
-          qualifies(x + 1, y), qualifies(x - 1, y),
-          qualifies(x, y + 1), qualifies(x, y - 1),
-        ].filter(Boolean).length;
+describe('pavementObjects', () => {
+  /** A road over tile (0, 0) that also covers `offsets`. */
+  const place = (x: number, y: number, offsets: [number, number][], canPlant = true, { shop = false, water = false } = {}) => {
+    const isRoad = (dx: number, dy: number) => offsets.some(([ox, oy]) => ox === dx && oy === dy);
+    return pavementObjects(x, y, roadAutoTile(isRoad), {
+      isRoad, canPlant: () => canPlant, isShop: () => shop, isWater: (_, dy) => water && dy === 1,
+    });
+  };
+  const STRAIGHT: [number, number][] = [[-1, 0], [1, 0]];
+  const CROSS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
-        const trees = landTreesForCell(x, y, noRoad, alwaysGrass).length;
-        if (nCount >= 2) { sumClustered += trees; cntClustered++; }
-        if (nCount === 0) { sumIsolated  += trees; cntIsolated++;  }
+  it('puts everything on the pavement, beside the asphalt and on the tile', () => {
+    for (let x = 0; x < 20; x++) {
+      for (let y = 0; y < 20; y++) {
+        for (const { u, v } of [...place(x, y, STRAIGHT), ...place(x, y, CROSS)]) {
+          const out = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5));
+          expect(out).toBeGreaterThan(0.36);
+          expect(out).toBeLessThan(0.5);
+        }
       }
     }
+  });
 
-    // Both groups must be non-trivial for the assertion to be meaningful.
-    expect(cntClustered).toBeGreaterThan(5);
-    expect(cntIsolated).toBeGreaterThan(5);
+  it('has one lamp at a junction and a small tree at another corner, and nothing on a road', () => {
+    const corners = new Set<string>();
+    for (let x = 0; x < 40; x++) {
+      const [tree, lamp, ...others] = place(x, 4, CROSS);
+      expect(others).toEqual([]);
+      expect([tree.kind, lamp.kind]).toEqual(['street-tree', 'lamp']);
+      expect(tree.scale).toBeLessThan(0.8);
+      expect([tree.u, tree.v]).not.toEqual([lamp.u, lamp.v]);
+      corners.add(`${tree.u},${tree.v}`);
+    }
+    expect(corners.size).toBe(4);
+    expect(place(3, 4, CROSS, false).map(({ kind }) => kind)).toEqual(['lamp']);
+    expect(place(3, 4, [...CROSS, [1, 1], [1, -1], [-1, 1], [-1, -1]])).toEqual([]);
+  });
 
-    const avgClustered = sumClustered / cntClustered;
-    const avgIsolated  = sumIsolated  / cntIsolated;
-    // Clustered cells should have strictly more trees on average.
-    expect(avgClustered).toBeGreaterThan(avgIsolated);
+  it('keeps the lamps of a street away from those of its junctions', () => {
+    // Next to a crossing, or a crossing next to one.
+    const beside: [number, number][] = [...STRAIGHT, [2, 0], [1, -1], [1, 1]];
+    for (let x = 0; x < 24; x++) expect(place(x, 7, beside, false)).toEqual([]);
+    const second: [number, number][] = [...CROSS, [-2, 0], [-1, -1], [-1, 1]];
+    expect(place(3, 4, second, false)).toEqual([]);
+  });
+
+  it('has two tubs in front of a shop on every second tile', () => {
+    const tubs = Array.from({ length: 24 }, (_, x) => place(x, 7, STRAIGHT, true, { shop: true }).filter(({ kind }) => kind === 'planter').length);
+    // Two on each side of the street.
+    expect(tubs).toEqual(Array.from({ length: 24 }, (_, x) => (x % 2 === 0 ? 4 : 0)));
+  });
+
+  it('has a lamp on every third tile along the water, always on that side', () => {
+    const lamps = Array.from({ length: 24 }, (_, x) => place(x, 7, STRAIGHT, false, { water: true }));
+    expect(lamps.flat()).toHaveLength(8);
+    expect(lamps.flat().every(({ kind, v }) => kind === 'lamp' && v > 0.5)).toBe(true);
+  });
+
+  it('repeats lamps along a street in one rhythm, and plants only where it may', () => {
+    const lampsAt = Array.from({ length: 24 }, (_, x) => x).filter((x) => place(x, 7, STRAIGHT).some(({ kind }) => kind === 'lamp'));
+    expect(lampsAt).toHaveLength(6);
+    lampsAt.slice(1).forEach((x, i) => expect(x - lampsAt[i]).toBe(4));
+    const all = (canPlant: boolean) => Array.from({ length: 400 }, (_, i) => place(i % 20, Math.floor(i / 20), STRAIGHT, canPlant)).flat();
+    expect(all(true).some(({ kind }) => kind === 'street-tree')).toBe(true);
+    expect(all(false).every(({ kind }) => kind === 'lamp')).toBe(true);
   });
 });
 
@@ -337,68 +385,71 @@ describe('decoHash', () => {
   });
 });
 
+describe('beachObject', () => {
+  it('stands on about one shore tile in four, on the land side of the water', () => {
+    // Water to the north.
+    const height = (_: number, dy: number) => dy;
+    const all = Array.from({ length: 400 }, (_, i) => beachObject(i % 20, Math.floor(i / 20), height, 0));
+    const placed = all.filter((object) => object !== null);
+    expect(placed.length).toBeGreaterThan(60);
+    expect(placed.length).toBeLessThan(140);
+    expect(new Set(placed.map(({ kind }) => kind))).toEqual(new Set(['boulders', 'reeds']));
+    for (const { u, v } of placed) {
+      expect(v).toBeCloseTo(0.25);
+      expect(Math.abs(u - 0.5)).toBeLessThanOrEqual(0.25);
+    }
+    expect(beachObject(1, 1, () => 1, 0)).toBeNull();
+    expect(beachObject(1, 1, () => 0, 0)).toBeNull();
+  });
+});
+
+describe('parkPlan', () => {
+  it('gives a park of four tiles one centre, and opens it inside', () => {
+    const centres = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      const [left, top] = [2 * (i % 8), 2 * Math.floor(i / 8)];
+      const isPark = (x: number, y: number) => x >= left && x < left + 2 && y >= top && y < top + 2;
+      const looks = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy], id) => parkPlan(left + dx, top + dy, id, isPark).look).filter((look) => look !== 'grove');
+      expect(looks).toHaveLength(1);
+      centres.add(looks[0]);
+      expect(parkJoins(left, top, isPark)).toEqual([false, true, true, false]);
+    }
+    expect(centres).toEqual(new Set(['fountain', 'flowers', 'pond', 'pavilion']));
+  });
+
+  it('leaves a park on its own the look of its id', () => {
+    expect(parkPlan(3, 3, 7, () => false).look).toBe(parkLook(7));
+  });
+});
+
 describe('parkObjectsForCell', () => {
-  it('returns exactly 2 slots', () => {
-    expect(parkObjectsForCell(1, 0, 0)).toHaveLength(2);
-    expect(parkObjectsForCell(999, 3, 7)).toHaveLength(2);
-  });
+  const ids = Array.from({ length: 50 }, (_, id) => id);
+  const objectsOf = (id: number) => parkObjectsForCell(id, parkPlan(0, 0, id, () => false));
 
-  it('slot keys are unique and prefixed park:${id}:', () => {
-    for (const id of [0, 1, 42, 999]) {
-      const slots = parkObjectsForCell(id, 0, 0);
-      expect(slots[0].key).toBe(`park:${id}:0`);
-      expect(slots[1].key).toBe(`park:${id}:1`);
-      expect(slots[0].key).not.toBe(slots[1].key);
+  it('gives every object its own key and place', () => {
+    for (const id of ids) {
+      const slots = objectsOf(id);
+      expect(slots.map(({ key }) => key)).toEqual(slots.map((_, i) => `park:${id}:${i}`));
+      expect(new Set(slots.map(({ dx, dy }) => `${dx},${dy}`)).size).toBe(slots.length);
+      expect(objectsOf(id)).toEqual(slots);
     }
   });
 
-  it('is deterministic — same id always yields identical slots', () => {
-    for (const id of [0, 7, 42, 256]) {
-      const a = parkObjectsForCell(id, 0, 0);
-      const b = parkObjectsForCell(id, 0, 0);
-      expect(a[0]).toEqual(b[0]);
-      expect(a[1]).toEqual(b[1]);
+  it('keeps on its tile, with a tree in every park and none right in front of its centre, from whichever side', () => {
+    for (const id of ids) {
+      const slots = objectsOf(id);
+      for (const { dx, dy } of slots) expect(Math.abs(dx) / 32 + Math.abs(dy) / 16).toBeLessThan(1);
+      const trees = slots.filter(({ kind }) => kind === 'tree0' || kind === 'tree1');
+      expect(trees.length).toBeGreaterThan(0);
+      if (parkLook(id) === 'grove') continue;
+      for (const direction of [0, 1, 2, 3] as const) {
+        for (const { dx, dy } of trees) expect(Math.abs(new Turn(direction, 9, 9).offset({ x: dx, y: dy }).x)).toBeGreaterThan(9);
+      }
     }
   });
 
-  it('slot 0 is always a tree variant (tree0 or tree1)', () => {
-    for (let id = 0; id < 20; id++) {
-      const [tree] = parkObjectsForCell(id, 0, 0);
-      expect(['tree0', 'tree1']).toContain(tree.kind);
-    }
-  });
-
-  it('slot 1 is always a bench or flowerbed', () => {
-    for (let id = 0; id < 20; id++) {
-      const [, prop] = parkObjectsForCell(id, 0, 0);
-      expect(['bench', 'flowerbed']).toContain(prop.kind);
-    }
-  });
-
-  it('the two slots never share the same (dx, dy) — center stays readable', () => {
-    for (let id = 0; id < 50; id++) {
-      const [a, b] = parkObjectsForCell(id, 0, 0);
-      expect(a.dx === b.dx && a.dy === b.dy).toBe(false);
-    }
-  });
-
-  it('tree variant and prop kind vary across different ids (not all-same)', () => {
-    const treeKinds = new Set<string>();
-    const propKinds = new Set<string>();
-    for (let id = 0; id < 50; id++) {
-      const [tree, prop] = parkObjectsForCell(id, 0, 0);
-      treeKinds.add(tree.kind);
-      propKinds.add(prop.kind);
-    }
-    // Both variants should appear across 50 ids.
-    expect(treeKinds.size).toBeGreaterThan(1);
-    expect(propKinds.size).toBeGreaterThan(1);
-  });
-
-  it('ax/ay do not affect the result for 1x1 park (MVP)', () => {
-    // For the 1×1 MVP, cell anchor doesn't alter offsets.
-    const base = parkObjectsForCell(5, 0, 0);
-    const shifted = parkObjectsForCell(5, 3, 7);
-    expect(base).toEqual(shifted);
+  it('comes in every look', () => {
+    expect(new Set(ids.map(parkLook))).toEqual(new Set(['fountain', 'flowers', 'pond', 'pavilion', 'grove']));
+    expect(new Set(ids.flatMap((id) => objectsOf(id).map(({ kind }) => kind)))).toEqual(new Set(['tree0', 'tree1', 'bench', 'flowerbed', 'reeds']));
   });
 });

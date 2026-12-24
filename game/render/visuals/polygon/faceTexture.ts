@@ -2,13 +2,15 @@
  * Loads the ground, yard and decoration textures. Buildings are flat vector drawings and use none.
  */
 
-import { Assets, BufferImageSource, CanvasSource, Texture } from 'pixi.js';
+import { Assets, BufferImageSource, CanvasSource, Rectangle, Texture, type Graphics } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
+import type { ScreenCoord } from '@/game/types/coordinates';
 import { greyOf } from '@/game/render/dataViewColors';
 import { WATER_FRAMES, waterFrame } from '@/game/render/life/waterFrames';
 import { BRIGHTEST, DARKEST } from '../lighting';
 import { SLOPE } from '../style/groundColors';
 import { decoHash } from './decorationPlacement';
+import { PROP_FRAMES, PROP_SCALE, type Prop } from './yardPropFrames';
 
 // next.config sets basePath '/cimulity' in production; mirror it here via the
 // inlined env var so runtime asset URLs resolve under GitHub Pages (Next does
@@ -29,6 +31,13 @@ const TREE_0_URL = `${BASE_PATH}/textures/tree-0.png`;
 const TREE_1_URL = `${BASE_PATH}/textures/tree-1.png`;
 const BENCH_URL = `${BASE_PATH}/textures/bench.png`;
 const FLOWERBED_URL = `${BASE_PATH}/textures/flowerbed.png`;
+/** Decorations of the ground without a getter of their own. */
+const GROUND_SPRITES = ['tree-2', 'bush', 'tree-street', 'planter', 'boulders', 'reeds', 'lamp'] as const;
+export type GroundSprite = (typeof GROUND_SPRITES)[number];
+const groundSprites = new Map<GroundSprite, Texture>();
+/** What stands on verges, all in one picture. */
+const YARD_PROPS_URL = `${BASE_PATH}/textures/yard-props.png`;
+const yardProps = new Map<Prop, Texture>();
 
 let grassTexture: Texture | null = null;
 let waterTexture: Texture | null = null;
@@ -55,11 +64,13 @@ let waterCanvases: HTMLCanvasElement[] = [];
 
 /** Smooth at every zoom: the pictures are drawn for zoom 2 and get smaller copies of themselves for the zooms below. */
 const SMOOTH = { scaleMode: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 4 } as const;
+/** Pixels of a decoration sprite per world px. */
+const SPRITE_RESOLUTION = 3;
 
-function loadTexture(url: string): Promise<Texture | null> {
+function loadTexture(url: string, resolution = 1): Promise<Texture | null> {
   // No asset loader without a browser (headless vitest mounts visuals directly).
   if (typeof window === 'undefined') return Promise.resolve(null);
-  return Assets.load<Texture>({ src: url, data: { ...SMOOTH, addressMode: 'repeat' } })
+  return Assets.load<Texture>({ src: url, data: { ...SMOOTH, resolution, addressMode: resolution === 1 ? 'repeat' : 'clamp-to-edge' } })
     .catch((err) => {
       console.warn(`[faceTexture] failed to load ${url}`, err);
       return null;
@@ -144,19 +155,31 @@ export async function preloadFaceTextures(): Promise<void> {
   jobs.push(loadTexture(YARD_RESIDENTIAL_URL).then((t) => { yardResidentialTexture = t; }));
   jobs.push(loadTexture(YARD_COMMERCIAL_URL).then((t) => { yardCommercialTexture = t; }));
   jobs.push(loadTexture(YARD_INDUSTRIAL_URL).then((t) => { yardIndustrialTexture = t; }));
-  jobs.push(loadTexture(TREE_0_URL).then((t) => { tree0Texture = t; }));
-  jobs.push(loadTexture(TREE_1_URL).then((t) => { tree1Texture = t; }));
-  jobs.push(loadTexture(BENCH_URL).then((t) => { benchTexture = t; }));
-  jobs.push(loadTexture(FLOWERBED_URL).then((t) => { flowerbedTexture = t; }));
+  jobs.push(loadTexture(TREE_0_URL, SPRITE_RESOLUTION).then((t) => { tree0Texture = t; }));
+  jobs.push(loadTexture(TREE_1_URL, SPRITE_RESOLUTION).then((t) => { tree1Texture = t; }));
+  jobs.push(loadTexture(BENCH_URL, SPRITE_RESOLUTION).then((t) => { benchTexture = t; }));
+  jobs.push(loadTexture(FLOWERBED_URL, SPRITE_RESOLUTION).then((t) => { flowerbedTexture = t; }));
+  for (const name of GROUND_SPRITES) jobs.push(loadTexture(`${BASE_PATH}/textures/${name}.png`, SPRITE_RESOLUTION).then((t) => { if (t) groundSprites.set(name, t); }));
+  jobs.push(loadTexture(YARD_PROPS_URL).then((t) => {
+    if (t) for (const [prop, [x, y, w, h]] of Object.entries(PROP_FRAMES)) yardProps.set(prop as Prop, new Texture({ source: t.source, frame: new Rectangle(x, y, w, h) }));
+  }));
   await Promise.all(jobs);
   // A second city finds these already done.
   for (const kind of ['grass', 'neutral'] as const) {
     if (!shades.has(kind) && typeof document !== 'undefined') shades.set(kind, drawShade(SLOPE[kind]));
   }
-  for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture]) {
+  for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture, ...groundSprites.values()]) {
     if (texture && !grey.has(texture)) addGrey(texture);
   }
   if (waterTexture && waterCanvases.length === 0) waterCanvases = drawWaterFrames(waterTexture);
+}
+
+/** Draws a thing of yard-props.png with its place on the ground at `at`: four points. */
+export function drawYardProp(gfx: Graphics, prop: Prop, at: ScreenCoord): void {
+  const texture = yardProps.get(prop);
+  if (!texture) return;
+  const [, , w, h, left, top] = PROP_FRAMES[prop];
+  gfx.texture(texture, 0xffffff, at.x + left / PROP_SCALE, at.y + top / PROP_SCALE, w / PROP_SCALE, h / PROP_SCALE);
 }
 
 /** The texture without its colours, or as it is if it has no such copy. */
@@ -223,6 +246,11 @@ export function getYardTexture(type: BuildingType): Texture | null {
 /** Tree decoration texture (COLOUR+alpha), or null until loaded. variant 0 = a round crown, 1 = a tall one. */
 export function getTreeTexture(variant: 0 | 1): Texture | null {
   return variant === 0 ? tree0Texture : tree1Texture;
+}
+
+/** A conifer, a bush, or what stands on pavements and beaches (COLOUR+alpha), or null until loaded. */
+export function getGroundSprite(name: GroundSprite): Texture | null {
+  return groundSprites.get(name) ?? null;
 }
 
 /** Park bench decoration texture (COLOUR+alpha), or null until loaded. */

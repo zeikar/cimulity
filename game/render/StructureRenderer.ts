@@ -1,7 +1,8 @@
 /** Draws every player-placed structure. Trees, benches and flowerbeds in parks are DecorationRenderer's. */
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import type { CityView } from './cityView';
+import { coreOf, turnOf, type CityView, type MapView } from './cityView';
+import { TileType } from '../core/Tile';
 import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
@@ -12,7 +13,8 @@ import { tileToScreenWithHeight } from './IsoTransform';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import type { Mass } from './visuals/polygon/buildingKit';
-import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
+import { drawCivicBuilding, type ParkGround } from './visuals/polygon/civicBuildings';
+import { parkJoins, parkPlan } from './visuals/polygon/decorationPlacement';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './visuals/polygon/paintKit';
@@ -38,14 +40,18 @@ interface Entry {
   shadow: Graphics;
   drawing: Drawing;
   anchor: TileCoord;
+  /** Of a park, which is drawn again when another one comes or goes beside it. */
+  look: string;
   resize: Resize;
 }
 
 /** Which windows are lit is all that differs within a type, so a few drawings serve a whole city. */
 const VARIANTS = 4;
 
-function entryOf({ type, anchor }: Structure, drawing: Drawing): Entry {
-  const entry = { type, anchor, drawing, body: new Graphics(drawing.faces), shadow: new Graphics(drawing.shadow) };
+const lookOf = (ground: ParkGround | undefined): string => (ground ? [ground.look, ...ground.joins].join() : '');
+
+function entryOf({ type, anchor }: Structure, drawing: Drawing, look: string): Entry {
+  const entry = { type, anchor, look, drawing, body: new Graphics(drawing.faces), shadow: new Graphics(drawing.shadow) };
   entry.body.origin = entry.shadow.origin = groundMiddle(structureFootprintSize(type));
   return {
     ...entry,
@@ -63,14 +69,21 @@ function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: 
   return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawing: faces, silhouette };
 }
 
-function draw(type: StructureType, variant: number): Drawing {
+function draw(type: StructureType, variant: number, ground: ParkGround | undefined): Drawing {
   if (type === 'central_station') {
     const faces = new GraphicsContext();
     drawCentralStation(faces, variant);
     return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
   }
-  const kit = drawCivicBuilding(type, variant);
+  const kit = drawCivicBuilding(type, variant, ground);
   return { faces: paintFaces(kit), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes), masses: kit.masses };
+}
+
+/** The look follows the place in core; the open sides are those of the picture. */
+function parkGround(world: CityView, { id, anchor }: Structure): ParkGround {
+  const isPark = (map: Pick<MapView, 'getTile'>) => (x: number, y: number) => map.getTile(x, y)?.type === TileType.PARK;
+  const { x, y } = turnOf(world).coreTile(anchor);
+  return { look: parkPlan(x, y, id, isPark(coreOf(world).getMap())).look, joins: parkJoins(anchor.x, anchor.y, isPark(world.getMap())) };
 }
 
 function blockOf(type: Exclude<StructureType, 'park'>): { faces: GraphicsContext; silhouette: Silhouette } {
@@ -90,7 +103,7 @@ function destroyEntry({ body, shadow }: Entry): void {
 
 export class StructureRenderer {
   private readonly byId = new Map<number, Entry>();
-  /** By type and variant. So few that they are kept. */
+  /** By type and variant, or by the look of a park. So few that they are kept. */
   private readonly drawings = new Map<string, Drawing>();
   /** What a tool changed since the last frame. */
   private readonly changed = new Set<string>();
@@ -116,18 +129,21 @@ export class StructureRenderer {
       visibleIds.add(structure.id);
 
       let entry = this.byId.get(structure.id);
+      const isNew = entry === undefined;
+      const ground = structure.type === 'park' ? parkGround(world, structure) : undefined;
+      const look = lookOf(ground);
       // World.reset restarts the ids, so an id can come back as another type.
-      if (entry !== undefined && entry.type !== structure.type) {
+      if (entry !== undefined && (entry.type !== structure.type || entry.look !== look)) {
         this.construction.forget(entry.resize);
         destroyEntry(entry);
         entry = undefined;
       }
       if (entry === undefined) {
-        entry = entryOf(structure, this.drawing(structure));
+        entry = entryOf(structure, this.drawing(structure, ground), look);
         entry.shadow.zIndex = SHADOW_Z;
         this.buildingContainer.addChild(entry.shadow, entry.body);
         this.byId.set(structure.id, entry);
-        if (this.isChanged(entry)) placed.push(entry);
+        if (isNew && this.isChanged(entry)) placed.push(entry);
       }
       const grey = view !== 'none' && !isSource(view, structure.type);
       // A park is ground.
@@ -159,11 +175,11 @@ export class StructureRenderer {
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
   }
 
-  private drawing({ type, id }: Structure): Drawing {
-    const variant = id % VARIANTS;
-    const key = `${type}:${variant}`;
+  private drawing({ type, id }: Structure, ground: ParkGround | undefined): Drawing {
+    const variant = ground ? 0 : id % VARIANTS;
+    const key = `${type}:${variant}:${lookOf(ground)}`;
     let drawing = this.drawings.get(key);
-    if (drawing === undefined) this.drawings.set(key, (drawing = draw(type, variant)));
+    if (drawing === undefined) this.drawings.set(key, (drawing = draw(type, variant, ground)));
     return drawing;
   }
 

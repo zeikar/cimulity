@@ -17,10 +17,11 @@ import { planDiamondShading } from './diamondShading';
 import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
-import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, SHADE } from './faceTexture';
+import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
 import { FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE } from '../style/groundColors';
+import { LAWN } from '../style/sharedColors';
 import { NOT_TURNED } from '../../turn';
-import { openWater, pavementShapes, roadShapes, type CoreAt } from './roadDrawing';
+import { openWater, pavementShapes, roadShapes, streetGreen, type CoreAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
 import { isShore, rockParts, shoreParts, type VertexHeight } from './shoreLine';
 
@@ -167,7 +168,13 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     const brightness = 1 + (meanLight - 1) * ROAD_LIGHT;
     const paved = ({ points, color: paint }: (typeof pavement)[number]): Paint => ({ points: points.map(onTile), color: slopeTint(paint, brightness, NEUTRAL_SHADE) });
     const coreAt: CoreAt = (dx, dy) => turn.coreTile({ x: x + dx, y: y + dy });
-    fillAll(gfx, [...pavement, ...roadShapes(coreAt, road, pavement.length > 0, isRoadAt)].map(paved));
+    const { lawn, things } = pavement.length > 0 && input.fronts ? streetGreen(coreAt, road, isRoadAt, input.fronts) : { lawn: [], things: [] };
+    fillAll(gfx, [
+      ...pavement.map(paved),
+      ...lawn.map((strip) => ({ points: strip.map(onTile), color: LAWN })),
+      ...roadShapes(coreAt, road, pavement.length > 0, isRoadAt).map(paved),
+    ]);
+    for (const { prop, u, v } of things) drawYardProp(gfx, prop, onTile([u, v]));
   }
 }
 

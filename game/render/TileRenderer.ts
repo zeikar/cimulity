@@ -15,7 +15,7 @@
  *
  * What a frame draws:
  *   - the view changed: only what came into view; what left is unmounted.
- *   - tiles or buildings were marked as changed: those, the roads next to such a tile, and the
+ *   - tiles or buildings were marked as changed: those, the roads near them, and the
  *     buildings that gained or lost power, wherever they stand.
  *   - markDirty() or a terrain edit: everything in view.
  */
@@ -26,16 +26,20 @@ import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
-import { turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
+import { coreOf, turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import type { FadeTarget } from './seeThrough';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
-import { BuildingType } from '../core/Building';
-import { contains, type Rect } from '../core/buildingFootprint';
+import { doorOf, type BuildingType } from '../core/Building';
+import { contains, lotBboxOf, type Rect } from '../core/buildingFootprint';
+import type { GameMap } from '../core/Map';
+import { depthAxisFromFrontage } from '../core/zoneGrowth';
+import type { TileCoord } from '../types/coordinates';
 import type { BuildingVisual } from './visuals/TileVisual';
+import type { Front } from './visuals/polygon/roadDrawing';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
 import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
@@ -55,6 +59,19 @@ const DEVELOPED_STRUCTURE_TYPES: ReadonlySet<TileType> = new Set([
 
 export function isDevelopedLand(type: TileType): boolean {
   return isZoneType(type) || DEVELOPED_STRUCTURE_TYPES.has(type);
+}
+
+/** What a tile shows to the tile `street` beside it. Both in core. */
+export function frontAt(map: GameMap, { x, y }: TileCoord, street: TileCoord): Front | null {
+  const type = map.getTile(x, y)?.type;
+  if (type === undefined) return null;
+  // A park has hedges of its own.
+  if (DEVELOPED_STRUCTURE_TYPES.has(type)) return type === TileType.PARK ? null : 'public';
+  const building = isZoneType(type) ? map.getBuildings().getBuildingAt(x, y) : null;
+  if (building === null || building.abandoned || building.type === 'industrial') return null;
+  if (building.type === 'commercial') return contains(building.structureRect, { x, y }) ? 'shop' : null;
+  const [door, inwards] = [doorOf(building), depthAxisFromFrontage(building.frontage)];
+  return door.x === x && door.y === y && street.x === x - inwards.dx && street.y === y - inwards.dy ? 'door' : 'home';
 }
 
 const BUILDING_TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -112,6 +129,7 @@ interface BuildingEntry {
   /** Where it stands and what it has grown to, so that growth can be told from a loss of power or of tenants. */
   rect: Rect;
   grown: string;
+  lot: Rect;
   resize: Resize;
 }
 
@@ -187,12 +205,7 @@ export class TileRenderer {
             if (self || map.getTile(near.x, near.y)?.type === TileType.ROAD) stale.add(near.y * mapWidth + near.x);
           }
         }
-        for (const index of stale) {
-          if (!this.tiles.has(index)) continue;
-          const [x, y] = [index % mapWidth, Math.floor(index / mapWidth)];
-          const tile = map.getTile(x, y)!;
-          this.syncTile(index, x, y, tile.type, tile.level, world);
-        }
+        this.syncStale(stale, world);
         this.pendingTileChanges = [];
       }
 
@@ -202,9 +215,18 @@ export class TileRenderer {
         /** Those that grew, by id, with what stood there before. */
         const grown = new Map<number, Site[]>();
         const gone: Site[] = [];
+        /** Roads beside their lots, which have a green edge or none. */
+        const stale = new Set<number>();
+        const addRoads = ({ x, y, w, h }: Rect) => {
+          for (const near of iterateVisibleTiles({ minX: x - 1, maxX: x + w + 1, minY: y - 1, maxY: y + h + 1 })) {
+            if (map.getTile(near.x, near.y)?.type === TileType.ROAD) stale.add(near.y * mapWidth + near.x);
+          }
+        };
         for (const id of this.pendingBuildingChanges) {
           const building = buildings.getBuilding(id);
           const entry = this.buildingById.get(id);
+          if (entry) addRoads(entry.lot);
+          if (building !== null) addRoads(lotBboxOf(building.footprint));
           if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
             const before = entry && { grown: entry.grown, site: this.oldSiteOf(entry) };
             this.syncBuilding(building, world);
@@ -215,6 +237,7 @@ export class TileRenderer {
           }
         }
         this.pendingBuildingChanges = [];
+        this.syncStale(stale, world);
         for (const site of gone) {
           // Two that merged stand on until the new one rises from their height.
           const heir = buildings.getBuildingAt(site.rect.x, site.rect.y);
@@ -347,6 +370,17 @@ export class TileRenderer {
     for (const id of ids) this.pendingBuildingChanges.push(id);
   }
 
+  /** Draws those of the tiles again that are drawn at all. */
+  private syncStale(indices: Iterable<number>, world: CityView): void {
+    const map = world.getMap();
+    for (const index of indices) {
+      if (!this.tiles.has(index)) continue;
+      const [x, y] = [index % map.getWidth(), Math.floor(index / map.getWidth())];
+      const tile = map.getTile(x, y)!;
+      this.syncTile(index, x, y, tile.type, tile.level, world);
+    }
+  }
+
   /**
    * Mount, update, or unmount-and-remount a single tile based on current state.
    * Terrain visual is never unmounted when a building is created on that tile —
@@ -371,7 +405,11 @@ export class TileRenderer {
       : undefined;
     const heightAt = endlessHeights(terrain);
     const vertexHeight = (dx: number, dy: number) => heightAt(x + dx, y + dy);
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn: turnOf(world), roadNeighbors, developedNeighbors };
+    const turn = turnOf(world);
+    const fronts = type === TileType.ROAD
+      ? (dx: number, dy: number) => frontAt(coreOf(world).getMap(), turn.coreTile({ x: x + dx, y: y + dy }), turn.coreTile({ x, y }))
+      : undefined;
+    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, fronts };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.terrainContainer);
@@ -406,7 +444,7 @@ export class TileRenderer {
     };
 
     const { structureRect: rect, level, density } = building;
-    const state = { powered, rect, grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
+    const state = { powered, rect, lot: lotBboxOf(building.footprint), grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
     const existing = this.buildingById.get(building.id);
     if (!existing) {
       const displayObject = visual.mount(input, this.buildingContainer);

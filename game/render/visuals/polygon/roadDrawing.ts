@@ -9,6 +9,7 @@ import type { RoadDescriptor } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { PAVEMENT, ROAD } from '../style/groundColors';
 import { decoHash } from './decorationPlacement';
+import type { Prop } from './yardPropFrames';
 
 export interface RoadShape {
   points: TilePoint[];
@@ -195,6 +196,55 @@ export function quaySides(isRoad: Probe, isWater: Probe): QuaySide[] {
     });
     return [{ towards: [dx, dy], ends: [turned([0, 0], side), turned([1, 0], side)], goesOn: [goesOn[0], goesOn[1]] }];
   });
+}
+
+/** What stands beside a street: a home, the one tile of it with the door, a public building or a shop. */
+export type Front = 'home' | 'door' | 'public' | 'shop';
+
+/** Of the pavement, in tiles, at its outer side. */
+const VERGE = 0.1;
+/** Of the way to a door, in tiles, between two short pieces of hedge. */
+const WAY = [0.31, 0.69] as const;
+/** Out of 100 pieces of hedge, how many are left out, so that one can walk through. */
+const GAPS = 20;
+const VERGE_SALT = 12;
+
+/** A thing of yard-props.png on a road tile. */
+export interface StreetThing { prop: Extract<Prop, `${'hedge' | 'hedge-short' | 'trough'}-${'x' | 'y'}`>; u: number; v: number }
+
+/**
+ * A strip of lawn with a clipped hedge along the pavement, in front of homes and public buildings, and flower boxes in front of
+ * every second shop. All of it is so low that it covers nothing.
+ */
+export function streetGreen(coreAt: CoreAt, { kind, arms }: RoadDescriptor, isRoad: Probe, front: (dx: number, dy: number) => Front | null): { lawn: TilePoint[][]; things: StreetThing[] } {
+  const lawn: TilePoint[][] = [];
+  const things: StreetThing[] = [];
+  const here = coreAt(0, 0);
+  STEP.forEach(([dx, dy]) => {
+    const lies = isRoad(dx, dy) ? null : front(dx, dy);
+    if (lies === null) return;
+    const axis = dx === 0 ? 'x' : 'y';
+    /** `along` the lower end first, `inwards` from the edge of the tile. */
+    const at = (along: number, inwards: number): { u: number; v: number } =>
+      (axis === 'x' ? { u: along, v: dy < 0 ? inwards : 1 - inwards } : { u: dx < 0 ? inwards : 1 - inwards, v: along });
+    if (lies === 'shop') {
+      if (kind === 'straight' && (here.x + here.y) % 2 === 0) things.push({ prop: `trough-${axis}`, ...at(0.5, 0.115) });
+      return;
+    }
+    const [beside, next] = [coreAt(dx, dy), axis === 'x' ? coreAt(1, 0) : coreAt(0, 1)];
+    const strips = lies === 'door' ? [[0, WAY[0]], [WAY[1], 1]] : [[0, 1]];
+    for (const [from, to] of strips) lawn.push([at(from, 0), at(to, 0), at(to, VERGE), at(from, VERGE)].map(({ u, v }): TilePoint => [u, v]));
+    for (const half of [0, 1] as const) {
+      // The way over the crossing.
+      const arm = SIDES[axis === 'x' ? (half ? 1 : 3) : half ? 2 : 0];
+      if (kind === 'straight' && arms.includes(arm) && hasCrossing(coreAt, SIDES.indexOf(arm), isRoad)) continue;
+      // Which of the two it is in core.
+      const end = (next.x - here.x + next.y - here.y) * (half ? 1 : -1);
+      if (decoHash(here.x, here.y, beside.x - here.x, beside.y - here.y, end, VERGE_SALT) % 100 < GAPS) continue;
+      things.push(lies === 'door' ? { prop: `hedge-short-${axis}`, ...at(half ? WAY[1] : 0, VERGE * 0.55) } : { prop: `hedge-${axis}`, ...at(half / 2, VERGE * 0.55) });
+    }
+  });
+  return { lawn, things };
 }
 
 /** `paved`: the land beside it is developed. */

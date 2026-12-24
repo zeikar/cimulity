@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Container, Texture, type Sprite } from 'pixi.js';
+import { TileType, createTile } from '../core/Tile';
+import { World } from '../core/World';
+import { seenFrom } from './cityView';
+import { DecorationRenderer } from './DecorationRenderer';
+import { DepthOrder } from './depthOrder';
+import { screenToTileRaw, tileToScreenWithHeight } from './IsoTransform';
+import { Turn, type Direction } from './turn';
+
+const SIZE = 24;
+
+vi.mock('./visuals/polygon/faceTexture', () => {
+  const textures = new Map<string, Texture>();
+  const named = (label: string) => {
+    if (!textures.has(label)) textures.set(label, new Texture({ label }));
+    return textures.get(label)!;
+  };
+  return {
+    getTreeTexture: (variant: number) => named(`tree-${variant}`), getGroundSprite: named, getBenchTexture: () => named('bench'),
+    getFlowerbedTexture: () => named('flowerbed'), getGreyTexture: (texture: Texture) => texture,
+  };
+});
+
+/** Streets round a park, shops, homes with gardens and an empty zone, with meadows and a lake outside. */
+function town(): World {
+  const world = new World(SIZE, SIZE, { regenerate: false });
+  const map = world.getMap();
+  for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) world.getTerrain().unsafeSetVertexHeight(x, y, x > 18 && x < 23 && y > 17 && y < 22 ? 0 : 1);
+  for (let i = 0; i < SIZE; i++) for (const line of [4, 9, 14]) {
+    map.setTile(i, line, createTile(i, line, TileType.ROAD));
+    if (i < 15) map.setTile(line, i, createTile(line, i, TileType.ROAD));
+  }
+  for (let x = 5; x < 9; x++) {
+    for (let y = 5; y < 9; y++) {
+      map.setTile(x, y, createTile(x, y, TileType.PARK));
+      world.getStructureMap().addStructure({ type: 'park', footprint: [{ x, y }], anchor: { x, y } });
+    }
+    const [home, shop] = [[1, 2, 3], [10, 11, 12, 13]].map((rows) => rows.map((y) => ({ x, y })));
+    for (const [type, zone, footprint, front] of [['residential', TileType.ZONE_RESIDENTIAL, home, 3], ['commercial', TileType.ZONE_COMMERCIAL, shop, 13]] as const) {
+      for (const { y } of footprint) map.setTile(x, y, createTile(x, y, zone));
+      map.getBuildings().addBuilding({
+        type, footprint, anchor: footprint[0], level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: front, w: 1, h: 1 },
+      });
+    }
+  }
+  for (let x = 15; x < 20; x++) map.setTile(x, 5, createTile(x, 5, TileType.ZONE_INDUSTRIAL));
+  return world;
+}
+
+function drawn(world: World, direction: Direction, zoom = 1, grey = false) {
+  const turn = new Turn(direction, SIZE, SIZE);
+  const city = seenFrom(world, turn);
+  const depth = new DepthOrder();
+  depth.update(city);
+  const container = new Container();
+  const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+  const renderer = new DecorationRenderer(container);
+  renderer.render(city, depth, { terrain: all, buildings: all }, grey, zoom);
+  const lift = -tileToScreenWithHeight({ x: 0, y: 0 }, world.getTerrain().getRenderHeight(1, 1)).y;
+  return (container.children as Sprite[]).map((sprite) => {
+    const place = turn.corePoint(screenToTileRaw(sprite.x, sprite.y + lift));
+    return { kind: sprite.texture.label!, x: place.x, y: place.y, sprite };
+  });
+}
+const kinds = (objects: ReturnType<typeof drawn>) => new Set(objects.map(({ kind }) => kind));
+const ON_SLOPES = new Set(['boulders', 'reeds']);
+
+describe('DecorationRenderer', () => {
+  it('has everything at the same place from every side', () => {
+    const world = town();
+    const places = ([0, 1, 2, 3] as const).map((direction) => drawn(world, direction)
+      .map(({ kind, x, y }) => (ON_SLOPES.has(kind) ? kind : `${kind} ${(x + 1e-6).toFixed(3)} ${(y + 1e-6).toFixed(3)}`)).sort());
+    const all = kinds(drawn(world, 0));
+    for (const kind of ['tree-0', 'tree-1', 'tree-2', 'tree-street', 'planter', 'lamp', 'bench', 'boulders']) expect([kind, all.has(kind)]).toEqual([kind, true]);
+    expect(places[0].length).toBeGreaterThan(80);
+    for (const other of places.slice(1)) expect(other).toEqual(places[0]);
+  });
+
+  it('plants trees along a street only where the ground beside it is open', () => {
+    const world = town();
+    const map = world.getMap();
+    const trees = drawn(world, 0).filter(({ kind }) => kind === 'tree-street');
+    expect(trees.length).toBeGreaterThan(5);
+    for (const { x, y } of trees) {
+      const [tx, ty] = [Math.floor(x), Math.floor(y)];
+      const [u, v] = [x - tx - 0.5, y - ty - 0.5];
+      const [bx, by] = [tx + (Math.abs(u) > 0.2 ? Math.sign(u) : 0), ty + (Math.abs(v) > 0.2 ? Math.sign(v) : 0)];
+      const building = map.getBuildings().getBuildingAt(bx, by);
+      const isYard = building !== null && building.structureRect.y !== by;
+      expect([TileType.PARK, TileType.GRASS].includes(map.getTile(bx, by)!.type) || isYard).toBe(true);
+    }
+  });
+
+  it('turns the bench with the map', () => {
+    const world = town();
+    const benches = (direction: Direction) => drawn(world, direction).filter(({ kind }) => kind === 'bench')
+      .map(({ x, y, sprite }) => `${x.toFixed(2)} ${y.toFixed(2)} ${Math.sign(sprite.scale.x)}`).sort();
+    expect(benches(2)).toEqual(benches(0));
+    expect(benches(1)).toEqual(benches(0).map((bench) => (bench.endsWith('-1') ? bench.slice(0, -2) + '1' : bench.slice(0, -1) + '-1')).sort());
+  });
+
+  it('has no lamps on a small map, and nothing on pavements in a data view', () => {
+    const world = town();
+    expect(kinds(drawn(world, 0, 0.5)).has('lamp')).toBe(false);
+    expect(kinds(drawn(world, 0, 0.5)).has('tree-street')).toBe(true);
+    const grey = kinds(drawn(world, 0, 1, true));
+    for (const kind of ['lamp', 'planter', 'tree-street']) expect(grey.has(kind)).toBe(false);
+    expect(grey.has('bench')).toBe(true);
+  });
+
+  it('moves with a part of the city that changes', () => {
+    const world = town();
+    const depth = new DepthOrder();
+    const container = new Container();
+    const renderer = new DecorationRenderer(container);
+    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+    const draw = () => {
+      depth.update(world);
+      renderer.render(world, depth, { terrain: all, buildings: all }, false);
+      return container.children.length;
+    };
+    const before = draw();
+    for (const { id } of [...world.getStructureMap().iterStructures()]) world.getStructureMap().removeStructure(id);
+    expect(draw()).toBeLessThan(before);
+    renderer.destroy();
+    expect(container.children).toHaveLength(0);
+  });
+});

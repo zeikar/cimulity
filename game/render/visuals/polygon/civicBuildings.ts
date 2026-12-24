@@ -1,8 +1,12 @@
 /** One recipe per placed structure; each has a shape and a roof colour nothing else uses. Pure. */
 
 import type { StructureType } from '@/game/core/StructureMap';
+import { PAVEMENT, WATER } from '../style/groundColors';
+import { CONCRETE, FLOWERS, LEAF, POOL, SOIL, WHITE as WARM_WHITE, WOOD_DARK } from '../style/sharedColors';
+import { inShade } from '../style/tone';
 import { BuildingKit, both, wallPx, type Wall } from './buildingKit';
-import { fracToLocal, type FracRect } from './massingGeometry';
+import { parkLook, type ParkJoins, type ParkLook } from './decorationPlacement';
+import { fracToLocal, massingBoxFaces, type FracRect } from './massingGeometry';
 
 /** Every structure but the central station, which keeps its own drawing. */
 export type CivicType = Exclude<StructureType, 'central_station'>;
@@ -257,30 +261,76 @@ function waterTower(k: BuildingKit): void {
   k.masses.push({ rect: { x0: 0.2, y0: 0.2, x1: 0.8, y1: 0.8 }, top: 66 });
 }
 
-/** Ground layer of the park; trees and benches stay sprites. */
-function park(k: BuildingKit): void {
-  const PATH = 0xe9d9ae;
-  k.flat({ x0: 0.42, y0: 0.04, x1: 0.58, y1: 0.96 }, 0, PATH);
-  k.flat({ x0: 0.04, y0: 0.42, x1: 0.96, y1: 0.58 }, 0, PATH);
-  k.disc(0.5, 0.5, 0, 0.27, PATH);
-  for (const t of [0.14, 0.3, 0.7, 0.86]) {
-    k.bush(t, 0.95, 0, 3);
-    k.bush(0.95, t, 0, 3);
+/** The four places that a quarter turn takes to each other, so that the drawing is the same from every side. */
+const allRound = (x: number, y: number): readonly (readonly [number, number])[] =>
+  ([[x, y], [-y, x], [-x, -y], [y, -x]] as const).map(([dx, dy]) => [0.5 + dx, 0.5 + dy]);
+
+/** `joins`: at the four sides of the picture. */
+export interface ParkGround { look: ParkLook; joins: ParkJoins }
+
+/**
+ * Ground layer of the park; trees, benches and flower beds stay sprites. A path leads out on every side, and the hedge is open
+ * towards other parks, so that parks side by side become one.
+ */
+function park(k: BuildingKit, { look, joins: [north, east, south, west] }: ParkGround): void {
+  const { base: path, joint } = PAVEMENT;
+  const half = 0.065;
+  k.flat({ x0: 0.5 - half, y0: 0, x1: 0.5 + half, y1: 1 }, 0, path);
+  k.flat({ x0: 0, y0: 0.5 - half, x1: 1, y1: 0.5 + half }, 0, path);
+
+  /** Along both sides that meet at the back or in front, up to the next park or to the corner. */
+  const hedges = (at: number, alongX: boolean, alongY: boolean) => {
+    const [x0, x1, y0, y1] = [west ? 0 : 0.09, east ? 1 : 0.91, north ? 0 : 0.09, south ? 1 : 0.91];
+    const pieces = [
+      ...(alongX ? [[x0, 0.38], [0.62, x1]].map(([from, to]) => ({ x0: from, y0: at - 0.045, x1: to, y1: at + 0.045 })) : []),
+      ...(alongY ? [[y0, 0.38], [0.62, y1]].map(([from, to]) => ({ x0: at - 0.045, y0: from, x1: at + 0.045, y1: to })) : []),
+    ];
+    for (const r of pieces) {
+      // Without lines: they would be a third of so low a thing.
+      const { top, left, right } = massingBoxFaces(r, 0, 4);
+      k.poly(left, inShade(LEAF.shade, 0.85));
+      k.poly(right, LEAF.shade);
+      k.poly(top, LEAF.light);
+    }
+  };
+  hedges(0.08, !north, !west);
+  if (look !== 'grove') {
+    k.disc(0.5, 0.5, 0, 0.3, joint);
+    k.disc(0.5, 0.5, 0, 0.27, path);
   }
+  if (look === 'fountain') {
+    k.round(0.5, 0.5, [[0, 0.17, CONCRETE], [3.5, 0.18, 0]], WARM_WHITE, 12);
+    k.disc(0.5, 0.5, 3.5, 0.145, POOL);
+    k.round(0.5, 0.5, [[3, 0.03, CONCRETE], [9, 0.03, 0]], CONCRETE, 6);
+    k.disc(0.5, 0.5, 9, 0.07, WARM_WHITE);
+    k.disc(0.5, 0.5, 9.8, 0.05, POOL);
+    k.disc(0.5, 0.5, 12, 0.025, WARM_WHITE);
+  } else if (look === 'pond') {
+    k.disc(0.5, 0.5, 0, 0.23, SOIL);
+    k.disc(0.5, 0.5, -0.8, 0.205, WATER.base);
+    for (const [x, y] of allRound(0.12, 0.04)) k.disc(x, y, -0.8, 0.03, LEAF.light);
+    k.disc(0.5, 0.5, 0, 0.022, FLOWERS[2]);
+  } else if (look === 'pavilion') {
+    k.round(0.5, 0.5, [[0, 0.2, CONCRETE], [2.2, 0.2, 0]], WARM_WHITE, 10);
+    for (const [x, y] of allRound(0.11, 0.11)) k.line([fracToLocal(x, y, 2.2), fracToLocal(x, y, 11)], WOOD_DARK, 1.2);
+    k.round(0.5, 0.5, [[10.5, 0.21, FLOWERS[0]], [17, 0.02, 0]], WARM_WHITE, 10);
+  }
+  hedges(0.92, !south, !east);
 }
 
-const RECIPES: Record<CivicType, (k: BuildingKit) => void> = {
+const RECIPES: Record<Exclude<CivicType, 'park'>, (k: BuildingKit) => void> = {
   police_station: police,
   fire_station: fire,
   hospital,
   school,
   power_plant: powerPlant,
   water_tower: waterTower,
-  park,
 };
 
-export function drawCivicBuilding(type: CivicType, seed: number): BuildingKit {
+/** `ground`: only of a park, a lone one if there is none. */
+export function drawCivicBuilding(type: CivicType, seed: number, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
   const k = new BuildingKit('normal', seed);
-  RECIPES[type](k);
+  if (type === 'park') park(k, ground);
+  else RECIPES[type](k);
   return k;
 }

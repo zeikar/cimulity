@@ -1,11 +1,11 @@
 /**
- * Render-only renderer for park decoration sprites (trees, benches, flowerbeds)
- * and street trees on roadside grass tiles.
+ * Render-only renderer for what stands on the ground: trees on open land, along roads and in parks, benches, flowerbeds, street
+ * lamps, and boulders and reeds on beaches.
  *
- * Keyed by stable slot key (string) — one Sprite per decoration slot. Scans the
- * structure map every frame for 'park' structures (park: prefix) and iterates
- * visible tiles for street trees (street: prefix) and empty-land trees (land:
- * prefix). All three share a single prune pass so removal is automatic.
+ * Keyed by stable slot key (string) — one Sprite per decoration. Everything is placed again when the city, the land, the part of
+ * the map in view or the side it is seen from changes, and all in one pass, so removal is automatic.
+ *
+ * All of it belongs to a place in core and is turned when it is drawn: seen from another side, it stands where it stood.
  *
  * Shared decoration textures (loaded by faceTexture's preloadFaceTextures) are
  * held for the process lifetime and are NOT destroyed here — see faceTexture.ts
@@ -17,25 +17,36 @@
 
 import { Container, Sprite } from 'pixi.js';
 import type { Texture } from 'pixi.js';
+import { TileType, isZoneType } from '@/game/core/Tile';
+import { SEA_LEVEL } from '@/game/core/Terrain';
+import { contains } from '@/game/core/buildingFootprint';
+import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
-import { tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
+import { tileToScreen, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
 import { isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
-import { parkObjectsForCell, streetTreeForCell, landTreesForCell, STREET_TREE_SCALE } from './visuals/polygon/decorationPlacement';
-import type { ParkObjectKind } from './visuals/polygon/decorationPlacement';
+import { frontAt, isDevelopedLand } from './TileRenderer';
+import { endlessHeights } from './terrain/tileCornerHeights';
+import { isPaved, openWater } from './visuals/polygon/roadDrawing';
+import { roadAutoTile } from './roadAutoTile';
+import { clamp01 } from './life/quadWriter';
 import {
-  getTreeTexture,
-  getBenchTexture,
-  getFlowerbedTexture,
-  getGreyTexture,
-} from './visuals/polygon/faceTexture';
-import { TileType } from '@/game/core/Tile';
+  STREET_TREE_SCALE, beachObject, landTreesForCell, parkObjectsForCell, parkPlan, pavementObjects, streetTreeForCell, type DecoKind,
+} from './visuals/polygon/decorationPlacement';
+import { getBenchTexture, getFlowerbedTexture, getGreyTexture, getGroundSprite, getTreeTexture } from './visuals/polygon/faceTexture';
 
-function resolveTexture(kind: ParkObjectKind): Texture | null {
+function resolveTexture(kind: DecoKind): Texture | null {
   switch (kind) {
     case 'tree0': return getTreeTexture(0);
     case 'tree1': return getTreeTexture(1);
+    case 'tree2': return getGroundSprite('tree-2');
+    case 'bush': return getGroundSprite('bush');
+    case 'street-tree': return getGroundSprite('tree-street');
+    case 'planter':
+    case 'boulders':
+    case 'reeds':
+    case 'lamp': return getGroundSprite(kind);
     case 'bench': return getBenchTexture();
     case 'flowerbed': return getFlowerbedTexture();
   }
@@ -45,9 +56,15 @@ function resolveTexture(kind: ParkObjectKind): Texture | null {
 // screen-Y (iso painter's order). dy is the only within-tile variable in the
 // feet position, so a higher dy (more toward the front/south) gets a higher
 // zIndex and draws on top. The factor keeps the offset a small fraction
-// (|dy|≤~9 ⇒ |offset|≤~0.09), far inside the whole-number step between ranks, so it
+// (|dy|≤16 ⇒ |offset|≤0.16), far inside the whole-number step between ranks, so it
 // never reorders distinct tiles.
 const WITHIN_TILE_DEPTH = 0.01;
+
+/** The foot of every decoration in its picture, which has room for the shadow below it. See scripts/groundTiles.mjs. */
+const FOOT = { x: 24 / 48, y: 52 / 60 };
+
+/** Lamps are gone below the first zoom and fully there from the second. Later than the cars: from afar thin poles are only ticks. */
+const LAMP_FADE = [0.5, 0.75] as const;
 
 /** Between the ground and the buildings, which a view is about more often. */
 const GREY_TINT = 0xe4e4e4;
@@ -55,38 +72,30 @@ const GREY_TINT = 0xe4e4e4;
 export class DecorationRenderer {
   private readonly buildingContainer: Container;
   private readonly byKey: Map<string, Sprite> = new Map();
+  /** Those that fade with the zoom. */
+  private lamps: Sprite[] = [];
+  private lampAlpha = 1;
   private grey = false;
+  /** Everything that the sprites depend on. */
+  private drawnFor = '';
 
   constructor(buildingContainer: Container) {
     this.buildingContainer = buildingContainer;
   }
 
-  /**
-   * Mount or update a decoration sprite.
-   *
-   * Skips silently when tex is null (texture not yet loaded). Adds the key to
-   * visibleKeys only after confirming a non-null texture so the prune pass does
-   * not destroy a slot that should retry next frame.
-   */
-  private mountOrUpdate(
-    key: string,
-    tex: Texture | null,
-    screenX: number,
-    screenY: number,
-    zIndex: number,
-    visibleKeys: Set<string>,
-    scale = 1,
-  ): void {
-    if (tex === null) return;
-
-    // Only after a non-null texture: record the key as visible.
+  /** Skips silently when the texture is not loaded, and tries again in the next frame. */
+  private mountOrUpdate(key: string, kind: DecoKind, at: ScreenCoord, zIndex: number, visibleKeys: Set<string>, scale = 1, mirrored = false): void {
+    const tex = resolveTexture(kind);
+    if (tex === null) {
+      this.drawnFor = '';
+      return;
+    }
     visibleKeys.add(key);
 
     let sprite = this.byKey.get(key);
     if (!sprite) {
       sprite = new Sprite();
-      sprite.anchor.set(0.5, 1.0);
-      sprite.scale.set(scale);
+      sprite.anchor.set(FOOT.x, FOOT.y);
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
     }
@@ -95,85 +104,117 @@ export class DecorationRenderer {
       sprite.texture = texture;
       sprite.tint = this.grey ? GREY_TINT : 0xffffff;
     }
+    sprite.scale.set(mirrored ? -scale : scale, scale);
     // Every time, in case terrain elevation changed under the tile.
-    sprite.position.set(screenX, screenY);
+    sprite.position.set(at.x, at.y);
     sprite.zIndex = zIndex;
+    if (kind === 'lamp' || kind === 'planter') {
+      sprite.alpha = this.lampAlpha;
+      this.lamps.push(sprite);
+    }
   }
 
   /** `grey`: a data view is on. */
-  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean): void {
-    this.grey = grey;
-    const structureMap = world.getStructureMap();
-    const terrain = world.getTerrain();
-
-    const visibleKeys = new Set<string>();
-
-    // ── Park pass ─────────────────────────────────────────────────────────────
-    for (const structure of structureMap.iterStructures()) {
-      if (structure.type !== 'park') continue;
-
-      if (!isBuildingVisible(structure.footprint, visibleBounds.buildings)) {
-        continue;
-      }
-
-      const { x: ax, y: ay } = structure.anchor;
-      const slots = parkObjectsForCell(structure.id, ax, ay);
-
-      // Hoist loop-invariant computations: both depend only on the anchor.
-      const screen = tileToScreenWithHeight({ x: ax, y: ay }, terrain.getRenderHeight(ax, ay));
-      const baseZ = depth.zIndexAt(ax, ay);
-
-      for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
-        const slot = slots[slotIndex];
-        const posX = screen.x + slot.dx;
-        const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + slot.dy;
-        const zIndex = baseZ + slot.dy * WITHIN_TILE_DEPTH;
-        this.mountOrUpdate(slot.key, resolveTexture(slot.kind), posX, posY, zIndex, visibleKeys, slot.scale);
-      }
+  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean, zoom = 1): void {
+    const lampAlpha = clamp01((zoom - LAMP_FADE[0]) / (LAMP_FADE[1] - LAMP_FADE[0]));
+    if (lampAlpha !== this.lampAlpha) {
+      this.lampAlpha = lampAlpha;
+      for (const lamp of this.lamps) lamp.alpha = lampAlpha;
     }
-
-    // ── Street-tree pass ──────────────────────────────────────────────────────
-    // A tree belongs to a place in core and leans the same way over the ground: seen from another side, it stands where it stood.
     const core = coreOf(world);
     const turn = turnOf(world);
+    const rails = core.getRails();
+    const { minX, maxX, minY, maxY } = visibleBounds.buildings;
+    const drawnFor = [minX, maxX, minY, maxY, turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0].join();
+    if (drawnFor === this.drawnFor) return;
+    this.drawnFor = drawnFor;
+
+    this.grey = grey;
+    this.lamps = [];
+    const terrain = world.getTerrain();
+    const visibleKeys = new Set<string>();
+
+    /** `dx`, `dy`: px from the middle of a tile of the picture in a city that is not turned. */
+    const standBeside = (key: string, kind: DecoKind, { x, y }: TileCoord, dx: number, dy: number, scale?: number, mirrored?: boolean) => {
+      const middle = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
+      const lean = turn.offset({ x: dx, y: dy });
+      const at = { x: middle.x + lean.x, y: middle.y + ISO_CONFIG.TILE_HEIGHT / 2 + lean.y };
+      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + lean.y * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored);
+    };
+    /** On the ground at a point of core on the tile `x`, `y` of the picture, also on a slope. */
+    const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number) => {
+      const point = turn.point(corePoint);
+      const [u, v] = [point.x - x, point.y - y];
+      const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(x, y);
+      const at = tileToScreenWithHeight(point, (topH * (1 - u) + rightH * u) * (1 - v) + (leftH * (1 - u) + bottomH * u) * v);
+      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + tileToScreen({ x: u - 0.5, y: v - 0.5 }).y * WITHIN_TILE_DEPTH, visibleKeys, scale);
+    };
+
+    // From here on x and y are in core, unless they come from `tile`.
     const map = core.getMap();
-    const isRoad = (x: number, y: number): boolean =>
-      map.getTile(x, y)?.type === TileType.ROAD;
+    const heightAt = endlessHeights(core.getTerrain());
+    const typeAt = (x: number, y: number) => map.getTile(x, y)?.type;
+    const isPark = (x: number, y: number) => typeAt(x, y) === TileType.PARK;
+    const isRoad = (x: number, y: number) => typeAt(x, y) === TileType.ROAD;
     // A tree would grow through the deck of a track.
-    const isPlainGrass = (x: number, y: number): boolean =>
-      map.getTile(x, y)?.type === TileType.GRASS && !core.isWater(x, y) && core.getStructureMap().getStructureAt(x, y) === null && !core.getRails().has(x, y);
+    const isWild = (x: number, y: number) => typeAt(x, y) === TileType.GRASS && core.getStructureMap().getStructureAt(x, y) === null && !rails.has(x, y);
+    const isPlainGrass = (x: number, y: number) => isWild(x, y) && !core.isWater(x, y);
+    const isDeveloped = (x: number, y: number) => {
+      const type = typeAt(x, y);
+      return type !== undefined && isDevelopedLand(type);
+    };
+    /** Nothing stands there that a small tree in front of it could hide: a meadow, a park or a yard. */
+    const isOpen = (x: number, y: number) => {
+      const type = typeAt(x, y);
+      if (type === undefined || !isZoneType(type)) return isPlainGrass(x, y) || (type === TileType.PARK && !rails.has(x, y));
+      const building = map.getBuildings().getBuildingAt(x, y);
+      return building !== null && !rails.has(x, y) && !contains(building.structureRect, { x, y });
+    };
 
-    for (const { x, y } of iterateVisibleTiles(visibleBounds.buildings)) {
-      const [coreX, coreY] = [turn.coreX(x, y), turn.coreY(x, y)];
-      const candidate = streetTreeForCell(coreX, coreY, isRoad, isPlainGrass);
-      if (candidate !== null) {
-        const screen = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
-        const lean = turn.offset({ x: candidate.dx, y: candidate.dy });
-        const posX = screen.x + lean.x;
-        const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + lean.y;
-        const zIndex = depth.zIndexAt(x, y);
-        this.mountOrUpdate(candidate.key, getTreeTexture(candidate.variant), posX, posY, zIndex, visibleKeys, STREET_TREE_SCALE);
-        continue;
-      }
-
-      // Empty-land pass: only reached when no street tree here. Resolve trees
-      // before the screen projection so the terrain read stays off the hot path
-      // for the majority of (non-grass) tiles, which yield no trees.
-      const landTrees = landTreesForCell(coreX, coreY, isRoad, isPlainGrass);
-      if (landTrees.length === 0) continue;
-      const screen = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
-      const baseZ = depth.zIndexAt(x, y);
-      for (const tree of landTrees) {
-        const lean = turn.offset({ x: tree.dx, y: tree.dy });
-        const posX = screen.x + lean.x;
-        const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + lean.y;
-        const zIndex = baseZ + lean.y * WITHIN_TILE_DEPTH;
-        this.mountOrUpdate(tree.key, getTreeTexture(tree.variant), posX, posY, zIndex, visibleKeys);
+    for (const structure of world.getStructureMap().iterStructures()) {
+      if (structure.type !== 'park' || !isBuildingVisible(structure.footprint, visibleBounds.buildings)) continue;
+      const { x, y } = turn.coreTile(structure.anchor);
+      for (const { key, kind, scale, dx, dy, mirrored } of parkObjectsForCell(structure.id, parkPlan(x, y, structure.id, isPark))) {
+        // After a quarter turn a bench lies along the other axis.
+        standBeside(key, kind, structure.anchor, dx, dy, scale, kind === 'bench' && mirrored !== (turn.direction % 2 === 1));
       }
     }
 
-    // Prune sprites for keys absent from the current visible pass (covers
-    // park:, street:, and land: prefixes — no separate prune needed).
+    for (const tile of iterateVisibleTiles(visibleBounds.buildings)) {
+      const [x, y] = [turn.coreX(tile.x, tile.y), turn.coreY(tile.x, tile.y)];
+      if (isRoad(x, y)) {
+        // The views colour the roads.
+        if (grey || rails.has(x, y)) continue;
+        const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
+        const isWater = openWater(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy));
+        if (!isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, isWater)) continue;
+        const objects = pavementObjects(x, y, roadAutoTile(isRoadAt), {
+          isRoad: isRoadAt,
+          canPlant: (dx, dy) => isOpen(x + dx, y + dy),
+          isShop: (dx, dy) => frontAt(map, { x: x + dx, y: y + dy }, { x, y }) === 'shop',
+          isWater,
+        });
+        for (const { key, kind, u, v, scale } of objects) {
+          if (kind !== 'street-tree' && lampAlpha === 0) continue;
+          standAt(key, kind, tile, { x: x + u, y: y + v }, scale);
+        }
+        continue;
+      }
+      if (!isWild(x, y)) continue;
+
+      const beach = beachObject(x, y, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL);
+      if (beach !== null) {
+        standAt(`beach:${x}:${y}`, beach.kind, tile, { x: x + beach.u, y: y + beach.v }, beach.scale);
+        continue;
+      }
+      const tree = streetTreeForCell(x, y, isRoad, isPlainGrass);
+      if (tree !== null) {
+        standBeside(tree.key, tree.variant === 0 ? 'tree0' : 'tree1', tile, tree.dx, tree.dy, STREET_TREE_SCALE);
+        continue;
+      }
+      for (const { key, kind, scale, dx, dy } of landTreesForCell(x, y, isRoad, isPlainGrass)) standBeside(key, kind, tile, dx, dy, scale);
+    }
+
     for (const [key, sprite] of this.byKey) {
       if (!visibleKeys.has(key)) {
         // Default destroy options — do NOT pass { texture: true }; the texture
@@ -190,6 +231,7 @@ export class DecorationRenderer {
       sprite.destroy();
     }
     this.byKey.clear();
+    this.lamps = [];
     // buildingContainer is owned by PixiApp — not destroyed here.
   }
 }

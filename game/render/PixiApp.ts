@@ -305,7 +305,7 @@ export class PixiApp {
       if (this.renderSeeThrough() && !turned && !lowChanged) this.callbacks.onSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
-        this.decorationRenderer.render(this.city, depth, visibleBounds, viewing);
+        this.decorationRenderer.render(this.city, depth, visibleBounds, viewing, this.camera?.getZoom());
       }
       if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {

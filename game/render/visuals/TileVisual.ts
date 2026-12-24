@@ -13,6 +13,7 @@ import type { CornerHeights } from '../terrain/tileCornerHeights';
 import type { Turn } from '../turn';
 import type { Silhouette } from '../buildingPick';
 import type { Mass } from './polygon/buildingKit';
+import type { Front } from './polygon/roadDrawing';
 
 export interface TileVisualInput {
   x: number;
@@ -44,6 +45,8 @@ export interface TileVisualInput {
    * OOB → false. Drives the road-tile sidewalk apron. Pure read, never mutates core.
    */
   developedNeighbors?: (dx: number, dy: number) => boolean;
+  /** What stands on the neighbour at (dx, dy), for the green edge of a street. For ROAD tiles only. */
+  fronts?: (dx: number, dy: number) => Front | null;
 }
 
 export interface BuildingVisualInput {

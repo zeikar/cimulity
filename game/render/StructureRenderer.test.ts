@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Container, type Graphics } from 'pixi.js';
+import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
+import { seenFrom } from './cityView';
+import { Turn, type Direction } from './turn';
 import type { DataView } from './dataView';
 import { NO_DATA_COLOR } from './dataViewColors';
 import { DepthOrder } from './depthOrder';
@@ -54,6 +57,31 @@ describe('StructureRenderer', () => {
     expect(shared.destroyed).toBe(false);
     renderer.destroy();
     expect(shared.destroyed).toBe(true);
+  });
+
+  it('draws a park again when another one comes beside it, and gives it the same look from every side', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const place = (x: number, y: number) => {
+      world.getMap().setTile(x, y, createTile(x, y, TileType.PARK));
+      return world.getStructureMap().addStructure({ type: 'park', footprint: [{ x, y }], anchor: { x, y } })!.id;
+    };
+    /** Shapes of each park, by id. */
+    const draw = (direction: Direction, renderer = new StructureRenderer(new Container())) => {
+      const city = seenFrom(world, new Turn(direction, 8, 8));
+      const depth = new DepthOrder();
+      depth.update(city);
+      renderer.render(city, depth);
+      return ids.map((id) => (renderer.drawn(id)!.body as Graphics).context.instructions.length);
+    };
+    const ids = [place(2, 2)];
+    const renderer = new StructureRenderer(new Container());
+    const alone = draw(0, renderer);
+    ids.push(place(3, 2));
+    expect(draw(0, renderer)[0]).not.toEqual(alone[0]);
+    // Every other place in the block is a grove, which has fewer shapes than any centre.
+    ids.push(place(2, 3), place(3, 3));
+    const centres = ([0, 1, 2, 3] as const).map((direction) => draw(direction)).map((shapes) => shapes.indexOf(Math.max(...shapes)));
+    expect(new Set(centres).size).toBe(1);
   });
 
   it('greys every structure in a data view except those it is about', () => {

@@ -3,7 +3,7 @@ import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { Turn, type Direction } from '../../turn';
 import { PAVEMENT, ROAD } from '../style/groundColors';
-import { isPaved, openWater, pavementShapes, quaySides, roadShapes } from './roadDrawing';
+import { isPaved, openWater, pavementShapes, quaySides, roadShapes, streetGreen, type Front } from './roadDrawing';
 
 type Offset = [number, number];
 const N: Offset = [0, -1], E: Offset = [1, 0], S: Offset = [0, 1], W: Offset = [-1, 0];
@@ -65,6 +65,59 @@ describe('a road by the water', () => {
     const end = (dx: number, dy: number) => dx >= 0 && dy === 0;
     const [ground] = pavementShapes(roadAutoTile(end), end, () => false, openWater(end, () => 0));
     expect(ground.points).toEqual([[1, 0], [1, 1], [0, 1], [0, 0]]);
+  });
+});
+
+describe('streetGreen', () => {
+  const isRoad = (dx: number) => dx === 0;
+  const along = (x: number, front: Front | null) =>
+    streetGreen((dx, dy) => ({ x: x + dx, y: 5 + dy }), roadAutoTile(isRoad), isRoad, (dx) => (dx === 1 ? front : null));
+
+  it('has a lawn with a hedge in front of homes, and nothing beside open land', () => {
+    const homes = Array.from({ length: 20 }, (_, x) => along(x, 'home'));
+    expect(homes.every(({ lawn }) => lawn.length === 1)).toBe(true);
+    const pieces = homes.flatMap(({ things }) => things);
+    expect(pieces.every(({ prop, u }) => prop === 'hedge-y' && u > 0.9)).toBe(true);
+    // One piece in five is left out.
+    expect(pieces.length).toBeGreaterThan(25);
+    expect(pieces.length).toBeLessThan(40);
+    expect(along(3, null)).toEqual({ lawn: [], things: [] });
+  });
+
+  it('leaves the way to a door open', () => {
+    const doors = Array.from({ length: 20 }, (_, x) => along(x, 'door'));
+    for (const { lawn, things } of doors) {
+      expect(lawn).toHaveLength(2);
+      for (const [, v] of lawn.flat()) expect(Math.abs(v - 0.5)).toBeGreaterThan(0.18);
+      for (const { prop, v } of things) expect([prop, v < 0.01 || v > 0.68]).toEqual(['hedge-short-y', true]);
+    }
+    expect(doors.flatMap(({ things }) => things).length).toBeGreaterThan(20);
+  });
+
+  it('has a flower box in front of every second shop', () => {
+    expect(along(3, 'shop').things.map(({ prop }) => prop)).toEqual(['trough-y']);
+    expect(along(4, 'shop').things).toEqual([]);
+  });
+
+  it('is the same from every side', () => {
+    // One street along y in core, with homes to its east and shops to its west.
+    const greens = ([0, 1, 2, 3] as Direction[]).map((direction) => {
+      const turn = new Turn(direction, 9, 9);
+      return Array.from({ length: 8 }, (_, y) => {
+        const here = turn.tile({ x: 4, y });
+        const coreAt = (dx: number, dy: number) => turn.coreTile({ x: here.x + dx, y: here.y + dy });
+        const isStreet = (dx: number, dy: number) => coreAt(dx, dy).x === 4;
+        const { things } = streetGreen(coreAt, roadAutoTile(isStreet), isStreet, (dx, dy) => (coreAt(dx, dy).x === 5 ? 'home' : 'shop'));
+        return things.map(({ prop, u, v }) => {
+          const half = prop.startsWith('hedge') ? 0.25 : 0;
+          const [du, dv] = prop.endsWith('x') ? [half, 0] : [0, half];
+          const middle = turn.corePoint({ x: here.x + u + du, y: here.y + v + dv });
+          return `${prop.split('-')[0]} ${middle.x.toFixed(3)} ${middle.y.toFixed(3)}`;
+        });
+      }).flat().sort();
+    });
+    expect(greens[0].length).toBeGreaterThan(12);
+    for (const other of greens.slice(1)) expect(other).toEqual(greens[0]);
   });
 });
 
