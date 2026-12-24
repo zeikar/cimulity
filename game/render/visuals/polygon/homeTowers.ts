@@ -19,21 +19,35 @@ export type TowerStyle = { top: number; wall: number; second: number; roof: numb
 /** [across, along] in tiles by class: slimmer than an office tower, so that a high one hides little. */
 const FOOT = [[0.62, 0.86], [0.64, 1.1], [0.98, 0.98], [1.03, 1.03]] as const;
 
-export function homeTowers(k: BuildingKit, w: number, h: number, style: TowerStyle): void {
-  const axis = longAxis(w, h, style.flip);
+/** What the towers of a lot stand on, the one behind first. A long lot has room for two. */
+export function towerFeet(w: number, h: number, flip: boolean): FracRect[] {
+  const axis = longAxis(w, h, flip);
   const [long, short] = [Math.max(w, h), Math.min(w, h)];
   const [across, along] = FOOT[skyscraperClass(w, h)];
   const side = (short - across) * 0.46;
-  const at = (from: number): FracRect => rectOnAxis(axis, [from, from + along], [side, side + across]);
-  const two = long >= 3;
-  TOWERS[style.form](k, at(two ? 0.24 : (long - along) * 0.46), axis, style);
-  // A long lot has room for a lower one of another form.
-  if (two) TOWERS[(style.form + 2) % FORMS](k, at(long - along - 0.26), axis, { ...style, top: Math.round(style.top * 0.46), wall: style.second });
+  const starts = long >= 3 ? [0.24, long - along - 0.26] : [(long - along) * 0.46];
+  return starts.map((from) => rectOnAxis(axis, [from, from + along], [side, side + across]));
+}
+
+/** The corners of a lot two tiles deep belong to the trees, so much along each side. `planTowerLawn` keeps clear of them. */
+export const TREE_ROOM = 0.4;
+
+export function homeTowers(k: BuildingKit, w: number, h: number, style: TowerStyle): void {
+  const axis = longAxis(w, h, style.flip);
+  const [long, short] = [Math.max(w, h), Math.min(w, h)];
+  const [first, second] = towerFeet(w, h, style.flip);
+  TOWERS[style.form](k, first, axis, style);
+  if (second) TOWERS[(style.form + 2) % FORMS](k, second, axis, { ...style, top: Math.round(style.top * 0.46), wall: style.second });
   // In front of the walls, so they cannot lie on the ground like the rest of the garden.
-  roundTree(k, ...onAxis(axis, 0.62, short - 0.24), 5.2, LEAF_2);
-  // Where the lot is one tile wide, the same place would be right before the door of the narrow side.
-  roundTree(k, ...onAxis(axis, long - 0.28, short >= 2 ? short - 0.24 : 0.24), 6, LEAF);
-  if (short >= 2) roundTree(k, ...onAxis(axis, long - 0.24, 0.7), 5.6, LEAF);
+  if (short === 1) {
+    roundTree(k, ...onAxis(axis, 0.62, 0.76), 5.2, LEAF_2);
+    // On the other side it would be right before the door of the narrow wall.
+    roundTree(k, ...onAxis(axis, long - 0.28, 0.24), 6, LEAF);
+    return;
+  }
+  // On a larger lot the corners are for a pool, and the trees stand between the ways to the doors.
+  const trees = short === 2 ? [[w - 0.24, 0.24], [0.24, h - 0.24], [w - 0.26, h - 0.24]] : [[w - 0.2, 1.15], [1.15, h - 0.2], [w - 1.15, h - 0.2]];
+  for (const [i, [x, y]] of trees.entries()) roundTree(k, x, y, 5.2 + i * 0.4, i === 1 ? LEAF_2 : LEAF);
 }
 
 type Tower = (k: BuildingKit, r: FracRect, axis: Axis, style: TowerStyle) => void;

@@ -17,6 +17,9 @@ const STOREY = 12;
 
 type HomeStyle = { top: number; wall: number; second: number; roof: number; door: number; form: number; flip: boolean; variant: number; dense: boolean };
 
+/** Which way a home on a square lot lies. */
+export const isHomeFlipped = ({ variant, form }: Pick<ZoneLook, 'variant' | 'form'>): boolean => ((variant >> 1) + form) % 2 === 1;
+
 export function homes(k: BuildingKit, look: ZoneLook): void {
   const { level, density, w, h, variant, quarter, form } = look;
   const style: HomeStyle = {
@@ -26,7 +29,7 @@ export function homes(k: BuildingKit, look: ZoneLook): void {
     roof: HOME_ROOFS[quarter][(variant >> 2) % 4],
     door: HOME_DOORS[(variant * 5 + 1) % 4],
     form,
-    flip: ((variant >> 1) + form) % 2 === 1,
+    flip: isHomeFlipped(look),
     variant,
     dense: density > 0,
   };

@@ -71,4 +71,17 @@ describe.each([0, 1, 2, 3] as const)('what stands in the yards, seen from side %
     expect(depths).toHaveLength(6);
     expect(depths).toEqual([...depths].sort((a, b) => a - b));
   });
+
+  it('lies also round a tower of homes, whose lot has no yard', () => {
+    const drawn = ([1, 2] as const).map((density) => {
+      const world = new World(SIZE, SIZE, { regenerate: false });
+      world.getMap().getBuildings().addBuilding({
+        type: 'residential', footprint: block(3, 3, 2, 2), anchor: { x: 3, y: 3 }, level: 5, density, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 3, y: 3, w: 2, h: 2 },
+      });
+      return drawnGround(world, direction);
+    });
+    expect(drawn.map((ground) => ground.flatMap(({ feet }) => feet).length)).toEqual([0, 1]);
+    // The ways and the pool.
+    expect(drawn[1].filter(({ isFlat }) => isFlat).length).toBe(drawn[0].filter(({ isFlat }) => isFlat).length + 1);
+  });
 });

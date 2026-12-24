@@ -256,6 +256,7 @@ cimulity/
 │   │           ├── zoneBuildings.ts     # The look of one building, its cache key, and the recipe for it (pure)
 │   │           ├── homes.ts             # Recipes for homes (pure)
 │   │           ├── homeTowers.ts        # High homes on two tiles or more (pure)
+│   │           ├── towerLawn.ts         # Ways, pool and playground round them (pure)
 │   │           ├── balcony.ts           # Their balconies, and those of flats (pure)
 │   │           ├── offices.ts           # Recipes for shops, offices and skyscrapers (pure)
 │   │           ├── factories.ts         # Recipes for factories (pure)
@@ -520,6 +521,7 @@ The render layer derives smooth slope geometry from shared vertex heights: `tile
 - **Yards**: the part of a lot that its building leaves free. `YardVisual` draws the ground (lawn, paving, apron), `yardPlan` says what stands there (gardens, car parks, stacked goods), and `YardFurniture` draws that with sprites from `yard-props.png`. Paving and beds lie on their tiles. The things are in a container of their own above all ground, one `Graphics` for each tile, back to front: they rise over the land behind them, which can be higher, and over the paving of other lots.
   - The plan is made in tiles of the map and turned for the picture (`yardSeen`), so a yard has the same things from every side. Each tile is planned alone, from its place and what lies round it: the middle of a block belongs to several buildings but must look like one place, and a tile that is cut off leaves the others as they were.
   - All of it is drawn below every building. So nothing may rise more than `SLACK` (5 px) above the ground behind it, from any of the four sides; what does not fit is left out or replaced by something lower.
+  - A tower of homes has a lawn although its lot counts as built (`towerLawn.ts`). It is drawn the same way, below the shadow of the tower. A pool and a playground, on opposite sides if both are free of streets, are places of the map, clear of the tower as it stands from every side. The ways to the doors go with the doors, which stay at their place on the screen.
   - Small things fade out between zoom 0.75 and 0.5. Data views hide everything in the yards; low buildings do not.
 - **Points cost memory**: Pixi keeps every point of a drawing in system memory and builds it again on a turn. So small round things are polygons of 6 or 12 corners, not Pixi circles (up to 72), shapes of one colour share a fill, also with others between them that they do not touch (`fillsOf` in `paintKit.ts`), and shadows have pointed corners.
 - **Building recipes**: `homes`, `offices`, `factories` and `civicBuildings` are pure functions that fill a `BuildingKit` with flat-colored polygons; `paintKit` turns them into Pixi drawings. The kit's polygons are also what `buildingPick.ts` tests the pointer against (the central station gives its faces). The kit also reports `badge`, the point on the highest roof where `UtilityStatusOverlay` puts the no-power and no-water icons, apart from `top`, the highest point drawn, and `chimneys`, the mouths that can smoke.
