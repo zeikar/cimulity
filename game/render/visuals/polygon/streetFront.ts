@@ -66,15 +66,11 @@ const EVERY = bitsOf(ALL_STREETS);
 /** What lies below it shows through it, or through the line round it. */
 const isSeeThrough = ({ alpha = 1, outline }: Shape): boolean => alpha < 1 || outline === true;
 
-/**
- * `body` is what is drawn once, `frontOf` what is drawn on top of it with a street: its doors and signs, and what covers them.
- * Most of that is in the body too and is drawn a second time. What one can see through would then be darker, so it is not in the
- * body but in the front of every street.
- */
-export function splitFronts(shapes: ReadonlyArray<Shape>): { body: Shape[]; frontOf: (street: Street) => Shape[] } {
-  /** The parts of all fronts so far, each with the streets that it is drawn for. */
+/** Of each shape, for which streets it is drawn on top of the body. */
+function frontBits(shapes: ReadonlyArray<Shape>): number[] {
+  /** The parts of all fronts so far. */
   const front: { parts: Boxed[]; bits: number }[] = [];
-  const bitsOfShape = shapes.map((shape) => {
+  return shapes.map((shape) => {
     let bits = shape.front ? bitsOf(shape.front) : 0;
     if (!shape.front && front.length === 0) return 0;
     const parts = partsOf(shape);
@@ -87,8 +83,19 @@ export function splitFronts(shapes: ReadonlyArray<Shape>): { body: Shape[]; fron
     if (bits !== 0) front.push({ parts, bits });
     return bits;
   });
+}
+
+/**
+ * `body` is what is drawn once, `frontOf` what is drawn on top of it with a street: its doors and signs, and what covers them.
+ * Most of that is in the body too and is drawn a second time. What one can see through would then be darker, so it is not in the
+ * body but in the front of every street.
+ */
+export function splitFronts(shapes: ReadonlyArray<Shape>): { body: Shape[]; frontOf: (street: Street) => Shape[] } {
+  const all = frontBits(shapes);
+  // `frontOf` lives as long as the drawing, so it holds on to nothing else.
+  const front = shapes.flatMap((shape, i) => (all[i] === 0 ? [] : [{ shape, bits: all[i] }]));
   return {
-    body: shapes.filter((shape, i) => !shape.front && !(bitsOfShape[i] !== 0 && isSeeThrough(shape))),
-    frontOf: (street) => shapes.filter((_, i) => (bitsOfShape[i] & bitsOf([street])) !== 0),
+    body: shapes.filter((shape, i) => !shape.front && !(all[i] !== 0 && isSeeThrough(shape))),
+    frontOf: (street) => front.filter(({ bits }) => (bits & bitsOf([street])) !== 0).map(({ shape }) => shape),
   };
 }
