@@ -1,0 +1,54 @@
+/** What stands for every building in the views about the ground: a low block, and on that of a structure a sign that says what it is. Pure. */
+
+import type { StructureType } from '@/game/core/StructureMap';
+import { BuildingKit } from './buildingKit';
+
+export const LOW_BLOCK_PX = 9;
+/** Dark, because every other colour could be read as data. */
+const INK = 0x2f3a44;
+const PAPER = 0xffffff;
+
+type Stroke = readonly (readonly [number, number])[];
+/** Polygons in px round the middle of the roof, upright on the screen; the light ones are cut out of the dark ones before them. */
+type Sign = readonly { points: Stroke; light?: boolean }[];
+
+const ring = (radius: number, from = 0, to = 2 * Math.PI, n = 20): Stroke =>
+  Array.from({ length: n }, (_, i) => {
+    const angle = from + ((to - from) * i) / n;
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
+  });
+
+const SIGNS: Record<Exclude<StructureType, 'park'>, Sign> = {
+  // The clock of its tower.
+  central_station: [
+    { points: ring(17) },
+    { points: ring(13), light: true },
+    { points: [[-1.6, -10], [1.6, -10], [1.6, 0], [8, 3], [6.6, 5.8], [-1.6, 2]] },
+  ],
+  power_plant: [{ points: [[5, -16], [-9, 2], [-1.5, 2], [-5, 16], [9, -3], [1.5, -3]] }],
+  water_tower: [{ points: [[0, -11], ...ring(6.2, -0.35, Math.PI + 0.35, 12).map(([x, y]) => [x, y + 3] as const)] }],
+  hospital: [{ points: [[-4, -13], [4, -13], [4, -4], [13, -4], [13, 4], [4, 4], [4, 13], [-4, 13], [-4, 4], [-13, 4], [-13, -4], [-4, -4]] }],
+  // A badge with a star.
+  police_station: [
+    { points: [[0, -16], [12, -11], [11, 3], [0, 15], [-11, 3], [-12, -11]] },
+    { points: Array.from({ length: 10 }, (_, i) => { const a = (i * Math.PI) / 5 - Math.PI / 2, r = i % 2 ? 3.1 : 7.6; return [r * Math.cos(a), r * Math.sin(a) - 2.5] as const; }), light: true },
+  ],
+  fire_station: [
+    { points: [[1, -17], [6, -9], [9, -11], [12, -1], [10, 8], [4, 14], [-4, 14], [-10, 8], [-12, 0], [-8, -8], [-5, -4], [-3, -11]] },
+    { points: [[0, -2], [5, 6], [3, 11], [-3, 11], [-5, 6]], light: true },
+  ],
+  // A graduate's cap.
+  school: [
+    { points: [[-9, 0], [9, 0], [9, 8], [0, 12], [-9, 8]] },
+    { points: [[0, -11], [18, -3.5], [0, 4], [-18, -3.5]] },
+    { points: [[14, -4], [16, -4], [16, 9], [14, 9]] },
+  ],
+};
+
+export function drawLowBlock(w: number, h: number, type?: Exclude<StructureType, 'park'>): BuildingKit {
+  const k = new BuildingKit('normal', 0);
+  k.box({ x0: 0.1, y0: 0.1, x1: w - 0.1, y1: h - 0.1 }, 0, LOW_BLOCK_PX, PAPER, PAPER);
+  const { x, y } = k.point(w / 2, h / 2, LOW_BLOCK_PX);
+  for (const { points, light } of type ? SIGNS[type] : []) k.poly(points.map(([dx, dy]) => ({ x: x + dx, y: y + dy })), light ? PAPER : INK);
+  return k;
+}

@@ -53,6 +53,28 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('is a low block in the views about the ground, also for the pointer, and a park stays as it is', () => {
+    const world = new World(6, 6, { regenerate: false });
+    world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } });
+    world.getStructureMap().addStructure({ type: 'park', footprint: [{ x: 3, y: 3 }], anchor: { x: 3, y: 3 } });
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    depth.update(world);
+    const tops = (view: DataView) => {
+      renderer.render(world, depth, undefined, view);
+      return [...renderer.pickTargets(world)].map(({ silhouette }) => -silhouette.minY);
+    };
+    const [tower, park] = tops('jobs');
+    expect(tower).toBeGreaterThan(60);
+    for (const view of ['traffic', 'land'] as const) {
+      const [low, same] = tops(view);
+      expect(low).toBeLessThan(20);
+      expect(same).toBe(park);
+    }
+    expect(tops('none')).toEqual([tower, park]);
+    renderer.destroy();
+  });
+
   it('sorts a structure by the depth of its anchor, and a park just above the shadows', () => {
     const world = new World(6, 6, { regenerate: false });
     const add = (type: 'water_tower' | 'park', at: number) =>

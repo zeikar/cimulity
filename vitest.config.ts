@@ -93,6 +93,7 @@ export default defineConfig({
         'game/render/visuals/polygon/buildingKit.ts',
         'game/render/visuals/polygon/civicBuildings.ts',
         'game/render/visuals/polygon/zoneBuildings.ts',
+        'game/render/visuals/polygon/lowBlock.ts',
         'game/render/visuals/polygon/centralStationGeometry.ts',
         'game/core/roadNetworkPropagation.ts',
         'game/core/WaterMap.ts',

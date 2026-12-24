@@ -3,3 +3,6 @@
  */
 
 export type DataView = 'none' | 'traffic' | 'jobs' | 'utilities' | 'services' | 'land';
+
+/** Their colours lie on roads and land, which buildings would hide: every building is drawn as a low block. */
+export const LOW_VIEWS: ReadonlySet<DataView> = new Set<DataView>(['traffic', 'land']);

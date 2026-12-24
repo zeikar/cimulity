@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { polygonContains } from '@/game/render/IsoTransform';
+import { drawLowBlock } from './lowBlock';
+import { massingBoxFaces } from './massingGeometry';
+
+const TYPES = ['central_station', 'power_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school'] as const;
+const BLOCK_FACES = 3;
+
+describe('drawLowBlock', () => {
+  it('gives every structure a sign of its own, all of it on the roof', () => {
+    const signs = TYPES.map((type) => {
+      const size = type === 'water_tower' ? 1 : 2;
+      const sign = drawLowBlock(size, size, type).shapes.slice(BLOCK_FACES).map(({ points }) => points);
+      const roof = massingBoxFaces({ x0: 0.1, y0: 0.1, x1: size - 0.1, y1: size - 0.1 }, 9, 0).top;
+      expect(sign.flat().every((p) => polygonContains(roof, p)), type).toBe(true);
+      return JSON.stringify(sign);
+    });
+    expect(new Set(signs).size).toBe(TYPES.length);
+  });
+
+  it('leaves the block of a zone building plain', () => {
+    expect(drawLowBlock(2, 1).shapes).toHaveLength(BLOCK_FACES);
+  });
+});

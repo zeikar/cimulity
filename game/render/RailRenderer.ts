@@ -12,6 +12,7 @@ import { TileType } from '../core/Tile';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
+import { LOW_VIEWS, type DataView } from './dataView';
 import { NO_DATA_COLOR } from './dataViewColors';
 import type { DepthOrder } from './depthOrder';
 import { trainRun, type TrainRun } from './life/trainRun';
@@ -36,7 +37,7 @@ export class RailRenderer {
   private runs: TrainRun[] = [];
   private depthRevision = -1;
   private railRevision = -1;
-  private viewing = false;
+  private view: DataView = 'none';
   /** Everything that the drawings depend on. */
   private key = '';
 
@@ -57,13 +58,14 @@ export class RailRenderer {
     }
   }
 
-  /** Call it once the draw order of the frame is known. `viewing`: a data view is on. */
-  render(world: World, depth: DepthOrder, viewing: boolean): void {
+  /** Call it once the draw order of the frame is known. */
+  render(world: World, depth: DepthOrder, view: DataView): void {
     const rails = world.getRails();
-    if (depth.revision === this.depthRevision && rails.revision === this.railRevision && viewing === this.viewing) return;
+    if (depth.revision === this.depthRevision && rails.revision === this.railRevision && view === this.view) return;
     this.depthRevision = depth.revision;
     this.railRevision = rails.revision;
-    this.viewing = viewing;
+    this.view = view;
+    const viewing = view !== 'none';
 
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
     const lines = railLines(rails, centralStations(world.getStructureMap().iterStructures()));
@@ -77,7 +79,7 @@ export class RailRenderer {
     }))).sort((a, b) => a.tile.x + a.tile.y - b.tile.x - b.tile.y);
 
     const key = JSON.stringify([
-      rails.revision, world.getTerrainRevision(), viewing,
+      rails.revision, world.getTerrainRevision(), view,
       lines.map(({ stops }) => stops.map(({ station, at }) => [station.id, at])),
       pieces.map(({ layer, pillar }) => [layer, pillar]),
     ]);
@@ -100,7 +102,8 @@ export class RailRenderer {
           this.picks.push({ silhouette: silhouetteOf(shapes), tile: { x: tile.x, y: tile.y }, body: decks });
         }
       }
-      for (const gate of tracks.flatMap((track) => track.gates)) {
+      // One would tower over the low block of its station.
+      for (const gate of LOW_VIEWS.has(view) ? [] : tracks.flatMap((track) => track.gates)) {
         const body = this.mount(gateShapes(gate), 0);
         this.picks.push({ silhouette: silhouetteOf(gateShapes(gate)), tile: { x: gate.x, y: gate.y }, body });
         // Like the station that it belongs to.
@@ -122,7 +125,7 @@ export class RailRenderer {
 
   private mount(shapes: Shape[], zIndex: number): Graphics {
     const faces = paintFaces({ shapes });
-    if (!this.viewing) return this.add(faces, zIndex);
+    if (this.view === 'none') return this.add(faces, zIndex);
     const grey = greyContext(faces);
     faces.destroy();
     return this.add(grey, zIndex);

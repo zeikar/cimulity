@@ -87,4 +87,21 @@ describe('ZoneBuildingVisual', () => {
     expect(badge.x).toBeCloseTo(0);
     expect(badge.y).toBeCloseTo(16 - 52 - 2 * ELEVATION_HEIGHT);
   });
+
+  it('draws every building of one size as the same low block while a view asks for it', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const tower: BuildingVisualInput = { ...input, buildingId: 2, type: 'commercial', level: 5, density: 2 };
+    const [home, office] = [input, tower].map((b) => visual.mount(b, parent)) as Graphics[];
+    const own = office.context;
+    visual.low = true;
+    visual.update(input, home);
+    visual.update(tower, office);
+    expect(office.context).toBe(home.context);
+    expect(-visual.getSilhouette(office).minY).toBeLessThan(20);
+    visual.low = false;
+    visual.update(tower, office);
+    expect(office.context).toBe(own);
+    visual.dispose();
+  });
 });

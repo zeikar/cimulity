@@ -83,6 +83,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
 
   const stubBuilding: BuildingVisual = {
     layer: 'building' as const,
+    low: false,
     mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
     update: vi.fn(),
     unmount: vi.fn((o) => o.destroy()),
@@ -125,6 +126,7 @@ describe('TileRenderer — structureRect propagation', () => {
     const mountInputs: BuildingVisualInput[] = [];
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
+      low: false,
       mount: vi.fn((input: BuildingVisualInput, parent: Container) => {
         mountInputs.push(input);
         const o = makeDisplayObject();
@@ -192,6 +194,26 @@ describe('TileRenderer — power and draw order', () => {
     const [front, back] = vi.mocked(mount).mock.results.map((r) => (r.value as Container).zIndex);
     expect(front).toBe(renderer.getDepthOrder().zIndexAt(4, 0));
     expect(back).toBeLessThan(front);
+  });
+});
+
+describe('TileRenderer — low blocks', () => {
+  it('redraws every mounted building once when a view about the ground comes or goes', () => {
+    const world = new World(6, 6, { regenerate: false });
+    world.getMap().getBuildings().addBuilding({
+      type: 'residential', footprint: [{ x: 2, y: 2 }], anchor: { x: 2, y: 2 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 2, y: 2, w: 1, h: 1 },
+    });
+    const registry = makeStubRegistry(makeStubTerrainVisual());
+    const visual = registry.getBuilding('residential');
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), registry);
+    const updates = () => vi.mocked(visual.update).mock.calls.length;
+    renderer.render(world);
+    expect([visual.low, updates()]).toEqual([false, 0]);
+    renderer.render(world, undefined, null, true);
+    renderer.render(world, undefined, null, true);
+    expect([visual.low, updates()]).toEqual([true, 1]);
+    renderer.render(world);
+    expect([visual.low, updates()]).toEqual([false, 2]);
   });
 });
 
@@ -336,6 +358,7 @@ describe('road developedNeighbors wiring', () => {
     for (const t of allTypes) registry.registerTerrain(t, visual);
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
+      low: false,
       mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),

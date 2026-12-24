@@ -58,6 +58,8 @@ export function isDevelopedLand(type: TileType): boolean {
   return isZoneType(type) || DEVELOPED_STRUCTURE_TYPES.has(type);
 }
 
+const BUILDING_TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
+
 /**
  * Build the visual registry: terrain visuals per TileType and the single
  * shared ZoneBuildingVisual instance for all building types.
@@ -86,8 +88,7 @@ export function buildPixiAppRegistry(): VisualRegistry {
 
   // One instance for all building types: its cache is keyed by type.
   const zoneBuilding = new ZoneBuildingVisual();
-  const buildingTypes: BuildingType[] = ['residential', 'commercial', 'industrial'];
-  for (const type of buildingTypes) {
+  for (const type of BUILDING_TYPES) {
     registry.registerBuilding(type, zoneBuilding);
   }
 
@@ -138,6 +139,8 @@ export class TileRenderer {
   private readonly depth = new DepthOrder();
   /** Some building has a tint. */
   private tinted = false;
+  /** Drawn as low blocks. */
+  private low = false;
 
   constructor(
     terrainContainer: Container,
@@ -151,7 +154,7 @@ export class TileRenderer {
   }
 
   /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
-  render(world: World, visibleBounds?: VisibleTileBounds, tintOf: ((building: Building) => number | null) | null = null): void {
+  render(world: World, visibleBounds?: VisibleTileBounds, tintOf: ((building: Building) => number | null) | null = null, low = false): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
     const terrain = world.getTerrain();
@@ -160,6 +163,11 @@ export class TileRenderer {
     const currentRev = world.getTerrainRevision();
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
+    const lowChanged = low !== this.low;
+    if (lowChanged) {
+      this.low = low;
+      for (const type of BUILDING_TYPES) this.registry.getBuilding(type).low = low;
+    }
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
     if (cityChanged) this.depth.update(world);
 
@@ -252,12 +260,12 @@ export class TileRenderer {
 
     // One new building can move the rank of every other, and one cut road can take the power of a
     // whole district, so all of them are looked at.
-    if (cityChanged || viewChanged) {
+    if (cityChanged || viewChanged || lowChanged) {
       for (const [id, { displayObject, powered }] of this.buildingById) {
         const building = map.getBuildings().getBuilding(id);
         if (building === null) continue;
         displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
-        if (isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
+        if (lowChanged || isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
       }
     }
 

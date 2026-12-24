@@ -4,6 +4,7 @@ import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { World } from '../core/World';
 import { frontmostAt } from '../render/buildingPick';
+import type { DataView } from '../render/dataView';
 import { screenToTileWithTerrain } from '../render/IsoTransform';
 import { RailRenderer } from '../render/RailRenderer';
 import { StructureRenderer } from '../render/StructureRenderer';
@@ -26,11 +27,11 @@ function setup() {
   const tiles = new TileRenderer(new Container(), built);
   const structures = new StructureRenderer(built);
   const rails = new RailRenderer(built);
-  const render = (viewing = false) => {
+  const render = (view: DataView = 'none') => {
     tiles.markDirty();
     tiles.render(world);
-    structures.render(world, tiles.getDepthOrder());
-    rails.render(world, tiles.getDepthOrder(), viewing);
+    structures.render(world, tiles.getDepthOrder(), undefined, view);
+    rails.render(world, tiles.getDepthOrder(), view);
   };
   /** The tile that a tool acts on, as PixiApp, GameSession and PointerHandler find it together. */
   const target = (tool: Tool, point: ScreenCoord, hold = new DeckHold(), zoom = 1) => {
@@ -60,7 +61,7 @@ describe('pointing at a drawn track', () => {
     expect(target(Tool.BULLDOZE, above(6.5, 9, DECK))).not.toEqual(at(6, 8));
 
     // In a data view the deck is plainer, and just as much in the way.
-    render(true);
+    render('traffic');
     expect(target(Tool.BULLDOZE, above(6.5, 8.5, DECK))).toEqual(at(6, 8));
 
     // Before the next frame a bulldozed track is still on the screen.
@@ -133,9 +134,18 @@ describe('pointing at a drawn track', () => {
     render();
     // The roof of the gatehouse on the east side of the first station.
     const roof = above(4.8, 8.5, DECK + 17);
-    for (const tool of [Tool.SELECT, Tool.RAIL]) {
+    const stationFor = (tool: Tool) => {
       const { x, y } = target(tool, roof);
-      expect(world.getStructureMap().getStructureAt(x, y)?.anchor, tool).toEqual(at(3, 8));
+      return world.getStructureMap().getStructureAt(x, y)?.anchor;
+    };
+    for (const tool of [Tool.SELECT, Tool.RAIL]) expect(stationFor(tool), tool).toEqual(at(3, 8));
+
+    // It goes with the towers of its station: over a low block there is none.
+    render('jobs');
+    expect(stationFor(Tool.SELECT)).toEqual(at(3, 8));
+    for (const view of ['traffic', 'land'] as const) {
+      render(view);
+      expect(stationFor(Tool.SELECT), view).toBeUndefined();
     }
   });
 });

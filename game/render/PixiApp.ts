@@ -11,7 +11,7 @@ import { HOVER_COLOR, SELECTED_COLOR, SelectionRenderer } from './SelectionRende
 import { ReachRenderer } from './ReachRenderer';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { DataViewOverlay } from './overlays/DataViewOverlay';
-import type { DataView } from './dataView';
+import { LOW_VIEWS, type DataView } from './dataView';
 import { BuildingColors, GROUND_MATRIX, NO_DATA_COLOR, greyGround } from './dataViewColors';
 import { StructureRenderer } from './StructureRenderer';
 import { RailRenderer } from './RailRenderer';
@@ -225,7 +225,7 @@ export class PixiApp {
         if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
       }
       if (this.tileRenderer && this.world) {
-        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: Building) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints());
+        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: Building) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints(), LOW_VIEWS.has(this.dataView));
       }
       if (this.camera && this.app) {
         this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
@@ -239,7 +239,7 @@ export class PixiApp {
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.world, depth, visibleBounds, this.dataView);
       }
-      this.railRenderer?.render(this.world, depth, viewing);
+      this.railRenderer?.render(this.world, depth, this.dataView);
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.world, depth, visibleBounds, viewing);

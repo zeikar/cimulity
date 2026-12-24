@@ -151,6 +151,11 @@ export class BuildingKit {
 
   // ---- plain shapes ----
 
+  /** A point `z` px above the ground, for free lines. */
+  point(x: number, y: number, z: number): Point {
+    return fracToLocal(x, y, z);
+  }
+
   poly(points: Point[], color: number, outline = false): void {
     this.shapes.push({ points, color: this.tone(color), outline });
   }
