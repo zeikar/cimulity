@@ -17,6 +17,7 @@ import type { Point } from './massingGeometry';
 import { hash01 } from './buildingKit';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { STATION } from '../style/buildingColors';
+import { LAMPLIGHT, dusk } from '../style/evening';
 import { inShade, ink, LIGHT, OUTLINE_ALPHA } from '../style/tone';
 
 const { wall: WALL, roof: ROOF, trim: TRIM, clock: CLOCK, hand: CLOCK_HAND, glassLit: GLASS_LIT, glassDark: GLASS_DARK } = STATION;
@@ -27,6 +28,12 @@ const SHADE_LEFT = LIGHT.left;
 const SHADE_RIGHT = LIGHT.right;
 
 const SIDE_WINDOWS = 5;
+
+/** The glass over the way in on the shaded side. */
+const PORTAL_GLASS = inShade(GLASS_LIT, 0.94);
+const LAMPS: ReadonlySet<number> = new Set([GLASS_LIT, PORTAL_GLASS, CLOCK]);
+/** What the evening makes of its colours: windows and clocks have a lamp. */
+export const stationDusk = (color: number): number => (LAMPS.has(color) ? LAMPLIGHT : dusk(color));
 
 function fill(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
   ctx.poly(points.flatMap(({ x, y }) => [x, y])).fill({ color });
@@ -99,7 +106,7 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number, st
   for (let i = 0; i < SIDE_WINDOWS; i++) {
     const mid = (i + 0.5) / SIDE_WINDOWS;
     if (street.includes('SW') && i === (SIDE_WINDOWS - 1) / 2) {
-      drawOpening(ctx, hall.wallSW, [0.39, 0.61], [1, STATION_HALL_WALL_PX], 8, inShade(GLASS_LIT, 0.94), SHADE_LEFT);
+      drawOpening(ctx, hall.wallSW, [0.39, 0.61], [1, STATION_HALL_WALL_PX], 8, PORTAL_GLASS, SHADE_LEFT);
       fill(ctx, wallArch(hall.wallSW, 0.44, 0.56, 14, STATION_HALL_WALL_PX, 0), inShade(GLASS_DARK, SHADE_LEFT));
       continue;
     }

@@ -42,11 +42,13 @@ function fillsOf(shapes: ReadonlyArray<Shape>): Shape[][] {
   return fills.map((fill) => fill.map(({ shape }) => shape));
 }
 
-export function paintFaces(kit: Pick<BuildingKit, 'shapes'>): GraphicsContext {
+/** `light`: what it makes of the colours without a light of their own; none is needed by day. */
+export function paintFaces(kit: Pick<BuildingKit, 'shapes'>, light?: (color: number) => number): GraphicsContext {
   const ctx = new GraphicsContext();
   // Pixi stops batching a context at 200 vertices, and most buildings have more.
   ctx.batchMode = 'batch';
-  for (const shapes of fillsOf(kit.shapes)) {
+  const inLight = light ? kit.shapes.map((shape) => (shape.lit ? shape : { ...shape, color: light(shape.color) })) : kit.shapes;
+  for (const shapes of fillsOf(inLight)) {
     const [{ color, line, outline, alpha = 1 }] = shapes;
     for (const { points } of shapes) ctx.poly(flat(points), line === undefined);
     if (line !== undefined) {
@@ -65,17 +67,20 @@ export function destroySharing(graphics: Graphics): void {
   graphics.destroy();
 }
 
-/** The same drawing without its colours, for a data view to tint. */
-export function greyContext(context: GraphicsContext): GraphicsContext {
-  const grey = context.clone();
-  for (const [i, instruction] of grey.instructions.entries()) {
+/** The same drawing in other colours. */
+export function recolored(context: GraphicsContext, change: (color: number) => number): GraphicsContext {
+  const copy = context.clone();
+  for (const [i, instruction] of copy.instructions.entries()) {
     if (instruction.action === 'texture') continue;
     const { data } = instruction;
     // The clone shares the styles with the original.
-    grey.instructions[i] = { ...instruction, data: { ...data, style: { ...data.style, color: greyOf(data.style.color) } } } as typeof instruction;
+    copy.instructions[i] = { ...instruction, data: { ...data, style: { ...data.style, color: change(data.style.color) } } } as typeof instruction;
   }
-  return grey;
+  return copy;
 }
+
+/** Without its colours, for a data view to tint. */
+export const greyContext = (context: GraphicsContext): GraphicsContext => recolored(context, greyOf);
 
 export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {
   const ctx = new GraphicsContext();

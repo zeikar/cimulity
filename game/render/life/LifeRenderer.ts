@@ -12,15 +12,19 @@ import type { PickTarget } from '../buildingPick';
 import { coreOf, turnOf, type CityView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
 import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
+import { TRAIN } from '../visuals/style/buildingColors';
+import { LAMPLIGHT, duskOnGround } from '../visuals/style/evening';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { CarTraffic, carOpacity, carPose, isInFarLane, seenCar, streetsOf, type Car, type View } from './carTraffic';
-import { CAR_SWATCHES, drawCar } from './carShape';
+import { CAR_LAMPS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
 import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 
 const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES];
+/** What the evening makes of them, in the same order. */
+const EVENING_SWATCHES = SWATCHES.map((color) => (CAR_LAMPS.includes(color) ? color : color === TRAIN.window ? LAMPLIGHT : duskOnGround(color)));
 
 /** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */
 const BEHIND_PILLARS = -0.2;
@@ -72,7 +76,9 @@ export class LifeRenderer {
   private readonly traffic = new CarTraffic();
   /** By z-index. */
   private readonly layers = new Map<number, SwatchMesh>();
-  private readonly texture: Texture;
+  private readonly textures: Record<'day' | 'evening', Texture>;
+  /** The one in use. */
+  private texture: Texture;
   /** Per chimney, until the city changes. */
   private readonly smokeZ = new Map<string, number>();
   private dustZ: ReadonlyMap<Dust, number> = new Map();
@@ -91,10 +97,14 @@ export class LifeRenderer {
   private clock = 0;
 
   constructor(private readonly buildingContainer: Container) {
-    const { pixels, width, height } = colorPicture(SWATCHES);
-    this.texture = new Texture({
-      source: new BufferImageSource({ resource: pixels, width, height, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }),
-    });
+    const swatches = (colors: readonly number[]): Texture => {
+      const { pixels, width, height } = colorPicture(colors);
+      return new Texture({
+        source: new BufferImageSource({ resource: pixels, width, height, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }),
+      });
+    };
+    this.textures = { day: swatches(SWATCHES), evening: swatches(EVENING_SWATCHES) };
+    this.texture = this.textures.day;
   }
 
   /**
@@ -112,7 +122,10 @@ export class LifeRenderer {
     construction: Construction,
     trains: readonly TrainRun[],
     low: boolean,
+    evening: boolean,
   ): void {
+    this.texture = this.textures[evening ? 'evening' : 'day'];
+    for (const { mesh } of this.layers.values()) mesh.texture = this.texture;
     const opacity = clamp01((view.zoom - FADE_ZOOM[0]) / (FADE_ZOOM[1] - FADE_ZOOM[0]));
     if (opacity === 0) {
       this.hide();
@@ -233,6 +246,6 @@ export class LifeRenderer {
 
   destroy(): void {
     this.hide();
-    this.texture.destroy(true);
+    for (const texture of Object.values(this.textures)) texture.destroy(true);
   }
 }

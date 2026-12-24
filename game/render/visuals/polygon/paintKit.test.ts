@@ -44,6 +44,12 @@ describe('paintFaces', () => {
     expect(paintFaces({ shapes }).instructions).toHaveLength(7);
   });
 
+  it('changes every colour to that of the light, but not what has a light of its own', () => {
+    const halved = (color: number) => (color >> 1) & 0x7f7f7f;
+    const drawn = paintFaces({ shapes: [{ points: triangle(0), color: 0xff0000 }, { points: triangle(10), color: 0xff0000, lit: true }] }, halved);
+    expect(painted([drawn]).map(({ color }) => color)).toEqual([0x7f0000, 0xff0000]);
+  });
+
   it('keeps the order of shapes that lie on each other', () => {
     const [red, green] = [0xff0000, 0x00ff00];
     const pile: Shape[] = [{ points: triangle(0), color: red }, { points: triangle(2), color: green }, { points: triangle(3), color: red }, { points: triangle(20), color: green }];

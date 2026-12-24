@@ -7,7 +7,7 @@
  * While muted there is no AudioContext at all.
  */
 
-import { loadMuted, saveMuted } from './mutePreference';
+import { MUTED } from '../storedChoice';
 import { soundVoices } from './sounds';
 import type { SoundName, Voice } from './sounds';
 
@@ -22,7 +22,7 @@ const NOISE_SECONDS = 0.5;
 const GESTURES = ['pointerdown', 'pointerup', 'keydown'] as const;
 
 export class SoundPlayer {
-  private muted = loadMuted();
+  private muted = MUTED.load();
   private unavailable = false;
   private ctx: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
@@ -40,7 +40,7 @@ export class SoundPlayer {
   /** Call from a click or key press: turning sound on has to create the AudioContext. */
   setMuted(muted: boolean): void {
     this.muted = muted;
-    saveMuted(muted);
+    MUTED.save(muted);
     if (muted) this.closeContext();
     else this.unlock();
   }

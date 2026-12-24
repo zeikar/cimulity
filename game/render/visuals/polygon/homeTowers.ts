@@ -229,10 +229,10 @@ function roundWindows(k: BuildingKit, x: number, y: number, radius: number, z: n
   const at = onCircle(x, y, radius);
   for (let i = 0; i < count; i++) {
     const [from, to] = [0.03 + (0.94 * (i + 0.66)) / count, 0.03 + (0.94 * (i + 0.3)) / count];
-    const lit = hash01(k.seed, 8, i, floor) < WINDOWS.share;
+    const lit = k.isLit(hash01(k.seed, 8, i, floor), WINDOWS.share);
     const light = (from + to) / 2 > ROUND_SHADE_FROM ? LIGHT.left : LIGHT.right;
     const color = inShade(lit ? WINDOWS.lit : WINDOWS.dark, lit ? 0.9 + 0.1 * light : light);
-    k.glassPoly([at(from, z + 10), at(to, z + 10), at(to, z + 2), at(from, z + 2)], color, light, hash01(k.seed, 13, i, floor));
+    k.glassPoly([at(from, z + 10), at(to, z + 10), at(to, z + 2), at(from, z + 2)], color, light, hash01(k.seed, 13, i, floor), lit);
   }
 }
 

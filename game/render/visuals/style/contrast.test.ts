@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, GLASS_LIT, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
 } from './buildingColors';
+import { LAMPLIGHT, dusk, duskOnGround } from './evening';
 import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
@@ -63,6 +64,12 @@ describe('colours that must be told apart, also without red and green', () => {
     ['a dusty pane and the glass of an office', [DUSTY_GLASS], glass, 8],
     ['a dusty pane and one without power', [DUSTY_GLASS], [NO_POWER_GLASS], 15],
     ['the same two in the shade', [inShade(DUSTY_GLASS, LIGHT.left)], [glassInShade(NO_POWER_GLASS, LIGHT.left)], 15],
+    ['in the evening a window with a lamp and any other', [LAMPLIGHT], [NO_POWER_GLASS, DUSTY_GLASS, ...glass, HOME_WINDOWS.dark, SHOP_WINDOWS.dark, CIVIC_WINDOWS.dark].map(dusk), 15],
+    ['in the evening a window with a lamp and any wall', [LAMPLIGHT], walls.map(dusk), 10],
+    ['in the evening a pane without power and any wall', [dusk(NO_POWER_GLASS)], walls.map(dusk), 13],
+    ['in the evening an empty zone and grass', [home, shop, plant].map(duskOnGround), [duskOnGround(GRASS.base)], 5],
+    ['in the evening an empty zone and its line and signs', [home, shop, plant].map(duskOnGround), [duskOnGround(ZONE_MARK.color)], 10],
+    ['in the evening road and pavement', [duskOnGround(ROAD.asphalt)], [duskOnGround(PAVEMENT.base)], 13],
   ])('%s', (_, a, b, least) => {
     expect(worst(a, b)).toBeGreaterThan(least);
   });

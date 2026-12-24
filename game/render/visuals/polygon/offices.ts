@@ -292,7 +292,7 @@ const TOWERS: readonly Tower[] = [
     const [x, y] = [r.x0 + 0.06, r.y0 + 0.06];
     // Dark: before a pale tower the lamp would hang in the air.
     k.line([k.point(x, y, top - 2), k.point(x, y, top + 16)], METAL_DARK, 1.6);
-    k.round(x, y, [[top + 15, 0.03, SIGNS[0]], [top + 18, 0.03, 0]], SIGNS[0], 5);
+    k.shining(() => k.round(x, y, [[top + 15, 0.03, SIGNS[0]], [top + 18, 0.03, 0]], SIGNS[0], 5));
   },
   // Round, with a lit ring and a dome.
   (k, r, z0, top, _axis, s) => {
@@ -300,7 +300,7 @@ const TOWERS: readonly Tower[] = [
     const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
     const eave = top - 16;
     k.drum(x, y, radius, z0, eave - z0, Math.round((eave - z0) / 13), 7, { wall: mix(s.second, WHITE, 0.4), roof: s.roof, ...roundGlass(s), fill: 0.72 });
-    k.round(x, y, [[eave, radius * 0.8, k.glass(CROWN_LIGHT)], [eave + 5, radius * 0.8, 0]], s.roof, 10);
+    k.shining(() => k.round(x, y, [[eave, radius * 0.8, k.glass(CROWN_LIGHT)], [eave + 5, radius * 0.8, 0]], s.roof, 10));
     k.round(x, y, [[eave + 5, radius * 0.8, COPPER], [eave + 11, radius * 0.6, COPPER], [top, radius * 0.12, 0]], COPPER, 8);
     k.round(x, y, [[top, 0.025, MAST], [top + 14, 0.008, 0]], WHITE, 4);
   },
@@ -408,7 +408,8 @@ function panes(k: BuildingKit, w: Wall, z0: number, z1: number, row: number, gla
     const u = 0.04 + du * (i + (1 - fill) / 2);
     const sheen = sheenAt((u + (du * fill) / 2) * w.tiles * 32, (z0 + z1) / 2, w.side);
     const color = glassInShade(mix(glass, GLASS_LIT, sheen), w.shade);
-    k.glassPoly([w.at(u, z1), w.at(u + du * fill, z1), w.at(u + du * fill, z0), w.at(u, z0)], color, w.shade, rollOf(k, w, i, row));
+    const roll = rollOf(k, w, i, row);
+    k.glassPoly([w.at(u, z1), w.at(u + du * fill, z1), w.at(u + du * fill, z0), w.at(u, z0)], color, w.shade, roll, k.isLit(roll, 0));
   }
 }
 
@@ -445,8 +446,8 @@ function glassSheet(k: BuildingKit, w: Wall, z0: number, storey: number, count: 
   const n = Math.max(1, Math.round(((u1 - u0) * px) / pitch));
   for (let floor = 0; floor < count; floor++) {
     const z = z0 + storey * floor;
-    const cell = (i: number, from: number, to: number): Point[] => {
-      const [a, b] = [u0 + ((u1 - u0) * i) / n, u0 + ((u1 - u0) * (i + 1)) / n];
+    const cell = (i: number, from: number, to: number, cells = 1): Point[] => {
+      const [a, b] = [u0 + ((u1 - u0) * i) / n, u0 + ((u1 - u0) * (i + cells)) / n];
       return [w.at(a, z + to), w.at(b, z + to), w.at(b, z + from), w.at(a, z + from)];
     };
     if (isDerelict) {
@@ -454,6 +455,12 @@ function glassSheet(k: BuildingKit, w: Wall, z0: number, storey: number, count: 
     } else if (floor % 2) {
       // A pane here and there with its blind down.
       k.glassPoly(cell(Math.floor(hash01(k.seed, 5, w.side === 'SW' ? 1 : 2, row + floor) * n), storey * 0.45, storey - 1), sky(0.28), w.shade);
+    }
+    // People work side by side, so the lamps are on in runs of panes.
+    const roll = (salt: number): number => hash01(k.seed, salt, w.side === 'SW' ? 1 : 2, row + floor);
+    if (k.hasLight && k.isLit(roll(21), 0)) {
+      const cells = Math.ceil(n * (0.35 + 0.65 * roll(22)));
+      k.glassPoly(cell(Math.floor(roll(23) * (n - cells + 1)), storey * 0.24, storey - 1.6, cells), glass, w.shade, 1, true);
     }
     if (floor > 0) k.poly([w.at(u0, z + width / 2), w.at(u1, z + width / 2), w.at(u1, z - width / 2), w.at(u0, z - width / 2)], glassInShade(line, w.shade));
   }
@@ -524,8 +531,12 @@ function roofSign(k: BuildingKit, r: FracRect, z: number, height: number, { sign
     const [from, to] = axis === 'x' ? [r.x0, r.x1] : [r.y0, r.y1];
     const margin = (to - from) * 0.16;
     const edge = axis === 'y' ? r.x1 - 0.1 : side === 'away' ? r.y0 + 0.1 : r.y1 - 0.1;
-    const board = k.prop(rectOnAxis(axis, [from + margin, to - margin], [edge - 0.07, edge]), z, height, sign, WHITE);
-    if (side !== 'away') k.patch(axis === 'x' ? board.sw : board.se, 0.12, 0.88, height * 0.35, height * 0.65, WHITE);
+    const draw = (): void => {
+      const board = k.prop(rectOnAxis(axis, [from + margin, to - margin], [edge - 0.07, edge]), z, height, sign, WHITE);
+      if (side !== 'away') k.patch(axis === 'x' ? board.sw : board.se, 0.12, 0.88, height * 0.35, height * 0.65, WHITE);
+    };
+    if (side === 'away') draw();
+    else k.shining(draw);
   });
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { BOARD, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildingColors';
-import { BuildingKit, type Shape } from './buildingKit';
+import { BuildingKit, type Condition, type Shape } from './buildingKit';
 
 const RECT = { x0: 0, y0: 0, x1: 1, y1: 1 };
 const edgesOf = (shapes: Shape[], isRim: boolean) =>
@@ -18,6 +18,35 @@ describe('the lines of a solid', () => {
     const k = new BuildingKit('normal', 1);
     draw(k);
     expect([edgesOf(k.shapes, true), edgesOf(k.shapes, false)]).toEqual([rims, folds]);
+  });
+});
+
+describe('a building in the evening', () => {
+  const draw = (condition: Condition, evening: boolean, share?: number) => {
+    const k = new BuildingKit(condition, 7, evening);
+    const { se } = k.walls({ ...RECT, y1: 4 }, 0, 200);
+    for (let row = 0; row < 20; row++) k.windows(se, row * 10, row * 10 + 6, row, { lit: 0xffffff, dark: 0x808080, share });
+    k.shining(() => k.flat(RECT, 200, 0x123456));
+    k.flat(RECT, 210, 0x123456);
+    return k.shapes;
+  };
+  const lamps = (shapes: Shape[]) => shapes.map(({ lit }) => lit === true);
+
+  it('has a lamp behind half of its windows, also behind all that are bright by day', () => {
+    for (const share of [0.1, 0.5, 0.8]) {
+      const [day, evening] = [draw('normal', false, share), draw('normal', true, share)];
+      const lit = lamps(evening);
+      const windows = lit.slice(0, -2);
+      expect(Math.abs(windows.filter(Boolean).length / windows.length - Math.max(share, 0.5))).toBeLessThan(0.08);
+      expect(day.slice(0, -2).every(({ color }, i) => color !== 0xffffff || lit[i])).toBe(true);
+      expect(day.map(({ points }) => points)).toEqual(evening.map(({ points }) => points));
+      expect(lit.slice(-2)).toEqual([true, false]);
+    }
+  });
+
+  it('is dark without power or people, and has no light of its own by day', () => {
+    for (const shapes of [draw('unpowered', true), draw('derelict', true), draw('normal', false)]) expect(lamps(shapes)).not.toContain(true);
+    expect(draw('unpowered', true)).toEqual(draw('unpowered', false));
   });
 });
 

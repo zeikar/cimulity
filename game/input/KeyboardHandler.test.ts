@@ -84,12 +84,12 @@ describe('KeyboardHandler', () => {
     expect(onToolChange).not.toHaveBeenCalled();
   });
 
-  it('draws the buildings low with x, once while it is held', () => {
-    const onLowToggle = vi.fn();
-    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle, onLowToggle });
-    fire('x');
-    fire('x', null, { repeat: true });
-    expect(onLowToggle).toHaveBeenCalledOnce();
+  it.each([['draws the buildings low', 'x', 'onLowToggle'], ['switches the light of the evening', 'z', 'onEveningToggle']] as const)('%s with %s, once while it is held', (_, key, callback) => {
+    const toggle = vi.fn();
+    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle, [callback]: toggle });
+    fire(key);
+    fire(key, null, { repeat: true });
+    expect(toggle).toHaveBeenCalledOnce();
     expect(onToolChange).not.toHaveBeenCalled();
   });
 

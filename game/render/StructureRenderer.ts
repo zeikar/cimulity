@@ -16,15 +16,17 @@ import type { Mass } from './visuals/polygon/buildingKit';
 import { drawCivicBuilding, type ParkGround } from './visuals/polygon/civicBuildings';
 import { parkJoins, parkPlan } from './visuals/polygon/decorationPlacement';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
-import { drawCentralStation } from './visuals/polygon/drawCentralStation';
+import { drawCentralStation, stationDusk } from './visuals/polygon/drawCentralStation';
 import { streetOf, type Street } from './streetSides';
-import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './visuals/polygon/paintKit';
+import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow, recolored } from './visuals/polygon/paintKit';
+import { dusk, duskOnGround } from './visuals/style/evening';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { NO_DATA_COLOR, isSource } from './dataViewColors';
 
 /** Shared by all structures of a type that look the same. */
 interface Drawing {
+  evening: boolean;
   /** The drawing in its own colours, and the grey one once a data view has shown it. */
   faces: GraphicsContext;
   grey?: GraphicsContext;
@@ -50,14 +52,15 @@ interface Entry {
 const VARIANTS = 4;
 
 /** What the look depends on beside the type and the variant. */
-interface Place { street: Street; ground?: ParkGround }
+interface Place { evening: boolean; street: Street; ground?: ParkGround }
 
-const lookOf = ({ street, ground }: Place): string => (ground ? [ground.look, ...ground.joins].join() : street);
+const EVENING_LOOK = 'evening,';
+const lookOf = ({ evening, street, ground }: Place): string => (evening ? EVENING_LOOK : '') + (ground ? [ground.look, ...ground.joins].join() : street);
 
-function placeOf(world: CityView, structure: Structure): Place {
-  if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure) };
+function placeOf(world: CityView, structure: Structure, evening: boolean): Place {
+  if (structure.type === 'park') return { evening, street: 'away', ground: parkGround(world, structure) };
   // A water tower is the same from every side.
-  return { street: structure.type === 'water_tower' ? 'away' : streetOf(world, { ...structure.anchor, ...structureFootprintSize(structure.type) }) };
+  return { evening, street: structure.type === 'water_tower' ? 'away' : streetOf(world, { ...structure.anchor, ...structureFootprintSize(structure.type) }) };
 }
 
 function entryOf({ type, anchor }: Structure, drawing: Drawing, look: string): Entry {
@@ -79,14 +82,24 @@ function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: 
   return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette };
 }
 
-function draw(type: StructureType, variant: number, { street, ground }: Place): Drawing {
+function draw(type: StructureType, variant: number, { evening, street, ground }: Place): Drawing {
   if (type === 'central_station') {
-    const faces = new GraphicsContext();
+    let faces = new GraphicsContext();
     drawCentralStation(faces, variant, street);
-    return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
+    if (evening) {
+      const byDay = faces;
+      faces = recolored(byDay, stationDusk);
+      byDay.destroy();
+    }
+    return { evening, faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
   }
-  const kit = drawCivicBuilding(type, variant, street, ground);
-  return { faces: paintFaces(kit), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes), masses: kit.masses };
+  const kit = drawCivicBuilding(type, variant, street, evening, ground);
+  const light = evening ? (type === 'park' ? duskOnGround : dusk) : undefined;
+  return { evening, faces: paintFaces(kit, light), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes), masses: kit.masses };
+}
+
+function destroyDrawing({ faces, grey, block, shadow }: Drawing): void {
+  for (const context of [faces, grey, block?.faces, shadow]) context?.destroy();
 }
 
 /** The look follows the place in core; the open sides are those of the picture. */
@@ -96,10 +109,10 @@ function parkGround(world: CityView, { id, anchor }: Structure): ParkGround {
   return { look: parkPlan(x, y, id, isPark(coreOf(world).getMap())).look, joins: parkJoins(anchor.x, anchor.y, isPark(world.getMap())) };
 }
 
-function blockOf(type: Exclude<StructureType, 'park'>): { faces: GraphicsContext; silhouette: Silhouette } {
+function blockOf(type: Exclude<StructureType, 'park'>, evening: boolean): { faces: GraphicsContext; silhouette: Silhouette } {
   const { w, h } = structureFootprintSize(type);
   const kit = drawLowBlock(w, h, type);
-  return { faces: paintFaces(kit), silhouette: silhouetteOf(kit.shapes) };
+  return { faces: paintFaces(kit, evening ? dusk : undefined), silhouette: silhouetteOf(kit.shapes) };
 }
 
 /** What it covers as it is drawn now. */
@@ -113,8 +126,9 @@ function destroyEntry({ body, shadow }: Entry): void {
 
 export class StructureRenderer {
   private readonly byId = new Map<number, Entry>();
-  /** By type, variant and street, or by the look of a park. So few that they are kept. */
+  /** By type, variant and street, or by the look of a park. So few that they are kept as long as the light stays the same. */
   private readonly drawings = new Map<string, Drawing>();
+  private evening = false;
   /** What a tool changed since the last frame. */
   private readonly changed = new Set<string>();
 
@@ -129,7 +143,7 @@ export class StructureRenderer {
     return this.changed.has(`${x},${y}`);
   }
 
-  render(world: CityView, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none', low = LOW_VIEWS.has(view)): void {
+  render(world: CityView, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none', low = LOW_VIEWS.has(view), evening = false): void {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
     const placed: Entry[] = [];
@@ -140,7 +154,7 @@ export class StructureRenderer {
 
       let entry = this.byId.get(structure.id);
       const isNew = entry === undefined;
-      const place = placeOf(world, structure);
+      const place = placeOf(world, structure, evening);
       const look = lookOf(place);
       // World.reset restarts the ids, so an id can come back as another type.
       if (entry !== undefined && entry.type !== structure.type) {
@@ -162,7 +176,7 @@ export class StructureRenderer {
       const grey = view !== 'none' && !isSource(view, structure.type);
       // A park is ground.
       const { drawing } = entry;
-      const block = low && structure.type !== 'park' ? (drawing.block ??= blockOf(structure.type)) : null;
+      const block = low && structure.type !== 'park' ? (drawing.block ??= blockOf(structure.type, evening)) : null;
       entry.shadow.visible = block === null;
       const context = block ? block.faces : grey ? (drawing.grey ??= greyContext(drawing.faces)) : drawing.faces;
       if (entry.body.context !== context) entry.body.context = context;
@@ -184,6 +198,14 @@ export class StructureRenderer {
       this.construction.forget(entry.resize);
       destroyEntry(entry);
       this.byId.delete(id);
+    }
+    if (evening !== this.evening) {
+      this.evening = evening;
+      for (const [key, drawing] of this.drawings) {
+        if (drawing.evening === evening) continue;
+        destroyDrawing(drawing);
+        this.drawings.delete(key);
+      }
     }
     this.changed.clear();
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
@@ -217,7 +239,7 @@ export class StructureRenderer {
   destroy(): void {
     for (const entry of this.byId.values()) destroyEntry(entry);
     this.byId.clear();
-    for (const { faces, grey, block, shadow } of this.drawings.values()) for (const context of [faces, grey, block?.faces, shadow]) context?.destroy();
+    for (const drawing of this.drawings.values()) destroyDrawing(drawing);
     this.drawings.clear();
     // buildingContainer is owned by PixiApp.
   }

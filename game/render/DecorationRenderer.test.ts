@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Container, Texture, type Sprite } from 'pixi.js';
 import { TileType, createTile } from '../core/Tile';
+import { GROUND_LIGHT } from './visuals/style/evening';
 import { World } from '../core/World';
 import { seenFrom } from './cityView';
 import { DecorationRenderer } from './DecorationRenderer';
@@ -18,7 +19,7 @@ vi.mock('./visuals/polygon/faceTexture', () => {
   };
   return {
     getTreeTexture: (variant: number) => named(`tree-${variant}`), getGroundSprite: named, getBenchTexture: () => named('bench'),
-    getFlowerbedTexture: () => named('flowerbed'), getGreyTexture: (texture: Texture) => texture,
+    getFlowerbedTexture: () => named('flowerbed'), getGreyTexture: (texture: Texture) => texture, getGlowTexture: () => named('glow'),
   };
 });
 
@@ -113,6 +114,33 @@ describe('DecorationRenderer', () => {
     const faded = drawn(town(), 0, 0.6).filter(({ sprite }) => sprite.alpha < 1);
     expect(kinds(faded)).toEqual(new Set(['lamp', 'planter']));
     for (const { sprite } of faded) expect(sprite.alpha).toBeCloseTo(0.4);
+  });
+
+  it('has two glows at every lamp with power in the evening, which fade with it and go with the day', () => {
+    const world = town();
+    const powered = vi.spyOn(world.getPowerMap(), 'isPowered').mockImplementation((x) => x < 10);
+    const depth = new DepthOrder();
+    depth.update(world);
+    const container = new Container();
+    const renderer = new DecorationRenderer(container);
+    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+    const draw = (evening: boolean, zoom = 1) => {
+      renderer.render(world, depth, { terrain: all, buildings: all }, false, zoom, evening);
+      const of = (label: string) => (container.children as Sprite[]).filter(({ texture }) => texture.label === label);
+      return { lamps: of('lamp'), glows: of('glow'), trees: of('tree-0') };
+    };
+    const day = draw(false);
+    expect([day.glows.length, day.trees[0].tint]).toEqual([0, 0xffffff]);
+    const { lamps, glows, trees } = draw(true, 0.6);
+    const lit = lamps.filter(({ tint }) => tint === 0xffffff);
+    expect(lit.length).toBeGreaterThan(2);
+    expect(lamps.length).toBeGreaterThan(lit.length);
+    expect(glows).toHaveLength(2 * lit.length);
+    for (const { alpha } of glows) expect(alpha).toBeCloseTo(0.4);
+    expect(trees[0].tint).toBe(GROUND_LIGHT);
+    expect(draw(false)).toMatchObject({ glows: [], trees: { 0: { tint: 0xffffff } } });
+    powered.mockRestore();
+    renderer.destroy();
   });
 
   it('does not fade a tree that takes the place of a lamp', () => {

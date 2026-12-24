@@ -1,4 +1,4 @@
-/** How the map is looked at: a turn to either side, and all buildings low. Once it is turned, a small map joins the buttons and leads back. */
+/** How the map is looked at: a turn to either side, all buildings low, and the light of the evening. Once it is turned, a small map joins the buttons and leads back. */
 
 import { useEffect, useState } from 'react';
 import type { Direction } from '@/game/render/turn';
@@ -18,15 +18,20 @@ export interface ViewButtonsProps {
   low: boolean;
   /** The data view draws all buildings low by itself. */
   always: boolean;
+  evening: boolean;
+  /** A data view is on, which is drawn by day. */
+  byDay: boolean;
   /** By quarters, clockwise on the screen. */
   onTurn: (quarters: number) => void;
   onTurnBack: () => void;
   onLowToggle: () => void;
+  onEveningToggle: () => void;
 }
 
-export function ViewButtons({ direction, low, always, onTurn, onTurnBack, onLowToggle }: ViewButtonsProps) {
+export function ViewButtons({ direction, low, always, evening, byDay, onTurn, onTurnBack, onLowToggle, onEveningToggle }: ViewButtonsProps) {
   const [cx, cy] = FIRST_CORNER[direction];
   const pressed = low || always;
+  const isEvening = evening && !byDay;
   const [back, setBack] = useState(direction !== 0);
   if (direction !== 0 && !back) setBack(true);
   useEffect(() => {
@@ -49,6 +54,7 @@ export function ViewButtons({ direction, low, always, onTurn, onTurnBack, onLowT
       <button className={SQUARE} title="Turn the map left (< key)" aria-label="Turn the map left" aria-keyshortcuts="," onClick={() => onTurn(-1)}><Glyph name="turnLeft" className="size-6" /></button>
       <button className={SQUARE} title="Turn the map right (> key)" aria-label="Turn the map right" aria-keyshortcuts="." onClick={() => onTurn(1)}><Glyph name="turnRight" className="size-6" /></button>
       <button className={`${SQUARE} ${pressed ? ON : ''}`} title={always ? 'This view draws all buildings low' : 'Low buildings (X)'} aria-label="Low buildings" aria-keyshortcuts="X" aria-pressed={pressed} disabled={always} onClick={onLowToggle}><Glyph name="low" className="size-6" /></button>
+      <button className={`${SQUARE} ${isEvening ? ON : ''}`} title={byDay ? 'This view is always by day' : 'Evening light (Z)'} aria-label="Evening light" aria-keyshortcuts="Z" aria-pressed={isEvening} disabled={byDay} onClick={onEveningToggle}><Glyph name="evening" className="size-6" /></button>
     </div>
   );
 }

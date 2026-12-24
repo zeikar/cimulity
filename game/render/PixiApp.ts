@@ -25,6 +25,7 @@ import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR, TILE_COLORS } from './visuals/palette';
+import { GROUND_LIGHT, dusk, duskOnGround } from './visuals/style/evening';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
@@ -119,6 +120,9 @@ export class PixiApp {
   private low = false;
   /** Whether the last frame drew low. */
   private drawnLow = false;
+  /** The player's own choice; a data view is always drawn by day. */
+  private evening = false;
+  private drawnEvening = false;
   /** The city itself. Every tile that comes in or goes out of this class is one of its tiles. */
   private world: World;
   private turn: Turn;
@@ -250,11 +254,11 @@ export class PixiApp {
     // Render initial frame
     this.centerOn(startTile(this.world));
     const visibleBounds = this.computeVisibleBounds();
-    this.tileRenderer.render(this.city, visibleBounds);
+    this.tileRenderer.render(this.city, visibleBounds, null, false, 1, 'none', this.evening);
     const depth = this.tileRenderer.getDepthOrder();
-    this.structureRenderer.render(this.city, depth, visibleBounds);
+    this.structureRenderer.render(this.city, depth, visibleBounds, 'none', false, this.evening);
     if (this.decorationRenderer && this.world && visibleBounds) {
-      this.decorationRenderer.render(this.city, depth, visibleBounds, false);
+      this.decorationRenderer.render(this.city, depth, visibleBounds, false, 1, this.evening);
     }
 
     // Setup render loop
@@ -267,6 +271,10 @@ export class PixiApp {
       const low = this.low || LOW_VIEWS.has(this.dataView);
       const lowChanged = low !== this.drawnLow;
       this.drawnLow = low;
+      // The colours of a data view are data.
+      const evening = this.evening && !viewing;
+      const lightChanged = evening !== this.drawnEvening;
+      this.drawnEvening = evening;
       const changed = this.changedTiles.map((tile) => this.turn.tile(tile));
       this.changedTiles = [];
       this.tileRenderer?.markTilesChanged(changed);
@@ -274,19 +282,23 @@ export class PixiApp {
       if (this.app && this.camera) {
         // After a long gap, as in a tab that was hidden, half the city would rise at once.
         const live = this.app.ticker.elapsedMS < 1000;
+        // Scaffolding keeps the light it was put up in, so that is over with the light.
+        if (lightChanged) construction.step(0, false);
         construction.step(this.app.ticker.deltaMS / 1000, live && !viewing && !low && !this.reducedMotion.matches && this.camera.getZoom() > FADE_ZOOM[0]);
       }
       const colorOf = this.buildingColors.of(this.dataView, this.world);
-      if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) {
+      if (this.groundContainer && this.groundFilter && (lightChanged || viewing !== Boolean(this.groundContainer.filters?.length))) {
         this.groundContainer.filters = viewing ? [this.groundFilter] : [];
-        if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
+        this.groundContainer.tint = evening ? GROUND_LIGHT : 0xffffff;
+        if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : evening ? duskOnGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
       }
       if (this.tileRenderer && this.world) {
         const reached = this.reachRenderer?.tints();
+        const inLight = evening ? dusk : (color: number) => color;
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR
-          : low ? (building: BuildingView) => reached?.(building) ?? (building.abandoned ? ABANDONED_COLOR : USE_COLORS[building.type])
+          : low ? (building: BuildingView) => reached?.(building) ?? inLight(building.abandoned ? ABANDONED_COLOR : USE_COLORS[building.type])
           : reached;
-        this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom(), this.dataView);
+        this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom(), this.dataView, evening);
       }
       if (this.camera && this.app) {
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
@@ -298,19 +310,19 @@ export class PixiApp {
         if (!viewing) this.reachRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()), this.turn);
       }
       if (this.structureRenderer && this.world) {
-        this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
+        this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low, evening);
       }
-      this.railRenderer?.render(this.city, depth, this.dataView, low);
+      this.railRenderer?.render(this.city, depth, this.dataView, low, evening);
       // onTurn and onLow have the pointer picked again, and a press must not mean what is at its place now.
       if (this.renderSeeThrough() && !turned && !lowChanged) this.callbacks.onSeeThrough();
-      this.scaffoldRenderer?.render(construction, depth);
+      this.scaffoldRenderer?.render(construction, depth, evening);
       if (this.decorationRenderer && this.world && visibleBounds) {
-        this.decorationRenderer.render(this.city, depth, visibleBounds, viewing, this.camera?.getZoom());
+        this.decorationRenderer.render(this.city, depth, visibleBounds, viewing, this.camera?.getZoom(), evening);
       }
       if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
-        this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? [], low);
+        this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? [], low, evening);
         this.moveWater(seconds);
       }
       if (!viewing) this.dataViewOverlay?.clear();
@@ -555,6 +567,11 @@ export class PixiApp {
   /** Draw every building as a low block, whatever the data view, or as it is; the next frame does. */
   setLow(low: boolean): void {
     this.low = low;
+  }
+
+  /** Draw the city in the light of the evening, or by day; the next frame does. */
+  setEvening(evening: boolean): void {
+    this.evening = evening;
   }
 
   /** Show what a building reaches, or nothing for null. */

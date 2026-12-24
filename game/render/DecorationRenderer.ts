@@ -34,7 +34,9 @@ import { clamp01 } from './life/quadWriter';
 import {
   STREET_TREE_SCALE, beachObject, landTreesForCell, parkObjectsForCell, parkPlan, pavementObjects, streetTreeForCell, type DecoKind,
 } from './visuals/polygon/decorationPlacement';
-import { getBenchTexture, getFlowerbedTexture, getGreyTexture, getGroundSprite, getTreeTexture } from './visuals/polygon/faceTexture';
+import { SHADOW_Z } from './visuals/polygon/paintKit';
+import { GROUND_LIGHT } from './visuals/style/evening';
+import { getBenchTexture, getFlowerbedTexture, getGlowTexture, getGreyTexture, getGroundSprite, getTreeTexture } from './visuals/polygon/faceTexture';
 
 function resolveTexture(kind: DecoKind): Texture | null {
   switch (kind) {
@@ -66,6 +68,12 @@ const FOOT = { x: 24 / 48, y: 52 / 60 };
 /** Lamps are gone below the first zoom and fully there from the second. Later than the cars: from afar thin poles are only ticks. */
 const LAMP_FADE = [0.5, 0.75] as const;
 
+/** The glass of a lamp above its foot, the light round it and the light on the ground, as parts of 64 px. The ground is what lies flat: parks too. */
+const LAMP_HEAD_PX = 17.2;
+const HALO = { x: 0.6, y: 0.6 };
+const POOL = { x: 2, y: 1 };
+const POOL_Z = SHADOW_Z + 2;
+
 /** Between the ground and the buildings, which a view is about more often. */
 const GREY_TINT = 0xe4e4e4;
 
@@ -76,6 +84,7 @@ export class DecorationRenderer {
   private lamps: Sprite[] = [];
   private lampAlpha = 1;
   private grey = false;
+  private evening = false;
   /** Everything that the sprites depend on. */
   private drawnFor = '';
 
@@ -84,7 +93,7 @@ export class DecorationRenderer {
   }
 
   /** Skips silently when the texture is not loaded, and tries again in the next frame. */
-  private mountOrUpdate(key: string, kind: DecoKind, at: ScreenCoord, zIndex: number, visibleKeys: Set<string>, scale = 1, mirrored = false): void {
+  private mountOrUpdate(key: string, kind: DecoKind, at: ScreenCoord, zIndex: number, visibleKeys: Set<string>, scale = 1, mirrored = false, lit = false): void {
     const tex = resolveTexture(kind);
     if (tex === null) {
       this.drawnFor = '';
@@ -99,11 +108,8 @@ export class DecorationRenderer {
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
     }
-    const texture = this.grey ? getGreyTexture(tex) : tex;
-    if (sprite.texture !== texture) {
-      sprite.texture = texture;
-      sprite.tint = this.grey ? GREY_TINT : 0xffffff;
-    }
+    sprite.texture = this.grey ? getGreyTexture(tex) : tex;
+    sprite.tint = this.grey ? GREY_TINT : this.evening && !lit ? GROUND_LIGHT : 0xffffff;
     sprite.scale.set(mirrored ? -scale : scale, scale);
     // Every time, in case terrain elevation changed under the tile.
     sprite.position.set(at.x, at.y);
@@ -112,10 +118,27 @@ export class DecorationRenderer {
     const fades = kind === 'lamp' || kind === 'planter';
     sprite.alpha = fades ? this.lampAlpha : 1;
     if (fades) this.lamps.push(sprite);
+    if (!lit) return;
+    this.mountGlow(`${key}:halo`, { x: at.x, y: at.y - LAMP_HEAD_PX }, zIndex, HALO, visibleKeys);
+    this.mountGlow(`${key}:pool`, at, POOL_Z, POOL, visibleKeys);
   }
 
-  /** `grey`: a data view is on. */
-  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean, zoom = 1): void {
+  private mountGlow(key: string, at: ScreenCoord, zIndex: number, scale: ScreenCoord, visibleKeys: Set<string>): void {
+    visibleKeys.add(key);
+    let glow = this.byKey.get(key);
+    if (!glow) {
+      glow = new Sprite({ texture: getGlowTexture(), anchor: 0.5, scale });
+      this.buildingContainer.addChild(glow);
+      this.byKey.set(key, glow);
+    }
+    glow.position.set(at.x, at.y);
+    glow.zIndex = zIndex;
+    glow.alpha = this.lampAlpha;
+    this.lamps.push(glow);
+  }
+
+  /** `grey`: a data view is on. `evening`: the lamps shine where there is power. */
+  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean, zoom = 1, evening = false): void {
     const lampAlpha = clamp01((zoom - LAMP_FADE[0]) / (LAMP_FADE[1] - LAMP_FADE[0]));
     if (lampAlpha !== this.lampAlpha) {
       this.lampAlpha = lampAlpha;
@@ -124,11 +147,12 @@ export class DecorationRenderer {
     const core = coreOf(world);
     const turn = turnOf(world);
     const rails = core.getRails();
-    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0].join();
+    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0, evening].join();
     if (drawnFor === this.drawnFor) return;
     this.drawnFor = drawnFor;
 
     this.grey = grey;
+    this.evening = evening;
     this.lamps = [];
     const terrain = world.getTerrain();
     const visibleKeys = new Set<string>();
@@ -141,12 +165,12 @@ export class DecorationRenderer {
       this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + lean.y * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored);
     };
     /** On the ground at a point of core on the tile `x`, `y` of the picture, also on a slope. */
-    const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number) => {
+    const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number, lit = false) => {
       const point = turn.point(corePoint);
       const [u, v] = [point.x - x, point.y - y];
       const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(x, y);
       const at = tileToScreenWithHeight(point, (topH * (1 - u) + rightH * u) * (1 - v) + (leftH * (1 - u) + bottomH * u) * v);
-      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + tileToScreen({ x: u - 0.5, y: v - 0.5 }).y * WITHIN_TILE_DEPTH, visibleKeys, scale);
+      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + tileToScreen({ x: u - 0.5, y: v - 0.5 }).y * WITHIN_TILE_DEPTH, visibleKeys, scale, false, lit);
     };
 
     // From here on x and y are in core, unless they come from `tile`.
@@ -195,7 +219,7 @@ export class DecorationRenderer {
         });
         for (const { key, kind, u, v, scale } of objects) {
           if (kind !== 'street-tree' && lampAlpha === 0) continue;
-          standAt(key, kind, tile, { x: x + u, y: y + v }, scale);
+          standAt(key, kind, tile, { x: x + u, y: y + v }, scale, kind === 'lamp' && evening && core.getPowerMap().isPowered(x, y));
         }
         continue;
       }

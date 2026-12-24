@@ -25,8 +25,8 @@ export function zoneLookOf(b: { id: number; type: BuildingType; level: number; d
 export const lookKey = ({ type, level, density, w, h, form, quarter, variant }: Omit<ZoneLook, 'condition'>): string =>
   `${type}:${level}:${density}:${w}x${h}:${form}:${quarter}:${variant}`;
 
-export function drawZoneBuilding(look: ZoneLook): BuildingKit {
-  const k = new BuildingKit(look.condition, look.variant);
+export function drawZoneBuilding(look: ZoneLook, evening = false): BuildingKit {
+  const k = new BuildingKit(look.condition, look.variant, evening);
   if (look.level <= 0) return k;
   if (look.type === 'residential') homes(k, look);
   else if (look.type === 'commercial') shops(k, look);

@@ -10,6 +10,7 @@ import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import { LOW_VIEWS, type DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
 import type { Direction } from '../render/turn';
+import { EVENING } from '../storedChoice';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit } from '../core/worldStore';
@@ -280,6 +281,8 @@ export interface GameSessionCallbacks {
   onTurn?: (direction: Direction) => void;
   /** Fires on every toggle; a session starts with the buildings as they are. */
   onLowChange?: (low: boolean) => void;
+  /** Fires at start with the stored choice, then on every toggle. */
+  onEveningChange?: (evening: boolean) => void;
   /** The map could not be drawn, so there is no game: neither time nor shortcuts run. */
   onMapFailed?: (webGLOff: boolean) => void;
 }
@@ -308,6 +311,7 @@ export class GameSession {
   // Buffers the requested view so setDataView() calls before pixiApp exists survive.
   private pendingDataView: DataView = 'none';
   private low = false;
+  private evening = EVENING.load();
   private disposed = false;
   /** Start and end of the action whose footprint is showing; null while none is. */
   private planned: { start: TileCoord; end: TileCoord } | null = null;
@@ -406,6 +410,16 @@ export class GameSession {
     this.low = !this.low;
     this.pixiApp?.setLow(this.low);
     this.callbacks.onLowChange?.(this.low);
+  }
+
+  /** Draw the city in the light of the evening, or by day. */
+  toggleEvening(): void {
+    // As with the low buildings.
+    if (this.pendingDataView !== 'none') return;
+    this.evening = !this.evening;
+    EVENING.save(this.evening);
+    this.pixiApp?.setEvening(this.evening);
+    this.callbacks.onEveningChange?.(this.evening);
   }
 
   /** Choose the tax from next month on. */
@@ -683,9 +697,11 @@ export class GameSession {
       onMuteToggle: () => this.toggleMuted(),
       onTurn: (quarters) => this.turn(quarters),
       onLowToggle: () => this.toggleLow(),
+      onEveningToggle: () => this.toggleEvening(),
     });
     this.keyboardHandler = keyboardHandler;
     this.callbacks.onMuteChange?.(this.soundPlayer.isMuted());
+    this.callbacks.onEveningChange?.(this.evening);
     // The bar must not show a running city until the map is there.
     if (this.visit) {
       this.callbacks.onSpeedChange?.(this.visit.speed);
@@ -731,6 +747,8 @@ export class GameSession {
       onLow: () => this.pointerHandler?.followMap(),
     });
     this.pixiApp = pixiApp;
+    // Before the first picture, or a big city would be drawn twice.
+    pixiApp.setEvening(this.evening);
 
     // Keyboard listener was attached above for race-safety; if Pixi init fails or returns
     // early, detach it so the dead session does not intercept window keystrokes.

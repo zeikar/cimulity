@@ -86,7 +86,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
 
   const stubBuilding: BuildingVisual = {
     layer: 'building' as const,
-    low: false,
+    low: false, evening: false,
     mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
     update: vi.fn(),
     unmount: vi.fn((o) => o.destroy()),
@@ -129,7 +129,7 @@ describe('TileRenderer — structureRect propagation', () => {
     const mountInputs: BuildingVisualInput[] = [];
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
-      low: false,
+      low: false, evening: false,
       mount: vi.fn((input: BuildingVisualInput, parent: Container) => {
         mountInputs.push(input);
         const o = makeDisplayObject();
@@ -537,7 +537,7 @@ describe('road developedNeighbors wiring', () => {
     for (const t of allTypes) registry.registerTerrain(t, visual);
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
-      low: false,
+      low: false, evening: false,
       mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),

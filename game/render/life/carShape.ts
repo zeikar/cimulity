@@ -21,7 +21,9 @@ const OUTLINE = DARK_INK;
 const HEADLIGHT = 0xfff2c0;
 const TAILLIGHT = 0xe25a45;
 
-export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, CAR_GLASS, TIRE, LOAD, OUTLINE, HEADLIGHT, TAILLIGHT];
+/** They have a light of their own. */
+export const CAR_LAMPS: readonly number[] = [HEADLIGHT, TAILLIGHT];
+export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, CAR_GLASS, TIRE, LOAD, OUTLINE, ...CAR_LAMPS];
 
 export const CAR_KINDS: readonly CarKind[] = [
   {

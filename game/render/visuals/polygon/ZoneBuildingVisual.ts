@@ -7,6 +7,7 @@ import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
 import type { BuildingKit, Condition, Mass, Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './paintKit';
+import { dusk } from '../style/evening';
 import { drawLowBlock } from './lowBlock';
 import type { Street } from '../../streetSides';
 import { splitFronts } from './streetFront';
@@ -34,6 +35,7 @@ interface Front extends Painted {
 /** The body is the same from every side, so that a turn draws only the fronts again. */
 interface Look {
   key: string;
+  evening: boolean;
   body: Drawing;
   /** The shapes of a front. Which they are takes longer to find out than to draw them, so it is done with the body and not in a turn. */
   frontOf: (street: Street) => Shape[];
@@ -60,7 +62,7 @@ interface Mounted {
 
 function paint(kit: BuildingKit, body = kit.shapes): Drawing {
   const silhouette = silhouetteOf(kit.shapes.filter(({ front }) => front === undefined));
-  return { faces: paintFaces({ shapes: body }), shadow: paintShadow(kit.masses), silhouette, badge: kit.badge, masses: kit.masses };
+  return { faces: paintFaces({ shapes: body }, kit.evening ? dusk : undefined), shadow: paintShadow(kit.masses), silhouette, badge: kit.badge, masses: kit.masses };
 }
 
 /** Drawings kept at least, for buildings out of view that come back. */
@@ -80,12 +82,12 @@ function contextOf(painted: Painted, tint: number | null): GraphicsContext {
   return tint === null ? painted.faces : (painted.grey ??= greyContext(painted.faces));
 }
 
-function paintFront(shapes: Shape[], { silhouette }: Drawing): Front | null {
+function paintFront(shapes: Shape[], { body: { silhouette }, evening }: Look): Front | null {
   if (shapes.length === 0) return null;
   const added = shapes.filter((shape) => shape.front);
   const own = silhouetteOf(added);
   return {
-    faces: paintFaces({ shapes }),
+    faces: paintFaces({ shapes }, evening ? dusk : undefined),
     silhouette: added.length === 0 ? silhouette : {
       shapes: [...silhouette.shapes, ...added],
       minX: Math.min(silhouette.minX, own.minX),
@@ -108,6 +110,7 @@ function conditionOf(input: Pick<BuildingVisualInput, 'abandoned' | 'powered'>):
 export class ZoneBuildingVisual implements BuildingVisual {
   readonly layer = 'building' as const;
   low = false;
+  private inEvening = false;
   private readonly looks = new Map<string, Look>();
   /** Those without users, the longest unused first. */
   private readonly unused = new Set<Look>();
@@ -116,15 +119,27 @@ export class ZoneBuildingVisual implements BuildingVisual {
   /** Per mounted building. Drop shadows are its siblings, so they can sort below every building. */
   private readonly mounted = new WeakMap<Container, Mounted>();
 
+  get evening(): boolean {
+    return this.inEvening;
+  }
+
+  /** The drawings of the other light go at once, those in use with the last building that has them: two sets of a big city are a lot of memory. */
+  set evening(on: boolean) {
+    if (on === this.inEvening) return;
+    this.inEvening = on;
+    for (const look of this.unused) this.drop(look);
+  }
+
   private look(input: Omit<BuildingVisualInput, 'street'>): Look {
     const condition = conditionOf(input);
     const zoneLook = zoneLookOf({ ...input, id: input.buildingId });
-    const key = `${lookKey(zoneLook)}:${condition}`;
+    const { evening } = this;
+    const key = `${lookKey(zoneLook)}:${condition}${evening ? ':evening' : ''}`;
     let found = this.looks.get(key);
     if (found === undefined) {
-      const kit = drawZoneBuilding({ ...zoneLook, condition });
+      const kit = drawZoneBuilding({ ...zoneLook, condition }, evening);
       const { body, frontOf } = splitFronts(kit.shapes);
-      found = { key, body: paint(kit, body), frontOf, fronts: new Map(), users: 0 };
+      found = { key, evening, body: paint(kit, body), frontOf, fronts: new Map(), users: 0 };
       this.looks.set(key, found);
       this.unused.add(found);
     }
@@ -132,10 +147,11 @@ export class ZoneBuildingVisual implements BuildingVisual {
   }
 
   /** What to draw for a building with this look now. */
-  private shownFor({ body, frontOf, fronts }: Look, { street, structureRect }: BuildingVisualInput): Shown {
+  private shownFor(look: Look, { street, structureRect }: BuildingVisualInput): Shown {
     if (this.low) return { body: this.block(structureRect), front: null };
+    const { body, frontOf, fronts } = look;
     let front = fronts.get(street);
-    if (front === undefined) fronts.set(street, (front = paintFront(frontOf(street), body)));
+    if (front === undefined) fronts.set(street, (front = paintFront(frontOf(street), look)));
     return { body, front };
   }
 
@@ -152,14 +168,22 @@ export class ZoneBuildingVisual implements BuildingVisual {
 
   private release(look: Look): void {
     if (--look.users > 0) return;
+    if (look.evening !== this.evening) {
+      this.drop(look);
+      return;
+    }
     this.unused.add(look);
     for (const oldest of this.unused) {
       // As many as are shown: a blackout and its end each need every drawing of the city again.
       if (this.unused.size <= Math.max(MAX_UNUSED, this.looks.size - this.unused.size)) break;
-      this.unused.delete(oldest);
-      this.looks.delete(oldest.key);
-      destroyLook(oldest);
+      this.drop(oldest);
     }
+  }
+
+  private drop(look: Look): void {
+    this.unused.delete(look);
+    this.looks.delete(look.key);
+    destroyLook(look);
   }
 
   mount(input: BuildingVisualInput, parent: Container): Container {

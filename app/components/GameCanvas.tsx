@@ -48,6 +48,8 @@ export interface GameCanvasProps {
   onTurn?: (direction: Direction) => void;
   /** Engine → React mirror callback for the low buildings. */
   onLowChange?: (low: boolean) => void;
+  /** Engine → React mirror callback for the light of the evening. */
+  onEveningChange?: (evening: boolean) => void;
   /** The map could not be drawn, so there is no game. */
   onMapFailed?: (webGLOff: boolean) => void;
   /** Page-supplied ref; GameCanvas populates with a speed commander after mount. */
@@ -62,6 +64,8 @@ export interface GameCanvasProps {
   commandTurnBackRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that switches the low buildings after mount. */
   commandLowRef?: React.RefObject<(() => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that switches the light of the evening after mount. */
+  commandEveningRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
   commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
@@ -93,6 +97,7 @@ export function GameCanvas({
   onMuteChange,
   onTurn,
   onLowChange,
+  onEveningChange,
   onMapFailed,
   commandSpeedRef,
   commandPauseRef,
@@ -100,6 +105,7 @@ export function GameCanvas({
   commandTurnRef,
   commandTurnBackRef,
   commandLowRef,
+  commandEveningRef,
   commandShowRef,
   commandTaxRef,
   onCommandsReady,
@@ -129,6 +135,7 @@ export function GameCanvas({
     onMuteChange,
     onTurn,
     onLowChange,
+    onEveningChange,
     onMapFailed,
   });
 
@@ -153,6 +160,7 @@ export function GameCanvas({
     onMuteChange: (muted: boolean) => callbacksRef.current.onMuteChange?.(muted),
     onTurn: (direction: Direction) => callbacksRef.current.onTurn?.(direction),
     onLowChange: (low: boolean) => callbacksRef.current.onLowChange?.(low),
+    onEveningChange: (evening: boolean) => callbacksRef.current.onEveningChange?.(evening),
     onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
 
@@ -184,6 +192,7 @@ export function GameCanvas({
       onMuteChange,
       onTurn,
       onLowChange,
+      onEveningChange,
       onMapFailed,
     };
     currentToolRef.current = currentTool;
@@ -240,6 +249,9 @@ export function GameCanvas({
     if (commandLowRef) {
       commandLowRef.current = () => sessionRef.current?.toggleLow();
     }
+    if (commandEveningRef) {
+      commandEveningRef.current = () => sessionRef.current?.toggleEvening();
+    }
     if (commandShowRef) {
       commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
     }
@@ -268,12 +280,13 @@ export function GameCanvas({
       if (commandTurnRef) commandTurnRef.current = null;
       if (commandTurnBackRef) commandTurnBackRef.current = null;
       if (commandLowRef) commandLowRef.current = null;
+      if (commandEveningRef) commandEveningRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
       if (commandTaxRef) commandTaxRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandShowRef, commandTaxRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandEveningRef, commandShowRef, commandTaxRef, onCommandsReady]);
 
   return (
     <div

@@ -57,6 +57,8 @@ let flowerbedTexture: Texture | null = null;
 const shades = new Map<keyof typeof SLOPE, Texture>();
 /** Pixels of the strip. Both ends stay even for a while: Pixi repeats every texture of a fill, so at an edge the darkest light would take in some of the brightest. */
 export const SHADE = { length: 128, width: 64, end: 16 } as const;
+let glowTexture: Texture | null = null;
+const GLOW = { color: [232, 176, 88], cover: 0.4 } as const;
 /** Decoration texture → the same one without colour, for the data views. */
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
@@ -109,6 +111,21 @@ function drawShade({ shade, sun, strength }: (typeof SLOPE)[keyof typeof SLOPE])
     for (let j = 0; j < width; j++) rgba.forEach((value, k) => { resource[(j * length + i) * 4 + k] = Math.floor(value + (decoHash(i, j, k, 71) % 1000) / 1000); });
   }
   return new Texture({ source: new BufferImageSource({ resource, width: length, height: width, alphaMode: 'premultiplied-alpha', scaleMode: 'linear', addressMode: 'clamp-to-edge' }) });
+}
+
+/**
+ * The light of a lamp in the evening, soft from the middle to the rim. It covers less than it shines, so it brightens what lies
+ * below without a blend mode of its own, which would end Pixi's batch at every lamp.
+ */
+export function getGlowTexture(): Texture {
+  if (glowTexture) return glowTexture;
+  const size = 64;
+  const resource = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const light = Math.max(0, 1 - Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)) ** 2;
+    [...GLOW.color, 255 * GLOW.cover].forEach((value, k) => { resource[(y * size + x) * 4 + k] = value * light; });
+  }
+  return (glowTexture = new Texture({ source: new BufferImageSource({ resource, width: size, height: size, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }) }));
 }
 
 function addGrey(texture: Texture): void {

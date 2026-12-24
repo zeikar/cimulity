@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Container, type Graphics } from 'pixi.js';
+import { Container, type Graphics, type GraphicsContext } from 'pixi.js';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from './cityView';
@@ -10,6 +10,7 @@ import { DepthOrder } from './depthOrder';
 import { Construction } from './life/construction';
 import { StructureRenderer } from './StructureRenderer';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
+import { LAMPLIGHT } from './visuals/style/evening';
 
 describe('StructureRenderer', () => {
   it('redraws when a reset hands an id to another type', () => {
@@ -81,6 +82,30 @@ describe('StructureRenderer', () => {
     expect(new Set(sides.map(({ context }) => context)).size).toBe(4);
     expect(sides.every(({ body }) => body === lonely.body)).toBe(true);
     expect(draw(0).context).toBe(sides[0].context);
+    renderer.destroy();
+  });
+
+  it.each(['fire_station', 'central_station'] as const)('lights the windows of a %s in the evening, and keeps no drawing of the other light', (type) => {
+    const world = new World(8, 8, { regenerate: false });
+    const block = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }];
+    const { id } = world.getStructureMap().addStructure({ type, footprint: block, anchor: block[0] })!;
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    depth.update(world);
+    const draw = (evening: boolean, low = false) => {
+      renderer.render(world, depth, undefined, 'none', low, evening);
+      return (renderer.drawn(id)!.body as Graphics).context;
+    };
+    const colors = ({ instructions }: GraphicsContext) => instructions.flatMap(({ action, data }) => (action === 'texture' ? [] : [data.style.color]));
+    const day = draw(false);
+    const before = colors(day);
+    const evening = draw(true);
+    expect(day.destroyed).toBe(true);
+    expect(colors(evening)).toContain(LAMPLIGHT);
+    expect(before).not.toContain(LAMPLIGHT);
+    expect(colors(draw(true, true))).not.toEqual(colors(draw(false, true)));
+    expect(evening.destroyed).toBe(true);
+    expect(colors(draw(false))).toEqual(before);
     renderer.destroy();
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Container, type Graphics, type GraphicsContext } from 'pixi.js';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import type { BuildingVisualInput } from '../TileVisual';
+import { LAMPLIGHT } from '../style/evening';
 import { SHADOW_Z } from './paintKit';
 import { ZoneBuildingVisual } from './ZoneBuildingVisual';
 import { TOP_PX } from './zoneBuildings';
@@ -187,6 +188,31 @@ describe('ZoneBuildingVisual', () => {
     for (let i = 0; i < 1200; i++) visual.update({ ...input, buildingId: i, type: 'commercial', level: 2 + (i % 4), structureRect: { x: i % 60, y: i >> 5, w: 1, h: 1 } }, body);
     expect(drawing.destroyed).toBe(true);
     expect(bodyOf(body).destroyed).toBe(false);
+    visual.dispose();
+  });
+
+  it('draws all again when the light changes, and keeps no drawing of the other light', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const other = { ...input, buildingId: 5, level: 3 };
+    const [a, b] = [visual.mount(input, parent), visual.mount(other, parent)];
+    visual.unmount(visual.mount({ ...input, type: 'commercial' }, parent));
+    const day = [...layers(a), ...layers(b)];
+    const before = colorsOf(bodyOf(a));
+    visual.evening = true;
+    visual.update(input, a);
+    // The other one still shows what it has.
+    expect(day.map(({ destroyed }) => destroyed)).toEqual([true, true, false, false]);
+    visual.update(other, b);
+    expect(day.every(({ destroyed }) => destroyed)).toBe(true);
+    const evening = [...layers(a), ...layers(b)];
+    expect(colorsOf(bodyOf(a))).toContain(LAMPLIGHT);
+    expect(colorsOf(bodyOf(a))).not.toEqual(before);
+    visual.evening = false;
+    visual.update(input, a);
+    visual.update(other, b);
+    expect(evening.every(({ destroyed }) => destroyed)).toBe(true);
+    expect(colorsOf(bodyOf(a))).toEqual(before);
     visual.dispose();
   });
 

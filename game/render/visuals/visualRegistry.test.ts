@@ -19,7 +19,7 @@ function makeTerrainVisual(dispose?: () => void): TerrainTileVisual {
 function makeBuildingVisual(dispose?: () => void): BuildingVisual {
   return {
     layer: 'building',
-    low: false,
+    low: false, evening: false,
     mount: vi.fn(),
     update: vi.fn(),
     unmount: vi.fn(),

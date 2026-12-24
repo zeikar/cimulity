@@ -93,7 +93,7 @@ function police(k: BuildingKit, street: Street): void {
     k.pane(w, 0.15, 0.85, 47, 53, 0xd8f0ff);
   }
   k.rim({ x0: 0.14, y0: 0.14, x1: 0.62, y1: 0.62 }, 58, WHITE, POLICE.roof);
-  k.round(0.38, 0.38, [[58, 0.09, POLICE.beacon], [66, 0.08, POLICE.beacon], [69, 0.04, 0]], 0xb5d6ff, 6);
+  k.shining(() => k.round(0.38, 0.38, [[58, 0.09, POLICE.beacon], [66, 0.08, POLICE.beacon], [69, 0.04, 0]], 0xb5d6ff, 6));
 
   const hall = k.box(rect({ x0: 0.14, y0: 0.62, x1: 1.86, y1: 1.62 }), 0, 25, POLICE.wall, POLICE.blue);
   const [front, side] = [plan.front(hall), plan.side(hall)];
@@ -249,9 +249,11 @@ function hospital(k: BuildingKit, street: Street): void {
 function wallCross(k: BuildingKit, w: Wall, u: number, z: number, arm: number): void {
   const length = wallPx(w, arm);
   const thickness = wallPx(w, arm / 3);
-  k.patch(w, u - length * 1.35, u + length * 1.35, z - arm * 1.35, z + arm * 1.35, WHITE);
-  k.patch(w, u - length, u + length, z - arm / 3, z + arm / 3, HOSPITAL.red);
-  k.patch(w, u - thickness, u + thickness, z - arm, z + arm, HOSPITAL.red);
+  k.shining(() => {
+    k.patch(w, u - length * 1.35, u + length * 1.35, z - arm * 1.35, z + arm * 1.35, WHITE);
+    k.patch(w, u - length, u + length, z - arm / 3, z + arm / 3, HOSPITAL.red);
+    k.patch(w, u - thickness, u + thickness, z - arm, z + arm, HOSPITAL.red);
+  });
 }
 
 function helipad(k: BuildingKit, x: number, y: number, z: number): void {
@@ -464,8 +466,8 @@ const RECIPES: Record<Exclude<CivicType, 'park'>, (k: BuildingKit, street: Stree
 };
 
 /** `street` has no say in a water tower and a park. `ground`: only of a park, a lone one if there is none. */
-export function drawCivicBuilding(type: CivicType, seed: number, street: Street, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
-  const k = new BuildingKit('normal', seed);
+export function drawCivicBuilding(type: CivicType, seed: number, street: Street, evening = false, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
+  const k = new BuildingKit('normal', seed, evening);
   if (type === 'park') park(k, ground);
   else RECIPES[type](k, street);
   return k;

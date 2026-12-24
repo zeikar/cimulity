@@ -73,6 +73,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [muted, setMuted] = useState(false);
   const [direction, setDirection] = useState<Direction>(0);
   const [low, setLow] = useState(false);
+  const [evening, setEvening] = useState(false);
   const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
   const pageZoomed = useSyncExternalStore(watchPageZoom, isPageZoomed, () => false);
   // React state is the single source of truth for the active data-view overlay.
@@ -91,6 +92,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const turnCommandRef = useRef<((quarters: number) => void) | null>(null);
   const turnBackCommandRef = useRef<(() => void) | null>(null);
   const lowCommandRef = useRef<(() => void) | null>(null);
+  const eveningCommandRef = useRef<(() => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
   /**
@@ -204,6 +206,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const handleTurn = useCallback((quarters: number) => turnCommandRef.current?.(quarters), []);
   const handleTurnBack = useCallback(() => turnBackCommandRef.current?.(), []);
   const handleLow = useCallback(() => lowCommandRef.current?.(), []);
+  const handleEvening = useCallback(() => eveningCommandRef.current?.(), []);
   const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
 
   const handleCommandsReady = useCallback(() => {
@@ -272,6 +275,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandTurnRef={turnCommandRef}
         commandTurnBackRef={turnBackCommandRef}
         commandLowRef={lowCommandRef}
+        commandEveningRef={eveningCommandRef}
         commandShowRef={showCommandRef}
         commandTaxRef={taxCommandRef}
         onCommandsReady={handleCommandsReady}
@@ -280,6 +284,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onMuteChange={setMuted}
         onTurn={setDirection}
         onLowChange={setLow}
+        onEveningChange={setEvening}
         onMapFailed={(webGLOff) => setMapFailed({ webGLOff })}
         dataView={dataView}
         selected={inspect?.info ?? null}
@@ -313,7 +318,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}
-          <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} />
+          <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} evening={evening} byDay={dataView !== 'none'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onEveningToggle={handleEvening} />
           {!inspect?.low && tileInfo}
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={handleDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}

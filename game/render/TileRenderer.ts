@@ -183,6 +183,7 @@ export class TileRenderer {
   private tinted = false;
   /** Drawn as low blocks. */
   private low = false;
+  private evening = false;
   /** As drawn: only without a data view do the streets have hedges. */
   private view: DataView = 'none';
   /** Counts the changes of the ground, which most changes of the city are not. */
@@ -204,7 +205,7 @@ export class TileRenderer {
   /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
   render(
     world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false, zoom = 1,
-    view: DataView = 'none',
+    view: DataView = 'none', evening = false,
   ): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
@@ -213,10 +214,14 @@ export class TileRenderer {
     const currentRev = world.getTerrainRevision();
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
-    const lowChanged = low !== this.low;
-    if (lowChanged) {
+    const lookChanged = low !== this.low || evening !== this.evening;
+    if (lookChanged) {
       this.low = low;
-      for (const type of BUILDING_TYPES) this.registry.getBuilding(type).low = low;
+      this.evening = evening;
+      for (const visual of BUILDING_TYPES.map((type) => this.registry.getBuilding(type))) {
+        visual.low = low;
+        visual.evening = evening;
+      }
     }
     const greenChanged = (view === 'none') !== (this.view === 'none');
     this.view = view;
@@ -328,13 +333,13 @@ export class TileRenderer {
 
     // One new building can move the rank of every other, and one cut road can take the power of a
     // whole district, so all of them are looked at. A road that comes or goes beside one makes a wall a front or a side.
-    if (cityChanged || viewChanged || lowChanged) {
+    if (cityChanged || viewChanged || lookChanged) {
       for (const [id, { displayObject, powered, street }] of this.buildingById) {
         const building = map.getBuildings().getBuilding(id);
         if (building === null) continue;
         displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
         const isStale = isBuildingPowered(building, world.getPowerMap()) !== powered || streetOf(world, building.structureRect, building.frontage) !== street;
-        if (lowChanged || isStale) this.syncBuilding(building, world);
+        if (lookChanged || isStale) this.syncBuilding(building, world);
       }
     }
 
