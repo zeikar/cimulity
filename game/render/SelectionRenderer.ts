@@ -32,8 +32,9 @@ export const PREVIEW_OUTLINE = [
   { ...OUTLINE_EDGE, alpha: 0.85 },
   { color: 0xffffff, width: 2, alpha: 1 },
 ] as const;
-/** Over what would be refused or lost: stripes, for who cannot tell the red from the grass, and a line round it alone. */
+/** Stripes only over what is refused: they say `not here`, and what Bulldoze takes is no mistake. */
 const HATCHING = { color: 0x8c1d18, alpha: 0.55, pitch: 9, width: 3 } as const;
+/** Round what is refused or lost, for who cannot tell the red from the grass. */
 const REJECT_OUTLINE = [
   { color: 0xffffff, width: 5, alpha: 1 },
   { color: HATCHING.color, width: 2.4, alpha: 1 },
@@ -43,8 +44,7 @@ export interface DragPreviewInput {
   standardTiles: TileCoord[];
   rejectedTiles: TileCoord[];
   /** Cells belonging to buildings whose entire footprint will be removed by
-   *  this action (bulldoze, or a zone of another type). Merged with rejectedTiles into a single
-   *  deduped reject-tinted layer at render time. */
+   *  this action (bulldoze, or a zone of another type): red like rejectedTiles, but without their stripes. */
   affectedFootprintTiles: TileCoord[];
   muted: boolean;
   standardColor: number;
@@ -225,7 +225,7 @@ export class SelectionRenderer {
     // Pass 2: reject union drawn exactly once.
     this.drawDragTiles([...rejectUnionMap.values()], REJECT_COLOR, muted ? BLOCKING_ALPHA : REJECT_ALPHA);
 
-    for (const tile of rejectUnionMap.values()) {
+    for (const tile of rejectedTiles) {
       for (const stripe of hatching(this.cornerPointsFor(tile), HATCHING.pitch * this.lineScale, HATCHING.width * this.lineScale)) {
         this.dragPreviewGraphics.poly(stripe).fill({ color: HATCHING.color, alpha: HATCHING.alpha });
       }
