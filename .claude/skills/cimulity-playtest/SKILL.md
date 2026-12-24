@@ -110,7 +110,7 @@ async (page) => {
 
 ## Step 3 — Play
 
-**Tool keys** (press with `page.keyboard.press`): `s` select · `t` road · `v` rail (from City on) · `b` bulldoze · `q`/`w`/`e` R/C/I zone · `p` power plant · `a` water tower · `c` police · `d` fire · `h` hospital · `l` school · `k` park · `n` central station · `r`/`f`/`g` raise/lower/level · `Space` pause · `1`/`2`/`3` speed (also ends a pause) · `m` mute · `,`/`.` turn the map a quarter to the left/right · `x` low buildings on/off. Turning and low buildings also have buttons at the lower right, over the map.
+**Tool keys** (press with `page.keyboard.press`): `s` select · `t` road · `v` rail (from City on) · `b` bulldoze · `q`/`w`/`e` R/C/I zone · `p` power plant · `a` water tower · `c` police · `d` fire · `h` hospital · `l` school · `k` park · `n` central station · `r`/`f`/`g` raise/lower/level · `Space` pause · `1`/`2`/`3` speed (also ends a pause) · `m` mute · `,`/`.` turn the map a quarter to the left/right · `x` low buildings on/off · `z` evening light on/off. Turning, low buildings and the evening light also have buttons at the lower right, over the map.
 
 **`screenOf` holds only on the first side of the map.** Before you click by tile after a turn, go back with the button `Turn the map back to its first side`, which is there only while the map is turned.
 
