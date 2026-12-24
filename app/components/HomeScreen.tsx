@@ -15,6 +15,8 @@ import { MAX_CITIES, deleteCity, listCities, newCity, openCity } from '@/game/co
 import type { SavedCity } from '@/game/core/worldStore';
 import { cityPicture, seedPicture } from '@/game/render/mapPicture';
 
+const CITY_IMAGE = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/home/city`;
+
 const MENU_BUTTON = `${BUTTON} px-4 py-2 text-left disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50`;
 const PRIMARY = `${MENU_BUTTON} ${ON}`;
 
@@ -23,9 +25,11 @@ export function HomeScreen({ onPlay }: { onPlay: () => void }) {
   const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   return (
     // Scroll padding: Tab must not leave the focused button under the status bar.
-    <div className="fixed inset-0 scroll-pb-10 overflow-y-auto bg-[#1a1a1a] font-mono text-[14px] leading-normal text-white">
+    <div className="fixed inset-0 scroll-pb-10 overflow-y-auto bg-ground font-mono text-[14px] leading-normal text-white">
+      {/* Not in the prerendered page: on a slow connection the picture would hold up the scripts, and with them the menu. */}
+      <CityBackground load={inBrowser} />
       {/* From the top, not centred: the heading must not move when the menu appears or the view changes. */}
-      <main className="mx-auto flex min-h-full w-full max-w-[680px] flex-col gap-4 bg-[#1a1a1a]/80 px-4 pt-[10vh] pb-12">
+      <main className="flex min-h-full flex-col gap-4 bg-linear-to-b from-transparent from-[22vh] to-ground to-[28vh] px-[max(1rem,calc(50%-340px))] pt-[28vh] pb-12 beside:w-[61%] beside:max-w-[664px] beside:bg-ground beside:bg-none beside:px-4 beside:pt-[10vh]">
         <div>
           <h1 className="text-[32px] font-bold">Cimulity</h1>
           <p className="opacity-80">Draw roads, zone land, and watch people move in.</p>
@@ -86,8 +90,6 @@ function Menu({ onPlay }: { onPlay: () => void }) {
 
   const seed = parseSeed(seedText);
   const seedMap = useMemo(() => (seed === null ? null : seedPicture(seed)), [seed]);
-  const latestMap = useMemo(() => (latest?.world ? cityPicture(latest.world) : null), [latest]);
-  const backdrop = view === 'new' ? seedMap : latestMap ?? seedMap;
   const full = cities !== null && cities.length >= MAX_CITIES;
 
   return (
@@ -96,13 +98,12 @@ function Menu({ onPlay }: { onPlay: () => void }) {
       // Every view focuses its main button, so a held Enter would press one after another.
       onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
     >
-      {backdrop && <Backdrop rgba={backdrop} />}
       {view === 'menu' && (
         <>
           {latest && (
             <button ref={primaryRef} className={`${PRIMARY} flex flex-wrap items-center gap-4`} onClick={() => load(latest.number)}>
               <span className="rounded bg-well p-2"><CityPicture city={latest} width={160} /></span>
-              <span className="min-w-0 flex-1 basis-[240px] font-normal">
+              <span className="min-w-0 flex-1 basis-[170px] font-normal">
                 <strong className="block text-[18px]">Continue</strong>
                 <CityText city={latest} />
               </span>
@@ -202,11 +203,19 @@ function NewGame({ startRef, seedText, onSeedText, seed, rgba, onStart, onBack }
   );
 }
 
-/** The map the screen is about, large enough that the diamond covers the whole window. The column's own shade keeps the text on top of it readable. */
-function Backdrop({ rgba }: { rgba: Uint8ClampedArray<ArrayBuffer> }) {
+/**
+ * A city drawn by the game (scripts/homePicture.mjs), so that a visitor sees at once what can be built. It fills what the
+ * text leaves free, and shows the colour of its grass until it is loaded.
+ */
+function CityBackground({ load }: { load: boolean }) {
   return (
-    <div aria-hidden className="fixed inset-0 -z-10 flex items-center justify-center overflow-hidden">
-      <div className="w-[calc(100vw+200vh)] shrink-0 opacity-60"><MapPicture rgba={rgba} /></div>
+    <div className="fixed top-0 right-0 -z-10 h-[30vh] w-full bg-[#5c8a2c] beside:h-full beside:w-[max(39%,calc(100%-664px))]">
+      {load && (
+        <picture>
+          <source media="(width >= 40rem) and (min-aspect-ratio: 1/1)" srcSet={`${CITY_IMAGE}.avif`} />
+          <img src={`${CITY_IMAGE}-phone.avif`} alt="" className="size-full object-cover beside:object-[82%_50%]" />
+        </picture>
+      )}
     </div>
   );
 }

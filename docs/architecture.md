@@ -77,7 +77,7 @@ The codebase follows a strict layered architecture to maintain clean separation 
 cimulity/
 ├── app/                          # Next.js App Router
 │   ├── components/               # React components
-│   │   ├── HomeScreen.tsx        # Continue, New Game, Load Game
+│   │   ├── HomeScreen.tsx        # Continue, New Game, Load Game, beside a picture of a city
 │   │   ├── MapPicture.tsx        # A map picture drawn as the diamond the game shows
 │   │   ├── OtherTabScreen.tsx    # Instead of the game once another tab opened or deleted the city
 │   │   ├── CityScreen.tsx        # The running game: canvas, and the column of panels over it
@@ -215,6 +215,13 @@ cimulity/
 │   └── types/                    # Shared TypeScript types
 │       ├── coordinates.ts        # Coordinate types
 │       └── events.ts             # Event types
+│
+├── public/                       # Files served as they are
+│   ├── home/                     # The city on the home screen, for wide windows and for phones
+│   └── textures/                 # Dot art of the map
+│
+├── scripts/
+│   └── homePicture.mjs           # Draws public/home with the game
 │
 └── package.json
 ```
@@ -368,6 +375,19 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 - **An unchanged city is not written**: `saveWorld` compares with the text this tab last read or wrote. If the save is gone, it is written back.
 - **`MAX_CITIES` is 6** because the largest save that could be built is 341 KiB, and the browser's limit of about 5 MiB is shared by every page on the domain.
 - **Seeds** are 32-bit and shown as 8 hex digits; `parseSeed` hashes any other text. A seed rebuilds the starting map, not the city.
+
+#### Home picture
+
+The city beside the menu is an image, so nothing of the game runs or loads behind the menu. It lies next to the text, or above it in a narrow or upright window, and never under it. The page asks for it only once the menu stands: in the prerendered page it held the menu up by almost 3 seconds on a slow connection.
+
+`scripts/homePicture.mjs` makes it from the game's own drawing. Run it again when the look of the game changes, and look at the result:
+
+```bash
+npm run dev
+node scripts/homePicture.mjs http://localhost:3000
+```
+
+It needs Google Chrome (`CHROME=<path>` if it is not in the usual place on a Mac) and ImageMagick with AVIF. The city is a fixed scene in the script (land, roads, lots, structures), seeded through the dev API at zoom 1 in a 1440x900 window at device scale 2, with the simulation stopped, so a new balance does not change it. Only the places of cars and smoke differ from run to run. `city.avif` (2200x1800, at most 250 KB) leaves out the left of the view, `city-phone.avif` (1400 px wide) shows downtown. AVIF because WebP of the same size needs more than twice the bytes.
 
 ### Sound
 

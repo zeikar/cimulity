@@ -14,6 +14,7 @@
 
 /* Green: chosen or fine. Amber: missing or locked. Red: losing money, or refused. A word or a sign always goes with the colour. */
 @theme {
+  --color-ground: #1a1a1a;
   --color-panel: rgb(26 26 26 / 0.93);
   --color-well: rgb(0 0 0 / 0.4);
   --color-button: #3c3c3c;
@@ -34,6 +35,9 @@
 
 /* A window with room for the footer. In rem like Tailwind's own breakpoints: it puts px queries before those, so the wrong one would win. */
 @custom-variant roomy (@media (width >= 40rem) and (height >= 31.25rem));
+
+/* The home screen has its text beside the picture of the city, not below it. HomeScreen chooses the picture by the same query. */
+@custom-variant beside (@media (width >= 40rem) and (min-aspect-ratio: 1/1));
 
 @media (prefers-color-scheme: dark) {
   :root {

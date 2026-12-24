@@ -36,7 +36,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000 || echo "down"
 
 ### Step 2 — Navigate, open a city, wait for dev API
 
-The page opens on the home screen, and `window.__cimulity` exists only in a city. With no saved city, start one on the fixed seed `C15A1E11`; otherwise press `Continue`. Seeding a scene changes that city, and autosave keeps the change.
+The page opens on the home screen, and `window.__cimulity` exists only in a city. With no saved city, start one on the fixed seed `C15A1E11`; otherwise press `Continue`. Seeding a scene changes that city, and autosave keeps the change. The city beside the menu is an image: it shows a renderer change only after `scripts/homePicture.mjs` has drawn it again ([Home picture](../../../docs/architecture.md#home-picture)).
 
 ```js
 // mcp__plugin_playwright_playwright__browser_run_code_unsafe, after browser_navigate { url: "http://localhost:3000" }
