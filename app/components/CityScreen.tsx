@@ -179,7 +179,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const lockedText = lockedToolMessage(currentTool, sim.population, sim.milestone, sim.missingForNext);
 
   const services = dataView === 'services' && currentTool === Tool.SELECT
-    ? servicesStrip(hovered ? inspectTile(getWorld(), hovered) : inspect?.info ?? null)
+    ? servicesStrip(hovered && inspectTile(getWorld(), hovered), inspect?.info ?? null)
     : null;
 
   const dismissMilestone = useCallback(() => setReachedMilestone(null), []);

@@ -134,10 +134,23 @@ describe('tileText on a building', () => {
 
   it('names the missing services in the Services view, also of a fully grown building', () => {
     const covered = { serviceCovered: true, fireServiceCovered: true, hospitalServiceCovered: true, schoolServiceCovered: true };
-    expect(servicesStrip(home(['full'], {}, { ...covered, fireServiceCovered: false, schoolServiceCovered: false }))).toEqual({ tone: 'warn', text: 'Services No fire, no school.' });
-    expect(servicesStrip(home([]))).toEqual({ tone: 'warn', text: 'Services No police, no fire, no hospital, no school.' });
-    expect(servicesStrip(home([], {}, covered))).toEqual({ tone: 'plain', text: 'Services All 4 reach this building.' });
-    for (const none of [null, land]) expect(servicesStrip(none)).toEqual({ tone: 'plain', text: 'Services Select a building to see which it lacks.' });
+    const some = home(['full'], {}, { ...covered, fireServiceCovered: false, schoolServiceCovered: false });
+    const missing = { tone: 'warn', text: 'Services No fire, no school.' };
+    expect(servicesStrip(some, null)).toEqual(missing);
+    expect(servicesStrip(home([]), some)).toEqual({ tone: 'warn', text: 'Services No police, fire, hospital or school.' });
+    expect(servicesStrip(home([], {}, covered), null)).toEqual({ tone: 'plain', text: 'Services All 4 reach this building.' });
+    // The selected building speaks while the pointer is on none.
+    for (const none of [null, land]) expect(servicesStrip(none, some)).toEqual(missing);
+    for (const none of [null, land]) expect(servicesStrip(none, none)).toEqual({ tone: 'plain', text: 'Services Select a building to check them.' });
+  });
+
+  it('keeps the strip of the Services view on one line of a phone, or the sheet above it would jump', () => {
+    for (let bits = 0; bits < 16; bits++) {
+      const has = (i: number) => (bits & (1 << i)) !== 0;
+      const info = home([], {}, { serviceCovered: has(0), fireServiceCovered: has(1), hospitalServiceCovered: has(2), schoolServiceCovered: has(3) });
+      expect(servicesStrip(info, null).text.length).toBeLessThanOrEqual(46);
+    }
+    expect(servicesStrip(null, null).text.length).toBeLessThanOrEqual(46);
   });
 
   it('leaves out traffic that takes nothing, and never calls a small loss 0%', () => {

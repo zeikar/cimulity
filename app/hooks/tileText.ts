@@ -47,10 +47,15 @@ const SERVICE_NAMES: Record<(typeof SERVICES)[number], string> = {
   school: TOOL_INFO[Tool.SCHOOL].name,
 };
 
-/** The strip while Select is held in the Services view, whose colours only count. `info` is the tile under the pointer, or the clicked one. */
-export function servicesStrip(info: TileInfo | null): StripText {
-  if (!info?.building) return { tone: 'plain', text: 'Services Select a building to see which it lacks.' };
+/**
+ * The strip while Select is held in the Services view, whose colours only count: about the building under the pointer,
+ * else the selected one. A phone 390 px wide has room for 46 characters; a second line would move the sheet above it.
+ */
+export function servicesStrip(pointed: TileInfo | null, selected: TileInfo | null): StripText {
+  const info = pointed?.building ? pointed : selected;
+  if (!info?.building) return { tone: 'plain', text: 'Services Select a building to check them.' };
   const covered = [info.serviceCovered, info.fireServiceCovered, info.hospitalServiceCovered, info.schoolServiceCovered];
+  if (!covered.includes(true)) return { tone: 'warn', text: 'Services No police, fire, hospital or school.' };
   const missing = SERVICES.filter((_, i) => !covered[i]).map((service) => `no ${SERVICE_NAMES[service].toLowerCase()}`).join(', ');
   return missing === '' ? { tone: 'plain', text: 'Services All 4 reach this building.' } : { tone: 'warn', text: `Services N${missing.slice(1)}.` };
 }
