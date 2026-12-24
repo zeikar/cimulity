@@ -26,6 +26,8 @@ import { shadeColor } from '../visuals/polygon/cubePalette';
 export const LOT_ALPHA = 0.5;
 /** The texture of the ground shows through. */
 const LAND_ALPHA = 0.85;
+/** Part of the light on slopes that a colour of the data takes: with all of it, a slope would look like another value. */
+const LIGHT_PART = 0.72;
 
 const [TOP, RIGHT, BOTTOM, LEFT]: TilePoint[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const WHOLE_TILE = [[TOP, RIGHT, BOTTOM, LEFT]];
@@ -177,7 +179,7 @@ export class DataViewOverlay {
   private paint(patch: Patch, color: number): void {
     if (patch.color === color) return;
     patch.color = color;
-    for (const { gfx, brightness } of patch.parts) gfx.tint = shadeColor(color, brightness);
+    for (const { gfx, brightness } of patch.parts) gfx.tint = shadeColor(color, 1 + (brightness - 1) * LIGHT_PART);
   }
 
   private remove(key: number, patch: Patch): void {

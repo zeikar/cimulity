@@ -13,7 +13,7 @@ export const FOAM = 0xfffaee;
 export const QUAY = { wall: 0xd9bf9b, cap: 0xfff7e6, joint: 0xb99a74, height: 7 } as const;
 /** On slopes: what lies over the ground in the shade and in the sun, and how strongly, per step of brightness. */
 export const SLOPE = {
-  grass: { shade: 0x4a8a3c, sun: 0xe3f285, strength: [2.3, 4] },
+  grass: { shade: 0x4a8a3c, sun: 0xe3f285, strength: [3, 5.5] },
   neutral: { shade: 0x6a4c46, sun: 0xfff3d6, strength: [1.5, 1.8] },
 } as const;
 /** Blades at the upper edge of a slope, in px round their foot. */

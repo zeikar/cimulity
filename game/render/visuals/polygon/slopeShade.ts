@@ -9,7 +9,7 @@ import type { VertexHeight } from './shoreLine';
 export type CornerShade = readonly [number, number, number, number];
 
 /** Part of its own light that a tile keeps at its corners: just enough to tell which tile is the slope. More is a knife edge between two tiles. */
-const OWN = 0.18;
+const OWN = 0.12;
 /** From the top corner of the tile, in the order of `CornerShade`. */
 const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 

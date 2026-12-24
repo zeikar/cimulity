@@ -108,10 +108,10 @@ export const SLOPE_LIGHT: readonly [number, number] = [-Math.cos(Math.PI / 8), M
 export const SLOPE_CONTRAST = 0.55;
 
 /** No darker than this, however steep: a hill is a soft swell in the meadow, not folded paper. */
-export const DARKEST = 0.84;
+export const DARKEST = 0.78;
 
 /** No brighter than this: more would wash out the light colours of the ground, sand first. */
-export const BRIGHTEST = 1.1;
+export const BRIGHTEST = 1.14;
 
 /**
  * Stylized shadow-length scale, applied as a multiplier on the physically-derived
