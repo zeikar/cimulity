@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Container, type Graphics } from 'pixi.js';
 import { World } from '../core/World';
+import type { DataView } from './dataView';
 import { DepthOrder } from './depthOrder';
 import { StructureRenderer } from './StructureRenderer';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
@@ -24,6 +25,31 @@ describe('StructureRenderer', () => {
     const park = place('park');
     expect(park).toHaveLength(2);
     expect(tower.every((g) => g.destroyed)).toBe(true);
+    renderer.destroy();
+  });
+
+  it('greys every structure in a data view except those it is about', () => {
+    const world = new World(6, 6, { regenerate: false });
+    world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } });
+    const block = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }];
+    world.getStructureMap().addStructure({ type: 'police_station', footprint: block, anchor: block[0] });
+    const container = new Container();
+    const renderer = new StructureRenderer(container);
+    const depth = new DepthOrder();
+    depth.update(world);
+    const drawn = (view: DataView) => {
+      renderer.render(world, depth, undefined, view);
+      return (container.children.filter((c) => c.zIndex !== SHADOW_Z) as Graphics[]).map(({ context, tint }) => ({ context, tint }));
+    };
+    const [tower, police] = drawn('none');
+    const utilities = drawn('utilities');
+    expect(utilities[0]).toEqual(tower);
+    expect(utilities[1].context).not.toBe(police.context);
+    const services = drawn('services');
+    expect(services[0].context).not.toBe(tower.context);
+    expect(services[1]).toEqual(police);
+    expect(drawn('land').some(({ context }) => context === tower.context || context === police.context)).toBe(false);
+    expect(drawn('none')).toEqual([tower, police]);
     renderer.destroy();
   });
 

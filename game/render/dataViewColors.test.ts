@@ -2,11 +2,15 @@ import { describe, it, expect } from 'vitest';
 import {
   BuildingColors,
   JOBS_RAMP,
+  LAND_RAMP,
   NO_DATA_COLOR,
+  SERVICE_COLORS,
   TRAFFIC_RAMP,
+  UTILITY_COLORS,
   buildingEmploymentShares,
   greyGround,
   greyOf,
+  landColor,
   rampColor,
 } from './dataViewColors';
 import { channels, contrast, GROUND } from './groundTestColors';
@@ -76,7 +80,7 @@ describe('the ramps', () => {
   }
   const apart = (a: number, b: number, sight: Sight) => Math.hypot(...lab(a, sight).map((v, i) => v - lab(b, sight)[i]));
   const cases = (Object.keys(SIGHT) as Sight[]).flatMap((sight) =>
-    ([['traffic', TRAFFIC_RAMP], ['jobs', JOBS_RAMP]] as const).map(([name, ramp]) => [name, sight, ramp] as const));
+    ([['traffic', TRAFFIC_RAMP], ['jobs', JOBS_RAMP], ['services', SERVICE_COLORS], ['land', LAND_RAMP]] as const).map(([name, ramp]) => [name, sight, ramp] as const));
 
   it.each(cases)('%s runs one way from dark to light with %s', (_, sight, ramp) => {
     const lightness = Array.from({ length: 21 }, (_, i) => lab(rampColor(ramp, i / 20), sight)[0]);
@@ -89,6 +93,14 @@ describe('the ramps', () => {
     ramp.forEach((color, i) => {
       for (const other of [...ramp.slice(i + 1), NO_DATA_COLOR]) expect(apart(color, other, sight)).toBeGreaterThan(15);
     });
+  });
+
+  it.each(Object.keys(SIGHT) as Sight[])('the four colours of Utilities stand far apart, and land apart from grey ground, with %s', (sight) => {
+    const colors = Object.values(UTILITY_COLORS);
+    colors.forEach((color, i) => {
+      for (const other of [...colors.slice(i + 1), NO_DATA_COLOR]) expect(apart(color, other, sight)).toBeGreaterThan(20);
+    });
+    for (let i = 0; i <= 20; i++) expect(apart(rampColor(LAND_RAMP, i / 20), greyGround(GROUND.grass), sight)).toBeGreaterThan(20);
   });
 
   it('gives its stops at even steps, and its ends beyond them', () => {
@@ -137,10 +149,24 @@ describe('BuildingColors', () => {
     expect(colors.of('jobs', world)(home)).toBeNull();
   });
 
-  it('says nothing about buildings in Traffic', () => {
+  it('says nothing about buildings in Traffic and Land value', () => {
     const world = town();
     const [building] = world.getMap().getBuildings().iterBuildings();
     expect(new BuildingColors().of('traffic', world)(building)).toBeNull();
+    expect(new BuildingColors().of('land', world)(building)).toBeNull();
+  });
+});
+
+// That it agrees with tile info is shown in game/engine/dataViews.integration.test.ts.
+describe('landColor', () => {
+  it('says nothing about roads and water, nor about land worth nothing', () => {
+    const world = town();
+    world.recomputeLandValue();
+    expect(landColor(world, 3, 1)).toBeNull();
+    expect(landColor(world, 3, 2)).not.toBeNull();
+    expect(landColor(world, 3, 9)).toBeNull();
+    world.getTerrain().setPlayerVertexHeight(4, 3, 0);
+    expect(landColor(world, 3, 2)).toBeNull();
   });
 });
 

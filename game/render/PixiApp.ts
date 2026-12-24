@@ -55,7 +55,7 @@ export class PixiApp {
   private groundFilter: ColorMatrixFilter | null = null;
   private gridRenderer: GridRenderer | null = null;
   private mapEdgeRenderer: MapEdgeRenderer | null = null;
-  /** Holds the terrain, the grid and the map edge. */
+  /** Holds the terrain and the map edge. */
   private groundContainer: Container | null = null;
   private terrainContainer: Container | null = null;
   private gridContainer: Container | null = null;
@@ -114,7 +114,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: ground (terrain → grid → map edge) → data view → building → overlay → selection.
+    // Create explicit layer containers in draw order: ground (terrain → map edge) → data view → grid → building → overlay → selection.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     this.groundContainer = new Container();
     // The whole stage, and not measured in every frame.
@@ -139,7 +139,7 @@ export class PixiApp {
 
     // Above the ground, which has lost its colours, and below everything built: no wall takes the colour of a road.
     this.dataViewContainer = new Container();
-    this.dataViewContainer.sortableChildren = false;
+    this.dataViewContainer.sortableChildren = true; // like the terrain, so that a hill hides the land behind it
 
     this.overlayContainer = new Container();
     this.overlayContainer.sortableChildren = false;
@@ -147,9 +147,10 @@ export class PixiApp {
     this.selectionContainer = new Container();
     this.selectionContainer.sortableChildren = false;
 
-    this.groundContainer.addChild(this.terrainContainer, this.gridContainer, this.mapEdgeContainer);
+    this.groundContainer.addChild(this.terrainContainer, this.mapEdgeContainer);
     this.app.stage.addChild(this.groundContainer);
     this.app.stage.addChild(this.dataViewContainer);
+    this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
     this.app.stage.addChild(this.buildingContainer);
     this.app.stage.addChild(this.overlayContainer);
     this.app.stage.addChild(this.selectionContainer);
@@ -195,7 +196,7 @@ export class PixiApp {
       }
       this.mapEdgeRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
       if (this.structureRenderer && this.world) {
-        this.structureRenderer.render(this.world, depth, visibleBounds, viewing);
+        this.structureRenderer.render(this.world, depth, visibleBounds, this.dataView);
       }
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.world, depth, visibleBounds, viewing);
@@ -375,6 +376,7 @@ export class PixiApp {
     // deterministically, before the renderer context is torn down.
     this.groundContainer?.destroy({ children: true });
     this.groundFilter?.destroy();
+    this.gridContainer?.destroy({ children: true });
     this.buildingContainer?.destroy({ children: true });
     this.dataViewContainer?.destroy({ children: true });
     this.overlayContainer?.destroy({ children: true });

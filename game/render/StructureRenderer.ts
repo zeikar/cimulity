@@ -11,7 +11,8 @@ import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { SHADOW_Z, greyContext, paintFaces, paintShadow } from './visuals/polygon/paintKit';
-import { NO_DATA_COLOR } from './dataViewColors';
+import type { DataView } from './dataView';
+import { NO_DATA_COLOR, isSource } from './dataViewColors';
 
 interface Entry {
   type: StructureType;
@@ -59,8 +60,7 @@ export class StructureRenderer {
 
   constructor(private readonly buildingContainer: Container) {}
 
-  /** `grey`: a data view is on. */
-  render(world: World, depth: DepthOrder, visibleBounds?: VisibleTileBounds, grey = false): void {
+  render(world: World, depth: DepthOrder, visibleBounds?: VisibleTileBounds, view: DataView = 'none'): void {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
 
@@ -80,6 +80,7 @@ export class StructureRenderer {
         this.buildingContainer.addChild(entry.shadow, entry.body);
         this.byId.set(structure.id, entry);
       }
+      const grey = view !== 'none' && !isSource(view, structure.type);
       const context = grey ? (entry.grey ??= greyContext(entry.faces)) : entry.faces;
       if (entry.body.context !== context) {
         entry.body.context = context;

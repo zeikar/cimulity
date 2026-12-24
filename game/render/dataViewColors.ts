@@ -1,11 +1,16 @@
 /**
- * Pure colours of the data views: the ramps, the grey of everything else, and which building gets
- * which colour. No Pixi, no React.
+ * Pure colours of the data views: the ramps, the grey of everything else, and which building or
+ * ground gets which colour. No Pixi, no React.
  */
 
 import type { GameMap } from '@/game/core/Map';
 import type { Building, BuildingMap } from '@/game/core/Building';
+import type { StructureType } from '@/game/core/StructureMap';
 import type { World } from '@/game/core/World';
+import { TileType } from '@/game/core/Tile';
+import { isBuildingPowered } from '@/game/core/PowerMap';
+import { isBuildingWatered } from '@/game/core/WaterMap';
+import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
 import { accessNodeFor } from '@/game/core/roadGraph';
 import type { CommuteFlow } from '@/game/core/laborMarket';
 import { buildingCapacity } from '@/game/core/buildingCapacity';
@@ -19,6 +24,12 @@ import type { DataView } from './dataView';
 export const TRAFFIC_RAMP: readonly number[] = [0xffe9a8, 0xf28c28, 0x9c1230];
 /** Nobody has a job to everybody has. Not green at the good end: a pale green is grey to who cannot see red or green. */
 export const JOBS_RAMP: readonly number[] = [0xb8242f, 0xe0702a, 0xeab440, 0x98dcff];
+/** Who has power and water. */
+export const UTILITY_COLORS = { both: 0x5fcf8a, power: 0xf5b82e, water: 0x2f6fde, neither: 0x7a1238 } as const;
+/** By how many of police, fire, hospital and school reach a building. The last step looks like "all filled" in Jobs. */
+export const SERVICE_COLORS: readonly number[] = [0x6b1238, 0xb8302f, 0xe0702a, 0xeab440, 0x98dcff];
+/** Land worth nothing to land worth most. */
+export const LAND_RAMP: readonly number[] = [0xf7efa6, 0xb9cf45, 0x4f9a3a, 0x17506b];
 /** Tint of a building that a view has nothing to say about. */
 export const NO_DATA_COLOR = 0xd2d2d0;
 
@@ -34,6 +45,12 @@ export function rampColor(stops: readonly number[], t: number): number {
   const [from, to] = [channels(stops[i]), channels(stops[i + 1])];
   return pack(from.map((c, k) => c + (to[k] - c) * (at - i)));
 }
+
+/** The ramp in 256 steps, for what is looked up per tile and frame. */
+const rampSteps = (stops: readonly number[]) => Array.from({ length: 256 }, (_, i) => rampColor(stops, i / 255));
+/** By congestion. */
+export const TRAFFIC_STEPS = rampSteps(TRAFFIC_RAMP);
+const LAND_STEPS = rampSteps(LAND_RAMP);
 
 // ---------------------------------------------------------------------------
 // The grey map
@@ -65,8 +82,50 @@ export function greyGround(color: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// Ground
+// ---------------------------------------------------------------------------
+
+/**
+ * What the land of a tile is worth, as its colour; null for land worth nothing and where nothing can grow:
+ * roads, water and structures. A lot has one value, the one at its anchor, as in growth and tile info.
+ */
+export function landColor(world: World, x: number, y: number): number | null {
+  const map = world.getMap();
+  if (map.getTile(x, y)?.type === TileType.ROAD || world.isWater(x, y) || world.getStructureMap().getStructureAt(x, y) !== null) return null;
+  const at = map.getBuildings().getBuildingAt(x, y)?.anchor ?? { x, y };
+  const value = world.getLandValue().getValue(at.x, at.y);
+  return value > 0 ? LAND_STEPS[Math.round(value * 255)] : null;
+}
+
+// ---------------------------------------------------------------------------
+// Structures
+// ---------------------------------------------------------------------------
+
+const SOURCES: Partial<Record<DataView, readonly StructureType[]>> = {
+  utilities: ['power_plant', 'water_tower'],
+  services: ['police_station', 'fire_station', 'hospital', 'school'],
+};
+
+/** Whether what `view` shows comes from this type of structure. */
+export function isSource(view: DataView, type: StructureType): boolean {
+  return SOURCES[view]?.includes(type) ?? false;
+}
+
+// ---------------------------------------------------------------------------
 // Buildings
 // ---------------------------------------------------------------------------
+
+function utilityColor(building: Building, world: World): number {
+  const powered = isBuildingPowered(building, world.getPowerMap());
+  const watered = isBuildingWatered(building, world.getWaterMap());
+  if (powered) return watered ? UTILITY_COLORS.both : UTILITY_COLORS.power;
+  return watered ? UTILITY_COLORS.water : UTILITY_COLORS.neither;
+}
+
+function serviceColor({ anchor: { x, y } }: Building, world: World): number {
+  const maps = [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()];
+  return SERVICE_COLORS[maps.filter((map) => map.getCoverage(x, y) >= SERVICE_COVERAGE_THRESHOLD_RAW).length];
+}
 
 /** What `view` says about each building, as its colour; null where it says nothing. */
 export class BuildingColors {
@@ -77,6 +136,8 @@ export class BuildingColors {
 
   /** For one frame: it reads the city as it is now. */
   of(view: DataView, world: World): (building: Building) => number | null {
+    if (view === 'utilities') return (building) => utilityColor(building, world);
+    if (view === 'services') return (building) => serviceColor(building, world);
     if (view !== 'jobs') return () => null;
     const flows = world.getLaborMarket().getFlows();
     if (flows !== this.flows) {

@@ -53,7 +53,7 @@ function viewer(world: World) {
       const viewing = view !== 'none';
       const colorOf = colors.of(view, world);
       tiles.render(world, bounds, viewing ? (building) => colorOf(building) ?? NO_DATA_COLOR : null);
-      structures.render(world, tiles.getDepthOrder(), bounds, viewing);
+      structures.render(world, tiles.getDepthOrder(), bounds, view);
       if (viewing) overlay.render(world, view, colorOf, bounds);
       else overlay.clear();
     },
@@ -192,11 +192,12 @@ describe('what TileRenderer leaves alone is still right', () => {
     run(world, 100);
     const view = randomView(rand);
     const seen = viewer(world);
-    const tools = [Tool.ROAD, Tool.BULLDOZE, Tool.POWER_PLANT, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN];
+    const tools = [Tool.ROAD, Tool.BULLDOZE, Tool.POWER_PLANT, Tool.SCHOOL, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN];
+    const views: DataView[] = ['none', 'traffic', 'jobs', 'utilities', 'services', 'land'];
     const drawn = new Set<DataView>();
     let shown: DataView = 'none';
-    for (let frame = 0; frame < 150; frame++) {
-      if (rand() < 0.3) shown = (['none', 'traffic', 'jobs'] as const)[Math.floor(rand() * 3)];
+    for (let frame = 0; frame < 200; frame++) {
+      if (rand() < 0.3) shown = views[Math.floor(rand() * views.length)];
       if (rand() < 0.2) view.move();
       if (rand() < 0.5) {
         const { changedTiles, changedBuildingIds } = world.tick();
@@ -210,6 +211,6 @@ describe('what TileRenderer leaves alone is still right', () => {
       expect(seen.picture()).toEqual(fresh.picture());
       if (seen.picture()[1].length > 0) drawn.add(shown);
     }
-    expect([...drawn].sort()).toEqual(['jobs', 'traffic']);
+    expect([...drawn].sort()).toEqual(views.slice(1).sort());
   });
 });
