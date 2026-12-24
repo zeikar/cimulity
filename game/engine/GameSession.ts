@@ -200,7 +200,7 @@ export interface GameSessionCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** What the held tool would do where the pointer is, planned again after every tick; null while no footprint shows. */
   onAction?: (plan: ActionPlan | null) => void;
-  /** After a click or drag: the plan and where the pointer was, or the first tile that refuses a road, if it changed nothing, null if it did change something. */
+  /** After a click or drag: the plan and where the pointer was, or the first tile that refuses a road, if it changed nothing. If it did, null, or the same for a building that no road touches yet (`offRoad`). */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   onToolChange?: (tool: Tool) => void;
   /** Escape while Select is already held: it has no tool to drop, so it closes a panel. */
@@ -354,7 +354,7 @@ export class GameSession {
       if (shapesLand(tool)) this.showPlan(end, end);
       // With any other tool the new plan would at once refuse to build over what now stands there.
       else this.clearPlan();
-      this.callbacks.onRefused?.(null);
+      this.callbacks.onRefused?.(plan.offRoad ? { plan, screen } : null);
     } else {
       this.showPlan(start, end);
       // A few red tiles refuse a whole road. A lifted finger clears them right after this event, just when the bubble appears.

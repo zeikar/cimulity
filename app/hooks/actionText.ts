@@ -52,6 +52,13 @@ export function refusalText({ tool, reason, cost, money, hold }: ActionPlan, loc
   }
 }
 
+const OFF_ROAD = 'No road touches it here.';
+
+/** What to say after an action that worked, or null. */
+export function afterText({ reason, offRoad }: ActionPlan): string | null {
+  return reason === null && offRoad ? `${OFF_ROAD} It does nothing until one does.` : null;
+}
+
 function count(n: number, noun: string): string {
   return `${formatNumber(n)} ${noun}${n === 1 ? '' : 's'}`;
 }
@@ -100,7 +107,7 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
     if (effect !== null) return { tone: 'plain', text: effect };
     const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
-    if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. No road touches it here.` };
+    if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };
   }
   if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. You have ${formatNumber(city.money)}.`, touchHint: touchHint(tool) };
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };

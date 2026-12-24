@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refusalText, stripText } from './actionText';
+import { afterText, refusalText, stripText } from './actionText';
 import { TOOL_INFO } from './toolInfo';
 import { World } from '@/game/core/World';
 import { executeClick, executeDrag, planAction } from '@/game/engine';
@@ -111,6 +111,12 @@ describe('stripText', () => {
     // What stops the click comes first.
     world.setMoney(10);
     expect(look(Tool.SCHOOL, 7)?.tone).toBe('bad');
+  });
+
+  it('says it again after the click, for a finger that saw no strip before, and only of what was built', () => {
+    expect(afterText(plan(Tool.SCHOOL, { offRoad: true }))).toBe('No road touches it here. It does nothing until one does.');
+    expect(afterText(plan(Tool.SCHOOL))).toBeNull();
+    expect(afterText(plan(Tool.SCHOOL, { offRoad: true, reason: 'money' }))).toBeNull();
   });
 
   it('ignores the plan of the tool that was in hand before', () => {

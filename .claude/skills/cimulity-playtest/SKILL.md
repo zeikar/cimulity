@@ -200,7 +200,7 @@ Roads, zones, terrain tools and bulldoze are never locked. The tier rises by at 
 
 **The outline names the target**: white round the building under the pointer, yellow round the one whose info is open (a tile diamond on ground, roads, empty zones and parks). Look for it to check that a click with Select hit the building you meant.
 
-**Structures are placed NW-anchored** — your click is the top-left cell and the footprint extends right/down. Sizes: power plant, police, fire, hospital, school, central station = **2×2**; water tower and park = **1×1**. The whole footprint must be free. Over a place where no road touches a plant, water tower or service, the line above the toolbar ends with `No road touches it here.`; a click still builds it.
+**Structures are placed NW-anchored** — your click is the top-left cell and the footprint extends right/down. Sizes: power plant, police, fire, hospital, school, central station = **2×2**; water tower and park = **1×1**. The whole footprint must be free. Over a place where no road touches a plant, water tower or service, the line above the toolbar ends with `No road touches it here.`; a click still builds it. On a touch screen a bubble says it once more for 7 seconds after the tap.
 
 **The map shows the reach** of a water tower, service, park, central station, shop or industry zone in hand (or whose info is open): tinted ground, pale blue buildings that would gain, violet homes that industry would harm. Buildings that keep their colours inside the outline have it already. No tint at all means it reaches nothing there. Data views hide it.
 
