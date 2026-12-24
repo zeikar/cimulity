@@ -332,9 +332,9 @@ export class PixiApp {
     return { left: -x / zoom, top: -y / zoom, right: (width - x) / zoom, bottom: (height - y) / zoom, zoom };
   }
 
-  /** Tile of the building or structure drawn at `point` in world px, or null where none is. */
-  pickBuilding(point: ScreenCoord): TileCoord | null {
-    return frontmostAt(point, this.pickTargets());
+  /** Tile of the building, structure or track drawn at `point` in world px, or null where none is. */
+  pickDrawn(point: ScreenCoord): TileCoord | null {
+    return frontmostAt(point, [...this.pickTargets(), ...(this.railRenderer?.pickTargets(this.world) ?? [])]);
   }
 
   private pickTargets(): PickTarget[] {

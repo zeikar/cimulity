@@ -76,6 +76,17 @@ function gridFor(tool: Tool): GridGround | null {
   return shapesLand(tool) ? 'rest' : 'slope';
 }
 
+/**
+ * The tile that `tool` acts on when `drawn` is the tile of what is drawn under the pointer; null leaves it to the ground there.
+ * A deck is drawn almost one tile above its own, so for Bulldoze the ground behind it would be a building that nobody pointed at.
+ */
+export function meantByDrawn(tool: Tool, drawn: TileCoord | null, world: World): TileCoord | null {
+  if (drawn === null || tool === Tool.SELECT) return drawn;
+  if (tool !== Tool.RAIL && tool !== Tool.BULLDOZE) return null;
+  if (world.getRails().has(drawn.x, drawn.y)) return drawn;
+  return tool === Tool.RAIL && world.getMap().getTile(drawn.x, drawn.y)?.type === TileType.CENTRAL_STATION ? drawn : null;
+}
+
 /** Played once per click or drag that changed tiles. A Record, so a new tool does not compile without a choice. */
 const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
   [Tool.SELECT]: null,
@@ -699,14 +710,7 @@ export class GameSession {
         const tool = this.toolManager.getCurrentTool();
         return tool === Tool.SELECT || (isStructureType(tool) && tool !== Tool.PARK);
       },
-      // Only Select asks what a thing is, and Rail whether it is a station; every other tool acts on the ground under the pointer.
-      pickDrawn: (point) => {
-        const tool = this.toolManager.getCurrentTool();
-        if (tool !== Tool.SELECT && tool !== Tool.RAIL) return null;
-        const drawn = pixiApp.pickBuilding(point);
-        if (tool === Tool.SELECT || drawn === null) return drawn;
-        return world.getMap().getTile(drawn.x, drawn.y)?.type === TileType.CENTRAL_STATION ? drawn : null;
-      },
+      pickDrawn: (point) => meantByDrawn(this.toolManager.getCurrentTool(), pixiApp.pickDrawn(point), world),
       onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });
     this.pointerHandler = pointerHandler;

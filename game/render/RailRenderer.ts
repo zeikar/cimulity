@@ -10,6 +10,8 @@ import { centralStations } from '../core/downtown';
 import { railLines } from '../core/railway';
 import { TileType } from '../core/Tile';
 import type { World } from '../core/World';
+import type { TileCoord } from '../types/coordinates';
+import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
 import { NO_DATA_COLOR } from './dataViewColors';
 import type { DepthOrder } from './depthOrder';
 import { trainRun, type TrainRun } from './life/trainRun';
@@ -29,6 +31,8 @@ const VIEW_ALPHA = 0.4;
 export class RailRenderer {
   private drawn: Graphics[] = [];
   private gates: { gate: Gate; body: Graphics }[] = [];
+  /** The decks and gatehouses for picking, back to front. */
+  private picks: { silhouette: Silhouette; tile: TileCoord; body: Graphics }[] = [];
   private runs: TrainRun[] = [];
   private depthRevision = -1;
   private railRevision = -1;
@@ -41,6 +45,16 @@ export class RailRenderer {
   /** The lines that have a train. */
   getRuns(): readonly TrainRun[] {
     return this.runs;
+  }
+
+  /** What is drawn now, for picking. A gatehouse stands for its station. */
+  *pickTargets(world: World): Generator<PickTarget> {
+    // From the front, because the decks of a layer have one place in the draw order.
+    for (const { silhouette, tile, body } of [...this.picks].reverse()) {
+      // A track bulldozed since the last frame is still drawn, but gone.
+      const stands = world.getRails().has(tile.x, tile.y) || world.getStructureMap().getStructureAt(tile.x, tile.y) !== null;
+      if (stands) yield { silhouette, at: body.position, z: body.zIndex, tile };
+    }
   }
 
   /** Call it once the draw order of the frame is known. `viewing`: a data view is on. */
@@ -81,9 +95,14 @@ export class RailRenderer {
           depth.roadZIndex(layer) + DECKS,
         );
         if (viewing) pillars.alpha = decks.alpha = VIEW_ALPHA;
+        for (const { tile, platforms } of inLayer) {
+          const shapes = [...deckShapes(tile), ...platforms.flatMap((platform) => platformShapes(platform, true))];
+          this.picks.push({ silhouette: silhouetteOf(shapes), tile: { x: tile.x, y: tile.y }, body: decks });
+        }
       }
       for (const gate of tracks.flatMap((track) => track.gates)) {
         const body = this.mount(gateShapes(gate), 0);
+        this.picks.push({ silhouette: silhouetteOf(gateShapes(gate)), tile: { x: gate.x, y: gate.y }, body });
         // Like the station that it belongs to.
         if (viewing) body.tint = NO_DATA_COLOR;
         this.gates.push({ gate, body });
@@ -121,6 +140,7 @@ export class RailRenderer {
     for (const graphics of this.drawn) graphics.destroy({ context: true });
     this.drawn = [];
     this.gates = [];
+    this.picks = [];
   }
 
   destroy(): void {

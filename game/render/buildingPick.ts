@@ -1,4 +1,4 @@
-/** Which building is drawn under a point: tested against the shapes on the screen, not against the ground. Pure. */
+/** Which building or track is drawn under a point: tested against the shapes on the screen, not against the ground. Pure. */
 
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { polygonContains } from './IsoTransform';
@@ -12,7 +12,7 @@ export const OUTLINE_PX = 1;
 /** Pixi draws a corner pointed as long as its tip is at most this many half widths from the corner. */
 const MITER_LIMIT = 10;
 
-/** What a building covers, in px from where its drawing is placed. The box only saves work. */
+/** What a building or a piece of track covers, in px from where its drawing is placed. The box only saves work. */
 export interface Silhouette {
   readonly shapes: ReadonlyArray<DrawnShape>;
   readonly minX: number;

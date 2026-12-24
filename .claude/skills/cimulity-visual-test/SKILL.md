@@ -176,7 +176,7 @@ A pure HMR update without a reload often won't show the change because the exist
 |---|---|
 | `.world` | `World` instance — same object exposed at `__cimulityWorld` for HMR. |
 | `.pixiApp` | `PixiApp` — access to `getTileRenderer()`, `getCamera()`, etc. |
-| `.pixiApp.pickBuilding({ x, y })` | Tile of the building drawn at a point in world px (`getCamera().screenToWorld(...)`), or null. This is what Select hits. |
+| `.pixiApp.pickDrawn({ x, y })` | Tile of the building or track drawn at a point in world px (`getCamera().screenToWorld(...)`), or null. This is what Select hits. |
 | `.pixiApp.setDataView(view)` | Draw a data view without the panel: `'traffic'`, `'jobs'`, `'utilities'`, `'services'`, `'land'`, or `'none'` for the normal look. The map turns grey, only the data keeps its colour, and empty zoned tiles get the letter of their type (R, C or I), so set `'none'` before judging the normal picture. |
 | `.dev.seedScene(spec)` | Declarative scene seeding. Returns `{ tilesPlaced, buildingsAdded }`. |
 | `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`. |
