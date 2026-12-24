@@ -497,6 +497,33 @@ describe('the advice from Village on, with every building in place', () => {
     city.build([BULLDOZE, 22, 11, 28, 11]);
     expect(adviceAfter(homes, 1)).toEqual([MORE_HOMES]);
   });
+
+  it('asks for workplaces while jobs are short, though demand still asks for homes', () => {
+    const city = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12], [HOMES, 22, 11, 28, 11]).run(2 * ZONE_GROWTH_INTERVAL);
+    let samples: StatsSample[] = [];
+    let tick = 0;
+    /** The last advice after 20 ticks in which this many of 100 workers have no job. */
+    const adviceAt = (unemployed: number, open = 0, workforce = 100) => {
+      let advice: string | null = null;
+      for (let i = 0; i < 20; i++) {
+        const employed = workforce - unemployed;
+        const sim = { ...tickUpdate(city.world), tick: tick++, demand: { residential: 1, commercial: 0, industrial: 0 }, employed, unemployed, jobsCapacity: employed + open };
+        samples = nextHistory(samples, sampleOf(sim));
+        const { milestone } = cityStatus(sim, samples);
+        expect(milestone.notice).toBeNull();
+        advice = milestone.advice;
+      }
+      return advice;
+    };
+    const slope = 'Marked Residential land is on a slope. Bulldoze it, zone flat land.';
+    expect(adviceAt(4)).toBe(slope);
+    expect(adviceAt(5)).toBe(MORE_JOBS);
+    expect(adviceAt(19)).toBe(MORE_JOBS);
+    expect(adviceAt(0)).toBe(slope);
+    // More workplaces do not help workers whom no road joins to the open ones, and a few workers say nothing.
+    expect(adviceAt(19, 1)).toBe(slope);
+    expect(adviceAt(3, 0, 19)).toBe(slope);
+  });
 });
 
 describe('buildings that no road touches', () => {

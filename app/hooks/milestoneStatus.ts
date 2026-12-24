@@ -47,7 +47,7 @@ export type MilestoneInput = {
   population: number;
   milestone: number;
   money: number;
-  /** What demand asks for; see wantedTypes. */
+  /** See StatsSample; held for a while by wantedLately in cityStatus.ts. */
   wanted: readonly BuildingType[];
   happiness: number;
   /** How many stand. */
@@ -113,7 +113,7 @@ function zoneMore(types: readonly BuildingType[], jobsStand: boolean, nearServic
   return `To grow, zone ${more}${listNames(types.map((type) => DEMAND_NOUNS[type]))} ${where}.`;
 }
 
-/** The next step from Village on: what demand asks for most. */
+/** The next step from Village on: what the city asks for most. */
 function growMore({ milestone, wanted, centralStations }: MilestoneInput): string {
   if (wanted.length < 3) return zoneMore(wanted, true, true);
   if (milestone === METROPOLIS - 1) return ZONE_BLOCKS_AT_CITY;
@@ -192,11 +192,11 @@ export function canLowerTax({ taxRate, nextTaxRate, monthlyIncome, monthlyUpkeep
 
 /** Only once the people are there: until then it can still change. */
 function missingHappiness(input: MilestoneInput): string | null {
-  const { population, milestone, happiness, nextTaxRate } = input;
+  const { population, milestone, happiness, nextTaxRate, wanted } = input;
   const next = MILESTONES[milestone + 1];
   if (next?.happiness === undefined || population < next.population || happiness >= next.happiness) return null;
-  // On Low, a station that is too dear would ask to raise the tax again.
-  const cut = canLowerTax(input) && !(nextTaxRate === 'normal' && missingStations(input)?.tooDear);
+  // Where no more homes are wanted, jobs are what is missing. On Low, a station that is too dear would ask to raise the tax again.
+  const cut = wanted.includes('residential') && canLowerTax(input) && !(nextTaxRate === 'normal' && missingStations(input)?.tooDear);
   return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): ${cut ? 'cut taxes or add parks' : 'add jobs and parks'}.`;
 }
 

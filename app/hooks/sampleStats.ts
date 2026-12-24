@@ -18,7 +18,7 @@ export type StatsSample = {
   slowed: boolean;
   /** What costs the most happiness, while that slows homes. */
   lack: HappinessLack | null;
-  /** See wantedTypes. */
+  /** What demand asks for (wantedTypes), but workplaces while jobs are short; see jobsShort in cityStatus.ts. */
   wanted: readonly BuildingType[];
 };
 

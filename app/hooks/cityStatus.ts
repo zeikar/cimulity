@@ -12,7 +12,7 @@ import { budgetStatus } from './budgetStatus';
 import type { BudgetStatus } from './budgetStatus';
 import { largestLack } from './happinessText';
 import type { HappinessLack } from './happinessText';
-import { laborStatus, laborWarning } from './laborStatus';
+import { WARNING_MIN_WORKFORCE, laborStatus, laborWarning } from './laborStatus';
 import type { LaborStatus } from './laborStatus';
 import { migrationStatus, slowedLately } from './migrationStatus';
 import type { MigrationStatus } from './migrationStatus';
@@ -25,6 +25,14 @@ import type { StatsSample } from './sampleStats';
 const WANTED_TICKS = 2 * ZONE_GROWTH_INTERVAL;
 /** So do the jobs, and with them what costs the most happiness. */
 const LACK_TICKS = 4 * ZONE_GROWTH_INTERVAL;
+/** From this share of workers without a job on, the city needs workplaces. */
+const JOBS_SHORT = 0.05;
+const WORKPLACES: readonly BuildingType[] = ['commercial', 'industrial'];
+
+/** Demand goes on asking for homes while up to a fifth of the workers have no job, and more homes would only add to them. */
+function jobsShort({ workforce, rate, openings }: LaborStatus): boolean {
+  return workforce >= WARNING_MIN_WORKFORCE && openings === 0 && rate >= JOBS_SHORT;
+}
 
 function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] {
   const spell = lastSpell(samples, ({ wanted }) => wanted.join(), WANTED_TICKS) ?? samples[samples.length - 1];
@@ -34,7 +42,7 @@ function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] 
   return opposite === undefined ? lately : BUILDING_TYPES.filter((type) => lately.includes(type) || opposite.wanted.includes(type));
 }
 
-/** The first step that matters while `wanted` is what demand asks for. Only land left over beside buildings depends on it. */
+/** The first step that matters while `wanted` is what the city asks for. Only land left over beside buildings depends on it. */
 function stepOf({ milestone, nextSteps }: TickUpdate, wanted: readonly BuildingType[]): NextStep | null {
   return nextSteps.find(({ types, partly }) => milestone === 0 || !partly || wanted.includes(types[0])) ?? null;
 }
@@ -60,7 +68,8 @@ function lackOf(sim: TickUpdate): HappinessLack | null {
 export function sampleOf(sim: TickUpdate): StatsSample {
   const { tick, population, money, happiness, congestion } = sim;
   const { slowed } = migrationOf(sim);
-  return { tick, population, money, happiness, congestion, unemploymentRate: laborStatus(sim).rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: wantedTypes(sim.demand) };
+  const labor = laborStatus(sim);
+  return { tick, population, money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
 }
 
 /** What cost the most happiness while homes were slowed; a part that is the largest only for a moment does not change the advice. */

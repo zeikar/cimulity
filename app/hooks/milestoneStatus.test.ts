@@ -142,6 +142,7 @@ describe('milestoneStatus', () => {
     expect(status(7999, METROPOLIS, { happiness: 0.6 }).needs).toBeNull();
     expect(status(8000, METROPOLIS, { happiness: 0.619, centralStations: 3 }).needs).toBe('Megacity also needs 75% happiness (now 61%): cut taxes or add parks.');
     expect(status(8000, METROPOLIS, { happiness: 0.7499 }).needs).toBe('Megacity also needs 75% happiness (now 74%): cut taxes or add parks.');
+    expect(status(8000, METROPOLIS, { happiness: 0.7, wanted: ['commercial', 'industrial'] }).needs).toBe('Megacity also needs 75% happiness (now 70%): add jobs and parks.');
     expect(status(8000, METROPOLIS, { happiness: 0.75, centralStations: 5 }).needs).toBe('Megacity needs 6 Central Stations (5 now). See busy roads in Data.');
     expect(status(8000, METROPOLIS, { happiness: 0.75 }).needs).toBeNull();
   });
