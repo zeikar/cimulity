@@ -10,6 +10,14 @@ export interface CameraControlCallbacks {
   isPanning: () => boolean;
 }
 
+/** Where each key pushes the map: the view goes the way of the arrow, so the map goes the other way. */
+const ARROWS: Record<string, { x: number; y: number }> = {
+  ArrowLeft: { x: 1, y: 0 },
+  ArrowRight: { x: -1, y: 0 },
+  ArrowUp: { x: 0, y: 1 },
+  ArrowDown: { x: 0, y: -1 },
+};
+
 export class CameraController {
   private canvas: HTMLCanvasElement;
   private camera: Camera;
@@ -19,7 +27,10 @@ export class CameraController {
   private lastFrameTime: number = 0;
   private pointerX: number = 0;
   private pointerY: number = 0;
-  private edgePanSpeed: number = 600;
+  /** Arrow keys that are down. Kept apart from edge panning, which ends whenever the mouse leaves the edge. */
+  private heldArrows = new Set<string>();
+  /** Pixels a second, at the very edge or with an arrow key. */
+  private panSpeed: number = 600;
   private edgePanMargin: number = 32;
 
   constructor(
@@ -38,6 +49,9 @@ export class CameraController {
     // On the window, not the canvas: the bar and the footer lie along the edges, and a pinch over a panel would zoom the page.
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('wheel', this.handleWheel, { passive: false });
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.releaseArrows);
     document.documentElement.addEventListener('pointerleave', this.handlePointerLeave);
   }
 
@@ -93,63 +107,85 @@ export class CameraController {
 
     if (inEdge && !this.isEdgePanning) {
       this.isEdgePanning = true;
-      this.lastFrameTime = performance.now();
-      this.rafId = requestAnimationFrame(this.edgePanStep);
       this.canvas.style.cursor = 'move';
+      this.startPanning();
     } else if (!inEdge && this.isEdgePanning) {
       this.stopEdgePan();
     }
   }
 
-  private edgePanStep = (time: number): void => {
-    if (!this.isEdgePanning) return;
+  private startPanning(): void {
+    if (this.rafId !== null) return;
+    this.lastFrameTime = performance.now();
+    this.rafId = requestAnimationFrame(this.panStep);
+  }
 
-    const rect = this.canvas.getBoundingClientRect();
-    const deltaTime = Math.max(0, time - this.lastFrameTime) / 1000;
+  private panStep = (time: number): void => {
+    this.rafId = null;
+    if (!this.isEdgePanning && this.heldArrows.size === 0) return;
+
+    const distance = (this.panSpeed * Math.max(0, time - this.lastFrameTime)) / 1000;
     this.lastFrameTime = time;
 
     let panX = 0;
     let panY = 0;
-
-    if (this.pointerX < this.edgePanMargin) {
-      const intensity = 1 - this.pointerX / this.edgePanMargin;
-      panX += this.edgePanSpeed * intensity * deltaTime;
-    } else if (this.pointerX > rect.width - this.edgePanMargin) {
-      const distance = rect.width - this.pointerX;
-      const intensity = 1 - distance / this.edgePanMargin;
-      panX -= this.edgePanSpeed * intensity * deltaTime;
+    if (this.isEdgePanning) {
+      const { width, height } = this.canvas.getBoundingClientRect();
+      panX = this.edgePull(this.pointerX, width);
+      panY = this.edgePull(this.pointerY, height);
     }
-
-    if (this.pointerY < this.edgePanMargin) {
-      const intensity = 1 - this.pointerY / this.edgePanMargin;
-      panY += this.edgePanSpeed * intensity * deltaTime;
-    } else if (this.pointerY > rect.height - this.edgePanMargin) {
-      const distance = rect.height - this.pointerY;
-      const intensity = 1 - distance / this.edgePanMargin;
-      panY -= this.edgePanSpeed * intensity * deltaTime;
+    for (const key of this.heldArrows) {
+      panX += ARROWS[key].x;
+      panY += ARROWS[key].y;
     }
 
     if (panX !== 0 || panY !== 0) {
-      this.camera.pan(panX, panY);
+      this.camera.pan(panX * distance, panY * distance);
       this.notifyCameraUpdate();
     }
 
-    this.rafId = requestAnimationFrame(this.edgePanStep);
+    this.rafId = requestAnimationFrame(this.panStep);
   };
+
+  /** 1 at the near edge, -1 at the far one, falling to 0 at the margin. */
+  private edgePull(at: number, size: number): number {
+    if (at < this.edgePanMargin) return 1 - at / this.edgePanMargin;
+    if (at > size - this.edgePanMargin) return (size - at) / this.edgePanMargin - 1;
+    return 0;
+  }
 
   private stopEdgePan(): void {
     this.isEdgePanning = false;
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
     this.canvas.style.cursor = 'default';
   }
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    // With a modifier the keys belong to the browser, and macOS reports no release of a key while Cmd is down.
+    if (event.ctrlKey || event.metaKey || event.altKey) return this.releaseArrows();
+    if (!(event.key in ARROWS)) return;
+    // Fields and sliders use these keys themselves, and a panel scrolls with them.
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, aside')) return;
+    event.preventDefault();
+    this.heldArrows.add(event.key);
+    this.startPanning();
+  };
+
+  private handleKeyUp = (event: KeyboardEvent): void => {
+    this.heldArrows.delete(event.key);
+  };
+
+  /** Also when the window loses the focus: the release then goes to another one. */
+  private releaseArrows = (): void => {
+    this.heldArrows.clear();
+  };
 
   detach(): void {
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('wheel', this.handleWheel);
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.releaseArrows);
     document.documentElement.removeEventListener('pointerleave', this.handlePointerLeave);
-    this.stopEdgePan();
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
   }
 }

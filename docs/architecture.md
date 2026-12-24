@@ -20,7 +20,8 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │  - PointerHandler (hover / click / draw, drag-pan and pinch; │
 │    runs camera + iso picking of the ground; a callback may   │
 │    answer with the building drawn there instead)             │
-│  - CameraController (edge-pan / wheel zoom — mutates Camera) │
+│  - CameraController (edge-pan, arrow keys, zoom — mutates    │
+│    Camera)                                                   │
 │  - KeyboardHandler (tool, speed tier, pause, mute)           │
 │  - ToolManager (active tool state)                           │
 │  - Reads core for picking; never mutates core                │
@@ -115,7 +116,7 @@ cimulity/
 ├── game/                         # Game engine code
 │   ├── input/                    # Input layer (events → coords + active tool)
 │   │   ├── PointerHandler.ts     # Mouse/touch input
-│   │   ├── CameraController.ts   # Edge-pan / wheel and touchpad zoom
+│   │   ├── CameraController.ts   # Edge-pan and arrow keys / wheel and touchpad zoom
 │   │   ├── KeyboardHandler.ts    # Tool / speed / pause / mute keys
 │   │   └── ToolManager.ts        # Active tool state
 │   │
@@ -245,7 +246,7 @@ tileY = (screenY/16 - screenX/32) / 2
 
 ### Camera System
 
-- **Pan**: Move cursor within 32px of any window edge, also over the bar and the footer but not over a button, link, side panel or the toolbar; speed scales with proximity (up to 600px/s)
+- **Pan**: Move cursor within 32px of any window edge, also over the bar and the footer but not over a button, link, side panel or the toolbar; speed scales with proximity (up to 600px/s). Held arrow keys pan at that speed, except in a text field or a side panel, which use them, and with Ctrl, Cmd or Alt
 - **Zoom**: Mouse wheel zooms around cursor position (not center), by 16 to 20% per notch at every zoom. A pinch on a touchpad, which browsers report as a wheel with Ctrl, zooms by what the fingers did, also over a panel, where it would zoom the whole page
 - **Constraints**: The middle of the window never leaves the map (`keepOnMap`, after every pan and zoom); pushed against a side, the view slides along it. Zoom 0.25x - 2x
 - **Opening position**: `startTile` picks the centre of the best 17x17 window: the one with the most built tiles, or on an empty map the one with the most flat land, preferring the middle. In a city it then moves to the middle of what is built in that window. A window resize keeps the middle of the view in place
