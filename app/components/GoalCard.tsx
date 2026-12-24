@@ -72,10 +72,10 @@ export function GoalCard({ status, reached, population, onDismiss, onShow, panel
             </div>
             {message.unlocks.length > 1 ? (
               // Each name below its picture, as on the toolbar, so the row is no higher than the names in a sentence.
-              <div className="-mt-0.5 flex items-center gap-1 text-[11px] leading-3 whitespace-nowrap">
+              <div className="mt-0.5 flex items-center gap-1 text-[11px] leading-3 whitespace-nowrap">
                 <span className="text-good"><Glyph name="unlock" className="size-4" /><span className="sr-only">Unlocked: </span></span>
                 {message.unlocks.map((tool) => (
-                  <span key={tool} className="flex flex-col items-center"><ToolIcon tool={tool} className="size-7!" />{TOOL_INFO[tool].name} </span>
+                  <span key={tool} className="flex flex-col items-center"><ToolIcon tool={tool} className="size-6!" />{TOOL_INFO[tool].name} </span>
                 ))}
               </div>
             ) : (

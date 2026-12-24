@@ -130,10 +130,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     setPanel(showing === which ? null : which);
   };
 
-  const handleMilestone = useCallback((tier: number) => {
+  const handleMilestone = (tier: number) => {
     setReachedMilestone(tier);
-    setFresh({ tier, tools: toolsUnlockedAt(tier) });
-  }, []);
+    // A locked tool can be in hand already, and then needs no pointing out.
+    setFresh({ tier, tools: toolsUnlockedAt(tier).filter((tool) => tool !== currentTool) });
+  };
 
   const freshTier = fresh?.tier;
   useEffect(() => {
