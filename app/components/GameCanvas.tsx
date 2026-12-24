@@ -15,6 +15,7 @@ import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { TaxRate } from '@/game/core/taxes';
 import type { DataView } from '@/game/render/dataView';
+import type { Direction } from '@/game/render/turn';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 
 export interface GameCanvasProps {
@@ -43,6 +44,8 @@ export interface GameCanvasProps {
   onPauseChange?: (paused: boolean) => void;
   /** Engine → React mirror callback for the authoritative mute flag. */
   onMuteChange?: (muted: boolean) => void;
+  /** Engine → React mirror callback for the side the map is seen from. */
+  onTurn?: (direction: Direction) => void;
   /** The map could not be drawn, so there is no game. */
   onMapFailed?: (webGLOff: boolean) => void;
   /** Page-supplied ref; GameCanvas populates with a speed commander after mount. */
@@ -51,6 +54,8 @@ export interface GameCanvasProps {
   commandPauseRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a mute-toggle commander after mount. */
   commandMuteRef?: React.RefObject<(() => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that turns the map by quarters after mount. */
+  commandTurnRef?: React.RefObject<((quarters: number) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
   commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
@@ -80,10 +85,12 @@ export function GameCanvas({
   onSpeedChange,
   onPauseChange,
   onMuteChange,
+  onTurn,
   onMapFailed,
   commandSpeedRef,
   commandPauseRef,
   commandMuteRef,
+  commandTurnRef,
   commandShowRef,
   commandTaxRef,
   onCommandsReady,
@@ -111,6 +118,7 @@ export function GameCanvas({
     onSpeedChange,
     onPauseChange,
     onMuteChange,
+    onTurn,
     onMapFailed,
   });
 
@@ -133,6 +141,7 @@ export function GameCanvas({
     onSpeedChange: (multiplier: 1 | 2 | 3) => callbacksRef.current.onSpeedChange?.(multiplier),
     onPauseChange: (paused: boolean) => callbacksRef.current.onPauseChange?.(paused),
     onMuteChange: (muted: boolean) => callbacksRef.current.onMuteChange?.(muted),
+    onTurn: (direction: Direction) => callbacksRef.current.onTurn?.(direction),
     onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
 
@@ -162,6 +171,7 @@ export function GameCanvas({
       onSpeedChange,
       onPauseChange,
       onMuteChange,
+      onTurn,
       onMapFailed,
     };
     currentToolRef.current = currentTool;
@@ -209,6 +219,9 @@ export function GameCanvas({
     if (commandMuteRef) {
       commandMuteRef.current = () => sessionRef.current?.toggleMuted();
     }
+    if (commandTurnRef) {
+      commandTurnRef.current = (quarters) => sessionRef.current?.turn(quarters);
+    }
     if (commandShowRef) {
       commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
     }
@@ -234,12 +247,13 @@ export function GameCanvas({
       if (commandSpeedRef) commandSpeedRef.current = null;
       if (commandPauseRef) commandPauseRef.current = null;
       if (commandMuteRef) commandMuteRef.current = null;
+      if (commandTurnRef) commandTurnRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
       if (commandTaxRef) commandTaxRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandShowRef, commandTaxRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandShowRef, commandTaxRef, onCommandsReady]);
 
   return (
     <div

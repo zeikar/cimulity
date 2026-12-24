@@ -589,8 +589,8 @@ describe('a new city whose map cannot be drawn', () => {
 });
 
 describe('coming back to a city', () => {
-  const PAUSED = { paused: true, speed: 3, view: { x: 10, y: 20, zoom: 0.5 } } as const;
-  const RUNNING = { paused: false, speed: 1, view: { x: 0, y: 0, zoom: 1 } } as const;
+  const PAUSED = { paused: true, speed: 3, view: { x: 10, y: 20, zoom: 0.5, direction: 3 } } as const;
+  const RUNNING = { paused: false, speed: 1, view: { x: 0, y: 0, zoom: 1, direction: 0 } } as const;
 
   it('knows how each city was left, and nothing of one not played yet', () => {
     newCity(1);

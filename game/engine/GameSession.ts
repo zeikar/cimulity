@@ -9,6 +9,7 @@
 import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import type { DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
+import type { Direction } from '../render/turn';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit } from '../core/worldStore';
@@ -114,6 +115,11 @@ export class DeckHold {
       this.last = null;
     }
     return meant;
+  }
+
+  /** The map was turned, so the place is a point of the old picture. */
+  forget(): void {
+    this.last = null;
   }
 }
 
@@ -270,6 +276,8 @@ export interface GameSessionCallbacks {
   onPauseChange?: (paused: boolean) => void;
   /** Fires at start with the stored choice, then on every toggle. */
   onMuteChange?: (muted: boolean) => void;
+  /** The side the map is seen from: at start for a city left before, then after every turn. */
+  onTurn?: (direction: Direction) => void;
   /** The map could not be drawn, so there is no game: neither time nor shortcuts run. */
   onMapFailed?: (webGLOff: boolean) => void;
 }
@@ -284,6 +292,7 @@ export class GameSession {
   private keyboardHandler: KeyboardHandler | null = null;
   private gameLoop: GameLoop | null = null;
   private soundPlayer = new SoundPlayer();
+  private readonly deckHold = new DeckHold();
   /** Pause, speed and view the city was left with; a player who paused to think must not come back to a running city. */
   private readonly visit = lastVisit();
   /**
@@ -376,6 +385,11 @@ export class GameSession {
     const muted = !this.soundPlayer.isMuted();
     this.soundPlayer.setMuted(muted);
     this.callbacks.onMuteChange?.(muted);
+  }
+
+  /** Turn the map by quarters, clockwise on the screen. */
+  turn(quarters: number): void {
+    this.pixiApp?.turnBy(quarters);
   }
 
   /** Choose the tax from next month on. */
@@ -651,6 +665,7 @@ export class GameSession {
       onSpeedChange: (tier) => this.setSpeedMultiplier(tier),
       onPauseToggle: () => this.togglePaused(),
       onMuteToggle: () => this.toggleMuted(),
+      onTurn: (quarters) => this.turn(quarters),
     });
     this.keyboardHandler = keyboardHandler;
     this.callbacks.onMuteChange?.(this.soundPlayer.isMuted());
@@ -687,6 +702,13 @@ export class GameSession {
       onSeeThrough: () => {
         if (this.isPointing()) this.pointerHandler?.refreshHover();
       },
+      onTurn: (direction) => {
+        // The bubble stands where the tile was.
+        this.callbacks.onRefused?.(null);
+        this.deckHold.forget();
+        this.pointerHandler?.followMap();
+        this.callbacks.onTurn?.(direction);
+      },
     });
     this.pixiApp = pixiApp;
 
@@ -706,7 +728,10 @@ export class GameSession {
 
     // PixiApp ignores a resize until it has a camera, so catch up with one made during init().
     pixiApp.resize(window.innerWidth, window.innerHeight);
-    if (this.visit) pixiApp.showView(this.visit.view);
+    if (this.visit) {
+      pixiApp.showView(this.visit.view);
+      this.callbacks.onTurn?.(this.visit.view.direction);
+    }
 
     const camera = pixiApp.getCamera();
     const canvas = pixiApp.getCanvas();
@@ -729,7 +754,6 @@ export class GameSession {
     pixiApp.setGrid(gridFor(this.toolManager.getCurrentTool()));
 
     // Setup input handlers
-    const deckHold = new DeckHold();
     const pointerHandler = new PointerHandler(canvas, camera, {
       onTileHover: (tile) => {
         pixiApp.setHoverTile(tile);
@@ -761,7 +785,7 @@ export class GameSession {
       },
       pick: (point) => {
         const tool = this.toolManager.getCurrentTool();
-        return deckHold.pick(tool, meantByDrawn(tool, pixiApp.pickDrawn(point), world), point, camera.getZoom(), world) ?? pixiApp.pickGround(point);
+        return this.deckHold.pick(tool, meantByDrawn(tool, pixiApp.pickDrawn(point), world), point, camera.getZoom(), world) ?? pixiApp.pickGround(point);
       },
       onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });

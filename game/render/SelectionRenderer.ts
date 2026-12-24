@@ -106,6 +106,10 @@ export class SelectionRenderer {
     this.renderMarked();
   }
 
+  getMarked(): ReadonlyArray<TileCoord> {
+    return this.currentMarked;
+  }
+
   /**
    * Update drag preview (show tiles that will be affected). The input
    * partitions tiles into standard vs. rejected; muted=true means the

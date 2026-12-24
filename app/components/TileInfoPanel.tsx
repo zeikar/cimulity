@@ -1,6 +1,7 @@
 // Side panel for the tile that Select clicked. CityScreen reads the tile again at every tick.
 
 import type { TileInfo } from '@/game/engine';
+import type { Direction } from '@/game/render/turn';
 import { tileText } from '@/app/hooks/tileText';
 import type { TileCheck } from '@/app/hooks/tileText';
 import { Glyph } from './icons';
@@ -18,8 +19,8 @@ function Check({ label, value, passed }: TileCheck) {
   );
 }
 
-export function TileInfoPanel({ info, milestone, className, onClose }: { info: TileInfo; milestone: number; className: string; onClose: () => void }) {
-  const { title, note, lines, checks, facts } = tileText(info, milestone);
+export function TileInfoPanel({ info, milestone, direction, className, onClose }: { info: TileInfo; milestone: number; direction: Direction; className: string; onClose: () => void }) {
+  const { title, note, lines, checks, facts } = tileText(info, milestone, direction);
   return (
     <Panel title={title} note={note} className={className} onClose={onClose}>
       {lines.map(({ tone, text }) => <p key={text} className={`mb-1.5 ${TONES[tone]}`}>{text}</p>)}

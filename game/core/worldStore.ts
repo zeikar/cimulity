@@ -59,8 +59,8 @@ const store = globalThis as unknown as {
 export interface CityVisit {
   paused: boolean;
   speed: SpeedMultiplier;
-  /** The point of the map in the middle of the window, in px at zoom 1. */
-  view: { x: number; y: number; zoom: number };
+  /** Written and read by the renderer alone: see CameraView in PixiApp. */
+  view: { x: number; y: number; zoom: number; direction: 0 | 1 | 2 | 3 };
 }
 
 export function rememberVisit(visit: CityVisit): void {

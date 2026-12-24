@@ -2,7 +2,7 @@
 
 /**
  * The running game: canvas, and one column of panels over it for the city worldStore holds.
- * Mounted once per visit to a city, so every piece of state below starts fresh; GameSession brings back pause, speed and view.
+ * Mounted once per visit to a city, so every piece of state below starts fresh; GameSession brings back pause, speed and view, the side included.
  */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -17,11 +17,13 @@ import { Toolbar } from './Toolbar';
 import { ToolStrip } from './ToolStrip';
 import { RefusalBubble } from './RefusalBubble';
 import { StatusBar } from './StatusBar';
+import { ViewButtons } from './ViewButtons';
 import { MapFailedScreen } from './MapFailedScreen';
 import { Tool } from '@/game/tools';
 import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
 import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import type { DataView } from '@/game/render/dataView';
+import type { Direction } from '@/game/render/turn';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 import { inspectTile, tickUpdate } from '@/game/engine';
 import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
@@ -69,6 +71,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 3>(1);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [direction, setDirection] = useState<Direction>(0);
   const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
   const pageZoomed = useSyncExternalStore(watchPageZoom, isPageZoomed, () => false);
   // React state is the single source of truth for the active data-view overlay.
@@ -84,6 +87,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const speedCommandRef = useRef<((m: 1 | 2 | 3) => void) | null>(null);
   const pauseCommandRef = useRef<(() => void) | null>(null);
   const muteCommandRef = useRef<(() => void) | null>(null);
+  const turnCommandRef = useRef<((quarters: number) => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
   /**
@@ -194,6 +198,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     }
     showCommandRef.current?.(tile);
   }, []);
+  const handleTurn = useCallback((quarters: number) => turnCommandRef.current?.(quarters), []);
   const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
 
   const handleCommandsReady = useCallback(() => {
@@ -234,9 +239,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   }
 
   // On a phone a sheet at the bottom, from 640px a column at the right.
-  const bottom = 'max-sm:mt-auto max-sm:max-h-1/2 max-sm:shrink-0';
+  const bottom = 'max-sm:max-h-1/2 max-sm:shrink-0';
   const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
-  const size = 'sm:max-h-full sm:w-[272px] sm:self-start';
+  // The view buttons keep the foot of the right column.
+  const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-60px)]'}`;
+  const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} direction={direction} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
     <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: `#${BACKGROUND_COLOR.toString(16)}` }}>
@@ -257,12 +264,14 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandSpeedRef={speedCommandRef}
         commandPauseRef={pauseCommandRef}
         commandMuteRef={muteCommandRef}
+        commandTurnRef={turnCommandRef}
         commandShowRef={showCommandRef}
         commandTaxRef={taxCommandRef}
         onCommandsReady={handleCommandsReady}
         onSpeedChange={handleSpeedSync}
         onPauseChange={handlePauseSync}
         onMuteChange={setMuted}
+        onTurn={setDirection}
         onMapFailed={(webGLOff) => setMapFailed({ webGLOff })}
         dataView={dataView}
         selected={inspect?.info ?? null}
@@ -293,8 +302,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2 sm:contents' : 'contents'}>
             <GoalCard status={milestone} reached={reachedMilestone} skyscraper={skyscraper} population={sim.population} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
-            {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
+            {inspect?.low && tileInfo}
           </div>
+          {/* Before a sheet at the bottom, which pushes them up. */}
+          <ViewButtons direction={direction} onTurn={handleTurn} />
+          {!inspect?.low && tileInfo}
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={handleDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}
           {IS_DEV && (

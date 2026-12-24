@@ -27,7 +27,7 @@ import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
-import { tileToScreen, tileToScreenWithHeight } from './IsoTransform';
+import { screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
 import { groundAt, seenFrom, type BuildingView, type CityView } from './cityView';
 import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
@@ -35,11 +35,28 @@ import { frontmostAt } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, showWaterFrame } from './visuals/polygon/faceTexture';
+import { ELEVATION_HEIGHT } from '../core/Terrain';
+import { structureFootprintSize } from '../core/StructureMap';
 import type { World } from '../core/World';
 import type { Reach } from '../core/reach';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
 export { isWebGLSupported } from 'pixi.js';
+
+/** The point of the picture in the middle of the window, in px at zoom 1, the zoom, and the side the map is seen from. */
+export interface CameraView {
+  x: number;
+  y: number;
+  zoom: number;
+  direction: Direction;
+}
+
+/** Ground that a turn goes round: a point of core in tiles, its height in px, and where it is in the window. */
+interface PlaceToKeep {
+  place: ScreenCoord;
+  lift: number;
+  at: ScreenCoord;
+}
 
 export interface PixiAppCallbacks {
   onTileHover: (tile: TileCoord | null) => void;
@@ -50,6 +67,8 @@ export interface PixiAppCallbacks {
   gameSpeed: () => number;
   /** A tower became see-through or solid, so a still pointer may point at something else. */
   onSeeThrough: () => void;
+  /** The map was turned, and the new picture is drawn: a still pointer points at something else. */
+  onTurn: (direction: Direction) => void;
 }
 
 export class PixiApp {
@@ -97,6 +116,8 @@ export class PixiApp {
   private city: CityView;
   /** Quarter turns asked for since the last frame. A turn waits for the frame that draws it, or what is picked in between would belong to neither picture. */
   private quarters = 0;
+  /** What the last turn went round. Good while neither the camera nor the marked or selected tile changes, so that four turns lead back exactly. */
+  private pivot: (PlaceToKeep & { selected: TileCoord | null; view: CameraView }) | null = null;
   /** Tiles changed since the last frame. */
   private changedTiles: TileCoord[] = [];
   private construction: Construction | null = null;
@@ -230,7 +251,7 @@ export class PixiApp {
     this.app.ticker.add(() => {
       // A window moved to a sharper screen keeps its size, so no resize event tells it. The change event of a resolution query can come late or never.
       if (this.app && this.app.renderer.resolution !== (window.devicePixelRatio || 1)) this.resize(this.app.screen.width, this.app.screen.height);
-      this.takeTurn();
+      const turned = this.takeTurn();
       const visibleBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
       const changed = this.changedTiles.map((tile) => this.turn.tile(tile));
@@ -291,6 +312,7 @@ export class PixiApp {
           this.turn,
         );
       }
+      if (turned) this.callbacks.onTurn(this.turn.direction);
     });
 
     // Setup FPS counter
@@ -308,15 +330,55 @@ export class PixiApp {
     showWaterFrame(Math.floor(this.waterClock / WATER_FRAME_SECONDS) % WATER_FRAMES);
   }
 
-  /** Turn the map by quarters, clockwise on the screen. The next frame shows it. */
+  /** Turn the map by quarters, clockwise on the screen, round what is marked or selected or else the middle of the window. The next frame shows it. */
   turnBy(quarters: number): void {
     this.quarters += quarters;
   }
 
-  private takeTurn(): void {
+  /** True if there was a turn to make. */
+  private takeTurn(): boolean {
     const direction = addTurns(this.turn.direction, this.quarters);
     this.quarters = 0;
-    if (direction !== this.turn.direction) this.seeFrom(direction);
+    if (direction === this.turn.direction) return false;
+    const now = this.getView();
+    // The marks of `Show` are the newer of the two: a click on the map clears them.
+    const selected = this.selectionRenderer?.getMarked()[0] ?? this.selectedTile;
+    const old = this.pivot;
+    const same = old !== null && old.view.x === now.x && old.view.y === now.y && old.view.zoom === now.zoom
+      && old.selected?.x === selected?.x && old.selected?.y === selected?.y;
+    const { place, lift, at } = same ? old : this.placeToKeep(selected);
+    this.seeFrom(direction);
+    const there = this.inWindow(place, lift);
+    this.camera!.pan(at.x - there.x, at.y - there.y);
+    this.notifyCameraUpdate();
+    this.pivot = { place, lift, at, selected, view: this.getView() };
+    return true;
+  }
+
+  /** The middle of the ground of what stands on `selected`, if it is inside the window, else the ground in the middle of the window. */
+  private placeToKeep(selected: TileCoord | null): PlaceToKeep {
+    const { width, height } = this.app!.screen;
+    const terrain = this.world.getTerrain();
+    if (selected !== null) {
+      const structure = this.world.getStructureMap().getStructureAt(selected.x, selected.y);
+      const { x, y, w, h } = this.world.getMap().getBuildings().getBuildingAt(selected.x, selected.y)?.structureRect
+        ?? (structure ? { ...structure.anchor, ...structureFootprintSize(structure.type) } : { ...selected, w: 1, h: 1 });
+      const place = { x: x + w / 2, y: y + h / 2 };
+      const lift = terrain.getRenderHeight(x, y) * ELEVATION_HEIGHT;
+      const at = this.inWindow(place, lift);
+      if (at.x >= 0 && at.x <= width && at.y >= 0 && at.y <= height) return { place, lift, at };
+    }
+    const at = { x: width / 2, y: height / 2 };
+    const point = this.camera!.screenToWorld(at);
+    const tile = this.pickGround(point);
+    const lift = tile === null ? 0 : terrain.getRenderHeight(tile.x, tile.y) * ELEVATION_HEIGHT;
+    return { place: this.turn.corePoint(screenToTileRaw(point.x, point.y + lift)), lift, at };
+  }
+
+  /** Where a point of core `lift` px above the sea is in the window. */
+  private inWindow(place: ScreenCoord, lift: number): ScreenCoord {
+    const { x, y } = tileToScreen(this.turn.point(place));
+    return this.camera!.worldToScreen({ x, y: y - lift });
   }
 
   private seeFrom(direction: Direction): void {
@@ -341,14 +403,14 @@ export class PixiApp {
     this.notifyCameraUpdate();
   }
 
-  /** The point of the map in the middle of the window, in px at zoom 1, and the zoom. */
-  getView(): { x: number; y: number; zoom: number } {
+  getView(): CameraView {
     const { width, height } = this.app!.screen;
-    return { ...this.camera!.screenToWorld({ x: width / 2, y: height / 2 }), zoom: this.camera!.getZoom() };
+    return { ...this.camera!.screenToWorld({ x: width / 2, y: height / 2 }), zoom: this.camera!.getZoom(), direction: this.turn.direction };
   }
 
   /** Go to what getView() gave; the window can have another size by now. */
-  showView({ x, y, zoom }: { x: number; y: number; zoom: number }): void {
+  showView({ x, y, zoom, direction }: CameraView): void {
+    if (direction !== this.turn.direction) this.seeFrom(direction);
     const { width, height } = this.app!.screen;
     const camera = this.camera!;
     camera.zoomAround(zoom - camera.getZoom(), { x: 0, y: 0 });
@@ -521,6 +583,7 @@ export class PixiApp {
       if (this.groundFilter) this.groundFilter.antialias = this.app.renderer.resolution < 2 ? 'on' : 'off'; // As in init().
       // Keep what was in the middle of the window there.
       this.camera.pan((width - oldWidth) / 2, (height - oldHeight) / 2);
+      this.pivot = null;
       this.notifyCameraUpdate();
     }
   }

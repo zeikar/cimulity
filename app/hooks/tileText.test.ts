@@ -112,6 +112,12 @@ describe('tileText on a building', () => {
     expect(short({ landValue: 0.7 }, TOWN, 5)).toBe('Not growing. It needs 85% land value. A park within 4 tiles raises it.');
   });
 
+  it('names the corner where the first tile of a lot is seen, from every side of the map', () => {
+    const info = home(['land-value'], {}, { landValue: 0.62, shopGain: 0.04 });
+    const corners = ([0, 1, 2, 3] as const).map((direction) => /beside the (\w+) tile/.exec(tileText(info, TOWN, direction).lines[0].text)?.[1]);
+    expect(corners).toEqual(['top', 'right', 'bottom', 'left']);
+  });
+
   it('names what is missing by itself: traffic, then industry, then a shop, before a park', () => {
     const hint = (tile: Partial<TileInfo>, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], building, tile)).text;
     expect(hint({ landValue: 0.58, congestionPenalty: 0.08, industryLoss: 0.08 })).toMatch(/Traffic takes 8% of it: add a second road\.$/);

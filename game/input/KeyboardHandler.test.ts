@@ -72,6 +72,18 @@ describe('KeyboardHandler', () => {
     expect(onPauseToggle).toHaveBeenCalledOnce();
   });
 
+  it('turns the map with comma and period, by their place where the layout types no Latin letter, and never spins it', () => {
+    const onTurn = vi.fn();
+    new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle, onTurn });
+    for (const [key, modifiers] of [[',', {}], ['.', {}], ['<', { shiftKey: true }], ['>', { shiftKey: true }], ['\u044e', { code: 'Period' }], ['\u0431', { code: 'Comma' }]] as const) fire(key, null, modifiers);
+    expect(onTurn.mock.calls.flat()).toEqual([-1, 1, -1, 1, 1, -1]);
+    fire('.', null, { repeat: true });
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) fire('.', null, { [modifier]: true });
+    fire('.', new FakeInputElement());
+    expect(onTurn).toHaveBeenCalledTimes(6);
+    expect(onToolChange).not.toHaveBeenCalled();
+  });
+
   it('leaves Space to a focused button or link, which it presses', () => {
     new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
     for (const tag of ['button', 'a']) expect(fire(' ', new FakeElement(tag)).preventDefault).not.toHaveBeenCalled();

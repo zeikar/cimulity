@@ -15,6 +15,8 @@ export interface KeyboardCallbacks {
   onSpeedChange?: (tier: SpeedTier) => void;
   onPauseToggle?: () => void;
   onMuteToggle?: () => void;
+  /** A quarter turn of the map, clockwise for 1. */
+  onTurn?: (quarters: 1 | -1) => void;
 }
 
 const KEY_TO_TOOL: Record<string, Tool> = {
@@ -32,14 +34,20 @@ const KEY_TO_SPEED: Record<string, SpeedTier> = {
   '3': 3,
 };
 
+/** The titles name the signs that Shift types there. */
+const KEY_TO_TURN: Record<string, 1 | -1> = { ',': -1, '<': -1, '.': 1, '>': 1 };
+
+/** The shortcuts that are no letter and no digit, by the place of their key. */
+const SIGNS: Record<string, string> = { Comma: ',', Period: '.' };
+
 /**
  * The key as the shortcuts know it. A Korean or Russian layout types no Latin letter, so there the place
  * of the key counts. Only there: on QWERTZ, AZERTY or Dvorak the letter it types is the one the toolbar shows.
  */
 function shortcutKey({ key, code }: KeyboardEvent): string {
   const typesNoLatin = key === 'Process' || /[^ -~]/.test(key); // 'Process' while an input method composes.
-  const place = typesNoLatin ? /^(?:Key|Digit)(.)$/.exec(code) : null;
-  const typed = place?.[1] ?? key;
+  const place = typesNoLatin ? /^(?:Key|Digit)(.)$/.exec(code)?.[1] ?? SIGNS[code] : undefined;
+  const typed = place ?? key;
   // Caps lock and Shift must not break shortcuts; longer names (Escape) stay as they are.
   return typed.length === 1 ? typed.toLowerCase() : typed;
 }
@@ -72,7 +80,7 @@ export class KeyboardHandler {
 
     const key = shortcutKey(event);
 
-    // Order: pause → speed → mute → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
+    // Order: pause → speed → mute → turn → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
     if (key === ' ') {
       // Space presses a focused button. A mouse click leaves no focus on the game's buttons, so this is a keyboard player.
       if (event.target instanceof Element && event.target.closest('button, a')) return;
@@ -93,6 +101,14 @@ export class KeyboardHandler {
       event.preventDefault();
       // Holding the key would flip the sound on and off many times a second.
       if (!event.repeat) this.callbacks.onMuteToggle?.();
+      return;
+    }
+
+    const quarters = KEY_TO_TURN[key];
+    if (quarters !== undefined) {
+      event.preventDefault();
+      // Holding the key would spin the map faster than anyone can follow.
+      if (!event.repeat) this.callbacks.onTurn?.(quarters);
       return;
     }
 

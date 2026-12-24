@@ -16,6 +16,9 @@ const GLYPHS = {
   sound: <path {...stroke} d="M3 8v4h3l4 3.5v-11L6 8zM13 7.5c1.3 1.5 1.3 3.5 0 5M15.5 5c2.6 3 2.6 7 0 10" />,
   muted: <path {...stroke} d="M3 8v4h3l4 3.5v-11L6 8zM13 8l4 4M17 8l-4 4" />,
   menu: <path {...stroke} d="M3 9.5L10 4l7 5.5M5 8.5V16h10V8.5M8.5 16v-4h3v4" />,
+  // The ground with an arrow round it: a bare curved arrow reads as undo.
+  turnLeft: <path {...stroke} strokeWidth={1.8} d="M10 7.5l6 3.7-6 3.7-6-3.7zM18.5 9.5C18 4.5 14 2 9.5 2 6 2 3.5 3.5 1.8 6M1.5 1.8v4.4h4.4" />,
+  turnRight: <path {...stroke} strokeWidth={1.8} d="M10 7.5l6 3.7-6 3.7-6-3.7zM1.5 9.5C2 4.5 6 2 10.5 2 14 2 16.5 3.5 18.2 6M18.5 1.8v4.4h-4.4" />,
   close: <path {...stroke} d="M5 5l10 10M15 5L5 15" />,
   yes: <path {...stroke} d="M4 10.5l4 4 8-9" />,
   lock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,

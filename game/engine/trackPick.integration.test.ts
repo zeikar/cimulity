@@ -140,6 +140,19 @@ describe('pointing at a drawn track', () => {
     expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(5, 7));
   });
 
+  it('means the ground at that place again once the map was turned', () => {
+    const { world, render, target, above } = setup();
+    executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+    render();
+    const hold = new DeckHold();
+    const point = above(6.5, 8.5, DECK);
+    executeClick(Tool.BULLDOZE, target(Tool.BULLDOZE, point, hold), world);
+    render();
+    expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(6, 8));
+    hold.forget();
+    expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(5, 7));
+  });
+
   it('goes on from the loose end that the player sees, its buffer included', () => {
     const { world, render, target, above } = setup();
     executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
