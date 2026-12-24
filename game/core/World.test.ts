@@ -2701,6 +2701,24 @@ describe('World.getHappiness() — range and empty-city default', () => {
     expect(world.getHappiness()).toBe(EMPTY_CITY_HAPPINESS);
     expect(world.getHappinessParts()).toBeNull();
   });
+
+  it('a city that lost its last building has no parts any more, only the initial value', () => {
+    const world = new World(4, 4, { regenerate: false });
+    const buildings = world.getMap().getBuildings();
+    buildings.addExistingBuilding({
+      id: 1, type: 'residential',
+      footprint: [{ x: 0, y: 0 }], anchor: { x: 0, y: 0 },
+      level: 1, density: 0, age: 0, abandoned: false, frontage: 'S',
+      structureRect: { x: 0, y: 0, w: 1, h: 1 },
+    });
+    world.markLaborDirty();
+    expect(world.getHappinessParts()).not.toBeNull();
+
+    buildings.removeBuilding(1);
+    world.markLaborDirty();
+    expect(world.getHappiness()).toBe(EMPTY_CITY_HAPPINESS);
+    expect(world.getHappinessParts()).toBeNull();
+  });
 });
 
 describe('World.getHappiness() — budget sensitivity', () => {

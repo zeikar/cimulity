@@ -678,6 +678,13 @@ describe('one city in two tabs', () => {
     expect(savedMoney()).toBe(200);
   });
 
+  it('a new city whose map cannot be drawn here stays when the other tab has played it', () => {
+    newCity(2);
+    inTab(other, () => { openCity(2); saveMoney(200); });
+    discardNewCity();
+    expect(listCities()!.map((c) => [c.number, c.world!.getMoney()]).sort()).toEqual([[1, 100], [2, 200]]);
+  });
+
   it('taking it back loads what the other tab saved, and stops that one', () => {
     inTab(other, () => { openCity(1); saveMoney(200); });
     saveMoney(1);
