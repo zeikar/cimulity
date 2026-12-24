@@ -76,7 +76,7 @@ Open [http://localhost:3000](http://localhost:3000) to play!
 
 ### Controls
 - **Pan**: Move cursor to any screen edge to scroll (speed scales with proximity to edge), but not over a button or panel. With Select or a placed building other than a park (P, A, C, D, H, L, N) in hand, drag the map. The view stops where the middle of the window meets the edge of the map
-- **Zoom**: Mouse wheel (zooms around cursor)
+- **Zoom**: Mouse wheel, or a pinch on a touchpad (zooms around cursor)
 - **Build**: Click a tile, or drag with a road, zone, park, terrain tool or Bulldoze; it builds on release
 - **Touch**: Tap to click; one finger drags as the mouse does; two fingers always move and zoom the map. Holding a finger down shows what a placed building would cover; slide away to leave it (a park is drawn further instead)
 - **Select**: Left-click a building, on its roof or tower too, or any other tile, for its info

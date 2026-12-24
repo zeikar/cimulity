@@ -35,10 +35,10 @@ export class CameraController {
   }
 
   private attachListeners(): void {
-    // On the window, not the canvas: the bar and the footer lie along the edges.
+    // On the window, not the canvas: the bar and the footer lie along the edges, and a pinch over a panel would zoom the page.
     window.addEventListener('pointermove', this.handlePointerMove);
+    window.addEventListener('wheel', this.handleWheel, { passive: false });
     document.documentElement.addEventListener('pointerleave', this.handlePointerLeave);
-    this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
   }
 
   private handlePointerMove = (event: PointerEvent): void => {
@@ -59,10 +59,15 @@ export class CameraController {
   };
 
   private handleWheel = (event: WheelEvent): void => {
+    // Browsers report a pinch on a touchpad as a wheel turned with Ctrl. Without it, a wheel over a panel scrolls the panel.
+    if (!event.ctrlKey && event.target !== this.canvas) return;
     event.preventDefault();
 
     // A factor, not a step: one notch looks the same at every zoom, 16 to 20%.
-    const factor = Math.exp(-event.deltaY * 0.0015);
+    let steps = -event.deltaY * 0.0015;
+    // A pinch by the factor f sends -100 * ln(f). It comes in many small parts, so the limit only holds back Ctrl with a mouse wheel.
+    if (event.ctrlKey) steps = Math.max(-0.18, Math.min(0.18, -event.deltaY / 100));
+    const factor = Math.exp(steps);
 
     // Get cursor position relative to canvas
     const rect = this.canvas.getBoundingClientRect();
@@ -143,8 +148,8 @@ export class CameraController {
 
   detach(): void {
     window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('wheel', this.handleWheel);
     document.documentElement.removeEventListener('pointerleave', this.handlePointerLeave);
-    this.canvas.removeEventListener('wheel', this.handleWheel);
     this.stopEdgePan();
   }
 }
