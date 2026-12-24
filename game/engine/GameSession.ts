@@ -390,7 +390,11 @@ export class GameSession {
   /** Move the map to `tile` and mark what stands there until the next click on the map; every repair starts with one. */
   showTile(tile: TileCoord): void {
     this.pixiApp?.centerOn(tile);
-    this.pixiApp?.getSelectionRenderer()?.setMarked(this.footprintAt(tile) ?? [tile]);
+    const building = this.world?.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
+    const tower = building != null && isSkyscraper(building);
+    // The mark lies on the ground, but above everything built: for a tower behind other buildings it would seem to mean the one in front.
+    this.pixiApp?.setSelectedTile(tower ? tile : this.selected);
+    this.pixiApp?.getSelectionRenderer()?.setMarked(tower ? [] : this.footprintAt(tile) ?? [tile]);
     // Chosen by keyboard, the pointer can rest on the map.
     this.pointerHandler?.followMap();
   }
@@ -398,6 +402,7 @@ export class GameSession {
   /** Do what `plan` says, for a click (`start` equals `end`) or a drag that ended at `screen`. */
   private act(start: TileCoord, end: TileCoord, screen: ScreenCoord, execute: (tool: Tool) => ToolResult): void {
     this.pixiApp?.getSelectionRenderer()?.setMarked([]);
+    this.pixiApp?.setSelectedTile(this.selected);
     const tool = this.toolManager.getCurrentTool();
     if (tool === Tool.SELECT) return;
     const plan = planAction(tool, start, end, this.world!);
