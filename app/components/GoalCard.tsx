@@ -1,13 +1,15 @@
 'use client';
 
 /**
- * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached.
+ * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached, below a warning if there is one.
  */
 
 import { useEffect } from 'react';
-import { milestoneMessage } from '@/app/hooks/milestoneStatus';
+import { besideMessage, milestoneMessage } from '@/app/hooks/milestoneStatus';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
+import { TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { TileCoord } from '@/game/types/coordinates';
+import { Glyph, ToolIcon } from './icons';
 import { BUTTON } from './ui';
 
 const MESSAGE_MS = 20_000;
@@ -26,7 +28,7 @@ export interface GoalCardProps {
   panelOpen: boolean;
 }
 
-export function GoalCard({ status: { goal, notice, needs, advice }, reached, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
+export function GoalCard({ status, reached, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
   useEffect(() => {
     if (reached === null) return;
     const timer = setTimeout(onDismiss, MESSAGE_MS);
@@ -34,26 +36,13 @@ export function GoalCard({ status: { goal, notice, needs, advice }, reached, pop
   }, [reached, onDismiss]);
 
   const message = reached === null ? null : milestoneMessage(reached, population);
+  const { goal, notice, needs, advice } = message ? besideMessage(status) : status;
   const place = notice?.at;
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel className="flex min-h-0 flex-col">
-      {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
-          The goal stays outside it: its live population would be read out at every change. */}
-      <div role="status" className="flex min-h-0 flex-col">
-        {message && (
-          <div className={`${CARD} border-l-4 border-good`}>
-            <div className="flex items-center justify-between gap-3">
-              <strong className="text-[14px]">{message.title}</strong>
-              <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>
-            </div>
-            <p className="mt-1">{message.gives}</p>
-            <p className="mt-1 text-dim">{message.body}</p>
-          </div>
-        )}
-      </div>
-      {!message && (goal || notice || needs || advice) && (
-        <section aria-label="Goal" className={`${CARD} ${panelOpen ? 'max-sm:hidden' : ''}`}>
+      {(goal || notice || needs || advice) && (
+        <section aria-label={message ? 'Warning' : 'Goal'} className={`${CARD} ${message ? 'mb-2 shrink-0' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
           {goal && (
             <>
               <div className="flex justify-between gap-2 text-[14px]">
@@ -71,6 +60,31 @@ export function GoalCard({ status: { goal, notice, needs, advice }, reached, pop
           {advice && <p className="text-dim not-first:mt-1.5">{advice}</p>}
         </section>
       )}
+      {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
+          The goal stays outside it: its live population would be read out at every change. */}
+      <div role="status" className="flex min-h-0 flex-col">
+        {message && (
+          // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
+          <div key={reached} className={`${CARD} border-l-4 border-good motion-safe:animate-arrive`}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[12px]">{message.lead} <strong className="flex h-7 items-center gap-2 text-[22px]">{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>
+              <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>
+            </div>
+            {message.unlocks.length > 1 ? (
+              // Each name below its picture, as on the toolbar, so the row is no higher than the names in a sentence.
+              <div className="-mt-0.5 flex items-center gap-1 text-[11px] leading-3 whitespace-nowrap">
+                <span className="text-good"><Glyph name="unlock" className="size-4" /><span className="sr-only">Unlocked: </span></span>
+                {message.unlocks.map((tool) => (
+                  <span key={tool} className="flex flex-col items-center"><ToolIcon tool={tool} className="size-7!" />{TOOL_INFO[tool].name} </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1">{message.gives}</p>
+            )}
+            <p className="mt-1 text-dim">{message.body}</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

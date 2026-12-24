@@ -5,7 +5,7 @@
  * Mounted once per visit to a city, so every piece of state below starts fresh; GameSession brings back pause, speed and view.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameCanvas } from './GameCanvas';
 import { TopBar } from './TopBar';
 import { GoalCard } from './GoalCard';
@@ -27,7 +27,7 @@ import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
-import { lockedToolMessage } from '@/app/hooks/milestoneStatus';
+import { lockedToolMessage, toolsUnlockedAt } from '@/app/hooks/milestoneStatus';
 import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
@@ -39,6 +39,9 @@ const IS_DEV = process.env.NODE_ENV === 'development';
 
 /** A click this close to the right edge of the map would be under a panel opened there. */
 const RIGHT_PANEL_ZONE = 300;
+
+/** How long the toolbar points out what a tier unlocked. */
+const FRESH_MS = 10_000;
 
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
@@ -53,6 +56,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [statsSamples, setHistory] = useState<StatsSample[]>(() => [sampleOf(sim)]);
   // Tier the message is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
+  /** What that tier unlocked and the player has not taken in hand yet. Not tied to the message, which can be dismissed. */
+  const [fresh, setFresh] = useState<{ tier: number; tools: readonly Tool[] } | null>(null);
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
   const [plan, setPlan] = useState<ActionPlan | null>(null);
   const [refused, setRefused] = useState<{ plan: ActionPlan; screen: ScreenCoord } | null>(null);
@@ -125,6 +130,18 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     setPanel(showing === which ? null : which);
   };
 
+  const handleMilestone = useCallback((tier: number) => {
+    setReachedMilestone(tier);
+    setFresh({ tier, tools: toolsUnlockedAt(tier) });
+  }, []);
+
+  const freshTier = fresh?.tier;
+  useEffect(() => {
+    if (freshTier === undefined) return;
+    const timer = setTimeout(() => setFresh(null), FRESH_MS);
+    return () => clearTimeout(timer);
+  }, [freshTier]);
+
   // Dismiss the inspector panel when switching to a non-SELECT tool, so a
   // build tool (even without clicking) hides stale tile info. Shared by the
   // Toolbar and the keyboard tool-change path.
@@ -132,6 +149,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     lastToolsRef.current[TOOL_INFO[tool].group] = tool;
     setCurrentTool(tool);
     setRefused(null);
+    setFresh((prev) => prev && { ...prev, tools: prev.tools.filter((other) => other !== tool) });
     if (tool !== Tool.SELECT) setInspect(null);
   }, []);
 
@@ -213,7 +231,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onFpsUpdate={handleFpsUpdate}
         onCameraUpdate={handleCameraUpdate}
         onTickUpdate={handleSimUpdate}
-        onMilestone={setReachedMilestone}
+        onMilestone={handleMilestone}
         onAction={setPlan}
         onRefused={setRefused}
         currentTool={currentTool}
@@ -279,7 +297,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         </div>
         <div className="flex shrink-0 flex-col items-center sm:gap-1.5 sm:px-2 sm:pb-2">
           <ToolStrip tool={currentTool} city={sim} plan={plan} lockedText={lockedText} services={services} />
-          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} money={sim.money} city={sim} />
+          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
         </div>
         <StatusBar className="pointer-events-auto hidden roomy:flex" />
         <RefusalBubble refused={refused} lockedText={lockedText} onDone={clearRefused} />

@@ -31,6 +31,17 @@
   --color-zone-c: #4aa8ee;
   --color-zone-i: #e8c531;
   --color-focus: #ffd54a;
+
+  /* A message for a new tier arrives, and the buildings it unlocked call from the toolbar. Use them under `motion-safe:` only. */
+  --animate-arrive: arrive 0.7s ease-out;
+  --animate-fresh: fresh 1.2s ease-in-out infinite;
+  @keyframes arrive {
+    from { opacity: 0; transform: translateX(-2rem); background-color: var(--color-on); }
+    45% { opacity: 1; transform: none; background-color: var(--color-on); }
+  }
+  @keyframes fresh {
+    50% { background-color: var(--color-button-hover); box-shadow: 0 0 6px 2px var(--color-good); }
+  }
 }
 
 /* A window with room for the footer. In rem like Tailwind's own breakpoints: it puts px queries before those, so the wrong one would win. */

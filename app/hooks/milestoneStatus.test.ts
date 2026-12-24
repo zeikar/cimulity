@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lockedToolMessage, milestoneMessage, milestoneStatus, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { Blackout } from '@/game/core/blackout';
@@ -255,17 +255,27 @@ describe('milestoneStatus', () => {
 
 describe('milestoneMessage', () => {
   it.each([
-    [1, 'Your settlement is now a Village!', 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*Need flat ground\? Level costs 20 a tile\.$/],
-    [2, 'Your village is now a Town!', 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
-    [3, 'Your town is now a City!', 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
-    [4, 'Your city is now a Metropolis!', 'Services now reach 27 tiles beside the road instead of 18, and 18 in the row behind instead of 12.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by your busiest roads \(Data, Traffic\)\. Jobs, services and parks keep people happy\. Shaping land now costs 150 a tile\.$/],
-    [5, 'Your metropolis is now a Megacity!', 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
-  ])('tier %i', (to, title, gives, body) => {
-    expect(milestoneMessage(to, MILESTONES[to].population)).toEqual({ title, gives, body: expect.stringMatching(body) });
+    [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital, School.', /^Build all five near your homes\..*at least 25% of all four services reach them, .*Need flat ground\? Level costs 20 a tile\.$/],
+    [2, 'Your village is now a', 'Town!', [Tool.PARK], 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\./],
+    [3, 'Your town is now a', 'City!', [Tool.CENTRAL_STATION], 'Unlocked: Central Station.', /^Put it by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Tall buildings cost more to serve, so income slows as the city grows up\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
+    [4, 'Your city is now a', 'Metropolis!', [], 'Services now reach 27 tiles beside the road instead of 18, and 18 in the row behind instead of 12.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by your busiest roads \(Data, Traffic\)\. Jobs, services and parks keep people happy\. Shaping land now costs 150 a tile\.$/],
+    [5, 'Your metropolis is now a', 'Megacity!', [], 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
+  ])('tier %i', (to, lead, tier, unlocks, gives, body) => {
+    expect(milestoneMessage(to, MILESTONES[to].population)).toEqual({ lead, tier, unlocks, gives, body: expect.stringMatching(body) });
   });
 
   it('quotes the land price of a city that already has the people of a later tier', () => {
     expect(milestoneMessage(3, 2500).body).toMatch(/ Shaping land now costs 150 a tile\.$/);
+  });
+
+  it('leaves only a warning in red beside it', () => {
+    const at = { x: 3, y: 4 };
+    const dark = status(130, 1, { missingForNext: ALL_SERVICES, blackout: { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at } });
+    expect(besideMessage(dark)).toEqual({ tier: 'Village', goal: null, notice: dark.notice, needs: null, advice: null });
+    expect(dark.notice).toMatchObject({ tone: 'bad', at });
+    expect(besideMessage(status(130, 1, { budgetWarning: 'money' })).notice).toEqual({ tone: 'bad', text: 'money' });
+    expect(besideMessage(status(130, 1, { laborWarning: 'jobs' })).notice).toBeNull();
+    expect(besideMessage(status(130, 1)).notice).toBeNull();
   });
 
   it('states the conditions the simulation checks', () => {

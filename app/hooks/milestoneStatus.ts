@@ -10,7 +10,7 @@ import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
 import { TAX } from '@/game/core/taxes';
 import type { TaxRate } from '@/game/core/taxes';
-import type { Tool } from '@/game/tools';
+import { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import type { HappinessLack } from './happinessText';
 import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
@@ -88,7 +88,8 @@ export type MilestoneStatus = {
   advice: string | null;
 };
 
-export type MilestoneMessage = { title: string; gives: string; body: string };
+/** The sentence `lead` ends with `tier`, and `gives` names the `unlocks` too. */
+export type MilestoneMessage = { lead: string; tier: string; unlocks: readonly Tool[]; gives: string; body: string };
 
 function buildingList(types: readonly StructureType[]): string {
   return types.map((type) => TOOL_INFO[type].name).join(', ');
@@ -269,13 +270,26 @@ function otherGain(milestone: number): string {
   return `Services now reach ${now.besideRoad} tiles beside the road instead of ${before.besideRoad}, and ${now.secondRow} in the row behind instead of ${before.secondRow}.`;
 }
 
+/** The tools that tier `milestone` unlocks, in the order of the toolbar. */
+export function toolsUnlockedAt(milestone: number): readonly Tool[] {
+  return Object.values(Tool).filter((tool) => isStructureType(tool) && requiredMilestone(tool) === milestone);
+}
+
+/** What stays on the card above the message for a new tier: a blackout or unpaid upkeep must not wait until it goes. */
+export function besideMessage({ tier, notice }: MilestoneStatus): MilestoneStatus {
+  return { tier, goal: null, notice: notice?.tone === 'bad' ? notice : null, needs: null, advice: null };
+}
+
 /** The message for reaching tier `to` (1 or higher). `population` can already set the land price of a later one. */
 export function milestoneMessage(to: number, population: number): MilestoneMessage {
-  const { name, unlocks } = MILESTONES[to];
+  const { name } = MILESTONES[to];
+  const unlocks = toolsUnlockedAt(to);
   const land = TERRAIN_COST[to] > TERRAIN_COST[to - 1] ? ` Shaping land now costs ${terrainPrice(to, population)} a tile.` : '';
   return {
-    title: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a ${name}!`,
-    gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${buildingList(unlocks)}.`,
+    lead: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a`,
+    tier: `${name}!`,
+    unlocks,
+    gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${buildingList(MILESTONES[to].unlocks)}.`,
     body: REWARD[to - 1] + land,
   };
 }

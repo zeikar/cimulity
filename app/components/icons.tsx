@@ -19,6 +19,7 @@ const GLYPHS = {
   close: <path {...stroke} d="M5 5l10 10M15 5L5 15" />,
   yes: <path {...stroke} d="M4 10.5l4 4 8-9" />,
   lock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,
+  unlock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V5.5a3 3 0 0 1 5.6-1.5" /></>,
 };
 
 export type GlyphName = keyof typeof GLYPHS;
