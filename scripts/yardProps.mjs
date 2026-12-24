@@ -1,18 +1,20 @@
 /**
- * Draws what stands on the verges of streets into one picture, public/textures/yard-props.png, and writes where each thing is in it
- * to game/render/visuals/polygon/yardPropFrames.ts.
+ * Draws what stands in yards and on the verges of streets into one picture, public/textures/yard-props.png, and writes where each
+ * thing is in it to game/render/visuals/polygon/yardPropFrames.ts.
  *
  *   node scripts/yardProps.mjs
  *
  * Needs what groundTiles.mjs needs. Colours, light and outlines come from game/render/visuals/style. Lengths are in tiles,
- * heights in world px. Names ending in -x and -y are the same thing along the two axes of the screen's tiles.
+ * heights in world px. Names ending in -x and -y are the same thing along the two axes of the screen's tiles; those ending in
+ * -e, -s, -w, -n look towards +x, +y, -x and -y.
  */
 
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { FLOWERS, LEAF, LEAF_LINE_ALPHA } from '../game/render/visuals/style/sharedColors.ts';
+import { CAR_COLORS, CAR_GLASS, CONCRETE, CRATE, FLOWERS, LEAF, LEAF_2, LEAF_LINE_ALPHA, METAL, METAL_DARK, POOL, SOIL, TRUNK, WHITE, WOOD, WOOD_DARK } from '../game/render/visuals/style/sharedColors.ts';
 import { LIGHT, SHADOW_COLOR, inShade, ink } from '../game/render/visuals/style/tone.ts';
+import { CONTAINERS, PARASOLS, TERRACE, WILD } from '../game/render/visuals/style/yardColors.ts';
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const OUT_PICTURE = path('../public/textures/yard-props.png');
@@ -26,6 +28,7 @@ const LINE = 0.8;
 
 const hex = (color) => `#${color.toString(16).padStart(6, '0')}`;
 const P = (x, y, z = 0) => [(x - y) * 32, (x + y) * 16 - z];
+const flip = (axis) => (axis === 'x' ? 'y' : 'x');
 /** Lengths along and across `axis` as x and y. */
 const on = (axis, along, across) => (axis === 'x' ? [along, across] : [across, along]);
 const rectOn = (axis, [a0, a1], [b0, b1]) => (axis === 'x' ? { x0: a0, x1: a1, y0: b0, y1: b1 } : { x0: b0, x1: b1, y0: a0, y1: a1 });
@@ -34,70 +37,276 @@ const round = (n) => Math.round(n * 100) / 100;
 // ---- shapes ----
 
 const edge = (color, width = LINE) => (width === 0 ? '' : ` stroke="${hex(ink(color))}" stroke-width="${width}" stroke-opacity="0.85" stroke-linejoin="round"`);
+const pathOf = (points) => `M${points.map(([x, y]) => `${round(x)} ${round(y)}`).join('L')}`;
 const poly = (points, color, width = LINE, alpha = 1) =>
-  `<path d="M${points.map(([x, y]) => `${round(x)} ${round(y)}`).join('L')}Z" fill="${hex(color)}" fill-opacity="${alpha}"${edge(color, width)}/>`;
-const line = (points, color, width, alpha = 1) =>
-  `<path d="M${points.map(([x, y]) => `${round(x)} ${round(y)}`).join('L')}" fill="none" stroke="${hex(color)}" stroke-width="${width}" stroke-opacity="${alpha}" stroke-linejoin="round" stroke-linecap="round"/>`;
-const oval = ([x, y], rx, ry, color) => `<ellipse cx="${round(x)}" cy="${round(y)}" rx="${rx}" ry="${ry}" fill="${hex(color)}"/>`;
+  `<path d="${pathOf(points)}Z" fill="${hex(color)}" fill-opacity="${alpha}"${edge(color, width)}/>`;
+const line = (points, color, width, alpha = 1, cap = 'round') =>
+  `<path d="${pathOf(points)}" fill="none" stroke="${hex(color)}" stroke-width="${width}" stroke-opacity="${alpha}" stroke-linejoin="round" stroke-linecap="${cap}"/>`;
+const oval = ([x, y], rx, ry, color, width = 0, alpha = 1) =>
+  `<ellipse cx="${round(x)}" cy="${round(y)}" rx="${rx}" ry="${ry}" fill="${hex(color)}" fill-opacity="${alpha}"${edge(color, width)}/>`;
+/** On the ground, in tiles: a circle or a rect with round corners there lies flat. */
+const onGround = (...shapes) => `<g transform="matrix(32 16 -32 16 0 0)">${shapes.join('')}</g>`;
+const tileRect = ({ x0, y0, x1, y1 }, color, r = 0.03, alpha = 1) =>
+  `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="${r}" fill="${hex(color)}" fill-opacity="${alpha}"/>`;
+const grow = ({ x0, y0, x1, y1 }, d) => ({ x0: x0 - d, y0: y0 - d, x1: x1 + d, y1: y1 + d });
+/** A flat rect with a line round it. */
+const slab = (r, color, corner = 0.03) => onGround(tileRect(grow(r, 0.02), ink(color), corner + 0.02, 0.8), tileRect(r, color, corner));
 
 /** Away from the light, as long as `h` px high things have it in the game. */
 const shadowOf = (r, h) => {
   const d = h * 0.22;
   const { x0, y0, x1, y1 } = r;
   const hull = (g) => {
-    const q = { x0: x0 - g, y0: y0 - g, x1: x1 + g, y1: y1 + g };
+    const q = grow(r, g);
     return [P(q.x0, q.y1), P(q.x0, q.y0), P(q.x1, q.y0), [P(x1, y0)[0] + g * 32 + d, P(x1, y0)[1] + d * 0.5], [P(x1, y1)[0] + d, P(x1, y1)[1] + g * 32 + d * 0.5], [P(x0, y1)[0] - g * 32, P(x0, y1)[1]]];
   };
   return [[0.05, 0.11], [0, 0.17]].map(([g, alpha]) => poly(hull(g), SHADOW_COLOR, 0, alpha)).join('');
 };
+const shadowUnder = (x, y, rx, ry = rx * 0.45) =>
+  [[1.6, 0.11], [0, 0.17]].map(([g, alpha]) => oval([P(x, y)[0] + rx * 0.35, P(x, y)[1] + ry * 0.2], rx + g, ry + g / 2, SHADOW_COLOR, 0, alpha)).join('');
 
-const box = ({ x0, y0, x1, y1 }, h, color) => [
-  poly([P(x0, y1), P(x1, y1), P(x1, y1, h), P(x0, y1, h)], inShade(color, LIGHT.left)),
-  poly([P(x1, y1), P(x1, y0), P(x1, y0, h), P(x1, y1, h)], color),
-  poly([P(x0, y0, h), P(x1, y0, h), P(x1, y1, h), P(x0, y1, h)], color),
+const box = ({ x0, y0, x1, y1 }, z, h, wall, roof = wall, width = LINE) => [
+  poly([P(x0, y1, z), P(x1, y1, z), P(x1, y1, z + h), P(x0, y1, z + h)], inShade(wall, LIGHT.left), width),
+  poly([P(x1, y1, z), P(x1, y0, z), P(x1, y0, z + h), P(x1, y1, z + h)], wall, width),
+  poly([P(x0, y0, z + h), P(x1, y0, z + h), P(x1, y1, z + h), P(x0, y1, z + h)], roof, width),
 ].join('');
+
+/** Part of the wall of `r` that looks to the lower left ('x' runs along it) or to the lower right. */
+const onWall = (r, side, a0, a1, z0, z1, color, width = 0) => {
+  const at = side === 'x' ? (a, z) => P(a, r.y1, z) : (a, z) => P(r.x1, a, z);
+  return poly([at(a0, z0), at(a1, z0), at(a1, z1), at(a0, z1)], inShade(color, side === 'x' ? LIGHT.left : LIGHT.right), width);
+};
+
+/** House roof with its ridge along `axis`. */
+const gable = (r, z, rise, axis, wall, roof) => {
+  const o = 0.02;
+  if (axis === 'x') {
+    const mid = (r.y0 + r.y1) / 2;
+    return poly([P(r.x1, r.y0, z), P(r.x1, r.y1, z), P(r.x1, mid, z + rise)], wall)
+      + poly([P(r.x0 - o, r.y0 - o, z), P(r.x1 + o, r.y0 - o, z), P(r.x1 + o, mid, z + rise), P(r.x0 - o, mid, z + rise)], inShade(roof, LIGHT.slopeBack))
+      + poly([P(r.x0 - o, r.y1 + o, z - 0.5), P(r.x1 + o, r.y1 + o, z - 0.5), P(r.x1 + o, mid, z + rise), P(r.x0 - o, mid, z + rise)], inShade(roof, LIGHT.slopeSW));
+  }
+  const mid = (r.x0 + r.x1) / 2;
+  return poly([P(r.x0, r.y1, z), P(r.x1, r.y1, z), P(mid, r.y1, z + rise)], inShade(wall, LIGHT.left))
+    + poly([P(r.x0 - o, r.y0 - o, z), P(r.x0 - o, r.y1 + o, z), P(mid, r.y1 + o, z + rise), P(mid, r.y0 - o, z + rise)], inShade(roof, LIGHT.slopeBack))
+    + poly([P(r.x1 + o, r.y0 - o, z - 0.5), P(r.x1 + o, r.y1 + o, z - 0.5), P(mid, r.y1 + o, z + rise), P(mid, r.y0 - o, z + rise)], roof);
+};
+
+/** Upright round body; `r` in px on the screen. */
+const drum = ([x, y], r, z, h, color, top = color, width = LINE) => {
+  const ry = r / 2;
+  const [foot, head, split] = [y - z, y - z - h, x - r * 0.34];
+  const body = (c, to, lower, attributes = '') => `<path d="M${x - r} ${foot}A${r} ${ry} 0 0 0 ${to} ${foot + lower}L${to} ${head + lower}L${x - r} ${head}Z" fill="${hex(c)}"${attributes}/>`;
+  return body(color, x + r, 0, edge(color, width)) + body(inShade(color, LIGHT.left), split, ry * 0.94) + oval([x, head], r, ry, top, width);
+};
 
 // ---- plants ----
 
 /** Balls that have one line round all of them: [x, y, r] in px. */
-const balls = (list, { light, shade, glow, line: outline }, width) => [
+const balls = (list, { light, shade, glow, line: outline = ink(shade) }, width = 0.7) => [
   `<g opacity="${LEAF_LINE_ALPHA}">${list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r + width / 2)}" fill="${hex(outline)}"/>`).join('')}</g>`,
   ...list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r - width / 2)}" fill="${hex(shade)}"/>`),
   ...list.map(([x, y, r]) => `<circle cx="${round(x + r * 0.08)}" cy="${round(y - r * 0.2)}" r="${round(r * 0.8 - width / 2)}" fill="${hex(light)}"/>`),
   ...list.map(([x, y, r]) => `<ellipse cx="${round(x - r * 0.22)}" cy="${round(y - r * 0.44)}" rx="${round(r * 0.32)}" ry="${round(r * 0.22)}" fill="${hex(glow)}"/>`),
 ].join('');
 
+const petals = (points, colors, r = 1.15) => points.map((at, i) => oval(at, r, r, colors[i % colors.length])).join('');
+
+const tree = (r, top, leaf) =>
+  shadowUnder(0, 0, r * 0.85) + poly([[-1.1, r - top], [1.1, r - top], [1.4, 0], [0, 0.6], [-1.4, 0]], TRUNK, 0.6) + balls([[0, r - top, r]], leaf);
+
+const bush = (r, leaf, flowers) =>
+  shadowUnder(0, 0, r * 1.5) + balls([[-r * 0.75, -r * 0.62, r * 0.78], [r * 0.8, -r * 0.6, r * 0.74], [0, -r * 0.95, r]], leaf)
+  + (flowers ? petals([[-r * 0.9, -r * 0.9], [r * 0.2, -r * 1.5], [r * 0.9, -r * 0.8], [-r * 0.2, -r * 0.6]], flowers) : '');
+
 /** `length` of hedge from its place on along `axis`. Pieces of half a tile join: each begins where the one before ends. */
-const hedge = (axis, leaf, length, count) => {
-  const list = Array.from({ length: count }, (_, i) => {
-    const [x, y] = P(...on(axis, ((i + 0.5) / count) * length, 0));
-    const r = [2.5, 2.7, 2.5, 2.65, 2.55][i];
+const hedge = (axis, leaf, length, sizes) => {
+  const list = sizes.map((r, i) => {
+    const [x, y] = P(...on(axis, ((i + 0.5) / sizes.length) * length, 0));
     return [x, y - r * 0.75, r];
   });
   const [from, to] = [P(...on(axis, 0.02, 0)), P(...on(axis, length, 0))];
   return line([[from[0] + 1, from[1] + 1.2], [to[0] + 1, to[1] + 1.2]], SHADOW_COLOR, 4, 0.2)
     // A long line, so a thin and soft one.
-    + `<g opacity="${LEAF_LINE_ALPHA}">${list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${r + 0.3}" fill="${hex(leaf.line)}"/>`).join('')}</g>`
+    + `<g opacity="${LEAF_LINE_ALPHA}">${list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${r + 0.3}" fill="${hex(leaf.line ?? ink(leaf.shade))}"/>`).join('')}</g>`
     + list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${r - 0.3}" fill="${hex(leaf.shade)}"/>`).join('')
     + list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y - r * 0.24)}" r="${round(r * 0.84 - 0.3)}" fill="${hex(leaf.light)}"/>`).join('')
     + list.filter((_, i) => i % 2 === 0).map(([x, y, r]) => oval([x - 0.4, y - r * 0.5], 0.9, 0.55, leaf.glow)).join('');
 };
+const CLIPPED = [2.5, 2.7, 2.5, 2.65, 2.55];
 
 const trough = (axis) => {
   const r = rectOn(axis, [-0.2, 0.2], [-0.06, 0.06]);
   const list = [-0.15, -0.05, 0.05, 0.15].map((a) => P(...on(axis, a, 0)));
-  const petals = list.flatMap(([x, y]) => [[x - 0.9, y - 5.4], [x + 1.1, y - 4.6]]).map((at, i) => oval(at, 1, 1, FLOWERS[i % 3])).join('');
-  return shadowOf(r, 5) + box(r, 3.4, 0xf1dcc0) + balls(list.map(([x, y]) => [x, y - 4.6, 2.5]), LEAF, 0.6) + petals;
+  return shadowOf(r, 5) + box(r, 0, 3.4, 0xf1dcc0) + balls(list.map(([x, y]) => [x, y - 4.6, 2.5]), LEAF, 0.6)
+    + petals(list.flatMap(([x, y]) => [[x - 0.9, y - 5.4], [x + 1.1, y - 4.6]]), FLOWERS.slice(0, 3), 1);
 };
+
+// ---- gardens ----
+
+const pool = (axis) => {
+  const water = rectOn(axis, [-0.29, 0.29], [-0.18, 0.18]);
+  const chair = (a, color) => box(rectOn(axis, [a - 0.035, a + 0.035], [0.275, 0.37]), 0, 1.4, WHITE, color, 0.5);
+  const glint = (from, to) => line([P(...on(axis, ...from)), P(...on(axis, ...to))], 0xd6f3fa, 0.9);
+  return slab(rectOn(axis, [-0.36, 0.36], [-0.25, 0.25]), TERRACE.base)
+    + onGround(tileRect(grow(water, 0.025), WHITE, 0.05), tileRect(water, inShade(POOL, 0.72), 0.035), tileRect({ ...water, x0: water.x0 + 0.035, y0: water.y0 + 0.035 }, POOL, 0.03))
+    + glint([-0.1, -0.03], [0.04, -0.03]) + glint([0.03, 0.05], [0.13, 0.05]) + chair(-0.1, PARASOLS[0]) + chair(0.06, PARASOLS[2]);
+};
+
+/** Four rows; every second one has fruit. */
+const beds = (axis) => {
+  const rows = [-0.19, -0.065, 0.065, 0.19].map((across, row) => {
+    const plants = Array.from({ length: 6 }, (_, i) => P(...on(axis, -0.285 + i * 0.114, across)));
+    const leaf = row % 2 ? LEAF_2 : LEAF;
+    return line([P(...on(axis, -0.31, across + 0.045)), P(...on(axis, 0.31, across + 0.045))], inShade(SOIL, 0.8), 1.2)
+      + plants.map(([x, y]) => oval([x, y - 1.4], 2.2, 2, leaf.shade)).join('')
+      + plants.map(([x, y]) => oval([x + 0.1, y - 1.9], 1.7, 1.45, leaf.light)).join('')
+      + (row % 2 ? '' : petals(plants.map(([x, y]) => [x, y - 2.3]), [row ? 0xf4a043 : 0xe8604c], 1.05));
+  });
+  return box(rectOn(axis, [-0.35, 0.35], [-0.27, 0.27]), 0, 1.2, WOOD, SOIL, 0.6) + rows.join('');
+};
+
+const shed = (axis) => {
+  const r = rectOn(axis, [-0.15, 0.15], [-0.12, 0.12]);
+  const wall = 0xd98f62;
+  return shadowOf(r, 11) + box(r, 0, 7, wall) + gable(r, 7, 4.5, axis, wall, 0x6f86a8) + onWall(r, flip(axis), -0.05, 0.05, 0, 5.4, WHITE, 0.5);
+};
+
+/** A parasol over a table with chairs. */
+const parasol = (color) => {
+  const [rx, ry, z, tip] = [7.6, 3.7, 10, 14.6];
+  const chairs = [[-0.1, -0.02], [0.02, -0.1], [0.1, 0.02], [-0.02, 0.1]].map(([x, y]) => box({ x0: x - 0.025, y0: y - 0.025, x1: x + 0.025, y1: y + 0.025 }, 0, 2.2, WOOD, WOOD, 0.5));
+  const rim = Array.from({ length: 8 }, (_, i) => [rx * Math.cos(((i + 0.5) * Math.PI) / 4), -z + ry * Math.sin(((i + 0.5) * Math.PI) / 4)]);
+  const parts = [5, 4, 6, 3, 7, 2, 0, 1].map((i) => poly([rim[i], rim[(i + 1) % 8], [0, -tip]], inShade(i % 2 ? WHITE : color, [1, 0.86, 0.78, 0.74, 0.86, 1, 1, 1][i]), 0));
+  return shadowUnder(0, 0, 7) + chairs[0] + chairs[1] + drum([0, 0], 2.6, 1.6, 0.8, WHITE, WHITE, 0.6) + chairs[2] + chairs[3]
+    + line([[0, -2.5], [0, -z]], WOOD_DARK, 1) + poly(rim, inShade(color, 0.7), 0.9) + parts.join('') + `<path d="${pathOf(rim)}Z" fill="none"${edge(inShade(color, 0.8), 0.9)}/>`;
+};
+
+const sandpit = () => {
+  const r = { x0: -0.16, y0: -0.16, x1: 0.16, y1: 0.16 };
+  return box(r, 0, 1.6, WOOD, WOOD, 0.6) + `<g transform="translate(0 -1.6)">${onGround(tileRect(grow(r, -0.035), 0xf7e3b0, 0.01))}</g>`
+    + box({ x0: -0.06, y0: -0.05, x1: 0, y1: 0.01 }, 1.6, 2, 0xe8604c, 0xe8604c, 0.5) + oval([3, -2.6], 1.5, 1.1, 0x5d93d4, 0.5) + poly([[-5, -1.4], [-2, -1.4], [-3.5, -4]], 0xeccf8e, 0.4);
+};
+const swing = (axis) => {
+  const at = (a, b, z) => P(...on(axis, a, b), z);
+  const color = 0xe8604c;
+  const frame = (a) => line([at(a, -0.09, 0), at(a, 0, 11), at(a, 0.09, 0)], color, 1.3);
+  const seat = (a, b) => line([at(a, 0, 11), at(a, b, 3)], METAL_DARK, 0.6) + line([at(a + 0.07, 0, 11), at(a + 0.07, b, 3)], METAL_DARK, 0.6) + line([at(a, b, 3), at(a + 0.07, b, 3)], 0x5d93d4, 1.7);
+  return shadowUnder(0, 0, 8) + frame(-0.18) + seat(-0.13, 0.04) + seat(0.03, -0.03) + line([at(-0.18, 0, 11), at(0.18, 0, 11)], color, 1.5) + frame(0.18);
+};
+
+// ---- car parks and works yards ----
+
+const wheel = (axis, a, b, r) => {
+  const [x, y] = P(...on(axis, a, b));
+  return oval([x, y - r * 0.9], r * 0.86, r, 0x4a4048);
+};
+/** As big as those on the roads. `ahead` 1: it looks towards the end of the axis, which is in view. */
+const car = (axis, ahead, color) => {
+  const [l, w] = [0.17, 0.082];
+  const body = rectOn(axis, [-l, l], [-w, w]);
+  const cabin = rectOn(axis, ahead > 0 ? [-0.12, 0.065] : [-0.065, 0.12], [-w * 0.84, w * 0.84]);
+  const lamps = [-0.052, 0.052].map((b) => onWall(body, flip(axis), b - 0.018, b + 0.018, 2.4, 3.7, ahead > 0 ? 0xfff2c0 : 0xe25a45)).join('');
+  return shadowOf(body, 6) + box(body, 1.1, 3.2, color, color, 0.75) + [-0.1, 0.1].map((a) => wheel(axis, a, w, 1.5)).join('') + lamps + box(cabin, 4.3, 2.5, CAR_GLASS, color, 0.75);
+};
+const lorry = (axis, ahead, color) => {
+  const w = 0.105;
+  const end = flip(axis);
+  const [l0, l1] = ahead > 0 ? [-0.32, 0.13] : [-0.13, 0.32];
+  const [c0, c1] = ahead > 0 ? [0.16, 0.31] : [-0.31, -0.16];
+  const [load, cab] = [rectOn(axis, [l0, l1], [-w, w]), rectOn(axis, [c0, c1], [-w * 0.95, w * 0.95])];
+  const lamps = (r, z, lamp) => [-0.07, 0.07].map((b) => onWall(r, end, b - 0.018, b + 0.018, z, z + 1.4, lamp)).join('');
+  const cabPart = box(cab, 1.6, 7.6, color, color) + onWall(cab, axis, c0 + (ahead > 0 ? 0.04 : 0.015), c1 - (ahead > 0 ? 0.015 : 0.04), 5, 8, CAR_GLASS)
+    + (ahead > 0 ? onWall(cab, end, -0.08, 0.08, 5, 8, CAR_GLASS) + lamps(cab, 2.4, 0xfff2c0) : '');
+  const loadPart = box(load, 2, 11, WHITE, WHITE) + onWall(load, axis, l0 + 0.02, l1 - 0.02, 5.6, 7.6, color) + (ahead > 0 ? '' : onWall(load, end, -0.003, 0.003, 3, 12, METAL) + lamps(load, 2.6, 0xe25a45));
+  return shadowOf(rectOn(axis, [-0.32, 0.32], [-w, w]), 13) + [-0.24, -0.14, 0.23].map((a) => wheel(axis, a * ahead, w, 1.9)).join('') + (ahead > 0 ? loadPart + cabPart : cabPart + loadPart);
+};
+
+const container = (axis, color) => {
+  const [l, w, h] = [0.3, 0.12, 9.5];
+  const r = rectOn(axis, [-l, l], [-w, w]);
+  const ribs = Array.from({ length: 9 }, (_, i) => -l + 0.06 + i * 0.06).map((a) => onWall(r, axis, a, a + 0.022, 1.2, h - 1.2, inShade(color, 0.86))).join('');
+  return shadowOf(r, h) + box(r, 0, h, color) + ribs + [-0.06, 0, 0.06].map((b) => onWall(r, flip(axis), b - 0.007, b + 0.007, 1, h - 1, inShade(color, 0.76))).join('');
+};
+const crates = () => {
+  const one = (x, y, z, h, color) => {
+    const r = { x0: x - 0.085, y0: y - 0.085, x1: x + 0.085, y1: y + 0.085 };
+    return box(r, z, h, color) + line([P(x, r.y0, z + h), P(x, r.y1, z + h), P(x, r.y1, z)], inShade(color, 0.78), 1);
+  };
+  const base = { x0: -0.2, y0: -0.2, x1: 0.2, y1: 0.2 };
+  return shadowOf(base, 9) + box(base, 0, 1.4, WOOD) + one(-0.095, -0.095, 1.4, 6, CRATE) + one(0.095, -0.095, 1.4, 6, CRATE) + one(-0.095, 0.095, 1.4, 6, 0xe6b45a) + one(0.095, 0.095, 1.4, 6, CRATE)
+    + one(-0.06, -0.05, 7.4, 5.4, CRATE);
+};
+const barrels = () => shadowUnder(0, 0, 11) + [[-0.13, -0.05, 0], [0.03, -0.13, 1], [-0.05, 0.1, 0], [0.11, 0.03, 0]].map(([x, y, i]) => {
+  const [at, color] = [P(x, y), CONTAINERS[i]];
+  return drum(at, 3.6, 0, 7, color, inShade(color, 0.86), 0.7) + line([[-3.5, -3], [-1.8, -1.6], [1.8, -1.6], [3.5, -3]].map(([dx, dy]) => [at[0] + dx, at[1] + dy]), inShade(color, 0.7), 0.6);
+}).join('');
+
+const TANK = 0xf4ede0;
+const TANK_TOP = 0xfaf9f6;
+const silo = () =>
+shadowUnder(0, 0, 8) + drum([0, 0], 7.4, 0, 13, TANK) + drum([0, 0], 7.4, 4.4, 2.2, 0x7ba3bb, 0x7ba3bb, 0) + drum([0, 0], 7.4, 6.6, 6.4, TANK, TANK_TOP, 0)
+  + `<path d="M-7.4 0L-7.4 -13M7.4 0L7.4 -13" fill="none"${edge(TANK)}/>` + oval([0, -13], 7.4, 3.7, TANK_TOP, LINE) + oval([0, -14], 3, 1.5, 0xd5d6da, 0.6);
+/** On its side, on two feet. */
+const lyingTank = (axis) => {
+  const [l, r, z] = [0.24, 5, 7.4];
+  const at = (a) => { const [x, y] = P(...on(axis, a, 0)); return [x, y - z]; };
+  const capsule = (width, color, dx = 0, dy = 0) => line([at(-l), at(l)].map(([x, y]) => [x + dx, y + dy]), color, width);
+  return shadowOf(rectOn(axis, [-l - 0.05, l + 0.05], [-0.1, 0.1]), 12) + [-0.17, 0.17].map((a) => box(rectOn(axis, [a - 0.03, a + 0.03], [-0.09, 0.09]), 0, 5, CONCRETE, CONCRETE, 0.6)).join('')
+    + capsule(r * 2 + LINE, ink(TANK)) + capsule(r * 2 - LINE, inShade(TANK, 0.76)) + capsule(r * 1.35, TANK, axis === 'x' ? -0.6 : 0.6, -1.3) + capsule(1.6, 0xffffff, 0, -3)
+    + line([at(-0.03), at(0.03)].map(([x, y]) => [x, y + 0.4]), 0xe25a45, r * 2 - 3.4, 1, 'butt') + drum([at(0)[0], at(0)[1] + 1], 1.8, r, 1.6, METAL, METAL, 0.6);
+};
+const pipes = (axis) => {
+  const color = 0xcbb8a4;
+  const pipe = (b, z) => {
+    const [from, to] = [-0.28, 0.28].map((a) => P(...on(axis, a, b), z + 2.4));
+    return line([from, to], ink(color), 5.4, 1, 'butt') + line([from, to], inShade(color, 0.8), 4, 1, 'butt') + line([[from[0], from[1] - 0.8], [to[0], to[1] - 0.8]], color, 2.2, 1, 'butt')
+      + oval(to, 2, 2.4, inShade(color, 0.9), 0.7) + oval(to, 1.1, 1.4, 0x4a4048);
+  };
+  return shadowOf(rectOn(axis, [-0.28, 0.28], [-0.13, 0.13]), 8) + [[-0.09, 0], [0, 0], [0.09, 0], [-0.045, 4], [0.045, 4]].map(([b, z]) => pipe(b, z)).join('');
+};
+/** Round a plant: posts, a rail and wire that one can see through. Half a tile. */
+const wire = (axis) => {
+  const at = (a, z) => P(...on(axis, a, 0), z);
+  const h = 6.5;
+  return line([at(0, 0), at(0.5, 0)].map(([x, y]) => [x + 0.8, y + 0.8]), SHADOW_COLOR, 2, 0.18) + poly([at(0, 0.4), at(0.5, 0.4), at(0.5, h), at(0, h)], METAL, 0, 0.42)
+    + line([at(0, h), at(0.5, h)], METAL_DARK, 0.9) + [0, 0.25].map((a) => line([at(a, 0), at(a, h + 0.4)], METAL_DARK, 1.1)).join('');
+};
+
+// ---- abandoned ----
+
+const weeds = () => shadowUnder(0, 0, 3.6)
+  + [[-3.4, 4.4], [-2, 6.6], [-0.4, 5], [1, 7.4], [2.4, 5], [3.8, 3.8]].map(([x, h], i) => line([[x * 0.45, 0], [x - 0.6, -h]], i % 2 ? WILD.light : WILD.shade, 1.5)).join('');
+const wildBush = () => shadowUnder(0, 0, 8) + balls([[-5, -3, 3.6], [4.6, -2.8, 3.2], [-1, -5.6, 4.6], [2.8, -5.8, 2.8]], WILD) + line([[1, -8], [3.4, -12]], WILD.shade, 1.2) + line([[-2.5, -8], [-4, -11]], WILD.shade, 1.1);
+const deadTree = () => shadowUnder(0, 0, 4) + [[ink(TRUNK), 1.2], [0x9b7b62, 0]].flatMap(([color, more]) =>
+  [[[[0, 0], [0, -9]], 2], [[[0, -8], [-3.6, -14]], 1.4], [[[0, -9], [3, -16]], 1.4], [[[-1.8, -11], [-5, -11.6]], 1], [[[1.6, -12.6], [4.8, -13]], 1]].map(([points, width]) => line(points, color, width + more))).join('');
+const boards = () => shadowUnder(0, 0, 9, 4)
+  + [[[-9, -1], [6, 2.4], 0xb99c78], [[-7, 2.6], [7, -3.4], 0xa98a68], [[-3, -3], [4, 3.4], 0xc7ab86]].map(([a, b, color]) => line([a, b], ink(color), 3.2) + line([a, b], color, 1.9)).join('');
 
 // ---- the picture ----
 
-const PROPS = Object.fromEntries(['x', 'y'].flatMap((axis) => [
-  [`hedge-${axis}`, hedge(axis, LEAF, 0.5, 5)],
+const AXES = ['x', 'y'];
+const WAYS = [['e', 'x', 1], ['s', 'y', 1], ['w', 'x', -1], ['n', 'y', -1]];
+/** The same drawing along both axes, or looking in all four ways. */
+const lying = (name, draw) => AXES.map((axis) => [`${name}-${axis}`, draw(axis)]);
+const driven = (name, draw) => WAYS.map(([way, axis, ahead]) => [`${name}-${way}`, draw(axis, ahead)]);
+
+const PROPS = Object.fromEntries([
+  ...lying('hedge', (axis) => hedge(axis, LEAF, 0.5, CLIPPED)),
   // Beside the way to a door.
-  [`hedge-short-${axis}`, hedge(axis, LEAF, 0.31, 3)],
-  [`trough-${axis}`, trough(axis)],
-]));
+  ...lying('hedge-short', (axis) => hedge(axis, LEAF, 0.31, CLIPPED.slice(0, 3))),
+  ...lying('trough', trough),
+  ['tree', tree(7.6, 19.5, LEAF)], ['tree-small', tree(5.8, 14.5, LEAF_2)],
+  ['tree-fruit', tree(7, 17.5, LEAF) + petals([[-3, -13], [2.4, -12.4], [0, -9.2], [4, -9], [-4.4, -9]], [0xe8604c])],
+  ['bush', bush(3.6, LEAF)], ['bush-flowers', bush(3.6, LEAF_2, [FLOWERS[2], FLOWERS[3]])], ['bush-roses', bush(3.6, LEAF, [FLOWERS[0], FLOWERS[1]])],
+  ...lying('pool', pool), ...lying('beds', beds), ...lying('shed', shed), ...lying('swing', swing), ['sandpit', sandpit()],
+  ...PARASOLS.map((color, i) => [`parasol-${i}`, parasol(color)]),
+  ...CAR_COLORS.slice(0, 5).flatMap((color, i) => driven(`car-${i}`, (axis, ahead) => car(axis, ahead, color))),
+  ...CONTAINERS.flatMap((color, i) => lying(`container-${i}`, (axis) => container(axis, color))),
+  ...driven('lorry', (axis, ahead) => lorry(axis, ahead, CONTAINERS[0])),
+  ['crates', crates()], ['barrels', barrels()], ['silo', silo()], ...lying('tank', lyingTank), ...lying('pipes', pipes), ...lying('wire', wire),
+  ['weeds', weeds()], ['wild-bush', wildBush()], ['dead-tree', deadTree()], ['boards', boards()], ...lying('hedge-wild', (axis) => hedge(axis, WILD, 0.5, [2.4, 3.3, 2, 3.6, 2.8])),
+]);
 
 /** Room for one thing, with its place on the ground in the middle. */
 const [ROOM_W, ROOM_H] = [120, 100];
@@ -111,7 +320,7 @@ for (const [name, svg] of Object.entries(PROPS)) {
 }
 
 // Shelves, the highest first.
-const WIDTH = 256;
+const WIDTH = 1024;
 let [x, y, shelf] = [GAP, GAP, 0];
 for (const picture of [...pictures].sort((a, b) => b.h - a.h)) {
   if (x + picture.w + GAP > WIDTH) [x, y, shelf] = [GAP, y + shelf + GAP, 0];
