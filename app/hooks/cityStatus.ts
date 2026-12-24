@@ -42,9 +42,16 @@ function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] 
   return opposite === undefined ? lately : BUILDING_TYPES.filter((type) => lately.includes(type) || opposite.wanted.includes(type));
 }
 
-/** The first step that matters while `wanted` is what the city asks for. Only land left over beside buildings depends on it. */
-function stepOf({ milestone, nextSteps }: TickUpdate, wanted: readonly BuildingType[]): NextStep | null {
-  return nextSteps.find(({ types, partly }) => milestone === 0 || !partly || wanted.includes(types[0])) ?? null;
+/** The first step that matters while `wanted` is what the city asks for. Land of a type of which nothing stands matters also as soon as demand asks for it. */
+function stepOf({ milestone, nextSteps, demand }: TickUpdate, wanted: readonly BuildingType[]): NextStep | null {
+  const now = wantedTypes(demand);
+  // About homes a step without `partly` is what the whole city waits for.
+  return nextSteps.find(({ types: [type], partly }) => milestone === 0 || wanted.includes(type) || (!partly && (type === 'residential' || now.includes(type)))) ?? null;
+}
+
+/** Zoned workplaces that only lack a road: where jobs are missing, more of the same zone would not help before that. */
+function roadlessWorkplaces({ nextSteps }: TickUpdate): NextStep | null {
+  return nextSteps.find(({ what, types: [type] }) => what === 'road' && WORKPLACES.includes(type)) ?? null;
 }
 
 function budgetOf(sim: TickUpdate): BudgetStatus {
@@ -85,14 +92,16 @@ export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { 
   const labor = laborStatus(sim);
   const budget = budgetOf(sim);
   const wanted = wantedLately(samples);
+  const slowed = slowedLately(samples);
+  const lack = lackLately(sim, samples);
   const milestone = milestoneStatus({
     ...sim,
     budgetWarning: budget.warning,
-    laborWarning: laborWarning(labor, samples, stepOf(sim, wantedTypes(sim.demand))),
-    slowed: slowedLately(samples),
-    lack: lackLately(sim, samples),
+    laborWarning: laborWarning(labor, samples, stepOf(sim, wantedTypes(sim.demand)) ?? roadlessWorkplaces(sim)),
+    slowed,
+    lack,
     wanted,
-    nextStep: stepOf(sim, wanted),
+    nextStep: (slowed && lack === 'jobs' ? roadlessWorkplaces(sim) : null) ?? stepOf(sim, wanted),
   });
   return { labor, budget, migration: migrationOf(sim), milestone };
 }

@@ -70,8 +70,7 @@ function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['w
 
 /**
  * Exactly one step while the city has no home with power or is a Settlement. Later one for each type that has zoned land
- * but cannot fill it. Demand moves faster than advice may, so land zoned while buildings stand (`partly`) is reported
- * whether its type is wanted now or not.
+ * but cannot fill it, whether the type is wanted now or not, because demand moves faster than advice may.
  */
 export function nextSteps(world: World): readonly NextStep[] {
   const buildings = [...world.getMap().getBuildings().iterBuildings()];
@@ -85,8 +84,8 @@ export function nextSteps(world: World): readonly NextStep[] {
   const wanted = wantedTypes(world.getDemand());
   const settlement = world.getMilestone() === 0;
   const steps = BUILDING_TYPES.flatMap((type): NextStep[] => {
+    if (settlement && !wanted.includes(type)) return [];
     const stands = buildings.some((b) => b.type === type);
-    if (!wanted.includes(type) && (settlement || !stands)) return [];
     return [{ firstHome: false, what: stepFor(world, type, stands), types: [type], partly: stands }];
   });
   const stuck = steps.filter(({ what }) => what !== 'wait' && what !== 'zone');

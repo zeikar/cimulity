@@ -223,10 +223,12 @@ function adviceOf(input: MilestoneInput): string | null {
   const apart = unemployed > 0 && jobsCapacity > employed;
   const done = goalOf(population, milestone) === null;
   const unhappy = isUnhappy(input);
+  // "Zone shops and industry" would only make more of what already waits for a road.
+  const roadForJobs = unhappy && lack === 'jobs' && !apart && nextStep?.what === 'road' && !nextStep.types.includes('residential');
   // High is for saving, and every station that is needed stands.
   const tooHigh = input.nextTaxRate === 'high' && canLowerTax(input) && missingStations(input) === null;
   // Land left over beside buildings that stand holds a city back less than unhappiness or a high tax does.
-  if (nextStep !== null && !done && !((unhappy || tooHigh) && nextStep.partly)) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
+  if (nextStep !== null && (roadForJobs || (!done && !((unhappy || tooHigh) && nextStep.partly)))) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
   if (unhappy) return lack === 'jobs' && apart ? APART : UNHAPPY_ADVICE[lack!];
   if (done) return null;
   if (tooHigh) return LOWER_TAX_ADVICE;

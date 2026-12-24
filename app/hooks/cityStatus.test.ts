@@ -524,6 +524,33 @@ describe('the advice from Village on, with every building in place', () => {
     expect(adviceAt(19, 1)).toBe(slope);
     expect(adviceAt(3, 0, 19)).toBe(slope);
   });
+
+  it('names zoned workplaces that no road touches instead of asking for more, whether or not some stand and whatever demand asks for', () => {
+    const HOMES_ONLY = { residential: 1, commercial: 0, industrial: 0 };
+    const cardAt = (zones: Action[], unemployed: number, change: Partial<TickUpdate> = {}) => {
+      const city = new City(3).build(...BUILT, [HOMES, 10, 11, 13, 12], ...zones).run(2 * ZONE_GROWTH_INTERVAL);
+      city.world.getDemand = () => HOMES_ONLY;
+      let samples: StatsSample[] = [];
+      for (let tick = 0; ; tick++) {
+        const sim = { ...tickUpdate(city.world), missingForNext: [], tick, employed: 100 - unemployed, unemployed, jobsCapacity: 100 - unemployed, ...change };
+        samples = nextHistory(samples, sampleOf(sim));
+        if (tick === 80) return cityStatus(sim, samples).milestone;
+      }
+    };
+    const [SOME_SHOPS, SOME_INDUSTRY]: Action[] = [[SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12]];
+    const FAR_INDUSTRY: Action = [INDUSTRY, 10, 30, 13, 31];
+    expect(cardAt([SOME_SHOPS], 10).advice).toBe(MORE_JOBS);
+    expect(cardAt([SOME_SHOPS, FAR_INDUSTRY], 10).advice).toBe('The Industrial zone needs a road beside it.');
+    expect(cardAt([SOME_INDUSTRY, [SHOPS, 10, 30, 13, 31]], 10).advice).toBe('The Commercial zone needs a road beside it.');
+    expect(cardAt([SOME_SHOPS, FAR_INDUSTRY], 0).advice).toBe(MORE_HOMES);
+    expect(cardAt([SOME_SHOPS], 30).notice?.text).toBe('30% of workers have no job. Zone commercial or industrial land beside a road.');
+    expect(cardAt([SOME_SHOPS, FAR_INDUSTRY], 30).notice?.text).toBe('30% of workers have no job. The Industrial zone needs a road beside it.');
+    // Happiness can miss jobs also while the few people without one are no reason to ask for workplaces.
+    const unhappy = { happiness: 0.4, monthlyIncome: 100_000, happinessParts: { land: 0.35, jobs: 0, budget: 0.2, traffic: 0, power: 0, tax: 0 } };
+    expect(cardAt([SOME_SHOPS, SOME_INDUSTRY], 4, unhappy).advice).toBe('Unhappy: too many have no job. Zone shops and industry.');
+    expect(cardAt([SOME_SHOPS, SOME_INDUSTRY, FAR_INDUSTRY], 4, unhappy).advice).toBe('Some Industrial land needs a road beside it.');
+    expect(cardAt([SOME_SHOPS, SOME_INDUSTRY, [HOMES, 10, 30, 13, 31]], 4, unhappy).advice).toBe('Unhappy: too many have no job. Zone shops and industry.');
+  });
 });
 
 describe('buildings that no road touches', () => {
