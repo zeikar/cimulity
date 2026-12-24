@@ -102,17 +102,25 @@ function belongsToAnotherStreet(x: number, y: number, steps: number, own: Fronta
   const terrain = world.getTerrain();
   const isWater = (cx: number, cy: number) => world.isWater(cx, cy);
   const height = terrain.getRenderHeight(x, y);
+  const isGround = (cx: number, cy: number) =>
+    map.getTile(cx, cy)?.type === type && terrain.getRenderHeight(cx, cy) === height && terrain.isFlatTile(cx, cy, isWater);
+  // Its lot takes only whole rows. Yards of others do not stop it here, or who has this land would depend on who has it now.
+  const canTake = (building: Building) =>
+    footprintCells(lotBboxOf([{ x, y }, ...footprintCells(building.structureRect)])).every((cell) => {
+      const there = map.getBuildings().getBuildingAt(cell.x, cell.y);
+      return there === building || (isGround(cell.x, cell.y) && (there === null || !contains(there.structureRect, cell)));
+    });
   const isAlongX = (side: Frontage) => side === 'N' || side === 'S';
   return DIRECTIONS.some(({ side, dx, dy }) => {
     if (side === own) return false;
     for (let step = 1; step <= steps + 1; step++) {
-      const tile = map.getTile(x + dx * step, y + dy * step);
-      if (tile?.type === TileType.ROAD) {
+      const [cx, cy] = [x + dx * step, y + dy * step];
+      if (map.getTile(cx, cy)?.type === TileType.ROAD) {
         return step <= steps || (isAlongX(side) !== isAlongX(own) && streetAlongX(x, y, type, world) === isAlongX(side));
       }
-      if (tile?.type !== type || terrain.getRenderHeight(tile.x, tile.y) !== height || !terrain.isFlatTile(tile.x, tile.y, isWater)) return false;
-      const there = map.getBuildings().getBuildingAt(tile.x, tile.y);
-      if (there !== null && there.frontage !== side) return false; // it faces another street and will never take this land
+      if (!isGround(cx, cy)) return false;
+      const there = map.getBuildings().getBuildingAt(cx, cy);
+      if (there !== null && (there.frontage !== side || !canTake(there))) return false; // it will never take this land
     }
     return false;
   });

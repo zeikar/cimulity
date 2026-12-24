@@ -130,6 +130,38 @@ describe('lotOf', () => {
     expect(lotAt(facesAway, 0, 4, 'S')).toEqual({ x: 0, y: 2, w: 1, h: 3 });
   });
 
+  it('keeps land from a building at another street that cannot take the whole row', () => {
+    // The street to the east has the longer side, so the land behind this house is its land.
+    const block = ['####', '.rr#', '.rr#', '.rr#'];
+    const narrow = draw(block);
+    putBuilding(narrow, { x: 2, y: 2, w: 1, h: 1 }, 'E');
+    expect(lotAt(narrow, 1, 1, 'N')).toEqual({ x: 1, y: 1, w: 1, h: 1 });
+
+    // Two tiles wide it would need the ground of the house too.
+    const wide = draw(block);
+    serve(wide);
+    const house = putBuilding(wide, { x: 1, y: 1, w: 1, h: 1 }, 'N');
+    putBuilding(wide, { x: 2, y: 1, w: 1, h: 2 }, 'E');
+    for (let pass = 0; pass < 2; pass++) {
+      passes(wide, 1);
+      expect(lotBboxOf(house.footprint)).toEqual({ x: 1, y: 1, w: 1, h: 2 });
+    }
+
+    // A row nearer to it that is half built stops it as well.
+    const behind = draw(['....#', '.rrr#', '.rrr#', '.rrr#', '.rrr#', '#####']);
+    putBuilding(behind, { x: 3, y: 1, w: 1, h: 2 }, 'E');
+    expect(lotAt(behind, 1, 4, 'S')).toEqual({ x: 1, y: 3, w: 1, h: 2 });
+    putBuilding(behind, { x: 2, y: 1, w: 1, h: 1 }, 'N');
+    expect(lotAt(behind, 1, 4, 'S')).toEqual({ x: 1, y: 1, w: 1, h: 4 });
+  });
+
+  it('ends at a slope whose highest corner is as high as the lot', () => {
+    const world = column('.rrrr#');
+    for (const x of [0, 1]) world.getTerrain().unsafeSetVertexHeight(x, 2, 0);
+    expect(world.getTerrain().getRenderHeight(0, 2)).toBe(world.getTerrain().getRenderHeight(0, 4));
+    expect(lotAt(world, 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
+  });
+
   it('ends where the ground is not flat or not as high, at another zone and at another building', () => {
     const step = column('.rrrr#');
     for (const [x, y] of [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3]]) step.getTerrain().unsafeSetVertexHeight(x, y, 2);
@@ -190,6 +222,17 @@ describe('lots are measured again at every growth pass', () => {
     expect(lotOfId(world, id)).toEqual({ x: 1, y: 3, w: 1, h: 2 });
     expect(buildingAt(world, 1, 1)?.frontage).toBe('N');
     expect(buildingAt(world, 1, 2)).toBe(buildingAt(world, 1, 1));
+  });
+
+  it('reports the tiles that a lot gives up and nobody takes', () => {
+    const { world, id } = house();
+    vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0, commercial: 0, industrial: 0 });
+    for (let x = 0; x < 4; x++) world.getMap().setTile(x, 0, createTile(x, 0, TileType.ROAD));
+    let result = world.tick();
+    while (result.changedBuildingIds.length === 0) result = world.tick();
+    expect(result.changedBuildingIds).toEqual([id]);
+    expect(buildingAt(world, 1, 1)).toBeNull();
+    expect(result.changedTiles).toContainEqual({ x: 1, y: 1 });
   });
 
   it('what is built never shrinks', () => {
@@ -320,6 +363,27 @@ describe('joining', () => {
     const { world } = join(['###', ...Array(end - 1).fill('.r.'), '###'], [lotA, sideA], [lotB, sideB, opts]);
     passes(world, 1);
     expect(buildingsOf(world)).toHaveLength(2);
+  });
+
+  it.each([
+    ['N', ['##.', 'rr#'], [{ x: 0, y: 1, w: 1, h: 1 }, 'N'], [{ x: 1, y: 1, w: 1, h: 1 }, 'E']],
+    ['E', ['#.', 'r#', 'r#'], [{ x: 0, y: 1, w: 1, h: 1 }, 'N'], [{ x: 0, y: 2, w: 1, h: 1 }, 'E']],
+    ['W', ['.#', '#r', '#r'], [{ x: 1, y: 1, w: 1, h: 1 }, 'N'], [{ x: 1, y: 2, w: 1, h: 1 }, 'W']],
+  ] as const)('two round a corner face the side with most road afterwards (%s)', (side, rows, a, b) => {
+    const { world } = join([...rows], [...a], [...b]);
+    passes(world, 1);
+    expect(buildingsOf(world).map(({ frontage }) => frontage)).toEqual([side]);
+  });
+
+  it('leaves two alone when the joined lot would be too narrow along its street for their density', () => {
+    // Only one road tile is left in front of the shop two wide, and the street round the corner has as many.
+    const world = draw(['#...', 'ccc#', '...#']);
+    serveFully(world);
+    putBuilding(world, { x: 0, y: 1, w: 2, h: 1 }, 'N', { ...READY, type: 'commercial', density: 2 });
+    putBuilding(world, { x: 2, y: 1, w: 1, h: 1 }, 'E', { ...READY, type: 'commercial' });
+    passes(world, 1);
+    expect(buildingsOf(world)).toHaveLength(2);
+    expect(deserializeWorldInto(new World(24, 24, { regenerate: false }), serializeWorld(world))).toBe(true);
   });
 
   it('leaves two alone when the land at their common street corner is too weak for the last level', () => {
