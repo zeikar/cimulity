@@ -1,6 +1,6 @@
 /** Balconies: what tells a block of homes from an office at any zoom, because they stand out from its outline. Pure. */
 
-import { hash01, type BuildingKit, type Wall } from './buildingKit';
+import { hash01, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { BALCONY } from '../style/buildingColors';
 import { LEAF } from '../style/sharedColors';
@@ -63,6 +63,12 @@ export function plants(k: BuildingKit, seed: number, at: (t: number) => Point): 
   const places = Array.from({ length: count }, (_, i) => at(Math.min(0.92, first + i * step)));
   for (const { x, y } of places) k.poly(tuft({ x, y: y - 0.7 }, PLANT), LEAF.shade);
   for (const { x, y } of places) k.poly(tuft({ x: x + 0.2, y: y - 1.2 }, PLANT * 0.66), LEAF.light);
+}
+
+/** Round the corner between the two walls, `length` in tiles on each side of it. */
+export function cornerBalcony(k: BuildingKit, { sw, se }: Walls, length: number, z: number, style: Balcony): void {
+  balcony(k, sw, 1 - length / sw.tiles, 1 + BALCONY_OUT / sw.tiles, z, { ...style, joined: true });
+  balcony(k, se, -BALCONY_OUT / se.tiles, length / se.tiles, z, { ...style, joined: true });
 }
 
 /** Of a home with this wall. */

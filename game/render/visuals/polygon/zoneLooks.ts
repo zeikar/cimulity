@@ -87,8 +87,15 @@ export function skyscraperClass(w: number, h: number): number {
   return w * h <= 4 ? 2 : 3;
 }
 
+/** High homes on two tiles or more are towers with balconies: higher than any other home, lower than the office tower on a lot of the same size. */
+export const HOME_TOWER_PX: readonly Range[] = [[144, 160], [156, 178], [172, 200], [190, 216]];
+
+export const isHomeTower = ({ type, density, w, h }: Pick<ZoneLook, 'type' | 'density' | 'w' | 'h'>): boolean =>
+  type === 'residential' && density === 2 && Math.max(w, h) >= 2;
+
 export function topRange({ type, level, density, w, h }: Pick<ZoneLook, 'type' | 'level' | 'density' | 'w' | 'h'>): Range {
   if (isSkyscraper({ type, density })) return SKYSCRAPER_PX[skyscraperClass(w, h)];
+  if (isHomeTower({ type, density, w, h })) return HOME_TOWER_PX[skyscraperClass(w, h)];
   return TOP_PX[type][density === 0 ? Math.min(5, level) : 5 + density];
 }
 

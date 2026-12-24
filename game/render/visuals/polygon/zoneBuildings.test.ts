@@ -7,7 +7,7 @@ import { WILD } from '../style/yardColors';
 import { BuildingKit, type Condition } from './buildingKit';
 import type { Point } from './massingGeometry';
 import {
-  FORMS, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lookVariant, quarterAt, silhouetteTopPx, zoneLookOf, type ZoneLook,
+  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lookVariant, quarterAt, silhouetteTopPx, zoneLookOf, type ZoneLook,
 } from './zoneBuildings';
 
 const TYPES: BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -79,6 +79,19 @@ describe('height', () => {
     expect(SKYSCRAPER_PX[0][0]).toBeGreaterThan(others * 1.15);
     expect(SKYSCRAPER_PX[1][0]).toBeGreaterThan(others * 1.4);
     for (let i = 1; i < SKYSCRAPER_PX.length; i++) expect(SKYSCRAPER_PX[i][0]).toBeGreaterThan(SKYSCRAPER_PX[i - 1][1]);
+  });
+
+  it('a tower of homes is higher than any other home and lower than the office tower on a lot of the same size', () => {
+    HOME_TOWER_PX.forEach(([low, high], size) => {
+      expect(low).toBeGreaterThan(TOP_PX.residential[7][1]);
+      expect(high).toBeLessThan(SKYSCRAPER_PX[size][0]);
+    });
+    expect(silhouetteTopPx(look({ density: 2 }))).toBeLessThan(HOME_TOWER_PX[0][0]);
+    [[2, 1], [1, 3], [2, 2], [3, 3]].forEach(([w, h], size) => {
+      const top = silhouetteTopPx(look({ w, h, density: 2 }));
+      expect(top).toBeGreaterThanOrEqual(HOME_TOWER_PX[size][0]);
+      expect(top).toBeLessThanOrEqual(HOME_TOWER_PX[size][1]);
+    });
   });
 
   it('neighbours of the same state differ in height', () => {

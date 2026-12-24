@@ -99,6 +99,7 @@ export default defineConfig({
         'game/render/visuals/polygon/zoneLooks.ts',
         'game/render/visuals/polygon/recipeParts.ts',
         'game/render/visuals/polygon/homes.ts',
+        'game/render/visuals/polygon/homeTowers.ts',
         'game/render/visuals/polygon/balcony.ts',
         'game/render/visuals/polygon/offices.ts',
         'game/render/visuals/polygon/factories.ts',

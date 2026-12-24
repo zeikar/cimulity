@@ -70,15 +70,16 @@ const VAULT_STRIPS = 6;
 /** How far a gable roof reaches over its walls, in tiles. */
 const EAVE = 0.04;
 /** Screen radii of a ground circle one tile in radius. */
-const CIRCLE_X = 45.25;
-const CIRCLE_Y = 22.6;
+export const CIRCLE_X = 45.25;
+export const CIRCLE_Y = 22.6;
 /** The line between two faces of one solid. */
 const FOLD = { px: 1, alpha: 0.42 };
 /** Of the panes of an abandoned building; the others are dusty. All holes, and a tower of glass would be nearly black. */
 const BOARDED = 0.25;
 const BROKEN = 0.2;
-/** Angle where the shaded part of a round body ends. */
-const ROUND_SHADE_ANGLE = Math.PI * 0.62;
+/** Where the shaded part of a round body begins, from its right end (0) round the front to its left end (1). */
+export const ROUND_SHADE_FROM = 0.62;
+const ROUND_SHADE_ANGLE = Math.PI * ROUND_SHADE_FROM;
 
 export function mix(a: number, b: number, t: number): number {
   const channel = (shift: number) =>
@@ -360,7 +361,7 @@ export class BuildingKit {
   /** Round body with storeys of glass, `n` panes in sight on each. Its roof carries the badge. */
   drum(cx: number, cy: number, radius: number, z0: number, h: number, floors: number, n: number, style: DrumStyle): void {
     const { wall, roof, glass, dark, lit, fill = 0.62 } = style;
-    this.round(cx, cy, [[z0, radius, wall], [z0 + h, radius, 0]], roof, 10);
+    this.roundBody(cx, cy, [[z0, radius, wall], [z0 + h, radius, 0]], roof);
     const c = fracToLocal(cx, cy, 0);
     const at = (angle: number, z: number): Point => ({
       x: c.x + Math.cos(angle) * radius * CIRCLE_X,
@@ -378,9 +379,15 @@ export class BuildingKit {
         this.glassPoly([at(from, z), at(to, z), at(to, z + storey * fill), at(from, z + storey * fill)], color, shade, hash01(this.seed, 9, i, floor));
       }
     }
+  }
+
+  /** A `round` that is a building or a part of one: it has a shadow, and its roof can carry the badge. */
+  roundBody(cx: number, cy: number, sections: ReadonlyArray<RoundSection>, roof: number): void {
+    this.round(cx, cy, sections, roof, 10);
+    const [top, radius] = sections[sections.length - 1];
     const rect = { x0: cx - radius * 0.88, y0: cy - radius * 0.88, x1: cx + radius * 0.88, y1: cy + radius * 0.88 };
-    this.masses.push({ rect, top: z0 + h });
-    this.roof(rect, z0 + h);
+    this.masses.push({ rect, top });
+    this.roof(rect, top);
   }
 
   /** Roof band that slopes in by `d` tiles and ends in a flat deck. */

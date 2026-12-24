@@ -7,7 +7,8 @@ import { inShade } from '../style/tone';
 import type { FracRect } from './massingGeometry';
 import { longAxis, lot, onAxis, parapet, rectOnAxis, roundTree, split, type Span } from './recipeParts';
 import { balcony, balconyColor, recess } from './balcony';
-import { silhouetteTopPx, type ZoneLook } from './zoneLooks';
+import { homeTowers } from './homeTowers';
+import { isHomeTower, silhouetteTopPx, type ZoneLook } from './zoneLooks';
 
 const STOREY = 12;
 
@@ -27,7 +28,8 @@ export function homes(k: BuildingKit, look: ZoneLook): void {
     dense: density > 0,
   };
   if (level < 5) house(k, look, style);
-  else if (density === 2) homeTowers(k, w, h, style);
+  else if (isHomeTower(look)) homeTowers(k, w, h, style);
+  else if (density === 2) smallTower(k, style);
   else if (density === 1 && Math.min(w, h) >= 2) courtyardFlats(k, w, h, style);
   else if (density === 0 && form === 0) terrace(k, w, h, style);
   else flats(k, lot(w, h, density === 1 ? 0.1 : 0.13), 0, style, density === 0 ? 4 : 6);
@@ -341,36 +343,21 @@ function courtyardFlats(k: BuildingKit, w: number, h: number, style: HomeStyle):
   k.bush(w - 0.3, h - 0.85, 0, 7);
 }
 
-/** Towers of flats: on a shared base with a roof garden, or straight on the grass of the lot, which no lawn may cover: shadows lie below everything drawn here. */
-function homeTowers(k: BuildingKit, w: number, h: number, style: HomeStyle): void {
-  const { top, wall, form, flip } = style;
-  const long = Math.max(w, h);
-  const axis = longAxis(w, h, flip);
+/** High homes on one tile, where no tower with a garden fits: on a base with a roof garden, or straight on the grass of the lot, which no lawn may cover: shadows lie below everything drawn here. */
+function smallTower(k: BuildingKit, style: HomeStyle): void {
+  const { wall, form } = style;
   const onBase = form === 0 || form === 1 || form === 4;
-  const base = lot(w, h, 0.09);
+  const base = lot(1, 1, 0.09);
   const baseH = onBase ? 3 * STOREY : 0;
   if (onBase) {
     const color = form === 1 ? style.second : wall;
     homeStoreys(k, k.box(base, 0, baseH, color, LAWN), 0, 3, { ...style, wall: color });
     parapet(k, base, baseH, CREAM, LAWN);
   }
-  /** Side of a tower across the lot, and along it. */
-  const deep = Math.min(1.45, (Math.min(w, h) - 0.18) * 0.8);
-  const count = long >= 3 ? 2 : 1;
-  const plot = (long - 0.18) / count;
-  for (let i = 0; i < count; i++) {
-    const main = i === 0;
-    const from = 0.09 + plot * i + 0.05;
-    const r = rectOnAxis(axis, [from, from + Math.min(1.45, plot * 0.86 - 0.05)], [0.14, 0.14 + deep]);
-    // The second tower is a lower one of another form.
-    flats(k, r, baseH, main ? style : { ...style, top: Math.round(top * 0.72), form: [3, 0, 4, 1, 2][form], wall: style.second }, 6);
-  }
-  const z = baseH;
-  if (Math.min(w, h) >= 2 || long === 1) {
-    k.bush(base.x1 - 0.16, base.y1 - 0.16, z, 4.5);
-    k.bush(base.x1 - 0.5, base.y1 - 0.14, z, 4.5);
-    k.bush(base.x1 - 0.14, base.y1 - 0.55, z, 4.5);
-  }
+  flats(k, { x0: 0.14, y0: 0.14, x1: 0.8, y1: 0.8 }, baseH, style, 6);
+  k.bush(base.x1 - 0.16, base.y1 - 0.16, baseH, 4.5);
+  k.bush(base.x1 - 0.5, base.y1 - 0.14, baseH, 4.5);
+  k.bush(base.x1 - 0.14, base.y1 - 0.55, baseH, 4.5);
 }
 
 /** Rows of windows; how the wall between them looks depends on the look. The ground floor has the door. Only dense homes have balconies that stand out. */
