@@ -169,6 +169,28 @@ describe('milestoneStatus', () => {
     expect(advice('high', { centralStations: 5, money: 0 })).toBe('Zone more blocks, and give them all four services.');
     for (const rate of ['low', 'normal'] as const) expect(advice(rate)).toBe('Enough stations stand: now zone more blocks for more people.');
     expect(status(24_000, MEGACITY, { nextTaxRate: 'high' }).advice).toBeNull();
+    expect(status(900, CITY, { nextTaxRate: 'high' }).advice).toMatch(/^High tax halves growth/);
+    // Land left over beside buildings waits, a whole zone that cannot grow does not.
+    const step = (partly: boolean): NextStep => ({ firstHome: false, what: 'slope', types: ['residential'], partly });
+    expect(advice('high', { nextStep: step(true) })).toMatch(/^High tax halves growth/);
+    expect(advice('high', { nextStep: step(false) })).toMatch(/^The Residential zone is on a slope/);
+  });
+
+  it('never asks for a rate that another sentence would take back', () => {
+    // 150,000 on High are 125,000 on Normal and 100,000 on Low.
+    const high = { taxRate: 'high', nextTaxRate: 'high', monthlyIncome: 150_000 } as const;
+    for (const slowed of [false, true]) {
+      expect(status(900, CITY, { ...high, slowed, monthlyUpkeep: 125_000 }).advice).toMatch(/lower it in Stats/);
+      expect(status(900, CITY, { ...high, slowed, monthlyUpkeep: 125_001 }).advice).not.toMatch(/lower it in Stats/);
+    }
+    const unhappy = (rest: Partial<MilestoneInput>) => status(8000, METROPOLIS, { happiness: 0.6, ...rest }).needs;
+    expect(unhappy({ ...high, monthlyUpkeep: 125_001 })).toMatch(/: add jobs and parks\.$/);
+    const normal = { taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 125_000 } as const;
+    expect(unhappy({ ...normal, monthlyUpkeep: 100_000 })).toMatch(/: cut taxes or add parks\.$/);
+    expect(unhappy({ ...normal, monthlyUpkeep: 100_001 })).toMatch(/: add jobs and parks\.$/);
+    // On Low the next station would ask to raise it.
+    expect(unhappy({ ...normal, centralStations: 5, money: 0 })).toMatch(/: add jobs and parks\.$/);
+    expect(unhappy({ ...high, centralStations: 5, money: 0 })).toMatch(/: cut taxes or add parks\.$/);
   });
 
   it('the unhappy advice outranks the stations, but not the happiness Megacity waits for; beside a notice the stations are back', () => {

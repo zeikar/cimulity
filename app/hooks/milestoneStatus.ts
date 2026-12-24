@@ -8,6 +8,7 @@ import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
+import { TAX } from '@/game/core/taxes';
 import type { TaxRate } from '@/game/core/taxes';
 import type { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
@@ -173,11 +174,21 @@ function goalOf(population: number, milestone: number): MilestoneStatus['goal'] 
   };
 }
 
+/** The next rate down must pay the bills, or the budget warning would ask to raise the tax again. */
+function canLowerTax({ taxRate, nextTaxRate, monthlyIncome, monthlyUpkeep }: MilestoneInput): boolean {
+  if (nextTaxRate === 'low') return false;
+  const lower = nextTaxRate === 'high' ? 'normal' : 'low';
+  return (monthlyIncome * TAX[lower].perPerson) / TAX[taxRate].perPerson >= monthlyUpkeep;
+}
+
 /** Only once the people are there: until then it can still change. */
-function missingHappiness({ population, milestone, happiness, nextTaxRate }: MilestoneInput): string | null {
+function missingHappiness(input: MilestoneInput): string | null {
+  const { population, milestone, happiness, nextTaxRate } = input;
   const next = MILESTONES[milestone + 1];
   if (next?.happiness === undefined || population < next.population || happiness >= next.happiness) return null;
-  return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): ${nextTaxRate === 'low' ? 'add jobs and parks' : 'cut taxes or add parks'}.`;
+  // On Low, a station that is too dear would ask to raise the tax again.
+  const cut = canLowerTax(input) && !(nextTaxRate === 'normal' && missingStations(input)?.tooDear);
+  return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): ${cut ? 'cut taxes or add parks' : 'add jobs and parks'}.`;
 }
 
 function missingStations(input: MilestoneInput): { text: string; tooDear: boolean } | null {
@@ -202,14 +213,15 @@ function adviceOf(input: MilestoneInput): string | null {
   const apart = unemployed > 0 && jobsCapacity > employed;
   const done = goalOf(population, milestone) === null;
   const unhappy = isUnhappy(input);
-  // Land left over beside buildings that stand holds a city back less than unhappiness does.
-  if (nextStep !== null && !done && !(unhappy && nextStep.partly)) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
-  if (unhappy) return input.taxRate === 'high' && input.nextTaxRate === 'high' ? HIGH_TAX_ADVICE : UNHAPPY_ADVICE;
+  // High is for saving, and every station that is needed stands.
+  const tooHigh = input.nextTaxRate === 'high' && canLowerTax(input) && missingStations(input) === null;
+  // Land left over beside buildings that stand holds a city back less than unhappiness or a high tax does.
+  if (nextStep !== null && !done && !((unhappy || tooHigh) && nextStep.partly)) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
+  if (unhappy) return input.taxRate === 'high' && input.nextTaxRate === 'high' && canLowerTax(input) ? HIGH_TAX_ADVICE : UNHAPPY_ADVICE;
   if (done) return null;
+  if (tooHigh) return LOWER_TAX_ADVICE;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
   if (apart && !wanted.includes('residential')) return APART;
-  // High is for saving, and every station that is needed stands.
-  if (input.nextTaxRate === 'high' && missingStations(input) === null) return LOWER_TAX_ADVICE;
   return growMore(input);
 }
 
