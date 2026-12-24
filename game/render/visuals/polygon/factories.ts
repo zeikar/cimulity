@@ -1,4 +1,4 @@
-/** Recipes for factories: halls with metal roofs, loading doors with a yellow edge, and banded stacks from level 3. Pure. */
+/** Recipes for factories: halls with metal roofs, loading doors with a yellow edge, and ringed stacks of four kinds from level 3. Pure. */
 
 import { both, wallPx, type Axis, type BuildingKit, type RoundSection, type Wall, type Walls } from './buildingKit';
 import { HAZARD, LOADING_DOOR, PLANT_PLINTH, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, SKYLIGHT, STACKS, TANK, VENT } from '../style/buildingColors';
@@ -36,7 +36,7 @@ export function factory(k: BuildingKit, look: ZoneLook): void {
   // A strip behind the hall for the stacks, and an apron in front of it for the silos.
   const stackStrip = level >= 3 ? 0.34 : 0;
   const siloApron = level === 5 && long > 1 ? 0.46 : 0;
-  if (level >= 3) stacks(k, axis, 0.24, across, stackCount(level, density, long, wide), top, level, density, (variant >> 1) % 3, style.flip);
+  if (level >= 3) stacks(k, axis, 0.24, across, stackCount(level, density, long, wide), top, level, density, (variant >> 1) % 4, style.flip);
 
   const hallSpan: Span = [0.1 + stackStrip, long - 0.1 - siloApron];
   // Its height stays below the stacks at every level; the forms fill it differently.
@@ -167,7 +167,11 @@ function stackCount(level: number, density: number, long: number, wide: boolean)
   return density === 2 && wide && long >= 4 ? 3 : 2;
 }
 
-/** A row of stacks behind the hall, back to front. A single one tells the level: slim with one pair of bands at level 3, then stout with two. */
+/** Kinds of stacks, as in STACKS, and which kind stands beside each: never two red and white ones, or two columns. */
+const [BRICK, STEEL, COLUMN] = [1, 2, 3];
+const BESIDE = [STEEL, BRICK, STEEL, STEEL] as const;
+
+/** A row of stacks behind the hall, back to front. A single one tells the level: slim with one pair of rings at level 3, then stout with two. */
 function stacks(k: BuildingKit, axis: Axis, along: number, [from, to]: Span, count: number, top: number, level: number, density: number, kind: number, flip: boolean): void {
   // Not at the outer ends of a wide lot: a pair stands together.
   const reach = Math.min(to - from - 0.28, count * 0.5);
@@ -175,17 +179,34 @@ function stacks(k: BuildingKit, axis: Axis, along: number, [from, to]: Span, cou
   const radius = density > 0 ? 0.135 : level === 3 ? 0.095 : count === 1 ? 0.13 : 0.11;
   for (let i = 0; i < count; i++) {
     const at = count === 1 ? from + 0.14 + (flip ? to - from - 0.4 : 0.12) : start + (reach * i) / (count - 1);
+    const pairs = level === 3 ? 1 : 2;
     // The highest one is not always at the same end.
-    stack(k, ...onAxis(axis, along, at), count > 1 && (i % 2 === 1) !== flip ? top - 8 : top, radius, kind, level === 3 ? 1 : 2);
+    if (i !== (flip ? count - 1 : 0)) {
+      const own = BESIDE[kind];
+      // Of steel it is a low vent, which only just looks over the hall.
+      stack(k, ...onAxis(axis, along, at), own === STEEL ? Math.round(top * 0.8) : top - 8, own === STEEL ? radius * 0.7 : radius, own, 1);
+    } else if (kind === COLUMN) {
+      column(k, ...onAxis(axis, along, at), top - 4, radius * 1.15, pairs);
+      // It has no mouth, so a thin pipe beside it smokes: smoke says that there are workers.
+      const inwards = at < (from + to) / 2 ? 0.2 : -0.2;
+      k.chimney(...onAxis(axis, along, at + inwards), [[0, 0.04, STACKS[STEEL][0]], [top, 0.04, 0]], METAL_DARK, 3);
+    } else stack(k, ...onAxis(axis, along, at), top, radius, kind, pairs);
   }
 }
 
-/** Always with bands near its mouth, which no other use has: red and white, brick with white, or steel with red. */
+/** Rings near the top, which no other use has. */
+function rings(top: number, pairs: number, kind: number, radius: (i: number) => number): RoundSection[] {
+  const [, dark, light] = STACKS[kind];
+  return Array.from({ length: 2 * pairs }, (_, i): RoundSection => [top - (2 * pairs - i) * 6, radius(i), i % 2 ? light : dark]);
+}
+
 function stack(k: BuildingKit, x: number, y: number, top: number, r: number, kind: number, pairs: number): void {
-  const [shaft, dark, light] = STACKS[kind];
-  const band = 6;
-  const bands = Array.from({ length: 2 * pairs }, (_, i): RoundSection => [top - (2 * pairs - i) * band, r * (0.86 - i * 0.015), i % 2 ? light : dark]);
-  k.chimney(x, y, [[0, r * (kind === 1 ? 1.12 : 1), shaft], ...bands, [top, r * 0.8, 0]], METAL_DARK, 5);
+  k.chimney(x, y, [[0, r * (kind === BRICK ? 1.12 : 1), STACKS[kind][0]], ...rings(top, pairs, kind, (i) => r * (0.86 - i * 0.015)), [top, r * 0.8, 0]], METAL_DARK, 5);
+}
+
+/** A tall tank, round on top. */
+function column(k: BuildingKit, x: number, y: number, top: number, r: number, pairs: number): void {
+  k.round(x, y, [[0, r, STACKS[COLUMN][0]], ...rings(top, pairs, COLUMN, () => r), [top, r * 0.5, 0]], TANK.cap);
 }
 
 function silo(k: BuildingKit, x: number, y: number, height: number): void {

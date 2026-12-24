@@ -60,8 +60,8 @@ export const PLANT_WALLS = [
 ] as const;
 export const PLANT_ROOFS = [0x8f8b9d, 0xb0adb8, 0xa19daa, 0x929fab] as const;
 export const SKYLIGHT = 0xb5e6f0;
-/** [shaft, one band, the other band] of each kind of stack. */
-export const STACKS = [[0xe0d8ce, 0xe06a55, 0xfcf4ea], [0xcf8a70, 0xcf8a70, 0xfcf4ea], [0xc6ccd2, 0xe06a55, 0xeef0f0]] as const;
+/** [shaft, one ring, the other ring] of each kind of stack: red and white, brick, steel, and a column. Only the first is loud: a block of nothing else flickers. */
+export const STACKS = [[0xe0d8ce, 0xe06a55, 0xfcf4ea], [0xcb8a6e, 0xae6f5a, 0xd79a7d], [0xbcc3ca, 0x959eab, 0xcdd3d8], [0xeee6d8, 0xa0b2bb, 0xf4efe6]] as const;
 export const VENT = 0x858390;
 export const HAZARD = 0xf7cb52;
 export const LOADING_DOOR = 0x747886;

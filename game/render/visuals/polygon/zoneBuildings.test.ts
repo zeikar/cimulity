@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { HOME_DOORS, NO_POWER_GLASS } from '../style/buildingColors';
+import { HOME_DOORS, NO_POWER_GLASS, STACKS } from '../style/buildingColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { WILD } from '../style/yardColors';
 import { BuildingKit, type Condition, type Shape } from './buildingKit';
@@ -203,17 +203,32 @@ describe('every size, state, form and condition', () => {
     }
   });
 
-  it('the one stack of a small factory tells its level: one pair of bands at level 3, two after that', () => {
-    const chimney = vi.spyOn(BuildingKit.prototype, 'chimney');
-    const bands = (level: number, form: number, variant: number) => {
-      chimney.mockClear();
+  it('the one stack of a small factory tells its level: one pair of rings at level 3, two after that', () => {
+    // Not `chimney`: a column is none.
+    const round = vi.spyOn(BuildingKit.prototype, 'round');
+    const rings = (level: number, form: number, variant: number) => {
+      round.mockClear();
       draw({ type: 'industrial', level, form, variant });
-      return chimney.mock.calls[0][2].length - 2;
+      return round.mock.calls[0][2].length - 2;
     };
     for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) {
-      expect([3, 4, 5].map((level) => bands(level, form, variant))).toEqual([2, 4, 4]);
+      expect([3, 4, 5].map((level) => rings(level, form, variant))).toEqual([2, 4, 4]);
     }
-    chimney.mockRestore();
+    round.mockRestore();
+  });
+
+  it('few stacks are red and white: one at most on a lot, and on in no more than a quarter of the looks', () => {
+    const round = vi.spyOn(BuildingKit.prototype, 'round');
+    for (const state of STATES.filter(({ level }) => level >= 3)) for (const [w, h] of [[1, 1], [2, 1], [2, 2], [4, 4]]) {
+      const loud = numbers(LOOK_VARIANTS).map((variant) => {
+        round.mockClear();
+        draw({ type: 'industrial', w, h, variant, ...state });
+        return round.mock.calls.filter(([, , sections]) => sections.some(([, , color]) => color === STACKS[0][1])).length;
+      });
+      expect(Math.max(...loud)).toBe(1);
+      expect(loud.filter(Boolean).length).toBeLessThanOrEqual(LOOK_VARIANTS / 4);
+    }
+    round.mockRestore();
   });
 
   it('only dense homes have a column of balconies up the wall', () => {
