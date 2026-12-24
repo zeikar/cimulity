@@ -34,13 +34,19 @@ function Steps({ labels }: { labels: readonly string[] }) {
   );
 }
 
-/** Evenly spaced stops, as in rampColor. */
-function Ramp({ stops, from, to }: { stops: readonly number[]; from: string; to: string }) {
+/** Evenly spaced stops, as in rampColor. `ticks` are marked at their share of the way, with their label above. */
+function Ramp({ stops, from, to, ticks = [] }: { stops: readonly number[]; from: string; to: string; ticks?: readonly { at: number; label: string }[] }) {
   return (
-    <>
+    <div className={`relative ${ticks.length > 0 ? 'pt-6' : ''}`}>
       <div className={`h-3 ${SWATCH}`} style={{ background: `linear-gradient(to right, ${stops.map(css).join(', ')})` }} />
+      {ticks.map(({ at, label }) => (
+        <span key={label} className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${at * 100}%` }}>
+          {label}
+          <i className="h-5 w-0.5 bg-white outline outline-black/60" />
+        </span>
+      ))}
       <div className="mt-1 flex justify-between"><span>{from}</span><span>{to}</span></div>
-    </>
+    </div>
   );
 }
 
@@ -72,7 +78,8 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
     note: 'How many of police, fire, hospital and school, which keep their own colours, reach each building.',
   },
   land: {
-    legend: <Ramp stops={LAND_RAMP} from="1%" to="100%" />,
+    // A second "Level" would touch the first.
+    legend: <Ramp stops={LAND_RAMP} from="1%" to="100%" ticks={[{ at: LEVEL_THRESHOLDS[4], label: 'Level 4' }, { at: LEVEL_THRESHOLDS[5], label: '5' }]} />,
     note: `Grey land: worth nothing yet, build a road near it. Level 4 needs ${Math.round(LEVEL_THRESHOLDS[4] * 100)}%, level 5 needs ${Math.round(LEVEL_THRESHOLDS[5] * 100)}%.`,
   },
 };
