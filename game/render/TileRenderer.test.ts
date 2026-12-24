@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import type { Container } from 'pixi.js';
+import { GraphicsContext, type Container } from 'pixi.js';
 import { TileRenderer, isDevelopedLand } from './TileRenderer';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { silhouetteOf } from './buildingPick';
@@ -88,7 +88,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
     unmount: vi.fn((o) => o.destroy()),
     getBadgePoint: () => ({ x: 0, y: 0 }),
     setTint: vi.fn(),
-    setSize: vi.fn(),
+    setHeight: vi.fn(), getDrawing: () => ({ drawing: new GraphicsContext(), masses: [] }),
     getSilhouette: () => silhouetteOf([]),
   };
   const buildingTypes = ['residential', 'commercial', 'industrial'] as const;
@@ -135,7 +135,7 @@ describe('TileRenderer — structureRect propagation', () => {
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
       setTint: vi.fn(),
-      setSize: vi.fn(),
+      setHeight: vi.fn(), getDrawing: () => ({ drawing: new GraphicsContext(), masses: [] }),
       getSilhouette: () => silhouetteOf([]),
     };
     const registry = new VisualRegistry();
@@ -341,7 +341,7 @@ describe('road developedNeighbors wiring', () => {
       unmount: vi.fn((o) => o.destroy()),
       getBadgePoint: () => ({ x: 0, y: 0 }),
       setTint: vi.fn(),
-      setSize: vi.fn(),
+      setHeight: vi.fn(), getDrawing: () => ({ drawing: new GraphicsContext(), masses: [] }),
       getSilhouette: () => silhouetteOf([]),
     };
     for (const t of ['residential', 'commercial', 'industrial'] as const) registry.registerBuilding(t, stubBuilding);

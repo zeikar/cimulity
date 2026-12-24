@@ -16,6 +16,7 @@ import { StructureRenderer } from './StructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { FADE_ZOOM, LifeRenderer } from './life/LifeRenderer';
 import { Construction } from './life/construction';
+import { ScaffoldRenderer } from './life/ScaffoldRenderer';
 import { WATER_FRAMES, WATER_FRAME_SECONDS } from './life/waterFrames';
 import type { View } from './life/carTraffic';
 import { GridRenderer } from './GridRenderer';
@@ -57,6 +58,7 @@ export class PixiApp {
   private structureRenderer: StructureRenderer | null = null;
   private decorationRenderer: DecorationRenderer | null = null;
   private lifeRenderer: LifeRenderer | null = null;
+  private scaffoldRenderer: ScaffoldRenderer | null = null;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private dataViewOverlay: DataViewOverlay | null = null;
   private readonly buildingColors = new BuildingColors();
@@ -176,6 +178,7 @@ export class PixiApp {
     this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
+    this.scaffoldRenderer = new ScaffoldRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
     this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry);
     this.selectionRenderer = new SelectionRenderer(this.selectionContainer);
@@ -221,6 +224,7 @@ export class PixiApp {
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.world, depth, visibleBounds, this.dataView);
       }
+      this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.world, depth, visibleBounds, viewing);
       }
@@ -434,6 +438,7 @@ export class PixiApp {
     this.structureRenderer?.destroy();
     this.decorationRenderer?.destroy();
     this.lifeRenderer?.destroy();
+    this.scaffoldRenderer?.destroy();
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
     this.selectionRenderer?.destroy();
@@ -470,6 +475,7 @@ export class PixiApp {
     this.structureRenderer = null;
     this.decorationRenderer = null;
     this.lifeRenderer = null;
+    this.scaffoldRenderer = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
     this.selectionRenderer = null;

@@ -7,7 +7,7 @@
 import { shadeColor } from './cubePalette';
 import { fracToLocal, massingBoxFaces, massingGableFaces, type FracRect, type Point } from './massingGeometry';
 
-export type Shape = { points: Point[]; color: number; outline?: boolean; line?: number };
+export type Shape = { points: Point[]; color: number; outline?: boolean; line?: number; alpha?: number };
 /** A ground rect and the height of what stands on it. */
 export type Mass = { rect: FracRect; top: number };
 /** Middle of the opening in anchor-local px, and half its width. */

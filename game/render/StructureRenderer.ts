@@ -10,6 +10,7 @@ import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
+import type { Mass } from './visuals/polygon/buildingKit';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
@@ -25,6 +26,7 @@ interface Entry {
   grey?: GraphicsContext;
   shadow: Graphics;
   silhouette: Silhouette;
+  masses: readonly Mass[];
   anchor: TileCoord;
   resize: Resize;
 }
@@ -34,16 +36,16 @@ function draw(structure: Structure): Entry {
   entry.body.origin = entry.shadow.origin = groundMiddle(structureFootprintSize(structure.type));
   return {
     ...entry,
-    resize(width, height) {
-      entry.body.scale.set(width, height);
+    resize(height) {
+      entry.body.scale.y = height;
       entry.shadow.scale.set(height);
     },
   };
 }
 
-function siteOf({ type, anchor, body, silhouette }: Entry): Site {
+function siteOf({ type, anchor, body, silhouette, masses, faces }: Entry): Site {
   const rect = { ...anchor, ...structureFootprintSize(type) };
-  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY };
+  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawing: faces };
 }
 
 function drawingOf(structure: Structure): Omit<Entry, 'anchor' | 'resize'> {
@@ -56,6 +58,7 @@ function drawingOf(structure: Structure): Omit<Entry, 'anchor' | 'resize'> {
       faces,
       shadow: new Graphics(paintShadow(STATION_MASSES)),
       silhouette: silhouetteOf(centralStationShapes()),
+      masses: STATION_MASSES,
     };
   }
   const kit = drawCivicBuilding(structure.type, structure.id);
@@ -66,6 +69,7 @@ function drawingOf(structure: Structure): Omit<Entry, 'anchor' | 'resize'> {
     faces,
     shadow: new Graphics(paintShadow(kit.masses)),
     silhouette: silhouetteOf(kit.shapes),
+    masses: kit.masses,
   };
 }
 
@@ -137,7 +141,7 @@ export class StructureRenderer {
       this.byId.delete(id);
     }
     this.changed.clear();
-    this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: 0, resize: entry.resize })));
+    this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
   }
 
   /** The structures as they are drawn now, for picking. */

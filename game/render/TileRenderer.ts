@@ -190,16 +190,16 @@ export class TileRenderer {
       // ---- Incremental building pass ----
       if (this.pendingBuildingChanges.length > 0) {
         const buildings = map.getBuildings();
-        /** Those that grew, by id, with the height that stood there before. */
-        const grown = new Map<number, number>();
+        /** Those that grew, by id, with what stood there before. */
+        const grown = new Map<number, Site[]>();
         const gone: Site[] = [];
         for (const id of this.pendingBuildingChanges) {
           const building = buildings.getBuilding(id);
           const entry = this.buildingById.get(id);
           if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
-            const before = entry && { grown: entry.grown, top: this.siteOf(entry).top };
+            const before = entry && { grown: entry.grown, site: this.siteOf(entry) };
             this.syncBuilding(building, world);
-            if (this.buildingById.get(id)!.grown !== before?.grown) grown.set(id, before?.top ?? 0);
+            if (this.buildingById.get(id)!.grown !== before?.grown) grown.set(id, before ? [before.site] : []);
           } else if (entry) {
             if (building === null) gone.push(this.siteOf(entry));
             this.unmountBuilding(id, entry);
@@ -207,11 +207,11 @@ export class TileRenderer {
         }
         this.pendingBuildingChanges = [];
         for (const site of gone) {
-          // Two that merged stand on as a part of the new one, which rises from their height.
-          const heir = buildings.getBuildingAt(site.rect.x, site.rect.y)?.id;
-          const top = heir === undefined ? undefined : grown.get(heir);
-          if (top === undefined) this.construction.demolish(site);
-          else grown.set(heir!, Math.max(top, site.top));
+          // Two that merged stand on until the new one rises from their height.
+          const heir = buildings.getBuildingAt(site.rect.x, site.rect.y);
+          const before = heir === null ? undefined : grown.get(heir.id);
+          if (before === undefined) this.construction.demolish(site);
+          else before.push(site);
         }
         this.construction.build([...grown].map(([id, before]) => {
           const entry = this.buildingById.get(id)!;
@@ -300,7 +300,10 @@ export class TileRenderer {
   }
 
   private siteOf({ displayObject, visual, rect }: BuildingEntry): Site {
-    return { rect, at: { x: displayObject.x, y: displayObject.y }, top: groundMiddle(rect).y - visual.getSilhouette(displayObject).minY };
+    return {
+      rect, at: { x: displayObject.x, y: displayObject.y },
+      top: groundMiddle(rect).y - visual.getSilhouette(displayObject).minY, ...visual.getDrawing(displayObject),
+    };
   }
 
   private sigOf(b: VisibleTileBounds | undefined): string | null {
@@ -380,7 +383,7 @@ export class TileRenderer {
     const existing = this.buildingById.get(building.id);
     if (!existing) {
       const displayObject = visual.mount(input, this.buildingContainer);
-      const resize = (width: number, height: number) => visual.setSize(displayObject, width, height);
+      const resize = (height: number, opacity: number) => visual.setHeight(displayObject, height, opacity);
       this.buildingById.set(building.id, { ...state, displayObject, visual, tint: null, resize });
     } else {
       visual.update(input, existing.displayObject);

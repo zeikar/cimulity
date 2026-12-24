@@ -1,44 +1,64 @@
 /**
- * What is seen of a building that is put up, grows or is pulled down: it rises out of a little dust, or leaves some.
+ * What is seen of a building that is put up, grows or is pulled down: scaffolding goes up out of a little dust, the building
+ * rises in it, and it comes down again; or a cloud of dust is left.
  *
  * Only for the eye. Core, the save and picking have the finished building from the first moment, so nothing waits for this.
  * It runs by the frame clock, also while the game is paused. Pure: whoever draws a building gives a function that sizes it.
  */
 
+import type { GraphicsContext } from 'pixi.js';
 import type { Rect } from '../../core/buildingFootprint';
 import type { TileCoord, ScreenCoord } from '../../types/coordinates';
-import { hash01 } from '../visuals/polygon/buildingKit';
+import { hash01, type Mass } from '../visuals/polygon/buildingKit';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import type { PickTarget } from '../buildingPick';
 import type { DepthOrder } from '../depthOrder';
 import type { Puff } from './chimneySmoke';
 import { clamp01 } from './quadWriter';
+import { SCAFFOLD_DOWN, SCAFFOLD_UP, liftsRound, type Lift } from './scaffold';
 
 /** Its light side and its shaded one. */
 export const DUST_SWATCHES: readonly number[] = [0xe3d5b8, 0xb8a67f];
 
-export const RISE_SECONDS = 0.34;
-/** One building starts so long after the one before it, but a crowded pass as a whole takes no longer than the second number. */
+/** [height in px, seconds]: a small home and the tallest tower, with all others in between. */
+const SMALLEST = [19, 0.8] as const;
+const TALLEST = [162, 2] as const;
+/**
+ * One building starts so long after the one before it, but a crowded pass as a whole takes no longer than the second number.
+ * With the time of the tallest that must stay below the 2.7 s from one growth pass to the next at three times the speed.
+ */
 const WAVE = [0.05, 0.45] as const;
-/** Of that wait, for a building that already stood there: it shows its new drawing at the old height, and must not stay flat for long. */
-const STANDING_WAIT = 0.4;
-/** The part of its height that a building that grew begins at is at most this, or growing deeper would not be seen. */
-const HIGHEST_START = 0.8;
-/** Smoke comes in over so long once a new building stands. */
+/** The part of its height at which a new building comes into sight. */
+const NEW_HEIGHT = 0.4;
+/** Smoke comes in over the first time once the building stands, and is gone after the second when work begins. */
 const FIRST_SMOKE_SECONDS = 0.8;
+const LAST_SMOKE_SECONDS = 0.15;
 
 const DUST_SECONDS = { built: 0.6, demolished: 0.75 } as const;
 
-/** Where a building stands, and how high its drawing reaches above the middle of its ground, in px. */
+/** Where a building stands, how it is drawn, and how high the drawing reaches above the middle of its ground, in px. */
 export interface Site {
   rect: Rect;
   /** Where the drawing is placed, in world px. */
   at: ScreenCoord;
   top: number;
+  masses: readonly Mass[];
+  drawing: GraphicsContext;
 }
 
-/** Sizes a drawing round the middle of its ground: 1 and 1 when it stands. */
-export type Resize = (width: number, height: number) => void;
+/** Gives a drawing a part of its height, and an opacity. */
+export type Resize = (height: number, opacity: number) => void;
+
+/** One building under construction. */
+export interface Work {
+  site: Site;
+  /** What stood there: seen until the scaffolding is up. */
+  before: readonly Site[];
+  /** None round what lies flat, like a park. */
+  lifts: readonly Lift[];
+  start: number;
+  seconds: number;
+}
 
 export interface Dust {
   site: Site;
@@ -51,15 +71,22 @@ export function groundMiddle({ w, h }: Pick<Rect, 'w' | 'h'>): ScreenCoord {
   return fracToLocal(w / 2, h / 2, 0);
 }
 
-/** `from` is the part of its height that already stood there. */
-export function sizeAt(age: number, from: number): { width: number; height: number } {
-  if (age >= RISE_SECONDS) return { width: 1, height: 1 };
-  const t = Math.max(0, age) / RISE_SECONDS - 1;
-  // A little too high, and back: it lands instead of stopping.
-  const height = 1 + 2.4 * t ** 3 + 1.4 * t ** 2;
-  // What stood there before keeps its width.
-  const narrow = 0.2 * (1 - from);
-  return { width: 1 - narrow * t ** 2, height: from + (1 - from) * height };
+export function buildSeconds(top: number): number {
+  return SMALLEST[1] + (TALLEST[1] - SMALLEST[1]) * clamp01((top - SMALLEST[0]) / (TALLEST[0] - SMALLEST[0]));
+}
+
+/**
+ * How a building is drawn after the part `t` of its time: not at all until the scaffolding is up, and then from the height of
+ * what stood there before. A new one fades in, because any flatter than `NEW_HEIGHT` its walls would lie on the ground.
+ */
+export function lookAt(t: number, { site, before }: Pick<Work, 'site' | 'before'>): { height: number; opacity: number } {
+  const isNew = before.length === 0;
+  const from = isNew ? NEW_HEIGHT : Math.min(1, Math.max(...before.map(({ top }) => top)) / site.top);
+  const x = clamp01((t - SCAFFOLD_UP) / (SCAFFOLD_DOWN - SCAFFOLD_UP));
+  return {
+    height: isNew && x === 0 ? 0 : from + (1 - from) * x * x * (3 - 2 * x),
+    opacity: isNew ? clamp01(4 * x) : t < SCAFFOLD_UP ? 0 : 1,
+  };
 }
 
 /** The puffs of a cloud of dust, back to front, or none once it has settled. */
@@ -71,7 +98,7 @@ export function dustPuffs({ site: { rect, at, top }, kind }: Dust, age: number):
   // It bursts out, hangs, and thins from its rims.
   const out = 1 - (1 - life) ** 4;
   const swell = (kind === 'built' ? 0.45 + 0.55 * out : 0.8 + 0.2 * out) * (1 - 0.45 * life ** 3);
-  const opacity = 0.9 * (1 - life ** 2);
+  const opacity = (kind === 'built' ? 0.75 : 0.9) * (1 - life ** 2);
   const size = Math.sqrt(w * h);
   const random = (i: number, k: number) => hash01(rect.x, rect.y, i, k);
   /** A puff whose foot lies `spread` times as far from the middle as `foot`, and whose middle is `high` px above it. */
@@ -104,7 +131,7 @@ export function dustPuffs({ site: { rect, at, top }, kind }: Dust, age: number):
 }
 
 export class Construction {
-  private readonly rises = new Map<Resize, { site: Site; from: number; start: number }>();
+  private readonly works = new Map<Resize, Work>();
   private dusts: Dust[] = [];
   private clock = 0;
   private shown = false;
@@ -114,25 +141,35 @@ export class Construction {
     this.clock += seconds;
     this.shown = shown;
     this.dusts = shown ? this.dusts.filter(({ kind, start }) => this.clock - start < DUST_SECONDS[kind]) : [];
-    for (const [resize, { from, start }] of this.rises) {
-      const { width, height } = sizeAt(shown ? this.clock - start : Infinity, from);
-      resize(width, height);
-      if (!shown || this.clock - start >= RISE_SECONDS + FIRST_SMOKE_SECONDS) this.rises.delete(resize);
+    for (const [resize, work] of this.works) {
+      if (shown) this.size(resize, work);
+      else resize(1, 1);
     }
+    // Not one after the other: whenever a drawing is taken away, Pixi collects the whole stage again.
+    if (!shown || [...this.works.values()].every((work) => this.isOver(work))) this.works.clear();
   }
 
-  /** These were built or grew. They rise one after the other, from the back of the map to the front. `before`: the `top` of what stood there. */
-  build(sites: ReadonlyArray<{ site: Site; before: number; resize: Resize }>): void {
-    if (!this.shown) return;
+  private size(resize: Resize, work: Work): void {
+    const { height, opacity } = lookAt(this.progress(work), work);
+    resize(height, opacity);
+  }
+
+  private isOver({ start, seconds }: Work): boolean {
+    return this.clock - start >= seconds + FIRST_SMOKE_SECONDS;
+  }
+
+  /** These were built or grew. Work begins on one after the other, from the back of the map to the front. `before`: what stood there. */
+  build(sites: ReadonlyArray<{ site: Site; before: readonly Site[]; resize: Resize }>): void {
+    if (!this.shown || sites.length === 0) return;
+    // Pixi collects the stage again now anyway.
+    for (const [resize, work] of this.works) if (this.isOver(work)) this.works.delete(resize);
     const wait = Math.min(WAVE[0], WAVE[1] / sites.length);
     const order = [...sites].sort(({ site: { rect: a } }, { site: { rect: b } }) => a.x + a.y - b.x - b.y || a.x - b.x);
     order.forEach(({ site, before, resize }, i) => {
-      const from = Math.min(HIGHEST_START, before / site.top);
-      const start = this.clock + i * wait * (before > 0 ? STANDING_WAIT : 1);
-      this.rises.set(resize, { site, from, start });
-      const { width, height } = sizeAt(0, from);
-      resize(width, height);
-      this.dusts.push({ site, kind: 'built', start });
+      const work = { site, before, lifts: liftsRound(site.masses), start: this.clock + i * wait, seconds: buildSeconds(site.top) };
+      this.works.set(resize, work);
+      this.size(resize, work);
+      this.dusts.push({ site, kind: 'built', start: work.start });
     });
   }
 
@@ -142,21 +179,33 @@ export class Construction {
 
   /** The drawing is gone, for example because it left the view. If its turn had not come yet, no dust may rise from the empty ground. */
   forget(resize: Resize): void {
-    const rise = this.rises.get(resize);
-    this.rises.delete(resize);
-    if (rise && rise.start > this.clock) this.dusts = this.dusts.filter(({ site, kind }) => kind !== 'built' || site !== rise.site);
+    const work = this.works.get(resize);
+    this.works.delete(resize);
+    if (work && work.start > this.clock) this.dusts = this.dusts.filter(({ site, kind }) => kind !== 'built' || site !== work.site);
   }
 
-  /** How far the building with its corner on `tile` is in use, 0..1: 0 while a new one still rises, and what lies on its roof must wait. */
+  /** How far the building with its corner on `tile` is in use, 0..1: 0 while work goes on there, and what lies on its roof must wait. */
   inUse({ x, y }: TileCoord): number {
-    for (const { site: { rect }, from, start } of this.rises.values()) {
-      if (from === 0 && rect.x === x && rect.y === y) return clamp01((this.clock - start - RISE_SECONDS) / FIRST_SMOKE_SECONDS);
+    for (const { site: { rect }, before, start, seconds } of this.works.values()) {
+      if (rect.x !== x || rect.y !== y) continue;
+      const age = this.clock - start;
+      return clamp01(Math.max(before.length > 0 ? 1 - age / LAST_SMOKE_SECONDS : 0, (age - seconds) / FIRST_SMOKE_SECONDS));
     }
     return 1;
   }
 
   isActive(): boolean {
-    return this.rises.size > 0 || this.dusts.length > 0;
+    return this.works.size > 0 || this.dusts.length > 0;
+  }
+
+  /** What is being built, or was a moment ago. */
+  underWay(): Iterable<Work> {
+    return this.works.values();
+  }
+
+  /** The part of its time that has gone: below 0 before its turn, above 1 once it is done. */
+  progress({ start, seconds }: Work): number {
+    return (this.clock - start) / seconds;
   }
 
   /** The dust in the air. */

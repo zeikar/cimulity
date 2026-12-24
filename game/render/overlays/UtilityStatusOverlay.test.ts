@@ -5,7 +5,7 @@ import { TileType, createTile } from '@/game/core/Tile';
 import { executeClick, executeDrag } from '@/game/engine/CommandDispatcher';
 import { Tool } from '@/game/tools';
 import { TileRenderer, buildPixiAppRegistry } from '../TileRenderer';
-import { Construction, RISE_SECONDS } from '../life/construction';
+import { Construction } from '../life/construction';
 import { UtilityStatusOverlay } from './UtilityStatusOverlay';
 
 describe('UtilityStatusOverlay', () => {
@@ -72,8 +72,8 @@ describe('UtilityStatusOverlay', () => {
     })!;
     tiles.markBuildingsChanged([id]);
     expect(badge(0)).toBe(0);
-    expect(badge(RISE_SECONDS / 2)).toBe(0);
-    expect(badge(1)).toBe(1);
+    expect(badge(0.7)).toBe(0);
+    expect(badge(2)).toBe(1);
     overlay.destroy();
     tiles.destroy();
   });
