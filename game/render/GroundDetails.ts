@@ -62,9 +62,11 @@ export class GroundDetails {
       const onTile = ([u, v]: TilePoint): ScreenCoord =>
         tileToScreenWithHeight({ x: x + u, y: y + v }, (height(0, 0) * (1 - u) + height(1, 0) * u) * (1 - v) + (height(0, 1) * (1 - u) + height(1, 1) * u) * v);
       if (type === TileType.ROAD) this.drawWalls((dx, dy) => map.getTile(x + dx, y + dy)?.type === TileType.ROAD, height, onTile);
-      else if (world.getStructureMap().getStructureAt(x, y) === null && !isShore(height) && rockParts(height).length === 0) {
+      else {
         const core = turn.coreTile({ x, y });
-        for (const [u, v] of slopeTufts(core.x, core.y, (dx, dy) => coreHeightAt(core.x + dx, core.y + dy))) {
+        const tufts = slopeTufts(core.x, core.y, (dx, dy) => coreHeightAt(core.x + dx, core.y + dy));
+        if (tufts.length === 0 || world.getStructureMap().getStructureAt(x, y) !== null || isShore(height) || rockParts(height).length > 0) continue;
+        for (const [u, v] of tufts) {
           const place = turn.point({ x: core.x + u, y: core.y + v });
           const at = onTile([place.x - x, place.y - y]);
           this.tufts.poly(TUFT.shape.flatMap(([dx, dy]) => [at.x + dx, at.y + dy])).fill({ color: TUFT.color });

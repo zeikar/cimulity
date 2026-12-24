@@ -23,7 +23,7 @@ import { LAWN } from '../style/sharedColors';
 import { NOT_TURNED } from '../../turn';
 import { openWater, pavementShapes, roadShapes, streetGreen, type CoreAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
-import { isShore, rockParts, shoreParts, type VertexHeight } from './shoreLine';
+import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
 
 // UV of a corner from its shared integer grid-vertex coord. Neighbouring tiles
 // feed identical coords for a shared corner, so the texture is seamless across
@@ -90,8 +90,8 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isRoad = input.type === TileType.ROAD;
   const fillColor = isRoad ? TILE_COLORS.grass : color;
   // Without the land round it a tile looks as if that went on level from its corners.
-  const heightAt: VertexHeight = input.vertexHeight
-    ?? ((dx, dy) => (dy < 1 ? (dx < 1 ? c.topH : c.rightH) : dx < 1 ? c.leftH : c.bottomH));
+  const heightAt = heightsAround(input.vertexHeight
+    ?? ((dx, dy) => (dy < 1 ? (dx < 1 ? c.topH : c.rightH) : dx < 1 ? c.leftH : c.bottomH)));
 
   // Geometry from tileCornerHeights via projectTileCornerScreen. In-bounds
   // adjacencies are continuous — no wall renderer. Light and shade flow from corner to

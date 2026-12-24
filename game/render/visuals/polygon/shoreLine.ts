@@ -15,6 +15,8 @@ export type VertexHeight = (dx: number, dy: number) => number;
 
 /** Cells per tile that the field is sampled in. */
 const CELLS = 4;
+/** Points are told apart by their place in 1/4096 of a tile; two of them make one safe integer. */
+const KEYS_ACROSS = 8192;
 /** In tiles: how round corners become. */
 const ROUND = 0.34;
 const RING = Array.from({ length: 8 }, (_, i) => [ROUND * Math.cos((i * Math.PI) / 4), ROUND * Math.sin((i * Math.PI) / 4)] as const);
@@ -24,6 +26,12 @@ const WATERLINE = RING.reduce((sum, [d]) => sum + Math.max(0, d), 0) / RING.leng
 const BEACH = 0.3;
 const FOAM_WIDTH = 0.062;
 const SALT = 41;
+
+/** The heights at the corners of a tile and of those round it, read once: light, rock and shore all ask for them many times. */
+export function heightsAround(height: VertexHeight): VertexHeight {
+  const heights = Array.from({ length: 16 }, (_, n) => height((n % 4) - 1, Math.floor(n / 4) - 1));
+  return (dx, dy) => heights[(dy + 1) * 4 + dx + 1];
+}
 
 /** Is there both land and water at the corners of this tile and of those round it? */
 export function isShore(height: VertexHeight): boolean {
@@ -56,16 +64,24 @@ function wave({ x, y }: ScreenCoord): number {
 
 /** Outlines of the part of the tile where the sampled values are below 0. */
 function regionBelow(value: (i: number, j: number) => number): TilePoint[][] {
-  const edges = new Map<string, [string, TilePoint]>();
-  const points = new Map<string, TilePoint>();
-  const keyOf = ([u, v]: TilePoint): string => {
-    const key = `${Math.round(u * 4096)},${Math.round(v * 4096)}`;
+  // Most tiles are all inside or all outside, and a turn draws every tile again.
+  const values = Array.from({ length: (CELLS + 1) ** 2 }, (_, n) => value(n % (CELLS + 1), Math.floor(n / (CELLS + 1))));
+  const inside = values.filter((v) => v < 0).length;
+  if (inside === 0) return [];
+  if (inside === values.length) return [[[0, 0], [1, 0], [1, 1], [0, 1]]];
+
+  const edges = new Map<number, [number, TilePoint]>();
+  const points = new Map<number, TilePoint>();
+  const keyOf = ([u, v]: TilePoint): number => {
+    const key = Math.round(u * 4096) * KEYS_ACROSS + Math.round(v * 4096);
     points.set(key, [u, v]);
     return key;
   };
+  const edgeOf = (key: number, next: number) => key * KEYS_ACROSS ** 2 + next;
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
-    const corners = ([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const).map(([a, b]) => ({ a, b, value: value(a, b) }));
-    const part = corners.flatMap((p, k): string[] => {
+    const corners = ([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const).map(([a, b]) => ({ a, b, value: values[b * (CELLS + 1) + a] }));
+    if (corners.every((corner) => corner.value >= 0)) continue;
+    const part = corners.flatMap((p, k): number[] => {
       const q = corners[(k + 1) % 4];
       const own = p.value < 0 ? [keyOf([p.a / CELLS, p.b / CELLS])] : [];
       if (p.value < 0 === q.value < 0) return own;
@@ -78,21 +94,23 @@ function regionBelow(value: (i: number, j: number) => number): TilePoint[][] {
     part.forEach((key, k) => {
       const next = part[(k + 1) % part.length];
       // A side that two cells share is inside.
-      if (!edges.delete(`${next}>${key}`)) edges.set(`${key}>${next}`, [next, points.get(key)!]);
+      if (!edges.delete(edgeOf(next, key))) edges.set(edgeOf(key, next), [next, points.get(key)!]);
     });
   }
 
-  const from = new Map<string, string[]>();
-  for (const key of edges.keys()) {
-    const start = key.slice(0, key.indexOf('>'));
-    from.set(start, [...(from.get(start) ?? []), key]);
+  const from = new Map<number, number[]>();
+  for (const edge of edges.keys()) {
+    const start = Math.floor(edge / KEYS_ACROSS ** 2);
+    const others = from.get(start);
+    if (others) others.push(edge);
+    else from.set(start, [edge]);
   }
   const loops: TilePoint[][] = [];
   for (const first of edges.keys()) {
     const loop: TilePoint[] = [];
-    let key: string | undefined = first;
+    let key: number | undefined = first;
     while (key !== undefined && edges.has(key)) {
-      const [next, point]: [string, TilePoint] = edges.get(key)!;
+      const [next, point]: [number, TilePoint] = edges.get(key)!;
       edges.delete(key);
       loop.push(point);
       key = from.get(next)?.find((other) => edges.has(other));
