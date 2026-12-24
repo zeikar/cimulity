@@ -69,7 +69,7 @@ export interface PixiAppCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** Speed of the game now, 0 while it is paused. */
   gameSpeed: () => number;
-  /** A tower became see-through or solid, so a still pointer may point at something else. */
+  /** A tower became see-through or solid, so a still pointer may point at something else. Not in the frame of a turn: see onTurn. */
   onSeeThrough: () => void;
   /** The map was turned, and the new picture is drawn: a still pointer points at something else. */
   onTurn: (direction: Direction) => void;
@@ -295,7 +295,8 @@ export class PixiApp {
         this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }
       this.railRenderer?.render(this.city, depth, this.dataView, low);
-      this.renderSeeThrough();
+      // After a turn onTurn has the pointer picked again, and a press must not mean what is at its place now.
+      if (this.renderSeeThrough() && !turned) this.callbacks.onSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.city, depth, visibleBounds, viewing);
@@ -489,12 +490,13 @@ export class PixiApp {
     this.toolTile = tile;
   }
 
-  private renderSeeThrough(): void {
+  /** True if one sees through others than in the last frame. */
+  private renderSeeThrough(): boolean {
     const tile = this.toolTile && this.turn.tile(this.toolTile);
     const points = tile ? pointsToSee(tile, this.pointedAt, this.city) : [];
     const own = tile && (this.city.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
       ?? this.city.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
-    if (this.seeThrough.render(() => this.pickTargets(), points, own)) this.callbacks.onSeeThrough();
+    return this.seeThrough.render(() => this.pickTargets(), points, own);
   }
 
   private pickTargets(): FadeTarget[] {

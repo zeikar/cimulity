@@ -713,7 +713,9 @@ export class GameSession {
       onCameraUpdate: (x, y, zoom) => this.callbacks.onCameraUpdate(x, y, zoom),
       gameSpeed: () => (this.gameLoop === null || this.gameLoop.isPaused() ? 0 : this.gameLoop.getSpeedMultiplier()),
       onSeeThrough: () => {
-        if (this.isPointing()) this.pointerHandler?.refreshHover();
+        if (!this.isPointing()) return;
+        this.pointerHandler?.refreshHover();
+        this.pointerHandler?.refreshPress();
       },
       onTurn: (direction) => {
         // The bubble stands where the tile was.

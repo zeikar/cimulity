@@ -23,8 +23,11 @@ export interface PointerCallbacks {
 }
 
 type Gesture =
-  /** `from` is where the press was, in canvas coordinates; `moved` once the hand has left it, whatever tile it is over. */
-  | { kind: 'draw'; start: TileCoord; end: TileCoord; from: ScreenCoord; moved: boolean }
+  /**
+   * `from` is where the press was, in canvas coordinates; `moved` once the hand has left it, whatever tile it is over.
+   * `mapMoved` once the map did under a still hand: that place shows another tile by now.
+   */
+  | { kind: 'draw'; start: TileCoord; end: TileCoord; from: ScreenCoord; moved: boolean; mapMoved: boolean }
   /** `tile` was pressed and is clicked on release; null once this moves the map, or if the press missed the map. */
   | { kind: 'pan'; last: ScreenCoord; moved: boolean; tile: TileCoord | null }
   | { kind: 'pinch'; ids: [number, number] };
@@ -93,12 +96,29 @@ export class PointerHandler {
     this.callbacks.onTileHover(this.lastHoverTile);
   }
 
+  /**
+   * Pick again for a press with a still hand: the tower it was on lets one see through now, and the release must do what
+   * the player sees by then. Touch has no hover, so there the press itself is what makes the tower fade.
+   */
+  refreshPress(): void {
+    const gesture = this.gesture;
+    if (gesture?.kind !== 'draw' || gesture.moved || gesture.mapMoved) return;
+    const tile = this.canvasToTile(gesture.from.x, gesture.from.y);
+    if (!tile || this.tilesEqual(tile, gesture.start)) return;
+    gesture.start = gesture.end = tile;
+    this.callbacks.onDragPreview?.(tile, tile);
+  }
+
   /** The map moved under a resting pointer, which is now on another tile, as if it had moved there itself. */
   followMap(): void {
+    if (this.gesture?.kind === 'draw' && !this.gesture.moved) {
+      // A press with a still hand is a click on its tile, however far the map scrolls before the release.
+      this.gesture.mapMoved = true;
+      return;
+    }
     if (this.restingAt === null) return;
     if (this.gesture?.kind === 'draw') {
-      // A press with a still hand is a click on its tile, however far the map scrolls before the release.
-      if (this.gesture.moved) this.drawTo(this.restingAt);
+      this.drawTo(this.restingAt);
     } else if (this.pointers.size === 0) {
       this.hoverAt(this.restingAt);
     }
@@ -133,7 +153,7 @@ export class PointerHandler {
     if (this.callbacks.dragPans?.()) {
       this.gesture = { kind: 'pan', last: point, moved: false, tile };
     } else if (tile) {
-      this.gesture = { kind: 'draw', start: tile, end: tile, from: point, moved: false };
+      this.gesture = { kind: 'draw', start: tile, end: tile, from: point, moved: false, mapMoved: false };
     }
     // Touch has no hover, so this is its only look at the footprint before paying.
     if (tile) this.callbacks.onDragPreview?.(tile, tile);

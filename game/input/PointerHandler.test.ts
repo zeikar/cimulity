@@ -244,6 +244,50 @@ describe('PointerHandler — gestures', () => {
     }
   });
 
+  it('a finger that rests clicks what it sees once a tower lets it look through, and a drag starts there', () => {
+    const [behind, deck] = [{ x: 4, y: 4 }, { x: 5, y: 5 }];
+    let seen = behind;
+    const { handler, calls, at, touch } = setup('draws', ({ x }) => (x < at(7, 5)[0] ? seen : null));
+    const [x, y] = at(5, 5);
+    touch('pointerdown', 7, [x, y]);
+    touch('pointermove', 7, [x + 7, y]);
+    seen = deck;
+    handler.refreshPress();
+    handler.refreshPress();
+    expect(calls.onDragPreview.mock.calls).toEqual([[behind, behind], [deck, deck]]);
+    touch('pointerup', 7, [x + 7, y]);
+    expect(calls.onTileClick.mock.calls.map(([tile]) => tile)).toEqual([deck]);
+
+    seen = behind;
+    touch('pointerdown', 7, [x, y]);
+    seen = deck;
+    handler.refreshPress();
+    touch('pointermove', 7, at(8, 5));
+    touch('pointerup', 7, at(8, 5));
+    expect(calls.onTileDrag.mock.lastCall?.slice(0, 2)).toEqual([deck, { x: 8, y: 5 }]);
+  });
+
+  it('a press keeps its tile when a tower fades after the hand or the map has moved', () => {
+    const [behind, deck] = [{ x: 4, y: 4 }, { x: 5, y: 5 }];
+    let seen = behind;
+    const { handler, calls, at, touch } = setup('draws', ({ x }) => (x < at(7, 5)[0] ? seen : null));
+    touch('pointerdown', 7, at(5, 5));
+    touch('pointermove', 7, at(8, 5));
+    seen = deck;
+    handler.refreshPress();
+    touch('pointerup', 7, at(8, 5));
+    expect(calls.onTileDrag.mock.lastCall?.slice(0, 2)).toEqual([behind, { x: 8, y: 5 }]);
+
+    // Turned or scrolled, the place under the finger is another one.
+    seen = behind;
+    touch('pointerdown', 7, at(5, 5));
+    handler.followMap();
+    seen = deck;
+    handler.refreshPress();
+    touch('pointerup', 7, at(5, 5));
+    expect(calls.onTileClick.mock.calls.map(([tile]) => tile)).toEqual([behind]);
+  });
+
   it('a drawing follows the map also from its start tile, once the hand has moved', () => {
     const { handler, scroll, calls, at, mouse } = setup('draws');
     const [x, y] = at(5, 5);
