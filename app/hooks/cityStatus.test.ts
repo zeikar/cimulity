@@ -549,6 +549,9 @@ describe('the advice from Village on, with every building in place', () => {
     const unhappy = { happiness: 0.4, monthlyIncome: 100_000, happinessParts: { land: 0.35, jobs: 0, budget: 0.2, traffic: 0, power: 0, tax: 0 } };
     expect(cardAt([SOME_SHOPS, SOME_INDUSTRY], 4, unhappy).advice).toBe('Unhappy: too many have no job. Zone shops and industry.');
     expect(cardAt([SOME_SHOPS, SOME_INDUSTRY, FAR_INDUSTRY], 4, unhappy).advice).toBe('Some Industrial land needs a road beside it.');
+    // Also after the last goal, but not while jobs are open that no road leads to.
+    expect(cardAt([SOME_SHOPS, SOME_INDUSTRY, FAR_INDUSTRY], 4, { ...unhappy, population: 30_000, milestone: 5 }).advice).toBe('Some Industrial land needs a road beside it.');
+    expect(cardAt([SOME_SHOPS, SOME_INDUSTRY, FAR_INDUSTRY], 4, { ...unhappy, jobsCapacity: 120 }).advice).toBe('Workers without a job have no road to the open jobs: join them.');
     expect(cardAt([SOME_SHOPS, SOME_INDUSTRY, [HOMES, 10, 30, 13, 31]], 4, unhappy).advice).toBe('Unhappy: too many have no job. Zone shops and industry.');
   });
 });
