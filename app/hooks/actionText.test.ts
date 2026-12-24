@@ -123,7 +123,7 @@ describe('refusalText', () => {
   it.each([
     [Tool.PARK, 0, 0, 'A road is in the way. Bulldoze it first.'],
     [Tool.PARK, 0, 1, 'This land is zoned. Bulldoze it first.'],
-    [Tool.PARK, 0, 3, 'A building is in the way. Bulldoze it first.'],
+    [Tool.PARK, 0, 3, 'There is a park here already.'],
     [Tool.PARK, 6, 6, 'There is water here. Use Raise first.'],
     [Tool.PARK, 6, 3, 'The ground is not flat. Use Level first.'],
     [Tool.POLICE_STATION, 7, 2, 'That goes past the edge of the map.'],

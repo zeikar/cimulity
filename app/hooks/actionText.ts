@@ -29,7 +29,7 @@ export function refusalText({ tool, reason, cost, money }: ActionPlan, lockedTex
     case 'road': return 'A road is in the way. Bulldoze it first.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope': return tool === Tool.ROAD ? 'Too steep for a road. Use Level first.' : 'The ground is not flat. Use Level first.';
-    case 'same': return tool === Tool.ROAD ? 'There is a road here already.' : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
+    case 'same': return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
     case 'nothing': return 'There is nothing to bulldoze here.';
     case 'occupied': return 'Ground under roads, zones and buildings cannot be reshaped.';
     case 'ground': return GROUND[tool] ?? null;

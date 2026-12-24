@@ -1771,7 +1771,8 @@ describe('planAction reasons', () => {
   it.each([
     ['locked', Tool.POLICE_STATION, (w: World) => w.setMilestone(0)],
     ['building', Tool.POLICE_STATION, home],
-    ['building', Tool.PARK, park],
+    ['building', Tool.PARK, home],
+    ['same', Tool.PARK, park],
     ['zone', Tool.PARK, zone],
     ['road', Tool.PARK, road],
     ['water', Tool.PARK, flood],
@@ -1820,6 +1821,16 @@ describe('planAction reasons', () => {
     world.getTerrain().unsafeSetVertexHeight(6, 5, SEA_LEVEL);
     expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 5, y: 4 }, world).reason).toBe('water');
     expect(planAction(Tool.ROAD, at, { x: 4, y: 2 }, world).reason).toBe('building');
+  });
+
+  it('a park drag over parks does not send the player to bulldoze them or the road between, but names land that could still take one', () => {
+    const world = makeWorld(8);
+    executeClick(Tool.ROAD, at, world);
+    executeDrag(Tool.PARK, at, { x: 4, y: 4 }, world);
+    expect(planAction(Tool.PARK, at, { x: 4, y: 4 }, world).reason).toBe('same');
+    expect(planAction(Tool.PARK, { x: 4, y: 4 }, at, world).reason).toBe('same');
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 5, y: 2 }, { x: 5, y: 4 }, world);
+    expect(planAction(Tool.PARK, at, { x: 5, y: 4 }, world).reason).toBe('zone');
   });
 
   it('off-map for a footprint that sticks out', () => {
