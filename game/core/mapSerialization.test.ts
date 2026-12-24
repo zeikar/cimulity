@@ -458,6 +458,68 @@ describe('v21 serialization', () => {
     });
   });
 
+  describe('the tracks', () => {
+    const [W, H] = [8, 6];
+    /** Row 0 is a road, 0,5 a zone, 7,5 a park and 4,4 water. */
+    function land(): World {
+      const world = new World(W, H, { regenerate: false });
+      for (let x = 0; x < W; x++) world.getMap().setTile(x, 0, createTile(x, 0, TileType.ROAD));
+      world.getMap().setTile(0, 5, createTile(0, 5, TileType.ZONE_RESIDENTIAL));
+      world.getMap().setTile(7, 5, createTile(7, 5, TileType.PARK));
+      world.getStructureMap().addStructure({ type: 'park', footprint: [{ x: 7, y: 5 }], anchor: { x: 7, y: 5 } });
+      world.getTerrain().unsafeSetVertexHeight(4, 4, 0);
+      return world;
+    }
+    const at = (x: number, y: number) => y * W + x;
+    /** The tracks after loading the land with this `rl`. The world had tracks of its own before. */
+    function load(rl: unknown): number[] {
+      const loaded = land();
+      loaded.getRails().set(6, 2, true);
+      expect(deserializeWorldInto(loaded, JSON.stringify({ ...JSON.parse(serializeWorld(land())), rl }))).toBe(true);
+      expect(loaded.getMap().getTile(3, 0)?.type).toBe(TileType.ROAD);
+      return loaded.getRails().cells();
+    }
+
+    it('are absent from a save without any, and such a save loads with none', () => {
+      const text = serializeWorld(land());
+      expect(JSON.parse(text)).not.toHaveProperty('rl');
+      const loaded = land();
+      loaded.getRails().set(1, 1, true);
+      expect(deserializeWorldInto(loaded, text)).toBe(true);
+      expect(loaded.getRails().count()).toBe(0);
+      expect(serializeWorld(loaded)).toBe(text);
+    });
+
+    it('come back as they were, over a road, open land and water', () => {
+      const world = land();
+      expect(world.isWater(4, 4)).toBe(true);
+      for (const [x, y] of [[4, 4], [4, 3], [4, 2], [4, 1], [4, 0]]) world.getRails().set(x, y, true);
+      const text = serializeWorld(world);
+      expect(JSON.parse(text).rl).toEqual([at(4, 0), at(4, 1), at(4, 2), at(4, 3), at(4, 4)]);
+      const loaded = land();
+      expect(deserializeWorldInto(loaded, text)).toBe(true);
+      expect(loaded.getRails().cells()).toEqual(world.getRails().cells());
+      expect(serializeWorld(loaded)).toBe(text);
+    });
+
+    it.each<[string, unknown]>([
+      ['text', '9'], ['negative', -1], ['a fraction', 1.5], ['past the map', W * H], ['null', null], ['a list', [9]],
+      ['zoned land', at(0, 5)], ['a building', at(7, 5)],
+    ])('lose a cell that is %s, and only that one', (_, bad) => {
+      expect(load([at(1, 1), bad, at(2, 1)])).toEqual([at(1, 1), at(2, 1)]);
+    });
+
+    it('lose every cell that would make a branch', () => {
+      const line = [at(1, 2), at(2, 2), at(3, 2)];
+      expect(load([...line, at(2, 3)])).toEqual(line);
+      expect(load([at(1, 2), at(3, 2), at(2, 1), at(2, 2)])).toEqual([at(2, 1), at(1, 2), at(3, 2)]);
+    });
+
+    it.each(['9', 9, null, {}, true])('are none when the field is damaged, and the city still loads: %j', (rl) => {
+      expect(load(rl)).toEqual([]);
+    });
+  });
+
   it('rejects v18 to v20 saves (only v21 is native)', () => {
     const obj = JSON.parse(serializeWorld(new World(4, 4, { regenerate: false })));
     obj.v = 18;

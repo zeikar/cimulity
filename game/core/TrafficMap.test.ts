@@ -183,6 +183,31 @@ describe('TrafficMap', () => {
 
       expect(tm.getCongestionIndex()).toBeGreaterThan(plainMean);
     });
+
+    it('counts a rider as a person who meets no traffic, and forgets the riders with the next recompute and with clear', () => {
+      const w = 10;
+      const map = makeMap(w, 8, [...roadRow(1, 0, 9), ...roadRow(5, 0, 9)]);
+      const sm = new StructureMap(w, 8);
+      const busy: CommuteFlow = { originNode: idxOf(w, 0, 1), destNode: idxOf(w, 9, 1), count: TRAFFIC_CAPACITY };
+      const quiet: CommuteFlow = { originNode: idxOf(w, 0, 5), destNode: idxOf(w, 9, 5), count: TRAFFIC_CAPACITY / 5 };
+      const tm = new TrafficMap(w, 8);
+      tm.recompute(map, sm, [busy, quiet]);
+      const all = tm.getCongestionIndex();
+      expect(all).toBeCloseTo((255 ** 2 + 51 ** 2) / (255 * (255 + 51)), 10);
+
+      // The mean over the drivers alone would rise to 1.
+      tm.recompute(map, sm, [busy, quiet], [busy]);
+      expect(tm.getCongestion(4, 5)).toBe(0);
+      expect(tm.getCongestionIndex()).toBeCloseTo(255 / (255 + 51), 10);
+      expect(tm.getCongestionIndex()).toBeLessThan(all);
+
+      tm.recompute(map, sm, [busy]);
+      expect(tm.getCongestionIndex()).toBe(1);
+      tm.recompute(map, sm, [busy, quiet], [quiet]);
+      tm.clear();
+      tm.getRaw()[0] = 255;
+      expect(tm.getCongestionIndex()).toBe(1);
+    });
   });
 
   describe('getCongestion out-of-bounds', () => {

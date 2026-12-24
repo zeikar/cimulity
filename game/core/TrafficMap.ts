@@ -5,9 +5,9 @@
  * (city-wide congestion index); also rendered by the data-view overlay.
  *
  * Mirrors the coverage-map holder pattern (`FireCoverageMap`, etc.) with one
- * extra argument on `recompute`: `flows` (precomputed commute O-D flows), which
- * `assignTraffic` loads along their shortest road paths. The coverage holders
- * only need `(map, structures)`.
+ * extra input on `recompute`: the precomputed commute O-D flows, all of them and those
+ * that drive (railway.ts), which `assignTraffic` loads along their shortest road paths.
+ * The coverage holders only need `(map, structures)`.
  */
 
 import type { GameMap } from './Map';
@@ -23,6 +23,8 @@ export class TrafficMap {
   private readonly width: number;
   private readonly height: number;
   private readonly congestion: Uint8Array;
+  /** The sum of all congestion if nobody took the train; 0 while nobody does. */
+  private sumWithoutTrains = 0;
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -36,9 +38,17 @@ export class TrafficMap {
    * Unlike the coverage-map holders, this takes an extra `flows` arg
    * because `assignTraffic` loads precomputed commute O-D flows along their
    * shortest road paths — coverage maps only need `(map, structures)`.
+   *
+   * `drivers` are the flows that use the road. Without a railway they are `flows` itself, and the second
+   * assignment, which only the index needs, is skipped.
    */
-  recompute(map: GameMap, structures: StructureMap, flows: ReadonlyArray<CommuteFlow>): void {
-    this.congestion.set(assignTraffic(map, structures, flows));
+  recompute(map: GameMap, structures: StructureMap, flows: ReadonlyArray<CommuteFlow>, drivers: ReadonlyArray<CommuteFlow> = flows): void {
+    this.congestion.set(this.congestionOf(map, structures, drivers));
+    this.sumWithoutTrains = drivers === flows ? 0 : this.congestionOf(map, structures, flows).reduce((sum, c) => sum + c, 0);
+  }
+
+  private congestionOf(map: GameMap, structures: StructureMap, flows: ReadonlyArray<CommuteFlow>): Uint8Array {
+    const congestion = assignTraffic(map, structures, flows);
     // A set, so a road between two stations is halved once.
     const relieved = new Set<number>();
     for (const s of structures.iterStructures()) {
@@ -51,7 +61,8 @@ export class TrafficMap {
         }
       }
     }
-    for (const i of relieved) this.congestion[i] = Math.round(this.congestion[i] * CENTRAL_STATION_TRAFFIC_SHARE);
+    for (const i of relieved) congestion[i] = Math.round(congestion[i] * CENTRAL_STATION_TRAFFIC_SHARE);
+    return congestion;
   }
 
   /** Raw congestion intensity at (x, y), range 0..255. Returns 0 for OOB coords. */
@@ -72,6 +83,9 @@ export class TrafficMap {
    * tracks trip load only up to rounding below `TRAFFIC_CAPACITY` and conservatively
    * under-weights tiles already saturated at 255. O(width·height); intended to be
    * called once per happiness recompute, not per frame.
+   *
+   * Who takes the train counts as a person who meets no traffic: the mean is taken over the sum without trains.
+   * Over the drivers alone the index could rise when a railway empties the quiet roads.
    */
   getCongestionIndex(): number {
     let sum = 0;
@@ -81,7 +95,7 @@ export class TrafficMap {
       sum += c;
       sumSquares += c * c;
     }
-    return sum === 0 ? 0 : sumSquares / (255 * sum);
+    return sum === 0 ? 0 : sumSquares / (255 * Math.max(sum, this.sumWithoutTrains));
   }
 
   /** Returns the backing Uint8Array directly (by reference). */
@@ -91,5 +105,6 @@ export class TrafficMap {
 
   clear(): void {
     this.congestion.fill(0);
+    this.sumWithoutTrains = 0;
   }
 }

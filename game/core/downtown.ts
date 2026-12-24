@@ -8,10 +8,12 @@ import type { Structure, Structures } from './StructureMap';
 /** Chebyshev distance in tiles, measured from the nearest footprint cell. */
 export const CENTRAL_STATION_RADIUS = 8;
 
+export function centralStations(structures: Iterable<Structure>): Structure[] {
+  return [...structures].filter((s) => s.type === 'central_station');
+}
+
 export function centralStationCount(structures: Iterable<Structure>): number {
-  let count = 0;
-  for (const s of structures) if (s.type === 'central_station') count++;
-  return count;
+  return centralStations(structures).length;
 }
 
 export function isDowntown(structures: Structures, x: number, y: number): boolean {

@@ -23,6 +23,7 @@ import type { Structure, StructureType } from './StructureMap';
 import { isValidFundingPerMille } from './serviceFunding';
 import { isValidMilestone } from './milestones';
 import { isTaxRate } from './taxes';
+import { canCarryTrack, wouldBranch } from './railway';
 
 /**
  * World-envelope version — owned by serializeWorld/deserializeWorldInto.
@@ -34,6 +35,7 @@ import { isTaxRate } from './taxes';
  *
  * `tx` (the tax rates) came later without a bump, and that is no migration: there is no old format and no second
  * code path. A save without it means Normal, now and later, and a city on Normal is still written without it.
+ * `rl` (the tracks) came the same way: a save without it has none, and a city without a track is written without it.
  */
 export const WORLD_SAVE_VERSION = 21;
 
@@ -145,6 +147,7 @@ export function serializeWorld(world: World): string {
     sf: world.getServiceFundingPerMille(),
     ms: world.getMilestone(),
     tx: tx.some((rate) => rate !== 'normal') ? tx : undefined,
+    rl: world.getRails().count() > 0 ? world.getRails().cells() : undefined,
     b,
     s,
     terrain: world.getTerrain().toJSON(),
@@ -163,6 +166,7 @@ interface WorldSaveData {
   sf: number; // service-funding per-mille, integer 0..1000 (see serviceFunding.ts)
   ms: number; // highest milestone reached, index into MILESTONES (see milestones.ts)
   tx?: unknown; // [tax rate in force, tax rate chosen for next month] (see taxes.ts); absent when both are normal
+  rl?: unknown; // cell indices (y * w + x) of the tiles with a track, ascending; absent without any
   b: unknown[];
   s: unknown[];
   terrain: unknown;
@@ -531,6 +535,16 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   world.setMilestone(data.ms);
   // Anything else stays Normal, as the reset above left it: no other data depends on it, so it is no reason to refuse a city.
   if (Array.isArray(data.tx) && data.tx.length === 2 && data.tx.every(isTaxRate)) world.setTaxRates(data.tx[0], data.tx[1]);
+  // A cell that can carry no track is left out for the same reason. Last, because it is judged by the tiles set above.
+  if (Array.isArray(data.rl)) {
+    const rails = world.getRails();
+    for (const cell of data.rl) {
+      if (!Number.isInteger(cell) || cell < 0 || cell >= size) continue;
+      const x = cell % w;
+      const y = Math.floor(cell / w);
+      if (canCarryTrack(data.t[cell]) && !wouldBranch(rails, x, y)) rails.set(x, y, true);
+    }
+  }
 
   // Land value and service coverage are not persisted — mark dirty so the first tick after load recomputes.
   // Demand is dirtied via the markLaborDirty() cascade below.

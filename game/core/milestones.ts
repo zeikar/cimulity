@@ -37,6 +37,9 @@ export function requiredMilestone(type: StructureType): number {
 /** Index of the tier from which the player chooses the tax; see World.chooseTaxRate. */
 export const CITY = 3;
 
+/** Index of the tier from which tracks can be laid. Not in `unlocks`, or the next tier would ask for one. */
+export const RAIL_FROM = CITY;
+
 /** Index of the tier from which services reach further; see World.serviceRange. */
 export const METROPOLIS = 4;
 

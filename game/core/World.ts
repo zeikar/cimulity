@@ -37,7 +37,9 @@ import { GROWTH_COOLDOWN_INTERVALS, stagger, ZONE_MAX_LEVEL, landValueNeeded } f
 import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
-import { isDowntown } from './downtown';
+import { centralStations, isDowntown } from './downtown';
+import { RailMap, splitRiders } from './railway';
+import type { Riders } from './railway';
 import { CITY, METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
 import { METROPOLIS_SERVICE_RANGE_TILES, SERVICE_RANGE_TILES } from './serviceCoveragePropagation';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
@@ -137,6 +139,8 @@ export interface HappinessParts {
 }
 /** Cost to place one ROAD tile. */
 export const ROAD_COST = 10;
+/** Cost to lay a track on one tile, whatever is below it. */
+export const RAIL_COST = 500;
 /** Cost to place one zone (R/C/I) tile. */
 export const ZONE_COST = 5;
 /** Cost to bulldoze one tile. */
@@ -185,7 +189,7 @@ export const SETTLEMENT_RESERVE = 3000;
  * FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP) runs 1020/month; at
  * the normal tax (taxes.ts) that breaks even at population 34 with power — already passed when Village
  * (60 residents) unlocks the first of them after the plant. This and every other *_UPKEEP
- * constant below (plus ROAD_UPKEEP per road tile) must stay a whole integer: earn()/trySpend()
+ * constant below (plus ROAD_UPKEEP per road tile, RAIL_UPKEEP per track tile and RAIL_FARE) must stay a whole integer: earn()/trySpend()
  * silently ignore a non-integer amount. Below that break-even point, once the treasury is
  * drained a month's tax income no longer covers the loadout's upkeep, and the resulting funding
  * shortfall freezes structure-grow, level-up, density, and merge city-wide until a month settles
@@ -208,6 +212,10 @@ export const PARK_UPKEEP = 20;
 export const CENTRAL_STATION_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
+/** Monthly upkeep per tile with a track. */
+export const RAIL_UPKEEP = 15;
+/** What every rider pays a month. Without a fare the railway only cost money, and no city was better off for building one. */
+export const RAIL_FARE = 3;
 
 /**
  * Monthly cost per person, for every level above the first, of serving a building. Six against the
@@ -342,6 +350,8 @@ export function budgetHealthScore(money: number, monthlyIncome: number, monthlyU
   return clamp01(BUDGET_W_STOCK * stockScore + BUDGET_W_FLOW * flowScore);
 }
 
+const NO_RIDERS: Riders = { drivers: [], riders: 0, byStation: new Map() };
+
 export class World {
   private map: GameMap;
   private terrain!: Terrain;
@@ -393,12 +403,17 @@ export class World {
   private schoolDirty: boolean = false;
   private traffic: TrafficMap | null = null;
   private trafficDirty: boolean = false;
+  /** Persisted, and changed only by the dispatcher (through getRails) and by loading. */
+  private rails!: RailMap;
+  /** Who takes the train; computed with the traffic, and as fresh as it. */
+  private riders: Riders = NO_RIDERS;
   private labor: LaborMarketMap | null = null;
   private laborDirty: boolean = false;
 
   constructor(mapWidth: number, mapHeight: number, opts?: { regenerate?: boolean }) {
     this.map = new GameMap(mapWidth, mapHeight);
     this.structures = new StructureMap(this.map.getWidth(), this.map.getHeight());
+    this.rails = new RailMap(this.map.getWidth(), this.map.getHeight());
     // Step 1: install a flat terrain so the field is never null.
     // installTerrain must come AFTER this.map is set so map.getWidth/Height() are available.
     this.installTerrain(new Terrain(this.map.getWidth(), this.map.getHeight()));
@@ -653,6 +668,11 @@ export class World {
     return this.structures;
   }
 
+  /** The tracks. Whoever changes them must call markTrafficDirty(). */
+  getRails(): RailMap {
+    return this.rails;
+  }
+
   /** Lazy-allocate and return the PowerMap instance. */
   getPowerMap(): PowerMap {
     if (this.power === null) this.power = new PowerMap(this.map.getWidth(), this.map.getHeight());
@@ -818,6 +838,12 @@ export class World {
     return this.traffic;
   }
 
+  /** Who takes the train and who drives (drains traffic on read, like getTrafficMap). */
+  getRiders(): Riders {
+    this.recomputeTrafficIfDirty();
+    return this.riders;
+  }
+
   /**
    * Mark traffic as needing recomputation on the next recomputeTrafficIfDirty() or getTrafficMap() call.
    *
@@ -851,7 +877,9 @@ export class World {
     this.recomputeLabor();
     // Allocate directly — never via getTrafficMap() to avoid re-entering recomputeTrafficIfDirty.
     if (this.traffic === null) this.traffic = new TrafficMap(this.map.getWidth(), this.map.getHeight());
-    this.traffic.recompute(this.map, this.structures, this.getLaborMarket().getFlows());
+    const flows = this.getLaborMarket().getFlows();
+    this.riders = splitRiders(this.rails, centralStations(this.structures.iterStructures()), flows);
+    this.traffic.recompute(this.map, this.structures, flows, this.riders.drivers);
     this.trafficDirty = false;
   }
 
@@ -1022,7 +1050,7 @@ export class World {
     // unemployment. unemploymentRate() guards an empty workforce to a rate of 0, so a jobs-only
     // city — nobody exists yet to be unemployed — reads full marks here, not zero.
     const unemploymentCutoffScore = clamp01(1 - unemploymentRate(this.getEmployed(), this.getUnemployed()) / MIGRATION_UNEMPLOYMENT_CUTOFF);
-    const budgetHealth = budgetHealthScore(this.money, this.monthlyTaxIncome(), this.monthlyUpkeep());
+    const budgetHealth = budgetHealthScore(this.money, this.monthlyTaxIncome() + this.monthlyFares(), this.monthlyUpkeep());
     // Traffic drains on read; the land-value drain above already refreshed it whenever traffic
     // was dirty (markTrafficDirty dirties land value too), so this is a plain read in practice.
     const congestionIndex = this.getTrafficMap().getCongestionIndex();
@@ -1067,7 +1095,15 @@ export class World {
   }
 
   /**
-   * Upkeep for one settled month: every placed structure, every ROAD tile and every occupied building above level 1.
+   * What the riders pay in one settled month, whatever the tax rate and the power. Apart from monthlyTaxIncome, because
+   * the tax texts scale that one by the rate; everything that weighs the city's income against its upkeep adds the two.
+   */
+  monthlyFares(): number {
+    return this.getRiders().riders * RAIL_FARE;
+  }
+
+  /**
+   * Upkeep for one settled month: every placed structure, every ROAD tile, every track and every occupied building above level 1.
    * Read by the settlement in tick(), by recomputeHappiness (the budgetHealth flow term),
    * by tests, and by the HUD's projected net flow.
    */
@@ -1080,14 +1116,14 @@ export class World {
       if (tile.type === TileType.ROAD) sum += ROAD_UPKEEP;
     }
     for (const building of this.map.getBuildings().iterBuildings()) sum += buildingUpkeep(building);
-    return sum;
+    return sum + this.rails.count() * RAIL_UPKEEP;
   }
 
   /**
    * Reset to a blank city: clear the map, the tick counter, the calendar, the treasury, the
    * milestone (back to the first tier), the tax rates (Normal), and the service-funding ratio
    * (restored to fully funded, so a fresh city never starts frozen).
-   * Also clears the StructureMap and zeroes the PowerMap backing array so subsequent
+   * Also clears the StructureMap and the tracks, and zeroes the PowerMap backing array so subsequent
    * `isPowered` reads start clean.
    * installTerrain creates a fresh Terrain and bumps terrainRev — SelectionRenderer's
    * lastRev will differ from the world rev on the next frame and forceRedraw() fires once.
@@ -1107,6 +1143,8 @@ export class World {
     this.demandDirty = true;
     this.map.reset();
     this.structures.clear();
+    this.rails.clear();
+    this.riders = NO_RIDERS;
     if (this.power !== null) this.power.clear();
     this.powerDirty = false;
     if (this.water !== null) this.water.clear();
@@ -1308,7 +1346,7 @@ export class World {
     }
 
     // Monthly settlement (no per-day bucket): on a month-boundary day, settle a whole month
-    // of income then upkeep at the pre-growth population/structures. Settled before zone
+    // of income (tax and fares) then upkeep at the pre-growth population/structures. Settled before zone
     // growth so a coincident growth+boundary tick's level-up is taxed next month. Both go
     // through earn()/trySpend() so isValidMoneyAmount and markHappinessDirty() apply the same
     // way they do to player spending. Upkeep is clamped to the current balance first: the
@@ -1316,24 +1354,24 @@ export class World {
     // deferred — but the unpaid share is recorded as the per-mille funding ratio that the
     // growth pass below reads as a hard freeze on level-up, structure-grow, density, and
     // merge (not spawn, not the abandonment sweep). One uniform ratio covers all upkeep
-    // (structures, roads and buildings alike; no priority order). Settlement precedes the growth pass,
+    // (structures, roads, tracks and buildings alike; no priority order). Settlement precedes the growth pass,
     // so a tick that is both a growth tick and a month boundary is gated by this same
     // month's payment. Intra-month population changes are not prorated — accepted MVP tolerance.
     if (this.day % DAYS_PER_MONTH === 0) {
-      const tax = this.monthlyTaxIncome();
-      this.earn(tax);
+      const income = this.monthlyTaxIncome() + this.monthlyFares();
+      this.earn(income);
       const due = this.monthlyUpkeep();
       const paid = Math.min(due, this.money);
       this.trySpend(paid);
       // An unpaid month leaves no money of the city's own, so what the next one starts with is help, and that must not
       // buy growth, also when the power is back by then.
       const wasUnpaid = this.serviceFunding < FUNDING_FULL_PER_MILLE;
-      this.serviceFunding = fundingPerMille(wasUnpaid ? Math.min(due, tax) : paid, due);
+      this.serviceFunding = fundingPerMille(wasUnpaid ? Math.min(due, income) : paid, due);
       // Abandoned buildings count too: without this a city whose homes all stand empty would have no way back.
       if (this.money < POWER_PLANT_COST && [...this.map.getBuildings().iterBuildings()].some((b) => !isBuildingPowered(b, this.getPowerMap()))) {
         this.earn(POWER_PLANT_COST - this.money);
         // Also when savings paid the rest, or the month after would take this help for savings.
-        this.serviceFunding = fundingPerMille(Math.min(due, tax), due);
+        this.serviceFunding = fundingPerMille(Math.min(due, income), due);
       }
       this.setTaxRates(this.nextTaxRate, this.nextTaxRate);
     }
@@ -1363,7 +1401,7 @@ export class World {
       // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
       // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
       this.recomputeHappiness();
-      const pace = migrationPace(this.happiness, this.monthlyTaxIncome() - this.monthlyUpkeep());
+      const pace = migrationPace(this.happiness, this.monthlyTaxIncome() + this.monthlyFares() - this.monthlyUpkeep());
 
       // Abandonment sweep: runs BEFORE demand/growth so the same-tick growth reads
       // demand that already excludes the just-derelict, and so a building that

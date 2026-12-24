@@ -31,9 +31,9 @@ const INDEX_KEY = 'cimulity:cities:v21';
 /** Keeps the worst measured case (6 x 341 KiB) under half of the 5 MiB the whole origin shares. */
 export const MAX_CITIES = 6;
 
-// Bumped to service-v25: LandValueMap got the gain from shops and the loss to industry, and
+// Bumped to service-v26: World got the tracks, and TrafficMap an index that counts riders, and
 // `hasCurrentWorldApi` does not look into that map.
-const WORLD_SINGLETON_GUARD = 'service-v25' as const;
+const WORLD_SINGLETON_GUARD = 'service-v26' as const;
 
 const store = globalThis as unknown as {
   __cimulityWorld?: World;
@@ -110,7 +110,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  * `GameMap`, `BuildingMap`, or `StructureMap` — stale HMR singletons missing
  * the method break the app.**
  *
- * Checked methods (as of service-v25):
+ * Checked methods (as of service-v26):
  *   World: getMoney, trySpend, setMoney, getDate, getElapsedDays, setElapsedDays,
  *          getMap, getLandValue, markLandValueDirty, recomputeLandValueIfDirty,
  *          recomputeLandValue, getHappiness, getHappinessParts, getTerrain, installTerrain, getTerrainRevision,
@@ -126,7 +126,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  *          getLaborMarket, markLaborDirty, recomputeLaborIfDirty, recomputeLabor,
  *          getEmployed, getUnemployed, getJobsCapacity,
  *          getServiceFundingPerMille, setServiceFundingPerMille, monthlyTaxIncome, monthlyUpkeep,
- *          getMilestone, setMilestone, getTaxRate,
+ *          getMilestone, setMilestone, getTaxRate, getRails,
  *          getStructureMap
  *   GameMap: getBuildings, setTileAndReconcile
  *   BuildingMap: getBuildingAt, getBuilding, iterBuildings, getAllBuildings,
@@ -163,6 +163,8 @@ function hasCurrentWorldApi(world: World): boolean {
   }
   // Tax rate API: one probe for the methods that were added together.
   if (typeof world.getTaxRate !== 'function') return false;
+  // Railway API: likewise.
+  if (typeof world.getRails !== 'function') return false;
   // GameMap (added in Task 10): atomic tile/building reconcile + buildings access.
   if (typeof world.getMap !== 'function') return false;
   const map = world.getMap();

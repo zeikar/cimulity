@@ -39,6 +39,7 @@ export default defineConfig({
         'game/core/migrationPace.ts',
         'game/core/downtown.ts',
         'game/core/reach.ts',
+        'game/core/railway.ts',
         'game/core/World.ts',
         'game/core/Tile.ts',
         'game/core/mapSerialization.ts',
