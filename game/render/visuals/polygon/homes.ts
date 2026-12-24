@@ -4,8 +4,10 @@ import { both, inset, wallPx, type Axis, type BuildingKit, type Side, type Wall,
 import { HOME_CHIMNEY, HOME_DOORS, HOME_PLINTH, HOME_ROOFS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS } from '../style/buildingColors';
 import { CREAM, FLOWERS, LAWN, LEAF, LEAF_2, POOL, SOIL, WHITE } from '../style/sharedColors';
 import { inShade } from '../style/tone';
+import { TERRACE } from '../style/yardColors';
+import { screenToTileRaw } from '@/game/render/IsoTransform';
 import type { FracRect } from './massingGeometry';
-import { BOTH_SIDES, endSide, longAxis, longSide, lot, onAxis, parapet, rectOnAxis, roundTree, split, type Span } from './recipeParts';
+import { BOTH_SIDES, endSide, gardenDoor, longAxis, longSide, lot, onAxis, parapet, rectOnAxis, roundTree, split, type Span } from './recipeParts';
 import { balcony, balconyColor, recess } from './balcony';
 import { homeTowers } from './homeTowers';
 import { WAY } from './roadDrawing';
@@ -182,7 +184,9 @@ const towerHouse: HouseForm = (k, axis, along, across, floors, level, { top, wal
     for (const side of both(k.box(t, 0, body, second, roof))) {
       for (let z = body - 9; z > 9; z -= 11) k.windows(side, z, z + 6, Math.round(z), { ...HOME_WINDOWS, u0: 0.2, u1: 0.8, pitch: 12 });
       const place = inTower.includes(side.side) ? doorPlace(side, 0.5, 0.25) : null;
-      if (place !== null) k.atStreet(side.side, () => k.patch(side, place - 0.25, place + 0.25, 0, 8, door));
+      if (place === null) continue;
+      slabs(k, side, place);
+      doorOrWindow(k, side, place, 0.25 * side.tiles * 32, 8, 0, door);
     }
     k.hip(t, body, towerRise, inShade(roof, 0.88), 0.03);
   };
@@ -244,11 +248,31 @@ function windowsBeside(k: BuildingKit, w: Wall, z0: number, z1: number, row: num
   if (u1 - u0 >= wallPx(w, 3)) k.windows(w, z0, z1, row, { ...HOME_WINDOWS, ...style, u0, u1 });
 }
 
-/** A small window, and at a street a door over it, unless the wall never has one. `half` its width and its height are in px. */
+/** At a street a door, and on any other side one of glass to the garden. A small window if the wall never has a door. `half` its width and its height are in px. */
 function doorOrWindow(k: BuildingKit, w: Wall, u: number, half: number, top: number, row: number, door: number | null): void {
   const px = wallPx(w, half);
-  k.windows(w, 3, top - 0.5, row + 50, { ...HOME_WINDOWS, u0: u - px, u1: u + px, pitch: 2 * half, fill: 0.8 });
-  if (door !== null) k.atStreet(w.side, () => k.patch(w, u - px, u + px, 0, top, door));
+  if (door === null) {
+    k.windows(w, 3, top - 0.5, row + 50, { ...HOME_WINDOWS, u0: u - px, u1: u + px, pitch: 2 * half, fill: 0.8 });
+    return;
+  }
+  gardenDoor(k, w, u, half, top);
+  k.atStreet(w.side, () => k.patch(w, u - px, u + px, 0, top, door));
+}
+
+/** Light on slabs in the shadow of their house, which lies below them. */
+const SHADOWED = 0.88;
+
+/**
+ * Slabs before a door, as far as the edge of its tile: a terrace towards the garden, or the way to the street. The garden itself
+ * cannot go on with them: it stays at its place when the city is turned, and the doors of the house do not.
+ */
+function slabs(k: BuildingKit, w: Wall, u: number): void {
+  const { x, y } = screenToTileRaw(w.at(u, 0).x, w.at(u, 0).y);
+  const across = w.side === 'SW' ? y : x;
+  const out = Math.ceil(across) - across;
+  const half = wallPx(w, 4.5);
+  const [from, to] = [Math.max(0, u - half), Math.min(1, u + half)];
+  k.poly([w.at(from, 0, 0.02), w.at(to, 0, 0.02), w.at(to, 0, out), w.at(from, 0, out)], inShade(TERRACE.base, w.side === 'SW' ? 1 : SHADOWED));
 }
 
 function wallWindows(k: BuildingKit, w: Wall, firstRow: number, floors: number, storey: number, door: number | null, hidden?: number): void {
@@ -258,6 +282,7 @@ function wallWindows(k: BuildingKit, w: Wall, firstRow: number, floors: number, 
   const at = place ?? 0.5;
   windowsBeside(k, w, 3, high, firstRow, 0, at - 0.05 - half, { pitch: 10 });
   windowsBeside(k, w, 3, high, firstRow + 1, at + 0.05 + half, 1, { pitch: 10 });
+  if (place !== null) slabs(k, w, place);
   doorOrWindow(k, w, at, HOUSE_DOOR, Math.min(8, storey - 1), firstRow, place === null ? null : door);
   for (let floor = 1; floor < floors; floor++) k.windows(w, storey * floor + 3, storey * floor + high, firstRow + floor + 1, HOME_WINDOWS);
 }
@@ -280,6 +305,7 @@ function frontGableWindows(k: BuildingKit, wall: Wall, sills: number[], unit: nu
     if (floor > 0) {
       k.windows(wall, z, z + 6, row, { ...HOME_WINDOWS, u0: 0.08, u1: 0.92, pitch: 9 });
     } else {
+      if (place !== null) slabs(k, wall, place);
       doorOrWindow(k, wall, at, GABLE_DOOR * wall.tiles * 32, 9, row, place === null ? null : door);
       const [u0, u1] = at <= 0.5 ? [at + 0.21, 0.95] : [0.05, at - 0.21];
       windowsBeside(k, wall, z, z + 6, row, u0, u1, { pitch: 12 });
@@ -443,6 +469,8 @@ function homeStoreys(k: BuildingKit, walls: Walls, firstRow: number, count: numb
       const at = place ?? (n + 0.5) / stairs;
       windowsBeside(k, w, z + 4, z + 9, 100 + n, n / stairs, at - 0.1 / stairs, {});
       windowsBeside(k, w, z + 4, z + 9, 110 + n, at + 0.1 / stairs, (n + 1) / stairs, {});
+      // Shadows lie below all that is drawn here, and those of dense homes are large.
+      if (place !== null && !dense) slabs(k, w, place);
       doorOrWindow(k, w, at, half, 9, 120 + n, place === null ? null : door);
     }
   };

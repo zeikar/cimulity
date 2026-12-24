@@ -1,8 +1,9 @@
 /** Helpers that the recipes for homes, offices and factories share. Pure. */
 
-import { CIRCLE_X, CIRCLE_Y, both, type Axis, type BuildingKit, type Side } from './buildingKit';
+import { CIRCLE_X, CIRCLE_Y, both, wallPx, type Axis, type BuildingKit, type Side, type Wall } from './buildingKit';
 import { fracToLocal, type FracRect, type Point } from './massingGeometry';
-import { TRUNK, type LEAF, type LEAF_2 } from '../style/sharedColors';
+import { HOME_WINDOWS } from '../style/buildingColors';
+import { CREAM, TRUNK, type LEAF, type LEAF_2 } from '../style/sharedColors';
 import { LIGHT } from '../style/tone';
 
 export type Span = readonly [number, number];
@@ -52,6 +53,13 @@ export function roundTree(k: BuildingKit, x: number, y: number, r: number, leaf:
   k.poly(crown(0, 0, r + 0.6), leaf.line);
   k.poly(crown(0, 0, r - 0.5), leaf.shade);
   k.poly(crown(r * 0.08, -r * 0.16, r * 0.72), leaf.light);
+}
+
+/** The way out to the garden: one pane in a pale frame down to the ground, of the size of the front door that covers it at a street. `half` its width and its height are in px. */
+export function gardenDoor(k: BuildingKit, w: Wall, u: number, half: number, top: number): void {
+  const [frame, pane] = [wallPx(w, half), wallPx(w, half - 1)];
+  k.patch(w, u - frame, u + frame, 0, top, CREAM);
+  k.pane(w, u - pane, u + pane, 0.8, top - 1, HOME_WINDOWS.dark);
 }
 
 /** Raised rim of a flat roof, with a band of its colour on the two visible walls below it. */

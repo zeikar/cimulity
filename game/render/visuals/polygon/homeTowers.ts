@@ -9,7 +9,7 @@ import { LIGHT, inShade } from '../style/tone';
 import { BALCONY_OUT, BALCONY_PAST, balcony, balconyColor, cornerBalcony, plants, recess } from './balcony';
 import { ROUND_SHADE_FROM, both, hash01, inset, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import type { FracRect, Point } from './massingGeometry';
-import { ROUND_WALLS, longAxis, onAxis, onCircle, parapet, rectOnAxis, roundTree, split } from './recipeParts';
+import { ROUND_WALLS, gardenDoor, longAxis, onAxis, onCircle, parapet, rectOnAxis, roundTree, split } from './recipeParts';
 import { FORMS, skyscraperClass } from './zoneLooks';
 
 const STOREY = 12;
@@ -64,6 +64,7 @@ function groundFloor(k: BuildingKit, walls: Walls, { door }: TowerStyle): void {
     row(k, w, 0, 0, 0.06, 0.36);
     row(k, w, 0, 1, 0.64, 0.94);
     const half = wallPx(w, 4);
+    gardenDoor(k, w, 0.5, 4, 8.5);
     k.atStreet(w.side, () => {
       k.patch(w, 0.5 - half, 0.5 + half, 0, 8.5, door);
       // The porch.
@@ -150,7 +151,10 @@ const TOWERS: readonly Tower[] = [
       if (i > 0) ringBalcony(k, x, y, radius + BALCONY_OUT * 0.8, storey * i, s.variant * 50 + i, balconyColor(s.wall));
       // The first balcony is its porch.
       if (i === 0) for (const [side, turn, light] of ROUND_WALLS) {
-        k.atStreet(side, () => k.poly([at(turn + half, 9), at(turn - half, 9), at(turn - half, 0), at(turn + half, 0)], inShade(s.door, light)));
+        const opening = [at(turn + half, 9), at(turn - half, 9), at(turn - half, 0), at(turn + half, 0)];
+        k.poly(opening, inShade(CREAM, light));
+        k.glassPoly([at(turn + half * 0.7, 8), at(turn - half * 0.7, 8), at(turn - half * 0.7, 0.8), at(turn + half * 0.7, 0.8)], inShade(WINDOWS.dark, light), light);
+        k.atStreet(side, () => k.poly(opening, inShade(s.door, light)));
       }
     }
     k.round(x, y, [[eave, radius * 1.08, s.roof], [eave + 11, radius * 0.4, 0]], s.roof, 10);

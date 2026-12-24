@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { BINS, HOME_DOORS, NO_POWER_GLASS, SHUTTER, STACKS } from '../style/buildingColors';
+import { CREAM } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
-import { WILD } from '../style/yardColors';
+import { TERRACE, WILD } from '../style/yardColors';
 import { BuildingKit, type Condition, type Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { WAY } from './roadDrawing';
@@ -108,6 +109,26 @@ describe('the back of shops', () => {
       }
     }
     expect([...problems]).toEqual([]);
+  });
+});
+
+describe('the back of homes', () => {
+  it('has a door of glass in the place of every front door, which covers it at a street', () => {
+    for (const state of STATES) for (const form of numbers(FORMS)) for (const variant of [0, 5, 11]) for (const [w, h] of [[1, 1], [2, 1], [1, 3], [2, 2]]) {
+      const { shapes } = draw({ ...state, form, variant, w, h });
+      for (const [side, light] of [['SW', LIGHT.left], ['SE', LIGHT.right]] as const) {
+        const frames = shapes.filter(({ front, color }) => !front && color === inShade(CREAM, light)).map(({ points }) => JSON.stringify(points));
+        for (const { points } of shapes.filter((shape) => isDoor(shape, side))) expect(frames, `${JSON.stringify(state)} form ${form} ${w}x${h}`).toContain(JSON.stringify(points));
+      }
+    }
+  });
+
+  it('has slabs before the doors of houses only: before dense homes they would hide a large shadow', () => {
+    const slabs = (l: Partial<ZoneLook>) => draw(l).shapes.filter(({ color }) => color === TERRACE.base).length;
+    for (const form of numbers(FORMS)) {
+      for (const level of [1, 2, 3, 4, 5]) expect(slabs({ level, form, w: 2 }), `${level} ${form}`).toBeGreaterThan(0);
+      for (const density of [1, 2] as const) expect(slabs({ density, form })).toBe(0);
+    }
   });
 });
 
