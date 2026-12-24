@@ -3,6 +3,7 @@
  */
 
 import type { Camera } from '../render/Camera';
+import { isPageZoomed } from './pageZoom';
 
 export interface CameraControlCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
@@ -82,8 +83,8 @@ export class CameraController {
   };
 
   private handleWheel = (event: WheelEvent): void => {
-    // Browsers report a pinch on a touchpad as a wheel turned with Ctrl. Without it, a wheel over a panel scrolls the panel.
-    if (!event.ctrlKey && event.target !== this.canvas) return;
+    // Browsers report a pinch on a touchpad as a wheel turned with Ctrl; a zoomed page needs it first. Without Ctrl, a wheel over a panel scrolls the panel.
+    if (event.ctrlKey ? isPageZoomed() : event.target !== this.canvas) return;
     event.preventDefault();
 
     // A factor, not a step: one notch looks the same at every zoom, 16 to 20%.

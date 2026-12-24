@@ -5,7 +5,7 @@
  * Mounted once per visit to a city, so every piece of state below starts fresh; GameSession brings back pause, speed and view.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { GameCanvas } from './GameCanvas';
 import { TopBar } from './TopBar';
 import { GoalCard } from './GoalCard';
@@ -19,6 +19,7 @@ import { RefusalBubble } from './RefusalBubble';
 import { StatusBar } from './StatusBar';
 import { MapFailedScreen } from './MapFailedScreen';
 import { Tool } from '@/game/tools';
+import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
 import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import type { DataView } from '@/game/render/dataView';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
@@ -67,6 +68,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
+  const pageZoomed = useSyncExternalStore(watchPageZoom, isPageZoomed, () => false);
   // React state is the single source of truth for the active data-view overlay.
   // useState's setter is already stable so no useCallback is needed.
   const [dataView, setDataView] = useState<DataView>('none');
@@ -228,7 +230,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const size = 'sm:max-h-full sm:w-[272px] sm:self-start';
 
   return (
-    <div className="fixed inset-0 overflow-hidden" style={{ backgroundColor: `#${BACKGROUND_COLOR.toString(16)}` }}>
+    <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: `#${BACKGROUND_COLOR.toString(16)}` }}>
       <GameCanvas
         onTileHover={dataView === 'services' ? setHovered : undefined}
         onTileClick={setSelectedTile}
