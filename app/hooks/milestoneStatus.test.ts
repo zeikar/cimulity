@@ -14,7 +14,7 @@ const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'indust
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], darkBuildings: 0, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], buildings: 100, darkBuildings: 0, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([

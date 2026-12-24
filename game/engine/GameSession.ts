@@ -122,7 +122,8 @@ export interface TickUpdate {
   missingForGrowth: readonly StructureType[];
   /** Buildings that stand but do nothing, because no road touches one of their kind; see offRoad in milestones.ts. */
   offRoad: readonly StructureType[];
-  /** How many buildings stand without power. They got some to be built, so every one of them has lost it. */
+  /** How many buildings stand, and how many of them without power. They got some to be built, so every one of these has lost it. */
+  buildings: number;
   darkBuildings: number;
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
@@ -131,15 +132,17 @@ export interface TickUpdate {
 }
 
 /** What the goal card and the toolbar need from the map, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'darkBuildings' | 'centralStations' | 'nextSteps'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'buildings' | 'darkBuildings' | 'centralStations' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
+  const buildings = world ? [...world.getMap().getBuildings().iterBuildings()] : [];
   return {
     milestone,
     missingForNext: missingForNext(milestone, structures),
     missingForGrowth: missingForGrowth(structures),
     offRoad: world ? offRoad(world.getMap(), structures) : [],
-    darkBuildings: world ? [...world.getMap().getBuildings().iterBuildings()].filter((building) => !isBuildingPowered(building, world.getPowerMap())).length : 0,
+    buildings: buildings.length,
+    darkBuildings: world ? buildings.filter((building) => !isBuildingPowered(building, world.getPowerMap())).length : 0,
     centralStations: centralStationCount(structures),
     nextSteps: world ? nextSteps(world) : [],
   };

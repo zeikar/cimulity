@@ -290,9 +290,9 @@ describe('the advice to a Settlement with people', () => {
     expect(city.build([ROAD, 14, 29, 30, 29], [ROAD, 30, 11, 30, 28]).run(ZONE_GROWTH_INTERVAL).population).toBeGreaterThan(population);
   });
 
-  it('asks for the lost road, not for workplaces, when nothing is joined any more', () => {
+  it('asks for the lost road to the plant, not for workplaces, when nothing is joined any more', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 12, 11, 16, 12]).run(6 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 10, 10, 30, 10]);
-    expect(city.card.notice?.text).toBe(`100% of workers have no job. ${NO_ROAD}`);
+    expect(city.card.notice?.text).toBe('No road touches: Power Plant. It does nothing yet.');
   });
 });
 
@@ -384,6 +384,21 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.card.notice?.text).toMatch(dark);
     city.run(4 * ZONE_GROWTH_INTERVAL, () => expect(city.card.notice?.text).toMatch(dark));
     expect(city.build([ROAD, 12, 10]).card.notice?.text).toMatch(other);
+  });
+
+  it('speaks of what stops the whole city before a few buildings without power', () => {
+    const city = new City(2).build(...BUILT, ...FULL, [HOMES, 19, 11, 20, 14], [SHOPS, 21, 11, 23, 14], [HOMES, 27, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 18, 8]);
+    expect(tickUpdate(city.world).buildings).toBeGreaterThan(10);
+    const lost = 'Buildings cannot grow without: Fire.';
+    expect(city.card.notice?.text).toBe(lost);
+    expect(city.build([BULLDOZE, 25, 10]).card.notice?.text).toBe(lost);
+    expect(city.build([Tool.FIRE_STATION, 18, 8]).card.notice?.text).toBe('1 building has no power: join it to a Power Plant by road.');
+  });
+
+  it('names a plant that lost its last road, also while people have no jobs', () => {
+    // The shops stand on a road of their own, so that jobs are open but out of reach.
+    const city = new City(1).build(STREET, PLANT, [HOMES, 14, 11, 20, 12], [SHOPS, 26, 11, 28, 12]).run(4 * ZONE_GROWTH_INTERVAL);
+    city.build([BULLDOZE, 23, 10], [BULLDOZE, 10, 10, 11, 10]).run(4 * ZONE_GROWTH_INTERVAL, () => expect(city.card.notice?.text).toBe('No road touches: Power Plant. It does nothing yet.'));
   });
 
   it('keeps a sentence while it is still true, and asks for both when the opposite is wanted until one side lasts', () => {
