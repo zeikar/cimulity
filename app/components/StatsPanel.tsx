@@ -27,6 +27,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
     <Panel title="Stats" note={`Year ${date.year}, Month ${date.month}, Day ${date.day}`} className={className} onClose={onClose}>
       <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
       <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
+      {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
       <Row label="Upkeep">{formatNumber(sim.monthlyUpkeep)} a month</Row>
       <Row label="Upkeep paid last month"><span className={budget.underfunded ? 'text-bad' : ''}>{budget.fundedPercent}%</span></Row>
       <div className="my-1.5 border-t border-line" />

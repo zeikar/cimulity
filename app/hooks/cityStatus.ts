@@ -35,7 +35,7 @@ function stepOf({ milestone, nextSteps }: TickUpdate, wanted: readonly BuildingT
 
 function migrationOf(sim: TickUpdate): MigrationStatus {
   const { netFlow, underfunded } = budgetStatus(sim);
-  return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded });
+  return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded, homesDark: sim.blackout?.homesDark ?? false });
 }
 
 export function sampleOf(sim: TickUpdate): StatsSample {

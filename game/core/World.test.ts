@@ -5,7 +5,6 @@ import {
   ZONE_MAX_LEVEL,
   POPULATION_PER_LEVEL,
   STARTING_FUNDS,
-  TAX_PER_POP,
   DAYS_PER_MONTH,
   MONTHS_PER_YEAR,
   POWER_INTERVAL,
@@ -54,6 +53,7 @@ import { TileType, createTile } from './Tile';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { serializeWorld, deserializeWorldInto } from './mapSerialization';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille } from './serviceFunding';
+import { TAX } from './taxes';
 
 function seedPower(world: World, ax: number, ay: number): void {
   const added = world.getStructureMap().addStructure({
@@ -608,7 +608,7 @@ describe('World.tick() — monthly tax settlement', () => {
 
     expect(world.getElapsedDays()).toBe(DAYS_PER_MONTH);
     expect(world.getMoney()).toBe(
-      moneyBeforeBoundary + Math.floor(popBeforeThatTick * TAX_PER_POP) * DAYS_PER_MONTH - ROAD_UPKEEP,
+      moneyBeforeBoundary + popBeforeThatTick * TAX.normal.perPerson - ROAD_UPKEEP,
     );
   });
 
@@ -625,7 +625,7 @@ describe('World.tick() — monthly tax settlement', () => {
 
     expect(world.getMoney()).toBe(
       moneyBefore
-        + Math.floor(level4Pop * TAX_PER_POP) * DAYS_PER_MONTH
+        + level4Pop * TAX.normal.perPerson
         - (10 * ROAD_UPKEEP + POWER_PLANT_UPKEEP + WATER_TOWER_UPKEEP + POLICE_STATION_UPKEEP + HOSPITAL_UPKEEP + FIRE_STATION_UPKEEP + SCHOOL_UPKEEP)
         - level4Pop * 3 * BUILDING_UPKEEP_PER_LEVEL,
     );
@@ -766,9 +766,10 @@ describe('World.tick() — monthly tax settlement', () => {
   it('setMoney(0) with a road-adjacent residential building and a power plant where income exceeds upkeep: the boundary tick reads FUNDING_FULL_PER_MILLE (paid = due even though the treasury started at 0)', () => {
     const world = new World(4, 4, { regenerate: false });
     const map = world.getMap();
-    map.setTile(1, 0, createTile(1, 0, TileType.ROAD));
-    // level 2, 1x1 structureRect → capacity 2*5 = 10 → income 10*DAYS_PER_MONTH = 300,
-    // comfortably above the power plant's 200 upkeep (plus 2 for the one road tile).
+    // Down to the plant, so that the building has power.
+    for (const y of [0, 1, 2]) map.setTile(1, y, createTile(1, y, TileType.ROAD));
+    // level 2, 1x1 structureRect → capacity 2*5 = 10 → income 300, above the power plant's 200
+    // upkeep plus 6 for the road and 60 for the building.
     map.getBuildings().addBuilding({
       type: 'residential',
       footprint: [{ x: 0, y: 0 }],
@@ -811,7 +812,7 @@ describe('World.tick() — monthly tax settlement', () => {
     world.tick();
 
     expect(earnSpy).toHaveBeenCalledTimes(1);
-    expect(earnSpy).toHaveBeenCalledWith(Math.floor(popBeforeBoundary * TAX_PER_POP) * DAYS_PER_MONTH);
+    expect(earnSpy).toHaveBeenCalledWith(popBeforeBoundary * TAX.normal.perPerson);
     expect(trySpendSpy).toHaveBeenCalledTimes(1);
     expect(trySpendSpy).toHaveBeenCalledWith(ROAD_UPKEEP);
   });
@@ -2749,13 +2750,15 @@ describe('World.getHappiness() — employment sensitivity', () => {
     // 10 job slots exactly, full employment (rate 0 → employment term exactly 1). This doubles as
     // the FULL-EMPLOYMENT regression for the new employment term.
     // All-R: 4R level 1 on the IDENTICAL road row, no jobs at all → rate 1 → employment term 0.
-    const worldBalanced = new World(4, 3, { regenerate: false });
-    const worldAllR = new World(4, 3, { regenerate: false });
+    const worldBalanced = new World(4, 4, { regenerate: false });
+    const worldAllR = new World(4, 4, { regenerate: false });
 
     for (let x = 0; x < 4; x++) {
       worldBalanced.getMap().setTile(x, 1, createTile(x, 1, TileType.ROAD));
       worldAllR.getMap().setTile(x, 1, createTile(x, 1, TileType.ROAD));
     }
+    seedPower(worldBalanced, 0, 2);
+    seedPower(worldAllR, 0, 2);
 
     // Balanced: 2R + 2C, level 1 each.
     worldBalanced.getMap().getBuildings().addExistingBuilding({
@@ -3003,7 +3006,7 @@ describe('World.getHappiness() — dirty/lazy correctness', () => {
 
   it('formula sanity: pure-budget world matches HAPPINESS_W_LAND*0 + HAPPINESS_W_JOBS*1 + HAPPINESS_W_BUDGET*1', () => {
     // World with only commercial buildings (no residential, has jobs) → NOT empty-city.
-    // residentialCount=0, jobsCapacitySum=buildingCapacity(level 1, 1x1 sr)=5:
+    // residentialCount=0, jobsCapacitySum=buildingCapacity(level 2, 1x1 sr)=10:
     //   landScore       = 0  (no residential buildings)
     //   employmentScore = workforce=employed+unemployed=0 (no residential ⇒ no workers) → the
     //                     workforce-0 guard fires (unemploymentRate=0) → clamp01(1 - 0/CUTOFF) = 1.
@@ -3011,13 +3014,16 @@ describe('World.getHappiness() — dirty/lazy correctness', () => {
     //                     the intended semantic flip from the old symmetric jobsBalance term,
     //                     which read 0 here (job surplus with no offsetting workers).
     //   budgetHealth    = budgetHealthScore(STARTING_FUNDS, income, upkeep) = 1: full treasury
-    //                     (stock half = 1) and income covers the zero upkeep (flow half = 1).
+    //                     (stock half = 1) and the income of 300 covers the upkeep of 262 for the
+    //                     plant, the road and the building (flow half = 1).
     // expected = HAPPINESS_W_LAND*0 + HAPPINESS_W_JOBS*1 + HAPPINESS_W_BUDGET*1
     const world = new World(4, 4, { regenerate: false });
+    world.getMap().setTile(0, 1, createTile(0, 1, TileType.ROAD));
+    seedPower(world, 0, 2);
     world.getMap().getBuildings().addExistingBuilding({
       id: 1, type: 'commercial',
       footprint: [{ x: 0, y: 0 }], anchor: { x: 0, y: 0 },
-      level: 1, density: 0, age: 0, abandoned: false, frontage: 'S',
+      level: 2, density: 0, age: 0, abandoned: false, frontage: 'S',
       structureRect: { x: 0, y: 0, w: 1, h: 1 },
     });
     world.setMoney(STARTING_FUNDS);
@@ -3198,7 +3204,7 @@ describe('budget constants', () => {
       id: 1, type: 'commercial', footprint: [{ x: 0, y: 0 }], anchor: { x: 0, y: 0 },
       level, density, age: 0, abandoned, frontage: 'S', structureRect: { x: 0, y: 0, w: 1, h: 1 },
     });
-    const net = (b: Building) => buildingCapacity(b) * TAX_PER_POP * DAYS_PER_MONTH - buildingUpkeep(b);
+    const net = (b: Building) => buildingCapacity(b) * TAX.normal.perPerson - buildingUpkeep(b);
 
     it('charges 0, 6, 12, 18 and 24 per person at levels 1 to 5, whatever the density, in whole units', () => {
       for (const density of DENSITIES) {
@@ -3411,8 +3417,8 @@ describe('World.reset() — traffic clear (common block)', () => {
 // ---------------------------------------------------------------------------
 
 /**
- * Corridor fixture shared by the traffic-feedback tests: 8×6 world, road row at y=2,
- * a level-4 residential origin at (0,1) and — with `withJobs` — a level-4 commercial job
+ * Corridor fixture shared by the traffic-feedback tests: 8×6 world, road row at y=2 with a
+ * power plant below it, a level-4 residential origin at (0,1) and — with `withJobs` — a level-4 commercial job
  * destination at (5,1). Without the destination the labor matcher produces no commute
  * flows, so the road row stays at zero congestion: the control for every penalty
  * assertion. Both variants have identical tiles, structures and (zero) coverage, so
@@ -3422,6 +3428,7 @@ function makeCorridorWorld(opts: { withJobs: boolean }): World {
   const world = new World(8, 6, { regenerate: false });
   const map = world.getMap();
   for (let x = 0; x < 8; x++) map.setTile(x, 2, createTile(x, 2, TileType.ROAD));
+  seedPower(world, 3, 3);
   map.getBuildings().addExistingBuilding({
     id: 1, type: 'residential',
     footprint: [{ x: 0, y: 1 }], anchor: { x: 0, y: 1 },
@@ -3467,7 +3474,7 @@ function blendBudgetHealth(money: number, monthlyIncome: number, monthlyUpkeep: 
  * real check.
  */
 function mirrorBudgetHealth(world: World): number {
-  const income = Math.floor(world.getPopulation() * TAX_PER_POP) * DAYS_PER_MONTH;
+  const income = world.getPopulation() * TAX.normal.perPerson;
   let upkeep = 0;
   for (const s of world.getStructureMap().getAllStructures()) {
     upkeep += structureUpkeep(s.type);
@@ -3515,7 +3522,7 @@ describe('mirrorBudgetHealth — pinned against budgetHealthScore', () => {
     // function — not just agreement buried inside the four-term happiness sum every other
     // mirror test checks it through.
     function deriveIncomeAndUpkeep(world: World): { income: number; upkeep: number } {
-      const income = Math.floor(world.getPopulation() * TAX_PER_POP) * DAYS_PER_MONTH;
+      const income = world.getPopulation() * TAX.normal.perPerson;
       let upkeep = 0;
       for (const s of world.getStructureMap().getAllStructures()) upkeep += structureUpkeep(s.type);
       for (const tile of world.getMap().iterateTiles()) {
@@ -3655,8 +3662,8 @@ describe('World.getHappiness() — congestion term', () => {
     // Same city, three-term (pre-feedback) score: 1 R and 1 C building, both level 4, equal
     // capacity, connected by the corridor road → full employment (employment term = 1) and
     // budgetHealth = 1: stock half = 1 (no tick, so money is untouched at STARTING_FUNDS) AND
-    // flow half = 1 (population 40 taxes to 1200/month against just 16 in road upkeep — deep
-    // surplus, not merely a full treasury).
+    // flow half = 1 (population 40 taxes to 1200/month against 216 for the plant and the road and
+    // 720 for the buildings — a surplus, not merely a full treasury).
     const landScore = world.getLandValue().getValue(0, 1);
     const threeTerm =
       HAPPINESS_W_LAND * landScore + HAPPINESS_W_JOBS * 1 + HAPPINESS_W_BUDGET * 1;
@@ -3688,6 +3695,9 @@ describe('World.getHappiness() — congestion term', () => {
  * labor-market origin/destination), but the origin BFS in laborMarket.ts cannot cross the
  * gap, so residential workers cannot reach any job — this is what lets a test prove the
  * term reads actual road-reachable employment, not a capacity-only balance.
+ *
+ * A power plant below the road gives both columns power; without `connected`, one more road
+ * tile beside it joins the job column's road to the plant, but not to the other road.
  */
 function buildLaborWorld(opts: {
   residentialLevels: number[];
@@ -3697,11 +3707,14 @@ function buildLaborWorld(opts: {
   const { residentialLevels, jobLevels, connected = true } = opts;
   const gap = connected ? 0 : 1;
   const width = residentialLevels.length + gap + jobLevels.length;
-  const world = new World(width, 3, { regenerate: false });
+  const world = new World(width, 5, { regenerate: false });
   for (let x = 0; x < width; x++) {
     if (!connected && x === residentialLevels.length) continue; // the gap tile itself
     world.getMap().setTile(x, 2, createTile(x, 2, TileType.ROAD));
   }
+  const jobsX = residentialLevels.length + gap;
+  if (!connected) world.getMap().setTile(jobsX, 3, createTile(jobsX, 3, TileType.ROAD));
+  seedPower(world, residentialLevels.length - 1, 3);
 
   let nextId = 1;
   for (let i = 0; i < residentialLevels.length; i++) {
@@ -3713,7 +3726,7 @@ function buildLaborWorld(opts: {
     })).toBe(true);
   }
   for (let i = 0; i < jobLevels.length; i++) {
-    const x = residentialLevels.length + gap + i;
+    const x = jobsX + i;
     expect(world.getMap().getBuildings().addExistingBuilding({
       id: nextId++, type: 'commercial',
       footprint: [{ x, y: 1 }], anchor: { x, y: 1 },
@@ -3934,7 +3947,7 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     // tax base is pinned on its result rather than restated from a comment.
     expect(buildingCapacity(map.getBuildings().getBuilding(1)!)).toBe(20);
     expect(world.getPopulation()).toBe(20);
-    const thinIncome = Math.floor(20 * TAX_PER_POP) * DAYS_PER_MONTH;
+    const thinIncome = 20 * TAX.normal.perPerson;
     const deficit = monthlyUpkeep - thinIncome;
     expect(deficit).toBeGreaterThan(0);
     expect(deficit).toBeLessThan(BUDGET_DEFICIT_SPAN); // interior, so the flow half is not clamped
@@ -4001,7 +4014,7 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     // Same geometry, level 3 → income now clears the 1020 upkeep and the building's own.
     expect(buildingCapacity(map.getBuildings().getBuilding(2)!)).toBe(60);
     expect(world.getPopulation()).toBe(60);
-    const fullIncome = Math.floor(60 * TAX_PER_POP) * DAYS_PER_MONTH;
+    const fullIncome = 60 * TAX.normal.perPerson;
     const fullUpkeep = monthlyUpkeep + 60 * 2 * BUILDING_UPKEEP_PER_LEVEL;
     expect(fullIncome).toBeGreaterThanOrEqual(fullUpkeep);
 

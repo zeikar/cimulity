@@ -42,7 +42,8 @@ class City {
     this.card = cityStatus(sim, this.samples).milestone;
     const { notice, needs, advice } = this.card;
     for (const text of [needs, advice]) expect(cardLines(text ?? ''), text!).toBeLessThanOrEqual(2);
-    expect(cardLines(notice?.text ?? ''), notice?.text).toBeLessThanOrEqual(3);
+    // A blackout is worth more: its size, what it costs, the way out and the help.
+    expect(cardLines(notice?.text ?? ''), notice?.text).toBeLessThanOrEqual(sim.blackout === null ? 3 : 6);
   }
 
   build(...actions: Action[]): this {
@@ -76,6 +77,7 @@ const LONELY_PLANT = "No road touches the Power Plant. Join it to the zone's roa
 const APART = "The Residential zone has no power: join its road to the Power Plant's.";
 const SLOPE = 'The Residential zone is on a slope. Bulldoze it, zone flat land.';
 const SOON = 'People are about to move in.';
+const ALL_DARK = 'No power in any building: half tax, less happiness, no growth.';
 
 const STREET: Action = [ROAD, 10, 10, 30, 10];
 const PLANT: Action = [POWER_PLANT, 10, 8];
@@ -241,10 +243,10 @@ describe('the advice to a Settlement with people', () => {
 
   it('does not ask for more land while the homes are cut off from the plant, nor for anything else without one', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 12, 10]);
-    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: '4 buildings have no power: join them to a Power Plant by road.' }, needs: null, advice: null });
-    expect(city.build([BULLDOZE, 10, 8]).card).toMatchObject({ notice: null, needs: 'Village also needs: Power Plant.', advice: null });
+    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: `${ALL_DARK} Join their road to the Power Plant's.`, at: { x: 14, y: 11 } }, needs: null, advice: null });
+    expect(city.build([BULLDOZE, 10, 8]).card).toMatchObject({ notice: { text: `${ALL_DARK} Build a Power Plant for 1,000.`, at: null }, needs: 'Village also needs: Power Plant.', advice: null });
     const roadless = new City().build(STREET, PLANT, [HOMES, 20, 11]).run(2 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 19, 10, 24, 10]);
-    expect(roadless.card).toMatchObject({ notice: { tone: 'bad', text: '1 building has no power: join it to a Power Plant by road.' }, advice: null });
+    expect(roadless.card).toMatchObject({ notice: { tone: 'bad', text: `${ALL_DARK} Put a road beside it that joins the Power Plant's.`, at: { x: 20, y: 11 } }, advice: null });
   });
 
   it('names what keeps more land empty beside buildings that stand, until it can fill', () => {
@@ -292,7 +294,7 @@ describe('the advice to a Settlement with people', () => {
 
   it('asks for the lost road to the plant, not for workplaces, when nothing is joined any more', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 12, 11, 16, 12]).run(6 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 10, 10, 30, 10]);
-    expect(city.card.notice?.text).toBe('No road touches: Power Plant. It does nothing yet.');
+    expect(city.card.notice).toEqual({ tone: 'bad', text: `${ALL_DARK} No road touches the Power Plant.`, at: { x: 10, y: 8 } });
   });
 });
 
@@ -363,11 +365,12 @@ describe('the advice from Village on, with every building in place', () => {
     city.build([ROAD, 10, 30, 20, 30], [HOMES, 10, 31, 20, 32]).run(2 * ZONE_GROWTH_INTERVAL);
     expect(city.card.notice).toBeNull();
     city.build([BULLDOZE, 25, 10]);
-    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: '4 buildings have no power: join them to a Power Plant by road.' }, advice: null });
-    expect(city.build([BULLDOZE, 18, 8]).card.notice?.text).toBe('4 buildings have no power: join them to a Power Plant by road.');
+    const dark = "No power in 4 of 12 buildings: half tax, less happiness, no growth. Join their road to the Power Plant's.";
+    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: dark, at: { x: 27, y: 11 } }, advice: null });
+    expect(city.build([BULLDOZE, 18, 8]).card.notice?.text).toBe(dark);
     expect(city.card.needs).toBe('Town also needs: Fire.');
     city.world.setMilestone(2);
-    expect(city.run(1).card.notice?.text).toBe('4 buildings have no power: join them to a Power Plant by road.');
+    expect(city.run(1).card.notice?.text).toBe(dark);
     expect(city.build([ROAD, 25, 10]).card.notice?.text).toBe('Buildings cannot grow without: Fire.');
     expect(city.build([Tool.FIRE_STATION, 18, 8]).card.notice).toBeNull();
   });
@@ -380,25 +383,53 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.card.notice?.text).toMatch(other);
     // The plant keeps the end of its road.
     city.build([BULLDOZE, 12, 10]);
-    const dark = /^\d+ buildings have no power: join them to a Power Plant by road\.$/;
+    const dark = /^No power in .*no growth\. Join their road to the Power Plant's\.$/;
     expect(city.card.notice?.text).toMatch(dark);
     city.run(4 * ZONE_GROWTH_INTERVAL, () => expect(city.card.notice?.text).toMatch(dark));
     expect(city.build([ROAD, 12, 10]).card.notice?.text).toMatch(other);
   });
 
-  it('speaks of what stops the whole city before a few buildings without power', () => {
-    const city = new City(2).build(...BUILT, ...FULL, [HOMES, 19, 11, 20, 14], [SHOPS, 21, 11, 23, 14], [HOMES, 27, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 18, 8]);
-    expect(tickUpdate(city.world).buildings).toBeGreaterThan(10);
+  it('speaks of a single building without power before what stops the whole city', () => {
+    const city = new City(2).build(...BUILT, ...FULL, [HOMES, 27, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 18, 8]);
     const lost = 'Buildings cannot grow without: Fire.';
     expect(city.card.notice?.text).toBe(lost);
-    expect(city.build([BULLDOZE, 25, 10]).card.notice?.text).toBe(lost);
-    expect(city.build([Tool.FIRE_STATION, 18, 8]).card.notice?.text).toBe('1 building has no power: join it to a Power Plant by road.');
+    expect(city.build([BULLDOZE, 25, 10]).card.notice?.text).toBe("No power in 1 of 9 buildings: half tax, less happiness, no growth. Join its road to the Power Plant's.");
+    expect(city.build([ROAD, 25, 10]).card.notice?.text).toBe(lost);
+  });
+
+  it('promises the money for the repair to a poor city, brings it with the month, and then lets everyone back', () => {
+    const city = new City().build(STREET, PLANT, [HOMES, 12, 11, 13, 12], [SHOPS, 14, 11, 15, 12]).run(2 * ZONE_GROWTH_INTERVAL);
+    const { population } = city;
+    city.build([BULLDOZE, 10, 8]).world.setMoney(0);
+    const promise = `${ALL_DARK} Build a Power Plant for 1,000. Until the power is back, every month ends with at least 1,000 for repairs.`;
+    city.run(13, () => expect(city.card.notice).toEqual({ tone: 'bad', text: promise, at: null }));
+    // The notice stays true, but the money for a plant is there now.
+    expect(city.run(1).world.getMoney()).toBe(1000);
+    expect(city.card.notice?.text).toBe(`${ALL_DARK} Build a Power Plant for 1,000.`);
+    expect(city.build(PLANT).card.notice).toBeNull();
+    expect(city.population).toBe(population);
+  });
+
+  it('says "not now" about homes while none has power, and the usual once one has', () => {
+    const city = new City(1).build(...BUILT, ...FULL).run(3 * ZONE_GROWTH_INTERVAL);
+    const homes = () => {
+      const sim = { ...tickUpdate(city.world), demand: { residential: 1, commercial: 0, industrial: 0 } };
+      return cityStatus(sim, [sampleOf(sim)]).migration.text;
+    };
+    expect(homes()).not.toBe('not now');
+    // Cut off, the homes at the west end are dark while the shops have power from a plant of their own.
+    city.build([POWER_PLANT, 24, 8], [BULLDOZE, 10, 10, 12, 10]);
+    expect(tickUpdate(city.world).blackout).toMatchObject({ homesDark: true });
+    expect(city.world.monthlyTaxIncome()).toBeGreaterThan(city.population * 15);
+    expect(homes()).toBe('not now');
+    city.build([ROAD, 10, 10, 12, 10]);
+    expect(homes()).not.toBe('not now');
   });
 
   it('names a plant that lost its last road, also while people have no jobs', () => {
     // The shops stand on a road of their own, so that jobs are open but out of reach.
     const city = new City(1).build(STREET, PLANT, [HOMES, 14, 11, 20, 12], [SHOPS, 26, 11, 28, 12]).run(4 * ZONE_GROWTH_INTERVAL);
-    city.build([BULLDOZE, 23, 10], [BULLDOZE, 10, 10, 11, 10]).run(4 * ZONE_GROWTH_INTERVAL, () => expect(city.card.notice?.text).toBe('No road touches: Power Plant. It does nothing yet.'));
+    city.build([BULLDOZE, 23, 10], [BULLDOZE, 10, 10, 11, 10]).run(4 * ZONE_GROWTH_INTERVAL, () => expect(city.card.notice?.text).toBe(`${ALL_DARK} No road touches the Power Plant.`));
   });
 
   it('keeps a sentence while it is still true, and asks for both when the opposite is wanted until one side lasts', () => {
@@ -464,8 +495,8 @@ describe('buildings that no road touches', () => {
   });
 
   it('share the line with the lost ones, and leave it to money and jobs', () => {
-    const city = village(3).build(TOWER, ...SERVICES, [BULLDOZE, 10, 8]);
-    expect(city.card.notice).toEqual(bad('Missing: Power Plant. No road touches: Police, Fire, Hospital, School.'));
+    const city = village(3).build(...SERVICES);
+    expect(city.card.notice).toEqual(bad('Missing: Water Tower. No road touches: Police, Fire, Hospital, School.'));
     const idle = new City(1).build(STREET, PLANT, [HOMES, 12, 11, 20, 14], ...SERVICES).run(ZONE_GROWTH_INTERVAL);
     expect(idle.card.notice?.text).toMatch(/^No road touches/);
     expect(idle.run(2 * ZONE_GROWTH_INTERVAL).card.notice?.text).toMatch(/of workers have no job/);
@@ -477,7 +508,7 @@ describe('buildings that no road touches', () => {
 
   it('name the plant of a Settlement whose only road to it is gone', () => {
     const city = new City().build([POWER_PLANT, 7, 10], [ROAD, 9, 10, 30, 10], [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11, 19, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 9, 10]);
-    expect(city.card.notice).toEqual(bad('No road touches: Power Plant. It does nothing yet.'));
+    expect(city.card.notice).toEqual({ ...bad(`${ALL_DARK} No road touches the Power Plant.`), at: { x: 7, y: 10 } });
   });
 
   it('fit into three lines however many are lost or off the road', () => {

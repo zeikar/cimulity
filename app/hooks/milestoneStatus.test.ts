@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lockedToolMessage, milestoneMessage, milestoneStatus, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
+import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import { MILESTONES, METROPOLIS, missingForGrowth, missingForNext } from '@/game/core/milestones';
 import type { NextStep } from '@/game/core/nextStep';
@@ -14,7 +15,7 @@ const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'indust
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], buildings: 100, darkBuildings: 0, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -46,6 +47,35 @@ describe('milestoneStatus', () => {
     // School is already named by the line for the next tier.
     expect(status(130, 1, { ...all, budgetWarning: null, laborWarning: null }).notice).toEqual({ tone: 'bad', text: 'Buildings cannot grow without: Power Plant.' });
     expect(status(130, 1, { budgetWarning: 'money' }).advice).toBeNull();
+  });
+
+  describe('a blackout', () => {
+    const DARK: Blackout = { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at: { x: 3, y: 4 } };
+    const text = (dark: Partial<Blackout>, money = 1000) => status(900, CITY, { blackout: { ...DARK, ...dark }, money }).notice!.text;
+
+    it.each<[Partial<Blackout>, string]>([
+      [{}, "No power in 6 of 52 buildings: half tax, less happiness, no growth. Join their road to the Power Plant's."],
+      [{ dark: 1234, total: 2345 }, "No power in 1,234 of 2,345 buildings: half tax, less happiness, no growth. Join their road to the Power Plant's."],
+      [{ cause: 'road' }, "No power in 6 of 52 buildings: half tax, less happiness, no growth. Put a road beside them that joins the Power Plant's."],
+      [{ cause: 'plant-road' }, 'No power in 6 of 52 buildings: half tax, less happiness, no growth. No road touches the Power Plant.'],
+      [{ dark: 52, cause: 'plant', at: null }, 'No power in any building: half tax, less happiness, no growth. Build a Power Plant for 1,000.'],
+      [{ lostTax: 0 }, "No power in 6 of 52 buildings, all of them empty. Join their road to the Power Plant's."],
+      [{ dark: 52, lostTax: 0 }, "No power in 52 of 52 buildings, all of them empty. Join their road to the Power Plant's."],
+      [{ dark: 1 }, "No power in 1 of 52 buildings: half tax, less happiness, no growth. Join its road to the Power Plant's."],
+      [{ dark: 1, cause: 'road' }, "No power in 1 of 52 buildings: half tax, less happiness, no growth. Put a road beside it that joins the Power Plant's."],
+      [{ dark: 1, total: 1, lostTax: 0 }, "No power in 1 of 1 building, and it is empty. Join its road to the Power Plant's."],
+    ])('%j', (dark, expected) => {
+      expect(text(dark)).toBe(expected);
+      expect(text(dark, 999)).toBe(`${expected} Until the power is back, every month ends with at least 1,000 for repairs.`);
+    });
+
+    it('comes before every other notice, with its place on the map, also without people', () => {
+      const all: Partial<MilestoneInput> = { blackout: DARK, budgetWarning: 'money', laborWarning: 'jobs', missingForGrowth: ['power_plant', 'school'], offRoad: ['fire_station'] };
+      expect(status(900, CITY, all)).toMatchObject({ notice: { tone: 'bad', text: expect.stringMatching(/^No power in 6 of 52/), at: { x: 3, y: 4 } }, advice: null });
+      const nobody: Partial<MilestoneInput> = { ...all, blackout: { ...DARK, lostTax: 0, cause: 'plant', at: null }, money: 0, nextStep: { firstHome: true, what: 'plant', types: ['residential'], partly: false } };
+      expect(status(0, 0, nobody)).toMatchObject({ notice: { text: expect.stringMatching(/^No power in 6 of 52 .* for repairs\.$/) } });
+      expect(status(0, 0, { ...nobody, blackout: null }).notice?.text).toMatch(/Start a new city/);
+    });
   });
 
   it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {

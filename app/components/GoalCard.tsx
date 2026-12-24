@@ -7,6 +7,7 @@
 import { useEffect } from 'react';
 import { milestoneMessage } from '@/app/hooks/milestoneStatus';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
+import type { TileCoord } from '@/game/types/coordinates';
 import { BUTTON } from './ui';
 
 const MESSAGE_MS = 20_000;
@@ -18,11 +19,13 @@ export interface GoalCardProps {
   reached: number | null;
   /** Must be stable: a new identity restarts the message's timer. */
   onDismiss: () => void;
+  /** Moves the map to the place of the notice. */
+  onShow: (tile: TileCoord) => void;
   /** A panel is open, which on a phone is a sheet that needs the goal's room. */
   panelOpen: boolean;
 }
 
-export function GoalCard({ status: { goal, notice, needs, advice }, reached, onDismiss, panelOpen }: GoalCardProps) {
+export function GoalCard({ status: { goal, notice, needs, advice }, reached, onDismiss, onShow, panelOpen }: GoalCardProps) {
   useEffect(() => {
     if (reached === null) return;
     const timer = setTimeout(onDismiss, MESSAGE_MS);
@@ -30,6 +33,7 @@ export function GoalCard({ status: { goal, notice, needs, advice }, reached, onD
   }, [reached, onDismiss]);
 
   const message = reached === null ? null : milestoneMessage(reached);
+  const place = notice?.at;
   return (
     <div className="flex min-h-0 flex-col">
       {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
@@ -60,6 +64,7 @@ export function GoalCard({ status: { goal, notice, needs, advice }, reached, onD
             </>
           )}
           {notice && <p className={`not-first:mt-1.5 ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
+          {place && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(place)}>Show</button>}
           {needs && <p className="not-first:mt-1.5">{needs}</p>}
           {advice && <p className="text-dim not-first:mt-1.5">{advice}</p>}
         </section>

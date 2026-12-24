@@ -34,7 +34,7 @@ export function wantedTypes(demand: DemandVector): BuildingType[] {
   return BUILDING_TYPES.filter((type) => demand[type] > GROWTH_DEMAND_THRESHOLD && demand[type] >= least);
 }
 
-function missingPower(world: World): NextStep['what'] {
+export function missingPower(world: World): 'plant' | 'plant-road' | 'join' {
   const plants = world.getStructureMap().getAllStructures().filter(({ type }) => type === 'power_plant');
   if (plants.length === 0) return 'plant';
   return plants.some(({ footprint }) => touchesRoad(world.getMap(), footprint)) ? 'join' : 'plant-road';

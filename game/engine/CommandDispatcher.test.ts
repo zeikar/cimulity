@@ -2,7 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { executeClick, executeDrag, planAction, applyCommands } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
-import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, STARTING_FUNDS, TAX_PER_POP, DAYS_PER_MONTH, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, terrainPrice } from '../core/World';
+import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, terrainPrice } from '../core/World';
+import { TAX } from '../core/taxes';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import type { BuildingType } from '../core/Building';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
@@ -1598,6 +1599,9 @@ describe('place-structure upkeep reaches happiness without a tick', () => {
     // at 1; and with no commuters there are no flows, so congestion is 0. The budget term is the
     // only input left that can move.
     const world = makeWorld();
+    // A plant and a road, so that the building has power before and after the placement under test.
+    executeClick(Tool.ROAD, { x: 0, y: 1 }, world);
+    executeClick(Tool.POWER_PLANT, { x: 0, y: 2 }, world);
     expect(world.getMap().getBuildings().addExistingBuilding({
       id: 1, type: 'commercial',
       footprint: [{ x: 0, y: 0 }], anchor: { x: 0, y: 0 },
@@ -1609,21 +1613,20 @@ describe('place-structure upkeep reaches happiness without a tick', () => {
     // The one commercial's capacity (1×1 structureRect × level 1 × 5) is the whole tax base —
     // and the reason the empty-city happiness shortcut is not taken.
     expect(world.getPopulation()).toBe(5);
-    const monthlyIncome = Math.floor(world.getPopulation() * TAX_PER_POP) * DAYS_PER_MONTH;
+    const monthlyNet = 5 * TAX.normal.perPerson - POWER_PLANT_UPKEEP - ROAD_UPKEEP;
 
-    // Full treasury and zero upkeep (no structures, no roads) → both halves of the budget term
-    // sit at 1.
+    // Full treasury, and a small deficit already.
     const h0 = world.getHappiness();
-    expect(h0).toBeCloseTo(HAPPINESS_W_JOBS + HAPPINESS_W_BUDGET, 8);
+    expect(h0).toBeCloseTo(HAPPINESS_W_JOBS + HAPPINESS_W_BUDGET * (BUDGET_W_STOCK + BUDGET_W_FLOW * (1 + monthlyNet / BUDGET_DEFICIT_SPAN)), 8);
 
-    expect(executeClick(Tool.POWER_PLANT, { x: 2, y: 2 }, world).changedTiles).toHaveLength(4);
+    expect(executeClick(Tool.POWER_PLANT, { x: 3, y: 2 }, world).changedTiles).toHaveLength(4);
     expect(world.getMoney()).toBe(STARTING_FUNDS - POWER_PLANT_COST);
 
     // No tick() and no other mark between the two reads. The budget term is retyped by hand
     // rather than read back from `budgetHealthScore` — calling the production function on both
     // sides would make this a tautology that a formula dropping the upkeep argument entirely
     // still satisfies. Neither half is clamped here: the stock half is 0.9 and the flow half
-    // 0.95, both interior.
+    // 0.748, both interior.
     //
     // A deliberate LOCAL copy of the blend, whose canonical hand-derived helper is
     // `blendBudgetHealth` in game/core/World.test.ts. No *.test.ts under game/ imports from
@@ -1632,7 +1635,7 @@ describe('place-structure upkeep reaches happiness without a tick', () => {
     const h1 = world.getHappiness();
     const expectedBudgetHealth =
       BUDGET_W_STOCK * ((STARTING_FUNDS - POWER_PLANT_COST) / STARTING_FUNDS)
-      + BUDGET_W_FLOW * (1 + (monthlyIncome - POWER_PLANT_UPKEEP) / BUDGET_DEFICIT_SPAN);
+      + BUDGET_W_FLOW * (1 + (monthlyNet - POWER_PLANT_UPKEEP) / BUDGET_DEFICIT_SPAN);
     expect(h1).toBeCloseTo(HAPPINESS_W_JOBS + HAPPINESS_W_BUDGET * expectedBudgetHealth, 8);
     expect(h1).toBeLessThan(h0);
   });

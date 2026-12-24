@@ -9,7 +9,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { World, STARTING_FUNDS, ROAD_COST, ZONE_COST, BULLDOZE_COST, ZONE_GROWTH_INTERVAL, TAX_PER_POP, DAYS_PER_MONTH, ROAD_UPKEEP } from '../core/World';
+import { World, STARTING_FUNDS, ROAD_COST, ZONE_COST, BULLDOZE_COST, ZONE_GROWTH_INTERVAL, DAYS_PER_MONTH, ROAD_UPKEEP } from '../core/World';
+import { TAX } from '../core/taxes';
 import { TileType, createTile } from '../core/Tile';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
@@ -94,7 +95,7 @@ describe('monthly tax settlement with road-adjacent zones', () => {
       } else {
         expect(world.getElapsedDays()).toBe(DAYS_PER_MONTH);
         expect(world.getMoney()).toBe(
-          before + Math.floor(popJustBeforeThatTick * TAX_PER_POP) * DAYS_PER_MONTH - ROAD_UPKEEP,
+          before + popJustBeforeThatTick * TAX.normal.perPerson - ROAD_UPKEEP,
         );
       }
     }
@@ -117,7 +118,7 @@ describe('monthly tax settlement with road-adjacent zones', () => {
     expect(world.getElapsedDays()).toBe(DAYS_PER_MONTH);
     expect(world.getTick()).toBe(DAYS_PER_MONTH);
     expect(world.getMoney()).toBe(
-      before + Math.floor(popBefore * TAX_PER_POP) * DAYS_PER_MONTH - ROAD_UPKEEP,
+      before + popBefore * TAX.normal.perPerson - ROAD_UPKEEP,
     );
   });
 });

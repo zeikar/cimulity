@@ -46,6 +46,8 @@ export interface GameCanvasProps {
   commandPauseRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a mute-toggle commander after mount. */
   commandMuteRef?: React.RefObject<(() => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
+  commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
   /** Fires AFTER commandSpeedRef/commandPauseRef are populated, so the page can drain any pre-mount Toolbar clicks. */
   onCommandsReady?: () => void;
   /** Controlled overlay view; synced to the engine on mount and on every change. */
@@ -73,6 +75,7 @@ export function GameCanvas({
   commandSpeedRef,
   commandPauseRef,
   commandMuteRef,
+  commandShowRef,
   onCommandsReady,
   dataView = 'none',
   selected = null,
@@ -190,6 +193,9 @@ export function GameCanvas({
     if (commandMuteRef) {
       commandMuteRef.current = () => sessionRef.current?.toggleMuted();
     }
+    if (commandShowRef) {
+      commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
+    }
     // Notify the page that the command refs are live, so it can drain any pre-mount
     // Toolbar clicks queued in pendingCommandsRef. Calls into the refs above resolve
     // to GameSession.setSpeedMultiplier/togglePaused, which queue internally until
@@ -209,10 +215,11 @@ export function GameCanvas({
       if (commandSpeedRef) commandSpeedRef.current = null;
       if (commandPauseRef) commandPauseRef.current = null;
       if (commandMuteRef) commandMuteRef.current = null;
+      if (commandShowRef) commandShowRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandShowRef, onCommandsReady]);
 
   return (
     <div

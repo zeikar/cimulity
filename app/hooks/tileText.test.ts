@@ -25,7 +25,7 @@ const land: TileInfo = {
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, lotWidth: 1, maxDensity: 1, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, lotWidth: 1, maxDensity: 1, blockers, ...building },
   };
 }
 
@@ -42,8 +42,7 @@ describe('tileText on a building', () => {
     [[], 'good', 'Growing. The next step comes by itself.'],
     [['abandoned', 'road'], 'warn', 'Abandoned. Level 3 needs 45% land value. It fills again when the value recovers.'],
     [['full'], 'plain', 'Fully grown for this lot.'],
-    [['road', 'power'], 'warn', 'Not growing. It has no road in front.'],
-    [['power'], 'warn', 'Not growing. Join its road to a power plant.'],
+    [['road'], 'warn', 'Not growing. It has no road in front.'],
     [['unpaid'], 'warn', "Not growing. Last month's upkeep was not fully paid."],
     [['water'], 'warn', 'Not growing. Join its road to a water tower.'],
     [['school', 'land-value'], 'warn', 'Not growing. Needs more School cover.'],
@@ -53,6 +52,17 @@ describe('tileText on a building', () => {
     [['density-demand'], 'plain', 'Fully grown for now. It gets denser when demand is high, or near a Central Station.'],
   ])('%j', (blockers, tone, text) => {
     expect(line(home(blockers))).toEqual({ tone, text });
+  });
+
+  it('says first that it has no power and what that costs, also when fully grown, but not when abandoned', () => {
+    const dark = { powered: false };
+    const join = { tone: 'warn', text: 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' };
+    const tax = (info: TileInfo) => tileText(info, TOWN).facts.find(({ label }) => label === 'Tax income')!.value;
+    for (const blockers of [['power'], ['road', 'power'], ['full']] as GrowthBlocker[][]) expect(line(home(blockers, {}, dark))).toEqual(join);
+    expect(line(home(['road', 'power'], { besideRoad: false }, dark))).toEqual({ tone: 'warn', text: 'No road beside it, so no power: it pays half its tax and does not grow.' });
+    expect(tax(home(['power'], { tax: 375 }, dark))).toBe('375 a month (half: no power)');
+    expect(line(home(['abandoned', 'power'], { abandoned: true }, dark)).text).toMatch(/^Abandoned\./);
+    expect(tax(home(['abandoned', 'power'], { abandoned: true, tax: 0 }, dark))).toBe('0 a month');
   });
 
   it('has a word for the demand of each type', () => {

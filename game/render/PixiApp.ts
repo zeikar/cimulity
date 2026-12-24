@@ -158,7 +158,7 @@ export class PixiApp {
     await preloadFaceTextures();
 
     // Render initial frame
-    this.centerCameraOnStart();
+    this.centerOn(startTile(this.world));
     const visibleBounds = this.computeVisibleBounds();
     this.tileRenderer.render(this.world, visibleBounds);
     const depth = this.tileRenderer.getDepthOrder();
@@ -212,21 +212,17 @@ export class PixiApp {
         this.callbacks.onFpsUpdate(Math.round(this.app.ticker.FPS));
       }
     }, 500);
-
-    // Initial camera callback
-    this.notifyCameraUpdate();
   }
 
-  /**
-   * Open on the city, or on good building land when there is none yet
-   */
-  private centerCameraOnStart(): void {
+  /** Put `tile` in the middle of the window and keep the zoom. */
+  centerOn(tile: TileCoord): void {
     if (!this.camera || !this.app) return;
 
-    const offset = centerOffset(tileToScreen(startTile(this.world)), this.app.screen.width, this.app.screen.height, this.camera.getZoom());
+    const offset = centerOffset(tileToScreen(tile), this.app.screen.width, this.app.screen.height, this.camera.getZoom());
     // pan-delta from current pos because Camera has no setPosition; clamping is centralized in pan.
     const cur = this.camera.getPosition();
     this.camera.pan(offset.x - cur.x, offset.y - cur.y);
+    this.notifyCameraUpdate();
   }
 
   private computeVisibleBounds(): VisibleTileBounds | undefined {

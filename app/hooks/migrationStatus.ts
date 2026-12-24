@@ -22,6 +22,8 @@ export type MigrationInput = {
   growthBuildingsStanding: boolean;
   /** Last month's upkeep was not paid in full, so no building grows. */
   underfunded: boolean;
+  /** No home has power, so none grows. */
+  homesDark: boolean;
 };
 
 export type MigrationStatus = {
@@ -31,8 +33,8 @@ export type MigrationStatus = {
   slowed: boolean;
 };
 
-export function migrationStatus({ happiness, monthlyNet, residentialDemand, growthBuildingsStanding, underfunded }: MigrationInput): MigrationStatus {
-  if (residentialDemand <= 0 || !growthBuildingsStanding || underfunded) return { text: 'not now', slowed: false };
+export function migrationStatus({ happiness, monthlyNet, residentialDemand, growthBuildingsStanding, underfunded, homesDark }: MigrationInput): MigrationStatus {
+  if (residentialDemand <= 0 || !growthBuildingsStanding || underfunded || homesDark) return { text: 'not now', slowed: false };
   const percent = Math.round((migrationPace(happiness, monthlyNet) - 1) * 100);
   const text = percent === 0 ? 'at the usual pace' : `${Math.abs(percent)}% ${percent < 0 ? 'slower' : 'faster'}`;
   return { text, slowed: percent <= ADVICE_PERCENT };

@@ -41,6 +41,8 @@ import { isDowntown } from './downtown';
 import { METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
 import { METROPOLIS_SERVICE_RANGE_TILES, SERVICE_RANGE_TILES } from './serviceCoveragePropagation';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
+import { buildingTax } from './taxes';
+import { BLACKOUT_HAPPINESS } from './blackout';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
 
 export const DEFAULT_NEWCITY_SEED = terrainGenerator.DEFAULT_NEWCITY_SEED;
@@ -121,8 +123,6 @@ export const BUDGET_W_FLOW = 0.5;
 export const BUDGET_DEFICIT_SPAN = 1000;
 /** Initial/empty-city happiness value returned when no residential or jobs buildings exist. */
 export const EMPTY_CITY_HAPPINESS = 0.5;
-/** Tax revenue per population point per day. */
-export const TAX_PER_POP = 1;
 /** Cost to place one ROAD tile. */
 export const ROAD_COST = 10;
 /** Cost to place one zone (R/C/I) tile. */
@@ -130,7 +130,8 @@ export const ZONE_COST = 5;
 /** Cost to bulldoze one tile. */
 export const BULLDOZE_COST = 2;
 /**
- * Cost to place a power plant (2×2 footprint). 10% of STARTING_FUNDS by design.
+ * Cost to place a power plant (2×2 footprint). 10% of STARTING_FUNDS by design. Also what every month ends with at
+ * least while a building has no power, so that a blackout can always be repaired; see the settlement in `World.tick`.
  */
 export const POWER_PLANT_COST = 1000;
 /**
@@ -170,7 +171,7 @@ export const SETTLEMENT_RESERVE = 3000;
  * rather than a second up-front tax. One of each structure except the late-game
  * central station (this constant plus WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP,
  * FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP) runs 1020/month; at
- * TAX_PER_POP × DAYS_PER_MONTH that breaks even at population 34 — already passed when Village
+ * the normal tax (taxes.ts) that breaks even at population 34 with power — already passed when Village
  * (60 residents) unlocks the first of them after the plant. This and every other *_UPKEEP
  * constant below (plus ROAD_UPKEEP per road tile) must stay a whole integer: earn()/trySpend()
  * silently ignore a non-integer amount. Below that break-even point, once the treasury is
@@ -197,13 +198,16 @@ export const CENTRAL_STATION_UPKEEP = 600;
 export const ROAD_UPKEEP = 2;
 
 /**
- * Monthly cost per person, for every level above the first, of serving a building. Six against a
- * tax of 30 lets a level-5 building earn as much as a level-1 one. At 7 it would earn less, and
- * bulldozing every level-5 building once a month would beat leaving the city alone.
+ * Monthly cost per person, for every level above the first, of serving a building. Six against the
+ * normal tax of 30 lets a level-5 building with power earn as much as a level-1 one. At 7 it would earn
+ * less, and bulldozing every level-5 building once a month would beat leaving the city alone.
  */
 export const BUILDING_UPKEEP_PER_LEVEL = 6;
 
-/** Monthly serving cost of one building. Always below its tax, so filling the map cannot bankrupt a city by itself. */
+/**
+ * Monthly serving cost of one building. Never above its tax while it has power, so filling the map cannot bankrupt a
+ * city by itself. Without power it stays the same while the tax halves, so a tall city loses money in a blackout.
+ */
 export function buildingUpkeep(b: Building): number {
   return b.abandoned ? 0 : buildingCapacity(b) * (b.level - 1) * BUILDING_UPKEEP_PER_LEVEL;
 }
@@ -629,6 +633,8 @@ export class World {
     const pm = this.getPowerMap();
     pm.recompute(this.map, this.structures);
     this.powerDirty = false;
+    // Happiness reads who has power, and a cut must show at once, also while the game is paused.
+    this.markHappinessDirty();
   }
 
   /** Lazy-allocate and return the WaterMap instance. */
@@ -933,6 +939,7 @@ export class World {
     let jobsCapacitySum = 0;
     let residentialCount = 0;
     let residentialLandValueSum = 0;
+    let darkPeople = 0;
 
     for (const b of this.map.getBuildings().iterBuildings()) {
       if (b.abandoned) {
@@ -940,6 +947,7 @@ export class World {
         if (b.type === 'residential') residentialCount++;
         continue;
       }
+      if (!isBuildingPowered(b, this.getPowerMap())) darkPeople += buildingCapacity(b);
       if (b.type === 'residential') {
         residentialCount++;
         residentialLandValueSum += this.getLandValue().getValue(b.anchor.x, b.anchor.y);
@@ -970,7 +978,10 @@ export class World {
     // was dirty (markTrafficDirty dirties land value too), so this is a plain read in practice.
     const congestionIndex = this.getTrafficMap().getCongestionIndex();
 
-    this.happiness = clamp01(HAPPINESS_W_LAND * landScore + HAPPINESS_W_JOBS * unemploymentCutoffScore + HAPPINESS_W_BUDGET * budgetHealth - HAPPINESS_W_TRAFFIC * congestionIndex);
+    // With only abandoned homes left there are no people, and so nobody in the dark.
+    const blackout = darkPeople === 0 ? 0 : BLACKOUT_HAPPINESS * darkPeople / this.getPopulation();
+
+    this.happiness = clamp01(HAPPINESS_W_LAND * landScore + HAPPINESS_W_JOBS * unemploymentCutoffScore + HAPPINESS_W_BUDGET * budgetHealth - HAPPINESS_W_TRAFFIC * congestionIndex - blackout);
     this.happinessDirty = false;
   }
 
@@ -985,12 +996,16 @@ export class World {
   }
 
   /**
-   * Tax income for one settled month, at the current (pre-growth) population.
+   * Tax income for one settled month, at the current (pre-growth) population; half from buildings without power.
    * Read by the settlement in tick(), by recomputeHappiness (the budgetHealth flow term),
    * by tests, and by the HUD's projected net flow.
    */
   monthlyTaxIncome(): number {
-    return Math.floor(this.getPopulation() * TAX_PER_POP) * DAYS_PER_MONTH;
+    let sum = 0;
+    for (const building of this.map.getBuildings().iterBuildings()) {
+      sum += buildingTax(building, 'normal', isBuildingPowered(building, this.getPowerMap()));
+    }
+    return sum;
   }
 
   /**
@@ -1128,7 +1143,8 @@ export class World {
    *      negative. The settlement also records how much of that upkeep it actually paid as a
    *      persisted per-mille ratio (`serviceFunding`, via `fundingPerMille`), which step 6
    *      below reads as a hard freeze on structure-grow, level-up, density, and merge until a
-   *      month settles fully paid again.
+   *      month settles fully paid again. While a building has no power, the month ends with at
+   *      least POWER_PLANT_COST, so a blackout can always be repaired.
    *   6. Zone growth: gated on tickCount % ZONE_GROWTH_INTERVAL === 0.
    *      Hard funding freeze: unless the latest settlement (this tick's, on a coincident tick)
    *      paid upkeep in full, no building structure-grows, levels up, gains density, or
@@ -1242,11 +1258,18 @@ export class World {
     // so a tick that is both a growth tick and a month boundary is gated by this same
     // month's payment. Intra-month population changes are not prorated — accepted MVP tolerance.
     if (this.day % DAYS_PER_MONTH === 0) {
-      this.earn(this.monthlyTaxIncome());
+      const tax = this.monthlyTaxIncome();
+      this.earn(tax);
       const due = this.monthlyUpkeep();
       const paid = Math.min(due, this.money);
       this.trySpend(paid);
       this.serviceFunding = fundingPerMille(paid, due);
+      // Abandoned buildings count too: without this a city whose homes all stand empty would have no way back.
+      if (this.money < POWER_PLANT_COST && [...this.map.getBuildings().iterBuildings()].some((b) => !isBuildingPowered(b, this.getPowerMap()))) {
+        this.earn(POWER_PLANT_COST - this.money);
+        // The help must not buy growth, also not through savings that were help the month before.
+        this.serviceFunding = fundingPerMille(Math.min(due, tax), due);
+      }
     }
 
     // Pass 2: Zone growth — only on growth ticks.

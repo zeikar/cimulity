@@ -10,6 +10,12 @@ function makeWorld(size = 6): World {
   return new World(size, size, { regenerate: false });
 }
 
+/** A road along row 3 with a plant below it, so that buildings on row 2 have power. */
+function powerRow(world: World): void {
+  executeDrag(Tool.ROAD, { x: 0, y: 3 }, { x: 5, y: 3 }, world);
+  executeClick(Tool.POWER_PLANT, { x: 0, y: 4 }, world);
+}
+
 describe('inspectTile', () => {
   it('returns null for out-of-bounds coordinates', () => {
     const world = makeWorld();
@@ -298,6 +304,7 @@ describe('inspectTile', () => {
 
   it('surfaces a grown building occupying the tile', () => {
     const world = makeWorld();
+    powerRow(world);
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
     // A 1-wide lot capped at density tier 1 (level 5, density 1) — the built-out
     // state a width-1 lot can actually reach, unlike the old level-1/density-2
@@ -323,6 +330,7 @@ describe('inspectTile', () => {
       capacity: 35,
       tax: 1050,
       upkeep: 840,
+      besideRoad: true,
       lotWidth: 1,
       maxDensity: 1,
       blockers: ['full'],
@@ -414,8 +422,10 @@ describe('inspectTile', () => {
     expect(activeInfo!.building!.abandoned).toBe(false);
   });
 
-  it('tax and upkeep of all buildings add up to what the city settles', () => {
+  it('tax and upkeep of all buildings add up to what the city settles, also when some or all are dark', () => {
     const world = makeWorld();
+    powerRow(world);
+    const others = world.monthlyUpkeep();
     for (const [x, level] of [[0, 1], [2, 3], [4, 5]] as const) {
       world.getMap().setTile(x, 2, createTile(x, 2, TileType.ZONE_RESIDENTIAL));
       world.getMap().getBuildings().addBuilding({
@@ -423,10 +433,24 @@ describe('inspectTile', () => {
         abandoned: false, frontage: 'S', structureRect: { x, y: 2, w: 1, h: 1 },
       });
     }
-    const buildings = [0, 2, 4].map((x) => inspectTile(world, { x, y: 2 })!.building!);
-    expect(buildings.map(({ tax, upkeep }) => [tax, upkeep])).toEqual([[150, 0], [450, 180], [750, 600]]);
-    expect(buildings.reduce((sum, { tax }) => sum + tax, 0)).toBe(world.monthlyTaxIncome());
-    expect(buildings.reduce((sum, { upkeep }) => sum + upkeep, 0)).toBe(world.monthlyUpkeep());
+    const expectTax = (...taxes: number[]) => {
+      const buildings = [0, 2, 4].map((x) => inspectTile(world, { x, y: 2 })!.building!);
+      expect(buildings.map(({ tax }) => tax)).toEqual(taxes);
+      expect(taxes.reduce((sum, tax) => sum + tax)).toBe(world.monthlyTaxIncome());
+      return buildings;
+    };
+    const buildings = expectTax(150, 450, 750);
+    expect(buildings.map(({ upkeep }) => upkeep)).toEqual([0, 180, 600]);
+    expect(buildings.reduce((sum, { upkeep }) => sum + upkeep, others)).toBe(world.monthlyUpkeep());
+
+    executeClick(Tool.BULLDOZE, { x: 3, y: 3 }, world);
+    expectTax(150, 450, 375);
+    // The road still touches the last building, but the plant does not reach that part of it.
+    expect(inspectTile(world, { x: 4, y: 2 })!.building!.besideRoad).toBe(true);
+    executeClick(Tool.BULLDOZE, { x: 0, y: 4 }, world);
+    expectTax(75, 225, 375);
+    executeClick(Tool.BULLDOZE, { x: 2, y: 3 }, world);
+    expect(inspectTile(world, { x: 2, y: 2 })!.building!.besideRoad).toBe(false);
   });
 
   it('surfaces a placed structure occupying the tile', () => {

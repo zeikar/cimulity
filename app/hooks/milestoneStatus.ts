@@ -3,11 +3,13 @@
 
 import { METROPOLIS, MILESTONES, requiredMilestone } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { TERRAIN_COST, ZONE_COST, structureCost } from '@/game/core/World';
+import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost } from '@/game/core/World';
+import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
 import type { StructureType } from '@/game/core/StructureMap';
 import type { Tool } from '@/game/tools';
+import type { TileCoord } from '@/game/types/coordinates';
 import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
 
 /** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
@@ -44,9 +46,7 @@ export type MilestoneInput = {
   missingForNext: readonly StructureType[];
   missingForGrowth: readonly StructureType[];
   offRoad: readonly StructureType[];
-  /** How many buildings stand, and how many of them without power. */
-  buildings: number;
-  darkBuildings: number;
+  blackout: Blackout | null;
   /** See stepOf in cityStatus.ts. */
   nextStep: NextStep | null;
   employed: number;
@@ -63,8 +63,8 @@ export type MilestoneStatus = {
   tier: string;
   /** The next tier, then a number of people; null beyond the last of them. */
   goal: { name: string; progress: number; count: string } | null;
-  /** The most pressing problem. */
-  notice: { tone: 'bad' | 'warn'; text: string } | null;
+  /** The most pressing problem, and its place on the map if there is one to show. */
+  notice: { tone: 'bad' | 'warn'; text: string; at?: TileCoord | null } | null;
   /** What the first home or else the next tier still waits for; the latter also explains a full bar that does not advance. */
   needs: string | null;
   /** What to do meanwhile: only without a notice, and with `needs` only while the money for that is short. */
@@ -117,29 +117,37 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
   }
 }
 
-/** From this share of all buildings on, a loss of power is the city's first problem after money. */
-const BLACKOUT_SHARE = 0.1;
+/** How large the blackout is and what it costs, then the way out, then the help that makes sure there is one. */
+function blackoutText({ dark, total, lostTax, cause }: Blackout, money: number): string {
+  const one = dark === 1;
+  const where = `${formatNumber(dark)} of ${formatNumber(total)} building${total === 1 ? '' : 's'}`;
+  const size = lostTax === 0
+    ? `No power in ${where}, ${one ? 'and it is empty' : 'all of them empty'}.`
+    : `No power in ${dark === total ? 'any building' : where}: half tax, less happiness, no growth.`;
+  const wayOut = {
+    plant: `Build a Power Plant for ${formatNumber(POWER_PLANT_COST)}.`,
+    'plant-road': 'No road touches the Power Plant.',
+    road: `Put a road beside ${one ? 'it' : 'them'} that joins the Power Plant's.`,
+    join: `Join ${one ? 'its' : 'their'} road to the Power Plant's.`,
+  }[cause];
+  const help = money < POWER_PLANT_COST ? ` Until the power is back, every month ends with at least ${formatNumber(POWER_PLANT_COST)} for repairs.` : '';
+  return `${size} ${wayOut}${help}`;
+}
 
 /**
- * A blackout comes before all but money, because the rest can stay true for months. A few dark buildings come last:
- * the rest holds back the whole city.
+ * A blackout comes first: cut roads often cause the other problems, which can also stay true for months.
  * Jobs come before services: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds.
  */
-function noticeOf({ milestone, missingForNext, missingForGrowth, offRoad, buildings, darkBuildings, nextStep, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
+function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, nextStep, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
+  if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at };
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
-  const blackout = darkBuildings > 0 && darkBuildings >= BLACKOUT_SHARE * buildings;
-  // Without a plant at a road there is nothing to join them to, and the lines below or "also needs" name the plant.
-  const joinable = darkBuildings > 0 && !missingForGrowth.includes('power_plant') && !offRoad.includes('power_plant');
-  const [subject, them] = darkBuildings === 1 ? ['1 building has', 'it'] : [`${formatNumber(darkBuildings)} buildings have`, 'them'];
-  const dark: MilestoneStatus['notice'] = joinable ? { tone: 'bad', text: `${subject} no power: join ${them} to a Power Plant by road.` } : null;
-  if (blackout && dark !== null) return dark;
-  if (laborWarning !== null && !blackout) return { tone: 'warn', text: laborWarning };
+  if (laborWarning !== null) return { tone: 'warn', text: laborWarning };
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
-  if (offRoad.length === 0 && lost.length === 0) return dark;
+  if (offRoad.length === 0 && lost.length === 0) return null;
   if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
   const text = `No road touches: ${buildingList(offRoad)}.`;
   if (lost.length === 0) return { tone: 'bad', text: `${text} ${offRoad.length === 1 ? 'It does' : 'They do'} nothing yet.` };
@@ -192,10 +200,11 @@ function adviceOf(input: MilestoneInput): string | null {
 
 /**
  * Without people nothing is earned, and nothing can be sold. Shops pay tax too, and people can come back to homes that
- * stand empty. With a plant, whatever else is missing takes at least one more tile of zone.
+ * stand empty. With a plant, whatever else is missing takes at least one more tile of zone. While anything is dark,
+ * the next month's end brings enough to start.
  */
-function cannotStart({ population, missingForGrowth, nextStep, money }: MilestoneInput): string | null {
-  if (population > 0 || !nextStep?.firstHome || nextStep.what === 'wait') return null;
+function cannotStart({ population, missingForGrowth, blackout, nextStep, money }: MilestoneInput): string | null {
+  if (blackout !== null || population > 0 || !nextStep?.firstHome || nextStep.what === 'wait') return null;
   const noPlant = missingForGrowth.includes('power_plant');
   if (money >= (noPlant ? structureCost('power_plant', 0) : ZONE_COST)) return null;
   return `Not enough money left ${noPlant ? 'for a Power Plant' : 'to build anything'}. Start a new city from the Menu.`;

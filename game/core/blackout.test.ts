@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import type { BuildingType } from './Building';
+import { blackout } from './blackout';
+import { TileType, createTile } from './Tile';
+import { World } from './World';
+
+/** A flat map built by hand, with a road along row 5 from x = 0 to 19. */
+class Town {
+  readonly world = new World(20, 12, { regenerate: false });
+  private nextId = 1;
+
+  constructor() {
+    for (let x = 0; x < 20; x++) this.tile(x, 5, TileType.ROAD);
+  }
+
+  tile(x: number, y: number, type: TileType): this {
+    this.world.getMap().setTile(x, y, createTile(x, y, type));
+    return this;
+  }
+
+  cut(...xs: number[]): this {
+    for (const x of xs) this.tile(x, 5, TileType.GRASS);
+    return this;
+  }
+
+  plant(x: number, y: number): this {
+    const footprint = [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];
+    expect(this.world.getStructureMap().addStructure({ type: 'power_plant', anchor: { x, y }, footprint })).not.toBeNull();
+    return this;
+  }
+
+  /** Five people pay 150 a month. */
+  building(x: number, type: BuildingType = 'residential', abandoned = false): this {
+    const at = { x, y: 4 };
+    expect(this.world.getMap().getBuildings().addExistingBuilding({
+      id: this.nextId++, type, footprint: [at], anchor: at, level: 1, density: 0, age: 0, abandoned, frontage: 'S', structureRect: { ...at, w: 1, h: 1 },
+    })).toBe(true);
+    return this;
+  }
+
+  get blackout() {
+    this.world.recomputePower();
+    return blackout(this.world);
+  }
+}
+
+describe('blackout', () => {
+  it('is null without buildings, also with a new zone that waits for power, and while every building has it', () => {
+    expect(new Town().tile(3, 4, TileType.ZONE_RESIDENTIAL).blackout).toBeNull();
+    expect(new Town().plant(0, 6).building(3).building(9, 'commercial').tile(12, 3, TileType.ZONE_INDUSTRIAL).blackout).toBeNull();
+  });
+
+  it('names a missing plant, and no place', () => {
+    expect(new Town().building(3).building(9, 'commercial').blackout).toEqual({ dark: 2, total: 2, homesDark: true, lostTax: 150, cause: 'plant', at: null });
+  });
+
+  it('names a plant that no road touches, and shows it', () => {
+    expect(new Town().plant(4, 8).building(3).blackout).toMatchObject({ dark: 1, cause: 'plant-road', at: { x: 4, y: 8 } });
+  });
+
+  it('names roads that do not meet, and shows the dark building nearest to the plant', () => {
+    const town = new Town().plant(0, 6).building(3).building(15).building(11).building(18, 'commercial');
+    expect(town.cut(8).blackout).toEqual({ dark: 3, total: 4, homesDark: false, lostTax: 225, cause: 'join', at: { x: 11, y: 4 } });
+  });
+
+  it('names the road in front of a building that lost it', () => {
+    expect(new Town().plant(0, 6).building(3).building(11).cut(11).blackout).toMatchObject({ dark: 1, total: 2, cause: 'road', at: { x: 11, y: 4 } });
+    // The nearest one still has its road, and joining that comes first.
+    expect(new Town().plant(0, 6).building(9).building(11).cut(8, 11).blackout).toMatchObject({ dark: 2, cause: 'join', at: { x: 9, y: 4 } });
+  });
+
+  it('measures from the nearest of several plants, and one with a road is enough', () => {
+    const town = new Town().plant(0, 6).building(5).building(12).cut(4, 16);
+    expect(town.blackout).toMatchObject({ dark: 2, cause: 'join', at: { x: 5, y: 4 } });
+    expect(town.plant(12, 8).blackout).toMatchObject({ dark: 2, cause: 'join', at: { x: 12, y: 4 } });
+  });
+
+  it('knows that all homes are dark while a shop has power, and counts empty homes as homes without tax', () => {
+    const town = new Town().plant(0, 6).building(3, 'commercial').building(11).cut(8);
+    expect(town.blackout).toMatchObject({ dark: 1, total: 2, homesDark: true });
+    expect(town.building(4).blackout).toMatchObject({ dark: 1, total: 3, homesDark: false });
+    expect(new Town().building(3, 'residential', true).building(4, 'commercial', true).blackout).toMatchObject({ dark: 2, total: 2, homesDark: true, lostTax: 0 });
+  });
+});

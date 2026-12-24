@@ -34,7 +34,8 @@ import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { nextSteps } from '../core/nextStep';
-import { isBuildingPowered } from '../core/PowerMap';
+import { blackout } from '../core/blackout';
+import type { Blackout } from '../core/blackout';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
 import { isStructureType } from '../core/StructureMap';
@@ -122,9 +123,8 @@ export interface TickUpdate {
   missingForGrowth: readonly StructureType[];
   /** Buildings that stand but do nothing, because no road touches one of their kind; see offRoad in milestones.ts. */
   offRoad: readonly StructureType[];
-  /** How many buildings stand, and how many of them without power. They got some to be built, so every one of these has lost it. */
-  buildings: number;
-  darkBuildings: number;
+  /** Null while every building has power. */
+  blackout: Blackout | null;
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
   /** See nextStep.ts. */
@@ -132,17 +132,15 @@ export interface TickUpdate {
 }
 
 /** What the goal card and the toolbar need from the map, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'buildings' | 'darkBuildings' | 'centralStations' | 'nextSteps'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'centralStations' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
-  const buildings = world ? [...world.getMap().getBuildings().iterBuildings()] : [];
   return {
     milestone,
     missingForNext: missingForNext(milestone, structures),
     missingForGrowth: missingForGrowth(structures),
     offRoad: world ? offRoad(world.getMap(), structures) : [],
-    buildings: buildings.length,
-    darkBuildings: world ? buildings.filter((building) => !isBuildingPowered(building, world.getPowerMap())).length : 0,
+    blackout: world && blackout(world),
     centralStations: centralStationCount(structures),
     nextSteps: world ? nextSteps(world) : [],
   };
@@ -301,6 +299,13 @@ export class GameSession {
     const muted = !this.soundPlayer.isMuted();
     this.soundPlayer.setMuted(muted);
     this.callbacks.onMuteChange?.(muted);
+  }
+
+  /** Move the map to `tile`. */
+  showTile(tile: TileCoord): void {
+    this.pixiApp?.centerOn(tile);
+    // Chosen by keyboard, the pointer can rest on the map.
+    this.pointerHandler?.followMap();
   }
 
   /** Do what `plan` says, for a click (`start` equals `end`) or a drag that ended at `screen`. */

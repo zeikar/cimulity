@@ -31,6 +31,8 @@ export default defineConfig({
         'game/core/LandValueMap.ts',
         'game/core/Map.ts',
         'game/core/serviceFunding.ts',
+        'game/core/taxes.ts',
+        'game/core/blackout.ts',
         'game/core/milestones.ts',
         'game/core/nextStep.ts',
         'game/core/growthBlockers.ts',

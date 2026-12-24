@@ -14,7 +14,8 @@
  * eagerly by the dispatcher.
  */
 
-import { DAYS_PER_MONTH, TAX_PER_POP, buildingUpkeep, type World } from '../core/World';
+import { buildingUpkeep, type World } from '../core/World';
+import { buildingTax } from '../core/taxes';
 import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import type { Building, BuildingType } from '../core/Building';
@@ -39,6 +40,8 @@ export interface TileBuildingInfo {
   /** What it pays and what serving it costs in a month; both 0 while abandoned. */
   readonly tax: number;
   readonly upkeep: number;
+  /** A road touches it on any side, which is enough to bring power. */
+  readonly besideRoad: boolean;
   /** Lot width along the frontage axis — the same measure maxDensityForLot/structureDepthCap gate on. */
   readonly lotWidth: number;
   /** Highest density tier this lot's width allows (1 unmerged, 2 once assembled >=2 wide). */
@@ -123,17 +126,17 @@ function emptyZoneState(world: World, coord: TileCoord, type: BuildingType): Emp
  * maxDensity) but only exists inside the nullable `building` branch — a
  * helper avoids an IIFE or a hoisted `const lot` plus a non-null assertion.
  */
-function buildingInfo(world: World, building: Building): TileBuildingInfo {
+function buildingInfo(world: World, building: Building, powered: boolean): TileBuildingInfo {
   const lot = lotBboxOf(building.footprint);
-  const capacity = buildingCapacity(building);
   return {
     type: building.type,
     level: building.level,
     density: building.density,
     abandoned: building.abandoned,
-    capacity,
-    tax: building.abandoned ? 0 : capacity * TAX_PER_POP * DAYS_PER_MONTH,
+    capacity: buildingCapacity(building),
+    tax: buildingTax(building, 'normal', powered),
     upkeep: buildingUpkeep(building),
+    besideRoad: touchesRoad(world.getMap(), building.footprint),
     lotWidth: lotWidthAlongFrontage(lot, building.frontage),
     maxDensity: maxDensityForLot(lot, building.frontage),
     blockers: growthBlockers(world, building),
@@ -195,7 +198,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     traffic: world.getTrafficMap().getCongestionNormalized(coord.x, coord.y),
     ground: world.isWater(coord.x, coord.y) ? 'water' : isFlat(world, coord, coord) ? 'flat' : 'slope',
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
-    building: building ? buildingInfo(world, building) : null,
+    building: building ? buildingInfo(world, building, powered) : null,
     structure: structure ? { type: structure.type, connected: touchesRoad(map, structure.footprint) } : null,
   };
 }

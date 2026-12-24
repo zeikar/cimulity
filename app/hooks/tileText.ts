@@ -79,15 +79,16 @@ function landValueHint(info: TileInfo, needed: number, milestone: number): strin
 }
 
 /** The first thing in the way of the next step. */
-function growthLine(info: TileInfo, { type, level, blockers }: TileBuildingInfo, milestone: number): TileText['lines'][number] {
+function growthLine(info: TileInfo, { type, level, abandoned, besideRoad, blockers }: TileBuildingInfo, milestone: number): TileText['lines'][number] {
   const warn = (text: string) => ({ tone: 'warn' as const, text });
   const plain = (text: string) => ({ tone: 'plain' as const, text });
-  switch (blockers[0]) {
+  // Without power it also pays less, so that comes first, and a fully grown building must say it too.
+  switch (abandoned || info.powered ? blockers[0] : 'power') {
     case undefined: return { tone: 'good', text: 'Growing. The next step comes by itself.' };
     case 'abandoned': return warn(`Abandoned. Level ${level} needs ${neededPercent(LEVEL_THRESHOLDS[level])} land value. It fills again when the value recovers.`);
     case 'full': return plain('Fully grown for this lot.');
     case 'road': return warn('Not growing. It has no road in front.');
-    case 'power': return warn('Not growing. Join its road to a power plant.');
+    case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
     case 'unpaid': return warn("Not growing. Last month's upkeep was not fully paid.");
     case 'water': {
       const tier = toolLockedUntil(Tool.WATER_TOWER, milestone);
@@ -134,7 +135,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
       ...(loss === null ? [] : [{ label: 'Lost to traffic', value: loss }]),
       { label: 'Density', value: density < maxDensity ? `${DENSITY_NAMES[density]}, up to ${DENSITY_NAMES[maxDensity]}` : DENSITY_NAMES[density] },
       { label: 'Lot width', value: `${lotWidth} tile${lotWidth === 1 ? '' : 's'}` },
-      { label: 'Tax income', value: `${formatNumber(tax)} a month` },
+      { label: 'Tax income', value: `${formatNumber(tax)} a month${abandoned || info.powered ? '' : ' (half: no power)'}` },
       { label: 'Upkeep', value: `${formatNumber(upkeep)} a month` },
     ],
   };
