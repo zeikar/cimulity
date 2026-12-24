@@ -71,9 +71,9 @@ function viewer(world: World) {
       else overlay.clear();
     },
     picture: () => [ground, painted, built].map(drawings),
-    /** What a view paints. The rings of empty zones lie between two tiles in depth. */
+    /** What a view paints. The letters of empty zones lie between two tiles in depth. */
     data: () => drawings(painted).filter(([z]) => Number.isInteger(z)),
-    rings: () => drawings(painted).filter(([z]) => !Number.isInteger(z)),
+    letters:() => drawings(painted).filter(([z]) => !Number.isInteger(z)),
   };
 }
 
@@ -243,12 +243,12 @@ describe('what TileRenderer leaves alone is still right', () => {
   it.each<DataView>(['traffic', 'jobs', 'utilities', 'services', 'land'])('for empty zones, which %s tells apart by their type', (shown) => {
     const world = town();
     const seen = viewer(world);
-    const rings = [null, Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL, Tool.BULLDOZE].map((tool) => {
+    const letters = [null, Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL, Tool.BULLDOZE].map((tool) => {
       if (tool) act(world, seen, () => executeClick(tool, { x: 24, y: 20 }, world));
       seen.render(everything, shown);
-      return JSON.stringify(seen.rings());
+      return JSON.stringify(seen.letters());
     });
-    expect(new Set(rings).size).toBe(4);
-    expect(rings[4]).toBe(rings[0]);
+    expect(new Set(letters).size).toBe(4);
+    expect(letters[4]).toBe(letters[0]);
   });
 });

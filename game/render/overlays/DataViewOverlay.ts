@@ -158,8 +158,9 @@ export class DataViewOverlay {
               y: right.y * u + left.y * v + (bottom.y - right.y - left.y) * u * v,
             })));
           }
-          // Under the letter, which must also show on pale land.
-          if (isLetter) context.stroke({ color: ZONE_LETTER_COLORS.edge, width: 3, join: 'round' });
+          // Under the letter, which must also show on pale land. Round joins would take it past the 200
+          // vertices up to which Pixi batches a drawing.
+          if (isLetter) context.stroke({ color: ZONE_LETTER_COLORS.edge, width: 3, join: 'miter' });
           context.fill({ color: isLetter ? ZONE_LETTER_COLORS.fill : 0xffffff, alpha });
           this.contexts.set(id, context);
         }
