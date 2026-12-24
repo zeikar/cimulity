@@ -3,9 +3,7 @@
  */
 
 import type { Camera } from '../render/Camera';
-import { screenToTileWithTerrain } from '../render/IsoTransform';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
-import type { World } from '../core/World';
 
 export interface PointerCallbacks {
   /** Null also when a gesture ends without building: nothing is under the pointer any more, hover or footprint. */
@@ -18,8 +16,8 @@ export interface PointerCallbacks {
   onDragPreview?: (start: TileCoord, end: TileCoord) => void;
   /** True while the tool in hand does not build by dragging, so that a drag moves the map. */
   dragPans?: () => boolean;
-  /** A tile that stands for what is drawn at `point` in world px; null to take the ground there. */
-  pickDrawn?: (point: ScreenCoord) => TileCoord | null;
+  /** The tile that a pointer at `point` in world px means, or null beyond the edge of the map. */
+  pick: (point: ScreenCoord) => TileCoord | null;
   /** The camera was moved by a drag or a pinch. */
   onCameraMove?: () => void;
 }
@@ -37,7 +35,6 @@ const CLICK_SLOP = 8;
 export class PointerHandler {
   private canvas: HTMLCanvasElement;
   private camera: Camera;
-  private world: World;
   private callbacks: PointerCallbacks;
   private lastHoverTile: TileCoord | null = null;
   /** Where the pointer was last seen, in canvas coordinates; null once it left, and for a finger, which rests nowhere. */
@@ -49,12 +46,10 @@ export class PointerHandler {
   constructor(
     canvas: HTMLCanvasElement,
     camera: Camera,
-    world: World,
     callbacks: PointerCallbacks
   ) {
     this.canvas = canvas;
     this.camera = camera;
-    this.world = world;
     this.callbacks = callbacks;
 
     this.attachListeners();
@@ -73,30 +68,8 @@ export class PointerHandler {
     return this.gesture?.kind === 'pan' || this.gesture?.kind === 'pinch';
   }
 
-  /**
-   * Convert canvas coordinates to tile coordinates: what is drawn there if the callback wants that,
-   * else elevation-aware picking of the ground.
-   * Map dims are read per-pick (cheap; guards against HMR/reset dimension changes).
-   */
   private canvasToTile(canvasX: number, canvasY: number): TileCoord | null {
-    // 1. Canvas coordinates (relative to canvas element)
-    const canvasCoord: ScreenCoord = { x: canvasX, y: canvasY };
-
-    // 2. Apply camera transform to get world coordinates
-    const worldCoord = this.camera.screenToWorld(canvasCoord);
-
-    const drawn = this.callbacks.pickDrawn?.(worldCoord);
-    if (drawn) return drawn;
-
-    // 3. Convert world coordinates to tile coordinates (elevation-aware)
-    const map = this.world.getMap();
-    const mapWidth = map.getWidth();
-    const mapHeight = map.getHeight();
-    const tileCoord = screenToTileWithTerrain(worldCoord, this.world.getTerrain(), mapWidth, mapHeight);
-
-    // 4. Validate tile is within map bounds
-    const tile = map.getTile(tileCoord.x, tileCoord.y);
-    return tile ? tileCoord : null;
+    return this.callbacks.pick(this.camera.screenToWorld({ x: canvasX, y: canvasY }));
   }
 
   private toCanvas(event: PointerEvent): ScreenCoord {

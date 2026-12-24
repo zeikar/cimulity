@@ -9,7 +9,6 @@
 import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import type { DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
-import { tileToScreenWithHeight } from '../render/IsoTransform';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit } from '../core/worldStore';
@@ -428,10 +427,8 @@ export class GameSession {
 
   /** Where the first tile that refuses a whole road or track is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
   private refusingTile({ preview }: ActionPlan): ScreenCoord | null {
-    const camera = this.pixiApp?.getCamera();
-    if (!preview.allOrNothingBlocked || !camera) return null;
-    const [tile] = preview.rejected;
-    const at = camera.worldToScreen(tileToScreenWithHeight(tile, this.world!.getTerrain().getRenderHeight(tile.x, tile.y)));
+    const at = preview.allOrNothingBlocked && this.pixiApp?.placeOf(preview.rejected[0]);
+    if (!at) return null;
     return at.x > 0 && at.x < window.innerWidth && at.y > 0 && at.y < window.innerHeight ? at : null;
   }
 
@@ -440,13 +437,7 @@ export class GameSession {
   private markIfChanged(tool: Tool, result: ToolResult): void {
     if (result.changedTiles.length === 0) return;
     // A terrain edit redraws more than these: the renderer sees it by the terrain revision.
-    const tr = this.pixiApp?.getTileRenderer();
-    if (tr) {
-      tr.markTilesChanged(result.changedTiles);
-      tr.markTilesChanged(result.affectedTiles);
-      tr.markBuildingsChanged(result.removedBuildingIds);
-    }
-    this.pixiApp?.getStructureRenderer()?.markTilesChanged(result.changedTiles);
+    this.pixiApp?.markChanged([...result.changedTiles, ...result.affectedTiles], result.removedBuildingIds);
     this.scheduleSave();
     const sound = TOOL_SOUNDS[tool];
     if (sound) this.soundPlayer.play(sound);
@@ -739,7 +730,7 @@ export class GameSession {
 
     // Setup input handlers
     const deckHold = new DeckHold();
-    const pointerHandler = new PointerHandler(canvas, camera, world, {
+    const pointerHandler = new PointerHandler(canvas, camera, {
       onTileHover: (tile) => {
         pixiApp.setHoverTile(tile);
         if (tile === null) this.clearPlan();
@@ -768,9 +759,9 @@ export class GameSession {
         const tool = this.toolManager.getCurrentTool();
         return tool === Tool.SELECT || (isStructureType(tool) && tool !== Tool.PARK);
       },
-      pickDrawn: (point) => {
+      pick: (point) => {
         const tool = this.toolManager.getCurrentTool();
-        return deckHold.pick(tool, meantByDrawn(tool, pixiApp.pickDrawn(point), world), point, camera.getZoom(), world);
+        return deckHold.pick(tool, meantByDrawn(tool, pixiApp.pickDrawn(point), world), point, camera.getZoom(), world) ?? pixiApp.pickGround(point);
       },
       onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });
@@ -794,11 +785,7 @@ export class GameSession {
       const calendarDirty = this.lastSyncedElapsedDays !== null && elapsedDays !== this.lastSyncedElapsedDays;
       if (agg.changedTiles.length > 0) {
         // Only re-render what changed this pump, as markIfChanged does for a tool.
-        const tr = this.pixiApp?.getTileRenderer();
-        if (tr) {
-          tr.markTilesChanged(agg.changedTiles);
-          tr.markBuildingsChanged(agg.changedBuildingIds);
-        }
+        this.pixiApp?.markChanged(agg.changedTiles, agg.changedBuildingIds);
         if (agg.changedBuildingIds.length > 0) {
           // On the next frame, because picking sees a building only once it is drawn. With a tool that builds, only
           // while the plan of one tile shows: a click has just cleared it, or a refused drag still shows why.

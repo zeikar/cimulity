@@ -11,11 +11,12 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { PointerHandler, type PointerCallbacks } from './PointerHandler';
+import { PointerHandler } from './PointerHandler';
+import { groundAt } from '../render/cityView';
 import { getWorld } from '../core/worldStore';
 import { tileToScreenWithHeight, ISO_CONFIG } from '../render/IsoTransform';
 import type { Camera } from '../render/Camera';
-import type { ScreenCoord } from '../types/coordinates';
+import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { World } from '../core/World';
 
 type EventCallback = (e: Event) => void;
@@ -81,7 +82,8 @@ describe('PointerHandler — elevation-aware picking', () => {
     const camera = makeIdentityCamera();
 
     let clickedTile: { x: number; y: number } | null = null;
-    const handler = new PointerHandler(canvas, camera, world, {
+    const handler = new PointerHandler(canvas, camera, {
+      pick: (point) => groundAt(point, world),
       onTileHover: () => {},
       onTileClick: (tile) => { clickedTile = tile; },
     });
@@ -110,14 +112,14 @@ describe('PointerHandler — elevation-aware picking', () => {
 
 describe('PointerHandler — gestures', () => {
   /** Flat ground and an identity camera, so tile (x, y) lies at a fixed place on the canvas. */
-  function setup(tool: 'draws' | 'pans', pickDrawn?: PointerCallbacks['pickDrawn']) {
+  function setup(tool: 'draws' | 'pans', pickDrawn?: (point: ScreenCoord) => TileCoord | null) {
     const world = new World(20, 20, { regenerate: false });
     const canvas = makeStubCanvas();
     /** How far the map was scrolled. */
     const scroll = { x: 0, y: 0 };
     const camera = { screenToWorld: (s: ScreenCoord) => ({ x: s.x + scroll.x, y: s.y + scroll.y }), pan: vi.fn(), zoomAround: vi.fn(), getZoom: () => 2 };
     const calls = { onTileHover: vi.fn(), onTileClick: vi.fn(), onTileDrag: vi.fn(), onDragPreview: vi.fn(), onCameraMove: vi.fn() };
-    const handler = new PointerHandler(canvas, camera as unknown as Camera, world, { ...calls, pickDrawn, dragPans: () => tool === 'pans' });
+    const handler = new PointerHandler(canvas, camera as unknown as Camera, { ...calls, pick: (point) => pickDrawn?.(point) ?? groundAt(point, world), dragPans: () => tool === 'pans' });
     const at = (x: number, y: number): [number, number] => {
       const top = tileToScreenWithHeight({ x, y }, world.getTerrain().getRenderHeight(x, y));
       return [top.x, top.y + ISO_CONFIG.TILE_HEIGHT / 2];
@@ -204,6 +206,19 @@ describe('PointerHandler — gestures', () => {
     scrollTo(12, 5);
     mouse('pointerup', at(5, 5));
     expect(calls.onTileClick.mock.lastCall?.[0]).toEqual({ x: 9, y: 5 });
+  });
+
+  it('a drawing keeps its first tile and takes its end anew when the same places mean other tiles', () => {
+    let shift = 0;
+    const seen = ({ x, y }: TileCoord) => ({ x: x + shift, y });
+    const { handler, calls, at, mouse } = setup('draws', (point) => seen({ x: point.x < at(6, 5)[0] ? 5 : 8, y: 5 }));
+    mouse('pointerdown', at(5, 5));
+    mouse('pointermove', at(8, 5));
+    shift = 3;
+    handler.followMap();
+    expect(calls.onDragPreview.mock.lastCall).toEqual([{ x: 5, y: 5 }, { x: 11, y: 5 }]);
+    mouse('pointerup', at(8, 5));
+    expect(calls.onTileDrag.mock.lastCall?.slice(0, 2)).toEqual([{ x: 5, y: 5 }, { x: 11, y: 5 }]);
   });
 
   it('a press while the map scrolls stays a click on its tile, with any tool and a hand that trembles', () => {

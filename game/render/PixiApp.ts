@@ -27,14 +27,14 @@ import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
-import { tileToScreen } from './IsoTransform';
+import { tileToScreen, tileToScreenWithHeight } from './IsoTransform';
+import { groundAt, type BuildingView } from './cityView';
 import { startTile } from './startTile';
 import { frontmostAt } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, showWaterFrame } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
-import type { BuildingView } from './cityView';
 import type { Reach } from '../core/reach';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
@@ -349,6 +349,23 @@ export class PixiApp {
     return frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.world) ?? [])]);
   }
 
+  /** Tile of the ground at `point` in world px, whatever stands in front of it, or null beyond the edge of the map. */
+  pickGround(point: ScreenCoord): TileCoord | null {
+    return groundAt(point, this.world);
+  }
+
+  /** Where the ground of `tile` is in the window. */
+  placeOf(tile: TileCoord): ScreenCoord | null {
+    return this.camera && this.camera.worldToScreen(tileToScreenWithHeight(tile, this.world.getTerrain().getRenderHeight(tile.x, tile.y)));
+  }
+
+  /** Redraw what a tick or a tool changed. */
+  markChanged(tiles: ReadonlyArray<TileCoord>, buildingIds: ReadonlyArray<number>): void {
+    this.tileRenderer?.markTilesChanged(tiles);
+    this.tileRenderer?.markBuildingsChanged(buildingIds);
+    this.structureRenderer?.markTilesChanged(tiles);
+  }
+
   /** The tile the tool in hand would change, or the end of its drag: a tower that hides it lets one see through. */
   setToolTile(tile: TileCoord | null): void {
     this.toolTile = tile;
@@ -431,11 +448,6 @@ export class PixiApp {
    */
   getTileRenderer(): TileRenderer | null {
     return this.tileRenderer;
-  }
-
-  /** For marking what a tool changed. */
-  getStructureRenderer(): StructureRenderer | null {
-    return this.structureRenderer;
   }
 
   /**

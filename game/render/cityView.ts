@@ -7,6 +7,8 @@ import type { StructureMap } from '../core/StructureMap';
 import type { Terrain } from '../core/Terrain';
 import type { Tile } from '../core/Tile';
 import type { World } from '../core/World';
+import type { ScreenCoord, TileCoord } from '../types/coordinates';
+import { screenToTileWithTerrain } from './IsoTransform';
 
 export type TerrainView = Pick<Terrain,
   'getWidth' | 'getHeight' | 'getVertexHeight' | 'getTileCornerHeights' | 'getTileElevation' | 'getRenderHeight' | 'isFlatTile' | 'isCoplanarTile'>;
@@ -34,4 +36,11 @@ export interface CityView extends Pick<World, 'isWater' | 'getMilestone' | 'getL
   getWaterMap(): { isWatered(x: number, y: number): boolean };
   getTrafficMap(): { getCongestion(x: number, y: number): number };
   getLandValue(): { getValue(x: number, y: number): number };
+}
+
+/** Tile whose ground is drawn at `point` in world px, or null beyond the edge of the map. */
+export function groundAt(point: ScreenCoord, city: CityView): TileCoord | null {
+  const map = city.getMap();
+  const tile = screenToTileWithTerrain(point, city.getTerrain(), map.getWidth(), map.getHeight());
+  return map.getTile(tile.x, tile.y) && tile;
 }
