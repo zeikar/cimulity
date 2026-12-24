@@ -1,4 +1,4 @@
-// tileText: what the panel for a clicked tile says, by kind of tile. Pure, so the wording stays under test.
+// tileText: what the panel for a clicked tile says, by kind of tile, and the strip of the Services view. Pure, so the wording stays under test.
 
 import type { BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
@@ -12,6 +12,7 @@ import { TileType } from '@/game/core/Tile';
 import { structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
+import type { StripText } from './actionText';
 import { toolLockedUntil } from './milestoneStatus';
 import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
 
@@ -45,6 +46,14 @@ const SERVICE_NAMES: Record<(typeof SERVICES)[number], string> = {
   hospital: TOOL_INFO[Tool.HOSPITAL].name,
   school: TOOL_INFO[Tool.SCHOOL].name,
 };
+
+/** The strip while Select is held in the Services view, whose colours only count. `info` is the tile under the pointer, or the clicked one. */
+export function servicesStrip(info: TileInfo | null): StripText {
+  if (!info?.building) return { tone: 'plain', text: 'Services Select a building to see which it lacks.' };
+  const covered = [info.serviceCovered, info.fireServiceCovered, info.hospitalServiceCovered, info.schoolServiceCovered];
+  const missing = SERVICES.filter((_, i) => !covered[i]).map((service) => `no ${SERVICE_NAMES[service].toLowerCase()}`).join(', ');
+  return missing === '' ? { tone: 'plain', text: 'Services All 4 reach this building.' } : { tone: 'warn', text: `Services N${missing.slice(1)}.` };
+}
 
 const DENSITY_NAMES = ['Low', 'Medium', 'High'] as const;
 

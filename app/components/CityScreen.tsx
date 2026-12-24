@@ -27,6 +27,7 @@ import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
 import { lockedToolMessage } from '@/app/hooks/milestoneStatus';
+import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
 import type { TaxRate } from '@/game/core/taxes';
@@ -62,6 +63,12 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // React state is the single source of truth for the active data-view overlay.
   // useState's setter is already stable so no useCallback is needed.
   const [dataView, setDataView] = useState<DataView>('none');
+  /** Tile under the mouse, kept only in the Services view: elsewhere nothing reads it, and every move would render React. */
+  const [hovered, setHovered] = useState<TileCoord | null>(null);
+  const handleDataView = (view: DataView) => {
+    setDataView(view);
+    setHovered(null);
+  };
 
   const speedCommandRef = useRef<((m: 1 | 2 | 3) => void) | null>(null);
   const pauseCommandRef = useRef<(() => void) | null>(null);
@@ -171,6 +178,10 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const { labor, budget, migration, milestone } = cityStatus(sim, statsSamples);
   const lockedText = lockedToolMessage(currentTool, sim.population, sim.milestone, sim.missingForNext);
 
+  const services = dataView === 'services' && currentTool === Tool.SELECT
+    ? servicesStrip(hovered ? inspectTile(getWorld(), hovered) : inspect?.info ?? null)
+    : null;
+
   const dismissMilestone = useCallback(() => setReachedMilestone(null), []);
 
   const clearRefused = useCallback(() => setRefused(null), []);
@@ -189,6 +200,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   return (
     <div className="fixed inset-0 overflow-hidden" style={{ backgroundColor: `#${BACKGROUND_COLOR.toString(16)}` }}>
       <GameCanvas
+        onTileHover={dataView === 'services' ? setHovered : undefined}
         onTileClick={setSelectedTile}
         onTileInspect={handleTileInspect}
         onFpsUpdate={handleFpsUpdate}
@@ -240,7 +252,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             <GoalCard status={milestone} reached={reachedMilestone} population={sim.population} onDismiss={dismissMilestone} onShow={handleShow} panelOpen={showing !== null} />
             {inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:row-start-2' : right}`} onClose={closePanel} />}
           </div>
-          {showing === 'data' && <DataViewPanel active={dataView} onSelect={setDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
+          {showing === 'data' && <DataViewPanel active={dataView} onSelect={handleDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}
           {IS_DEV && (
             <DebugPanel
@@ -258,7 +270,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           )}
         </div>
         <div className="flex shrink-0 flex-col items-center sm:gap-1.5 sm:px-2 sm:pb-2">
-          <ToolStrip tool={currentTool} city={sim} plan={plan} lockedText={lockedText} />
+          <ToolStrip tool={currentTool} city={sim} plan={plan} lockedText={lockedText} services={services} />
           <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} money={sim.money} city={sim} />
         </div>
         <StatusBar className="pointer-events-auto hidden roomy:flex" />

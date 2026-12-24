@@ -169,7 +169,7 @@ A press that travels 8 px or more with Select or a placed building other than a 
 
 **Let time pass:** press `3` for 3× speed and `page.waitForTimeout(...)`. Growth runs on an interval, so a city needs real ticks before buildings appear, level up, or go derelict. Read `__kit.state()` before and after rather than guessing.
 
-**Overlays:** the `Data` button opens the data-view selector (None/Traffic/Jobs/Utilities/Services/Land value; the colours stay on after the panel is closed); `Stats` opens the exact numbers and the charts. One panel shows at a time. Both are ordinary DOM buttons — click them by their accessible name, because a narrow window shows only their icons.
+**Overlays:** the `Data` button opens the data-view selector (None/Traffic/Jobs/Utilities/Services/Land value; the colours stay on after the panel is closed; with Select held in Services, the line above the toolbar names what the hovered or selected building lacks, for example `Services No fire, no school.`); `Stats` opens the exact numbers and the charts. One panel shows at a time. Both are ordinary DOM buttons — click them by their accessible name, because a narrow window shows only their icons.
 
 ## The rules you need to play competently
 

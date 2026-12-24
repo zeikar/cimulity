@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tileText } from './tileText';
+import { servicesStrip, tileText } from './tileText';
 import type { TileText } from './tileText';
 import { TOOL_INFO } from './toolInfo';
 import { LEVEL_THRESHOLDS } from '@/game/core/growthConstants';
@@ -130,6 +130,14 @@ describe('tileText on a building', () => {
       const { checks } = tileText(home([], {}, { [flag]: true }), TOWN);
       expect(checks!.services.map(({ passed }) => passed)).toEqual(flags.map((other) => other === flag));
     }
+  });
+
+  it('names the missing services in the Services view, also of a fully grown building', () => {
+    const covered = { serviceCovered: true, fireServiceCovered: true, hospitalServiceCovered: true, schoolServiceCovered: true };
+    expect(servicesStrip(home(['full'], {}, { ...covered, fireServiceCovered: false, schoolServiceCovered: false }))).toEqual({ tone: 'warn', text: 'Services No fire, no school.' });
+    expect(servicesStrip(home([]))).toEqual({ tone: 'warn', text: 'Services No police, no fire, no hospital, no school.' });
+    expect(servicesStrip(home([], {}, covered))).toEqual({ tone: 'plain', text: 'Services All 4 reach this building.' });
+    for (const none of [null, land]) expect(servicesStrip(none)).toEqual({ tone: 'plain', text: 'Services Select a building to see which it lacks.' });
   });
 
   it('leaves out traffic that takes nothing, and never calls a small loss 0%', () => {
