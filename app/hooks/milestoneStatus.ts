@@ -117,22 +117,23 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
 }
 
 /**
+ * Buildings without power come before all but money: a cut road can darken the whole city, and the rest can stay true for months.
  * Jobs come before services: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds.
  */
 function noticeOf({ milestone, missingForNext, missingForGrowth, offRoad, darkBuildings, nextStep, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
-  if (laborWarning !== null) return { tone: 'warn', text: laborWarning };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
-  // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
-  const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
-  if (offRoad.length === 0 && lost.length === 0) {
-    // Without a plant there is nothing to join, and the "also needs" line of a Settlement names it.
-    if (darkBuildings === 0 || missingForGrowth.includes('power_plant')) return null;
+  // Without a plant at a road there is nothing to join them to, and the lines below name the plant.
+  if (darkBuildings > 0 && !missingForGrowth.includes('power_plant') && !offRoad.includes('power_plant')) {
     const [subject, them] = darkBuildings === 1 ? ['1 building has', 'it'] : [`${formatNumber(darkBuildings)} buildings have`, 'them'];
     return { tone: 'bad', text: `${subject} no power: join ${them} to a Power Plant by road.` };
   }
+  if (laborWarning !== null) return { tone: 'warn', text: laborWarning };
+  // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
+  const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
+  if (offRoad.length === 0 && lost.length === 0) return null;
   if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
   const text = `No road touches: ${buildingList(offRoad)}.`;
   if (lost.length === 0) return { tone: 'bad', text: `${text} ${offRoad.length === 1 ? 'It does' : 'They do'} nothing yet.` };

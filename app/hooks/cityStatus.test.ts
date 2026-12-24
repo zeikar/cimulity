@@ -345,6 +345,8 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.build([tool, 27, 11]).card.advice).toBe(sentence);
     expect(city.build([BULLDOZE, 27, 11], [ROAD, 10, 29, 14, 29]).card.advice).toMatch(/has no power: join/);
     expect(city.build([BULLDOZE, 10, 30, 13, 31]).card.advice).toBe(more);
+    // A road would not help land that lies on a slope from end to end.
+    expect(city.build([TERRAIN_UP, 10, 32, 14, 32], [tool, 10, 31, 14, 31]).card.advice).toBe(sentence.replace('Some', 'Marked').replace('needs a road beside it.', 'is on a slope. Bulldoze it, zone flat land.'));
   });
 
   it('asks to join open jobs by road, not for more of them', () => {
@@ -365,8 +367,23 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.build([BULLDOZE, 18, 8]).card.notice?.text).toBe('4 buildings have no power: join them to a Power Plant by road.');
     expect(city.card.needs).toBe('Town also needs: Fire.');
     city.world.setMilestone(2);
-    expect(city.run(1).card.notice?.text).toBe('Buildings cannot grow without: Fire.');
-    expect(city.build([Tool.FIRE_STATION, 18, 8], [ROAD, 25, 10]).card.notice).toBeNull();
+    expect(city.run(1).card.notice?.text).toBe('4 buildings have no power: join them to a Power Plant by road.');
+    expect(city.build([ROAD, 25, 10]).card.notice?.text).toBe('Buildings cannot grow without: Fire.');
+    expect(city.build([Tool.FIRE_STATION, 18, 8]).card.notice).toBeNull();
+  });
+
+  it.each<[string, Action[], RegExp]>([
+    ['a building that no road touches', [...FULL, [Tool.WATER_TOWER, 35, 35]], /^No road touches: Water Tower/],
+    ['people without jobs', [[HOMES, 14, 11, 20, 12]], /of workers have no job/],
+  ])('counts the buildings without power before it speaks of %s', (_, actions, other) => {
+    const city = new City(1).build(STREET, PLANT, ...actions).run(4 * ZONE_GROWTH_INTERVAL);
+    expect(city.card.notice?.text).toMatch(other);
+    // The plant keeps the end of its road.
+    city.build([BULLDOZE, 12, 10]);
+    const dark = /^\d+ buildings have no power: join them to a Power Plant by road\.$/;
+    expect(city.card.notice?.text).toMatch(dark);
+    city.run(4 * ZONE_GROWTH_INTERVAL, () => expect(city.card.notice?.text).toMatch(dark));
+    expect(city.build([ROAD, 12, 10]).card.notice?.text).toMatch(other);
   });
 
   it('keeps a sentence while it is still true, and asks for both when the opposite is wanted until one side lasts', () => {
