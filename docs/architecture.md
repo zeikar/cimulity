@@ -109,6 +109,7 @@ cimulity/
 │   │   ├── taxText.ts            # The tax buttons of Stats and what each rate does
 │   │   ├── milestoneStatus.ts    # Goal card lines and every milestone/locked-tool sentence
 │   │   ├── migrationStatus.ts    # "Homes fill" text, and whether happiness has slowed homes for a while
+│   │   ├── chartScale.ts         # The scale of the Stats charts: automatic, with a least span
 │   │   └── sampleStats.ts        # Time series for Stats and the warnings that wait: append, same-tick replace, restart
 │   ├── page.tsx                  # Home screen, game or OtherTabScreen
 │   ├── layout.tsx                # Root layout

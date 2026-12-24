@@ -8,7 +8,7 @@ import type { LaborStatus } from '@/app/hooks/laborStatus';
 import type { MigrationStatus } from '@/app/hooks/migrationStatus';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { taxText } from '@/app/hooks/taxText';
-import { formatNumber, percentDown } from '@/app/hooks/toolInfo';
+import { formatNumber, percentDown, shortPrice } from '@/app/hooks/toolInfo';
 import { StatChart } from './StatChart';
 import { BUTTON, ON, Panel, Row } from './ui';
 
@@ -70,12 +70,12 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       {/* Population and jobs both sum buildingCapacity(), so population is workers plus jobs, not only the people who live here. */}
       <p className="pt-0.5 text-[12px] text-dim">Population counts homes and workplaces.</p>
       <div className="mt-1.5 border-t border-line" />
-      <StatChart label="Population" color="var(--color-zone-r)" values={samples.map((s) => s.population)} format={formatNumber} />
-      <StatChart label="Money" color="var(--color-zone-c)" values={samples.map((s) => s.money)} format={formatNumber} />
-      <StatChart label="Happiness" color="var(--color-warn)" values={samples.map((s) => s.happiness)} format={percentDown} />
-      {/* Every chart is drawn between its own lowest and highest value, so compare the time of two bumps, not their height. */}
-      <StatChart label="Traffic" color="var(--color-bad)" values={samples.map((s) => s.congestion)} format={percent} />
-      <StatChart label="Unemployment" color="#c792ea" values={samples.map((s) => s.unemploymentRate)} format={percent} />
+      {/* Every chart has its own scale, so compare the time of two bumps, not their height. The dim numbers are its lowest and highest value. */}
+      <StatChart label="Population" color="var(--color-zone-r)" values={samples.map((s) => s.population)} kind="amount" format={formatNumber} formatRange={shortPrice} />
+      <StatChart label="Money" color="var(--color-zone-c)" values={samples.map((s) => s.money)} kind="amount" format={formatNumber} formatRange={shortPrice} />
+      <StatChart label="Happiness" color="var(--color-warn)" values={samples.map((s) => s.happiness)} kind="share" format={percentDown} />
+      <StatChart label="Traffic" color="var(--color-bad)" values={samples.map((s) => s.congestion)} kind="share" format={percent} />
+      <StatChart label="Unemployment" color="#c792ea" values={samples.map((s) => s.unemploymentRate)} kind="share" format={percent} />
     </Panel>
   );
 }
