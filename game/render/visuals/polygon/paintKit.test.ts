@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphicsContext } from 'pixi.js';
+import { MITER_LIMIT } from '@/game/render/buildingPick';
 import type { Shape } from './buildingKit';
 import { paintFaces } from './paintKit';
 
@@ -28,6 +29,11 @@ describe('paintFaces', () => {
 
   it('paints the same points in the same colours and order as every shape by itself', () => {
     expect(painted([paintFaces({ shapes })])).toEqual(painted(shapes.map((shape) => paintFaces({ shapes: [shape] }))));
+  });
+
+  it('draws no corner longer than the pointer knows, or the outline of a flat roof ends in needles', () => {
+    const limits = paintFaces({ shapes }).instructions.flatMap(({ action, data }) => (action === 'stroke' ? [data.style.miterLimit] : []));
+    expect(new Set(limits)).toEqual(new Set([MITER_LIMIT]));
   });
 
   it('has one fill or stroke for shapes of one look that follow each other', () => {

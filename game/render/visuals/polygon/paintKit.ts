@@ -3,7 +3,7 @@ import { OUTLINE_ALPHA, SHADOW_COLOR, SHADOW_LAYERS, ink } from '../style/tone';
 import { shadowPolygons } from './cubeDropShadow';
 import type { Point } from './massingGeometry';
 import type { BuildingKit, Mass } from './buildingKit';
-import { OUTLINE_PX } from '@/game/render/buildingPick';
+import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
 
 /** Shadows lie on the ground, below every building in the same container. */
@@ -21,11 +21,11 @@ export function paintFaces(kit: Pick<BuildingKit, 'shapes'>): GraphicsContext {
     const next = kit.shapes[i + 1];
     if (next && !outline && !next.outline && next.color === color && next.line === line && (next.alpha ?? 1) === alpha) return;
     if (line !== undefined) {
-      ctx.stroke({ color, width: line, alpha });
+      ctx.stroke({ color, width: line, alpha, miterLimit: MITER_LIMIT });
       return;
     }
     ctx.fill({ color, alpha });
-    if (outline) ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA });
+    if (outline) ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
   });
   return ctx;
 }

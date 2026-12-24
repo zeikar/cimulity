@@ -13,7 +13,7 @@ import {
 } from './centralStationGeometry';
 import type { Point } from './massingGeometry';
 import { hash01 } from './buildingKit';
-import { OUTLINE_PX } from '@/game/render/buildingPick';
+import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { STATION } from '../style/buildingColors';
 import { inShade, ink, LIGHT, OUTLINE_ALPHA } from '../style/tone';
 
@@ -32,7 +32,7 @@ function fill(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number)
 
 function drawPoly(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
   fill(ctx, points, color);
-  ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA });
+  ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
 }
 
 /** Cream surround with glass (or a door) inside it. */

@@ -277,7 +277,8 @@ const TOWERS: readonly Tower[] = [
     floors(k, k.wedge(r, z0, low, top - z0, axis, s.steel, s.steel), 0, low, 10, glass);
     glassRoof(k, r, z0 + low, top, axis, s);
     const [x, y] = [r.x0 + 0.06, r.y0 + 0.06];
-    k.line([k.point(x, y, top - 2), k.point(x, y, top + 16)], MAST, 1.6);
+    // Dark: before a pale tower the lamp would hang in the air.
+    k.line([k.point(x, y, top - 2), k.point(x, y, top + 16)], METAL_DARK, 1.6);
     k.round(x, y, [[top + 15, 0.03, SIGNS[0]], [top + 18, 0.03, 0]], SIGNS[0], 5);
   },
   // Round, with a lit ring and a dome.

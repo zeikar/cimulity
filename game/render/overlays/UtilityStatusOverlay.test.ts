@@ -133,7 +133,7 @@ describe('UtilityStatusOverlay', () => {
     tiles.destroy();
   });
 
-  it('has one icon for an area without a road, and leaves tiles on a slope to the mark in the ground', () => {
+  it('has one icon for an area without a road, and for tiles on a slope one above everything built, at every zoom', () => {
     const world = new World(8, 8, { regenerate: false });
     executeDrag(Tool.ROAD, { x: 0, y: 3 }, { x: 7, y: 3 }, world);
     executeClick(Tool.POWER_PLANT, { x: 0, y: 1 }, world);
@@ -148,7 +148,7 @@ describe('UtilityStatusOverlay', () => {
       tiles.markDirty();
       tiles.render(world);
       overlay.render(world, tiles.getDepthOrder(), undefined, new Construction(), zoom);
-      expect(above.children).toHaveLength(0);
+      expect(above.children.map(({ visible }) => visible)).toEqual([true]);
       return buildings.children.filter(({ visible }) => visible).length;
     };
     // Tile 3 is flat and powered, 5 is a ramp, and the uneven ground between takes no zone.

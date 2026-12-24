@@ -38,7 +38,7 @@ export class GroundDetails {
     ground.addChild(this.walls, this.tufts);
   }
 
-  /** `revision` counts the changes of the city. */
+  /** `revision` counts the changes of roads, structures and terrain. */
   render(world: CityView, revision: number, bounds: VisibleTileBounds['terrain'], zoom: number): void {
     const tuftAlpha = clamp01((zoom - TUFT_FADE[0]) / (TUFT_FADE[1] - TUFT_FADE[0]));
     this.tufts.alpha = tuftAlpha;

@@ -5,16 +5,17 @@ import type { TileCoord } from '@/game/types/coordinates';
 /** An area of more tiles than one block of this side has gets a sign in every such block. */
 const BLOCK = 4;
 
-/** The tile nearest to the middle of `tiles`. */
-function middleOf(tiles: readonly TileCoord[]): TileCoord {
+/** The tile nearest to the middle of `tiles`, if possible one that is `free`. */
+function middleOf(tiles: readonly TileCoord[], free: (tile: TileCoord) => boolean): TileCoord {
   const mean = (of: (tile: TileCoord) => number) => tiles.reduce((sum, tile) => sum + of(tile), 0) / tiles.length;
   const [x, y] = [mean((tile) => tile.x), mean((tile) => tile.y)];
   const far = (tile: TileCoord) => Math.hypot(tile.x - x, tile.y - y);
-  return tiles.reduce((best, tile) => (far(tile) < far(best) - 1e-9 ? tile : best));
+  const open = tiles.filter(free);
+  return (open.length > 0 ? open : tiles).reduce((best, tile) => (far(tile) < far(best) - 1e-9 ? tile : best));
 }
 
-/** One tile per connected area, or per block of a large one. */
-export function signPlaces(tiles: readonly TileCoord[]): TileCoord[] {
+/** One tile per connected area, or per block of a large one. `free`: a sign there covers nothing. */
+export function signPlaces(tiles: readonly TileCoord[], free: (tile: TileCoord) => boolean = () => true): TileCoord[] {
   const keyOf = (x: number, y: number) => `${x},${y}`;
   const left = new Map(tiles.map((tile) => [keyOf(tile.x, tile.y), tile]));
   const places: TileCoord[] = [];
@@ -30,7 +31,7 @@ export function signPlaces(tiles: readonly TileCoord[]): TileCoord[] {
       }
     }
     if (area.length <= BLOCK * BLOCK) {
-      places.push(middleOf(area));
+      places.push(middleOf(area, free));
       continue;
     }
     const blocks = new Map<string, TileCoord[]>();
@@ -40,7 +41,7 @@ export function signPlaces(tiles: readonly TileCoord[]): TileCoord[] {
     }
     // A strip at the edge of a block belongs to the sign next to it.
     const whole = [...blocks.values()].filter((block) => block.length > BLOCK);
-    places.push(...(whole.length > 0 ? whole : [area]).map(middleOf));
+    places.push(...(whole.length > 0 ? whole : [area]).map((block) => middleOf(block, free)));
   }
   return places;
 }

@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_COLORS, TRAFFIC_RAMP, greyGround } from './dataViewColors';
-import { PREVIEW_OUTLINE } from './SelectionRenderer';
+import { Container, type Graphics } from 'pixi.js';
+import { PREVIEW_OUTLINE, SelectionRenderer } from './SelectionRenderer';
 import { LOT_ALPHA } from './overlays/DataViewOverlay';
 import { contrast, GROUND, over } from './groundTestColors';
 import { BRIGHTEST, DARKEST } from './visuals/lighting';
 import { shadeColor } from './visuals/polygon/cubePalette';
+
+describe('SelectionRenderer', () => {
+  it('has stripes over refused tiles and a line of their colour round them, so that nobody needs to see the red', () => {
+    const container = new Container();
+    const renderer = new SelectionRenderer(container);
+    /** Of all that is drawn, how many fills and strokes have that colour. */
+    const dark = (rejectedTiles: { x: number; y: number }[], affectedFootprintTiles = rejectedTiles) => {
+      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, muted: false, standardColor: 0x00ff00 });
+      const drawn = (container.children as Graphics[]).flatMap(({ context }) => context.instructions)
+        .filter(({ action, data }) => action !== 'texture' && data.style.color === 0x8c1d18);
+      return ['fill', 'stroke'].map((action) => drawn.filter((instruction) => instruction.action === action).length);
+    };
+    expect(dark([])).toEqual([0, 0]);
+    const [stripes, lines] = dark([{ x: 2, y: 1 }]);
+    expect(stripes).toBeGreaterThan(2);
+    expect(lines).toBe(1);
+    // What the action would tear down is marked the same way.
+    expect(dark([], [{ x: 2, y: 1 }])).toEqual([stripes, lines]);
+    renderer.destroy();
+  });
+});
 
 describe('PREVIEW_OUTLINE', () => {
   const [edge, line] = PREVIEW_OUTLINE;

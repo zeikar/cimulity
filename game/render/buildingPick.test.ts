@@ -51,16 +51,16 @@ describe('frontmostAt', () => {
   });
 
   it('hits the edge drawn around a shape, also where a sharp corner sticks out', () => {
-    // A roof 10 px wide and 20 px high: the tip of its 1.4 px edge is 0.7 / sin(14 degrees) = 2.89 px above the ridge.
-    const roof = [{ x: 0, y: 0 }, { x: 5, y: -20 }, { x: 10, y: 0 }];
+    // A roof 10 px wide and 15 px high: the tip of its 1.4 px edge is 0.7 / sin(18.4 degrees) = 2.21 px above the ridge.
+    const roof = [{ x: 0, y: 0 }, { x: 5, y: -15 }, { x: 10, y: 0 }];
     const at = (x: number, y: number, outline: boolean) =>
       frontmostAt({ x: 100 + x, y: 50 + y }, [target({ silhouette: silhouetteOf([{ points: roof, outline }]) })]) !== null;
     expect(at(5, 0.6, true)).toBe(true);
     expect(at(5, 0.8, true)).toBe(false);
-    expect(at(5, -22.7, true)).toBe(true);
-    expect(at(5, -23, true)).toBe(false);
+    expect(at(5, -17.1, true)).toBe(true);
+    expect(at(5, -17.4, true)).toBe(false);
     expect(at(5, 0.6, false)).toBe(false);
-    expect(at(5, -22.7, false)).toBe(false);
+    expect(at(5, -17.1, false)).toBe(false);
   });
 
   it('takes the one drawn last, whatever the order it comes in', () => {

@@ -9,8 +9,8 @@ export type DrawnShape = { readonly points: ReadonlyArray<ScreenCoord>; readonly
 /** Half of it lies outside the polygon. At 1 px the lines of roofs, which rise by half a pixel per pixel, break into dots on a screen with one pixel per px. */
 export const OUTLINE_PX = 1.4;
 
-/** Pixi draws a corner pointed as long as its tip is at most this many half widths from the corner. */
-const MITER_LIMIT = 10;
+/** A corner is drawn pointed as long as its tip is at most this many half widths from the corner. More, and flat faces end in needles. */
+export const MITER_LIMIT = 4;
 
 /** What a building or a piece of track covers, in px from where its drawing is placed. The box only saves work. */
 export interface Silhouette {

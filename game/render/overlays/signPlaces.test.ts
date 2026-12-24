@@ -21,6 +21,11 @@ describe('signPlaces', () => {
     expect(line[0].y).toBe(1);
   });
 
+  it('avoids a place where a sign would cover something, unless there is no other', () => {
+    expect(signPlaces(rect(0, 0, 3, 1), ({ x }) => x !== 1)).toEqual([{ x: 0, y: 0 }]);
+    expect(signPlaces(rect(0, 0, 3, 1), () => false)).toEqual([{ x: 1, y: 0 }]);
+  });
+
   it('only names tiles that it was given', () => {
     const ring = rect(0, 0, 5, 5).filter(({ x, y }) => x === 0 || y === 0 || x === 4 || y === 4);
     for (const place of signPlaces(ring)) expect(ring).toContainEqual(place);

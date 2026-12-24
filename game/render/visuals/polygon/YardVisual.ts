@@ -23,7 +23,7 @@ function yardZIndex({ x, y }: { x: number; y: number }, terrain: TerrainView): n
 /**
  * Yard polygon: flat diamond at the cell's render height, no height. Lives in the
  * terrainContainer so the building (in buildingContainer) sits on top.
- * `open`: no building stands on this tile of the lot.
+ * `open`: no building stands on this tile of the lot, and its things are to be seen.
  */
 export function mountYardCell(
   parent: Container,

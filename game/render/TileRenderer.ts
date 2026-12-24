@@ -27,6 +27,7 @@ import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
 import { coreOf, turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
+import { LOW_VIEWS, type DataView } from './dataView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import type { FadeTarget } from './seeThrough';
@@ -36,6 +37,7 @@ import { TileType, isZoneType } from '../core/Tile';
 import { doorOf, type BuildingType } from '../core/Building';
 import { contains, lotBboxOf, type Rect } from '../core/buildingFootprint';
 import type { GameMap } from '../core/Map';
+import type { World } from '../core/World';
 import { depthAxisFromFrontage } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
 import type { BuildingVisual } from './visuals/TileVisual';
@@ -74,6 +76,20 @@ export function frontAt(map: GameMap, { x, y }: TileCoord, street: TileCoord): F
   const [door, inwards] = [doorOf(building), depthAxisFromFrontage(building.frontage)];
   return door.x === x && door.y === y && street.x === x - inwards.dx && street.y === y - inwards.dy ? 'door' : 'home';
 }
+
+/** Does the mark for zoned ground too uneven to build on lie on this tile? In core. */
+export function slopeMarkAt(core: World, { x, y }: TileCoord): boolean {
+  const [map, terrain] = [core.getMap(), core.getTerrain()];
+  const type = map.getTile(x, y)?.type;
+  return type !== undefined && isZoneType(type) && hasSlopeMark((dx, dy) => map.getTile(x + dx, y + dy)?.type === type
+    && !terrain.isFlatTile(x + dx, y + dy, (wx, wy) => core.isWater(wx, wy)), { x, y });
+}
+
+/** All of a building that the ground of its lot and the roads beside it depend on: hedges, doors and flower boxes. */
+const groundLook = ({ type, abandoned, frontage, structureRect: { x, y, w, h }, footprint }: BuildingView): string => {
+  const lot = lotBboxOf(footprint);
+  return [type, abandoned, frontage, x, y, w, h, lot.x, lot.y, lot.w, lot.h].join();
+};
 
 const BUILDING_TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
 
@@ -131,6 +147,8 @@ interface BuildingEntry {
   rect: Rect;
   grown: string;
   lot: Rect;
+  /** Its groundLook() when it was drawn. */
+  ground: string;
   resize: Resize;
 }
 
@@ -160,6 +178,10 @@ export class TileRenderer {
   private tinted = false;
   /** Drawn as low blocks. */
   private low = false;
+  /** As drawn: only without a data view do the streets have hedges, and in those of the ground the yards are bare, or their things would lie on the colours. */
+  private view: DataView = 'none';
+  /** Counts the changes of the ground, which most changes of the city are not. */
+  private groundRevision = 0;
 
   constructor(
     terrainContainer: Container,
@@ -174,7 +196,10 @@ export class TileRenderer {
   }
 
   /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
-  render(world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false, zoom = 1): void {
+  render(
+    world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false, zoom = 1,
+    view: DataView = 'none',
+  ): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
 
@@ -187,11 +212,15 @@ export class TileRenderer {
       this.low = low;
       for (const type of BUILDING_TYPES) this.registry.getBuilding(type).low = low;
     }
+    const yardsChanged = LOW_VIEWS.has(view) !== LOW_VIEWS.has(this.view);
+    const greenChanged = (view === 'none') !== (this.view === 'none');
+    this.view = view;
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
     if (cityChanged) this.depth.update(world);
 
     // Changes first, in the view of the last frame: what is built or pulled down there must be seen, also if the view moves now.
     if (redrawAll) {
+      this.groundRevision++;
       this.fullDirty = false;
       this.pendingTileChanges = [];
       this.pendingBuildingChanges = [];
@@ -200,6 +229,13 @@ export class TileRenderer {
       if (this.pendingTileChanges.length > 0) {
         const stale = new Set<number>();
         for (const { x, y } of this.pendingTileChanges) {
+          const index = y * mapWidth + x;
+          // Growth changes the level of its tiles, on which nothing beside them depends. Out of view nobody knows what was there.
+          if (this.tiles.has(index) && this.tiles.get(index)!.type === map.getTile(x, y)?.type) {
+            stale.add(index);
+            continue;
+          }
+          this.groundRevision++;
           for (const near of iterateVisibleTiles({ minX: x - 3, maxX: x + 4, minY: y - 3, maxY: y + 4 })) {
             // A road is drawn by what lies around it and around the next roads, for its pavement; a zone has a line where it ends.
             const type = map.getTile(near.x, near.y)?.type;
@@ -228,8 +264,10 @@ export class TileRenderer {
         for (const id of this.pendingBuildingChanges) {
           const building = buildings.getBuilding(id);
           const entry = this.buildingById.get(id);
-          if (entry) addGround(entry.lot);
-          if (building !== null) addGround(lotBboxOf(building.footprint));
+          if (!entry || building === null || entry.ground !== groundLook(building)) {
+            if (entry) addGround(entry.lot);
+            if (building !== null) addGround(lotBboxOf(building.footprint));
+          }
           if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
             const before = entry && { grown: entry.grown, site: this.oldSiteOf(entry) };
             this.syncBuilding(building, world);
@@ -254,6 +292,8 @@ export class TileRenderer {
         }));
       }
     }
+
+    if (greenChanged && !redrawAll) this.syncStale([...this.tiles].flatMap(([index, { type }]) => (type === TileType.ROAD ? [index] : [])), world);
 
     if (redrawAll || viewChanged) {
       // ---- Terrain ----
@@ -287,12 +327,12 @@ export class TileRenderer {
 
     // One new building can move the rank of every other, and one cut road can take the power of a
     // whole district, so all of them are looked at.
-    if (cityChanged || viewChanged || lowChanged) {
+    if (cityChanged || viewChanged || lowChanged || yardsChanged) {
       for (const [id, { displayObject, powered }] of this.buildingById) {
         const building = map.getBuildings().getBuilding(id);
         if (building === null) continue;
         displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
-        if (lowChanged || isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
+        if (lowChanged || yardsChanged || isBuildingPowered(building, world.getPowerMap()) !== powered) this.syncBuilding(building, world);
       }
     }
 
@@ -307,7 +347,7 @@ export class TileRenderer {
       this.tinted = tintOf !== null;
     }
 
-    this.groundDetails.render(world, this.depth.revision, visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() }, zoom);
+    this.groundDetails.render(world, this.groundRevision, visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() }, zoom);
     this.lastBounds = visibleBounds;
   }
 
@@ -409,15 +449,13 @@ export class TileRenderer {
     const heightAt = endlessHeights(terrain);
     const vertexHeight = (dx: number, dy: number) => heightAt(x + dx, y + dy);
     const turn = turnOf(world);
-    const fronts = type === TileType.ROAD
+    const fronts = type === TileType.ROAD && this.view === 'none'
       ? (dx: number, dy: number) => frontAt(coreOf(world).getMap(), turn.coreTile({ x: x + dx, y: y + dy }), turn.coreTile({ x, y }))
       : undefined;
     const sameZone = isZoneType(type) && map.getBuildings().getBuildingAt(x, y) === null
       ? (dx: number, dy: number) => map.getTile(x + dx, y + dy)?.type === type
       : undefined;
-    const isWater = (wx: number, wy: number) => world.isWater(wx, wy);
-    const slopeMark = sameZone !== undefined
-      && hasSlopeMark((dx, dy) => sameZone(dx, dy) && !terrain.isFlatTile(x + dx, y + dy, isWater), turn.coreTile({ x, y }));
+    const slopeMark = slopeMarkAt(coreOf(world), turn.coreTile({ x, y }));
     const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, fronts, sameZone, slopeMark };
 
     if (!existing) {
@@ -453,7 +491,7 @@ export class TileRenderer {
     };
 
     const { structureRect: rect, level, density } = building;
-    const state = { powered, rect, lot: lotBboxOf(building.footprint), grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
+    const state = { powered, rect, lot: lotBboxOf(building.footprint), ground: groundLook(building), grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
     const existing = this.buildingById.get(building.id);
     if (!existing) {
       const displayObject = visual.mount(input, this.buildingContainer);
@@ -482,7 +520,7 @@ export class TileRenderer {
     if (building.footprint.length < this.countYards(building.id)) this.unmountYardsForBuilding(building.id);
     // Mount or update yards for all footprint cells.
     for (const [i, cell] of building.footprint.entries()) {
-      const open = !contains(building.structureRect, cell);
+      const open = !LOW_VIEWS.has(this.view) && !contains(building.structureRect, cell);
       const key = `${building.id}:${i}`;
       const existing = this.yardByKey.get(key);
       if (existing) {

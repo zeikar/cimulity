@@ -210,6 +210,28 @@ describe('TileRenderer — streets', () => {
   }
   const lot = [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }];
 
+  it('is drawn again when a building beside it looks another way from the street, and not when it only grows', () => {
+    const world = street();
+    const map = world.getMap();
+    for (const { x, y } of lot) map.setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
+    const building = map.getBuildings().addBuilding({ ...home, footprint: lot, anchor: lot[0], frontage: 'S', structureRect: { x: 1, y: 2, w: 2, h: 1 } })!;
+    const visual = makeStubTerrainVisual();
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), makeStubRegistry(visual));
+    renderer.render(world);
+    const redrawn = () => {
+      visual.updates.length = 0;
+      renderer.markBuildingsChanged([building.id]);
+      renderer.render(world);
+      return visual.updates.map(({ x, y }) => `${x},${y}`).sort();
+    };
+    building.level = 2;
+    for (const { x, y } of lot) map.setTile(x, y, { ...map.getTile(x, y)!, level: 2 });
+    renderer.markTilesChanged(lot);
+    expect(redrawn()).toEqual(['1,1', '1,2', '2,1', '2,2']);
+    building.abandoned = true;
+    expect(redrawn()).toEqual(expect.arrayContaining(['1,3', '2,3']));
+  });
+
   it('tells the road what stands beside it, with the door on one tile only', () => {
     const world = street();
     const map = world.getMap();

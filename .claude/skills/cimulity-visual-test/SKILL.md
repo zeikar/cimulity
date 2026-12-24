@@ -85,7 +85,7 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 - It shows the milestone message at the top left and makes the unlocked toolbar buttons pulse in green for 10 seconds. Click `Dismiss` (or wait 20 seconds) before taking a screenshot, and wait for the pulse to end if the toolbar matters.
 - `dev.resetWorld()`, `dev.resetFlat()` and `dev.regenerateTerrain()` go back to Settlement (0), so call it after them.
 - Missing-water badges are only drawn from Village (1) up, so a badge check needs at least `setMilestone(1)`.
-- An empty zone tile shows one mark on the ground: an orange ramp on a slope, else a road where none reaches it, else a bolt.
+- Every empty zone tile has a faint sign of its use on the ground (house, awning, factory), and a pale line runs round the area. What the land lacks stands on it once per connected area, or once per 4 x 4 block of a large one, as a brown sign on a small cream plate, from zoom 0.5 up: a road where none reaches it, else a bolt. Too uneven ground has a brown ramp on a cream plate in the front corner of every second such tile, and one ramp sign per area above all buildings, at every zoom.
 - `seedScene` neither sets nor removes tracks. Set each tile with `world.getRails().set(x, y, true)`, never one with more than two others beside it, then call `world.markTrafficDirty()` and `dev.markDirty()`. A train runs only on a line that touches two central stations, and not below zoom 0.42 or in a data view.
 
 **Standard "all zone types × multiple levels" scene** (use as template):

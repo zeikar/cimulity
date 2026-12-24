@@ -109,6 +109,37 @@ describe('DecorationRenderer', () => {
     expect(grey.has('bench')).toBe(true);
   });
 
+  it('fades lamps and planters with the zoom', () => {
+    const faded = drawn(town(), 0, 0.6).filter(({ sprite }) => sprite.alpha < 1);
+    expect(kinds(faded)).toEqual(new Set(['lamp', 'planter']));
+    for (const { sprite } of faded) expect(sprite.alpha).toBeCloseTo(0.4);
+  });
+
+  it('does not fade a tree that takes the place of a lamp', () => {
+    // A junction between four empty zones, of which the one with the lamp becomes a meadow.
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    const map = world.getMap();
+    for (let y = 5; y < 14; y++) for (let x = 5; x < 14; x++) map.setTile(x, y, createTile(x, y, x === 9 || y === 9 ? TileType.ROAD : TileType.ZONE_INDUSTRIAL));
+    const container = new Container();
+    const renderer = new DecorationRenderer(container);
+    const depth = new DepthOrder();
+    depth.update(world);
+    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+    const cornerOf = ({ x, y }: Sprite) => {
+      const place = screenToTileRaw(x, y - tileToScreenWithHeight({ x: 0, y: 0 }, world.getTerrain().getRenderHeight(1, 1)).y);
+      return { x: place.x > 9.5 ? 10 : 8, y: place.y > 9.5 ? 10 : 8, inside: Math.max(Math.abs(place.x - 9.5), Math.abs(place.y - 9.5)) < 0.5 };
+    };
+    renderer.render(world, depth, { terrain: all, buildings: all }, false, 0.6);
+    const lamp = (container.children as Sprite[]).find((sprite) => cornerOf(sprite).inside)!;
+    expect([lamp.texture.label, lamp.alpha.toFixed(1)]).toEqual(['lamp', '0.4']);
+    const { x, y } = cornerOf(lamp);
+    map.setTile(x, y, createTile(x, y, TileType.GRASS));
+    depth.update(world);
+    renderer.render(world, depth, { terrain: all, buildings: all }, false, 0.6);
+    expect([lamp.texture.label, lamp.alpha]).toEqual(['tree-street', 1]);
+    renderer.destroy();
+  });
+
   it('moves with a part of the city that changes', () => {
     const world = town();
     const depth = new DepthOrder();

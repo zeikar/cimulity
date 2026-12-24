@@ -108,10 +108,10 @@ export class DecorationRenderer {
     // Every time, in case terrain elevation changed under the tile.
     sprite.position.set(at.x, at.y);
     sprite.zIndex = zIndex;
-    if (kind === 'lamp' || kind === 'planter') {
-      sprite.alpha = this.lampAlpha;
-      this.lamps.push(sprite);
-    }
+    // Every time, because a tree can take the place of a lamp.
+    const fades = kind === 'lamp' || kind === 'planter';
+    sprite.alpha = fades ? this.lampAlpha : 1;
+    if (fades) this.lamps.push(sprite);
   }
 
   /** `grey`: a data view is on. */

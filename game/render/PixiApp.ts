@@ -286,7 +286,7 @@ export class PixiApp {
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR
           : low ? (building: BuildingView) => reached?.(building) ?? (building.abandoned ? ABANDONED_COLOR : USE_COLORS[building.type])
           : reached;
-        this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom());
+        this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom(), this.dataView);
       }
       if (this.camera && this.app) {
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
