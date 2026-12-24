@@ -145,6 +145,8 @@ export class StructureRenderer {
         entry.body.context = context;
         entry.body.tint = grey ? NO_DATA_COLOR : 0xffffff;
       }
+      // Seen from another side, another tile of it comes first.
+      entry.anchor = structure.anchor;
       const { x, y } = structure.anchor;
       const screen = tileToScreenWithHeight(structure.anchor, terrain.getRenderHeight(x, y));
       entry.body.position.set(screen.x, screen.y);

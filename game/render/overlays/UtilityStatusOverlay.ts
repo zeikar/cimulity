@@ -35,7 +35,8 @@
  */
 
 import { Graphics, Container } from 'pixi.js';
-import type { World } from '@/game/core/World';
+import { coreOf, turnOf, type BuildingView, type CityView } from '../cityView';
+import type { Turn } from '../turn';
 import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
 import { requiredMilestone } from '@/game/core/milestones';
@@ -48,7 +49,6 @@ import type { VisualRegistry } from '../visuals/visualRegistry';
 import { tileToScreenWithHeight, ISO_CONFIG } from '../IsoTransform';
 import { isZoneType } from '@/game/core/Tile';
 import { classifyEmptyZoneSpawnBlock } from '@/game/core/zoneGrowth';
-import type { Building } from '@/game/core/Building';
 import type { BuildingVisualInput } from '../visuals/TileVisual';
 
 // Lightning-bolt polygon points in local coordinates (centered roughly at 0,0).
@@ -153,7 +153,7 @@ function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   else drawRoad(gfx);
 }
 
-function buildingToVisualInput(building: Building, renderHeight: number, powered: boolean): BuildingVisualInput {
+function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn): BuildingVisualInput {
   return {
     buildingId: building.id,
     type: building.type,
@@ -161,6 +161,7 @@ function buildingToVisualInput(building: Building, renderHeight: number, powered
     density: building.density,
     structureRect: building.structureRect,
     frontage: building.frontage,
+    turn,
     renderHeight,
     abandoned: building.abandoned,
     powered,
@@ -185,7 +186,7 @@ export class UtilityStatusOverlay {
     this.registry = registry;
   }
 
-  render(world: World, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, construction: Construction): void {
+  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, construction: Construction): void {
     const pw = world.getPowerMap();
     const wm = world.getWaterMap();
     const map = world.getMap();
@@ -232,7 +233,7 @@ export class UtilityStatusOverlay {
       // Stand the icon on the roof.
       const buildingVisual = this.registry.getBuilding(building.type);
       const renderHeight = terrain.getRenderHeight(building.structureRect.x, building.structureRect.y);
-      const input = buildingToVisualInput(building, renderHeight, powered);
+      const input = buildingToVisualInput(building, renderHeight, powered, turnOf(world));
       const { x, y } = buildingVisual.getBadgePoint(input);
       gfx.position.set(x, y - 6);
       // Not before the roof is up. By its opacity: adding it only then would make Pixi collect the whole stage again.
@@ -259,7 +260,9 @@ export class UtilityStatusOverlay {
       ? visibleBounds.terrain
       : { minX: 0, maxX: width, minY: 0, maxY: height };
     const halfTileH = ISO_CONFIG.TILE_HEIGHT / 2;
-    const isPoweredAt = (px: number, py: number) => pw.isPowered(px, py);
+    // Why nothing grows is a question to core, and its answer has no direction.
+    const core = coreOf(world);
+    const isPoweredAt = (px: number, py: number) => core.getPowerMap().isPowered(px, py);
     const isWaterAt = (px: number, py: number) => world.isWater(px, py);
     const needsZoneIcon = new Set<number>();
 
@@ -268,7 +271,7 @@ export class UtilityStatusOverlay {
       if (!tile || !isZoneType(tile.type)) continue;
       if (map.getBuildings().getBuildingAt(x, y) !== null) continue; // occupied — handled above
 
-      const block = terrain.isFlatTile(x, y, isWaterAt) ? classifyEmptyZoneSpawnBlock({ x, y }, world, isPoweredAt) : 'slope';
+      const block = terrain.isFlatTile(x, y, isWaterAt) ? classifyEmptyZoneSpawnBlock(turnOf(world).coreTile({ x, y }), core, isPoweredAt) : 'slope';
       if (block === null) continue; // will spawn, or only demand or a slope in between blocks it → no cue
       const kind: GlyphKind = block === 'power' ? 'bolt' : block;
 

@@ -6,11 +6,13 @@ import { TileType } from '../core/Tile';
 import { World } from '../core/World';
 import { frontmostAt } from '../render/buildingPick';
 import type { DataView } from '../render/dataView';
+import { groundAt, seenFrom } from '../render/cityView';
 import { screenToTileWithTerrain } from '../render/IsoTransform';
 import { RailRenderer } from '../render/RailRenderer';
 import { SeeThrough, pointsToSee } from '../render/seeThrough';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
+import { NOT_TURNED, Turn, type Direction } from '../render/turn';
 import { fracToLocal } from '../render/visuals/polygon/massingGeometry';
 import { ELEVATION_HEIGHT } from '../core/Terrain';
 import { Tool } from '../tools/Tool';
@@ -21,25 +23,28 @@ import { CITY, place } from './happinessTestTown';
 
 const SIZE = 16;
 
-function setup() {
+function setup(direction: Direction = 0) {
   const world = new World(SIZE, SIZE, { regenerate: false });
   world.setMilestone(CITY);
   world.setMoney(1_000_000);
+  const turn = direction === 0 ? NOT_TURNED : new Turn(direction, SIZE, SIZE);
+  const city = seenFrom(world, turn);
   const built = new Container();
   const tiles = new TileRenderer(new Container(), built);
   const structures = new StructureRenderer(built);
   const rails = new RailRenderer(built);
   const render = (view: DataView = 'none') => {
     tiles.markDirty();
-    tiles.render(world);
-    structures.render(world, tiles.getDepthOrder(), undefined, view);
-    rails.render(world, tiles.getDepthOrder(), view);
+    tiles.render(city);
+    structures.render(city, tiles.getDepthOrder(), undefined, view);
+    rails.render(city, tiles.getDepthOrder(), view);
   };
   /** The tile that a tool acts on, as PixiApp, GameSession and PointerHandler find it together. */
   const target = (tool: Tool, point: ScreenCoord, hold = new DeckHold(), zoom = 1, see = new SeeThrough()) => {
-    const solid = [...tiles.pickTargets(world), ...structures.pickTargets(world)].filter((building) => !see.isFaded(building));
-    const meant = meantByDrawn(tool, frontmostAt(point, [...solid, ...rails.pickTargets(world)]), world);
-    return hold.pick(tool, meant, point, zoom, world) ?? screenToTileWithTerrain(point, world.getTerrain(), SIZE, SIZE);
+    const solid = [...tiles.pickTargets(city), ...structures.pickTargets(city)].filter((building) => !see.isFaded(building));
+    const drawn = frontmostAt(point, [...solid, ...rails.pickTargets(city)]);
+    const meant = meantByDrawn(tool, drawn && turn.coreTile(drawn), world);
+    return hold.pick(tool, meant, point, zoom, world) ?? groundAt(point, city)!;
   };
   /** The same once the pointer has rested there for some frames, each of which picks again and then fades what hides that tile. */
   const settled = (tool: Tool, point: ScreenCoord) => {
@@ -56,7 +61,7 @@ function setup() {
   };
   /** Point `lift` px above ground point (x, y), which is in tiles. */
   const above = (x: number, y: number, lift: number) => fracToLocal(x, y, lift + world.getTerrain().getRenderHeight(0, 0) * ELEVATION_HEIGHT);
-  return { world, rails, render, target, settled, above };
+  return { world, turn, rails, render, target, settled, above };
 }
 
 const DECK = 26;
@@ -83,6 +88,21 @@ describe('pointing at a drawn track', () => {
     // Before the next frame a bulldozed track is still on the screen.
     executeClick(Tool.BULLDOZE, at(6, 8), world);
     expect(target(Tool.BULLDOZE, above(6.5, 8.5, DECK))).toEqual(at(5, 7));
+  });
+
+  it('means the same tile of the city from every side, and the ground behind the deck as seen from there', () => {
+    for (const direction of [0, 1, 2, 3] as const) {
+      const { world, turn, render, target, above } = setup(direction);
+      executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+      render();
+      for (const x of [4, 5, 6, 7, 8]) {
+        const seen = turn.tile(at(x, 8));
+        const point = above(seen.x + 0.5, seen.y + 0.5, DECK);
+        for (const tool of [Tool.BULLDOZE, Tool.RAIL, Tool.SELECT]) expect(target(tool, point), `${tool} ${x}, side ${direction}`).toEqual(at(x, 8));
+        const behind = turn.coreTile(at(seen.x - 1, seen.y - 1));
+        for (const tool of [Tool.ROAD, Tool.PARK, Tool.TERRAIN_UP]) expect(target(tool, point), `${tool} ${x}, side ${direction}`).toEqual(behind);
+      }
+    }
   });
 
   it('bulldozes the track and not the station behind it', () => {

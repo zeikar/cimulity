@@ -17,7 +17,7 @@
 
 import { Container, Sprite } from 'pixi.js';
 import type { Texture } from 'pixi.js';
-import type { World } from '@/game/core/World';
+import { coreOf, turnOf, type CityView } from './cityView';
 import { tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
 import { isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
@@ -101,7 +101,7 @@ export class DecorationRenderer {
   }
 
   /** `grey`: a data view is on. */
-  render(world: World, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean): void {
+  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean): void {
     this.grey = grey;
     const structureMap = world.getStructureMap();
     const terrain = world.getTerrain();
@@ -133,19 +133,24 @@ export class DecorationRenderer {
     }
 
     // ── Street-tree pass ──────────────────────────────────────────────────────
-    const map = world.getMap();
+    // A tree belongs to a place in core and leans the same way over the ground: seen from another side, it stands where it stood.
+    const core = coreOf(world);
+    const turn = turnOf(world);
+    const map = core.getMap();
     const isRoad = (x: number, y: number): boolean =>
       map.getTile(x, y)?.type === TileType.ROAD;
     // A tree would grow through the deck of a track.
     const isPlainGrass = (x: number, y: number): boolean =>
-      map.getTile(x, y)?.type === TileType.GRASS && !world.isWater(x, y) && structureMap.getStructureAt(x, y) === null && !world.getRails().has(x, y);
+      map.getTile(x, y)?.type === TileType.GRASS && !core.isWater(x, y) && core.getStructureMap().getStructureAt(x, y) === null && !core.getRails().has(x, y);
 
     for (const { x, y } of iterateVisibleTiles(visibleBounds.buildings)) {
-      const candidate = streetTreeForCell(x, y, isRoad, isPlainGrass);
+      const [coreX, coreY] = [turn.coreX(x, y), turn.coreY(x, y)];
+      const candidate = streetTreeForCell(coreX, coreY, isRoad, isPlainGrass);
       if (candidate !== null) {
         const screen = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
-        const posX = screen.x + candidate.dx;
-        const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + candidate.dy;
+        const lean = turn.offset({ x: candidate.dx, y: candidate.dy });
+        const posX = screen.x + lean.x;
+        const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + lean.y;
         const zIndex = depth.zIndexAt(x, y);
         this.mountOrUpdate(candidate.key, getTreeTexture(candidate.variant), posX, posY, zIndex, visibleKeys, STREET_TREE_SCALE);
         continue;
@@ -154,14 +159,15 @@ export class DecorationRenderer {
       // Empty-land pass: only reached when no street tree here. Resolve trees
       // before the screen projection so the terrain read stays off the hot path
       // for the majority of (non-grass) tiles, which yield no trees.
-      const landTrees = landTreesForCell(x, y, isRoad, isPlainGrass);
+      const landTrees = landTreesForCell(coreX, coreY, isRoad, isPlainGrass);
       if (landTrees.length === 0) continue;
       const screen = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
       const baseZ = depth.zIndexAt(x, y);
       for (const tree of landTrees) {
-        const posX = screen.x + tree.dx;
-        const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + tree.dy;
-        const zIndex = baseZ + tree.dy * WITHIN_TILE_DEPTH;
+        const lean = turn.offset({ x: tree.dx, y: tree.dy });
+        const posX = screen.x + lean.x;
+        const posY = screen.y + ISO_CONFIG.TILE_HEIGHT / 2 + lean.y;
+        const zIndex = baseZ + lean.y * WITHIN_TILE_DEPTH;
         this.mountOrUpdate(tree.key, getTreeTexture(tree.variant), posX, posY, zIndex, visibleKeys);
       }
     }

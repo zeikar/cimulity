@@ -25,7 +25,7 @@ import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
-import type { BuildingView, CityView, MapView, TerrainView } from './cityView';
+import { turnOf, type BuildingView, type CityView, type MapView, type TerrainView } from './cityView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import type { FadeTarget } from './seeThrough';
@@ -38,6 +38,7 @@ import type { BuildingVisual } from './visuals/TileVisual';
 import type { VisibleTileBounds } from './viewportCulling';
 import { iterateVisibleTiles, isBuildingVisible } from './viewportCulling';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
+import type { Turn } from './turn';
 
 /**
  * Player-placed structure types that count as DEVELOPED land for sidewalk-apron probing.
@@ -121,7 +122,7 @@ export class TileRenderer {
   private tiles: Map<number, TileEntry> = new Map();
   /** building id → mounted building entry */
   private buildingById: Map<number, BuildingEntry> = new Map();
-  /** `${buildingId}:${x}:${y}` → yard Graphics for ALL lot (footprint) cells of a building */
+  /** `${buildingId}:${index in footprint}` → yard Graphics for ALL lot (footprint) cells of a building */
   private yardByKey: Map<string, { gfx: Graphics; type: BuildingType }> = new Map();
   /** Set by markDirty() — redraws everything in view on the next render(). */
   private fullDirty: boolean = true;
@@ -391,6 +392,7 @@ export class TileRenderer {
       density: building.density,
       structureRect: building.structureRect,
       frontage: building.frontage,
+      turn: turnOf(world),
       renderHeight: terrain.getRenderHeight(building.structureRect.x, building.structureRect.y),
       abandoned: building.abandoned,
       powered,
@@ -423,8 +425,8 @@ export class TileRenderer {
    * The building (in buildingContainer) draws on top, so its margin reveals the yard underneath. */
   private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView): void {
     // Mount or update yards for all footprint cells.
-    for (const cell of building.footprint) {
-      const key = `${building.id}:${cell.x}:${cell.y}`;
+    for (const [i, cell] of building.footprint.entries()) {
+      const key = `${building.id}:${i}`;
       const existing = this.yardByKey.get(key);
       if (existing) {
         // Update — building may have changed type via merge etc.
@@ -455,6 +457,15 @@ export class TileRenderer {
 
   markDirty(): void {
     this.fullDirty = true;
+  }
+
+  /** The city is seen from another side: each piece of ground goes to its new place, where the next render() draws it again. */
+  turned(from: Turn, to: Turn): void {
+    this.tiles = new Map(Array.from(this.tiles, ([index, entry]) => {
+      const { x, y } = to.tile(from.coreTile({ x: index % from.width, y: Math.floor(index / from.width) }));
+      return [y * to.width + x, entry];
+    }));
+    this.markDirty();
   }
 
   /** Accumulate tiles that a tick or a tool changed for incremental rendering. No-op when coords is empty or fullDirty is already pending. */

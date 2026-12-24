@@ -3,6 +3,8 @@
  *
  * There is no list of trips. A car wanders along roads that carry commuters, more likely into the busier ones, until its
  * trip is over and it turns into a building. How many there are follows `TrafficMap`, so the busy roads look busy.
+ *
+ * They drive on the tiles of core, so they go on when the city is turned; `seenCar` puts them into the picture.
  */
 
 import type { World } from '../../core/World';
@@ -13,6 +15,7 @@ import type { ScreenCoord } from '../../types/coordinates';
 import type { TerrainView } from '../cityView';
 import { tileToScreen } from '../IsoTransform';
 import { roadAutoTile } from '../roadAutoTile';
+import type { Turn as MapTurn } from '../turn';
 import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
 import { clamp01 } from './quadWriter';
 import { CAR_COLORS, CAR_KINDS, type CarPose } from './carShape';
@@ -198,8 +201,8 @@ export class CarTraffic {
   }
 
   /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. */
-  step(seconds: number, streets: Streets, view: View): void {
-    const busy = this.look(streets, view);
+  step(seconds: number, streets: Streets, view: View, turn: MapTurn): void {
+    const busy = this.look(streets, view, turn);
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const { x, y } = this.cars[i];
       // One whose road is gone fades where it stands, but in a paused game nothing would ever fade.
@@ -221,7 +224,7 @@ export class CarTraffic {
   }
 
   /** The roads in view that carry anyone. */
-  private look(streets: Streets, view: View): { x: number; y: number; share: number; fresh: boolean }[] {
+  private look(streets: Streets, view: View, turn: MapTurn): { x: number; y: number; share: number; fresh: boolean }[] {
     const { width, height } = streets;
     [this.inView, this.wasInView] = [this.wasInView, this.inView];
     if (this.inView.length !== width * height) {
@@ -235,7 +238,7 @@ export class CarTraffic {
     const bottom = view.bottom + MARGIN + MAX_TERRAIN_LIFT_PX;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        const middle = tileToScreen({ x: x + 0.5, y: y + 0.5 });
+        const middle = tileToScreen(turn.point({ x: x + 0.5, y: y + 0.5 }));
         if (middle.x < view.left - MARGIN || middle.x > view.right + MARGIN || middle.y < top || middle.y > bottom) continue;
         const index = y * width + x;
         this.inView[index] = 1;
@@ -449,6 +452,12 @@ export function carPose({ x, y, front, rear }: Car, terrain: TerrainView): CarPo
     pitch: (frontLift - rearLift) / AXLE_DISTANCE,
     roll: ELEVATION_HEIGHT * ((leftH - topH) * dir.x - (rightH - topH) * dir.y),
   };
+}
+
+/** The car in the tiles of the picture. */
+export function seenCar(car: Car, turn: MapTurn): Car {
+  if (turn.direction === 0) return car;
+  return { ...car, ...turn.tile(car), to: ((car.to + turn.direction) % 4) as Side, front: turn.point(car.front), rear: turn.point(car.rear) };
 }
 
 /** In the lane away from the viewer, behind a pillar in the middle of the road: the right one of those who drive south or west. */

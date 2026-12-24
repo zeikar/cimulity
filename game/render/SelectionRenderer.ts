@@ -1,5 +1,6 @@
 /**
  * Marks on the ground: the hovered and the selected tile, the place that `Show` went to, and what a tool would do.
+ * It is given tiles of core and turns them when it draws, so a mark stays on its ground whatever side the city is seen from.
  * A building is marked by BuildingOutline instead.
  */
 
@@ -8,6 +9,7 @@ import { tileToScreenWithHeight, ISO_CONFIG, projectTileCornerScreen } from './I
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { CornerHeights } from './terrain/tileCornerHeights';
 import { outlineLoops } from './areaOutline';
+import { NOT_TURNED, type Turn } from './turn';
 
 const REJECT_COLOR = 0xff3b30;
 const MARK_COLOR = 0xffd23f;
@@ -63,6 +65,7 @@ export class SelectionRenderer {
   private cachedGetCorners: ((x: number, y: number) => CornerHeights) | null = null;
   /** Last terrain revision seen; -1 means never synced. */
   private lastRev: number = -1;
+  private turn: Turn = NOT_TURNED;
   /** Factor on the outline widths that keeps the lines from thinning out on a zoomed-out map. */
   private lineScale: number = 1;
 
@@ -147,10 +150,12 @@ export class SelectionRenderer {
     rev: number,
     zoom: number,
     getHeight: (x: number, y: number) => number,
-    getCorners?: (x: number, y: number) => CornerHeights,
+    getCorners: (x: number, y: number) => CornerHeights,
+    turn: Turn,
   ): void {
+    this.turn = turn;
     this.cachedGetHeight = getHeight;
-    this.cachedGetCorners = getCorners ?? null;
+    this.cachedGetCorners = getCorners;
     const lineScale = 1 / Math.min(1, zoom);
     if (rev !== this.lastRev || lineScale !== this.lineScale) {
       this.lastRev = rev;
@@ -182,25 +187,33 @@ export class SelectionRenderer {
     ];
   }
 
+  /** Where the picture shows these tiles of core. */
+  private shown(tiles: ReadonlyArray<TileCoord>): TileCoord[] {
+    return tiles.map((tile) => this.turn.tile(tile));
+  }
+
   private renderHover(): void {
     this.hoverGraphics.clear();
-    if (this.currentHover) this.drawOutline(this.hoverGraphics, [this.currentHover], [OUTLINE_EDGE, { color: HOVER_COLOR, width: 2, alpha: 0.7 }]);
+    if (this.currentHover) this.drawOutline(this.hoverGraphics, this.shown([this.currentHover]), [OUTLINE_EDGE, { color: HOVER_COLOR, width: 2, alpha: 0.7 }]);
   }
 
   private renderSelected(): void {
     this.selectedGraphics.clear();
-    if (this.currentSelected) this.drawOutline(this.selectedGraphics, [this.currentSelected], [OUTLINE_EDGE, { color: SELECTED_COLOR, width: 2, alpha: 0.7 }]);
+    if (this.currentSelected) this.drawOutline(this.selectedGraphics, this.shown([this.currentSelected]), [OUTLINE_EDGE, { color: SELECTED_COLOR, width: 2, alpha: 0.7 }]);
   }
 
   private renderMarked(): void {
     this.markedGraphics.clear();
-    for (const tile of this.currentMarked) this.markedGraphics.poly(this.cornerPointsFor(tile)).fill({ color: MARK_COLOR, alpha: 0.6 });
-    this.drawOutline(this.markedGraphics, this.currentMarked, [{ color: OUTLINE_EDGE.color, width: 8, alpha: 0.85 }, { color: MARK_COLOR, width: 4, alpha: 1 }]);
+    const marked = this.shown(this.currentMarked);
+    for (const tile of marked) this.markedGraphics.poly(this.cornerPointsFor(tile)).fill({ color: MARK_COLOR, alpha: 0.6 });
+    this.drawOutline(this.markedGraphics, marked, [{ color: OUTLINE_EDGE.color, width: 8, alpha: 0.85 }, { color: MARK_COLOR, width: 4, alpha: 1 }]);
   }
 
   private renderDragPreview(): void {
     this.dragPreviewGraphics.clear();
-    const { standardTiles, rejectedTiles, affectedFootprintTiles, muted, standardColor } = this.currentDragPreview;
+    const { muted, standardColor } = this.currentDragPreview;
+    const [standardTiles, rejectedTiles, affectedFootprintTiles] =
+      [this.currentDragPreview.standardTiles, this.currentDragPreview.rejectedTiles, this.currentDragPreview.affectedFootprintTiles].map((tiles) => this.shown(tiles));
     if (!this.isPreviewing()) return;
 
     // Pass 2: build deduped reject union (rejectedTiles ∪ affectedFootprintTiles).

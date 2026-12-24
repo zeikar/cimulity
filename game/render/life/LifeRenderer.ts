@@ -7,12 +7,12 @@
  */
 
 import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
-import type { World } from '../../core/World';
 import { TileType } from '../../core/Tile';
 import type { PickTarget } from '../buildingPick';
+import { coreOf, turnOf, type CityView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
 import { iterateVisibleTiles, type VisibleTileBounds } from '../viewportCulling';
-import { CarTraffic, carOpacity, carPose, isInFarLane, streetsOf, type Car, type View } from './carTraffic';
+import { CarTraffic, carOpacity, carPose, isInFarLane, seenCar, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_COLORS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
 import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
@@ -99,7 +99,7 @@ export class LifeRenderer {
    * drawn now, with `depth` as their order.
    */
   render(
-    world: World,
+    world: CityView,
     depth: DepthOrder,
     listBuildings: () => readonly PickTarget[],
     bounds: VisibleTileBounds,
@@ -128,7 +128,7 @@ export class LifeRenderer {
     }
 
     this.clock += this.waiting;
-    this.traffic.step(this.waiting, streetsOf(world), view);
+    this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turnOf(world));
     this.drawn = view;
     this.building = construction.isActive();
     this.since = 0;
@@ -138,7 +138,7 @@ export class LifeRenderer {
     // Cars on one road can hide each other.
     const middle = ({ front, rear }: Car) => front.x + front.y + rear.x + rear.y;
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
-    for (const car of [...this.traffic.cars].sort((a, b) => middle(a) - middle(b))) {
+    for (const car of this.traffic.cars.map((car) => seenCar(car, turnOf(world))).sort((a, b) => middle(a) - middle(b))) {
       // Between two tiles it counts to the one behind, or its tail would show in front of a building there.
       const [rearX, rearY] = [Math.floor(car.rear.x), Math.floor(car.rear.y)];
       const own = depth.layerAt(car.x, car.y);
@@ -181,7 +181,7 @@ export class LifeRenderer {
 
   /** Have all layers ready when the view moves by a tile or the city changes, because then the stage changes anyway. */
   private prepareLayers(
-    world: World, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: VisibleTileBounds, view: View, construction: Construction, hasTrains: boolean,
+    world: CityView, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: VisibleTileBounds, view: View, construction: Construction, hasTrains: boolean,
   ): void {
     const { minX, maxX, minY, maxY } = bounds.terrain;
     const key = `${minX},${maxX},${minY},${maxY}`;

@@ -10,6 +10,7 @@ import type { TileType } from '@/game/core/Tile';
 import type { BuildingType } from '@/game/core/Building';
 import type { Frontage, Rect } from '@/game/core/buildingFootprint';
 import type { CornerHeights } from '../terrain/tileCornerHeights';
+import type { Turn } from '../turn';
 import type { Silhouette } from '../buildingPick';
 import type { Mass } from './polygon/buildingKit';
 
@@ -50,8 +51,10 @@ export interface BuildingVisualInput {
   renderHeight?: number;
   // Sub-rect of the lot where the actual building geometry stands; the building visual reads from this. Lot cells outside structureRect are yards.
   structureRect: Rect;
-  /** The side it does not grow on: its look is that of the place there. */
+  /** The side it does not grow on, in core: its look is that of the place there. */
   frontage: Frontage;
+  /** From which side the city is seen, because the look follows the place in core. Test fixtures may omit it. */
+  turn?: Turn;
   /** Render reads core state; muted derelict variant when true. */
   abandoned: boolean;
   /** Windows are dark when false. */

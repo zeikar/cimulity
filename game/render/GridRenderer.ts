@@ -42,7 +42,8 @@ export class GridRenderer {
   /** The whole map at once, so that neither moving the view nor choosing a tool builds anything. `pixelsPerUnit`: of the screen, per world pixel. */
   render(terrain: TerrainView, rev: number, pixelsPerUnit: number): void {
     const scale = Math.min(1, pixelsPerUnit);
-    if (rev === this.lastRev && scale === this.scale) return;
+    // Laid when a tool first shows it: a turn with Select in hand must not wait for lines that nobody sees.
+    if (this.shown === null || (rev === this.lastRev && scale === this.scale)) return;
     if (rev !== this.lastRev) {
       this.lastRev = rev;
       this.clear();

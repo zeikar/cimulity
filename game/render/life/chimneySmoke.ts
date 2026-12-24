@@ -7,6 +7,7 @@ import { isBuildingPowered } from '../../core/PowerMap';
 import type { CommuteFlow } from '../../core/laborMarket';
 import type { World } from '../../core/World';
 import type { TileCoord } from '../../types/coordinates';
+import { coreOf, turnOf, type CityView } from '../cityView';
 import { covers, silhouetteOf, type PickTarget } from '../buildingPick';
 import { buildingEmploymentShares } from '../dataViewColors';
 import type { DepthOrder } from '../depthOrder';
@@ -67,7 +68,7 @@ function employmentOf(world: World): ReturnType<typeof buildingEmploymentShares>
 }
 
 /** The chimneys in view that smoke, at most `MAX_CHIMNEYS`, back to front. */
-export function smokingChimneys(world: World, depth: DepthOrder, view: View): SmokingChimney[] {
+export function smokingChimneys(world: CityView, depth: DepthOrder, view: View): SmokingChimney[] {
   const found: SmokingChimney[] = [];
   const add = (tile: TileCoord, id: number, chimneys: readonly Chimney[]) => {
     const origin = tileToScreenWithHeight(tile, world.getTerrain().getRenderHeight(tile.x, tile.y));
@@ -81,12 +82,15 @@ export function smokingChimneys(world: World, depth: DepthOrder, view: View): Sm
   for (const { type, id, anchor } of world.getStructureMap().iterStructures()) {
     if (type === 'power_plant') add(anchor, id, chimneysOf(type, () => drawCivicBuilding(type, id)));
   }
-  const employment = employmentOf(world);
+  // The flows name cells of core.
+  const employment = employmentOf(coreOf(world));
   for (const building of world.getMap().getBuildings().iterBuildings()) {
     const { type, id, abandoned, structureRect: { x, y } } = building;
     if (type !== 'industrial' || abandoned || !isBuildingPowered(building, world.getPowerMap())) continue;
     if (!employment.get(id)?.share) continue;
-    const look = zoneLookOf(building);
+    const look = zoneLookOf({
+      id, type, level: building.level, density: building.density, structureRect: building.structureRect, frontage: building.frontage, turn: turnOf(world),
+    });
     add({ x, y }, id, chimneysOf(lookKey(look), () => drawZoneBuilding({ ...look, condition: 'normal' })));
   }
   const rank = ({ tile }: SmokingChimney) => depth.zIndexAt(tile.x, tile.y);

@@ -1,18 +1,28 @@
-/** The city as the renderers read it: what of a `World` a picture needs, and read-only. */
+/**
+ * The city as the renderers read it: in the tiles of the picture, and read-only.
+ *
+ * Seen from the side it opens on, that is the `World` itself. Turned, it is a `TurnedCity`, which keeps nothing of the
+ * city: every read asks core. So a change needs no word to it, and nothing can be out of date.
+ *
+ * What must not change by a turn still comes from core: the look of a building, the trees, the way of the cars, the
+ * order of a railway line, and everything a view says of a building.
+ */
 
 import type { Building } from '../core/Building';
 import type { GameMap } from '../core/Map';
 import type { RailMap } from '../core/railway';
-import type { StructureMap } from '../core/StructureMap';
+import { structureFootprintSize, type Structure, type StructureMap } from '../core/StructureMap';
 import type { Terrain } from '../core/Terrain';
 import type { Tile } from '../core/Tile';
 import type { World } from '../core/World';
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { screenToTileWithTerrain } from './IsoTransform';
+import { NOT_TURNED, type Turn } from './turn';
 
 export type TerrainView = Pick<Terrain,
   'getWidth' | 'getHeight' | 'getVertexHeight' | 'getTileCornerHeights' | 'getTileElevation' | 'getRenderHeight' | 'isFlatTile' | 'isCoplanarTile'>;
 
+/** `frontage` is the side in core, whatever the direction: only the look of the building asks for it. */
 export type BuildingView = Readonly<Omit<Building, 'age'>>;
 
 export interface BuildingsView {
@@ -22,12 +32,14 @@ export interface BuildingsView {
 }
 
 export interface MapView extends Pick<GameMap, 'getWidth' | 'getHeight'> {
-  /** Without its place, which the caller knows. */
+  /** Without its place, which would be the one in core. */
   getTile(x: number, y: number): Pick<Tile, 'type' | 'level'> | null;
   getBuildings(): BuildingsView;
 }
 
-export interface CityView extends Pick<World, 'isWater' | 'getMilestone' | 'getLaborMarket' | 'recomputeLandValueIfDirty' | 'getTerrainRevision'> {
+export interface CityView extends Pick<World, 'isWater' | 'getMilestone' | 'getLaborMarket' | 'recomputeLandValueIfDirty'> {
+  /** Another number for another direction too, so whoever draws the ground again by it needs to know of nothing else. */
+  getTerrainRevision(): number;
   getTerrain(): TerrainView;
   getMap(): MapView;
   getStructureMap(): Pick<StructureMap, 'getStructure' | 'getStructureAt' | 'iterStructures'>;
@@ -36,11 +48,200 @@ export interface CityView extends Pick<World, 'isWater' | 'getMilestone' | 'getL
   getWaterMap(): { isWatered(x: number, y: number): boolean };
   getTrafficMap(): { getCongestion(x: number, y: number): number };
   getLandValue(): { getValue(x: number, y: number): number };
+  /** Absent in the city itself. */
+  readonly turned?: { readonly core: World; readonly turn: Turn };
 }
 
-/** Tile whose ground is drawn at `point` in world px, or null beyond the edge of the map. */
+export const coreOf = (city: CityView): World => city.turned?.core ?? (city as World);
+export const turnOf = (city: CityView): Turn => city.turned?.turn ?? NOT_TURNED;
+
+export function seenFrom(core: World, turn: Turn): CityView {
+  return turn.direction === 0 ? core : new TurnedCity(core, turn);
+}
+
+/** Tile of core whose ground is drawn at `point` in world px, or null beyond the edge of the map. */
 export function groundAt(point: ScreenCoord, city: CityView): TileCoord | null {
   const map = city.getMap();
   const tile = screenToTileWithTerrain(point, city.getTerrain(), map.getWidth(), map.getHeight());
-  return map.getTile(tile.x, tile.y) && tile;
+  return map.getTile(tile.x, tile.y) && turnOf(city).coreTile(tile);
+}
+
+class TurnedTerrain implements TerrainView {
+  constructor(private readonly core: World, private readonly turn: Turn) {}
+
+  getWidth(): number {
+    return this.turn.width;
+  }
+
+  getHeight(): number {
+    return this.turn.height;
+  }
+
+  getVertexHeight(vx: number, vy: number): number {
+    const { x, y } = this.turn.corePoint({ x: vx, y: vy });
+    return this.core.getTerrain().getVertexHeight(x, y);
+  }
+
+  getTileCornerHeights(x: number, y: number): ReturnType<Terrain['getTileCornerHeights']> {
+    const { topH, rightH, bottomH, leftH } = this.core.getTerrain().getTileCornerHeights(this.turn.coreX(x, y), this.turn.coreY(x, y));
+    switch (this.turn.direction) {
+      case 1: return { topH: leftH, rightH: topH, bottomH: rightH, leftH: bottomH };
+      case 2: return { topH: bottomH, rightH: leftH, bottomH: topH, leftH: rightH };
+      default: return { topH: rightH, rightH: bottomH, bottomH: leftH, leftH: topH };
+    }
+  }
+
+  getTileElevation(x: number, y: number): number {
+    return this.core.getTerrain().getTileElevation(this.turn.coreX(x, y), this.turn.coreY(x, y));
+  }
+
+  getRenderHeight(x: number, y: number): number {
+    return this.core.getTerrain().getRenderHeight(this.turn.coreX(x, y), this.turn.coreY(x, y));
+  }
+
+  isFlatTile(x: number, y: number, isWater: (x: number, y: number) => boolean): boolean {
+    return this.core.getTerrain().isFlatTile(this.turn.coreX(x, y), this.turn.coreY(x, y), () => isWater(x, y));
+  }
+
+  isCoplanarTile(x: number, y: number, isWater: (x: number, y: number) => boolean): boolean {
+    return this.core.getTerrain().isCoplanarTile(this.turn.coreX(x, y), this.turn.coreY(x, y), () => isWater(x, y));
+  }
+}
+
+/** Core gives a building another `structureRect` when it grows, and changes its other fields in place. */
+class TurnedBuilding implements BuildingView {
+  readonly id: number;
+  private coreRect: Building['structureRect'] | null = null;
+  private coreFootprint: Building['footprint'] | null = null;
+  private rect!: Building['structureRect'];
+  private cells!: Building['footprint'];
+
+  constructor(private readonly core: Building, private readonly turn: Turn) {
+    this.id = core.id;
+  }
+
+  get type() { return this.core.type; }
+  get level() { return this.core.level; }
+  get density() { return this.core.density; }
+  get abandoned() { return this.core.abandoned; }
+  get frontage() { return this.core.frontage; }
+
+  /** The same tile as in core, where land value and cover are measured, so it need not be the first one here. */
+  get anchor(): TileCoord {
+    return this.turn.tile(this.core.anchor);
+  }
+
+  get structureRect() {
+    if (this.coreRect !== this.core.structureRect) {
+      this.coreRect = this.core.structureRect;
+      this.rect = this.turn.rect(this.coreRect);
+    }
+    return this.rect;
+  }
+
+  get footprint() {
+    if (this.coreFootprint !== this.core.footprint) {
+      this.coreFootprint = this.core.footprint;
+      this.cells = this.coreFootprint.map((cell) => this.turn.tile(cell));
+    }
+    return this.cells;
+  }
+}
+
+class TurnedCity implements CityView {
+  readonly turned: { readonly core: World; readonly turn: Turn };
+  private readonly terrain: TerrainView;
+  private readonly map: MapView;
+  private readonly structures: ReturnType<CityView['getStructureMap']>;
+  private readonly buildings = new WeakMap<Building, TurnedBuilding>();
+  private readonly structureViews = new WeakMap<Structure, Structure>();
+
+  constructor(private readonly core: World, private readonly turn: Turn) {
+    this.turned = { core, turn };
+    this.terrain = new TurnedTerrain(core, turn);
+    const buildings: BuildingsView = {
+      getBuilding: (id) => this.building(core.getMap().getBuildings().getBuilding(id)),
+      getBuildingAt: (x, y) => this.building(core.getMap().getBuildings().getBuildingAt(turn.coreX(x, y), turn.coreY(x, y))),
+      iterBuildings: () => Array.from(core.getMap().getBuildings().iterBuildings(), (building) => this.building(building)!),
+    };
+    this.map = {
+      getWidth: () => turn.width,
+      getHeight: () => turn.height,
+      getTile: (x, y) => core.getMap().getTile(turn.coreX(x, y), turn.coreY(x, y)),
+      getBuildings: () => buildings,
+    };
+    this.structures = {
+      getStructure: (id) => this.structure(core.getStructureMap().getStructure(id)),
+      getStructureAt: (x, y) => this.structure(core.getStructureMap().getStructureAt(turn.coreX(x, y), turn.coreY(x, y))),
+      iterStructures: () => Array.from(core.getStructureMap().iterStructures(), (structure) => this.structure(structure)!),
+    };
+  }
+
+  private building(building: Building | null): TurnedBuilding | null {
+    if (building === null) return null;
+    let view = this.buildings.get(building);
+    if (view === undefined) this.buildings.set(building, (view = new TurnedBuilding(building, this.turn)));
+    return view;
+  }
+
+  /** A structure never changes. Its anchor is its first tile, also here. */
+  private structure(structure: Structure | null): Structure | null {
+    if (structure === null) return null;
+    let view = this.structureViews.get(structure);
+    if (view === undefined) {
+      const { x, y } = this.turn.rect({ ...structure.anchor, ...structureFootprintSize(structure.type) });
+      view = { ...structure, anchor: { x, y }, footprint: structure.footprint.map((cell) => this.turn.tile(cell)) };
+      this.structureViews.set(structure, view);
+    }
+    return view;
+  }
+
+  getTerrainRevision(): number {
+    return this.core.getTerrainRevision() + this.turn.direction / 4;
+  }
+
+  getTerrain(): TerrainView {
+    return this.terrain;
+  }
+
+  getMap(): MapView {
+    return this.map;
+  }
+
+  getStructureMap(): ReturnType<CityView['getStructureMap']> {
+    return this.structures;
+  }
+
+  isWater(x: number, y: number): boolean {
+    return this.core.isWater(this.turn.coreX(x, y), this.turn.coreY(x, y));
+  }
+
+  /** `read` of core, asked for a tile of the picture. */
+  private at<T>(read: (x: number, y: number) => T): (x: number, y: number) => T {
+    return (x, y) => read(this.turn.coreX(x, y), this.turn.coreY(x, y));
+  }
+
+  private readonly rails = { has: this.at((x, y) => this.core.getRails().has(x, y)) };
+  private readonly power = { isPowered: this.at((x, y) => this.core.getPowerMap().isPowered(x, y)) };
+  private readonly water = { isWatered: this.at((x, y) => this.core.getWaterMap().isWatered(x, y)) };
+  private readonly traffic = { getCongestion: this.at((x, y) => this.core.getTrafficMap().getCongestion(x, y)) };
+  private readonly landValue = { getValue: this.at((x, y) => this.core.getLandValue().getValue(x, y)) };
+
+  getRails() { return this.rails; }
+  getPowerMap() { return this.power; }
+  getWaterMap() { return this.water; }
+  getTrafficMap() { return this.traffic; }
+  getLandValue() { return this.landValue; }
+
+  getMilestone(): number {
+    return this.core.getMilestone();
+  }
+
+  getLaborMarket(): ReturnType<World['getLaborMarket']> {
+    return this.core.getLaborMarket();
+  }
+
+  recomputeLandValueIfDirty(): void {
+    this.core.recomputeLandValueIfDirty();
+  }
 }

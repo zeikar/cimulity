@@ -9,6 +9,7 @@ import { ORTHOGONAL } from '../core/roadGraph';
 import { ELEVATION_HEIGHT, type Terrain } from '../core/Terrain';
 import type { RailLine } from '../core/railway';
 import type { TileCoord } from '../types/coordinates';
+import type { Turn } from './turn';
 import { roadAutoTile } from './roadAutoTile';
 import { shadowOffsetScreen } from './visuals/lighting';
 import type { Shape } from './visuals/polygon/buildingKit';
@@ -178,6 +179,28 @@ export function layTrack({ tiles: cells, ring, stops }: RailLine, width: number,
     return { tile, side: nx * dx + ny * dy > 0 ? 1 : -1 };
   });
   return { tiles, ring, stops: stops.map(({ at: i }) => i), gates, platforms };
+}
+
+/** The same track in the tiles of the picture. */
+export function turnedTrack(track: Track, turn: Turn): Track {
+  if (turn.direction === 0) return track;
+  const tiles = track.tiles.map((tile): TrackTile => ({
+    ...tile,
+    ...turn.tile(tile),
+    points: tile.points.map((point) => {
+      const n = turn.way({ x: point.nx, y: point.ny });
+      return { ...point, ...turn.point(point), nx: n.x, ny: n.y };
+    }),
+  }));
+  return {
+    ...track,
+    tiles,
+    gates: track.gates.map((gate) => {
+      const way = turn.way({ x: gate.side.dx, y: gate.side.dy });
+      return { ...gate, ...turn.tile(gate), side: ORTHOGONAL.find(({ dx, dy }) => dx === way.x && dy === way.y)! };
+    }),
+    platforms: track.platforms.map(({ tile, side }) => ({ tile: tiles[track.tiles.indexOf(tile)], side })),
+  };
 }
 
 /** The middle of the track over a tile; at a loose end the middle of the tile. */

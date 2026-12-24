@@ -21,7 +21,6 @@
  * automatically by the dispatcher.
  */
 
-import { tileToScreen } from '../render/IsoTransform';
 import type { World } from '../core/World';
 import type { PixiApp } from '../render/PixiApp';
 import { TileType, createTile } from '../core/Tile';
@@ -218,16 +217,7 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
         return { tilesPlaced, buildingsAdded, elevationsApplied };
       },
       setCameraTile(tileX: number, tileY: number): void {
-        const camera = pixiApp.getCamera();
-        if (!camera) return;
-        // Compute the world point's CURRENT screen position (zoom-aware via
-        // camera.worldToScreen), then pan so it lands at viewport center.
-        // Doing it as a screen-space delta means we don't have to re-derive the
-        // zoom math here — Camera.worldToScreen already encodes `world * zoom + pos`.
-        const worldPos = tileToScreen({ x: tileX, y: tileY });
-        const currentScreen = camera.worldToScreen(worldPos);
-        const vp = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-        camera.pan(vp.x - currentScreen.x, vp.y - currentScreen.y);
+        pixiApp.centerOn({ x: tileX, y: tileY });
       },
       markDirty(): void {
         pixiApp.getTileRenderer()?.markDirty();

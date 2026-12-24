@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../../core/World';
 import { ELEVATION_HEIGHT, type Terrain } from '../../core/Terrain';
 import { TileType, createTile } from '../../core/Tile';
+import { NOT_TURNED } from '../turn';
 import { AXLE_DISTANCE, CarTraffic, LANE, MAX_CARS, carOpacity, carPose, carsPerTile, isInFarLane, roadSpeed, streetsOf, type Car, type Streets, type View } from './carTraffic';
 
 const FRAME = 1 / 60;
@@ -27,7 +28,7 @@ const GRID = plan(25, (x, y) => (x % 4 === 0 || y % 4 === 0 ? (y % 8 === 0 ? '#'
 function drive(streets: Streets, seconds: number, each: (cars: readonly Car[]) => void, seed = 1): CarTraffic {
   const traffic = new CarTraffic(seed);
   for (let t = 0; t < seconds; t += FRAME) {
-    traffic.step(FRAME, streets, EVERYWHERE);
+    traffic.step(FRAME, streets, EVERYWHERE, NOT_TURNED);
     each(traffic.cars);
   }
   return traffic;
@@ -156,15 +157,15 @@ describe('CarTraffic', () => {
     const streets = city(GRID);
     const traffic = new CarTraffic();
     const left = { ...EVERYWHERE, right: 0 };
-    traffic.step(FRAME, streets, left);
+    traffic.step(FRAME, streets, left, NOT_TURNED);
     const places = traffic.cars.map(({ front }) => ({ ...front }));
     expect(places.length).toBeGreaterThan(0);
-    for (let i = 0; i < 60; i++) traffic.step(0, streets, left);
+    for (let i = 0; i < 60; i++) traffic.step(0, streets, left, NOT_TURNED);
     expect(traffic.cars.map(({ front }) => front)).toEqual(places);
-    traffic.step(0, streets, EVERYWHERE);
+    traffic.step(0, streets, EVERYWHERE, NOT_TURNED);
     expect(traffic.cars.length).toBeGreaterThan(places.length);
     // And drops those that are out of view again.
-    traffic.step(0, streets, left);
+    traffic.step(0, streets, left, NOT_TURNED);
     expect(traffic.cars.every(({ x, y }) => (x - y) * 32 <= 64)).toBe(true);
   });
 
@@ -175,7 +176,7 @@ describe('CarTraffic', () => {
     let known = new Set<Car>();
     const born: Car[] = [];
     for (let i = 0; i < 60 * 60; i++) {
-      traffic.step(FRAME, streets, middle);
+      traffic.step(FRAME, streets, middle, NOT_TURNED);
       if (known.size > 0) born.push(...traffic.cars.filter((car) => !known.has(car)));
       known = new Set(traffic.cars);
     }
@@ -193,12 +194,12 @@ describe('CarTraffic', () => {
     const traffic = drive(city(['################', '...............B']), 2, () => {});
     expect(traffic.cars.length).toBeGreaterThan(0);
     const quiet = city(['================', '...............B']);
-    traffic.step(FRAME, quiet, EVERYWHERE);
+    traffic.step(FRAME, quiet, EVERYWHERE, NOT_TURNED);
     expect(traffic.cars.length).toBeGreaterThan(0);
     let last: readonly Car[] = [];
     for (let i = 0; i < 60 * 60 && traffic.cars.length > 0; i++) {
       last = [...traffic.cars];
-      traffic.step(FRAME, quiet, EVERYWHERE);
+      traffic.step(FRAME, quiet, EVERYWHERE, NOT_TURNED);
     }
     expect(traffic.cars).toEqual([]);
     expect(last.every((car) => car.arriving && car.x === 15)).toBe(true);
@@ -225,12 +226,12 @@ describe('CarTraffic', () => {
       const traffic = drive(city(['################']), 10, () => {}, seed);
       const standing = traffic.cars.filter(({ x }) => x > 7).map((car) => ({ car, at: { ...car.front } }));
       caught += standing.length;
-      traffic.step(FRAME, half, EVERYWHERE);
+      traffic.step(FRAME, half, EVERYWHERE, NOT_TURNED);
       // Later ones turn round before the cut.
       const heading = new Set(traffic.cars.filter(({ x, to }) => x === 7 && to === 1));
       for (let i = 0; i < 300; i++) {
         const before = new Map(traffic.cars.map((car) => [car, carOpacity(car)]));
-        traffic.step(FRAME, half, EVERYWHERE);
+        traffic.step(FRAME, half, EVERYWHERE, NOT_TURNED);
         for (const { car, at } of standing) expect(car.front).toEqual(at);
         expect(traffic.cars.every((car) => car.front.x <= 8 || standing.some((other) => other.car === car))).toBe(true);
         for (const [car, opacity] of before) {
@@ -248,7 +249,7 @@ describe('CarTraffic', () => {
   it('is gone at once from a road that is demolished while the game is paused, when nothing fades', () => {
     const traffic = drive(city(['################']), 10, () => {});
     expect(traffic.cars.some(({ x }) => x > 7)).toBe(true);
-    traffic.step(0, city(['########........']), EVERYWHERE);
+    traffic.step(0, city(['########........']), EVERYWHERE, NOT_TURNED);
     expect(traffic.cars.some(({ x }) => x > 7)).toBe(false);
     expect(traffic.cars.length).toBeGreaterThan(0);
   });
@@ -260,7 +261,7 @@ describe('CarTraffic', () => {
     const tiles = new Map(traffic.cars.map((car) => [car, `${car.x},${car.y}`]));
     let turned = 0;
     for (let i = 0; i < 300; i++) {
-      traffic.step(FRAME, gone, EVERYWHERE);
+      traffic.step(FRAME, gone, EVERYWHERE, NOT_TURNED);
       for (const { x, y, to, ...car } of traffic.cars.filter((c) => tiles.get(c) !== `${c.x},${c.y}`)) {
         turned++;
         expect(car.arriving).toBe(false);

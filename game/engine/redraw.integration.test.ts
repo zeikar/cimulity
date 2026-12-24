@@ -11,6 +11,8 @@ import { isBuildingPowered } from '../core/PowerMap';
 import { createRng } from '../core/prng';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
+import { coreOf, seenFrom, type CityView } from '../render/cityView';
+import { NOT_TURNED, Turn } from '../render/turn';
 import { DataViewOverlay } from '../render/overlays/DataViewOverlay';
 import { BuildingColors, NO_DATA_COLOR } from '../render/dataViewColors';
 import type { DataView } from '../render/dataView';
@@ -39,7 +41,7 @@ function loadedTown(): World {
   return world;
 }
 
-function viewer(world: World) {
+function viewer(world: CityView) {
   const ground = new Container();
   const built = new Container();
   const tiles = new TileRenderer(ground, built);
@@ -64,7 +66,7 @@ function viewer(world: World) {
     /** As PixiApp does it. */
     render(bounds: VisibleTileBounds, view: DataView = 'none') {
       const viewing = view !== 'none';
-      const colorOf = colors.of(view, world);
+      const colorOf = colors.of(view, coreOf(world));
       tiles.render(world, bounds, viewing ? (building) => colorOf(building) ?? NO_DATA_COLOR : null);
       structures.render(world, tiles.getDepthOrder(), bounds, view);
       if (viewing) overlay.render(world, view, colorOf, bounds);
@@ -99,6 +101,28 @@ function randomView(rand: () => number) {
   };
 }
 
+describe('power, water, traffic and land value', () => {
+  it('are those of the same place in core, whatever side the city is seen from', () => {
+    const world = town();
+    run(world, 200);
+    world.recomputeLandValueIfDirty();
+    const read = (city: CityView, x: number, y: number) =>
+      [city.getPowerMap().isPowered(x, y), city.getWaterMap().isWatered(x, y), city.getTrafficMap().getCongestion(x, y), city.getLandValue().getValue(x, y)];
+    const seen = [0, 1, 2, 3].map(() => new Set<unknown>());
+    for (const direction of [1, 2, 3] as const) {
+      const turn = new Turn(direction, SIZE, SIZE);
+      const city = seenFrom(world, turn);
+      for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+        const at = turn.tile({ x, y });
+        const here = read(city, at.x, at.y);
+        expect(here).toEqual(read(world, x, y));
+        here.forEach((value, i) => seen[i].add(value));
+      }
+    }
+    for (const values of seen) expect(values.size).toBeGreaterThan(1);
+  });
+});
+
 describe('what TileRenderer leaves alone is still right', () => {
   it.each([['a new', town], ['a loaded', loadedTown]])('while the view moves over %s town that grows', (_, make) => {
     const rand = createRng(1);
@@ -123,13 +147,12 @@ describe('what TileRenderer leaves alone is still right', () => {
     expect(grown).toBeGreaterThan(20);
   });
 
-  /** One action, marked as GameSession marks it; how many zone buildings gained or lost power by it. */
-  function act(world: World, seen: ReturnType<typeof viewer>, execute: () => ToolResult): number {
+  /** One action, marked as GameSession and PixiApp mark it; how many zone buildings gained or lost power by it. */
+  function act(world: World, seen: ReturnType<typeof viewer>, execute: () => ToolResult, turn = NOT_TURNED): number {
     const powered = () => new Map(buildings(world).map((b) => [b.id, isBuildingPowered(b, world.getPowerMap())]));
     const before = powered();
     const { changedTiles, affectedTiles, removedBuildingIds } = execute();
-    seen.tiles.markTilesChanged(changedTiles);
-    seen.tiles.markTilesChanged(affectedTiles);
+    seen.tiles.markTilesChanged([...changedTiles, ...affectedTiles].map((tile) => turn.tile(tile)));
     seen.tiles.markBuildingsChanged(removedBuildingIds);
     return [...powered()].filter(([id, on]) => before.has(id) && before.get(id) !== on).length;
   }
@@ -157,14 +180,16 @@ describe('what TileRenderer leaves alone is still right', () => {
     expect(switched).toBeGreaterThan(4 * 20);
   });
 
-  it('while the player builds, tears down and shapes the land', () => {
+  it.each([0, 1] as const)('while the player builds, tears down and shapes the land, seen from side %i', (direction) => {
     const rand = createRng(2);
     const at = () => ({ x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) });
     const world = town();
     run(world, 100);
+    const turn = new Turn(direction, SIZE, SIZE);
+    const city = seenFrom(world, turn);
     const view = randomView(rand);
-    const seen = viewer(world);
-    const reference = viewer(world);
+    const seen = viewer(city);
+    const reference = viewer(city);
     const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
     const done = new Set<Tool>();
     let switched = 0;
@@ -178,7 +203,7 @@ describe('what TileRenderer leaves alone is still right', () => {
         const result = rand() < 0.6 ? executeClick(tool, start, world) : executeDrag(tool, start, end, world);
         if (result.changedTiles.length > 0) done.add(tool);
         return result;
-      });
+      }, turn);
       seen.render(view.bounds());
       reference.tiles.markDirty();
       reference.render(view.bounds());

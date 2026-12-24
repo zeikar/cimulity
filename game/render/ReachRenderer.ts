@@ -12,6 +12,7 @@ import { outlineLoops } from './areaOutline';
 import { projectTileCornerScreen } from './IsoTransform';
 import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
+import type { Turn } from './turn';
 
 /** Near those of shops and industry in Land value; the red of a refused preview is taken. */
 const COLORS = { good: 0x98dcff, harm: 0xa884ff } as const;
@@ -40,8 +41,8 @@ export class ReachRenderer {
     return ({ id }) => (buildings.has(id) ? (harms ? COLORS.harm : COLORS.good) : null);
   }
 
-  /** `lineScale` widens the line on a map zoomed out. */
-  render(terrain: TerrainView, rev: number, lineScale: number): void {
+  /** `lineScale` widens the line on a map zoomed out. The reach is in tiles of core. */
+  render(terrain: TerrainView, rev: number, lineScale: number, turn: Turn): void {
     const { reach } = this;
     const now = [reach, rev, lineScale];
     if (now.every((value, i) => value === this.drawn[i])) return;
@@ -61,13 +62,14 @@ export class ReachRenderer {
         projectTileCornerScreen(tile, 'left', leftH),
       ];
     };
-    for (const [tiles, alpha] of [[reach.gains, GAINS_ALPHA], [reach.shared, SHARED_ALPHA]] as const) {
+    const [gains, shared] = [reach.gains, reach.shared].map((tiles) => tiles.map((tile) => turn.tile(tile)));
+    for (const [tiles, alpha] of [[gains, GAINS_ALPHA], [shared, SHARED_ALPHA]] as const) {
       if (tiles.length === 0) continue;
       const mesh = quadMesh(tiles.map(corners), color);
       mesh.alpha = alpha;
       this.meshes.push(mesh);
     }
-    const loops = outlineLoops([...reach.gains, ...reach.shared]).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
+    const loops = outlineLoops([...gains, ...shared]).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
     for (const style of [EDGE, { color, width: LINE_WIDTH, alpha: 1 }]) {
       for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });
     }

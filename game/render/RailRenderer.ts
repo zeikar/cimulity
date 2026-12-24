@@ -9,7 +9,7 @@ import { Graphics, GraphicsContext, type Container } from 'pixi.js';
 import { centralStations } from '../core/downtown';
 import { railLines } from '../core/railway';
 import { TileType } from '../core/Tile';
-import type { World } from '../core/World';
+import { coreOf, turnOf, type CityView } from './cityView';
 import type { TileCoord } from '../types/coordinates';
 import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
 import { LOW_VIEWS, type DataView } from './dataView';
@@ -17,7 +17,7 @@ import { NO_DATA_COLOR } from './dataViewColors';
 import type { DepthOrder } from './depthOrder';
 import { trainRun, type TrainRun } from './life/trainRun';
 import {
-  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, platformShapes, trackShadow, type Gate,
+  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, platformShapes, trackShadow, turnedTrack, type Gate,
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/polygon/cubeDropShadow';
@@ -49,7 +49,7 @@ export class RailRenderer {
   }
 
   /** What is drawn now, for picking. A gatehouse stands for its station. */
-  *pickTargets(world: World): Generator<PickTarget> {
+  *pickTargets(world: CityView): Generator<PickTarget> {
     // From the front, because the decks of a layer have one place in the draw order.
     for (const { silhouette, tile, body } of [...this.picks].reverse()) {
       // A track bulldozed since the last frame is still drawn, but gone.
@@ -59,8 +59,9 @@ export class RailRenderer {
   }
 
   /** Call it once the draw order of the frame is known. */
-  render(world: World, depth: DepthOrder, view: DataView): void {
-    const rails = world.getRails();
+  render(world: CityView, depth: DepthOrder, view: DataView): void {
+    const core = coreOf(world);
+    const rails = core.getRails();
     if (depth.revision === this.depthRevision && rails.revision === this.railRevision && view === this.view) return;
     this.depthRevision = depth.revision;
     this.railRevision = rails.revision;
@@ -68,8 +69,9 @@ export class RailRenderer {
     const viewing = view !== 'none';
 
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
-    const lines = railLines(rails, centralStations(world.getStructureMap().iterStructures()));
-    const tracks = lines.map((line) => layTrack(line, rails.width, world.getTerrain()));
+    const lines = railLines(rails, centralStations(core.getStructureMap().iterStructures()));
+    // Laid in core and turned after that: a line begins at the same end from every side, or its train would jump.
+    const tracks = lines.map((line) => turnedTrack(layTrack(line, rails.width, core.getTerrain()), turnOf(world)));
     // From the back of the map to the front, because the decks of a layer share a drawing.
     const pieces = tracks.flatMap(({ tiles, platforms }) => tiles.map((tile) => ({
       tile,

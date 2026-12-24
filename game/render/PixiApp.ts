@@ -28,7 +28,8 @@ import { BACKGROUND_COLOR } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { tileToScreen, tileToScreenWithHeight } from './IsoTransform';
-import { groundAt, type BuildingView } from './cityView';
+import { groundAt, seenFrom, type BuildingView, type CityView } from './cityView';
+import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
 import { frontmostAt } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
@@ -89,7 +90,16 @@ export class PixiApp {
   private overlayContainer: Container | null = null;
   private selectionContainer: Container | null = null;
   private dataView: DataView = 'none';
+  /** The city itself. Every tile that comes in or goes out of this class is one of its tiles. */
   private world: World;
+  private turn: Turn;
+  /** What is drawn: the city from the side `turn` says. */
+  private city: CityView;
+  /** Quarter turns asked for since the last frame. A turn waits for the frame that draws it, or what is picked in between would belong to neither picture. */
+  private quarters = 0;
+  /** Tiles changed since the last frame. */
+  private changedTiles: TileCoord[] = [];
+  private construction: Construction | null = null;
   private callbacks: PixiAppCallbacks;
   private fpsUpdateInterval: number = 0;
   /** Seconds the water has moved. */
@@ -97,6 +107,8 @@ export class PixiApp {
 
   constructor(world: World, callbacks: PixiAppCallbacks) {
     this.world = world;
+    this.turn = new Turn(0, world.getMap().getWidth(), world.getMap().getHeight());
+    this.city = world;
     this.callbacks = callbacks;
   }
 
@@ -132,12 +144,11 @@ export class PixiApp {
     const registry = buildPixiAppRegistry();
 
     // Setup camera with constraints based on map size
-    const map = this.world.getMap();
     const { screen } = this.app;
     const constraints: CameraConstraints = {
       minZoom: 0.25,
       maxZoom: 2,
-      clampPosition: (at, zoom) => keepOnMap(at, zoom, map.getWidth(), map.getHeight(), screen.width, screen.height),
+      clampPosition: (at, zoom) => keepOnMap(at, zoom, this.turn.width, this.turn.height, screen.width, screen.height),
     };
 
     this.camera = new Camera(this.app.stage, constraints);
@@ -186,7 +197,7 @@ export class PixiApp {
     this.app.stage.addChild(this.selectionContainer);
 
     // Initialize renderers, each bound to its own container.
-    const construction = new Construction();
+    const construction = (this.construction = new Construction());
     this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry, construction);
     this.gridRenderer = new GridRenderer(this.gridContainer);
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
@@ -208,19 +219,24 @@ export class PixiApp {
     // Render initial frame
     this.centerOn(startTile(this.world));
     const visibleBounds = this.computeVisibleBounds();
-    this.tileRenderer.render(this.world, visibleBounds);
+    this.tileRenderer.render(this.city, visibleBounds);
     const depth = this.tileRenderer.getDepthOrder();
-    this.structureRenderer.render(this.world, depth, visibleBounds);
+    this.structureRenderer.render(this.city, depth, visibleBounds);
     if (this.decorationRenderer && this.world && visibleBounds) {
-      this.decorationRenderer.render(this.world, depth, visibleBounds, false);
+      this.decorationRenderer.render(this.city, depth, visibleBounds, false);
     }
 
     // Setup render loop
     this.app.ticker.add(() => {
       // A window moved to a sharper screen keeps its size, so no resize event tells it. The change event of a resolution query can come late or never.
       if (this.app && this.app.renderer.resolution !== (window.devicePixelRatio || 1)) this.resize(this.app.screen.width, this.app.screen.height);
+      this.takeTurn();
       const visibleBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
+      const changed = this.changedTiles.map((tile) => this.turn.tile(tile));
+      this.changedTiles = [];
+      this.tileRenderer?.markTilesChanged(changed);
+      this.structureRenderer?.markTilesChanged(changed);
       if (this.app && this.camera) {
         // After a long gap, as in a tab that was hidden, half the city would rise at once.
         const live = this.app.ticker.elapsedMS < 1000;
@@ -232,46 +248,47 @@ export class PixiApp {
         if (this.app) this.app.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : BACKGROUND_COLOR;
       }
       if (this.tileRenderer && this.world) {
-        this.tileRenderer.render(this.world, visibleBounds, viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints(), LOW_VIEWS.has(this.dataView));
+        this.tileRenderer.render(this.city, visibleBounds, viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : this.reachRenderer?.tints(), LOW_VIEWS.has(this.dataView));
       }
       if (this.camera && this.app) {
-        this.gridRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
+        this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
-      this.mapEdgeRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision());
+      this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
       if (this.reachContainer && this.camera) {
         // A tint would change the colours of the data.
         this.reachContainer.visible = !viewing;
-        if (!viewing) this.reachRenderer?.render(this.world.getTerrain(), this.world.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()));
+        if (!viewing) this.reachRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()), this.turn);
       }
       if (this.structureRenderer && this.world) {
-        this.structureRenderer.render(this.world, depth, visibleBounds, this.dataView);
+        this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView);
       }
-      this.railRenderer?.render(this.world, depth, this.dataView);
+      this.railRenderer?.render(this.city, depth, this.dataView);
       this.renderSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
-        this.decorationRenderer.render(this.world, depth, visibleBounds, viewing);
+        this.decorationRenderer.render(this.city, depth, visibleBounds, viewing);
       }
       if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
-        this.lifeRenderer?.render(this.world, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? []);
+        this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? []);
         this.moveWater(seconds);
       }
       if (!viewing) this.dataViewOverlay?.clear();
-      else if (visibleBounds) this.dataViewOverlay?.render(this.world, this.dataView, colorOf, visibleBounds);
+      else if (visibleBounds) this.dataViewOverlay?.render(this.city, this.dataView, colorOf, visibleBounds);
       if (this.utilityOverlay && this.world) {
-        this.utilityOverlay.render(this.world, depth, visibleBounds, construction);
+        this.utilityOverlay.render(this.city, depth, visibleBounds, construction);
       }
       if (this.selectionRenderer && this.world && this.camera) {
         this.renderMarks(this.selectionRenderer, 1 / Math.min(1, this.camera.getZoom()));
-        const rev = this.world.getTerrainRevision();
-        const terrain = this.world.getTerrain();
+        const rev = this.city.getTerrainRevision();
+        const terrain = this.city.getTerrain();
         this.selectionRenderer.refreshIfDirty(
           rev,
           this.camera.getZoom(),
           (x, y) => terrain.getRenderHeight(x, y),
           (x, y) => tileCornerHeights(terrain, x, y),
+          this.turn,
         );
       }
     });
@@ -291,11 +308,33 @@ export class PixiApp {
     showWaterFrame(Math.floor(this.waterClock / WATER_FRAME_SECONDS) % WATER_FRAMES);
   }
 
+  /** Turn the map by quarters, clockwise on the screen. The next frame shows it. */
+  turnBy(quarters: number): void {
+    this.quarters += quarters;
+  }
+
+  private takeTurn(): void {
+    const direction = addTurns(this.turn.direction, this.quarters);
+    this.quarters = 0;
+    if (direction !== this.turn.direction) this.seeFrom(direction);
+  }
+
+  private seeFrom(direction: Direction): void {
+    const before = this.turn;
+    this.turn = new Turn(direction, this.world.getMap().getWidth(), this.world.getMap().getHeight());
+    this.city = seenFrom(this.world, this.turn);
+    // It was a place in the old picture.
+    this.pointedAt = null;
+    // What is being built stands at once: its scaffolding belongs to the old picture.
+    this.construction?.step(0, false);
+    this.tileRenderer?.turned(before, this.turn);
+  }
+
   /** Put `tile` in the middle of the window and keep the zoom. */
   centerOn(tile: TileCoord): void {
     if (!this.camera || !this.app) return;
 
-    const offset = centerOffset(tileToScreen(tile), this.app.screen.width, this.app.screen.height, this.camera.getZoom());
+    const offset = centerOffset(tileToScreen(this.turn.tile(tile)), this.app.screen.width, this.app.screen.height, this.camera.getZoom());
     // pan-delta from current pos because Camera has no setPosition; clamping is centralized in pan.
     const cur = this.camera.getPosition();
     this.camera.pan(offset.x - cur.x, offset.y - cur.y);
@@ -321,15 +360,14 @@ export class PixiApp {
   private computeVisibleBounds(): VisibleTileBounds | undefined {
     if (!this.camera || !this.app || !this.world) return undefined;
     const pos = this.camera.getPosition();
-    const map = this.world.getMap();
     return visibleTileBounds({
       cameraX: pos.x,
       cameraY: pos.y,
       zoom: this.camera.getZoom(),
       viewportW: this.app.screen.width,
       viewportH: this.app.screen.height,
-      mapWidth: map.getWidth(),
-      mapHeight: map.getHeight(),
+      mapWidth: this.turn.width,
+      mapHeight: this.turn.height,
     });
   }
 
@@ -346,24 +384,31 @@ export class PixiApp {
     const buildings = this.pickTargets();
     // With a tool, what one sees through one also points through. Select, which fades nothing, may come a frame before the towers are solid again.
     const solid = this.toolTile === null ? buildings : buildings.filter((target) => !this.seeThrough.isFaded(target));
-    return frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.world) ?? [])]);
+    const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? [])]);
+    if (tile === null) return null;
+    // One tile stands for a building from every side: its first one in core.
+    const { x, y } = this.turn.coreTile(tile);
+    const { x: ownX, y: ownY } = this.world.getMap().getBuildings().getBuildingAt(x, y)?.structureRect ?? this.world.getStructureMap().getStructureAt(x, y)?.anchor ?? { x, y };
+    return { x: ownX, y: ownY };
   }
 
   /** Tile of the ground at `point` in world px, whatever stands in front of it, or null beyond the edge of the map. */
   pickGround(point: ScreenCoord): TileCoord | null {
-    return groundAt(point, this.world);
+    return groundAt(point, this.city);
   }
 
   /** Where the ground of `tile` is in the window. */
   placeOf(tile: TileCoord): ScreenCoord | null {
-    return this.camera && this.camera.worldToScreen(tileToScreenWithHeight(tile, this.world.getTerrain().getRenderHeight(tile.x, tile.y)));
+    if (!this.camera) return null;
+    const { x, y } = this.turn.tile(tile);
+    return this.camera.worldToScreen(tileToScreenWithHeight({ x, y }, this.city.getTerrain().getRenderHeight(x, y)));
   }
 
   /** Redraw what a tick or a tool changed. */
   markChanged(tiles: ReadonlyArray<TileCoord>, buildingIds: ReadonlyArray<number>): void {
-    this.tileRenderer?.markTilesChanged(tiles);
+    // Turned in the frame that draws them, because a turn can still come before.
+    this.changedTiles.push(...tiles);
     this.tileRenderer?.markBuildingsChanged(buildingIds);
-    this.structureRenderer?.markTilesChanged(tiles);
   }
 
   /** The tile the tool in hand would change, or the end of its drag: a tower that hides it lets one see through. */
@@ -372,16 +417,16 @@ export class PixiApp {
   }
 
   private renderSeeThrough(): void {
-    const tile = this.toolTile;
-    const points = tile ? pointsToSee(tile, this.pointedAt, this.world) : [];
-    const own = tile && (this.world.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
-      ?? this.world.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
+    const tile = this.toolTile && this.turn.tile(this.toolTile);
+    const points = tile ? pointsToSee(tile, this.pointedAt, this.city) : [];
+    const own = tile && (this.city.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
+      ?? this.city.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
     if (this.seeThrough.render(() => this.pickTargets(), points, own)) this.callbacks.onSeeThrough();
   }
 
   private pickTargets(): FadeTarget[] {
     if (!this.tileRenderer || !this.structureRenderer) return [];
-    return [...this.tileRenderer.pickTargets(this.world), ...this.structureRenderer.pickTargets(this.world)];
+    return [...this.tileRenderer.pickTargets(this.city), ...this.structureRenderer.pickTargets(this.city)];
   }
 
   /** The tile under the pointer; the next frame marks it, or the building on it. */

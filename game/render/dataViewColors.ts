@@ -149,7 +149,7 @@ export class BuildingColors {
   /** By building id. */
   private readonly jobs = new Map<number, number>();
 
-  /** For one frame: it reads the city as it is now. */
+  /** For one frame: it reads the city as it is now, in core, and may be asked about a building seen from any side. */
   of(view: DataView, world: World): (building: BuildingView) => number | null {
     const inCore = ({ id }: BuildingView) => world.getMap().getBuildings().getBuilding(id)!;
     if (view === 'utilities') return (building) => utilityColor(inCore(building), world);

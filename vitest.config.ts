@@ -58,6 +58,8 @@ export default defineConfig({
         'game/render/IsoTransform.ts',
         'game/render/cameraConstraints.ts',
         'game/render/viewportCulling.ts',
+        'game/render/turn.ts',
+        'game/render/cityView.ts',
         'game/render/depthOrder.ts',
         'game/render/buildingPick.ts',
         'game/render/seeThrough.ts',

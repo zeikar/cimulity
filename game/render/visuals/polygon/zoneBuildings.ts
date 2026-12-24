@@ -6,13 +6,17 @@ import { BuildingKit, hash01 } from './buildingKit';
 import { factory } from './factories';
 import { homes } from './homes';
 import { shops } from './offices';
+import { NOT_TURNED, type Turn } from '../../turn';
 import { formAt, lookVariant, quarterAt, streetCorner, type ZoneLook } from './zoneLooks';
 
 export * from './zoneLooks';
 
-/** What a building in the city looks like. Its condition is the caller's. */
-export function zoneLookOf(b: { id: number; type: BuildingType; level: number; density: 0 | 1 | 2; structureRect: Rect; frontage: Frontage }): Omit<ZoneLook, 'condition'> {
-  const corner = streetCorner(b.structureRect, b.frontage);
+/**
+ * What a building in the city looks like. Its condition is the caller's. `structureRect` is that of the picture, but
+ * `frontage` the side in core: form and quarter belong to a place in core, so a building keeps them from every side.
+ */
+export function zoneLookOf(b: { id: number; type: BuildingType; level: number; density: 0 | 1 | 2; structureRect: Rect; frontage: Frontage; turn?: Turn }): Omit<ZoneLook, 'condition'> {
+  const corner = streetCorner((b.turn ?? NOT_TURNED).coreRect(b.structureRect), b.frontage);
   const { w, h } = b.structureRect;
   return { type: b.type, level: b.level, density: b.density, w, h, form: formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id) };
 }
