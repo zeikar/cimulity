@@ -94,7 +94,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
   [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Shops and jobs. Raises the land value of homes within ${WORKPLACE_RADIUS} tiles.`),
   // Three lines with the touch hint on a phone 390 px wide, like the services; one more word makes it four.
-  [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Lowers land value of homes within ${WORKPLACE_RADIUS} tiles, but needs less.`),
+  [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Fine on cheap land. Homes within ${WORKPLACE_RADIUS} tiles lose land value.`),
   [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => 'Powers buildings beside its roads.'),
   [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),
   [Tool.POLICE_STATION]: building(Tool.POLICE_STATION, 'Police', service),
