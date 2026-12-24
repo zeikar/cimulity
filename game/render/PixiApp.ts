@@ -16,6 +16,7 @@ import { StructureRenderer } from './StructureRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { FADE_ZOOM, LifeRenderer } from './life/LifeRenderer';
 import { Construction } from './life/construction';
+import { WATER_FRAMES, WATER_FRAME_SECONDS } from './life/waterFrames';
 import type { View } from './life/carTraffic';
 import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
@@ -27,7 +28,7 @@ import { tileToScreen } from './IsoTransform';
 import { startTile } from './startTile';
 import { frontmostAt, type PickTarget } from './buildingPick';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
-import { preloadFaceTextures } from './visuals/polygon/faceTexture';
+import { preloadFaceTextures, showWaterFrame } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
 import type { Building } from '../core/Building';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
@@ -76,6 +77,8 @@ export class PixiApp {
   private world: World;
   private callbacks: PixiAppCallbacks;
   private fpsUpdateInterval: number = 0;
+  /** Seconds the water has moved. */
+  private waterClock = 0;
 
   constructor(world: World, callbacks: PixiAppCallbacks) {
     this.world = world;
@@ -225,6 +228,7 @@ export class PixiApp {
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
         this.lifeRenderer?.render(this.world, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction);
+        this.moveWater(seconds);
       }
       if (!viewing) this.dataViewOverlay?.clear();
       else if (visibleBounds) this.dataViewOverlay?.render(this.world, this.dataView, colorOf, visibleBounds);
@@ -250,6 +254,13 @@ export class PixiApp {
         this.callbacks.onFpsUpdate(Math.round(this.app.ticker.FPS));
       }
     }, 500);
+  }
+
+  /** At one pace for all speeds of the game: faster it would be restless. Far out it stands still, like all that moves in the city. */
+  private moveWater(seconds: number): void {
+    if (this.callbacks.gameSpeed() === 0 || this.camera!.getZoom() <= FADE_ZOOM[0]) return;
+    this.waterClock += seconds;
+    showWaterFrame(Math.floor(this.waterClock / WATER_FRAME_SECONDS) % WATER_FRAMES);
   }
 
   /** Put `tile` in the middle of the window and keep the zoom. */

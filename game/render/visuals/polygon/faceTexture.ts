@@ -6,6 +6,7 @@ import { Assets, Texture } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
 import { BRIGHTEST } from '../lighting';
 import { greyOf } from '@/game/render/dataViewColors';
+import { WATER_FRAMES, waterFrame } from '@/game/render/life/waterFrames';
 
 // next.config sets basePath '/cimulity' in production; mirror it here via the
 // inlined env var so runtime asset URLs resolve under GitHub Pages (Next does
@@ -45,6 +46,8 @@ let flowerbedTexture: Texture | null = null;
 const sunlit = new Map<Texture, Texture>();
 /** Decoration texture → the same one without colour, for the data views. */
 const grey = new Map<Texture, Texture>();
+/** The water in motion, one picture for each step of the swell. */
+let waterCanvases: HTMLCanvasElement[] = [];
 
 function loadTexture(url: string): Promise<Texture | null> {
   // No asset loader without a browser (headless vitest mounts visuals directly).
@@ -61,8 +64,8 @@ function loadTexture(url: string): Promise<Texture | null> {
     });
 }
 
-/** A copy of `texture` that `change` has drawn on, or null where a canvas cannot be used. */
-function changedCopy({ source: { resource, width, height } }: Texture, change: (context: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void): Texture | null {
+/** The picture of `texture` after `change` has drawn on it, or null where a canvas cannot be used. */
+function changedPicture({ source: { resource, width, height } }: Texture, change: (context: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -71,6 +74,12 @@ function changedCopy({ source: { resource, width, height } }: Texture, change: (
   if (!context) return null;
   context.drawImage(resource, 0, 0);
   change(context, canvas);
+  return canvas;
+}
+
+function changedCopy(texture: Texture, change: Parameters<typeof changedPicture>[1]): Texture | null {
+  const canvas = changedPicture(texture, change);
+  if (!canvas) return null;
   const copy = Texture.from(canvas);
   copy.source.scaleMode = 'nearest';
   copy.source.wrapMode = 'repeat';
@@ -96,6 +105,22 @@ function addGrey(texture: Texture): void {
     context.putImageData(image, 0, 0);
   });
   if (copy) grey.set(texture, copy);
+}
+
+function drawWaterFrames(texture: Texture): HTMLCanvasElement[] {
+  return Array.from({ length: WATER_FRAMES }, (_, frame) => changedPicture(texture, (context, { width, height }) => {
+    const { data } = context.getImageData(0, 0, width, height);
+    context.putImageData(new ImageData(waterFrame(data, width, height, frame), width, height), 0, 0);
+  })).filter((canvas) => canvas !== null);
+}
+
+/** Put frame `frame` into the texture that all water shares, so no tile is drawn again. */
+export function showWaterFrame(frame: number): void {
+  const source = waterTexture?.source;
+  const canvas = waterCanvases[frame];
+  if (!source || !canvas || source.resource === canvas) return;
+  source.resource = canvas;
+  source.update();
 }
 
 /**
@@ -126,6 +151,7 @@ export async function preloadFaceTextures(): Promise<void> {
   for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture]) {
     if (texture && !grey.has(texture)) addGrey(texture);
   }
+  if (waterTexture && waterCanvases.length === 0) waterCanvases = drawWaterFrames(waterTexture);
 }
 
 /** The texture without its colours, or as it is if it has no such copy. */

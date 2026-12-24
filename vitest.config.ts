@@ -65,6 +65,7 @@ export default defineConfig({
         'game/render/life/chimneySmoke.ts',
         'game/render/life/construction.ts',
         'game/render/life/quadWriter.ts',
+        'game/render/life/waterFrames.ts',
         'game/render/startTile.ts',
         'game/render/mapPicture.ts',
         'game/render/visuals/visualRegistry.ts',
