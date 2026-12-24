@@ -82,7 +82,7 @@ function Menu({ onPlay }: { onPlay: () => void }) {
   };
 
   const start = (seed: number) => {
-    // With storage blocked the notice below already says it.
+    // With storage blocked the notice above the button already says it.
     if (newCity(seed) || cities === null || window.confirm("This city cannot be saved: the browser's storage is full or blocked. Play anyway?")) {
       onPlay();
     }
@@ -128,7 +128,7 @@ function Menu({ onPlay }: { onPlay: () => void }) {
         </>
       )}
       {view === 'new' && (
-        <NewGame startRef={primaryRef} seedText={seedText} onSeedText={setSeedText} seed={seed} rgba={seedMap} onStart={start} onBack={hasCities ? () => show('menu') : undefined} />
+        <NewGame blocked={cities === null} startRef={primaryRef} seedText={seedText} onSeedText={setSeedText} seed={seed} rgba={seedMap} onStart={start} onBack={hasCities ? () => show('menu') : undefined} />
       )}
       {view === 'load' && (
         <div>
@@ -145,7 +145,7 @@ function Menu({ onPlay }: { onPlay: () => void }) {
               {cities.map((city) => (
                 <li key={city.number} className="flex flex-wrap items-center gap-3 rounded bg-well px-3 py-2">
                   <CityPicture city={city} width={112} />
-                  <span className="min-w-0 flex-1 basis-[240px]"><CityText city={city} /></span>
+                  <span className="min-w-0 flex-1 basis-[150px]"><CityText city={city} /></span>
                   <span className="flex gap-2">
                     {city.world && <button className={MENU_BUTTON} aria-label={`Load City ${city.number}`} onClick={() => load(city.number)}>Load</button>}
                     <button className={MENU_BUTTON} aria-label={`Delete City ${city.number}`} onClick={() => remove(city)}>Delete</button>
@@ -157,12 +157,13 @@ function Menu({ onPlay }: { onPlay: () => void }) {
           <button className={`${MENU_BUTTON} self-start`} onClick={() => show('menu')}>Back</button>
         </>
       )}
-      {cities === null && <p className="text-bad">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
     </div>
   );
 }
 
-function NewGame({ startRef, seedText, onSeedText, seed, rgba, onStart, onBack }: {
+function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart, onBack }: {
+  /** The browser gives no storage, so the city cannot be saved. */
+  blocked: boolean;
   startRef: React.RefObject<HTMLButtonElement | null>;
   seedText: string;
   onSeedText: (text: string) => void;
@@ -179,6 +180,8 @@ function NewGame({ startRef, seedText, onSeedText, seed, rgba, onStart, onBack }
       <div className="flex aspect-[2/1] w-full max-w-[400px] items-center justify-center self-center">
         {rgba ? <MapPicture rgba={rgba} /> : <span className="opacity-80">Type a seed, or press Random Map.</span>}
       </div>
+      {/* Next to Start: the focus scrolls Start into view, and anything further away may be out of sight in a small window. */}
+      {blocked && <p className="text-bad">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
       <div className="flex flex-wrap gap-2">
         <button ref={startRef} type="submit" className={`${PRIMARY} px-8`} disabled={seed === null}>Start</button>
         <button type="button" className={MENU_BUTTON} onClick={() => onSeedText(formatSeed(randomSeed()))}>Random Map</button>
@@ -213,7 +216,13 @@ function CityBackground({ load }: { load: boolean }) {
       {load && (
         <picture>
           <source media="(width >= 40rem) and (min-aspect-ratio: 1/1)" srcSet={`${CITY_IMAGE}.avif`} />
-          <img src={`${CITY_IMAGE}-phone.avif`} alt="" className="size-full object-cover beside:object-[82%_50%]" />
+          {/* Held near the top, so that a flat space cuts off streets, not the tops of the towers. */}
+          <img
+            src={`${CITY_IMAGE}-phone.avif`}
+            alt=""
+            className="size-full object-cover object-top beside:object-[82%_15%]"
+            onError={(e) => { e.currentTarget.hidden = true; }} // Leaves the plain colour instead of the browser's broken-image icon.
+          />
         </picture>
       )}
     </div>

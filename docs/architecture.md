@@ -387,7 +387,7 @@ npm run dev
 node scripts/homePicture.mjs http://localhost:3000
 ```
 
-It needs Google Chrome (`CHROME=<path>` if it is not in the usual place on a Mac) and ImageMagick with AVIF. The city is a fixed scene in the script (land, roads, lots, structures), seeded through the dev API at zoom 1 in a 1440x900 window at device scale 2, with the simulation stopped, so a new balance does not change it. Only the places of cars and smoke differ from run to run. `city.avif` (2200x1800, at most 250 KB) leaves out the left of the view, `city-phone.avif` (1400 px wide) shows downtown. AVIF because WebP of the same size needs more than twice the bytes.
+It needs Node 22 or later, Google Chrome (`CHROME=<path>` if it is not in the usual place on a Mac) and ImageMagick with AVIF. The city is a fixed scene in the script (land, roads, lots, structures), seeded through the dev API at zoom 1 in a 1440x900 window at device scale 2, with the simulation stopped, so a new balance does not change it. Only the places of cars and smoke differ from run to run. `city.avif` (2200x1800, at most 250 KB) leaves out the left of the view, `city-phone.avif` (1400 px wide) shows downtown. AVIF because WebP of the same size needs more than twice the bytes.
 
 ### Sound
 
