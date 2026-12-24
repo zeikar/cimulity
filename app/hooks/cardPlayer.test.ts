@@ -160,6 +160,7 @@ class CardPlayer {
       this.buildPark();
     } else if (text.endsWith(': cut taxes or add parks.')) this.world.chooseTaxRate('low');
     else if (text.endsWith(' See busy roads in Data.')) this.buildStation();
+    else if (/: raise the tax in Stats\.$|^High tax .*: lower it in Stats/.test(text)) this.world.chooseTaxRate('normal');
     // Only what these say to wait for may leave the player without a job.
     else if (!/ The next costs [\d,]+\.$|People are about to move in\.$|More buildings are on the way\.$/.test(text)) throw new Error(`What does the player do now? ${text}`);
   }

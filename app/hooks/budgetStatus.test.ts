@@ -3,6 +3,8 @@ import { budgetStatus } from './budgetStatus';
 import { FUNDING_FULL_PER_MILLE } from '@/game/core/serviceFunding';
 
 const unpaid = (percent: number) => `Upkeep only ${percent}% paid: no growth until a full month is paid. Bulldoze spare services.`;
+/** With a net at or above 0 the next month is paid without the player. */
+const unpaidOnce = (percent: number) => unpaid(percent).replace(/ Bulldoze.*/, '');
 const SHORT = 'The next month goes unpaid and stops growth. Add homes or cut spare services.';
 
 describe('budgetStatus', () => {
@@ -17,10 +19,10 @@ describe('budgetStatus', () => {
     [12000, 0, 1000, 1000, -1000, 100, false, 12, 'The money runs out in about 12 months. Add homes or cut spare services.'], // at the warning horizon
     [13000, 0, 1000, 1000, -1000, 100, false, 13, null], // beyond the warning horizon: runway still reported, no alarm
     [0, 700, 1000, 1000, -300, 100, false, 0, SHORT], // zero-treasury deficit, still fully funded per-mille
-    [0, 0, 0, 545, 0, 54, true, null, unpaid(54)], // active shortfall, no deficit in play
+    [0, 0, 0, 545, 0, 54, true, null, unpaidOnce(54)], // active shortfall, no deficit in play
     [100, 400, 500, 800, -100, 80, true, 1, unpaid(80)], // shortfall wins over a computed runway of 1
-    [1000, 1000, 800, 999, 200, 99, true, null, unpaid(99)], // fundedPercent floors: 999/10 -> 99, still underfunded
-    [1000, 1000, 800, 500, 200, 50, true, null, unpaid(50)], // recovered net flow but freeze is live until the next settlement
+    [1000, 1000, 800, 999, 200, 99, true, null, unpaidOnce(99)], // fundedPercent floors: 999/10 -> 99, still underfunded
+    [1000, 1000, 800, 500, 200, 50, true, null, unpaidOnce(50)], // recovered net flow but freeze is live until the next settlement
   ])(
     'money=%i income=%i upkeep=%i perMille=%i → netFlow=%i fundedPercent=%i underfunded=%s',
     (money, monthlyIncome, monthlyUpkeep, serviceFundingPerMille, netFlow, fundedPercent, underfunded, runwayMonths, warning) => {

@@ -15,7 +15,7 @@ const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'indust
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
+  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 6, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -154,6 +154,21 @@ describe('milestoneStatus', () => {
     expect(next(5, 0, { laborWarning: 'jobs' })).toMatchObject({ needs: expect.stringMatching(/729,000/), advice: null });
     expect(next(5, 0, { slowed: true })).toMatchObject({ needs: null, advice: expect.stringMatching(/^Unhappy/) });
     expect(status(8000, METROPOLIS, { centralStations: 5, money: 0, happiness: 0.7 })).toMatchObject({ needs: expect.stringMatching(/75% happiness/), advice: null });
+  });
+
+  it('asks for a higher tax while Low delays a station, and for a lower one when High has no station to pay for', () => {
+    const start = 'Megacity needs 6 Central Stations (5 now). The next costs 729,000';
+    // 100,000 a month.
+    const needs = (nextTaxRate: TaxRate, money: number) => status(3000, METROPOLIS, { centralStations: 5, nextTaxRate, money }).needs;
+    expect(needs('low', 628_999)).toBe(`${start}: raise the tax in Stats.`);
+    expect(needs('low', 629_000)).toBe(`${start}.`);
+    for (const rate of ['normal', 'high'] as const) expect(needs(rate, 0)).toBe(`${start}.`);
+
+    const advice = (nextTaxRate: TaxRate, rest: Partial<MilestoneInput> = {}) => status(3000, METROPOLIS, { nextTaxRate, ...rest }).advice;
+    expect(advice('high')).toBe('High tax halves growth: lower it in Stats to grow faster.');
+    expect(advice('high', { centralStations: 5, money: 0 })).toBe('Zone more blocks, and give them all four services.');
+    for (const rate of ['low', 'normal'] as const) expect(advice(rate)).toBe('Enough stations stand: now zone more blocks for more people.');
+    expect(status(24_000, MEGACITY, { nextTaxRate: 'high' }).advice).toBeNull();
   });
 
   it('the unhappy advice outranks the stations, but not the happiness Megacity waits for; beside a notice the stations are back', () => {

@@ -61,7 +61,9 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
     // month's shortfall still holds growth. It does not say "add homes": a zone tile costs
     // money, and an unpaid month leaves none, or at most the help of a blackout, which is there for
     // repairs. Bulldozing and a higher tax work without any.
-    warning = `Upkeep only ${fundedPercent}% paid: no growth until a full month is paid. ${taxCanRise ? 'Raise the tax or bulldoze' : 'Bulldoze'} spare services.`;
+    warning = `Upkeep only ${fundedPercent}% paid: no growth until a full month is paid.`;
+    // Otherwise the next month is paid in full without the player.
+    if (netFlow < 0) warning += ` ${taxCanRise ? 'Raise the tax or bulldoze' : 'Bulldoze'} spare services.`;
   } else if (nextUnpaid || runsOut) {
     const what = nextUnpaid ? 'The next month goes unpaid and stops growth.' : `The money runs out in about ${months}.`;
     warning = `${what} ${taxCanRise ? 'Raise the tax' : 'Add homes'} or cut spare services.`;

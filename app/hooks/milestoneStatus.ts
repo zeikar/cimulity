@@ -24,6 +24,7 @@ const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
 /** Replaces the tier advice from Town on, where every building it names is unlocked. */
 const UNHAPPY_ADVICE = 'Unhappy cities fill slowly: add jobs, services and parks.';
 const HIGH_TAX_ADVICE = 'High tax makes people unhappy: lower it in Stats, or add parks.';
+const LOWER_TAX_ADVICE = 'High tax halves growth: lower it in Stats to grow faster.';
 /** First tier whose advice gives way to it. */
 const UNHAPPY_ADVICE_FROM = 2;
 
@@ -52,6 +53,8 @@ export type MilestoneInput = {
   /** In force, and chosen for next month. */
   taxRate: TaxRate;
   nextTaxRate: TaxRate;
+  monthlyIncome: number;
+  monthlyUpkeep: number;
   /** See stepOf in cityStatus.ts. */
   nextStep: NextStep | null;
   employed: number;
@@ -177,12 +180,17 @@ function missingHappiness({ population, milestone, happiness, nextTaxRate }: Mil
   return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): ${nextTaxRate === 'low' ? 'add jobs and parks' : 'cut taxes or add parks'}.`;
 }
 
-function missingStations({ milestone, centralStations, money }: MilestoneInput): { text: string; tooDear: boolean } | null {
+function missingStations(input: MilestoneInput): { text: string; tooDear: boolean } | null {
+  const { milestone, centralStations, money, nextTaxRate, monthlyIncome, monthlyUpkeep } = input;
   const next = MILESTONES[milestone + 1];
   if (next?.centralStations === undefined || centralStations >= next.centralStations) return null;
   const cost = structureCost('central_station', centralStations);
   const tooDear = cost > money;
-  return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${tooDear ? `The next costs ${formatNumber(cost)}.` : 'See busy roads in Data.'}`, tooDear };
+  // Low can delay a Megacity by hundreds of days. From Normal to High gains nothing here: the people come later.
+  // A choice starts next month, too late for a station that this month's money pays for.
+  const raise = nextTaxRate === 'low' && cost - money > monthlyIncome - monthlyUpkeep;
+  const how = tooDear ? `The next costs ${formatNumber(cost)}${raise ? ': raise the tax in Stats' : ''}.` : 'See busy roads in Data.';
+  return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${how}`, tooDear };
 }
 
 function isUnhappy({ milestone, slowed }: MilestoneInput): boolean {
@@ -200,6 +208,8 @@ function adviceOf(input: MilestoneInput): string | null {
   if (done) return null;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
   if (apart && !wanted.includes('residential')) return APART;
+  // High is for saving, and every station that is needed stands.
+  if (input.nextTaxRate === 'high' && missingStations(input) === null) return LOWER_TAX_ADVICE;
   return growMore(input);
 }
 
