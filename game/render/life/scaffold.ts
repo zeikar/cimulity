@@ -4,7 +4,8 @@
  * It is made of lifts, one storey high, and all lifts of one size share a drawing. Pure.
  */
 
-import { shadeColor } from '../visuals/polygon/cubePalette';
+import { CRATE, WOOD, WOOD_DARK } from '../visuals/style/sharedColors';
+import { inShade, ink, LIGHT } from '../visuals/style/tone';
 import type { Mass, Shape } from '../visuals/polygon/buildingKit';
 import { fracToLocal, type FracRect, type Point } from '../visuals/polygon/massingGeometry';
 import { clamp01 } from './quadWriter';
@@ -89,14 +90,14 @@ export function liftStands({ z }: Lift, top: number, t: number): number {
   return clamp01((reached - z) / LIFT_PX);
 }
 
-const POLE = 0xc98f4e;
-const POLE_EDGE = 0x4a3018;
-const PLANK = 0xeec27c;
-const BRACE = 0xb9803f;
+const POLE = WOOD;
+const POLE_EDGE = ink(WOOD);
+const PLANK = CRATE;
+const BRACE = WOOD_DARK;
 /** Dust sheets: they keep what goes on behind them from the street, and hide that the building there is only stretched. */
-const SHEET = { color: 0x3fa39a, alpha: 0.55 } as const;
+const SHEET = { color: 0x7cc6be, alpha: 0.6 } as const;
 /** Light on the walls, as in the building kit: to the right, to the left, and the inside of those behind. */
-const SHADE = { right: 1, left: 0.78, back: 0.7 } as const;
+const SHADE = { right: LIGHT.right, left: LIGHT.left, back: LIGHT.slopeBack } as const;
 
 /** A lift of `w` by `d` tiles whose back corner is at 0,0, in two drawings: what stands behind the building and what stands in front of it. */
 export function liftShapes(w: number, d: number): { back: Shape[]; front: Shape[] } {
@@ -104,7 +105,7 @@ export function liftShapes(w: number, d: number): { back: Shape[]; front: Shape[
   const side = (length: number, shade: number, front: boolean, at: (along: number, inward: number, z: number) => Point): Shape[] => {
     const bays = Math.max(1, Math.round(length / BAY));
     const bay = length / bays;
-    const paint = (points: Point[], color: number, more: Partial<Shape>): Shape => ({ points, color: shadeColor(color, shade), ...more });
+    const paint = (points: Point[], color: number, more: Partial<Shape>): Shape => ({ points, color: inShade(color, shade), ...more });
     const shapes: Shape[] = [];
     if (front) {
       shapes.push(paint([at(0, 0, 0), at(length, 0, 0), at(length, 0, LIFT_PX), at(0, 0, LIFT_PX)], SHEET.color, { alpha: SHEET.alpha }));

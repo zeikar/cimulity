@@ -88,6 +88,18 @@ describe('smokingChimneys', () => {
     ]);
   });
 
+  it('are the two outer stacks of a factory with three', () => {
+    const world = poweredWorld();
+    addBuilding(world, 6, 3, { w: 4, h: 2 });
+    const plant = world.getMap().getBuildings().getBuildingAt(6, 3)!;
+    const stacks = drawZoneBuilding({ ...zoneLookOf(plant), condition: 'normal' }).chimneys;
+    expect(stacks).toHaveLength(3);
+    const smoking = fromFactories(smokeOf(world));
+    expect(smoking).toHaveLength(2);
+    expect(smoking[1].x - smoking[0].x).toBeCloseTo(stacks[2].x - stacks[0].x);
+    expect(smoking[1].y - smoking[0].y).toBeCloseTo(stacks[2].y - stacks[0].y);
+  });
+
   it('are never those of an abandoned or a dark factory, or of another building', () => {
     const world = poweredWorld();
     addBuilding(world, 6, 3, { abandoned: true });

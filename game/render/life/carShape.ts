@@ -2,6 +2,8 @@
 
 import type { ScreenCoord } from '../../types/coordinates';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
+import { CAR_COLORS, CAR_GLASS } from '../visuals/style/sharedColors';
+import { DARK_INK } from '../visuals/style/tone';
 import type { QuadWriter } from './quadWriter';
 
 /** Lengths and widths are half of the whole, in tiles; heights in px. The patrol car at the police station is as big. */
@@ -13,15 +15,13 @@ interface CarKind {
   boxes: readonly { from: number; to: number; bottom: number; top: number; paint: 'body' | 'glass' | 'load' }[];
 }
 
-const GLASS = 0x2f4a5c;
-const TIRE = 0x1d1b1a;
-const LOAD = 0xf1efe6;
-const OUTLINE = 0x000000;
+const TIRE = 0x4a4048;
+const LOAD = 0xfaf4e8;
+const OUTLINE = DARK_INK;
 const HEADLIGHT = 0xfff2c0;
-const TAILLIGHT = 0xd8342a;
+const TAILLIGHT = 0xe25a45;
 
-export const CAR_COLORS = [0xf7f8f6, 0xcf3b2c, 0x2f6fd0, 0xf2c230, 0x2b9190, 0x6f7a82] as const;
-export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, GLASS, TIRE, LOAD, OUTLINE, HEADLIGHT, TAILLIGHT];
+export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, CAR_GLASS, TIRE, LOAD, OUTLINE, HEADLIGHT, TAILLIGHT];
 
 export const CAR_KINDS: readonly CarKind[] = [
   {
@@ -101,7 +101,7 @@ export function drawCar(out: QuadWriter, kind: number, color: number, pose: CarP
     const w = paint === 'glass' ? width * 0.84 : width;
     box(a0 - 0.012, a1 + 0.012, w + 0.012, bottom - 0.6, top + 0.6, OUTLINE, OUTLINE, 0.55 * opacity ** 3);
     if (paint !== 'glass') box(a0, a1, w * 0.96, 0, bottom, TIRE, TIRE);
-    const walls = paint === 'body' ? color : paint === 'load' ? LOAD : GLASS;
+    const walls = paint === 'body' ? color : paint === 'load' ? LOAD : CAR_GLASS;
     box(a0, a1, w, bottom, top, walls, paint === 'glass' ? color : walls);
   }
 

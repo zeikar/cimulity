@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CAR_COLORS, CAR_KINDS, CAR_SWATCHES, drawCar, type CarPose } from './carShape';
+import { CAR_COLORS } from '../visuals/style/sharedColors';
+import { CAR_KINDS, CAR_SWATCHES, drawCar, type CarPose } from './carShape';
 import { QuadWriter } from './quadWriter';
 
 const RED = CAR_COLORS[1];

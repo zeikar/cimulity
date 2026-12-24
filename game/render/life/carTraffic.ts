@@ -17,8 +17,9 @@ import { tileToScreen } from '../IsoTransform';
 import { roadAutoTile } from '../roadAutoTile';
 import type { Turn as MapTurn } from '../turn';
 import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
+import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { clamp01 } from './quadWriter';
-import { CAR_COLORS, CAR_KINDS, type CarPose } from './carShape';
+import { CAR_KINDS, type CarPose } from './carShape';
 
 /** What the cars need to know about the city. Every question may be asked about cells outside the map. */
 export interface Streets {

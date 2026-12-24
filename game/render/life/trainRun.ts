@@ -8,6 +8,8 @@
 import type { TileCoord } from '../../types/coordinates';
 import type { Track } from '../railGeometry';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
+import { TRAIN } from '../visuals/style/buildingColors';
+import { DARK_INK } from '../visuals/style/tone';
 import { wallShade } from './carShape';
 import type { QuadWriter } from './quadWriter';
 
@@ -151,19 +153,14 @@ export function trainParts(run: TrainRun, clock: number): CarriagePart[] {
   return parts.sort((p, q) => depth(p) - depth(q));
 }
 
-const BODY = 0xf1efe6;
-const ROOF = 0xd5d8d4;
-/** The green of the station's roof, a little brighter. */
-const BAND = 0x2f7f6a;
-const WINDOW = 0x24323a;
-const UNDERSIDE = 0x1d1b1a;
-const OUTLINE = 0x000000;
+const { body: BODY, roof: ROOF, band: BAND, window: WINDOW } = TRAIN;
+const UNDERSIDE = 0x5a4f58;
+const OUTLINE = DARK_INK;
 export const TRAIN_SWATCHES: readonly number[] = [BODY, ROOF, BAND, WINDOW, UNDERSIDE, OUTLINE];
 
 /** In px above the deck. */
 const FLOOR = 2;
 const TOP = 13;
-const WINDOWS = 4;
 
 export function drawCarriage(out: QuadWriter, { a, b, from, to, cabs }: CarriagePart, opacity: number): void {
   const length = Math.hypot(b.x - a.x, b.y - a.y);
@@ -205,12 +202,11 @@ export function drawCarriage(out: QuadWriter, { a, b, from, to, cabs }: Carriage
   face(HALF_WIDTH * 0.9, 0, FLOOR, UNDERSIDE, 1);
   strip(0, 1, FLOOR, TOP, BODY, sideShade);
   face(HALF_WIDTH, FLOOR, TOP, BODY, endShade);
-  strip(0, 1, FLOOR, 5.5, BAND, sideShade);
-  face(HALF_WIDTH, FLOOR, 5.5, BAND, endShade);
-  for (let i = 0; i < WINDOWS; i++) {
-    const middle = (i + 0.5) / WINDOWS;
-    strip(middle - 0.08, middle + 0.08, 7, 11, WINDOW, 1);
-  }
+  strip(0, 1, FLOOR, 5.8, BAND, sideShade);
+  face(HALF_WIDTH, FLOOR, 5.8, BAND, endShade);
+  // Long windows, with a door between them.
+  strip(0.05, 0.44, 7, 11, WINDOW, 1);
+  strip(0.56, 0.95, 7, 11, WINDOW, 1);
   if (front === 1 ? cabs.b : cabs.a) face(HALF_WIDTH * 0.75, 6.8, 11.6, WINDOW, 1);
   roof(from, to, HALF_WIDTH, TOP, ROOF);
 }

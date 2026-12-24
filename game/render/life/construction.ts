@@ -18,7 +18,7 @@ import { clamp01 } from './quadWriter';
 import { SCAFFOLD_DOWN, SCAFFOLD_UP, liftsRound, type Lift } from './scaffold';
 
 /** Its light side and its shaded one. */
-export const DUST_SWATCHES: readonly number[] = [0xe3d5b8, 0xb8a67f];
+export const DUST_SWATCHES: readonly number[] = [0xeadbc2, 0xc9b394];
 
 /** [height in px, seconds]: a small home, and a tower; higher ones take no longer. */
 const SMALLEST = [19, 0.8] as const;

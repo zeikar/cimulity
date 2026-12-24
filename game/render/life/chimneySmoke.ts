@@ -18,8 +18,8 @@ import { drawZoneBuilding, lookKey, zoneLookOf } from '../visuals/polygon/zoneBu
 import type { View } from './carTraffic';
 import type { QuadWriter } from './quadWriter';
 
-const SMOKE = 0xe4e0d8;
-const SMOKE_SHADED = 0xb9b4ac;
+const SMOKE = 0xfaf6ef;
+const SMOKE_SHADED = 0xddd3cf;
 export const SMOKE_SWATCHES: readonly number[] = [SMOKE, SMOKE_SHADED];
 
 export const MAX_CHIMNEYS = 400;
@@ -91,7 +91,9 @@ export function smokingChimneys(world: CityView, depth: DepthOrder, view: View):
     const look = zoneLookOf({
       id, type, level: building.level, density: building.density, structureRect: building.structureRect, frontage: building.frontage, turn: turnOf(world),
     });
-    add({ x, y }, id, chimneysOf(lookKey(look), () => drawZoneBuilding({ ...look, condition: 'normal' })));
+    const stacks = chimneysOf(lookKey(look), () => drawZoneBuilding({ ...look, condition: 'normal' }));
+    // Two at most, or dense industry is all smoke.
+    add({ x, y }, id, stacks.length > 2 ? [stacks[0], stacks[stacks.length - 1]] : stacks);
   }
   const rank = ({ tile }: SmokingChimney) => depth.zIndexAt(tile.x, tile.y);
   return found.sort((a, b) => rank(a) - rank(b));

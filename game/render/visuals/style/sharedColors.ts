@@ -25,5 +25,9 @@ export const WHITE = 0xfdf5e2;
 export const CREAM = 0xfdedcb;
 export const POOL = 0x6fcbe4;
 
+/** On the roads and in the bays behind shops. */
+export const CAR_COLORS = [0xfcf8f1, 0xe8604c, 0x5d93d4, 0xf6bf4a, 0x4fb0a8, 0x9a9fae] as const;
+export const CAR_GLASS = 0x5f7f98;
+
 /** Glass that a lamp is on behind; the round head of a street lamp by day. */
 export const LAMP_GLASS = 0xfff0b8;

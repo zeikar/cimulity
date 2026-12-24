@@ -4,13 +4,15 @@ import type { Graphics } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
 import type { TileCoord } from '@/game/types/coordinates';
 import { Turn, type Direction } from '@/game/render/turn';
+import { CAR_COLORS, CAR_GLASS, CRATE, FLOWERS, LEAF, LEAF_2, LEAF_LINE_ALPHA, SOIL, WHITE, WOOD, WOOD_DARK } from '../style/sharedColors';
+import { LIGHT, SHADOW_ALPHA, SHADOW_COLOR, inShade, ink } from '../style/tone';
+import { CONTAINERS, PARASOLS, PARKING, TERRACE, YARD_MARK } from '../style/yardColors';
 import { hash01 } from './buildingKit';
-import { shadeColor } from './cubePalette';
 
 type Point = { x: number; y: number };
 
-const CAR_COLORS = [0xc0392b, 0x2e6da4, 0xf2f2ee, 0x3d4a52, 0xe0a030];
-const CRATE_COLORS = [0xb5793a, 0x4a7c9b, 0xa8503c, 0x7d8a6a];
+/** Outlines of things this small. */
+const LINE = { width: 0.8, alpha: 0.7 } as const;
 
 /** Places on a tile, 0 to 1 each way, seen from the four sides. */
 const ON_TILE = ([0, 1, 2, 3] as const).map((direction) => new Turn(direction, 1, 1));
@@ -24,9 +26,9 @@ export function drawYardDetails(
     x: top.x + (right.x - top.x) * u + (left.x - top.x) * v,
     y: top.y + (right.y - top.y) * u + (left.y - top.y) * v - up,
   });
-  const face = (points: Point[], color: number) => gfx.poly(points.flatMap((p) => [p.x, p.y])).fill({ color });
-  const ground = (u: number, v: number, w: number, d: number, color: number) =>
-    face([seen(u, v), seen(u + w, v), seen(u + w, v + d), seen(u, v + d)].map((p) => at(p)), color);
+  const face = (points: Point[], color: number, alpha = 1) => gfx.poly(points.flatMap((p) => [p.x, p.y])).fill({ color, alpha });
+  const outlined = (points: Point[], color: number, line = ink(color)) => face(points, color).stroke({ ...LINE, color: line });
+  const corners = (u: number, v: number, w: number, d: number) => [seen(u, v), seen(u + w, v), seen(u + w, v + d), seen(u, v + d)].map((p) => at(p));
 
   /** What stands up covers what is behind it, and that is another thing from every side. */
   const standing: { near: number; draw: () => void }[] = [];
@@ -34,76 +36,112 @@ export function drawYardDetails(
     const p = seen(u, v);
     standing.push({ near: p.x + p.y, draw });
   };
-  const box = (u: number, v: number, w: number, d: number, high: number, color: number) => {
+  const box = (u: number, v: number, w: number, d: number, from: number, to: number, wall: number, roof = wall) => {
     const [a, b] = [seen(u, v), seen(u + w, v + d)];
     const [u0, u1, v0, v1] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
     const corner = (cu: number, cv: number, up: number) => at({ x: cu, y: cv }, up);
-    face([corner(u0, v1, 0), corner(u1, v1, 0), corner(u1, v1, high), corner(u0, v1, high)], shadeColor(color, 0.6));
-    face([corner(u1, v0, 0), corner(u1, v1, 0), corner(u1, v1, high), corner(u1, v0, high)], shadeColor(color, 0.82));
-    face([corner(u0, v0, high), corner(u1, v0, high), corner(u1, v1, high), corner(u0, v1, high)], color);
+    const line = ink(roof);
+    if (from < 2) {
+      const [far, near, front] = [corner(u1, v0, 0), corner(u1, v1, 0), corner(u0, v1, 0)];
+      const reach = to * 0.22;
+      const moved = (p: Point) => ({ x: p.x + reach, y: p.y + reach / 2 });
+      face([far, moved(far), moved(near), moved(front), front, near], SHADOW_COLOR, SHADOW_ALPHA);
+    }
+    outlined([corner(u0, v1, from), corner(u1, v1, from), corner(u1, v1, to), corner(u0, v1, to)], inShade(wall, LIGHT.left), line);
+    outlined([corner(u1, v0, from), corner(u1, v1, from), corner(u1, v1, to), corner(u1, v0, to)], inShade(wall, LIGHT.right), line);
+    outlined([corner(u0, v0, to), corner(u1, v0, to), corner(u1, v1, to), corner(u0, v1, to)], roof, line);
   };
   const crate = (u: number, v: number, w: number, d: number, high: number, color: number) =>
-    stand(u + w / 2, v + d / 2, () => box(u, v, w, d, high, color));
-  const bush = (u: number, v: number, r: number) => stand(u, v, () => {
+    stand(u + w / 2, v + d / 2, () => box(u, v, w, d, 0, high, color));
+  const dot = (p: Point, r: number, color: number, alpha = 1) => gfx.circle(p.x, p.y, r).fill({ color, alpha });
+  /** `r` with its outline. */
+  const bush = (u: number, v: number, r: number, leaf: typeof LEAF | typeof LEAF_2, flower?: number) => stand(u, v, () => {
     const p = at(seen(u, v));
-    gfx.ellipse(p.x + 1, p.y + 1, r * 1.1, r * 0.5).fill({ color: 0x24401c, alpha: 0.45 });
-    gfx.circle(p.x, p.y - r * 0.6, r).fill({ color: 0x3f7d33 });
-    gfx.circle(p.x - r * 0.25, p.y - r * 0.9, r * 0.62).fill({ color: 0x5fa045 });
+    const [mid, inner] = [{ x: p.x, y: p.y - r * 0.6 }, r - 0.7];
+    gfx.ellipse(p.x + 1, p.y + 1, r * 1.1, r * 0.5).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+    dot(mid, r, leaf.line, LEAF_LINE_ALPHA);
+    dot(mid, inner, leaf.shade);
+    dot({ x: mid.x + r * 0.04, y: mid.y - r * 0.16 }, inner * 0.82, leaf.light);
+    dot({ x: mid.x - r * 0.24, y: mid.y - r * 0.4 }, r * 0.24, leaf.glow);
+    if (flower !== undefined) for (const [dx, dy] of [[-0.5, 0.1], [0.45, -0.1], [0.05, 0.4], [0.2, -0.6]]) dot({ x: mid.x + dx * r, y: mid.y + dy * r }, 0.9, flower);
   });
 
   const pick = hash01(x, y, 41);
   const part = hash01(x, y, 42);
   if (type === 'residential') {
+    const [leaf, other] = part > 0.5 ? [LEAF, LEAF_2] : [LEAF_2, LEAF];
+    const flower = FLOWERS[Math.floor(hash01(x, y, 45) * FLOWERS.length)];
     if (pick < 0.45) {
       // A tree and a shrub or two.
-      bush(0.3 + 0.3 * part, 0.45, 6.5);
-      bush(0.72, 0.3 + 0.4 * part, 3.6);
-      if (part > 0.4) bush(0.35, 0.8, 3.2);
+      bush(0.3 + 0.3 * part, 0.45, 6.5, leaf);
+      bush(0.72, 0.3 + 0.4 * part, 3.6, other, flower);
+      if (part > 0.4) bush(0.35, 0.8, 3.2, other);
     } else if (pick < 0.75) {
       // A vegetable bed.
-      ground(0.28, 0.3, 0.44, 0.4, 0x7a5534);
-      for (const v of [0.38, 0.5, 0.62]) {
-        for (const u of [0.34, 0.45, 0.56, 0.66]) {
+      outlined(corners(0.26, 0.28, 0.48, 0.44), WOOD);
+      face(corners(0.29, 0.31, 0.42, 0.38), SOIL);
+      for (const [row, v] of [0.38, 0.5, 0.62].entries()) {
+        for (const u of [0.35, 0.45, 0.55, 0.65]) {
           const p = at(seen(u, v), 1);
-          gfx.circle(p.x, p.y, 1.5).fill({ color: part > 0.5 ? 0x6fb04a : 0x8fbf4a });
+          const plant = row === 1 ? other : leaf;
+          dot(p, 1.8, plant.shade);
+          dot({ x: p.x, y: p.y - 0.4 }, 1.3, plant.light);
+          if (row === 1) dot({ x: p.x, y: p.y - 0.8 }, 0.8, flower);
         }
       }
-      bush(0.18, 0.75, 3.2);
+      bush(0.18, 0.75, 3.2, other);
     } else {
-      // A terrace with a table, and a hedge.
-      ground(0.4, 0.4, 0.3, 0.3, 0xcdbf9f);
-      for (const u of [0.2, 0.36, 0.52, 0.68]) bush(u, 0.16, 3);
-      crate(0.5, 0.5, 0.1, 0.1, 3, 0xe9e2d0);
+      // A terrace with a parasol, and a hedge.
+      outlined(corners(0.38, 0.38, 0.34, 0.34), TERRACE.base, TERRACE.joint);
+      for (const u of [0.2, 0.32, 0.44, 0.56, 0.68]) bush(u, 0.16, 3, leaf);
+      const color = PARASOLS[Math.floor(part * PARASOLS.length)];
+      stand(0.55, 0.55, () => {
+        const p = at(seen(0.55, 0.55));
+        gfx.ellipse(p.x + 1, p.y + 1, 5, 2.4).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+        gfx.moveTo(p.x, p.y).lineTo(p.x, p.y - 7).stroke({ width: 1, color: WOOD_DARK });
+        const rim = Array.from({ length: 8 }, (_, i) => (i + 0.5) * (Math.PI / 4)).map((a) => ({ x: p.x + 6 * Math.cos(a), y: p.y - 7 + 2.8 * Math.sin(a) }));
+        const tip = { x: p.x, y: p.y - 11 };
+        outlined([rim[7], rim[0], rim[1], rim[2], rim[3], rim[4], tip], color);
+        for (const i of [0, 2]) face([rim[i], rim[i + 1], tip], WHITE);
+      });
     }
   } else if (type === 'commercial') {
+    // As wide as the tile, so that the bays of a wide lot are one car park.
+    face(corners(0, 0.17, 1, 0.66), PARKING.base);
     for (const u of [0.12, 0.37, 0.62, 0.87]) {
       const [a, b] = [at(seen(u, 0.22)), at(seen(u, 0.78))];
-      gfx.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 1.2, color: 0xf4f4ee, alpha: 0.9 });
+      gfx.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: 1.2, color: PARKING.line });
     }
     for (const [bay, u] of [0.165, 0.415, 0.665].entries()) {
       const parked = hash01(x * 3 + bay, y, 43) / 0.62;
       if (parked >= 1) continue;
       const color = CAR_COLORS[Math.floor(parked * CAR_COLORS.length)];
-      stand(u + 0.08, 0.49, () => {
-        box(u, 0.28, 0.16, 0.42, 3, color);
-        box(u + 0.02, 0.38, 0.12, 0.22, 5, shadeColor(color, 0.85));
+      // As big as those on the roads.
+      stand(u + 0.08, 0.5, () => {
+        box(u, 0.33, 0.16, 0.34, 0.8, 4, color);
+        box(u + 0.014, 0.39, 0.132, 0.18, 4, 6.5, CAR_GLASS, color);
       });
     }
   } else if (pick < 0.55) {
-    const color = (n: number) => CRATE_COLORS[Math.floor(hash01(x, y, 44 + n) * CRATE_COLORS.length)];
+    // Two containers in a marked place.
+    gfx.poly(corners(0.12, 0.13, 0.7, 0.62).flatMap((p) => [p.x, p.y])).stroke({ width: 1.2, color: YARD_MARK });
+    const color = (n: number) => CONTAINERS[Math.floor(hash01(x, y, 44 + n) * CONTAINERS.length)];
     crate(0.18, 0.2, 0.58, 0.2, 7, color(0));
     crate(0.18, 0.5, 0.58, 0.2, 7, color(1));
-    if (part > 0.5) crate(0.24, 0.78, 0.12, 0.12, 5, 0xb5793a);
+    if (part > 0.5) crate(0.24, 0.78, 0.12, 0.12, 5, CRATE);
   } else {
     // Crates and three barrels.
-    crate(0.2, 0.2, 0.22, 0.22, 8, 0xb5793a);
-    crate(0.5, 0.22, 0.22, 0.22, 5, 0xc48a48);
-    crate(0.24, 0.55, 0.2, 0.2, 5, 0xa86d32);
+    crate(0.2, 0.2, 0.22, 0.22, 7, CRATE);
+    crate(0.5, 0.22, 0.22, 0.22, 5, WOOD);
+    crate(0.24, 0.55, 0.2, 0.2, 5, CRATE);
+    const barrel = CONTAINERS[Math.floor(part * CONTAINERS.length)];
     for (const [u, v] of [[0.58, 0.58], [0.72, 0.62], [0.62, 0.74]]) {
       stand(u, v, () => {
         const p = at(seen(u, v));
-        gfx.rect(p.x - 2.6, p.y - 6, 5.2, 6).fill({ color: 0x9aa4ab });
-        gfx.ellipse(p.x, p.y - 6, 2.6, 1.4).fill({ color: 0xc9d1d6 });
+        gfx.ellipse(p.x + 1, p.y + 0.4, 3, 1.5).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+        gfx.rect(p.x - 2.6, p.y - 6, 5.2, 6).fill({ color: barrel }).stroke({ ...LINE, color: ink(barrel) });
+        gfx.rect(p.x - 2.6, p.y - 6, 1.8, 6).fill({ color: inShade(barrel, LIGHT.left) });
+        gfx.ellipse(p.x, p.y - 6, 2.6, 1.4).fill({ color: inShade(barrel, LIGHT.slopeSW) }).stroke({ ...LINE, color: ink(barrel) });
       });
     }
   }
