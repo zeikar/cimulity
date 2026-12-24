@@ -1,8 +1,9 @@
 /** Helpers that the recipes for homes, offices and factories share. Pure. */
 
-import { both, type Axis, type BuildingKit, type Side } from './buildingKit';
-import type { FracRect } from './massingGeometry';
+import { CIRCLE_X, CIRCLE_Y, both, type Axis, type BuildingKit, type Side } from './buildingKit';
+import { fracToLocal, type FracRect, type Point } from './massingGeometry';
 import { TRUNK, type LEAF, type LEAF_2 } from '../style/sharedColors';
+import { LIGHT } from '../style/tone';
 
 export type Span = readonly [number, number];
 
@@ -32,6 +33,15 @@ export function split(r: FracRect, axis: Axis, t: number): [FracRect, FracRect] 
   const at = axis === 'x' ? r.x0 + (r.x1 - r.x0) * t : r.y0 + (r.y1 - r.y0) * t;
   return axis === 'x' ? [{ ...r, x1: at }, { ...r, x0: at }] : [{ ...r, y1: at }, { ...r, y0: at }];
 }
+
+/** Points on a circle round `x`, `y`: `turn` 0 is its right end on the screen, 0.5 the point next to the viewer, 1 its left end. */
+export function onCircle(x: number, y: number, radius: number): (turn: number, z: number) => Point {
+  const c = fracToLocal(x, y, 0);
+  return (turn, z) => ({ x: c.x + Math.cos(Math.PI * turn) * radius * CIRCLE_X, y: c.y - z + Math.sin(Math.PI * turn) * radius * CIRCLE_Y });
+}
+
+/** Of a round body: the points of its circle that face the two sides, and their light. */
+export const ROUND_WALLS = [['SW', 0.75, LIGHT.left], ['SE', 0.25, LIGHT.right]] as const satisfies [Side, number, number][];
 
 /** A tree on the lot of a building, no higher than a bush at the same place would be: `r` in px. */
 export function roundTree(k: BuildingKit, x: number, y: number, r: number, leaf: typeof LEAF | typeof LEAF_2): void {

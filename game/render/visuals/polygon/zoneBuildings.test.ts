@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { HOME_DOORS, NO_POWER_GLASS, STACKS } from '../style/buildingColors';
+import { BINS, HOME_DOORS, NO_POWER_GLASS, SHUTTER, STACKS } from '../style/buildingColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { WILD } from '../style/yardColors';
 import { BuildingKit, type Condition, type Shape } from './buildingKit';
@@ -80,6 +80,34 @@ describe('the doors of homes', () => {
       }
     }
     expect(hidden).toEqual([]);
+  });
+});
+
+describe('the back of shops', () => {
+  const LIGHTS = { SW: LIGHT.left, SE: LIGHT.right } as const;
+
+  it('has a shutter and bins on every wall, and of those nothing is seen at a street', () => {
+    const problems = new Set<string>();
+    for (const state of STATES) for (const form of numbers(FORMS)) for (const variant of [0, 5, 11]) for (const [w, h] of [[1, 1], [2, 1], [1, 3], [2, 2], [4, 3]]) {
+      const { shapes } = draw({ type: 'commercial', ...state, form, variant, w, h });
+      for (const side of ['SW', 'SE'] as const) {
+        const name = `L${state.level}D${state.density} form ${form} v${variant} ${w}x${h} ${side}`;
+        const goods = new Set([SHUTTER.door, SHUTTER.slat, ...BINS].map((color) => inShade(color, LIGHTS[side])));
+        const isGoods = ({ color, front }: Shape) => front === undefined && goods.has(color);
+        if (!shapes.some(isGoods)) problems.add(`${name}: none`);
+        const atStreet = shapes.filter(({ front }) => !front || front.includes(side));
+        for (const shape of shapes.filter(isGoods)) {
+          const middle = (key: 'x' | 'y') => shape.points.reduce((sum, point) => sum + point[key], 0) / shape.points.length;
+          for (const { x, y } of shape.points) {
+            // Just inside each of its corners.
+            const spot = { x: x + (middle('x') - x) * 0.04, y: y + (middle('y') - y) * 0.04 };
+            const top = atStreet.findLast(({ line, points }) => line === undefined && contains(points, spot));
+            if (top && isGoods(top)) problems.add(`${name}: seen`);
+          }
+        }
+      }
+    }
+    expect([...problems]).toEqual([]);
   });
 });
 

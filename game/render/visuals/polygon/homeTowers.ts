@@ -7,9 +7,9 @@ import { HOME_PLINTH, HOME_TOWER_WINDOWS as WINDOWS } from '../style/buildingCol
 import { CREAM, LAWN, LEAF, LEAF_2, WHITE } from '../style/sharedColors';
 import { LIGHT, inShade } from '../style/tone';
 import { BALCONY_OUT, BALCONY_PAST, balcony, balconyColor, cornerBalcony, plants, recess } from './balcony';
-import { CIRCLE_X, CIRCLE_Y, ROUND_SHADE_FROM, both, hash01, inset, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
-import { fracToLocal, type FracRect, type Point } from './massingGeometry';
-import { longAxis, onAxis, parapet, rectOnAxis, roundTree, split } from './recipeParts';
+import { ROUND_SHADE_FROM, both, hash01, inset, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
+import type { FracRect, Point } from './massingGeometry';
+import { ROUND_WALLS, longAxis, onAxis, onCircle, parapet, rectOnAxis, roundTree, split } from './recipeParts';
 import { FORMS, skyscraperClass } from './zoneLooks';
 
 const STOREY = 12;
@@ -148,8 +148,8 @@ const TOWERS: readonly Tower[] = [
     for (let i = 0; i < count; i++) {
       roundWindows(k, x, y, radius, storey * i, i, radius > 0.4 ? 5 : 3);
       if (i > 0) ringBalcony(k, x, y, radius + BALCONY_OUT * 0.8, storey * i, s.variant * 50 + i, balconyColor(s.wall));
-      // The points of the circle that face the two streets. The first balcony is its porch.
-      if (i === 0) for (const [side, turn, light] of [['SW', 0.75, LIGHT.left], ['SE', 0.25, LIGHT.right]] as const) {
+      // The first balcony is its porch.
+      if (i === 0) for (const [side, turn, light] of ROUND_WALLS) {
         k.atStreet(side, () => k.poly([at(turn + half, 9), at(turn - half, 9), at(turn - half, 0), at(turn + half, 0)], inShade(s.door, light)));
       }
     }
@@ -206,12 +206,6 @@ const TOWERS: readonly Tower[] = [
     k.prop({ x0: x - 0.13, y0: y - 0.13, x1: x + 0.13, y1: y + 0.13 }, deck + 11, 5, s.wall, CREAM);
   },
 ];
-
-/** Points on a circle round `x`, `y`: `turn` 0 is its right end on the screen, 0.5 the point next to the viewer, 1 its left end. */
-function onCircle(x: number, y: number, radius: number): (turn: number, z: number) => Point {
-  const c = fracToLocal(x, y, 0);
-  return (turn, z) => ({ x: c.x + Math.cos(Math.PI * turn) * radius * CIRCLE_X, y: c.y - z + Math.sin(Math.PI * turn) * radius * CIRCLE_Y });
-}
 
 function roundWindows(k: BuildingKit, x: number, y: number, radius: number, z: number, floor: number, count: number): void {
   const at = onCircle(x, y, radius);

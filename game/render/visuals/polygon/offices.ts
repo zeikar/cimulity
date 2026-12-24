@@ -2,13 +2,13 @@
 
 import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import {
-  COPPER, CROWN_LIGHT, GLASSES, GLASS_FRAMES, GLASS_LIT, GLASS_SKY, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SIGNS,
+  BINS, COPPER, CROWN_LIGHT, GLASSES, GLASS_FRAMES, GLASS_LIT, GLASS_SKY, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
 } from '../style/buildingColors';
 import { LAWN, METAL_DARK, WHITE, WOOD_DARK } from '../style/sharedColors';
 import { glassInShade, inShade } from '../style/tone';
 import { SHOP_YARD } from '../style/yardColors';
 import type { FracRect, Point } from './massingGeometry';
-import { longAxis, lot, onAxis, parapet, rectOnAxis, split } from './recipeParts';
+import { ROUND_WALLS, longAxis, lot, onAxis, onCircle, parapet, rectOnAxis, split } from './recipeParts';
 import { silhouetteTopPx, skyscraperClass, type ZoneLook } from './zoneLooks';
 
 const [UNIT_WALL, UNIT_ROOF] = ROOF_UNIT;
@@ -101,6 +101,10 @@ const KIOSKS: readonly Kiosk[] = [
     const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
     const porch = (rect: FracRect, side: 'sw' | 'se'): void => k.pane(k.prop(rect, 0, s.top - 5, s.sign, WHITE)[side], 0.2, 0.8, 0, s.top - 8, SHOP_WINDOWS.lit);
     k.drum(x, y, radius, 0, s.top - 3, 1, 7, { wall: s.wall, roof: s.roof, glass: s.glass, dark: s.darkGlass, lit: SHOP_WINDOWS.lit, fill: 0.7 });
+    // Where the goods come in, unless the porch stands there.
+    const at = onCircle(x, y, radius);
+    const half = 0.09 / (Math.PI * radius);
+    for (const [, turn, light] of ROUND_WALLS) k.poly([at(turn + half, s.top - 5), at(turn - half, s.top - 5), at(turn - half, 0), at(turn + half, 0)], inShade(SHUTTER.door, light));
     k.round(x, y, [[s.top - 3, radius * 1.16, s.sign], [s.top, radius * 1.16, 0]], WHITE, 10);
     k.round(x, y, [[s.top, 0.09, MAST], [s.top + 5, 0.09, 0]], s.sign, 6);
     k.atStreet('SW', () => porch({ x0: x - 0.13, y0: y + radius * 0.8, x1: x + 0.13, y1: r.y1 }, 'sw'));
@@ -118,7 +122,7 @@ const KIOSKS: readonly Kiosk[] = [
     const [a, b] = split(r, longAxis(r.x1 - r.x0, r.y1 - r.y0, s.flip), 0.5);
     shopFront(k, k.box(a, 0, s.top + 3, s.wall, s.roof), s.top - 1, s);
     parapet(k, a, s.top + 3, WHITE, s.roof);
-    const next = { ...s, sign: SIGNS[(s.variant + 1) % 4] };
+    const next = { ...s, wall: s.second, sign: SIGNS[(s.variant + 1) % 4] };
     shopFront(k, k.box(b, 0, s.top - 3, s.second, s.roof), s.top - 3, next);
     parapet(k, b, s.top - 3, WHITE, s.roof);
   },
@@ -333,15 +337,37 @@ const TOWERS: readonly Tower[] = [
 
 // ---- parts ----
 
-/** Shop windows and a striped awning at the street, over small windows and a band in the colour of the sign: so one knows a shop from its other sides too. */
-function shopFront(k: BuildingKit, walls: Walls, height: number, { sign }: Style): void {
-  const windows = { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: 0.04, u1: 0.96 };
+/**
+ * Shop windows and a striped awning at the street. They cover what every other wall shows, where the goods come in. The band in
+ * the colour of the sign is on all of them: so one knows a shop from its other sides too.
+ */
+function shopFront(k: BuildingKit, walls: Walls, height: number, { sign, wall }: Style): void {
   for (const w of both(walls)) {
-    k.windows(w, 3.5, height - 5, 0, { ...windows, fill: 0.5 });
+    deliveries(k, w, height - 5);
     k.patch(w, 0.02, 0.98, height - 4, height - 1, sign);
     k.atStreet(w.side, () => {
-      k.windows(w, 1, height - 5, 0, windows);
+      k.patch(w, 0.01, 0.99, 0.8, height - 4, wall);
+      k.windows(w, 1, height - 5, 0, { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: 0.04, u1: 0.96 });
       k.awning(w, 0.02, 0.98, height - 1, sign, WHITE);
+    });
+  }
+}
+
+/** A shutter and two bins on a plain wall, again on a long one. All below `top`, or the shop windows would not cover them. */
+function deliveries(k: BuildingKit, w: Wall, top: number): void {
+  const count = Math.max(1, Math.floor(w.tiles / 1.2));
+  // Narrower where two shops share the lot.
+  const scale = Math.min(1, w.tiles / 0.76);
+  const px = (width: number) => wallPx(w, width * scale);
+  for (let i = 0; i < count; i++) {
+    const middle = (i + 0.5) / count;
+    const [from, to] = [middle - px(11), middle + px(1)];
+    k.patch(w, from, to, 0.8, top, SHUTTER.door);
+    for (let z = 3; z + 1 < top; z += 2.4) k.patch(w, from, to, z, z + 0.8, SHUTTER.slat);
+    BINS.forEach((color, bin) => {
+      const at = middle + px(2.7 + bin * 4.5);
+      k.patch(w, at, at + px(3.8), 0.8, 4.8, color);
+      k.patch(w, at - px(0.3), at + px(4.1), 4.8, 6.2, inShade(color, 0.7));
     });
   }
 }

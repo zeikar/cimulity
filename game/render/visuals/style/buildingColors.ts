@@ -46,6 +46,9 @@ export const GLASSES = [[0x74c0d4, 0x55a6c0], [0x7accc8, 0x55aeb2], [0x86cbdc, 0
 export const GLASS_LIT = 0xa9dfea;
 export const GLASS_SKY = 0xdcf4f8;
 export const SHOP_WINDOWS = { lit: 0xffe6a4, dark: 0x7cb3c4 } as const;
+/** Where goods come in: paler than the doors of a factory, and without their yellow edge. */
+export const SHUTTER = { door: 0xb3bcc0, slat: 0x98a3a9 } as const;
+export const BINS = [0x5f9c78, 0x8a8f9c] as const;
 export const CROWN_LIGHT = 0xffe27a;
 export const COPPER = 0x6cb5ae;
 export const ROOF_UNIT = [0xc6c8d0, 0xf2f0ec] as const;
