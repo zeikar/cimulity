@@ -45,17 +45,18 @@ describe('ZoneBuildingVisual', () => {
 
   it('draws only the front again when a turn or a road brings the street to another wall, and keeps it for the way back', () => {
     const visual = new ZoneBuildingVisual();
-    const building = visual.mount(input, new Container());
+    // A house without anything see-through over its door: from behind its front is empty.
+    const house = { ...input, buildingId: 2 };
+    const building = visual.mount(house, new Container());
     const [body, front] = layers(building);
-    // From behind there is no door.
-    visual.update({ ...input, street: 'away' }, building);
+    visual.update({ ...house, street: 'away' }, building);
     expect(visual.getDrawings(building).drawings.every((drawing) => drawing === body)).toBe(true);
     expect(building.children.map(({ visible }) => visible)).toEqual([true, false]);
-    visual.update({ ...input, street: 'SE' }, building);
+    visual.update({ ...house, street: 'SE' }, building);
     expect(bodyOf(building)).toBe(body);
     expect(layers(building)[1]).not.toBe(front);
     expect(visual.getDrawings(building).drawings.every((drawing, i) => drawing === layers(building)[i])).toBe(true);
-    visual.update(input, building);
+    visual.update(house, building);
     expect(layers(building)[1]).toBe(front);
     visual.dispose();
     expect([body.destroyed, front.destroyed]).toEqual([true, true]);

@@ -47,21 +47,48 @@ function hasGap(a: ReadonlyArray<Point>, b: ReadonlyArray<Point>, reach: number)
   return false;
 }
 
-/** The shapes that are there with every street. */
-export const bodyShapes = (shapes: ReadonlyArray<Shape>): Shape[] => shapes.filter(({ front }) => front === undefined);
+/** The convex parts of a shape: of a line round a wall only its edges, not the wall between them. */
+function partsOf(shape: Shape): Boxed[] {
+  const { points, line } = shape;
+  if (line === undefined || points.length <= 2) return [boxed(shape)];
+  return points.slice(1).map((point, i) => boxed({ ...shape, points: [points[i], point] }));
+}
 
-/** Those to draw on top of the body with this street: its doors and signs, and a second time what covers them. */
-export function frontShapes(shapes: ReadonlyArray<Shape>, street: Street): Shape[] {
-  const front: Boxed[] = [];
-  for (const shape of shapes) {
-    const isOwn = shape.front?.includes(street);
-    if (!isOwn && (shape.front || front.length === 0)) continue;
-    const own = boxed(shape);
-    const covers = (below: Boxed): boolean => {
-      const reach = own.reach + below.reach - 0.01;
-      return boxesMeet(own, below, reach) && !hasGap(shape.points, below.shape.points, reach) && !hasGap(below.shape.points, shape.points, reach);
-    };
-    if (isOwn || front.some(covers)) front.push(own);
-  }
-  return front.map(({ shape }) => shape);
+function covers(above: Boxed, below: Boxed): boolean {
+  const reach = above.reach + below.reach - 0.01;
+  return boxesMeet(above, below, reach) && !hasGap(above.shape.points, below.shape.points, reach) && !hasGap(below.shape.points, above.shape.points, reach);
+}
+
+const ALL_STREETS: readonly Street[] = ['away', 'SW', 'SE', 'SW+SE'];
+const bitsOf = (streets: readonly Street[]): number => streets.reduce((bits, street) => bits | (1 << ALL_STREETS.indexOf(street)), 0);
+const EVERY = bitsOf(ALL_STREETS);
+
+/** What lies below it shows through it, or through the line round it. */
+const isSeeThrough = ({ alpha = 1, outline }: Shape): boolean => alpha < 1 || outline === true;
+
+/**
+ * `body` is what is drawn once, `frontOf` what is drawn on top of it with a street: its doors and signs, and what covers them.
+ * Most of that is in the body too and is drawn a second time. What one can see through would then be darker, so it is not in the
+ * body but in the front of every street.
+ */
+export function splitFronts(shapes: ReadonlyArray<Shape>): { body: Shape[]; frontOf: (street: Street) => Shape[] } {
+  /** The parts of all fronts so far, each with the streets that it is drawn for. */
+  const front: { parts: Boxed[]; bits: number }[] = [];
+  const bitsOfShape = shapes.map((shape) => {
+    let bits = shape.front ? bitsOf(shape.front) : 0;
+    if (!shape.front && front.length === 0) return 0;
+    const parts = partsOf(shape);
+    if (!shape.front) {
+      for (const below of front) {
+        if ((below.bits & ~bits) !== 0 && parts.some((part) => below.parts.some((other) => covers(part, other)))) bits |= below.bits;
+      }
+      if (bits !== 0 && isSeeThrough(shape)) bits = EVERY;
+    }
+    if (bits !== 0) front.push({ parts, bits });
+    return bits;
+  });
+  return {
+    body: shapes.filter((shape, i) => !shape.front && !(bitsOfShape[i] !== 0 && isSeeThrough(shape))),
+    frontOf: (street) => shapes.filter((_, i) => (bitsOfShape[i] & bitsOf([street])) !== 0),
+  };
 }

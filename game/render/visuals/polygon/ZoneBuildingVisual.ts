@@ -9,7 +9,7 @@ import type { Point } from './massingGeometry';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './paintKit';
 import { drawLowBlock } from './lowBlock';
 import type { Street } from '../../streetSides';
-import { bodyShapes, frontShapes } from './streetFront';
+import { splitFronts } from './streetFront';
 import { drawZoneBuilding, lookKey, zoneLookOf } from './zoneBuildings';
 
 interface Painted {
@@ -34,10 +34,10 @@ interface Front extends Painted {
 /** The body is the same from every side, so that a turn draws only the fronts again. */
 interface Look {
   key: string;
-  /** With the doors and signs of every street. */
-  shapes: readonly Shape[];
   body: Drawing;
-  /** Null where there is nothing to draw: a home from behind. */
+  /** The shapes of a front. Which they are takes longer to find out than to draw them, so it is done with the body and not in a turn. */
+  frontOf: (street: Street) => Shape[];
+  /** Those drawn so far; null where there is nothing to draw: a home from behind. */
   fronts: Map<Street, Front | null>;
   /** Mounted buildings that have it. */
   users: number;
@@ -58,8 +58,9 @@ interface Mounted {
   tint: number | null;
 }
 
-function paint(kit: BuildingKit, shapes = kit.shapes): Drawing {
-  return { faces: paintFaces({ shapes }), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(shapes), badge: kit.badge, masses: kit.masses };
+function paint(kit: BuildingKit, body = kit.shapes): Drawing {
+  const silhouette = silhouetteOf(kit.shapes.filter(({ front }) => front === undefined));
+  return { faces: paintFaces({ shapes: body }), shadow: paintShadow(kit.masses), silhouette, badge: kit.badge, masses: kit.masses };
 }
 
 /** Drawings kept at least, for buildings out of view that come back. */
@@ -79,13 +80,14 @@ function contextOf(painted: Painted, tint: number | null): GraphicsContext {
   return tint === null ? painted.faces : (painted.grey ??= greyContext(painted.faces));
 }
 
-function frontOf(shapes: Shape[], { silhouette }: Drawing): Front | null {
+function paintFront(shapes: Shape[], { silhouette }: Drawing): Front | null {
   if (shapes.length === 0) return null;
-  const own = silhouetteOf(shapes);
+  const added = shapes.filter((shape) => shape.front);
+  const own = silhouetteOf(added);
   return {
     faces: paintFaces({ shapes }),
-    silhouette: {
-      shapes: [...silhouette.shapes, ...shapes.filter((shape) => shape.front)],
+    silhouette: added.length === 0 ? silhouette : {
+      shapes: [...silhouette.shapes, ...added],
       minX: Math.min(silhouette.minX, own.minX),
       maxX: Math.max(silhouette.maxX, own.maxX),
       minY: Math.min(silhouette.minY, own.minY),
@@ -121,7 +123,8 @@ export class ZoneBuildingVisual implements BuildingVisual {
     let found = this.looks.get(key);
     if (found === undefined) {
       const kit = drawZoneBuilding({ ...zoneLook, condition });
-      found = { key, shapes: kit.shapes, body: paint(kit, bodyShapes(kit.shapes)), fronts: new Map(), users: 0 };
+      const { body, frontOf } = splitFronts(kit.shapes);
+      found = { key, body: paint(kit, body), frontOf, fronts: new Map(), users: 0 };
       this.looks.set(key, found);
       this.unused.add(found);
     }
@@ -129,10 +132,10 @@ export class ZoneBuildingVisual implements BuildingVisual {
   }
 
   /** What to draw for a building with this look now. */
-  private shownFor({ shapes, body, fronts }: Look, { street, structureRect }: BuildingVisualInput): Shown {
+  private shownFor({ body, frontOf, fronts }: Look, { street, structureRect }: BuildingVisualInput): Shown {
     if (this.low) return { body: this.block(structureRect), front: null };
     let front = fronts.get(street);
-    if (front === undefined) fronts.set(street, (front = frontOf(frontShapes(shapes, street), body)));
+    if (front === undefined) fronts.set(street, (front = paintFront(frontOf(street), body)));
     return { body, front };
   }
 
