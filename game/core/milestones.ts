@@ -72,7 +72,7 @@ export function missingForNext(milestone: number, structures: Iterable<Structure
 }
 
 /** The power plant, the water tower and the four services: without one of each nothing grows past level 1, and each works through a road. */
-const NEEDED_TO_GROW: readonly StructureType[] = [...MILESTONES[0].unlocks, ...MILESTONES[1].unlocks];
+export const NEEDED_TO_GROW: readonly StructureType[] = [...MILESTONES[0].unlocks, ...MILESTONES[1].unlocks];
 
 /**
  * What the city lacks of the buildings without which nothing can grow past level 1. The same at every tier, unlike

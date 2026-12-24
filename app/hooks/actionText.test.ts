@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], reason: null,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], reason: null, offRoad: false,
     ...fields,
   };
 }
@@ -90,6 +90,27 @@ describe('stripText', () => {
     expect(strip(plan(Tool.POLICE_STATION, { reason: 'money', cost: 800 }))).toEqual({ tone: 'bad', text: 'Police Not enough money: this costs 800, you have 640.' });
     expect(strip(plan(Tool.TERRAIN_LEVEL, { reason: 'reserve', tiles: 300, changes: 420, cost: 8400, money: 9000 }))).toEqual({ tone: 'bad', text: 'Level Until this is a Village, keep 3,000 for its first homes. This costs 8,400, you have 9,000.' });
     for (const reason of ['off-map', 'building', 'zone', 'road', 'water', 'slope'] as const) expect(strip(plan(Tool.PARK, { reason, changes: 0 }))?.tone).toBe('bad');
+  });
+
+  it('says in amber that no road touches a building that works only through one, and still places it', () => {
+    const world = new World(12, 12, { regenerate: false });
+    world.setMilestone(3);
+    world.setMoney(100_000);
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 11, y: 5 }, world);
+    const look = (tool: Tool, y: number) => {
+      const at = { x: 4, y };
+      return strip(planAction(tool, at, at, world));
+    };
+    const throughRoads = TOOLS.filter((tool) => look(tool, 7)?.text.endsWith('No road touches it here.'));
+    expect(throughRoads).toEqual([Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
+    for (const tool of throughRoads) expect(look(tool, 6), tool).toEqual(stripText(tool, NEW, null, null));
+    // Its south edge touches the road from here, although the tile under the pointer does not.
+    expect(look(Tool.POLICE_STATION, 3)?.tone).toBe('plain');
+    expect(look(Tool.WATER_TOWER, 3)).toEqual({ tone: 'warn', text: 'Water Tower 800, then 160 a month. No road touches it here.' });
+    expect(executeClick(Tool.WATER_TOWER, { x: 4, y: 3 }, world).changedTiles).toHaveLength(1);
+    // What stops the click comes first.
+    world.setMoney(10);
+    expect(look(Tool.SCHOOL, 7)?.tone).toBe('bad');
   });
 
   it('ignores the plan of the tool that was in hand before', () => {

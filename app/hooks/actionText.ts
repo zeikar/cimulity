@@ -87,6 +87,7 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
     if (effect !== null) return { tone: 'plain', text: effect };
     const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
+    if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. No road touches it here.` };
   }
   if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. You have ${formatNumber(city.money)}.`, touchHint: touchHint(tool) };
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };

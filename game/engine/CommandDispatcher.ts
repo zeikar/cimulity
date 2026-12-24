@@ -14,6 +14,8 @@ import { rectDragPath } from '../tools/BulldozeTool';
 import { buildToolCommands, buildToolPreview, firstRefusal, isStructuredCell, structureFootprint } from '../tools';
 import { ROAD_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, structureCost, terrainPrice } from '../core/World';
 import { centralStationCount } from '../core/downtown';
+import { NEEDED_TO_GROW } from '../core/milestones';
+import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
@@ -445,6 +447,8 @@ export interface ActionPlan {
   readonly removes: readonly (BuildingType | StructureType)[];
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
+  /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
+  readonly offRoad: boolean;
 }
 
 /** Why a path gives no commands. */
@@ -478,10 +482,12 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   const money = world.getMoney();
 
   let preview = buildToolPreview(tool, tiles, world);
+  let offRoad = false;
   if (isStructureType(tool) && tiles.length === 1) {
     // The path is the anchor alone, and one refused cell refuses the whole building. A longer path is one of parks, which stand on one tile each.
     const footprint = structureFootprint(tiles[0], tool);
     preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
+    offRoad = NEEDED_TO_GROW.includes(tool) && !touchesRoad(world.getMap(), footprint);
   }
   const reshaped = commands.flatMap((c) => (c.kind === 'vertex-edit' ? reshapedTiles(c, world) : []));
   if (reshaped.length > 0) preview = { ...preview, pathTiles: reshaped };
@@ -506,5 +512,6 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
       ...commands.flatMap((c) => (c.kind === 'remove-structure' ? [world.getStructureMap().getStructure(c.structureId)!.type] : [])),
     ],
     reason,
+    offRoad,
   };
 }
