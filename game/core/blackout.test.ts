@@ -31,7 +31,7 @@ class Town {
 
   park(x: number, y: number): this {
     expect(this.world.getStructureMap().addStructure({ type: 'park', anchor: { x, y }, footprint: [{ x, y }] })).not.toBeNull();
-    return this;
+    return this.tile(x, y, TileType.PARK);
   }
 
   /** Five people pay 150 a month. */
@@ -40,7 +40,7 @@ class Town {
     expect(this.world.getMap().getBuildings().addExistingBuilding({
       id: this.nextId++, type, footprint: [at], anchor: at, level: 1, density: 0, age: 0, abandoned, frontage: 'S', structureRect: { ...at, w: 1, h: 1 },
     })).toBe(true);
-    return this;
+    return this.tile(x, 4, `zone_${type}` as TileType);
   }
 
   get blackout() {
@@ -79,24 +79,37 @@ describe('blackout', () => {
     expect(town.cut(13).tile(5, 7, TileType.ROAD).blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 5, y: 5 } });
   });
 
-  it('shows a nearer road with power only where a new road can reach it', () => {
+  it.each<[string, (town: Town, x: number) => unknown]>([
+    ['parks', (town, x) => town.park(x, 6)],
+    ['zoned land', (town, x) => town.tile(x, 6, TileType.ZONE_RESIDENTIAL)],
+    ['water', (town, x) => town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 0)],
+    ['uneven slopes', (town, x) => town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 1 + (x % 2))],
+  ])('shows a nearer road with power, but not across %s', (_, block) => {
     const town = new Town().plant(0, 6).building(11).cut(6, 7, 8).tile(3, 6, TileType.ROAD);
     for (let x = 3; x < 20; x++) town.tile(x, 7, TileType.ROAD);
     expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 11, y: 7 } });
-    for (let x = 4; x < 20; x++) town.park(x, 6);
+    for (let x = 4; x < 20; x++) block(town, x);
     expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 5, y: 5 } });
   });
 
-  it('shows the dark building nearest to the plant when no road can close the gap', () => {
-    const town = new Town().plant(0, 6).building(3).building(15).building(11).cut(8);
+  it('counts only new road: one that stands is no way, however long, with or without buildings', () => {
+    const town = new Town().plant(1, 6).building(18).cut(6, 14);
+    for (let y = 6; y < 9; y++) town.tile(0, y, TileType.ROAD);
+    for (let x = 0; x < 20; x++) town.tile(x, 9, TileType.ROAD);
+    expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 5, y: 5 } });
+  });
+
+  it('shows the building nearest to the plant whose road is dark when no road can close the gap', () => {
+    const town = new Town().plant(0, 6).building(3).building(9).building(15).building(11).cut(8, 9);
     for (let y = 0; y < 12; y++) town.park(8, y);
-    expect(town.blackout).toMatchObject({ dark: 2, cause: 'join', at: { x: 11, y: 4 } });
+    expect(town.blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 11, y: 4 } });
   });
 
   it('names the road in front of a building that lost it', () => {
     expect(new Town().plant(0, 6).building(3).building(11).cut(11).blackout).toMatchObject({ dark: 1, total: 2, cause: 'road', at: { x: 11, y: 4 } });
-    // The nearest one still has its road, and joining that comes first.
+    // Joining the road that others still have comes first, also when the cut tile was the only road of the nearest one.
     expect(new Town().plant(0, 6).building(9).building(11).cut(8, 11).blackout).toMatchObject({ dark: 2, cause: 'join', at: { x: 7, y: 5 } });
+    expect(new Town().plant(0, 6).building(8).building(11).building(12).cut(8).blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 7, y: 5 } });
   });
 
   it('measures from the nearest of several plants, and one with a road is enough', () => {
