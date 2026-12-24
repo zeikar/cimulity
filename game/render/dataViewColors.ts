@@ -32,6 +32,8 @@ export const UTILITY_COLORS = { both: 0x5fcf8a, power: 0xf5b82e, water: 0x2f6fde
 export const STEP_COLORS: readonly number[] = [0x6b1238, 0xb8302f, 0xe0702a, 0xeab440, 0x98dcff];
 /** Land worth nothing to land worth most. */
 export const LAND_RAMP: readonly number[] = [0xf7efa6, 0xb9cf45, 0x4f9a3a, 0x17506b];
+/** Of the buildings in Land value that change the land of homes around them. Not of the ramp, or they would read as a value. */
+export const WORKPLACE_COLORS = { commercial: 0x98dcff, industrial: 0x7a4fd0 } as const;
 /** Tint of a building that a view has nothing to say about. */
 export const NO_DATA_COLOR = 0xd2d2d0;
 
@@ -150,6 +152,8 @@ export class BuildingColors {
   of(view: DataView, world: World): (building: Building) => number | null {
     if (view === 'utilities') return (building) => utilityColor(building, world);
     if (view === 'services') return (building) => serviceColor(building, world);
+    // Abandoned ones too, because they count.
+    if (view === 'land') return ({ type }) => (type === 'residential' ? null : WORKPLACE_COLORS[type]);
     if (view !== 'jobs') return () => null;
     const flows = world.getLaborMarket().getFlows();
     if (flows !== this.flows) {

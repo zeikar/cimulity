@@ -8,9 +8,10 @@
  * never drift from the actual ramp values used in the render overlay.
  */
 
-import { LEVEL_THRESHOLDS } from '@/game/core/growthConstants';
+import type { BuildingType } from '@/game/core/Building';
+import { landValueNeeded } from '@/game/core/growthConstants';
 import type { DataView } from '@/game/render/dataView';
-import { LAND_RAMP, STEP_COLORS, TRAFFIC_RAMP, UTILITY_COLORS } from '@/game/render/dataViewColors';
+import { LAND_RAMP, STEP_COLORS, TRAFFIC_RAMP, UTILITY_COLORS, WORKPLACE_COLORS } from '@/game/render/dataViewColors';
 import { BUTTON, ON, Panel } from './ui';
 
 export const DATA_VIEW_LABELS: Record<DataView, string> = {
@@ -34,8 +35,16 @@ function Steps({ labels }: { labels: readonly string[] }) {
   );
 }
 
-/** Evenly spaced stops, as in rampColor. `ticks` are marked at their share of the way, with their label above. */
-function Ramp({ stops, from, to, ticks = [] }: { stops: readonly number[]; from: string; to: string; ticks?: readonly { at: number; label: string }[] }) {
+/** A coloured square before its label. */
+function Swatch({ color, label }: { color: number; label: string }) {
+  return <span className="flex items-center gap-1.5"><i className={`size-3 shrink-0 ${SWATCH}`} style={{ background: css(color) }} />{label}</span>;
+}
+
+/**
+ * Evenly spaced stops, as in rampColor. `ticks` are marked at their share of the way, with their label above.
+ * `children`, colours beside the ramp, stand between its ends: a row of their own would make a phone scroll the note.
+ */
+function Ramp({ stops, from, to, ticks = [], children }: { stops: readonly number[]; from: string; to: string; ticks?: readonly { at: number; label: string }[]; children?: React.ReactNode }) {
   return (
     <div className={`relative ${ticks.length > 0 ? 'pt-6' : ''}`}>
       <div className={`h-3 ${SWATCH}`} style={{ background: `linear-gradient(to right, ${stops.map(css).join(', ')})` }} />
@@ -45,7 +54,7 @@ function Ramp({ stops, from, to, ticks = [] }: { stops: readonly number[]; from:
           <i className="h-5 w-0.5 bg-white outline outline-black/60" />
         </span>
       ))}
-      <div className="mt-1 flex justify-between"><span>{from}</span><span>{to}</span></div>
+      <div className="mt-1 flex justify-between"><span>{from}</span>{children}<span>{to}</span></div>
     </div>
   );
 }
@@ -57,6 +66,8 @@ const UTILITIES = [
   [UTILITY_COLORS.neither, 'Neither'],
 ] as const;
 
+const percent = (type: BuildingType, level: number) => `${Math.round(landValueNeeded(type, level) * 100)}%`;
+
 const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note: string }> = {
   traffic: { legend: <Ramp stops={TRAFFIC_RAMP} from="Free" to="Jammed" />, note: 'Grey: a road that nobody takes to work.' },
   jobs: {
@@ -66,9 +77,7 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
   utilities: {
     legend: (
       <ul className="grid grid-cols-2 gap-x-2 gap-y-1">
-        {UTILITIES.map(([color, label]) => (
-          <li key={label} className="flex items-center gap-1.5"><i className={`size-3 shrink-0 ${SWATCH}`} style={{ background: css(color) }} />{label}</li>
-        ))}
+        {UTILITIES.map(([color, label]) => <li key={label}><Swatch color={color} label={label} /></li>)}
       </ul>
     ),
     note: 'Power and water come along the roads from the power plants and water towers, which keep their own colours.',
@@ -78,9 +87,14 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
     note: 'How many of police, fire, hospital and school, which keep their own colours, reach each building.',
   },
   land: {
-    // A second "Level" would touch the first.
-    legend: <Ramp stops={LAND_RAMP} from="1%" to="100%" ticks={[{ at: LEVEL_THRESHOLDS[4], label: 'Level 4' }, { at: LEVEL_THRESHOLDS[5], label: '5' }]} />,
-    note: `Grey land: worth nothing yet, build a road near it. Level 4 needs ${Math.round(LEVEL_THRESHOLDS[4] * 100)}%, level 5 needs ${Math.round(LEVEL_THRESHOLDS[5] * 100)}%.`,
+    // A second "Level" would touch the first. The marks are those of homes and shops; the note has the ones of industry.
+    legend: (
+      <Ramp stops={LAND_RAMP} from="1%" to="100%" ticks={[{ at: landValueNeeded('residential', 4), label: 'Level 4' }, { at: landValueNeeded('residential', 5), label: '5' }]}>
+        <Swatch color={WORKPLACE_COLORS.commercial} label="Shops" />
+        <Swatch color={WORKPLACE_COLORS.industrial} label="Industry" />
+      </Ramp>
+    ),
+    note: `Grey land: worth nothing yet, build a road near it. Homes gain near shops and lose near industry. Level 4 needs ${percent('residential', 4)}, level 5 needs ${percent('residential', 5)}; industry ${percent('industrial', 4)} and ${percent('industrial', 5)}.`,
   },
 };
 
@@ -104,8 +118,7 @@ export function DataViewPanel({ active, onSelect, className, onClose }: DataView
       {active !== 'none' && (
         <div className="mt-3 text-[12px]">
           {LEGENDS[active].legend}
-          <p className="mt-2 text-dim">{LEGENDS[active].note}</p>
-          <p className="text-dim">R, C, I: zones still empty.</p>
+          <p className="mt-2 text-dim">{LEGENDS[active].note} R, C, I: zones still empty.</p>
         </div>
       )}
     </Panel>

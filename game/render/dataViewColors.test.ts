@@ -6,6 +6,7 @@ import {
   STEP_COLORS,
   TRAFFIC_RAMP,
   UTILITY_COLORS,
+  WORKPLACE_COLORS,
   ZONE_LETTER_COLORS,
   buildingEmploymentShares,
   emptyZoneLetter,
@@ -111,8 +112,16 @@ describe('the ramps', () => {
     for (let i = 0; i <= 20; i++) expect(apart(rampColor(LAND_RAMP, i / 20), greyGround(GROUND.grass), sight)).toBeGreaterThan(20);
   });
 
+  it.each(Object.keys(SIGHT) as Sight[])('shops and industry stand apart from each other, from all land and from grey, with %s', (sight) => {
+    const { commercial, industrial } = WORKPLACE_COLORS;
+    expect(apart(commercial, industrial, sight)).toBeGreaterThan(20);
+    for (const color of [commercial, industrial]) {
+      for (const other of [...along(LAND_RAMP), NO_DATA_COLOR, greyGround(GROUND.grass)]) expect(apart(color, other, sight)).toBeGreaterThan(15);
+    }
+  });
+
   it.each(Object.keys(SIGHT) as Sight[])('the letter on an empty zone looks like no colour of any view, with %s', (sight) => {
-    const shown = [...along(TRAFFIC_RAMP), ...STEP_COLORS, ...along(LAND_RAMP), ...Object.values(UTILITY_COLORS), NO_DATA_COLOR];
+    const shown = [...along(TRAFFIC_RAMP), ...STEP_COLORS, ...along(LAND_RAMP), ...Object.values(UTILITY_COLORS), ...Object.values(WORKPLACE_COLORS), NO_DATA_COLOR];
     for (const mark of Object.values(ZONE_LETTER_COLORS)) {
       for (const color of shown) expect(apart(mark, color, sight)).toBeGreaterThan(15);
     }
@@ -167,11 +176,20 @@ describe('BuildingColors', () => {
     expect(colors.of('jobs', world)(home)).toBeNull();
   });
 
-  it('says nothing about buildings in Traffic and Land value', () => {
+  it('says nothing about buildings in Traffic', () => {
     const world = town();
-    const [building] = world.getMap().getBuildings().iterBuildings();
-    expect(new BuildingColors().of('traffic', world)(building)).toBeNull();
-    expect(new BuildingColors().of('land', world)(building)).toBeNull();
+    for (const building of world.getMap().getBuildings().iterBuildings()) expect(new BuildingColors().of('traffic', world)(building)).toBeNull();
+  });
+
+  it('marks shops and industry in Land value, abandoned ones too, and leaves homes to their land', () => {
+    const world = town();
+    const [home, , shop] = world.getMap().getBuildings().iterBuildings();
+    const factory = addBuilding(world.getMap().getBuildings(), 6, 0, 'industrial', 'S')!;
+    const of = new BuildingColors().of('land', world);
+    for (const abandoned of [false, true]) {
+      shop.abandoned = factory.abandoned = abandoned;
+      expect([home, shop, factory].map(of)).toEqual([null, WORKPLACE_COLORS.commercial, WORKPLACE_COLORS.industrial]);
+    }
   });
 });
 
