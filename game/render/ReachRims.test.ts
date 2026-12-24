@@ -38,9 +38,12 @@ describe('ReachRims', () => {
     inView.delete(3);
     expect(draw(2)).toEqual([wide, wide]);
     expect(draw(2, new Set([2]))).toEqual([wide]);
+    // Far out, where the whole city is in view, one line has to do.
+    const [far] = draw(4);
+    expect(far.instructions).toHaveLength(1);
     rims.clear();
     expect(container.children).toHaveLength(0);
-    expect(wide.destroyed).toBe(true);
+    expect([wide.destroyed, far.destroyed]).toEqual([true, true]);
   });
 
   it('hides the line of a building that one can see through', () => {

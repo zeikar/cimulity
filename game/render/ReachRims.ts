@@ -14,6 +14,9 @@ import { destroySharing } from './visuals/polygon/paintKit';
 /** Bottom one first: how far each line reaches beyond the building, in px. */
 const EDGE = { color: 0xffffff, reach: 3.4 } as const;
 const LINE_REACH = 2.3;
+/** Far out this one alone: over a thousand buildings can be in view, and two lines round each cost time and hide small buildings behind. */
+const FAR_EDGE = { color: 0xffffff, reach: 1.3 } as const;
+const FAR_SCALE = 4;
 
 interface Rim {
   readonly contours: ScreenCoord[][];
@@ -31,7 +34,7 @@ function isOuter({ points, line, outline, alpha = 1 }: DrawnShape): boolean {
 function draw(contours: ScreenCoord[][], color: number, scale: number): Rim {
   const context = new GraphicsContext();
   context.batchMode = 'batch';
-  for (const { color: paint, reach } of [EDGE, { color, reach: LINE_REACH }]) {
+  for (const { color: paint, reach } of scale >= FAR_SCALE ? [FAR_EDGE] : [EDGE, { color, reach: LINE_REACH }]) {
     for (const contour of contours) context.poly(contour);
     context.stroke({ color: paint, width: OUTLINE_PX + 2 * reach * scale, miterLimit: 2 });
   }
@@ -54,14 +57,13 @@ export class ReachRims {
     this.style = `${color} ${scale}`;
     const old = this.rims;
     this.rims = new Map();
-    for (const [id, gfx] of this.shown) {
-      if (ids.has(id) && drawn(id) !== null) continue;
-      destroySharing(gfx);
-      this.shown.delete(id);
-    }
+    for (const id of this.shown.keys()) if (!ids.has(id)) this.remove(id);
     for (const id of ids) {
       const look = drawn(id);
-      if (look === null) continue;
+      if (look === null) {
+        this.remove(id);
+        continue;
+      }
       const { silhouette, body, standIn } = look;
       let rim = this.rims.get(silhouette);
       if (rim === undefined) {
@@ -86,9 +88,15 @@ export class ReachRims {
     for (const [silhouette, rim] of old) if (this.rims.get(silhouette) !== rim) rim.context.destroy();
   }
 
+  private remove(id: number): void {
+    const gfx = this.shown.get(id);
+    if (gfx === undefined) return;
+    destroySharing(gfx);
+    this.shown.delete(id);
+  }
+
   clear(): void {
-    for (const gfx of this.shown.values()) destroySharing(gfx);
-    this.shown.clear();
+    for (const id of this.shown.keys()) this.remove(id);
     for (const { context } of this.rims.values()) context.destroy();
     this.rims.clear();
   }

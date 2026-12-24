@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { silhouetteOf, type DrawnShape } from './buildingPick';
 import { polygonContains } from './IsoTransform';
 import { silhouetteContours } from './silhouetteContour';
+import { BuildingKit } from './visuals/polygon/buildingKit';
 import { drawZoneBuilding } from './visuals/polygon/zoneBuildings';
 
 const box = (x0: number, y0: number, x1: number, y1: number): DrawnShape => ({ points: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
@@ -18,6 +19,12 @@ describe('silhouetteContours', () => {
   it('has a loop for each part that stands apart, and goes round a line as wide as it is drawn', () => {
     const loops = silhouetteContours([box(0, 0, 10, 10), { points: [{ x: 30, y: 0 }, { x: 30, y: 20 }], line: 4 }]);
     expect(loops.map((loop) => [Math.min(...loop.map(({ x }) => x)), Math.max(...loop.map(({ x }) => x)), loop.length])).toEqual([[0, 10, 4], [28, 32, 4]]);
+  });
+
+  it('has one point for a corner, not one for each end of the outlines that meet there', () => {
+    const kit = new BuildingKit('normal', 1);
+    kit.box({ x0: 0, y0: 0, x1: 1, y1: 1 }, 0, 40, 0xffffff, 0xffffff);
+    expect(silhouetteContours(kit.shapes).map((loop) => loop.length)).toEqual([6]);
   });
 
   it.each(['residential', 'commercial', 'industrial'] as const)('holds every corner of a building (%s) with a fraction of its points', (type) => {

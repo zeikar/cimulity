@@ -1,12 +1,12 @@
 /** The line round all shapes of a building together, which has far fewer points than the shapes. Pure. */
 
-import type { DrawnShape } from './buildingPick';
+import { OUTLINE_PX, type DrawnShape } from './buildingPick';
 import type { ScreenCoord } from '../types/coordinates';
 
 /** Corners less than this many px apart in x count as one above the other. */
 const SAME_X = 0.25;
-/** A point that lies this close to the line between its neighbours, in px, is left out. */
-const STRAIGHT = 0.3;
+/** A point that lies this close to the line between its neighbours, in px, is left out: by so much the end of every outline sticks out. */
+const STRAIGHT = OUTLINE_PX / 2;
 
 /** The polygons that a shape covers: an open line is one for each of its parts. */
 function polygonsOf({ points, line }: DrawnShape): ReadonlyArray<ScreenCoord>[] {
@@ -46,7 +46,7 @@ export function silhouetteContours(shapes: ReadonlyArray<DrawnShape>): ScreenCoo
   const polygons = shapes.flatMap(polygonsOf);
   const xs: number[] = [];
   const indexOf = new Map<number, number>();
-  for (const x of polygons.flat().map((p) => p.x).sort((a, b) => a - b)) {
+  for (const x of Float64Array.from(polygons.flat(), (p) => p.x).sort()) {
     if (xs.length === 0 || x - xs[xs.length - 1] > SAME_X) xs.push(x);
     indexOf.set(x, xs.length - 1);
   }
