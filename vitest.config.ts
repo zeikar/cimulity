@@ -7,8 +7,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    // The slowest whole-game test (cardPlayer.test.ts) takes about 10 s in a full run and 22 s on a busy machine; the default is 5 s.
-    testTimeout: 60_000,
+    // The slowest whole-game tests (cardPlayer.test.ts) take 5 to 20 s, but passed 60 s in full runs beside other heavy work.
+    testTimeout: 180_000,
     // app/**/*.test.ts discovers the pure UI sampling reducer; render glue stays excluded.
     include: ['game/**/*.test.ts', 'app/**/*.test.ts'],
     coverage: {
