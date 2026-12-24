@@ -27,9 +27,10 @@ import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
-import { tileToScreen } from './IsoTransform';
+import { tileToScreen, tileToScreenWithHeight } from './IsoTransform';
 import { startTile } from './startTile';
-import { frontmostAt, type PickTarget } from './buildingPick';
+import { frontmostAt } from './buildingPick';
+import { SeeThrough, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, showWaterFrame } from './visuals/polygon/faceTexture';
 import type { World } from '../core/World';
@@ -46,6 +47,8 @@ export interface PixiAppCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** Speed of the game now, 0 while it is paused. */
   gameSpeed: () => number;
+  /** A tower became see-through or solid, so a still pointer may point at something else. */
+  onSeeThrough: () => void;
 }
 
 export class PixiApp {
@@ -57,6 +60,10 @@ export class PixiApp {
   private selectedOutline: BuildingOutline | null = null;
   private hoverTile: TileCoord | null = null;
   private selectedTile: TileCoord | null = null;
+  private toolTile: TileCoord | null = null;
+  /** Where the pointer last picked, in world px. */
+  private pointedAt: ScreenCoord | null = null;
+  private readonly seeThrough = new SeeThrough();
   private utilityOverlay: UtilityStatusOverlay | null = null;
   private structureRenderer: StructureRenderer | null = null;
   private railRenderer: RailRenderer | null = null;
@@ -240,6 +247,7 @@ export class PixiApp {
         this.structureRenderer.render(this.world, depth, visibleBounds, this.dataView);
       }
       this.railRenderer?.render(this.world, depth, this.dataView);
+      this.renderSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.world, depth, visibleBounds, viewing);
@@ -334,10 +342,32 @@ export class PixiApp {
 
   /** Tile of the building, structure or track drawn at `point` in world px, or null where none is. */
   pickDrawn(point: ScreenCoord): TileCoord | null {
-    return frontmostAt(point, [...this.pickTargets(), ...(this.railRenderer?.pickTargets(this.world) ?? [])]);
+    this.pointedAt = point;
+    const buildings = this.pickTargets();
+    // With a tool, what one sees through one also points through. Select, which fades nothing, may come a frame before the towers are solid again.
+    const solid = this.toolTile === null ? buildings : buildings.filter((target) => !this.seeThrough.isFaded(target));
+    return frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.world) ?? [])]);
   }
 
-  private pickTargets(): PickTarget[] {
+  /** The tile the tool in hand would change, or the end of its drag: a tower that hides it lets one see through. */
+  setToolTile(tile: TileCoord | null): void {
+    this.toolTile = tile;
+  }
+
+  private renderSeeThrough(): void {
+    const tile = this.toolTile;
+    const points: ScreenCoord[] = [];
+    if (tile) {
+      points.push(tileToScreenWithHeight({ x: tile.x + 0.5, y: tile.y + 0.5 }, this.world.getTerrain().getRenderHeight(tile.x, tile.y)));
+      // A deck is drawn away from its tile: were the tower solid again at the pointer, it and not the deck would be pointed at.
+      if (this.pointedAt && this.world.getRails().has(tile.x, tile.y)) points.push(this.pointedAt);
+    }
+    const own = tile && (this.world.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
+      ?? this.world.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
+    if (this.seeThrough.render(() => this.pickTargets(), points, own)) this.callbacks.onSeeThrough();
+  }
+
+  private pickTargets(): FadeTarget[] {
     if (!this.tileRenderer || !this.structureRenderer) return [];
     return [...this.tileRenderer.pickTargets(this.world), ...this.structureRenderer.pickTargets(this.world)];
   }

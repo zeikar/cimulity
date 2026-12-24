@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../core/World';
 import { frontmostAt } from '../render/buildingPick';
 import type { DataView } from '../render/dataView';
-import { screenToTileWithTerrain } from '../render/IsoTransform';
+import { screenToTileWithTerrain, tileToScreenWithHeight } from '../render/IsoTransform';
 import { RailRenderer } from '../render/RailRenderer';
+import { SeeThrough } from '../render/seeThrough';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
 import { fracToLocal } from '../render/visuals/polygon/massingGeometry';
@@ -34,13 +35,27 @@ function setup() {
     rails.render(world, tiles.getDepthOrder(), view);
   };
   /** The tile that a tool acts on, as PixiApp, GameSession and PointerHandler find it together. */
-  const target = (tool: Tool, point: ScreenCoord, hold = new DeckHold(), zoom = 1) => {
-    const drawn = frontmostAt(point, [...tiles.pickTargets(world), ...structures.pickTargets(world), ...rails.pickTargets(world)]);
-    return hold.pick(tool, meantByDrawn(tool, drawn, world), point, zoom, world) ?? screenToTileWithTerrain(point, world.getTerrain(), SIZE, SIZE);
+  const target = (tool: Tool, point: ScreenCoord, hold = new DeckHold(), zoom = 1, see = new SeeThrough()) => {
+    const solid = [...tiles.pickTargets(world), ...structures.pickTargets(world)].filter((building) => !see.isFaded(building));
+    const meant = meantByDrawn(tool, frontmostAt(point, [...solid, ...rails.pickTargets(world)]), world);
+    return hold.pick(tool, meant, point, zoom, world) ?? screenToTileWithTerrain(point, world.getTerrain(), SIZE, SIZE);
+  };
+  /** The same once the pointer has rested there for some frames, each of which picks again and then fades what hides that tile. */
+  const settled = (tool: Tool, point: ScreenCoord) => {
+    const [see, hold] = [new SeeThrough(), new DeckHold()];
+    const frames = Array.from({ length: 6 }, () => {
+      const tile = target(tool, point, hold, 1, see);
+      const middle = tileToScreenWithHeight({ x: tile.x + 0.5, y: tile.y + 0.5 }, world.getTerrain().getRenderHeight(tile.x, tile.y));
+      const points = world.getRails().has(tile.x, tile.y) ? [middle, point] : [middle];
+      see.render(() => structures.pickTargets(world), points, world.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
+      return { tile, faded: [...structures.pickTargets(world)].some((building) => see.isFaded(building)) };
+    });
+    expect(frames[5], `flickers at ${point.x}, ${point.y}`).toEqual(frames[4]);
+    return frames[5];
   };
   /** Point `lift` px above ground point (x, y), which is in tiles. */
   const above = (x: number, y: number, lift: number) => fracToLocal(x, y, lift + world.getTerrain().getRenderHeight(0, 0) * ELEVATION_HEIGHT);
-  return { world, render, target, above };
+  return { world, rails, render, target, settled, above };
 }
 
 const DECK = 26;
@@ -124,6 +139,24 @@ describe('pointing at a drawn track', () => {
     expect(target(Tool.RAIL, hidden)).toEqual(at(6, 9));
     // Bulldoze goes by the ground wherever it does not see a track.
     expect(target(Tool.BULLDOZE, hidden)).toEqual(screenToTileWithTerrain(hidden, world.getTerrain(), SIZE, SIZE));
+  });
+
+  it('bulldozes the track that shows through a tower, and does not flicker', () => {
+    const { world, rails, render, target, settled, above } = setup();
+    executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+    place(world, Tool.CENTRAL_STATION, 6, 9);
+    render();
+    const covered = [];
+    for (let x = 4.05; x < 9; x += 0.1) for (let y = 8.15; y < 8.9; y += 0.1) {
+      const point = above(x, y, DECK);
+      const deck = frontmostAt(point, rails.pickTargets(world));
+      if (deck !== null && target(Tool.SELECT, point).y === 9) covered.push({ point, deck });
+    }
+    const through = covered.map(({ point, deck }) => ({ ...settled(Tool.BULLDOZE, point), deck })).filter(({ faded }) => faded);
+    expect(through.length).toBeGreaterThan(covered.length / 2);
+    for (const { tile, deck } of through) expect(tile).toEqual(deck);
+    // Rail goes on from the station itself, which stays solid.
+    for (const { point } of covered) expect(settled(Tool.RAIL, point)).toEqual({ tile: at(6, 9), faded: false });
   });
 
   it('means the station at a gatehouse, which covers the end of the deck', () => {

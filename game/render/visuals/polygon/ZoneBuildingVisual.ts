@@ -93,7 +93,10 @@ export class ZoneBuildingVisual implements BuildingVisual {
   setHeight(body: Container, height: number, opacity: number): void {
     body.scale.y = height;
     body.alpha = opacity;
-    this.mounted.get(body)?.shadow.scale.set(height);
+    const shadow = this.mounted.get(body)?.shadow;
+    shadow?.scale.set(height);
+    // At 0 what stood here before is drawn instead, and has no shadow of its own.
+    if (shadow) shadow.alpha = opacity || 1;
   }
 
   setTint(body: Container, tint: number | null): void {

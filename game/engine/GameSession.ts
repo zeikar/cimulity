@@ -395,7 +395,11 @@ export class GameSession {
       // The next click on the same tile shapes the land again, so it needs its price.
       if (shapesLand(tool)) this.showPlan(end, end);
       // With any other tool the new plan would at once refuse to build over what now stands there.
-      else this.clearPlan();
+      else {
+        this.clearPlan();
+        // A tower must not cover again what was just done behind it. The next hover or a lifted finger ends it.
+        this.pixiApp?.setToolTile(end);
+      }
       this.callbacks.onRefused?.(plan.offRoad ? { plan, screen } : null);
     } else {
       this.showPlan(start, end);
@@ -571,12 +575,20 @@ export class GameSession {
     this.planned = { start, end };
     const plan = planAction(tool, start, end, this.world!);
     this.applyToolPreview(plan.preview, tool);
+    this.pixiApp?.setToolTile(end);
     this.pixiApp?.setReach(plannedReach(this.world!, plan));
     this.callbacks.onAction?.(plan);
   }
 
+  /** Whether the plan of the one tile under the pointer shows, and not that of a drag. */
+  private isPointing(): boolean {
+    const { start, end } = this.planned ?? {};
+    return start !== undefined && end !== undefined && start.x === end.x && start.y === end.y;
+  }
+
   private clearPlan(): void {
     this.planned = null;
+    this.pixiApp?.setToolTile(null);
     this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
     this.showSelectedReach();
     this.callbacks.onAction?.(null);
@@ -662,6 +674,9 @@ export class GameSession {
       onFpsUpdate: (fps) => this.callbacks.onFpsUpdate(fps),
       onCameraUpdate: (x, y, zoom) => this.callbacks.onCameraUpdate(x, y, zoom),
       gameSpeed: () => (this.gameLoop === null || this.gameLoop.isPaused() ? 0 : this.gameLoop.getSpeedMultiplier()),
+      onSeeThrough: () => {
+        if (this.isPointing()) this.pointerHandler?.refreshHover();
+      },
     });
     this.pixiApp = pixiApp;
 
@@ -770,9 +785,7 @@ export class GameSession {
           // while the plan of one tile shows: a click has just cleared it, or a refused drag still shows why.
           cancelAnimationFrame(this.hoverFrame); // They would pile up in a hidden tab.
           this.hoverFrame = requestAnimationFrame(() => {
-            const { start, end } = this.planned ?? {};
-            const pointing = start && end && start.x === end.x && start.y === end.y;
-            if (pointing || this.toolManager.getCurrentTool() === Tool.SELECT) this.pointerHandler?.refreshHover();
+            if (this.isPointing() || this.toolManager.getCurrentTool() === Tool.SELECT) this.pointerHandler?.refreshHover();
           });
         }
         this.scheduleSave();

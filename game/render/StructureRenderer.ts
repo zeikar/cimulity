@@ -6,7 +6,8 @@ import { structureFootprintSize, type Structure, type StructureType } from '../c
 import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
-import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
+import { silhouetteOf, type Silhouette } from './buildingPick';
+import type { FadeTarget } from './seeThrough';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
@@ -43,6 +44,7 @@ function draw(structure: Structure): Entry {
       entry.body.scale.y = height;
       entry.body.alpha = opacity;
       entry.shadow.scale.set(height);
+      entry.shadow.alpha = opacity;
     },
   };
 }
@@ -162,13 +164,14 @@ export class StructureRenderer {
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
   }
 
-  /** The structures as they are drawn now, for picking. */
-  *pickTargets(world: World): Generator<PickTarget> {
+  /** The structures as they are drawn now, for picking and for seeing through. */
+  *pickTargets(world: World): Generator<FadeTarget> {
     for (const [id, entry] of this.byId) {
       // Null for one demolished since the last frame: still drawn, but gone.
       const structure = world.getStructureMap().getStructure(id);
-      const { body } = entry;
-      if (structure !== null) yield { silhouette: shownSilhouette(entry), at: body.position, z: body.zIndex, tile: structure.anchor };
+      if (structure === null) continue;
+      const { body, resize } = entry;
+      yield { silhouette: shownSilhouette(entry), at: body.position, z: body.zIndex, tile: structure.anchor, resize: this.construction.isBuilding(resize) ? null : resize };
     }
   }
 

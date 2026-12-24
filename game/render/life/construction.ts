@@ -195,6 +195,11 @@ export class Construction {
     if (work && work.start > this.clock) this.dusts = this.dusts.filter(({ site, kind }) => kind !== 'built' || site !== work.site);
   }
 
+  /** Whether this sets the height and opacity of the drawing in every frame. */
+  isBuilding(resize: Resize): boolean {
+    return this.works.has(resize);
+  }
+
   /** What to outline instead of a drawing as long as one can see through it, or null. */
   standIn(resize: Resize): Silhouette | null {
     const work = this.works.get(resize);

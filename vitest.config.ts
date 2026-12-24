@@ -60,6 +60,7 @@ export default defineConfig({
         'game/render/viewportCulling.ts',
         'game/render/depthOrder.ts',
         'game/render/buildingPick.ts',
+        'game/render/seeThrough.ts',
         'game/render/BuildingOutline.ts',
         'game/render/areaOutline.ts',
         'game/render/gridLines.ts',

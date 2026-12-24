@@ -88,6 +88,18 @@ describe('ZoneBuildingVisual', () => {
     expect(badge.y).toBeCloseTo(16 - 52 - 2 * ELEVATION_HEIGHT);
   });
 
+  it('fades the shadow with the building, but keeps that of what stood there before while the building waits unseen', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const body = visual.mount(input, parent);
+    const shadow = parent.children.find((child) => child !== body)!;
+    visual.setHeight(body, 1, 0.25);
+    expect([body.alpha, shadow.alpha]).toEqual([0.25, 0.25]);
+    visual.setHeight(body, 0.5, 0);
+    expect([body.alpha, shadow.alpha]).toEqual([0, 1]);
+    visual.dispose();
+  });
+
   it('draws every building of one size as the same low block while a view asks for it', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();

@@ -27,7 +27,7 @@ import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
-import type { PickTarget } from './buildingPick';
+import type { FadeTarget } from './seeThrough';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
@@ -288,16 +288,19 @@ export class TileRenderer {
     return this.depth;
   }
 
-  /** The zone buildings as they are drawn now, for picking. */
-  *pickTargets(world: World): Generator<PickTarget> {
+  /** The zone buildings as they are drawn now, for picking and for seeing through. */
+  *pickTargets(world: World): Generator<FadeTarget> {
     const buildings = world.getMap().getBuildings();
-    for (const [id, { displayObject, visual }] of this.buildingById) {
+    for (const [id, { displayObject, visual, resize }] of this.buildingById) {
       // Null for one demolished since the last frame: still drawn, but gone.
       const building = buildings.getBuilding(id);
       if (building === null) continue;
       // Not the lot's corner: a house can stand three tiles in front of it.
       const { x, y } = building.structureRect;
-      yield { silhouette: visual.getSilhouette(displayObject), at: displayObject.position, z: displayObject.zIndex, tile: { x, y } };
+      yield {
+        silhouette: visual.getSilhouette(displayObject), at: displayObject.position, z: displayObject.zIndex, tile: { x, y },
+        resize: this.construction.isBuilding(resize) ? null : resize,
+      };
     }
   }
 

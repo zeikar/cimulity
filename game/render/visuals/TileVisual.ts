@@ -72,7 +72,7 @@ export interface BuildingVisual {
   update(input: BuildingVisualInput, displayObject: Container): void;
   /** The whole building in shades of one colour, or as it is for null. Stays through update(). */
   setTint(displayObject: Container, tint: number | null): void;
-  /** Give it a part of its height, 0..1, for a building that rises, and an opacity for one that is not seen yet. */
+  /** Give it a part of its height, 0..1, for a building that rises, and an opacity for one that is not seen yet or that one sees through. */
   setHeight(displayObject: Container, height: number, opacity: number): void;
   unmount(displayObject: Container): void;
   dispose?(): void;
