@@ -147,6 +147,8 @@ Read the screenshot back to inspect visually:
 Read /Users/zeikar/Developer/Projects/cimulity/.playwright-mcp/cube-after-<change>.png
 ```
 
+The map can be seen from four sides, so take the picture of a render change from each: `pixiApp.turnBy(1)`, one frame, screenshot, four times. The fourth turn leads back. Every tile you pass to the dev API stays the same tile.
+
 ### Step 5 — Cleanup (MANDATORY before finishing the turn)
 
 The Playwright MCP server creates `.playwright-mcp/` and writes session console logs there even when the skill doesn't explicitly save anything. After the visual check is done — successful or not — remove the directory so the working tree is clean and `git status` doesn't show stray files:
@@ -176,10 +178,12 @@ A pure HMR update without a reload often won't show the change because the exist
 |---|---|
 | `.world` | `World` instance — same object exposed at `__cimulityWorld` for HMR. |
 | `.pixiApp` | `PixiApp` — access to `getTileRenderer()`, `getCamera()`, etc. |
-| `.pixiApp.pickDrawn({ x, y })` | Tile of the building or track drawn at a point in world px (`getCamera().screenToWorld(...)`), or null. This is what Select hits. |
+| `.pixiApp.pickDrawn({ x, y })` | Tile of the building or track drawn at a point in world px (`getCamera().screenToWorld(...)`), or null. A tile of core, whatever side the map is seen from. This is what Select hits. |
+| `.pixiApp.turnBy(quarters)` | Turn the map by quarters, clockwise on the screen; the next frame shows it. After a render change look at all four sides. |
+| `.pixiApp.setLow(low)` | Draw all buildings low, or as they are. The button does not follow; press `x` where it matters. |
 | `.pixiApp.setDataView(view)` | Draw a data view without the panel: `'traffic'`, `'jobs'`, `'utilities'`, `'services'`, `'land'`, or `'none'` for the normal look. The map turns grey, only the data keeps its colour, and empty zoned tiles get the letter of their type (R, C or I), so set `'none'` before judging the normal picture. `'traffic'` and `'land'` draw every building as a low block. |
 | `.dev.seedScene(spec)` | Declarative scene seeding. Returns `{ tilesPlaced, buildingsAdded }`. |
-| `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`. |
+| `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`, from every side. |
 | `.dev.markDirty()` | Force full renderer redraw on next frame. |
 | `.dev.resetFlat()` | Empty, flat, all-grass map at Settlement. |
 | `.dev.resetWorld()` | Empty the open city: default generated terrain, Settlement. |
