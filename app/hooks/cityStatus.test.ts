@@ -244,7 +244,7 @@ describe('the advice to a Settlement with people', () => {
 
   it('does not ask for more land while the homes are cut off from the plant, nor for anything else without one', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11]).run(3 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 12, 10]);
-    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: `${ALL_DARK} Join their road to the Power Plant's.`, at: { x: 14, y: 11 } }, needs: null, advice: null });
+    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: `${ALL_DARK} Join their road to the Power Plant's.`, at: { x: 11, y: 10 } }, needs: null, advice: null });
     expect(city.build([BULLDOZE, 10, 8]).card).toMatchObject({ notice: { text: `${ALL_DARK} Build a Power Plant for 1,000.`, at: null }, needs: 'Village also needs: Power Plant.', advice: null });
     const roadless = new City().build(STREET, PLANT, [HOMES, 20, 11]).run(2 * ZONE_GROWTH_INTERVAL).build([BULLDOZE, 19, 10, 24, 10]);
     expect(roadless.card).toMatchObject({ notice: { tone: 'bad', text: `${ALL_DARK} Put a road beside it that joins the Power Plant's.`, at: { x: 20, y: 11 } }, advice: null });
@@ -367,7 +367,7 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.card.notice).toBeNull();
     city.build([BULLDOZE, 25, 10]);
     const dark = "No power in 4 of 12 buildings: half tax, less happiness, no growth. Join their road to the Power Plant's.";
-    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: dark, at: { x: 27, y: 11 } }, advice: null });
+    expect(city.card).toMatchObject({ notice: { tone: 'bad', text: dark, at: { x: 24, y: 10 } }, advice: null });
     expect(city.build([BULLDOZE, 18, 8]).card.notice?.text).toBe(dark);
     expect(city.card.needs).toBe('Town also needs: Fire.');
     city.world.setMilestone(2);

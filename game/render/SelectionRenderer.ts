@@ -9,6 +9,7 @@ import type { CornerHeights } from './terrain/tileCornerHeights';
 import { outlineLoops } from './areaOutline';
 
 const REJECT_COLOR = 0xff3b30;
+const MARK_COLOR = 0xffd23f;
 const MUTED_COLOR = 0x6a6a6a;
 const STANDARD_ALPHA = 0.4;
 const MUTED_ALPHA = 0.2;
@@ -39,11 +40,13 @@ export class SelectionRenderer {
   private container: Container;
   private hoverGraphics: Graphics;
   private selectedGraphics: Graphics;
+  private markedGraphics: Graphics;
   private dragPreviewGraphics: Graphics;
   private currentHover: TileCoord | null = null;
   private currentHoverFootprint: ReadonlyArray<TileCoord> | undefined = undefined;
   private lastHoverFootprintSig: string | null = null;
   private currentSelected: ReadonlyArray<TileCoord> = [];
+  private currentMarked: ReadonlyArray<TileCoord> = [];
   private currentDragPreview: DragPreviewInput = {
     standardTiles: [],
     rejectedTiles: [],
@@ -65,8 +68,10 @@ export class SelectionRenderer {
 
     this.hoverGraphics = new Graphics();
     this.selectedGraphics = new Graphics();
+    this.markedGraphics = new Graphics();
     this.dragPreviewGraphics = new Graphics();
 
+    this.container.addChild(this.markedGraphics);
     this.container.addChild(this.selectedGraphics);
     this.container.addChild(this.dragPreviewGraphics); // Drag preview below hover
     this.container.addChild(this.hoverGraphics); // Hover on top
@@ -101,6 +106,12 @@ export class SelectionRenderer {
     this.renderSelected();
   }
 
+  /** Mark the place that `Show` went to, none when empty: drawn like everything here above trees and buildings, which can hide it. */
+  setMarked(cells: ReadonlyArray<TileCoord>): void {
+    this.currentMarked = cells;
+    this.renderMarked();
+  }
+
   /**
    * Update drag preview (show tiles that will be affected). The input
    * partitions tiles into standard vs. rejected; muted=true means the
@@ -127,10 +138,11 @@ export class SelectionRenderer {
   }
 
   /**
-   * Unconditionally re-renders all three highlight layers.
+   * Unconditionally re-renders all highlight layers.
    * Bypasses equality guards — for what refreshIfDirty watches.
    */
   forceRedraw(): void {
+    this.renderMarked();
     this.renderSelected();
     this.renderDragPreview();
     this.renderHover();
@@ -194,6 +206,12 @@ export class SelectionRenderer {
     this.drawOutline(this.selectedGraphics, this.currentSelected, [OUTLINE_EDGE, { color: 0xffff00, width: 2, alpha: 0.7 }]);
   }
 
+  private renderMarked(): void {
+    this.markedGraphics.clear();
+    for (const tile of this.currentMarked) this.markedGraphics.poly(this.cornerPointsFor(tile)).fill({ color: MARK_COLOR, alpha: 0.6 });
+    this.drawOutline(this.markedGraphics, this.currentMarked, [{ color: OUTLINE_EDGE.color, width: 8, alpha: 0.85 }, { color: MARK_COLOR, width: 4, alpha: 1 }]);
+  }
+
   private renderDragPreview(): void {
     this.dragPreviewGraphics.clear();
     const { standardTiles, rejectedTiles, affectedFootprintTiles, muted, standardColor } = this.currentDragPreview;
@@ -250,6 +268,7 @@ export class SelectionRenderer {
   destroy(): void {
     this.hoverGraphics.destroy();
     this.selectedGraphics.destroy();
+    this.markedGraphics.destroy();
     this.dragPreviewGraphics.destroy();
   }
 }

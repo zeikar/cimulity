@@ -4,10 +4,13 @@
  */
 
 import type { TileCoord } from '../types/coordinates';
+import type { Building } from './Building';
 import { missingPower } from './nextStep';
 import { isBuildingPowered } from './PowerMap';
-import { touchesRoad } from './roadGraph';
+import { ORTHOGONAL, touchesRoad } from './roadGraph';
 import { buildingTax } from './taxes';
+import { TileType } from './Tile';
+import type { Tile } from './Tile';
 import type { World } from './World';
 
 /** Happiness a city loses when all its people are without power, and in proportion when some are. */
@@ -23,8 +26,34 @@ export interface Blackout {
   readonly lostTax: number;
   /** 'plant': none stands. 'plant-road': no road touches one. 'road': none touches the building at `at`. 'join': the roads do not meet. */
   readonly cause: 'plant' | 'plant-road' | 'road' | 'join';
-  /** Where to repair: the dark building nearest to a plant, or the plant that no road touches. Null without a plant. */
+  /**
+   * Where to repair, null without a plant. 'join': the end of the power line, see lineEnd, or else the dark building
+   * nearest to a plant, as for 'road'. 'plant-road': the plant.
+   */
   readonly at: TileCoord | null;
+}
+
+/**
+ * The road tile with power that is the shortest new road away from a road beside the `dark` buildings. Null when only
+ * water, slopes or buildings lie between: a straight distance would point at the other side of a block.
+ */
+function lineEnd(world: World, dark: readonly Building[]): TileCoord | null {
+  const map = world.getMap();
+  const beside = ({ x, y }: TileCoord) => ORTHOGONAL.flatMap(({ dx, dy }) => map.getTile(x + dx, y + dy) ?? []);
+  const isRoad = ({ type }: Tile) => type === TileType.ROAD;
+  const isOpen = ({ x, y }: Tile) =>
+    world.canBuildRoadAt(x, y) && !map.getBuildings().getBuildingAt(x, y) && !world.getStructureMap().getStructureAt(x, y);
+
+  // Both loops also visit what they add. The first takes the dark roads in all their length, so that each is no way at all.
+  const roads = new Set(dark.flatMap(({ footprint }) => footprint.flatMap(beside)).filter(isRoad));
+  for (const tile of roads) for (const next of beside(tile)) if (isRoad(next)) roads.add(next);
+  for (const tile of roads) {
+    for (const next of beside(tile)) {
+      if (isRoad(next) && world.getPowerMap().isPowered(next.x, next.y)) return { x: next.x, y: next.y };
+      if (!roads.has(next) && isOpen(next)) roads.add(next);
+    }
+  }
+  return null;
 }
 
 /** Null while every building has power. */
@@ -38,13 +67,14 @@ export function blackout(world: World): Blackout | null {
   const toPlant = ({ x, y }: TileCoord) => Math.min(...plants.map(({ anchor }) => Math.hypot(anchor.x - x, anchor.y - y)));
   const nearest = dark.reduce((best, building) => (toPlant(building.anchor) < toPlant(best.anchor) ? building : best));
   const missing = missingPower(world);
+  const cause = missing === 'join' && !touchesRoad(world.getMap(), nearest.footprint) ? 'road' : missing;
   const rate = world.getTaxRate();
   return {
     dark: dark.length,
     total: buildings.length,
     homesDark: !buildings.some((building) => building.type === 'residential' && isBuildingPowered(building, power)),
     lostTax: dark.reduce((sum, building) => sum + buildingTax(building, rate, true) - buildingTax(building, rate, false), 0),
-    cause: missing === 'join' && !touchesRoad(world.getMap(), nearest.footprint) ? 'road' : missing,
-    at: missing === 'plant' ? null : missing === 'plant-road' ? plants[0].anchor : nearest.anchor,
+    cause,
+    at: cause === 'plant' ? null : cause === 'plant-road' ? plants[0].anchor : (cause === 'join' && lineEnd(world, dark)) || nearest.anchor,
   };
 }

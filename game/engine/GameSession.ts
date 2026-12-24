@@ -319,15 +319,17 @@ export class GameSession {
     this.callbacks.onTickUpdate?.(tickUpdate(this.world));
   }
 
-  /** Move the map to `tile`. */
+  /** Move the map to `tile` and mark what stands there until the next click on the map; every repair starts with one. */
   showTile(tile: TileCoord): void {
     this.pixiApp?.centerOn(tile);
+    this.pixiApp?.getSelectionRenderer()?.setMarked(this.footprintAt(tile) ?? [tile]);
     // Chosen by keyboard, the pointer can rest on the map.
     this.pointerHandler?.followMap();
   }
 
   /** Do what `plan` says, for a click (`start` equals `end`) or a drag that ended at `screen`. */
   private act(start: TileCoord, end: TileCoord, screen: ScreenCoord, execute: (tool: Tool) => ToolResult): void {
+    this.pixiApp?.getSelectionRenderer()?.setMarked([]);
     const tool = this.toolManager.getCurrentTool();
     if (tool === Tool.SELECT) return;
     const plan = planAction(tool, start, end, this.world!);
@@ -463,6 +465,7 @@ export class GameSession {
     // Step 6: clear selected/hover and the footprint.
     this.clearPlan();
     this.pixiApp?.setSelectedTile(null);
+    this.pixiApp?.getSelectionRenderer()?.setMarked([]);
     this.pixiApp?.setHoverTile(null, undefined);
     // Step 7: mark renderer dirty.
     this.pixiApp?.getTileRenderer()?.markDirty();
