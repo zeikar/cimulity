@@ -8,7 +8,7 @@ import type { TileCoord } from '../types/coordinates';
 import { levelHold } from './groundHold';
 import { Tool } from './Tool';
 
-const { ROAD, BULLDOZE, TERRAIN_LEVEL: LEVEL, ZONE_RESIDENTIAL: HOMES, WATER_TOWER } = Tool;
+const { ROAD, BULLDOZE, TERRAIN_UP, TERRAIN_DOWN, TERRAIN_LEVEL: LEVEL, ZONE_RESIDENTIAL: HOMES, WATER_TOWER } = Tool;
 
 function plain(size: number): World {
   const world = new World(size, size, { regenerate: false });
@@ -28,7 +28,18 @@ function kindAt(world: World, { x, y }: TileCoord): string | null {
 
 /** Does once what the hold of `tile` says; the tiles around it are all that a player sees. */
 function obey(world: World, tile: TileCoord): void {
-  const { by, side, from } = planAt(world, ROAD, tile).hold!;
+  const { by, side, from, click } = planAt(world, ROAD, tile).hold!;
+  if (click) {
+    executeClick(click, tile, world);
+    expect(planAt(world, ROAD, tile).reason, JSON.stringify({ tile, click })).toBeNull();
+    return;
+  }
+  if (by === null && from === null) {
+    const corner = { x: tile.x - 2, y: tile.y - 2 };
+    executeDrag(LEVEL, tile, corner, world);
+    executeDrag(LEVEL, corner, { x: tile.x + 2, y: tile.y + 2 }, world);
+    return;
+  }
   const around = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => ({ x: tile.x + dx, y: tile.y + dy }));
   const corners = tileVertices(tile.x, tile.y).map(String);
   const shared = (at: TileCoord) => tileVertices(at.x, at.y).filter((v) => corners.includes(String(v))).map(([vx, vy]) => world.getTerrain().getVertexHeight(vx, vy));
@@ -92,10 +103,39 @@ describe('ground that is held', () => {
     for (const vx of [6, 7]) for (const vy of [6, 7]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
     executeClick(ROAD, { x: 5, y: 4 }, world);
     executeClick(WATER_TOWER, { x: 6, y: 6 }, world);
-    expect(planAt(world, ROAD, gap).hold).toEqual({ by: 'building', side: 'higher', from: 'road' });
+    expect(planAt(world, ROAD, gap).hold).toMatchObject({ by: 'building', side: 'higher', from: 'road' });
+    // A drag says it of the first tile in its way, not of the last, which something else holds.
+    const last = { x: 7, y: 5 };
+    expect(planAt(world, ROAD, last).hold).toMatchObject({ by: null, from: 'building' });
+    expect(planAction(ROAD, gap, last, world).hold).toEqual(planAt(world, ROAD, gap).hold);
     executeClick(BULLDOZE, { x: 6, y: 6 }, world);
     executeClick(HOMES, { x: 6, y: 6 }, world);
-    expect(planAt(world, ROAD, gap).hold).toEqual({ by: 'zone', side: 'higher', from: 'road' });
+    expect(planAt(world, ROAD, gap).hold).toMatchObject({ by: 'zone', side: 'higher', from: 'road' });
+  });
+
+  it.each([
+    ['Raise, beside a terrace', TERRAIN_UP, [2, 2, 2, 3], [{ x: 5, y: 4 }], { x: 4, y: 6 }],
+    ['Lower, across from a mound', TERRAIN_DOWN, [3, 2, 2, 2], [{ x: 6, y: 4 }, { x: 4, y: 6 }], { x: 4, y: 4 }],
+  ] as const)('needs no bulldozer where one click gives an even slope: %s', (_, click, corners, roads, tower) => {
+    const world = plain(12);
+    const [top, right, bottom, left] = corners;
+    for (let vx = 0; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, vy <= 5 ? (vx <= 5 ? top : right) : vx <= 5 ? left : bottom);
+    for (const at of roads) executeClick(ROAD, at, world);
+    executeClick(WATER_TOWER, tower, world);
+    for (const tool of [ROAD, LEVEL]) expect(planAt(world, tool, gap).hold).toMatchObject({ by: expect.any(String), click });
+    executeClick(click, gap, world);
+    expect(executeClick(ROAD, gap, world).changedTiles).toEqual([gap]);
+    for (const at of [...roads, tower]) expect(kindAt(world, at)).not.toBeNull();
+  });
+
+  it('is nothing where a drag of Level finds its free ground at the height it began at, whatever stands on a slope further on', () => {
+    const world = plain(12);
+    for (let vx = 6; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
+    const start = { x: 3, y: 5 };
+    const end = { x: 6, y: 5 };
+    for (const at of [start, end]) executeClick(ROAD, at, world);
+    executeClick(HOMES, gap, world);
+    expect(planAction(LEVEL, start, end, world)).toMatchObject({ reason: 'ground', hold: null });
   });
 
   it('is said also of level ground that a drag cannot move to another height, and of ground too steep to move', () => {
@@ -107,6 +147,22 @@ describe('ground that is held', () => {
     const steep = plain(12);
     for (let vx = 0; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) steep.getTerrain().unsafeSetVertexHeight(vx, vy, 1 + 3 * Math.min(2, Math.max(0, vx - 5)));
     expect(planAt(steep, LEVEL, gap)).toMatchObject({ reason: 'ground', hold: { by: null, from: null } });
+  });
+
+  it('does not send Road to Level, nor Level to a road, where a cliff beside the tile keeps Level from moving it', () => {
+    const world = plain(12);
+    world.getTerrain().unsafeSetVertexHeight(6, 5, 2);
+    world.getTerrain().unsafeSetVertexHeight(7, 4, 5);
+    for (const road of [null, { x: 4, y: 5 }]) {
+      if (road) executeClick(ROAD, road, world);
+      expect(planAt(world, LEVEL, gap)).toMatchObject({ reason: 'ground', hold: { by: null, from: null } });
+      expect(planAt(world, ROAD, gap)).toMatchObject({ reason: 'slope', hold: { by: null, from: null } });
+    }
+    // Takes the cliff away, and now "Use Level first" is true.
+    obey(world, gap);
+    expect(planAt(world, ROAD, gap)).toMatchObject({ reason: 'slope', hold: null });
+    executeClick(LEVEL, gap, world);
+    expect(planAt(world, ROAD, gap).reason).toBeNull();
   });
 
   it('is always a way out: on real hills with random roads, zones and towers, doing what it says makes every tile fit for a road', () => {
@@ -126,13 +182,13 @@ describe('ground that is held', () => {
         for (let round = 0; planAt(world, ROAD, tile).reason === 'slope'; round++) {
           expect(round, `${seed} ${JSON.stringify(tile)} ${heights(world, tile)}`).toBeLessThan(3);
           const { hold } = planAt(world, ROAD, tile);
-          const key = hold ? `${hold.by} ${hold.from}` : 'level';
+          const key = hold ? hold.click ?? `${hold.by} ${hold.from}` : 'level';
           seen[key] = (seen[key] ?? 0) + 1;
           if (hold) obey(world, tile);
           else executeClick(LEVEL, tile, world);
         }
       }
     }
-    for (const key of ['level', 'road road', 'road null', 'null road']) expect(seen[key], key).toBeGreaterThan(0);
+    for (const key of ['level', 'road road', 'road null', 'null road', TERRAIN_UP, TERRAIN_DOWN]) expect(seen[key], key).toBeGreaterThan(0);
   });
 });

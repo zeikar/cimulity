@@ -23,8 +23,9 @@ const GROUND: Partial<Record<Tool, string>> = {
 const HOLDERS: Record<Holder, string> = { road: 'road', zone: 'zoned land', building: 'building' };
 
 /** What holds ground that Level cannot even out, and what to do. Road says it too, or the two would send the player to each other. */
-function holdText({ by, side, from }: GroundHold): string {
+function holdText({ by, side, from, click }: GroundHold): string {
   if (by === null) return from === null ? 'The ground around it is too steep. Level a larger area.' : `The ${HOLDERS[from]} beside it holds the ground. Drag Level from there.`;
+  if (click) return `The ${HOLDERS[by]} beside it holds the ground. Click the slope with ${TOOL_INFO[click].name}, then a road fits.`;
   const remove = by === 'building' ? 'it' : 'that part';
   if (from === null) return `The ${HOLDERS[by]} beside it holds the ground. Bulldoze ${remove}, then use Level.`;
   const alike = by === from;

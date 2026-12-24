@@ -5,14 +5,15 @@
  */
 
 import { TileType } from '../core/Tile';
-import { tileVertices } from '../core/Terrain';
+import { SEA_LEVEL, tileVertices } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
-import { isStructuredCell } from './ToolActions';
+import { Tool } from './Tool';
+import { buildToolCommands, isStructuredCell } from './ToolActions';
 
 export type Holder = 'road' | 'zone' | 'building';
 
-/** With neither `by` nor `from` nothing is built there: the ground around the tile is as steep as it can be. */
+/** With neither `by` nor `from` nothing built is in the way: the ground around the tile is as steep as it can be. */
 export interface GroundHold {
   /** What to bulldoze first, or null when Level only has to start at `from`. */
   readonly by: Holder | null;
@@ -20,6 +21,8 @@ export interface GroundHold {
   readonly side: 'higher' | 'lower' | null;
   /** What to drag Level from, or null when a click on the tile is enough. */
   readonly from: Holder | null;
+  /** One click with this makes the tile fit for a road, so that `by` can stay. */
+  readonly click?: Tool.TERRAIN_UP | Tool.TERRAIN_DOWN;
 }
 
 /** Those that share an edge with the tile come first. */
@@ -36,6 +39,26 @@ function cornerHeights(world: World, { x, y }: TileCoord): number[] {
   return tileVertices(x, y).map(([vx, vy]) => world.getTerrain().getVertexHeight(vx, vy));
 }
 
+/** The slope a road accepts, whatever its height. */
+function isEvenSlope([top, right, bottom, left]: readonly number[]): boolean {
+  return top + bottom === left + right;
+}
+
+/** The corners of `tile` after a click on it, or for Level after a drag to it from `start`. */
+function cornersAfter(world: World, tool: Tool, tile: TileCoord, start = tile): number[] {
+  const writes = buildToolCommands(tool, [tile], world, start).flatMap((c) => (c.kind === 'vertex-edit' ? c.writes : []));
+  const now = cornerHeights(world, tile);
+  return tileVertices(tile.x, tile.y).map(([vx, vy], i) => writes.find((w) => w.vx === vx && w.vy === vy)?.height ?? now[i]);
+}
+
+function clickForRoad(world: World, tile: TileCoord): GroundHold['click'] {
+  if (isEvenSlope(cornerHeights(world, tile))) return undefined;
+  return ([Tool.TERRAIN_UP, Tool.TERRAIN_DOWN] as const).find((tool) => {
+    const after = cornersAfter(world, tool, tile);
+    return isEvenSlope(after) && Math.min(...after) > SEA_LEVEL;
+  });
+}
+
 function holdOf(world: World, tile: TileCoord): GroundHold {
   const corners = tileVertices(tile.x, tile.y);
   const holders = AROUND.flatMap(([dx, dy], i) => {
@@ -44,7 +67,7 @@ function holdOf(world: World, tile: TileCoord): GroundHold {
     if (kind === null) return [];
     const shared = tileVertices(at.x, at.y).filter(([vx, vy]) => corners.some(([cx, cy]) => cx === vx && cy === vy));
     // Level takes the lowest corner of the tile it starts on.
-    return [{ kind, beside: i < 4, level: Math.min(...cornerHeights(world, at)), heights: shared.map(([vx, vy]) => world.getTerrain().getVertexHeight(vx, vy)) }];
+    return [{ at, kind, beside: i < 4, level: Math.min(...cornerHeights(world, at)), heights: shared.map(([vx, vy]) => world.getTerrain().getVertexHeight(vx, vy)) }];
   });
   const even = new Set(cornerHeights(world, tile)).size === 1;
   const ways = even ? [] : holders.flatMap((from) => {
@@ -54,25 +77,21 @@ function holdOf(world: World, tile: TileCoord): GroundHold {
   });
   const cost = ({ from, blocking }: (typeof ways)[number]) => (blocking.length === 0 ? 0 : 100) + (from.kind === 'road' ? 0 : 10) + blocking.length;
   const way = ways.sort((a, b) => cost(a) - cost(b))[0];
+  // Nothing built is in the way, but free ground close by is so high or low that Level cannot bring the tile to that height.
+  if (way?.blocking.length === 0 && cornersAfter(world, Tool.TERRAIN_LEVEL, tile, way.from.at).some((h) => h !== way.from.level)) return { by: null, side: null, from: null };
   const blocking = way?.blocking ?? holders;
   const by = blocking.find(({ kind }) => kind === 'road') ?? blocking[0];
   return {
     by: by?.kind ?? null,
     side: way && by ? (by.heights.some((h) => h > way.from.level) ? 'higher' : 'lower') : null,
     from: way?.from.kind ?? null,
+    click: by && clickForRoad(world, tile),
   };
 }
 
 /** For a tile too steep for a road; null when a click with Level is enough. */
 export function roadHold(world: World, tile: TileCoord): GroundHold | null {
-  const heights = cornerHeights(world, tile);
-  const lowest = Math.min(...heights);
-  const held = tileVertices(tile.x, tile.y).map(([vx, vy]) => AROUND.some(([dx, dy]) => {
-    const at = { x: tile.x + dx, y: tile.y + dy };
-    return tileVertices(at.x, at.y).some(([cx, cy]) => cx === vx && cy === vy) && holderAt(world, at.x, at.y) !== null;
-  }));
-  const [top, right, bottom, left] = heights.map((h, i) => (held[i] ? h : lowest));
-  return top + bottom === left + right ? null : holdOf(world, tile);
+  return isEvenSlope(cornersAfter(world, Tool.TERRAIN_LEVEL, tile)) ? null : holdOf(world, tile);
 }
 
 /** For a click or drag of Level, begun at `start`, that moves nothing; null when the ground is level already. */

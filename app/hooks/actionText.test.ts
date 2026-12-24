@@ -173,6 +173,8 @@ describe('refusalText', () => {
     [{ by: 'road', side: 'lower', from: 'road' }, 'The lower road beside it holds the ground. Bulldoze that part, then drag Level from the other road.'],
     [{ by: 'zone', side: 'higher', from: 'road' }, 'The zoned land beside it holds the ground. Bulldoze that part, then drag Level from the road.'],
     [{ by: 'building', side: null, from: null }, 'The building beside it holds the ground. Bulldoze it, then use Level.'],
+    [{ by: 'building', side: 'higher', from: 'road', click: Tool.TERRAIN_UP }, 'The building beside it holds the ground. Click the slope with Raise, then a road fits.'],
+    [{ by: 'road', side: null, from: null, click: Tool.TERRAIN_DOWN }, 'The road beside it holds the ground. Click the slope with Lower, then a road fits.'],
     [{ by: null, side: null, from: 'road' }, 'The road beside it holds the ground. Drag Level from there.'],
     [{ by: null, side: null, from: null }, 'The ground around it is too steep. Level a larger area.'],
   ] as const)('Road and Level say the same of held ground: $0', (hold, text) => {
