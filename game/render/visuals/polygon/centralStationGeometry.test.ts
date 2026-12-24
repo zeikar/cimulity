@@ -7,10 +7,12 @@ import {
   STATION_TOWER_CAP_PX,
   STATION_TOWER_WALL_PX,
   centralStationFaces,
+  centralStationShapes,
   onWall,
   wallArch,
   wallBand,
 } from './centralStationGeometry';
+import { frontmostAt, silhouetteOf } from '../../buildingPick';
 import { fracToLocal } from './massingGeometry';
 
 const WALL = [{ x: 10, y: 0 }, { x: 0, y: 5 }, { x: 0, y: 45 }, { x: 10, y: 40 }];
@@ -59,6 +61,14 @@ describe('centralStationFaces', () => {
 
   it('the hall is gabled at its south-east end', () => {
     expect(hall.gable.side).toBe('SE');
+  });
+
+  it('is picked by the edge drawn around it too', () => {
+    const { x, y } = tower.capLeft[0];
+    const target = { silhouette: silhouetteOf(centralStationShapes()), at: { x: 0, y: 0 }, z: 1, tile: { x: 7, y: 8 } };
+    // Half of the 1 px edge lies above the tip of the tower.
+    expect(frontmostAt({ x, y: y - 0.4 }, [target])).toEqual({ x: 7, y: 8 });
+    expect(frontmostAt({ x, y: y - 6 }, [target])).toBeNull();
   });
 });
 
