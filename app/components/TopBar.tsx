@@ -17,7 +17,7 @@ function Figure({ label, glyph, value, below, className, button }: { label: stri
   const look = `items-center gap-1.5 whitespace-nowrap min-[55rem]:gap-2 ${className}`;
   const content = (
     <>
-      {glyph && <span className="text-dim max-[24.375rem]:hidden"><Glyph name={glyph} /></span>}
+      {glyph && <span className={`text-dim ${button ? 'max-[24.375rem]:hidden' : 'max-[25rem]:hidden'}`}><Glyph name={glyph} /></span>}
       <span>
         <strong className="block">{value}</strong>
         <span className="block text-[12px] text-dim">{below}</span>
@@ -91,7 +91,8 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
         className="order-3 flex sm:order-1"
         button={{ title: 'Happiness: what it is made of', 'aria-expanded': panel === 'stats', onClick: () => onPanel('stats') }}
       />
-      <Figure label="Date" value={`Year ${sim.date.year}`} below={`Month ${sim.date.month}`} className="order-1 flex sm:ml-auto sm:hidden min-[45rem]:flex" />
+      {/* On a phone it takes only what the others leave: if all of them asked for their width, a rich Metropolis would wrap the row out of the bar. */}
+      <Figure label="Date" value={`Year ${sim.date.year}`} below={`Month ${sim.date.month}`} className="order-1 flex max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:overflow-hidden sm:ml-auto sm:hidden min-[45rem]:flex" />
       <div className="order-1 flex gap-1 sm:max-[45rem]:ml-auto">
         <button className={`${BAR_BUTTON} ${paused ? ON : ''}`} title={paused ? 'Play (Space)' : 'Pause (Space)'} aria-label={paused ? 'Play' : 'Pause'} onClick={onPauseToggle}>
           <Glyph name={paused ? 'play' : 'pause'} />
