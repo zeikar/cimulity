@@ -87,6 +87,29 @@ export function meantByDrawn(tool: Tool, drawn: TileCoord | null, world: World):
   return tool === Tool.RAIL && world.getMap().getTile(drawn.x, drawn.y)?.type === TileType.CENTRAL_STATION ? drawn : null;
 }
 
+/** A second click or tap this near to the first, in screen px, is meant for the same thing; two taps of a finger are easily this far apart. */
+const SAME_PLACE_PX = 24;
+
+/**
+ * Remembers the deck that Bulldoze pointed at. Once its track is gone, the same place on the map still means that tile
+ * until the pointer has been elsewhere: a double click would otherwise also take the building drawn behind the track.
+ */
+export class DeckHold {
+  private last: { point: ScreenCoord; tile: TileCoord } | null = null;
+
+  pick(tool: Tool, meant: TileCoord | null, point: ScreenCoord, zoom: number, world: World): TileCoord | null {
+    if (tool !== Tool.BULLDOZE) return meant;
+    if (meant !== null) this.last = { point, tile: meant };
+    else if (this.last) {
+      const { point: before, tile } = this.last;
+      const near = Math.hypot(point.x - before.x, point.y - before.y) * zoom < SAME_PLACE_PX;
+      if (near && !world.getRails().has(tile.x, tile.y)) return tile;
+      this.last = null;
+    }
+    return meant;
+  }
+}
+
 /** Played once per click or drag that changed tiles. A Record, so a new tool does not compile without a choice. */
 const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
   [Tool.SELECT]: null,
@@ -681,6 +704,7 @@ export class GameSession {
     pixiApp.setGrid(gridFor(this.toolManager.getCurrentTool()));
 
     // Setup input handlers
+    const deckHold = new DeckHold();
     const pointerHandler = new PointerHandler(canvas, camera, world, {
       onTileHover: (tile) => {
         pixiApp.setHoverTile(tile);
@@ -710,7 +734,10 @@ export class GameSession {
         const tool = this.toolManager.getCurrentTool();
         return tool === Tool.SELECT || (isStructureType(tool) && tool !== Tool.PARK);
       },
-      pickDrawn: (point) => meantByDrawn(this.toolManager.getCurrentTool(), pixiApp.pickDrawn(point), world),
+      pickDrawn: (point) => {
+        const tool = this.toolManager.getCurrentTool();
+        return deckHold.pick(tool, meantByDrawn(tool, pixiApp.pickDrawn(point), world), point, camera.getZoom(), world);
+      },
       onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });
     this.pointerHandler = pointerHandler;

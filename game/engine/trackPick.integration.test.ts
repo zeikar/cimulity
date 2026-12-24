@@ -13,7 +13,7 @@ import { ELEVATION_HEIGHT } from '../core/Terrain';
 import { Tool } from '../tools/Tool';
 import type { ScreenCoord } from '../types/coordinates';
 import { executeClick, executeDrag } from './CommandDispatcher';
-import { meantByDrawn } from './GameSession';
+import { DeckHold, meantByDrawn } from './GameSession';
 import { CITY, place } from './happinessTestTown';
 
 const SIZE = 16;
@@ -33,9 +33,9 @@ function setup() {
     rails.render(world, tiles.getDepthOrder(), viewing);
   };
   /** The tile that a tool acts on, as PixiApp, GameSession and PointerHandler find it together. */
-  const target = (tool: Tool, point: ScreenCoord) => {
+  const target = (tool: Tool, point: ScreenCoord, hold = new DeckHold(), zoom = 1) => {
     const drawn = frontmostAt(point, [...tiles.pickTargets(world), ...structures.pickTargets(world), ...rails.pickTargets(world)]);
-    return meantByDrawn(tool, drawn, world) ?? screenToTileWithTerrain(point, world.getTerrain(), SIZE, SIZE);
+    return hold.pick(tool, meantByDrawn(tool, drawn, world), point, zoom, world) ?? screenToTileWithTerrain(point, world.getTerrain(), SIZE, SIZE);
   };
   /** Point `lift` px above ground point (x, y), which is in tiles. */
   const above = (x: number, y: number, lift: number) => fracToLocal(x, y, lift + world.getTerrain().getRenderHeight(0, 0) * ELEVATION_HEIGHT);
@@ -78,6 +78,29 @@ describe('pointing at a drawn track', () => {
     executeClick(Tool.BULLDOZE, target(Tool.BULLDOZE, point), world);
     expect(world.getRails().has(6, 8)).toBe(false);
     expect(world.getStructureMap().getStructureAt(6, 7)).not.toBeNull();
+  });
+
+  it('takes nothing behind the track when the same place is clicked again', () => {
+    const { world, render, target, above } = setup();
+    place(world, Tool.CENTRAL_STATION, 5, 6);
+    executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+    render();
+    const hold = new DeckHold();
+    const point = above(6.5, 8.5, DECK);
+    const near = (dx: number) => ({ x: point.x + dx, y: point.y });
+    executeClick(Tool.BULLDOZE, target(Tool.BULLDOZE, point, hold), world);
+    render();
+    // A second click, or a second tap a little beside the first.
+    expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(6, 8));
+    expect(target(Tool.BULLDOZE, near(12), hold)).toEqual(at(6, 8));
+    expect(executeClick(Tool.BULLDOZE, target(Tool.BULLDOZE, point, hold), world).changedTiles).toEqual([]);
+    expect(world.getStructureMap().getStructureAt(6, 7)).not.toBeNull();
+    // Another tool goes by its own rule, and so does Bulldoze once the pointer has been elsewhere. Far out, the same step on the map is a small one.
+    expect(target(Tool.ROAD, point, hold)).toEqual(at(5, 7));
+    expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(6, 8));
+    expect(target(Tool.BULLDOZE, near(40), hold, 0.5)).toEqual(at(6, 8));
+    expect(target(Tool.BULLDOZE, near(40), hold)).not.toEqual(at(6, 8));
+    expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(5, 7));
   });
 
   it('goes on from the loose end that the player sees, its buffer included', () => {
