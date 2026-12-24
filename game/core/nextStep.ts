@@ -16,7 +16,8 @@ export interface NextStep {
   readonly firstHome: boolean;
   /**
    * 'zone': zone more land. 'plant-road': no road touches a plant. 'join': the roads of the zone and
-   * of the plant do not meet. 'wait': buildings start by themselves at the next growth pass.
+   * of the plant do not meet. 'wait': buildings start by themselves at the next growth pass, homes
+   * within three.
    */
   readonly what: 'zone' | 'slope' | 'road' | 'plant' | 'plant-road' | 'join' | 'wait';
   /** The zones it is about. */

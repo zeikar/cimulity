@@ -318,11 +318,11 @@ export const MONTHS_PER_YEAR = 12;
  * only call `markLaborDirty()` at the END of the tick, deferring re-resolution to the next tick.
  */
 export interface WorldTickResult {
-  /** Canonical per-tile delta: one entry per tile mutated this tick (DIRT→GRASS heals + zone level-ups + density bumps + abandonment-state flips). */
+  /** Canonical per-tile delta: one entry per tile mutated this tick (DIRT→GRASS heals + zone level-ups + density bumps + changes of a lot + abandonment-state flips). */
   changedTiles: ReadonlyArray<{ x: number; y: number }>;
   /** Count-only convenience — always equals `changedTiles.length`. */
   changed: number;
-  /** IDs of buildings created, levelled-up, density-bumped, or abandonment-flipped this tick (from the zone growth pass). */
+  /** IDs of buildings created, levelled-up, density-bumped, given another lot, or abandonment-flipped this tick (from the zone growth pass). */
   changedBuildingIds: ReadonlyArray<number>;
 }
 

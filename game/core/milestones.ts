@@ -98,7 +98,7 @@ export function offRoad(map: GameMap, structures: readonly Structure[]): Structu
 /**
  * The tier after this check: the same one, or one higher. Never lower, because re-locking
  * would trap a city that shrank by losing the very building it now needs. Population alone
- * is not enough, since zoning first and powering last fills a whole city in one growth pass.
+ * is not enough, since zoning first and powering last fills a whole city in three growth passes.
  */
 export function nextMilestone(milestone: number, population: number, happiness: number, structures: Iterable<Structure>): number {
   const next = MILESTONES[milestone + 1];
