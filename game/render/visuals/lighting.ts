@@ -79,8 +79,8 @@ export function upwardTriangleNormal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
  * earlier `[-1, -1, 1.5]` (true world-NW, projected to screen 12 o'clock).
  *
  * Drop-shadow direction derives from it via `shadowOffsetScreen()`. Slopes are lit from
- * SLOPE_LIGHT, close to it. Building walls use fixed factors (0.74 left, 1.0 right in
- * `buildingKit.ts`), so the brighter wall and the shadow both point right on screen.
+ * SLOPE_LIGHT, close to it. Buildings use the fixed factors of `LIGHT` in `style/tone.ts`,
+ * so the brighter wall and the shadow both point right on screen.
  */
 export const LIGHT_DIR_WORLD: Vec3 = normalizeStrict([-1, 0, 1.0], 'LIGHT_DIR_WORLD');
 

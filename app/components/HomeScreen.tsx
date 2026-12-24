@@ -216,7 +216,7 @@ function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart,
  */
 function CityBackground({ load }: { load: boolean }) {
   return (
-    <div className="absolute top-0 right-0 h-[30vh] w-full bg-[#5c8a2c] beside:h-full beside:w-[max(39%,calc(100%-664px))]">
+    <div className="absolute top-0 right-0 h-[30vh] w-full bg-[#abcb5e] beside:h-full beside:w-[max(39%,calc(100%-664px))]">
       {load && (
         <picture>
           <source media="(width >= 40rem) and (min-aspect-ratio: 1/1)" srcSet={`${CITY_IMAGE}.avif`} />
