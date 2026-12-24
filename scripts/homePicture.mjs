@@ -19,11 +19,11 @@ const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/M
 /** In CSS px, at zoom 1. */
 const SIZE = { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false };
 /** The tile in the middle. */
-const CAMERA = { x: 31.25, y: 28.75 };
+const CAMERA = { x: 30.25, y: 27.75 };
 const PICTURES = [
-  { file: 'city.avif', crop: '2200x1800+680+0', width: 2200, quality: 50 },
-  // Downtown alone, for the band above the title on a phone.
-  { file: 'city-phone.avif', crop: '1880x1220+1000+230', width: 1400, quality: 50 },
+  { file: 'city.avif', crop: '2200x1800+680+0', width: 2200, quality: 46 },
+  // Downtown alone, for the band above the title on a phone, from the top of the view, where the tallest tower ends.
+  { file: 'city-phone.avif', crop: '1880x1220+1000+0', width: 1400, quality: 50 },
 ];
 
 /** From and to, both included. */
