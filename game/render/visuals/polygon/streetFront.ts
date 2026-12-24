@@ -30,7 +30,7 @@ function hasGap(a: ReadonlyArray<Point>, b: ReadonlyArray<Point>, reach: number)
     const length = Math.hypot(q.x - p.x, q.y - p.y);
     if (length < 1e-6) continue;
     const [nx, ny] = [(q.y - p.y) / length, (p.x - q.x) / length];
-    // Loops, because a turn asks this some ten thousand times.
+    // Loops, because this is asked very often while the looks of a city are drawn first.
     let [min, max, otherMin, otherMax] = [Infinity, -Infinity, Infinity, -Infinity];
     for (const { x, y } of a) {
       const at = x * nx + y * ny;
