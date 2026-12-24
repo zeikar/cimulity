@@ -17,6 +17,7 @@ import { Toolbar } from './Toolbar';
 import { ToolStrip } from './ToolStrip';
 import { RefusalBubble } from './RefusalBubble';
 import { StatusBar } from './StatusBar';
+import { MapFailedScreen } from './MapFailedScreen';
 import { Tool } from '@/game/tools';
 import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import type { DataView } from '@/game/render/dataView';
@@ -31,7 +32,7 @@ import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
 import type { TaxRate } from '@/game/core/taxes';
-import { getWorld, saveWorld } from '@/game/core/worldStore';
+import { discardNewCity, getWorld, saveWorld } from '@/game/core/worldStore';
 
 // Without the debug panel, camera and FPS updates have no reader, so panning must not render React.
 const IS_DEV = process.env.NODE_ENV === 'development';
@@ -60,6 +61,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 3>(1);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
   // React state is the single source of truth for the active data-view overlay.
   // useState's setter is already stable so no useCallback is needed.
   const [dataView, setDataView] = useState<DataView>('none');
@@ -192,6 +194,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     }
   };
 
+  if (mapFailed) {
+    // Only on the way out: a player who turns WebGL on and reloads still has the city they started.
+    return <MapFailedScreen webGLOff={mapFailed.webGLOff} onMenu={() => { discardNewCity(); onMenu(); }} />;
+  }
+
   // On a phone a sheet at the bottom, from 640px a column at the right.
   const bottom = 'max-sm:mt-auto max-sm:max-h-1/2 max-sm:shrink-0';
   const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
@@ -221,6 +228,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onSpeedChange={handleSpeedSync}
         onPauseChange={handlePauseSync}
         onMuteChange={setMuted}
+        onMapFailed={(webGLOff) => setMapFailed({ webGLOff })}
         dataView={dataView}
         selected={inspect?.info ?? null}
       />

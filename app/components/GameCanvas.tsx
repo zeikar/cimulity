@@ -41,6 +41,8 @@ export interface GameCanvasProps {
   onPauseChange?: (paused: boolean) => void;
   /** Engine → React mirror callback for the authoritative mute flag. */
   onMuteChange?: (muted: boolean) => void;
+  /** The map could not be drawn, so there is no game. */
+  onMapFailed?: (webGLOff: boolean) => void;
   /** Page-supplied ref; GameCanvas populates with a speed commander after mount. */
   commandSpeedRef?: React.RefObject<((m: 1 | 2 | 3) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a pause-toggle commander after mount. */
@@ -75,6 +77,7 @@ export function GameCanvas({
   onSpeedChange,
   onPauseChange,
   onMuteChange,
+  onMapFailed,
   commandSpeedRef,
   commandPauseRef,
   commandMuteRef,
@@ -104,6 +107,7 @@ export function GameCanvas({
     onSpeedChange,
     onPauseChange,
     onMuteChange,
+    onMapFailed,
   });
 
   // Stable forwarders: identity never changes; read callbacksRef at call time.
@@ -124,6 +128,7 @@ export function GameCanvas({
     onSpeedChange: (multiplier: 1 | 2 | 3) => callbacksRef.current.onSpeedChange?.(multiplier),
     onPauseChange: (paused: boolean) => callbacksRef.current.onPauseChange?.(paused),
     onMuteChange: (muted: boolean) => callbacksRef.current.onMuteChange?.(muted),
+    onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
 
   // Track current tool so the mount effect can read the initial tool without
@@ -151,6 +156,7 @@ export function GameCanvas({
       onSpeedChange,
       onPauseChange,
       onMuteChange,
+      onMapFailed,
     };
     currentToolRef.current = currentTool;
     dataViewRef.current = dataView;

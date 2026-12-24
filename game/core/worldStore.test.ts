@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -68,6 +68,8 @@ function resetSingleton(): void {
   delete (globalThis as any).__cimulityUnsaved;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulityVisits;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulityNew;
 }
 
 // ---- test lifecycle ----
@@ -552,6 +554,37 @@ describe('cities', () => {
     expect(saveWorld(getWorld())).toBe(true);
     expect(fakeStorage._data[`${STORAGE_KEY}:2`]).toBe(other);
     expect(listCities()!.find((c) => c.number === 3)).toMatchObject({ seed: 77 });
+  });
+});
+
+describe('a new city whose map cannot be drawn', () => {
+  const numbers = () => listCities()!.map((c) => c.number).sort();
+
+  it('is taken back while nothing has happened in it', () => {
+    newCity(1);
+    newCity(2);
+    discardNewCity();
+    expect(numbers()).toEqual([1]);
+    expect(saveWorld(getWorld())).toBe(true); // Nothing to warn about, and it stays deleted.
+    expect(numbers()).toEqual([1]);
+  });
+
+  it('stays once it was played or opened again', () => {
+    newCity(1);
+    getWorld().setMoney(5);
+    discardNewCity();
+    newCity(2);
+    openCity(2);
+    discardNewCity();
+    expect(numbers()).toEqual([1, 2]);
+  });
+
+  it('is none of our business where no save was made', () => {
+    newCity(1);
+    fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    newCity(2);
+    discardNewCity();
+    expect(numbers()).toEqual([1]);
   });
 });
 

@@ -30,6 +30,8 @@ import type { World } from '../core/World';
 import type { Building } from '../core/Building';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
+export { isWebGLSupported } from 'pixi.js';
+
 export interface PixiAppCallbacks {
   onTileHover: (tile: TileCoord | null) => void;
   onTileClick: (tile: TileCoord) => void;
@@ -87,8 +89,8 @@ export class PixiApp {
     // Create PixiJS app with auto-detected renderer. Pixi creates and owns
     // its own canvas (a fresh WebGL context every init) — React only owns
     // the container, so HMR/Fast Refresh re-init is clean.
-    this.app = new Application();
-    await this.app.init({
+    const app = new Application();
+    await app.init({
       width,
       height,
       backgroundColor: BACKGROUND_COLOR,
@@ -97,6 +99,8 @@ export class PixiApp {
       autoDensity: true,
       resolution: window.devicePixelRatio || 1,
     });
+    // Only now: destroy() throws on an Application whose init() failed.
+    this.app = app;
 
     this.app.canvas.style.display = 'block';
     container.appendChild(this.app.canvas);

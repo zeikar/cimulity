@@ -6,7 +6,7 @@
  * callbacks so the session never holds a stale prop closure.
  */
 
-import { PixiApp } from '../render/PixiApp';
+import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import type { DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
 import { tileToScreenWithHeight } from '../render/IsoTransform';
@@ -214,6 +214,8 @@ export interface GameSessionCallbacks {
   onPauseChange?: (paused: boolean) => void;
   /** Fires at start with the stored choice, then on every toggle. */
   onMuteChange?: (muted: boolean) => void;
+  /** The map could not be drawn, so there is no game: neither time nor shortcuts run. */
+  onMapFailed?: (webGLOff: boolean) => void;
 }
 
 export class GameSession {
@@ -773,10 +775,14 @@ export class GameSession {
     this.gameLoop = gameLoop;
     gameLoop.start();
     } catch (err) {
-      pixiApp.destroy();
       this.keyboardHandler?.detach();
       this.keyboardHandler = null;
-      throw err;
+      // Before destroy(): an error of its own must not hide this one.
+      if (!this.disposed) {
+        console.error(err);
+        this.callbacks.onMapFailed?.(!isWebGLSupported());
+      }
+      pixiApp.destroy();
     }
   }
 
@@ -806,8 +812,7 @@ export class GameSession {
     // Clear the dev injection BEFORE destroying pixiApp so any in-flight
     // browser-console reference is severed cleanly.
     uninstallDevApi();
-    // Before the loop exists init() is still pending, and Pixi throws when a half-built
-    // Application is destroyed; start() sees `disposed` and destroys it instead.
+    // Before the loop exists init() is still pending, or it failed; start() sees `disposed` and destroys what init() made.
     if (started) this.pixiApp?.destroy();
 
     this.pixiApp = null;

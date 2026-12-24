@@ -82,6 +82,7 @@ cimulity/
 │   │   ├── MapPicture.tsx        # A map picture drawn as the diamond the game shows
 │   │   ├── OtherTabScreen.tsx    # Instead of the game once another tab opened or deleted the city
 │   │   ├── CityScreen.tsx        # The running game: canvas, and the column of panels over it
+│   │   ├── MapFailedScreen.tsx   # Instead of the game when the map cannot be drawn
 │   │   ├── GameCanvas.tsx        # PixiJS mount point
 │   │   ├── TopBar.tsx            # City figures, pause, speed, Data, Stats, Mute, Menu
 │   │   ├── GoalCard.tsx          # Way to the next tier, or the tier-reached message
@@ -374,6 +375,7 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 - **City numbers are not reused**, or a forgotten tab could save a deleted city over a new one. A new city gets its number at its first save that works and is number 0 until then, so an unsaved city never holds a number another tab could be given.
 - **The newest tab has the city.** Opening a city writes the time to `opened` in the index, or 1 more than the time there if the clock is behind it. Deleting a city does the same and keeps the entry, marked `deleted`, so that a tab that plays the city, or was frozen meanwhile, does not write it back. That tab can still be a few milliseconds too early to know, so every tab that comes across the save of a deleted city removes it (`isDeleted`): the playing one when it hears of the delete, or else the next one that lists the cities. A tab that finds a later time there than its own never writes that city again (`cityLost`, checked in every `saveWorld`), and `watchForOtherTab` puts `OtherTabScreen` in place of its game, where the player can load the current copy and so take the city back. Reacting to a write of the save itself would be wrong: the old tab usually writes first. If the older tab's last write failed (storage full), or the city was deleted, the screen says so and offers to keep its copy as a new city (`keepAsNewCity`).
 - **Pause, speed and view are kept in memory only** (`rememberVisit`, by city number): `GameSession` writes them when it is disposed and starts with them on the next visit. Deleting a city or starting a new one clears them; a reload loses them.
+- **A map that cannot be drawn** ends the game before it starts: `GameSession.start` logs the error, takes the shortcuts away and calls `onMapFailed`, and `CityScreen` shows `MapFailedScreen` in place of canvas and panels. It names WebGL only when that is off. Its Menu button takes back a city that was only just made (`discardNewCity`); after a reload that city is still there.
 - **An unchanged city is not written**: `saveWorld` compares with the text this tab last read or wrote. If the save is gone, it is written back.
 - **`MAX_CITIES` is 6** because the largest save that could be built is 341 KiB, and the browser's limit of about 5 MiB is shared by every page on the domain.
 - **Seeds** are 32-bit and shown as 8 hex digits; `parseSeed` hashes any other text. A seed rebuilds the starting map, not the city.

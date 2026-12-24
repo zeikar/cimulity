@@ -51,6 +51,8 @@ const store = globalThis as unknown as {
   /** Set while the last write of the city failed, so that this tab holds the only copy of its latest play. */
   __cimulityUnsaved?: boolean;
   __cimulityVisits?: Record<number, CityVisit>;
+  /** The first save of the city newCity made, until another city takes its place. */
+  __cimulityNew?: string;
 };
 
 /** How the player left a city, for when they come back to it. Only this tab knows it, and only until a reload. */
@@ -489,6 +491,7 @@ function install(world: World, city: number): void {
   store.__cimulityOpened = undefined;
   store.__cimulityLost = false;
   store.__cimulityUnsaved = false;
+  store.__cimulityNew = undefined;
 }
 
 /** Every saved city, last opened first; null when the browser blocks storage. */
@@ -544,7 +547,14 @@ export function newCity(seed: number): boolean {
   const saved = saveWorld(world);
   // Every city that could not be saved has the number 0, and a lost index can give a number again.
   delete store.__cimulityVisits?.[store.__cimulityCity ?? 1];
+  store.__cimulityNew = store.__cimulitySaved;
   return saved;
+}
+
+/** Take back the city that newCity made, for a player who never got to see it. A city in which anything happened stays, and so does one another tab has by now. */
+export function discardNewCity(): void {
+  if (store.__cimulityNew === undefined || cityLost()) return;
+  if (serializeWorld(getWorld()) === store.__cimulityNew) deleteCity(store.__cimulityCity ?? 1);
 }
 
 export function deleteCity(city: number): void {
