@@ -131,8 +131,8 @@ export class TileRenderer {
   private pendingTileChanges: { x: number; y: number }[] = [];
   /** Incremental queue populated by markBuildingsChanged(); drained when fullDirty is false. */
   private pendingBuildingChanges: number[] = [];
-  /** Cached signature of the last visibleBounds passed to render(); null means no-bounds (full-map) mode. */
-  private lastSig: string | null = null;
+  /** The last visibleBounds passed to render(); undefined means no-bounds (full-map) mode. */
+  private lastBounds: VisibleTileBounds | undefined;
   /** Last observed terrain revision; everything in view is redrawn when it changes. */
   private lastTerrainRev: number = -1;
   private readonly depth = new DepthOrder();
@@ -156,44 +156,14 @@ export class TileRenderer {
     const mapWidth = map.getWidth();
     const terrain = world.getTerrain();
 
-    const newSig = this.sigOf(visibleBounds);
-    const viewChanged = newSig !== this.lastSig;
+    const viewChanged = this.sigOf(visibleBounds) !== this.sigOf(this.lastBounds);
     const currentRev = world.getTerrainRevision();
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
     if (cityChanged) this.depth.update(world);
 
-    if (redrawAll || viewChanged) {
-      // ---- Terrain ----
-      const bounds = visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() };
-      for (const { x, y } of iterateVisibleTiles(bounds)) {
-        const index = y * mapWidth + x;
-        if (!redrawAll && this.tiles.has(index)) continue;
-        const tile = map.getTile(x, y);
-        if (!tile) continue;
-        this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, map);
-      }
-      for (const [idx, entry] of this.tiles) {
-        const x = idx % mapWidth;
-        const y = Math.floor(idx / mapWidth);
-        if (x < bounds.minX || x >= bounds.maxX || y < bounds.minY || y >= bounds.maxY) {
-          this.unmountTile(idx, entry);
-        }
-      }
-
-      // ---- Buildings — single visibleIds set ----
-      const visibleIds = new Set<number>();
-      for (const b of map.getBuildings().iterBuildings()) {
-        if (visibleBounds && !isBuildingVisible(b.footprint, visibleBounds.buildings)) continue;
-        visibleIds.add(b.id);
-        if (redrawAll || !this.buildingById.has(b.id)) this.syncBuilding(b, world);
-      }
-      for (const [id, entry] of this.buildingById) {
-        if (!visibleIds.has(id)) this.unmountBuilding(id, entry);
-      }
-    }
-
+    // Changes first, in the view of the last frame: what is built or pulled down there must be seen, also if the view moves now.
     if (redrawAll) {
       this.fullDirty = false;
       this.pendingTileChanges = [];
@@ -226,7 +196,7 @@ export class TileRenderer {
         for (const id of this.pendingBuildingChanges) {
           const building = buildings.getBuilding(id);
           const entry = this.buildingById.get(id);
-          if (building !== null && (!visibleBounds || isBuildingVisible(building.footprint, visibleBounds.buildings))) {
+          if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
             const before = entry && { grown: entry.grown, top: this.siteOf(entry).top };
             this.syncBuilding(building, world);
             if (this.buildingById.get(id)!.grown !== before?.grown) grown.set(id, before?.top ?? 0);
@@ -247,6 +217,36 @@ export class TileRenderer {
           const entry = this.buildingById.get(id)!;
           return { site: this.siteOf(entry), before, resize: entry.resize };
         }));
+      }
+    }
+
+    if (redrawAll || viewChanged) {
+      // ---- Terrain ----
+      const bounds = visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() };
+      for (const { x, y } of iterateVisibleTiles(bounds)) {
+        const index = y * mapWidth + x;
+        if (!redrawAll && this.tiles.has(index)) continue;
+        const tile = map.getTile(x, y);
+        if (!tile) continue;
+        this.syncTile(index, tile.x, tile.y, tile.type, tile.level, terrain, map);
+      }
+      for (const [idx, entry] of this.tiles) {
+        const x = idx % mapWidth;
+        const y = Math.floor(idx / mapWidth);
+        if (x < bounds.minX || x >= bounds.maxX || y < bounds.minY || y >= bounds.maxY) {
+          this.unmountTile(idx, entry);
+        }
+      }
+
+      // ---- Buildings — single visibleIds set ----
+      const visibleIds = new Set<number>();
+      for (const b of map.getBuildings().iterBuildings()) {
+        if (visibleBounds && !isBuildingVisible(b.footprint, visibleBounds.buildings)) continue;
+        visibleIds.add(b.id);
+        if (redrawAll || !this.buildingById.has(b.id)) this.syncBuilding(b, world);
+      }
+      for (const [id, entry] of this.buildingById) {
+        if (!visibleIds.has(id)) this.unmountBuilding(id, entry);
       }
     }
 
@@ -272,7 +272,7 @@ export class TileRenderer {
       this.tinted = tintOf !== null;
     }
 
-    this.lastSig = newSig;
+    this.lastBounds = visibleBounds;
   }
 
   /** Draw order shared by everything in the building container. Valid after render(). */

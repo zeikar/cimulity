@@ -95,6 +95,16 @@ describe('Construction', () => {
     expect(resize).not.toHaveBeenCalled();
   });
 
+  it('raises no dust for a building that is gone before its turn, but keeps what is in the air', () => {
+    const construction = running();
+    const row = [1, 2, 3].map((x) => ({ site: site(x, 1), before: 0, resize: vi.fn() }));
+    construction.build(row);
+    construction.step(0.06, true);
+    construction.forget(row[1].resize);
+    construction.forget(row[2].resize);
+    expect(construction.clouds().map(({ site: { rect } }) => rect.x)).toEqual([1, 2]);
+  });
+
   it('keeps the roof of a new building free until it is up, but not that of one that grew', () => {
     const construction = running();
     construction.build([{ site: site(1, 1), before: 0, resize: vi.fn() }]);
@@ -172,7 +182,7 @@ describe('what is seen being built', () => {
     const structures = new StructureRenderer(built, construction);
     const map = world.getMap().getBuildings();
     return {
-      construction, tiles, structures, map, world,
+      construction, tiles, structures, map, world, built,
       add: (rect: Rect, changes: Partial<Building> = {}) => map.addBuilding({
         type: 'residential', level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', anchor: { x: rect.x, y: rect.y },
         footprint: Array.from({ length: rect.w * rect.h }, (_, i) => ({ x: rect.x + (i % rect.w), y: rect.y + Math.floor(i / rect.w) })),
@@ -212,19 +222,50 @@ describe('what is seen being built', () => {
     expect(heights()).toEqual([1]);
   });
 
-  it('is a level more, but not an empty house', () => {
+  it('shows also in a frame in which the view moves by a tile, but not on what only comes into view then', () => {
+    const { add, map, tiles, render, heights, kinds } = scene();
+    const old = add({ x: 1, y: 1, w: 1, h: 1 });
+    const outside = add({ x: 8, y: 1, w: 1, h: 1 });
+    render(LEFT);
+    map.removeBuilding(old.id);
+    outside.abandoned = true;
+    tiles.markBuildingsChanged([old.id, outside.id, add({ x: 3, y: 1, w: 1, h: 1 }).id]);
+    render(ALL);
+    expect(heights()).toEqual([0, 1]);
+    expect(kinds()).toEqual(['demolished', 'built']);
+  });
+
+  it.each<[string, Partial<Building>]>([
+    ['a level more', { level: 4 }],
+    ['more density', { density: 2 }],
+    ['more ground', { structureRect: { x: 1, y: 1, w: 1, h: 2 } }],
+  ])('is %s, but not an empty house', (_, growth) => {
     const { add, tiles, render, heights } = scene();
-    const house = add({ x: 1, y: 1, w: 1, h: 1 });
+    const house = add({ x: 1, y: 1, w: 1, h: 2 }, { level: 3, structureRect: { x: 1, y: 2, w: 1, h: 1 } });
     render();
     house.abandoned = true;
     tiles.markBuildingsChanged([house.id]);
     render();
     expect(heights()).toEqual([1]);
-    house.level = 4;
+    Object.assign(house, growth);
     tiles.markBuildingsChanged([house.id]);
     render();
     expect(heights()[0]).toBeGreaterThan(0.2);
     expect(heights()[0]).toBeLessThan(0.85);
+  });
+
+  it('rises with its shadow, from the middle of its ground', () => {
+    const { add, world, tiles, structures, render, built } = scene();
+    render();
+    const rect = { x: 1, y: 1, w: 2, h: 1 };
+    tiles.markBuildingsChanged([add(rect).id]);
+    const footprint = [0, 1].flatMap((y) => [0, 1].map((x) => ({ x: 6 + x, y: 6 + y })));
+    world.getStructureMap().addStructure({ type: 'hospital', footprint, anchor: { x: 6, y: 6 } });
+    structures.markTilesChanged(footprint);
+    render();
+    const drawn = built.children.map(({ origin, scale }) => ({ x: origin.x, y: origin.y, height: scale.y }));
+    const [house, hospital] = [groundMiddle(rect), groundMiddle({ w: 2, h: 2 })].map((middle) => ({ ...middle, height: 0 }));
+    expect(drawn).toEqual([house, house, hospital, hospital]);
   });
 
   it('is a merged building that rises from the height of the two, which leave no dust of their own', () => {
@@ -255,7 +296,7 @@ describe('what is seen being built', () => {
   });
 
   it('is a structure that a tool places or pulls down, but not one that is loaded or leaves the view', () => {
-    const { world, structures, render, heights, kinds } = scene();
+    const { world, structures, construction, render, heights, kinds } = scene();
     const add = (x: number) => world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x, y: 1 }], anchor: { x, y: 1 } })!;
     add(1);
     const second = add(8);
@@ -268,10 +309,16 @@ describe('what is seen being built', () => {
     structures.markTilesChanged([{ x: 5, y: 1 }]);
     render();
     expect(heights()).toEqual([1, 1, 0]);
+    construction.step(2, true);
+    construction.step(0, true);
+    render(LEFT);
+    render();
+    expect(heights()).toEqual([1, 1, 1]);
+    expect(kinds()).toEqual([]);
     world.getStructureMap().removeStructure(second.id);
     structures.markTilesChanged([{ x: 8, y: 1 }]);
     render();
-    expect(kinds()).toEqual(['built', 'demolished']);
+    expect(kinds()).toEqual(['demolished']);
   });
 
   it('is dust where a building was pulled down, and nothing breaks when it was still rising', () => {

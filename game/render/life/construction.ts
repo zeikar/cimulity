@@ -140,9 +140,11 @@ export class Construction {
     if (this.shown) this.dusts.push({ site, kind: 'demolished', start: this.clock });
   }
 
-  /** The drawing is gone, for example because it left the view. */
+  /** The drawing is gone, for example because it left the view. If its turn had not come yet, no dust may rise from the empty ground. */
   forget(resize: Resize): void {
+    const rise = this.rises.get(resize);
     this.rises.delete(resize);
+    if (rise && rise.start > this.clock) this.dusts = this.dusts.filter(({ site, kind }) => kind !== 'built' || site !== rise.site);
   }
 
   /** How far the building with its corner on `tile` is in use, 0..1: 0 while a new one still rises, and what lies on its roof must wait. */

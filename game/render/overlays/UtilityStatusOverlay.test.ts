@@ -5,7 +5,7 @@ import { TileType, createTile } from '@/game/core/Tile';
 import { executeClick, executeDrag } from '@/game/engine/CommandDispatcher';
 import { Tool } from '@/game/tools';
 import { TileRenderer, buildPixiAppRegistry } from '../TileRenderer';
-import { Construction } from '../life/construction';
+import { Construction, RISE_SECONDS } from '../life/construction';
 import { UtilityStatusOverlay } from './UtilityStatusOverlay';
 
 describe('UtilityStatusOverlay', () => {
@@ -47,6 +47,33 @@ describe('UtilityStatusOverlay', () => {
     at(3, 3);
     render();
     expect(icon.destroyed).toBe(true);
+    overlay.destroy();
+    tiles.destroy();
+  });
+
+  it('shows a roof badge only once a new building is up', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const buildings = new Container();
+    const roofs = new Container();
+    const registry = buildPixiAppRegistry();
+    const construction = new Construction();
+    const tiles = new TileRenderer(new Container(), buildings, registry, construction);
+    const overlay = new UtilityStatusOverlay(roofs, buildings, registry);
+    const badge = (seconds: number) => {
+      construction.step(seconds, true);
+      tiles.render(world);
+      overlay.render(world, tiles.getDepthOrder(), undefined, construction);
+      return roofs.children[0]?.alpha;
+    };
+    expect(badge(0)).toBeUndefined();
+    const { id } = world.getMap().getBuildings().addBuilding({
+      type: 'residential', level: 1, density: 0, age: 0, abandoned: false, frontage: 'S',
+      anchor: { x: 3, y: 3 }, footprint: [{ x: 3, y: 3 }], structureRect: { x: 3, y: 3, w: 1, h: 1 },
+    })!;
+    tiles.markBuildingsChanged([id]);
+    expect(badge(0)).toBe(0);
+    expect(badge(RISE_SECONDS / 2)).toBe(0);
+    expect(badge(1)).toBe(1);
     overlay.destroy();
     tiles.destroy();
   });
