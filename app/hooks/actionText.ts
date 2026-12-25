@@ -65,7 +65,7 @@ export function refusalText({ tool, tiles, reason, yard, cost, groundCost, money
       if (tool === Tool.ROAD) return 'The red tile cannot be made even: what stands on or beside it holds the ground, or it is too steep. End the road before it, or try another way.';
       return tiles === 1
         ? 'The ground cannot be made flat here: what stands beside it holds it, or it is too steep. Try a tile or two further on.'
-        : `This slope stays. ${slopeHold === null ? 'What stands beside it holds the ground, or it is too steep.' : holdText(slopeHold, 1)}`;
+        : `This slope stays. ${slopeHold === null ? 'The drag has no free, flat way straight to it from a road, or it is too steep.' : holdText(slopeHold, 1)}`;
     case 'same':
       if (tool === Tool.RAIL) return 'There is track here already.';
       return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
@@ -110,7 +110,7 @@ function removedText(removes: ActionPlan['removes']): string {
   return ` Removes ${isStructureType(kind) ? TOOL_INFO[kind].name : `1 ${ZONE_NAMES[kind].toLowerCase()} building`}.`;
 }
 
-/** What the tint on the map means (ReachRenderer), said while a price stands in place of the description. Not beside slopes that stay: it would take a third line at 390 px. */
+/** What the tint on the map means (ReachRenderer), said while a price stands in place of the description. Not beside slopes that stay, nor beside both a price for the ground and what goes: it would take a third line at 390 px. */
 const HOME_COLORS: Partial<Record<Tool, string>> = {
   [Tool.ZONE_COMMERCIAL]: ' Blue: homes gain land value.',
   [Tool.ZONE_INDUSTRIAL]: ' Violet: homes lose land value.',
@@ -152,7 +152,8 @@ function effectText(plan: ActionPlan, city: ToolCity): string | null {
     const why = removed === '' && slopeHold !== null ? ` ${holdText(slopeHold, sloped)}` : '';
     return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}${why === '' ? ' empty' : ''}.${why}`;
   }
-  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${HOME_COLORS[tool] ?? ''}`;
+  const colors = removed !== '' && groundCost > 0 ? '' : HOME_COLORS[tool] ?? '';
+  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${colors}`;
 }
 
 export interface StripText {

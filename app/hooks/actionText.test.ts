@@ -71,6 +71,8 @@ describe('stripText', () => {
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 29, cost: 580 }), 'Level, 29 tiles change, 580.'],
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 1, cost: 20 }), 'Level, 1 tile changes, 20.'],
     [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: ['residential'] }), 'Commercial, 1 tile, 5. Removes 1 residential building. Blue: homes gain land value.'],
+    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000 }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Violet: homes lose land value.'],
+    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, removes: ['residential'] }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Removes 1 residential building.'],
     [plan(Tool.BULLDOZE, { cost: 2, removes: ['police_station'] }), 'Bulldoze costs 2. Removes Police.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: ['residential', 'park'] }), 'Bulldoze costs 12. Removes 2 buildings.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
@@ -293,7 +295,16 @@ describe('refusalText', () => {
     for (const y of [0, 2]) executeDrag(Tool.ROAD, { x: 0, y }, { x: 2, y }, world);
     expect(refusalText(planAction(Tool.ZONE_RESIDENTIAL, { x: 0, y: 1 }, { x: 2, y: 1 }, world), null)).toBe('This slope stays. What stands beside it holds the ground.');
     expect(refusalText(plan(Tool.PARK, { reason: 'slope', tiles: 9, slopeHold: 'deep' }), null)).toBe('This slope stays. Land is made flat up to 4 tiles from a road.');
-    expect(refusalText(plan(Tool.PARK, { reason: 'slope', tiles: 9 }), null)).toBe('This slope stays. What stands beside it holds the ground, or it is too steep.');
+  });
+
+  it('blames nothing beside a slope that a track cuts off from the road', () => {
+    const world = new World(6, 3, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 1, y: 1 }, world);
+    for (let y = 0; y < 3; y++) world.getRails().set(2, y, true);
+    world.getTerrain().unsafeSetVertexHeight(4, 1, 2);
+    expect(refusalText(planAction(Tool.ZONE_INDUSTRIAL, { x: 0, y: 1 }, { x: 4, y: 1 }, world), null))
+      .toBe('This slope stays. The drag has no free, flat way straight to it from a road, or it is too steep.');
+    for (const x of [3, 4]) expect(planAction(Tool.ZONE_INDUSTRIAL, { x, y: 1 }, { x, y: 1 }, world).reason).toBeNull();
   });
 
   it('says how much of a price that is too high is for the ground', () => {
