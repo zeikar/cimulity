@@ -84,12 +84,12 @@ describe('stripText', () => {
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 640, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 640 more people would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 1, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 1 more person would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
-    [plan(Tool.ROAD, { tiles: 14, changes: 14, cost: 620, groundCost: 480 }), 'Road, 14 tiles, 620 (480 for the ground).'],
-    [plan(Tool.ROAD, { cost: 90, groundCost: 80 }), 'Road, 1 tile, 90 (80 for the ground).'],
-    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, sloped: 11 }), 'Residential, 28 of 39 tiles, 1,160 (1,020 for the ground). 11 on a slope stay empty.'],
-    [plan(Tool.PARK, { cost: 180, groundCost: 80 }), 'Park, 1 tile, 180 (80 for the ground).'],
-    [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120 }), 'Power Plant 1,120 (120 for the ground), then 200 a month.'],
-    [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
+    [plan(Tool.ROAD, { tiles: 14, changes: 14, cost: 620, groundCost: 480, money: 20_000 }), 'Road, 14 tiles, 620 (480 for the ground).'],
+    [plan(Tool.ROAD, { cost: 90, groundCost: 80, money: 20_000 }), 'Road, 1 tile, 90 (80 for the ground).'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 of 39 tiles, 1,160 (1,020 for the ground). 11 on a slope stay empty.'],
+    [plan(Tool.PARK, { cost: 180, groundCost: 80, money: 20_000 }), 'Park, 1 tile, 180 (80 for the ground).'],
+    [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000 }), 'Power Plant 1,120 (120 for the ground), then 200 a month.'],
+    [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, money: 20_000, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
   });
@@ -160,7 +160,21 @@ describe('stripText', () => {
     expect(afterText(plan(Tool.PARK, { groundCost: 120 }))).toBe('120 of the price was for the ground.');
     expect(afterText(plan(Tool.PARK, { groundCost: 120, tiles: 2 }))).toBeNull();
     expect(afterText(plan(Tool.PARK, { groundCost: 120, reason: 'money' }))).toBeNull();
-    expect(afterText(plan(Tool.SCHOOL, { groundCost: 120, offRoad: true }))).toBe('No road touches it here. It does nothing until one does.');
+    expect(afterText(plan(Tool.SCHOOL, { groundCost: 120, offRoad: true }))).toBe('No road touches it here. It does nothing until one does. 120 of the price was for the ground.');
+  });
+
+  it.each([
+    [Tool.ROAD, { tiles: 14, changes: 14 }],
+    [Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, sloped: 11 }],
+    [Tool.PARK, { tiles: 4, changes: 4 }],
+    [Tool.POWER_PLANT, {}],
+    [Tool.CENTRAL_STATION, { rail: { more: 640, joins: true } }],
+  ])('turns amber for %s once the ground takes a tenth of the treasury', (tool, fields) => {
+    const tone = (groundCost: number, money: number) => strip(plan(tool, { ...fields, cost: 2000, groundCost, money }))?.tone;
+    expect(tone(999, 10_000)).toBe('plain');
+    expect(tone(1000, 10_000)).toBe('warn');
+    // Digging is the point of the terrain tools, however much it costs.
+    expect(strip(plan(Tool.TERRAIN_LEVEL, { tiles: 9, changes: 9, cost: 5000, money: 5000 }))?.tone).toBe('plain');
   });
 
   it('ignores the plan of the tool that was in hand before', () => {

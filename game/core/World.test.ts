@@ -35,6 +35,7 @@ import {
   structureCost,
   BUILDING_UPKEEP_PER_LEVEL,
   buildingUpkeep,
+  isDearGround,
   ROAD_COST,
   POWER_PLANT_COST,
   WATER_TOWER_COST,
@@ -305,6 +306,12 @@ describe('World money — initial state', () => {
   it('new World starts with STARTING_FUNDS', () => {
     const world = new World(4, 4, { regenerate: false });
     expect(world.getMoney()).toBe(STARTING_FUNDS);
+  });
+});
+
+describe('isDearGround', () => {
+  it.each([[999, 10_000, false], [1000, 10_000, true], [1, 11, false], [1, 10, true], [30, 300, true], [500, 400, true], [0, 640, false], [0, 0, false]])('%i of a treasury of %i: %s', (groundCost, money, dear) => {
+    expect(isDearGround(groundCost, money)).toBe(dear);
   });
 });
 

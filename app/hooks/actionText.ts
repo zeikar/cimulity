@@ -3,7 +3,7 @@
 import type { ActionPlan } from '@/game/engine';
 import { MILESTONES } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
-import { RAIL_FARE, SETTLEMENT_RESERVE } from '@/game/core/World';
+import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import { LOT_MAX_DEPTH } from '@/game/core/zoneGrowth';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
@@ -71,8 +71,10 @@ const OFF_ROAD = 'No road touches it here.';
 /** What to say after an action that worked, or null. */
 export function afterText({ reason, offRoad, tiles, groundCost }: ActionPlan): string | null {
   if (reason !== null) return null;
-  if (offRoad) return `${OFF_ROAD} It does nothing until one does.`;
-  return tiles === 1 && groundCost > 0 ? `${formatNumber(groundCost)} of the price was for the ground.` : null;
+  return [
+    ...(offRoad ? [`${OFF_ROAD} It does nothing until one does.`] : []),
+    ...(tiles === 1 && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for the ground.`] : []),
+  ].join(' ') || null;
 }
 
 function count(n: number, noun: string): string {
@@ -156,7 +158,8 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan, city) : null;
-    if (effect !== null) return { tone: plan.offRoad || plan.toWater.length > 0 ? 'warn' : 'plain', text: effect };
+    const warns = plan.offRoad || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money);
+    if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
     const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
     if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };

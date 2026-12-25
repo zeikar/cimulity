@@ -179,6 +179,8 @@ export const CENTRAL_STATION_COST_GROWTH = 3;
  * money with little to buy between two central stations; a flat price that a new city can pay, a big one would not notice.
  */
 export const TERRAIN_COST: readonly number[] = [20, 20, 20, 60, 150, 300];
+/** From this share of the treasury on, the ground under what is built is worth a warning before it is paid: nobody asked for it by name. */
+export const DEAR_GROUND_SHARE = 0.1;
 /**
  * What Raise, Lower and Level must leave in the treasury of a Settlement. It is enough to become a Village, which earns more
  * than its plant and all five services cost, so these tools can never leave a city stuck. Ground under roads, zones and
@@ -264,6 +266,11 @@ export function structureCost(type: StructureType, centralStations: number): num
 /** Price of one changed tile. It follows the people too, or a Town could hold back its park and level the whole map cheaply. */
 export function terrainPrice(milestone: number, population: number): number {
   return TERRAIN_COST[Math.max(milestone, MILESTONES.findLastIndex((tier) => population >= tier.population))];
+}
+
+/** Whether `groundCost`, the part of a price for the ground under what is built, is a big part of a treasury of `money`. */
+export function isDearGround(groundCost: number, money: number): boolean {
+  return groundCost / money >= DEAR_GROUND_SHARE;
 }
 
 /**
