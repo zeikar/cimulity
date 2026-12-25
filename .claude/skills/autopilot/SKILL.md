@@ -32,7 +32,7 @@ Both modes run in the local Claude session — no remote agent.
 
 1. **Mode + when** (if scheduled): how long until autopilot kicks off. Natural language is fine — "2 hours", "30 minutes", "9 AM", "in 4h", "tomorrow 8am". Resolve against the freshly-fetched current time, not the prompt-anchor time. If the user says "now" / "immediately" / supplies no time, treat as immediate mode and skip cron entirely.
 2. **Round-1 task**: what to work on first. A short description (one paragraph is enough — autopilot's `hyper-auto` will hand it to `hyper-plan-loop`, which expands it).
-3. (optional) **Follow-up candidates**: ordered list of next tasks autopilot picks from after Round 1. Defaults to "pick from README MVP-1 roadmap and recent `.hyperclaude/plans/` if not supplied".
+3. (optional) **Follow-up candidates**: ordered list of next tasks autopilot picks from after Round 1. Defaults to "pick from README roadmap and recent `.hyperclaude/plans/` if not supplied".
 4. (optional) **Stop conditions / extra constraints**: pushed into the prompt body alongside the standard ones.
 
 ## Procedure
@@ -71,7 +71,7 @@ If the remote is unset or auth is broken, surface it BEFORE dispatching (cron or
 
 Use the template at the bottom of this file. Substitute:
 - `{{round1}}`: the user's first task description, verbatim.
-- `{{candidates}}`: optional list — if user didn't supply, fall back to "After Round 1 the model picks the next task autonomously from README's MVP-1 roadmap and the most recent `.hyperclaude/plans/` artifacts. If nothing is obviously next, end and report."
+- `{{candidates}}`: optional list — if user didn't supply, fall back to "After Round 1 the model picks the next task autonomously from README's roadmap and the most recent `.hyperclaude/plans/` artifacts. If nothing is obviously next, end and report."
 - `{{extra}}`: optional extra constraints — if none, omit the section entirely.
 
 The same assembled string is used in both modes — it is either fired as a future prompt (scheduled) or executed inline as the current directive (immediate).

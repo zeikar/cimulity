@@ -4,6 +4,7 @@ Home for design and subsystem documentation. The root README covers "what the pr
 
 ## Layout
 
+- [game-rules.md](game-rules.md) — what the game does, for players: rules, numbers and keys. The one document here about "what", so that the root README can stay short.
 - [architecture.md](architecture.md) — layer boundaries, directory structure, coordinate math, camera/picking/render details.
 - `systems/` — per-subsystem deep dives (terrain generation, zoning demand, traffic, power, …). Empty for now; new subsystem docs land alongside the systems that need them.
 
