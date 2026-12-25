@@ -4,6 +4,7 @@ import { TileType, isZoneType } from '../core/Tile';
 import { tileVertices } from '../core/Terrain';
 import { World } from '../core/World';
 import { executeClick, executeDrag, planAction } from '../engine/CommandDispatcher';
+import { zoneSlopes } from '../engine/zonedSlopes';
 import type { TileCoord } from '../types/coordinates';
 import { levelHold } from './groundHold';
 import { Tool } from './Tool';
@@ -90,7 +91,7 @@ describe('ground that is held', () => {
     executeClick(ROAD, { x: 5, y: 4 }, world);
     executeClick(HOMES, { x: 6, y: 5 }, world);
     // A click takes the height of the one low corner, to which the others cannot go.
-    expect(planAt(world, ROAD, gap).hold).toEqual({ by: null, side: null, from: 'road' });
+    expect(planAt(world, ROAD, gap).hold).toEqual({ by: null, side: null, from: 'road', at: gap });
     obey(world, gap);
     expect(heights(world, gap)).toEqual([2, 2, 2, 2]);
   });
@@ -134,7 +135,8 @@ describe('ground that is held', () => {
     const start = { x: 3, y: 5 };
     const end = { x: 6, y: 5 };
     for (const at of [start, end]) executeClick(ROAD, at, world);
-    executeClick(HOMES, gap, world);
+    zoneSlopes(world, HOMES, gap);
+    expect(kindAt(world, gap)).toBe('zone');
     expect(planAction(LEVEL, start, end, world)).toMatchObject({ reason: 'ground', hold: null });
   });
 
@@ -163,6 +165,50 @@ describe('ground that is held', () => {
     expect(planAt(world, ROAD, gap)).toMatchObject({ reason: 'slope', hold: null });
     executeClick(LEVEL, gap, world);
     expect(planAt(world, ROAD, gap).reason).toBeNull();
+  });
+
+  it('names what holds a later tile of a street, and is nothing where one drag of Level makes the whole street fit', () => {
+    const world = plain(12);
+    // Free hills at x 2 and 3, and past them a terrace with a tower beside the street.
+    world.getTerrain().unsafeSetVertexHeight(3, 5, 2);
+    for (let vx = 8; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, vy > 5 ? 2 : 1);
+    const [start, end] = [{ x: 0, y: 5 }, { x: 10, y: 5 }];
+    expect(planAction(ROAD, start, end, world)).toMatchObject({ reason: 'slope', hold: null });
+    executeClick(WATER_TOWER, { x: 8, y: 6 }, world);
+    const { hold, preview } = planAction(ROAD, start, end, world);
+    expect(preview.rejected[0]).toEqual({ x: 2, y: 5 });
+    expect(hold).toMatchObject({ from: 'building', at: { x: 7, y: 5 } });
+    executeClick(BULLDOZE, { x: 8, y: 6 }, world);
+    executeDrag(LEVEL, start, end, world);
+    expect(planAction(ROAD, start, end, world).reason).toBeNull();
+  });
+
+  it('is true of whole streets on new maps: one drag of Level is enough on open land, and beside zones what holds them is named', () => {
+    const next = createRng(37);
+    const pick = (n: number) => Math.floor(next() * n);
+    const seen: Record<string, number> = {};
+    const see = (key: string) => { seen[key] = (seen[key] ?? 0) + 1; };
+    for (let i = 0; i < 30; i++) {
+      const [x, y] = [10 + pick(20), 10 + pick(20)];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]]) {
+        const world = plain(40);
+        world.reset({ regenerate: true, seed: i });
+        world.setMoney(1e9);
+        const [start, end] = [{ x, y }, { x: x + 9 * dx, y: y + 9 * dy }];
+        const zoned = dx === 0 || dy === 0;
+        if (zoned && i % 2 === 0) executeDrag(HOMES, { x: x + Math.abs(dy), y: y + Math.abs(dx) }, { x: end.x + Math.abs(dy), y: end.y + Math.abs(dx) }, world);
+        const { reason, hold } = planAction(ROAD, start, end, world);
+        if (reason !== 'slope') continue;
+        executeDrag(LEVEL, start, end, world);
+        const label = `${i} ${dx},${dy} ${JSON.stringify(hold)}`;
+        // Water further on can still be in the way.
+        if (hold === null) expect(planAction(ROAD, start, end, world).reason, label).not.toBe('slope');
+        else expect(planAction(ROAD, start, end, world).reason, label).toBe('slope');
+        see(hold === null ? 'free' : String(hold.by ?? hold.from));
+      }
+    }
+    expect(seen.free).toBeGreaterThan(30);
+    expect(seen.zone).toBeGreaterThan(10);
   });
 
   it('is always a way out: on real hills with random roads, zones and towers, doing what it says makes every tile fit for a road', () => {

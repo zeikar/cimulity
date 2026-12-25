@@ -474,6 +474,8 @@ export interface ActionPlan {
   readonly yard: BuildingType | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
+  /** Tiles that a drag of zones or parks leaves out because they are not flat, while it changes others. */
+  readonly sloped: number;
   /** What to do where Level alone does not help: only for Road with 'slope' and Level with 'ground', else null. */
   readonly hold: GroundHold | null;
 }
@@ -579,7 +581,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   }
 
   let hold: GroundHold | null = null;
-  if (tool === Tool.ROAD && reason === 'slope') hold = roadHold(world, preview.rejected[0]);
+  if (tool === Tool.ROAD && reason === 'slope') hold = roadHold(world, tiles);
   else if (tool === Tool.TERRAIN_LEVEL && reason === 'ground') hold = levelHold(world, tiles, start);
 
   return {
@@ -598,6 +600,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,
+    sloped: reason === null ? preview.rejected.filter((tile) => firstRefusal(tool, [tile], world) === 'slope').length : 0,
     hold,
   };
 }

@@ -10,7 +10,9 @@ import { World, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { HappinessParts } from '@/game/core/World';
 import { executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import type { TickUpdate } from '@/game/engine';
+import { zoneSlopes } from '@/game/engine/zonedSlopes';
 import { Tool } from '@/game/tools';
+import type { TileCoord } from '@/game/types/coordinates';
 
 const { ROAD, POWER_PLANT, BULLDOZE, TERRAIN_UP, ZONE_RESIDENTIAL: HOMES, ZONE_COMMERCIAL: SHOPS, ZONE_INDUSTRIAL: INDUSTRY } = Tool;
 /** A tool, then the tile it is clicked on or the two ends of its drag. */
@@ -25,6 +27,12 @@ function cardLines(text: string): number {
     used += 1 + length;
   }
   return lines;
+}
+
+/** What a click or a drag does, but zones also take even slopes, as they did in the cities of old saves. */
+function drag(world: World, tool: Tool, start: TileCoord, end: TileCoord): readonly TileCoord[] {
+  const { changedTiles } = executeDrag(tool, start, end, world);
+  return tool === HOMES || tool === SHOPS || tool === INDUSTRY ? [...changedTiles, ...zoneSlopes(world, tool, start, end)] : changedTiles;
 }
 
 /** A real city played with commands and ticks, and the card its player sees. */
@@ -51,9 +59,7 @@ class City {
 
   build(...actions: Action[]): this {
     for (const [tool, x, y, toX = x, toY = y] of actions) {
-      const at = { x, y };
-      const { changedTiles } = x === toX && y === toY ? executeClick(tool, at, this.world) : executeDrag(tool, at, { x: toX, y: toY }, this.world);
-      expect(changedTiles.length, `${tool} at ${x}, ${y}`).toBeGreaterThan(0);
+      expect(drag(this.world, tool, { x, y }, { x: toX, y: toY }).length, `${tool} at ${x}, ${y}`).toBeGreaterThan(0);
       this.see();
     }
     return this;
@@ -129,7 +135,7 @@ describe('the card of a city without homes', () => {
       for (let i = 0; i < 25; i++) {
         const [x, y] = [at(16), at(16)];
         const along = at(2);
-        executeDrag(tools[at(tools.length)], { x, y }, { x: x + along * at(8), y: y + (1 - along) * at(8) }, city.world);
+        drag(city.world, tools[at(tools.length)], { x, y }, { x: x + along * at(8), y: y + (1 - along) * at(8) });
         const before = tickUpdate(city.world);
         const { needs } = cityStatus(before, [sampleOf(before)]).milestone;
         if (!before.nextSteps[0].firstHome) break;
@@ -633,7 +639,7 @@ describe('the unhappy advice', () => {
     if (leftover) {
       executeClick(TERRAIN_UP, { x: 15, y: 22 }, world);
       executeDrag(ROAD, { x: 19, y: 20 }, { x: 12, y: 20 }, world);
-      expect(executeClick(HOMES, { x: 15, y: 21 }, world).changedTiles).toHaveLength(1);
+      expect(zoneSlopes(world, HOMES, { x: 15, y: 21 })).toHaveLength(1);
     }
     let samples: StatsSample[] = [];
     const advice: string[] = [];

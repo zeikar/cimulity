@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, hold: null,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, hold: null,
     ...fields,
   };
 }
@@ -62,6 +62,8 @@ describe('stripText', () => {
   it.each([
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 12, cost: 60 }), 'Residential, 12 tiles, 60.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 of 12 tiles, 45. 1 on a slope: Level it first.'],
+    [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 of 12 tiles, 40. Removes 1 residential building. 3 on a slope: Level them first.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200.'],
     [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500 }), 'Park, 5 of 6 tiles, 500.'],
     [plan(Tool.TERRAIN_UP, { changes: 9, cost: 180 }), 'Raise 20 a tile that changes. Lifts the ground one step. Here: 9 tiles, 180.'],
@@ -172,7 +174,7 @@ describe('refusalText', () => {
     [Tool.PARK, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.PARK, 0, 3, 'There is a park here already.'],
     [Tool.PARK, 6, 6, 'There is water here. Use Raise first.'],
-    [Tool.PARK, 6, 3, 'The ground is not flat. Use Level first.'],
+    [Tool.PARK, 6, 3, 'On a slope: Level it first.'],
     [Tool.POLICE_STATION, 7, 2, 'That goes past the edge of the map.'],
     [Tool.ROAD, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.ROAD, 0, 3, 'A building is in the way. Bulldoze it first.'],
@@ -181,13 +183,21 @@ describe('refusalText', () => {
     [Tool.ROAD, 0, 0, 'There is a road here already.'],
     [Tool.ZONE_RESIDENTIAL, 0, 1, 'This land is already residential.'],
     [Tool.ZONE_COMMERCIAL, 0, 0, 'A road is in the way. Bulldoze it first.'],
-    [Tool.ZONE_COMMERCIAL, 6, 3, 'The ground is not flat. Use Level first.'],
+    [Tool.ZONE_COMMERCIAL, 6, 3, 'On a slope: Level it first.'],
     [Tool.BULLDOZE, 5, 4, 'There is nothing to bulldoze here.'],
     [Tool.TERRAIN_UP, 0, 3, 'Ground under roads, zones and buildings cannot be reshaped.'],
     [Tool.TERRAIN_DOWN, 6, 6, 'The ground cannot go lower here.'],
     [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is already level.'],
   ])('%s at %i, %i: %s', (tool, x, y, text) => {
     expect(refusalText(planAction(tool, { x, y }, { x, y }, city()), null)).toBe(text);
+  });
+
+  it('sends a longer road to one drag of Level along all of it, after which it fits', () => {
+    const world = city();
+    const [start, end] = [{ x: 3, y: 3 }, { x: 7, y: 3 }];
+    expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe('Too steep for a road. Drag Level along the whole street first.');
+    executeDrag(Tool.TERRAIN_LEVEL, start, end, world);
+    expect(planAction(Tool.ROAD, start, end, world).reason).toBeNull();
   });
 
   it('says that a yard can go without its building, unless something stands in the way too', () => {

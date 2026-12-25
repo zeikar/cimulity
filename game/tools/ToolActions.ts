@@ -86,6 +86,8 @@ function classifyZoneTile(
   if (world.getRails().has(x, y)) return 'track';
   if (tile.type === TileType.ROAD) return 'road';
   if (tile.type === zoneType) return 'skip';
+  // Old saves have zones on slopes. Level cannot move the ground under them, so "Level it first" would be bad advice.
+  if (isZoneType(tile.type)) return 'emit';
   if (!world.canBuildAt(x, y, 1, 1)) return groundRefusal(world, x, y);
   return 'emit';
 }
@@ -332,9 +334,7 @@ function classifyStructurePlacement(
     if (ground !== TileType.GRASS && ground !== TileType.DIRT) return 'building';
   }
   if (cells.some((c) => world.isWater(c.x, c.y))) return 'water';
-  // isFlatArea, not canBuildAt: canBuildAt lets a 1x1 stand on a coplanar slope, which
-  // mapSerialization rejects, and one such structure makes the whole save unloadable.
-  if (!world.getTerrain().isFlatArea(x, y, w, h, (cx, cy) => world.isWater(cx, cy))) return 'slope';
+  if (!world.canBuildAt(x, y, w, h)) return 'slope';
   return 'emit';
 }
 

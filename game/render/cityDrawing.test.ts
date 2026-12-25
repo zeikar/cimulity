@@ -6,6 +6,7 @@ import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { createRng } from '../core/prng';
 import { executeDrag } from '../engine/CommandDispatcher';
+import { zoneSlopes } from '../engine/zonedSlopes';
 import { Tool } from '../tools';
 import type { TileCoord } from '../types/coordinates';
 import { seenFrom } from './cityView';
@@ -291,6 +292,7 @@ describe('what stands on the ground', () => {
     town.use(Tool.TERRAIN_UP, 16, 16);
     town.use(Tool.ZONE_RESIDENTIAL, 14, 14, 19, 19);
     const { world } = town;
+    zoneSlopes(world, Tool.ZONE_RESIDENTIAL, { x: 14, y: 14 }, { x: 19, y: 19 });
     const registry = buildPixiAppRegistry();
     const inputs: TileVisualInput[] = [];
     for (const type of [TileType.ROAD, TileType.ZONE_RESIDENTIAL]) {

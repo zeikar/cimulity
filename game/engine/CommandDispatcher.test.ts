@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { executeClick, executeDrag, planAction, applyCommands } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
-import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, terrainPrice } from '../core/World';
+import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, ZONE_COST, terrainPrice } from '../core/World';
 import { TAX } from '../core/taxes';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import type { BuildingType } from '../core/Building';
@@ -1645,7 +1645,7 @@ describe('place-structure upkeep reaches happiness without a tick', () => {
 describe('1x1 structures on slopes', () => {
   it.each([Tool.PARK, Tool.WATER_TOWER])('%s is refused on a coplanar slope and charges nothing', (tool) => {
     const world = makeWorld();
-    // N-S ramp: coplanar (roads and zones accept it) but not flat, which the save loader demands.
+    // N-S ramp: coplanar (roads accept it) but not flat, which the save loader demands.
     world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
     expect(world.canBuildRoadAt(2, 2)).toBe(true);
@@ -1846,6 +1846,7 @@ describe('planAction reasons', () => {
     ['road', Tool.ZONE_COMMERCIAL, road],
     ['water', Tool.ZONE_COMMERCIAL, flood],
     ['slope', Tool.ZONE_COMMERCIAL, wedge],
+    ['slope', Tool.ZONE_COMMERCIAL, ramp],
     ['same', Tool.ZONE_RESIDENTIAL, home],
     ['nothing', Tool.BULLDOZE, () => {}],
     ['occupied', Tool.TERRAIN_UP, road],
@@ -1859,6 +1860,19 @@ describe('planAction reasons', () => {
     prepare(world);
     expect(plan(tool, world)).toMatchObject({ tool, tiles: 1, reason });
     expect(executeClick(tool, at, world).changedTiles).toEqual([]);
+  });
+
+  it('a zone drag leaves slopes out, free of charge, and counts them apart from what else is in the way', () => {
+    const world = makeWorld(8);
+    ramp(world);
+    executeClick(Tool.ROAD, { x: 5, y: 2 }, world);
+    const before = world.getMoney();
+    // The two raised corners make tile 2 even and the tiles on both sides of it uneven.
+    const planned = planAction(Tool.ZONE_INDUSTRIAL, { x: 0, y: 2 }, { x: 6, y: 2 }, world);
+    expect(planned).toMatchObject({ reason: null, tiles: 7, changes: 3, cost: 3 * ZONE_COST, sloped: 3 });
+    expect(planned.preview.rejected.map(({ x }) => x)).toEqual([1, 2, 3, 5]);
+    expect(executeDrag(Tool.ZONE_INDUSTRIAL, { x: 0, y: 2 }, { x: 6, y: 2 }, world).changedTiles.map(({ x }) => x)).toEqual([0, 4, 6]);
+    expect(before - world.getMoney()).toBe(planned.cost);
   });
 
   it('a zone drag over a block that is zoned already does not send the player to bulldoze its road or park', () => {

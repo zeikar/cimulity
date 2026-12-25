@@ -481,11 +481,11 @@ export class World {
   }
 
   /**
-   * True iff the w×h footprint at (x,y) is buildable.
-   * Delegates to Terrain, injecting this.isWater as the water predicate.
+   * True iff the w×h footprint at (x,y) can hold a building, or a zone for one: flat, at one height and dry.
+   * mapSerialization rejects a save with a building on anything else.
    */
   canBuildAt(x: number, y: number, w: number, h: number): boolean {
-    return this.terrain.canBuildAt(x, y, w, h, (xx, yy) => this.isWater(xx, yy));
+    return this.terrain.isFlatArea(x, y, w, h, (xx, yy) => this.isWater(xx, yy));
   }
 
   /**

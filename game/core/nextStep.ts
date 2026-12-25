@@ -48,7 +48,7 @@ function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['w
   const zoned = [...map.iterateTiles()].filter((tile) => tile.type === zoneType);
   const empty = zoned.filter(({ x, y }) => map.getBuildings().getBuildingAt(x, y) === null);
   if (empty.length === 0) return 'zone';
-  const isFlat = ({ x, y }: Tile) => world.getTerrain().isFlatTile(x, y, (cx, cy) => world.isWater(cx, cy)); // Zones may lie on a slope, buildings not.
+  const isFlat = ({ x, y }: Tile) => world.getTerrain().isFlatTile(x, y, (cx, cy) => world.isWater(cx, cy)); // Zones of old saves may lie on a slope, buildings not.
   if (empty.some((tile) => world.getPowerMap().isPowered(tile.x, tile.y) && isFlat(tile))) return 'wait';
 
   // A building starts on a tile beside a road, so flat ground further back in the same zone does not help.

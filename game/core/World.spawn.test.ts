@@ -720,9 +720,9 @@ describe('World.tick() — zone-growth blocked on slope edge tile', () => {
 });
 
 describe('World.tick() — zone-growth blocked on coplanar slope tile (spawn stays strict-flat)', () => {
-  it('zone tile on uniform N-S ramp does NOT grow even though canBuildAt allows it', () => {
+  it('zone tile on uniform N-S ramp, as old saves have them, does NOT grow', () => {
     // Tile (1,0): corners (1,0)=1,(2,0)=1,(2,1)=2,(1,1)=2 — uniform N-S ramp.
-    // topH+bottomH=1+2=3, leftH+rightH=2+1=3 → coplanar (canBuildAt passes).
+    // topH+bottomH=1+2=3, leftH+rightH=2+1=3 → coplanar (canBuildRoadAt passes).
     // But not flat (heights differ) → isFlatTile returns false → spawn denied.
     const world = new World(6, 6, { regenerate: false });
     const map = world.getMap();
@@ -731,9 +731,8 @@ describe('World.tick() — zone-growth blocked on coplanar slope tile (spawn sta
     terrain.unsafeSetVertexHeight(1, 1, 2);
     terrain.unsafeSetVertexHeight(2, 1, 2);
 
-    // Verify the asymmetry: loosened gate allows, strict-flat gate denies.
-    expect(world.canBuildAt(1, 0, 1, 1)).toBe(true);
-    expect(world.getTerrain().isFlatTile(1, 0, (xx, yy) => world.isWater(xx, yy))).toBe(false);
+    expect(world.canBuildRoadAt(1, 0)).toBe(true);
+    expect(world.canBuildAt(1, 0, 1, 1)).toBe(false);
 
     map.setTile(1, 0, createTile(1, 0, TileType.ZONE_RESIDENTIAL));
     // Road at (2,0) — orthogonal east neighbor satisfies road-adjacency.

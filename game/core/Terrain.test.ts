@@ -97,7 +97,6 @@ describe("derived tile height and buildability", () => {
     expect(t.isFlatTile(0, 0, noWater)).toBe(true);
     t.unsafeSetVertexHeight(1, 0, 2);
     expect(t.isFlatTile(0, 0, noWater)).toBe(false);
-    expect(t.canBuildAt(0, 0, 1, 1, noWater)).toBe(false);
     t.unsafeSetVertexHeight(0, 0, 2);
     t.unsafeSetVertexHeight(1, 1, 2);
     t.unsafeSetVertexHeight(0, 1, 2);
@@ -176,7 +175,7 @@ describe("coplanar tile predicate", () => {
 });
 
 describe("coplanar vs strict-flat asymmetry (regression guard)", () => {
-  it("N-S ramp: isFlatTile false, isCoplanarTile/canBuildRoadAt/canBuildAt true", () => {
+  it("N-S ramp: isFlatTile false, isCoplanarTile/canBuildRoadAt true", () => {
     const t = new Terrain(2, 2);
     // tile (0,0): corners top=(0,0)=1, right=(1,0)=1, bottom=(1,1)=2, left=(0,1)=2
     t.unsafeSetVertexHeight(0, 0, 1);
@@ -186,7 +185,6 @@ describe("coplanar vs strict-flat asymmetry (regression guard)", () => {
     expect(t.isFlatTile(0, 0, noWater)).toBe(false);
     expect(t.isCoplanarTile(0, 0, noWater)).toBe(true);
     expect(t.canBuildRoadAt(0, 0, noWater)).toBe(true);
-    expect(t.canBuildAt(0, 0, 1, 1, noWater)).toBe(true);
   });
 });
 

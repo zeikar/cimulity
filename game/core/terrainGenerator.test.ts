@@ -139,7 +139,7 @@ describe('generateTerrain buildability acceptance (64×64 default seed)', () => 
     let count = 0;
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        if (terrain.canBuildAt(x, y, 1, 1, isWater)) count++;
+        if (terrain.isFlatArea(x, y, 1, 1, isWater)) count++;
       }
     }
     expect(count).toBeGreaterThanOrEqual(Math.floor(0.40 * W * H));
@@ -149,14 +149,14 @@ describe('generateTerrain buildability acceptance (64×64 default seed)', () => 
     let count = 0;
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        if (terrain.canBuildAt(x, y, 2, 2, isWater)) count++;
+        if (terrain.isFlatArea(x, y, 2, 2, isWater)) count++;
       }
     }
     expect(count).toBeGreaterThanOrEqual(Math.floor(0.10 * W * H));
   });
 
   it('(i) connectivity — largest buildable-flat-non-water region >= 100 tiles', () => {
-    const isMember = (x: number, y: number) => terrain.canBuildAt(x, y, 1, 1, isWater);
+    const isMember = (x: number, y: number) => terrain.isFlatArea(x, y, 1, 1, isWater);
     const visited = new Set<number>();
     let maxRegion = 0;
 

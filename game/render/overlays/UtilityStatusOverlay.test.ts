@@ -4,6 +4,7 @@ import { ELEVATION_HEIGHT } from '@/game/core/Terrain';
 import { World } from '@/game/core/World';
 import { TileType, createTile } from '@/game/core/Tile';
 import { executeClick, executeDrag } from '@/game/engine/CommandDispatcher';
+import { zoneSlopes } from '@/game/engine/zonedSlopes';
 import { Tool } from '@/game/tools';
 import { TileRenderer, buildPixiAppRegistry } from '../TileRenderer';
 import { seenFrom } from '../cityView';
@@ -140,6 +141,7 @@ describe('UtilityStatusOverlay', () => {
     executeClick(Tool.POWER_PLANT, { x: 0, y: 1 }, world);
     executeClick(Tool.TERRAIN_UP, { x: 5, y: 5 }, world);
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 3, y: 4 }, { x: 5, y: 4 }, world);
+    zoneSlopes(world, Tool.ZONE_RESIDENTIAL, { x: 3, y: 4 }, { x: 5, y: 4 });
     const buildings = new Container();
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);

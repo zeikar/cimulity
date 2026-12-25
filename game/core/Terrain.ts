@@ -248,9 +248,8 @@ export class Terrain {
   }
 
   /**
-   * Strict-flat predicate (internal): true iff all 4 corners are exactly equal, above sea
-   * level, and the water predicate rejects nothing. Player buildability uses isCoplanarTile;
-   * isFlatTile is retained for World.tick spawn and mapSerialization footprint validation.
+   * Strict-flat predicate: true iff all 4 corners are exactly equal, above sea level, and the
+   * water predicate rejects nothing. Buildings and zones need this; roads only isCoplanarTile.
    */
   isFlatTile(
     x: number,
@@ -307,22 +306,6 @@ export class Terrain {
       }
     }
     return true;
-  }
-
-  /**
-   * True iff the rect is buildable. 1×1 uses the coplanar predicate (single-plane player
-   * placement); larger footprints use the strict-flat predicate — multi-tile single-plane
-   * is not currently a contract this method honors.
-   */
-  canBuildAt(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    isWater: (x: number, y: number) => boolean
-  ): boolean {
-    if (w === 1 && h === 1) return this.isCoplanarTile(x, y, isWater);
-    return this.isFlatArea(x, y, w, h, isWater);
   }
 
   /** True iff the tile is coplanar (single plane), all corners above sea level, and not water. */

@@ -80,11 +80,11 @@ function findSkyscraper(world: World): TileCoord | null {
   return null;
 }
 
-/** The worst ground whose tiles the grid outlines with `tool` in hand. Zones and roads also go on even slopes, and a track on any ground. */
+/** The worst ground whose tiles the grid outlines with `tool` in hand. Roads also go on even slopes, where Bulldoze has to follow them, and a track on any ground. */
 function gridFor(tool: Tool): GridGround | null {
   if (tool === Tool.SELECT || tool === Tool.RAIL) return null;
-  if (isStructureType(tool)) return 'flat';
-  return shapesLand(tool) ? 'rest' : 'slope';
+  if (tool === Tool.ROAD || tool === Tool.BULLDOZE) return 'slope';
+  return shapesLand(tool) ? 'rest' : 'flat';
 }
 
 /**
@@ -487,9 +487,9 @@ export class GameSession {
     }
   }
 
-  /** Where the first tile that refuses a whole road or track is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
-  private refusingTile({ preview }: ActionPlan): ScreenCoord | null {
-    const at = preview.allOrNothingBlocked && this.pixiApp?.placeOf(preview.rejected[0]);
+  /** Where the tile that the refusal of a whole road or track speaks of is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
+  private refusingTile({ preview, hold }: ActionPlan): ScreenCoord | null {
+    const at = preview.allOrNothingBlocked && this.pixiApp?.placeOf(hold?.at ?? preview.rejected[0]);
     if (!at) return null;
     return at.x > 0 && at.x < window.innerWidth && at.y > 0 && at.y < window.innerHeight ? at : null;
   }

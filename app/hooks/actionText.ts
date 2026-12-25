@@ -41,7 +41,7 @@ function holdText({ by, side, from, click }: GroundHold): string {
 }
 
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, reason, yard, cost, money, hold }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, tiles, reason, yard, cost, money, hold }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -59,7 +59,9 @@ export function refusalText({ tool, reason, yard, cost, money, hold }: ActionPla
     case 'no-way': return 'Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.';
     case 'one-station': return 'Drag from this station to another one.';
     case 'water': return 'There is water here. Use Raise first.';
-    case 'slope': return tool === Tool.ROAD ? `Too steep for a road. ${hold ? holdText(hold) : 'Use Level first.'}` : 'The ground is not flat. Use Level first.';
+    case 'slope':
+      if (tool !== Tool.ROAD) return 'On a slope: Level it first.';
+      return `Too steep for a road. ${hold ? holdText(hold) : tiles === 1 ? 'Use Level first.' : 'Drag Level along the whole street first.'}`;
     case 'same':
       if (tool === Tool.RAIL) return 'There is track here already.';
       return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
@@ -101,7 +103,7 @@ function removedText(removes: ActionPlan['removes']): string {
 }
 
 /** What the action will cost and take away, where that is more than the price in the description. */
-function effectText({ tool, tiles, changes, cost, money, removes, tracksRemoved, rail }: ActionPlan, city: ToolCity): string | null {
+function effectText({ tool, tiles, changes, cost, money, removes, tracksRemoved, rail, sloped }: ActionPlan, city: ToolCity): string | null {
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   if (rail !== null) {
     if (tool !== Tool.RAIL) return `${name} ${priceText(cost, upkeep)}. Joined by rail, ${rail.more === 0 ? 'no more people' : morePeople(rail.more)} would take the train.`;
@@ -121,7 +123,8 @@ function effectText({ tool, tiles, changes, cost, money, removes, tracksRemoved,
   }
   if (group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) return null;
   if (tiles === 1 && removes.length === 0) return null;
-  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}`;
+  const left = sloped === 0 ? '' : ` ${formatNumber(sloped)} on a slope: Level ${sloped === 1 ? 'it' : 'them'} first.`;
+  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}${left}`;
 }
 
 export interface StripText {

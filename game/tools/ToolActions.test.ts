@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildToolCommands, buildToolPreview, structureFootprint, firstRefusal } from './ToolActions';
 import { executeClick } from '../engine/CommandDispatcher';
+import { zoneSlopes } from '../engine/zonedSlopes';
 import { Tool } from './Tool';
 import { World } from '../core/World';
 import { MILESTONES } from '../core/milestones';
@@ -92,37 +93,21 @@ describe('buildToolCommands - normal tile tools', () => {
     expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('ZONE_RESIDENTIAL places on a uniform N-S ramp (coplanar non-flat)', () => {
-    // Same N-S ramp as ROAD test: topH+bottomH === leftH+rightH → coplanar
-    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
-    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-    expect(buildToolCommands(Tool.ZONE_RESIDENTIAL, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
-      { kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, TileType.ZONE_RESIDENTIAL) },
-    ]);
-  });
-
-  it('ZONE_RESIDENTIAL rejects triangle wedge', () => {
-    // Only one corner elevated → not coplanar
-    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-    expect(buildToolCommands(Tool.ZONE_RESIDENTIAL, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
-  });
-
-  it('ZONE_COMMERCIAL places on coplanar ramp', () => {
-    // N-S ramp: coplanar non-flat
-    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
-    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-    expect(buildToolCommands(Tool.ZONE_COMMERCIAL, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
-      { kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, TileType.ZONE_COMMERCIAL) },
-    ]);
-  });
-
-  it('ZONE_INDUSTRIAL places on coplanar ramp', () => {
-    // N-S ramp: coplanar non-flat
-    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
-    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-    expect(buildToolCommands(Tool.ZONE_INDUSTRIAL, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
-      { kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, TileType.ZONE_INDUSTRIAL) },
-    ]);
+  it.each([Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL] as const)('%s refuses every slope, but an old zone on one can change its use and go', (tool) => {
+    const at = { x: 2, y: 2 };
+    const other = tool === Tool.ZONE_INDUSTRIAL ? Tool.ZONE_COMMERCIAL : Tool.ZONE_INDUSTRIAL;
+    // One corner makes a wedge, two an even slope.
+    for (const vx of [3, 2]) {
+      world.getTerrain().unsafeSetVertexHeight(vx, 3, 2);
+      expect(buildToolCommands(tool, [at], world, at)).toEqual([]);
+      expect(firstRefusal(tool, [at], world)).toBe('slope');
+    }
+    expect(zoneSlopes(world, other, at)).toEqual([at]);
+    expect(executeClick(tool, at, world).changedTiles).toEqual([at]);
+    expect(world.getMap().getTile(2, 2)!.type).toBe(tool);
+    expect(firstRefusal(tool, [at], world)).toBeNull();
+    expect(executeClick(Tool.BULLDOZE, at, world).changedTiles).toEqual([at]);
+    expect(firstRefusal(tool, [at], world)).toBe('slope');
   });
 });
 

@@ -6,7 +6,7 @@ import type { TerrainView } from './cityView';
 import type { ScreenCoord } from '../types/coordinates';
 import { projectTileCornerScreen } from './IsoTransform';
 
-/** Level ground takes everything, an even slope takes roads and zones, the rest (uneven ground, water) only landscaping. */
+/** Level ground takes everything, an even slope only roads, the rest (uneven ground, water) only landscaping. */
 export const GRID_GROUNDS = ['flat', 'slope', 'rest'] as const;
 export type GridGround = (typeof GRID_GROUNDS)[number];
 export type GridLine = readonly [ScreenCoord, ScreenCoord];
