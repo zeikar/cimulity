@@ -15,7 +15,8 @@ const geistMono = Geist_Mono({
 const SITE_URL = "https://zeikar.dev/cimulity/";
 const DESCRIPTION =
   "Open-source minimal city simulation game in the browser.";
-const OG_IMAGE = `https://dogimg.vercel.app/api/og?url=${SITE_URL}`;
+const OG_IMAGE = `${SITE_URL}share.jpg`;
+const OG_ALT = "An isometric city in Cimulity with skyscrapers, homes, factories and a train";
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -61,14 +62,14 @@ export const metadata: Metadata = {
     title: "Cimulity",
     description: DESCRIPTION,
     images: [
-      { url: OG_IMAGE, width: 1200, height: 630, alt: "Cimulity" },
+      { url: OG_IMAGE, width: 1200, height: 630, alt: OG_ALT },
     ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Cimulity",
     description: DESCRIPTION,
-    images: [{ url: OG_IMAGE, alt: "Cimulity" }],
+    images: [{ url: OG_IMAGE, alt: OG_ALT }],
   },
 };
 
