@@ -478,20 +478,22 @@ export interface ActionPlan {
   readonly sloped: number;
   /** What to do where Level alone does not help: only for Road with 'slope' and Level with 'ground', else null. */
   readonly hold: GroundHold | null;
+  /** The price of the one drag of Level that would make a road with 'slope' fit, where the treasury does not allow it; else null. */
+  readonly levelCost: number | null;
 }
 
 /** Why a path gives no commands. */
 function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): ActionPlan['reason'] {
   const map = world.getMap();
   const refusal = firstRefusal(tool, tiles, world);
-  if (refusal === 'road' || refusal === 'building' || refusal === 'track') {
-    // Zones and parks go around these, so on a block that has them already they are not in the way: "bulldoze it first" would be bad advice.
-    // Ground further along the path that is hilly or wet still is, and for a park zoned land.
+  // Zones and parks go around these, so "bulldoze it first" would be bad advice where ground further along the path is hilly or wet,
+  // or for a park zoned, and on a block that has them already.
+  if (tool !== Tool.ROAD && (refusal === 'road' || refusal === 'building' || refusal === 'track')) {
     const has = tiles.some(({ x, y }) => {
       const { type } = map.getTile(x, y)!;
       return (isZoneType(type) || type === TileType.PARK) && String(type) === tool;
     });
-    if (has) return tiles.map((t) => firstRefusal(tool, [t], world)).find((r) => r === 'slope' || r === 'water' || r === 'zone') ?? 'same';
+    return tiles.map((t) => firstRefusal(tool, [t], world)).find((r) => r === 'slope' || r === 'water' || r === 'zone') ?? (has ? 'same' : refusal);
   }
   if (refusal !== null) return refusal;
   if (tool === Tool.BULLDOZE) return 'nothing';
@@ -581,8 +583,13 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   }
 
   let hold: GroundHold | null = null;
-  if (tool === Tool.ROAD && reason === 'slope') hold = roadHold(world, tiles);
-  else if (tool === Tool.TERRAIN_LEVEL && reason === 'ground') hold = levelHold(world, tiles, start);
+  let levelCost: number | null = null;
+  if (tool === Tool.ROAD && reason === 'slope') {
+    hold = roadHold(world, tiles);
+    // The path of a road can end beside the pointer.
+    const level = hold === null ? planAction(Tool.TERRAIN_LEVEL, start, tiles[tiles.length - 1], world) : null;
+    if (level?.reason === 'money' || level?.reason === 'reserve') levelCost = level.cost;
+  } else if (tool === Tool.TERRAIN_LEVEL && reason === 'ground') hold = levelHold(world, tiles, start);
 
   return {
     tool,
@@ -602,5 +609,6 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     offRoad,
     sloped: reason === null ? preview.rejected.filter((tile) => firstRefusal(tool, [tile], world) === 'slope').length : 0,
     hold,
+    levelCost,
   };
 }

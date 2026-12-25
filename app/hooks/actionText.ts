@@ -41,7 +41,7 @@ function holdText({ by, side, from, click }: GroundHold): string {
 }
 
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, tiles, reason, yard, cost, money, hold }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, tiles, reason, yard, cost, money, hold, levelCost }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -61,6 +61,7 @@ export function refusalText({ tool, tiles, reason, yard, cost, money, hold }: Ac
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
       if (tool !== Tool.ROAD) return 'On a slope: Level it first.';
+      if (levelCost !== null) return `Too steep for a road, and to level it costs ${formatNumber(levelCost)}, more than you can spend now.${tiles === 1 ? '' : ' Try a shorter street, or a straight one.'}`;
       return `Too steep for a road. ${hold ? holdText(hold) : tiles === 1 ? 'Use Level first.' : 'Drag Level along the whole street first.'}`;
     case 'same':
       if (tool === Tool.RAIL) return 'There is track here already.';

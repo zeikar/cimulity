@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, hold: null,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, hold: null, levelCost: null,
     ...fields,
   };
 }
@@ -198,6 +198,20 @@ describe('refusalText', () => {
     expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe('Too steep for a road. Drag Level along the whole street first.');
     executeDrag(Tool.TERRAIN_LEVEL, start, end, world);
     expect(planAction(Tool.ROAD, start, end, world).reason).toBeNull();
+  });
+
+  it.each([[3, 5000], [0, 3010]])('does not send a road to a Level that cannot be paid: tier %i with %i', (tier, money) => {
+    const world = city();
+    world.setMilestone(tier);
+    const [start, end] = [{ x: 3, y: 3 }, { x: 7, y: 3 }];
+    const { cost } = planAction(Tool.TERRAIN_LEVEL, start, end, world);
+    world.setMoney(tier === 0 ? money : cost - 1);
+    expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe(`Too steep for a road, and to level it costs ${cost}, more than you can spend now. Try a shorter street, or a straight one.`);
+    const one = planAction(Tool.TERRAIN_LEVEL, { x: 6, y: 3 }, { x: 6, y: 3 }, world);
+    world.setMoney(one.cost - 1);
+    expect(refusalText(planAction(Tool.ROAD, { x: 6, y: 3 }, { x: 6, y: 3 }, world), null)).toBe(`Too steep for a road, and to level it costs ${one.cost}, more than you can spend now.`);
+    world.setMoney(cost + 3000);
+    expect(planAction(Tool.ROAD, start, end, world).levelCost).toBeNull();
   });
 
   it('says that a yard can go without its building, unless something stands in the way too', () => {

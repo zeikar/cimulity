@@ -1896,6 +1896,16 @@ describe('planAction reasons', () => {
     expect(planAction(Tool.ROAD, at, { x: 4, y: 2 }, world).reason).toBe('building');
   });
 
+  it.each([Tool.ZONE_RESIDENTIAL, Tool.PARK])('a drag of %s from a road names the free ground that keeps it out, not the road', (tool) => {
+    const world = makeWorld(8);
+    executeClick(Tool.ROAD, at, world);
+    const next = { x: 2, y: 3 };
+    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 4, 2);
+    expect(planAction(tool, at, next, world).reason).toBe('slope');
+    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 4, SEA_LEVEL);
+    expect(planAction(tool, at, next, world).reason).toBe('water');
+  });
+
   it('a park drag over parks does not send the player to bulldoze them or the road between, but names land that could still take one', () => {
     const world = makeWorld(8);
     executeClick(Tool.ROAD, at, world);
