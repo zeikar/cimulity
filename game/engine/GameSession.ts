@@ -41,6 +41,8 @@ import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { isSkyscraper } from '../core/Building';
 import { METROPOLIS, missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { nextSteps } from '../core/nextStep';
+import { unserved } from '../core/growthBlockers';
+import type { Unserved } from '../core/growthBlockers';
 import { reachAt } from '../core/reach';
 import { blackout } from '../core/blackout';
 import type { Blackout } from '../core/blackout';
@@ -157,7 +159,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 28 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 29 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -209,10 +211,12 @@ export interface TickUpdate {
   monthlyFares: number;
   /** See nextStep.ts. */
   nextSteps: readonly NextStep[];
+  /** See growthBlockers.ts. */
+  unserved: Unserved;
 }
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'nextSteps'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'nextSteps' | 'unserved'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
@@ -230,6 +234,7 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     railRiders: world?.getRiders().riders ?? 0,
     monthlyFares: world?.monthlyFares() ?? 0,
     nextSteps: world ? nextSteps(world) : [],
+    unserved: world ? unserved(world) : { lacking: 0, total: 0 },
   };
 }
 

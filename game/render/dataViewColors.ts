@@ -11,7 +11,7 @@ import type { World } from '@/game/core/World';
 import { TileType, isZoneType } from '@/game/core/Tile';
 import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
-import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
+import { missingServices } from '@/game/core/growthBlockers';
 import { accessNodeFor } from '@/game/core/roadGraph';
 import type { CommuteFlow } from '@/game/core/laborMarket';
 import { buildingCapacity } from '@/game/core/buildingCapacity';
@@ -140,9 +140,7 @@ function utilityColor(building: Building, world: World): number {
 }
 
 function serviceColor(building: Building, world: World): number {
-  const { x, y } = doorOf(building);
-  const maps = [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()];
-  return STEP_COLORS[maps.filter((map) => map.getCoverage(x, y) >= SERVICE_COVERAGE_THRESHOLD_RAW).length];
+  return STEP_COLORS[4 - missingServices(world, building).length];
 }
 
 /** What `view` says about each building, as its colour; null where it says nothing. */

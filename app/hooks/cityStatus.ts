@@ -16,7 +16,7 @@ import { WARNING_MIN_WORKFORCE, laborStatus, laborWarning } from './laborStatus'
 import type { LaborStatus } from './laborStatus';
 import { migrationStatus, slowedLately } from './migrationStatus';
 import type { MigrationStatus } from './migrationStatus';
-import { canLowerTax, milestoneStatus, pastLastGoal } from './milestoneStatus';
+import { canLowerTax, fewServices, milestoneStatus, pastLastGoal } from './milestoneStatus';
 import type { MilestoneStatus } from './milestoneStatus';
 import { lastSpell } from './sampleStats';
 import type { StatsSample } from './sampleStats';
@@ -79,7 +79,7 @@ export function sampleOf(sim: TickUpdate, last?: StatsSample): StatsSample {
   const { tick, population, money, happiness, congestion } = sim;
   const { slowed } = migrationOf(sim);
   const labor = laborStatus(sim);
-  return { tick, population, pastGoals: pastLastGoal(population, last?.pastGoals ?? false), money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
+  return { tick, population, pastGoals: pastLastGoal(population, last?.pastGoals ?? false), fewServices: fewServices(sim.unserved, last?.fewServices ?? false), money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
 }
 
 /** What cost the most happiness while homes were slowed; a part that is the largest only for a moment does not change the advice. */
@@ -101,6 +101,7 @@ export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { 
   const milestone = milestoneStatus({
     ...sim,
     pastGoals: samples[samples.length - 1].pastGoals,
+    fewServices: samples[samples.length - 1].fewServices,
     budgetWarning: budget.warning,
     laborWarning: laborWarning(labor, samples, stepForJobs),
     // While jobs are open, the warning speaks of them and not of the step.

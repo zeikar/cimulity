@@ -4,6 +4,7 @@ import type { MilestoneStatus } from './milestoneStatus';
 import { nextHistory } from './sampleStats';
 import type { StatsSample } from './sampleStats';
 import { isLandmark, landmarksIn } from '@/game/core/StructureMap';
+import { missingServices } from '@/game/core/growthBlockers';
 import { World } from '@/game/core/World';
 import { executeClick, executeDrag, planAction, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
@@ -13,13 +14,13 @@ const { ROAD, BULLDOZE, TERRAIN_LEVEL, POWER_PLANT, WATER_TOWER, PARK, CENTRAL_S
 const SERVICES: readonly Tool[] = [Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL];
 
 /** A field inside a ring of road, and what it is used for. */
-type Lot = { x: number; y: number; use?: Tool; park?: boolean; served?: boolean; station?: boolean };
+type Lot = { x: number; y: number; use?: Tool; park?: boolean; station?: boolean };
 type Action = { tool: Tool; x: number; y: number; toX: number; toY: number };
 
 /**
  * Someone who does only what the goal card says. One action every 4 ticks (seconds at 1x); the last one gets 16 ticks to
- * show before the next look at the card. The player's own part is where to build: on flat land beside the city, with
- * services for zones that have too little of them.
+ * show before the next look at the card. The player's own part is where to build: on flat land beside the city, and
+ * services in the middle of the buildings without one, but only once the card speaks of them.
  */
 class CardPlayer {
   readonly world = new World(64, 64, { regenerate: false });
@@ -58,17 +59,17 @@ class CardPlayer {
     this.queue.push({ tool, x, y, toX, toY });
   }
 
-  /** Puts roads around the free lot nearest to `by` that touches the city, on level ground. */
+  /** Puts roads around the free lot nearest to `by` that touches the city. Zones look for level ground; services, which must reach someone, make it. */
   private take(use: Tool, by = this.home): Lot {
     const { w, h } = this;
     const used = this.lots.filter((lot) => lot.use !== undefined);
     const touches = (a: Lot, b: Lot) => Math.abs(a.x - b.x) / (w + 1) + Math.abs(a.y - b.y) / (h + 1) === 1;
     const free = used.length === 0 ? [this.home] : this.lots.filter((lot) => lot.use === undefined && used.some((other) => touches(lot, other)));
     const flat = free.filter((lot) => this.isFlat(lot));
-    const lot = (flat.length > 0 ? flat : free).sort((a, b) => this.distance(a, by) - this.distance(b, by))[0];
+    const lot = (flat.length > 0 && by === this.home ? flat : free).sort((a, b) => this.distance(a, by) - this.distance(b, by))[0];
     lot.use = use;
     const [left, top, right, bottom] = [lot.x - 1, lot.y - 1, lot.x + w, lot.y + h];
-    if (flat.length === 0) {
+    if (!this.isFlat(lot)) {
       const onRoad = ([x, y]: number[]) => used.some((other) => x >= other.x - 1 && x <= other.x + w && y >= other.y - 1 && y <= other.y + h);
       const [x, y] = [[left, top], [right, top], [left, bottom], [right, bottom]].find(onRoad)!;
       this.add(TERRAIN_LEVEL, x, y, left + right - x, top + bottom - y);
@@ -97,15 +98,12 @@ class CardPlayer {
     tools.forEach((tool, i) => this.add(tool, lot.x + 2 * (i % inRow), lot.y + 2 * Math.floor(i / inRow)));
   }
 
-  /** Builds services beside a zone that has too little of them, once for each; false when there is none. */
-  private serve(): boolean {
-    const { world } = this;
-    const maps = [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()];
-    const short = this.zoned().filter((lot) => !lot.served && maps.some((map) => map.getCoverageNormalized(lot.x, lot.y) < 0.25));
-    if (short.length === 0) return false;
-    for (const lot of short) lot.served = true;
-    this.buildServices(SERVICES, short[0]);
-    return true;
+  /** Opens Services in Data, as the card says, and builds all four in the middle of the buildings that lack one there. */
+  private serve(): void {
+    const short = [...this.world.getMap().getBuildings().iterBuildings()].filter((building) => missingServices(this.world, building).length > 0).map(({ anchor }) => anchor);
+    if (short.length === 0) return;
+    const far = (at: Lot) => short.reduce((sum, other) => sum + this.distance(at, other), 0);
+    this.buildServices(SERVICES, short.reduce((best, at) => (far(at) < far(best) ? at : best)));
   }
 
   /** Among homes if there are any, because the Garden asks for people who live near parks. */
@@ -170,12 +168,11 @@ class CardPlayer {
       const { x, y } = this.take(POWER_PLANT);
       this.add(POWER_PLANT, x, y);
     } else if (land) {
-      if (text.includes('near services') && this.serve()) return;
       const asked = ([[DEMAND_NOUNS.residential, HOMES], [DEMAND_NOUNS.commercial, SHOPS], [DEMAND_NOUNS.industrial, INDUSTRY]] as const).filter(([noun]) => land[1].includes(noun));
       this.zone(...asked.map(([, tool]) => tool));
-    } else if (/zone more blocks/i.test(text)) {
-      if (!this.serve()) this.zone(HOMES, SHOPS, HOMES, INDUSTRY);
-    } else if (/zone commercial (?:and industrial too|or industrial land beside a road)\.$/i.test(text)) this.zone(SHOPS, INDUSTRY);
+    } else if (text.endsWith(' lack a service: see Services in Data.')) this.serve();
+    else if (/zone more blocks/i.test(text)) this.zone(HOMES, SHOPS, HOMES, INDUSTRY);
+    else if (/zone commercial (?:and industrial too|or industrial land beside a road)\.$/i.test(text)) this.zone(SHOPS, INDUSTRY);
     else if (/: add jobs and parks\.$/.test(text)) {
       this.zone(SHOPS, INDUSTRY);
       this.buildPark();
@@ -199,7 +196,7 @@ class CardPlayer {
     for (let tick = 0; tick < ticks && world.getPopulation() < people; tick++) {
       if (tick % 8 === 0) {
         const sim = tickUpdate(world);
-        this.samples = nextHistory(this.samples, sampleOf(sim));
+        this.samples = nextHistory(this.samples, sampleOf(sim, this.samples.at(-1)));
         this.card = cityStatus(sim, this.samples).milestone;
         const { needs } = this.card;
         if (needs !== null && needs !== this.needsBefore.at(-1) && landmarksIn(world.getStructureMap().iterStructures()).length === 0) this.needsBefore.push(needs);
@@ -207,7 +204,8 @@ class CardPlayer {
       }
       if (tick % 4 === 0) {
         this.longestWait = Math.max(this.longestWait, tick - lastAction);
-        if (queue.length === 0 && tick - lastLook >= 16) {
+        // On a tick that has just read the card: an old one asks for what was built since.
+        if (queue.length === 0 && tick - lastLook >= 16 && tick % 8 === 0) {
           lastLook = tick;
           for (const text of [this.card.notice?.text, this.card.needs, this.card.advice]) if (text) this.obey(text);
         }

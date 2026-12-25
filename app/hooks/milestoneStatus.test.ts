@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, earnedLandmarks, landmarkMessage, landmarksToAnnounce, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, pastLastGoal, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, earnedLandmarks, fewServices, landmarkMessage, landmarksToAnnounce, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, pastLastGoal, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import type { ToolCity } from './toolInfo';
 import { laborStatus, laborWarning } from './laborStatus';
@@ -20,7 +20,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, false), milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, false), fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -89,7 +89,7 @@ describe('milestoneStatus', () => {
 
   it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {
     const labor = laborStatus({ employed: 0, unemployed: 35, jobsCapacity: 0 });
-    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, pastGoals: false, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
+    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, pastGoals: false, fewServices: false, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
     const missing = { missingForNext: missingForNext(1, []), missingForGrowth: missingForGrowth([]) };
     expect(status(35, 1, { ...missing, laborWarning: laborWarning(labor, samples) })).toMatchObject({
       notice: { tone: 'warn', text: '100% of workers have no job. Zone commercial or industrial land beside a road.' },
@@ -138,6 +138,38 @@ describe('milestoneStatus', () => {
     for (let milestone = 1; milestone <= MEGACITY; milestone++) expect(status(100, milestone, { wanted })).toMatchObject({ notice: null, needs: null, advice });
     expect(status(3000, METROPOLIS, { wanted, centralStations: 4, money: 0 }).advice).toBe(advice);
     expect(advice.length).toBeLessThanOrEqual(70);
+  });
+
+  describe('buildings that lack a service', () => {
+    const LINE = '39 of 73 buildings lack a service: see Services in Data.';
+    const lacking = { fewServices: true, unserved: { lacking: 39, total: 73 } };
+    const leftover: NextStep = { firstHome: false, what: 'road', types: ['commercial'], partly: true, at: { x: 1, y: 2 } };
+
+    it('are too many from 10 and a fifth of all on, and until 8 or 15%', () => {
+      const at = (before: boolean, ...cases: [number, number][]) => cases.map(([lack, total]) => fewServices({ lacking: lack, total }, before));
+      expect(at(false, [10, 50], [9, 20], [10, 51], [40, 200], [39, 200])).toEqual([true, false, false, true, false]);
+      expect(at(true, [9, 50], [8, 20], [31, 200], [30, 200], [0, 0])).toEqual([true, false, true, false, false]);
+    });
+
+    it('are the advice from Town on, before what to zone and land left over', () => {
+      for (let milestone = 2; milestone <= MEGACITY; milestone++) {
+        for (const wanted of [ALL_ZONES, ['residential'], ['commercial']] as const) expect(status(100, milestone, { ...lacking, wanted })).toMatchObject({ notice: null, needs: null, advice: LINE });
+        expect(status(100, milestone, { ...lacking, nextStep: leftover })).toMatchObject({ advice: LINE, place: undefined });
+      }
+      expect(status(100, 1, lacking).advice).toBe('Zone more blocks, and give them all four services.');
+      expect(status(100, 2, { ...lacking, fewServices: false }).advice).toBe('Zone more blocks, and give them all four services.');
+      expect(status(100, 5, { ...lacking, unserved: { lacking: 1001, total: 1300 } }).advice).toBe('1,001 of 1,300 buildings lack a service: see Services in Data.');
+    });
+
+    it('wait for a notice, a missing building, unhappiness, a high tax, and a whole zone that cannot fill', () => {
+      expect(status(900, CITY, { ...lacking, laborWarning: 'jobs' })).toMatchObject({ notice: { text: 'jobs' }, advice: null });
+      expect(status(900, CITY, { ...lacking, budgetWarning: 'money' }).advice).toBeNull();
+      expect(status(900, CITY, { ...lacking, missingForNext: ['central_station'] })).toMatchObject({ needs: 'Metropolis also needs: Central Station.', advice: null });
+      expect(status(900, CITY, { ...lacking, slowed: true }).advice).toMatch(/^Unhappy: land value/);
+      expect(status(900, CITY, { ...lacking, slowed: true, lack: 'budget' }).advice).toMatch(/^Unhappy: money/);
+      expect(status(900, CITY, { ...lacking, nextTaxRate: 'high', taxRate: 'high' }).advice).toMatch(/^High tax/);
+      expect(status(900, CITY, { ...lacking, nextStep: { ...leftover, partly: false } }).advice).toBe('The Commercial zone needs a road beside it.');
+    });
   });
 
   it('open jobs that no road joins to the jobless come before more jobs, but not before homes', () => {

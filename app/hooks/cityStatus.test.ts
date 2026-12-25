@@ -49,7 +49,7 @@ class City {
 
   private see(): void {
     const sim = tickUpdate(this.world);
-    this.samples = nextHistory(this.samples, sampleOf(sim));
+    this.samples = nextHistory(this.samples, sampleOf(sim, this.samples.at(-1)));
     this.card = cityStatus(sim, this.samples).milestone;
     const { notice, needs, advice } = this.card;
     for (const text of [needs, advice]) expect(cardLines(text ?? ''), text!).toBeLessThanOrEqual(2);
@@ -360,6 +360,20 @@ describe('the advice from Village on, with every building in place', () => {
     const hill = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, ...FULL).grow(3);
     expect(hill.build([HOMES, 22, 11, 28, 11]).card.advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
     expect(hill.build([BULLDOZE, 22, 11, 28, 11]).card.advice).toBe(MORE_HOMES);
+  });
+
+  it('counts the buildings of a second quarter that no service reaches, until services of its own do', () => {
+    const FAR_STREET: Action[] = [[ROAD, 30, 11, 30, 36], [ROAD, 8, 36, 29, 36]];
+    const city = new City(2).build(...BUILT, [Tool.PARK, 12, 9], ...FULL, ...FAR_STREET, [HOMES, 10, 37, 14, 38], [SHOPS, 15, 37, 17, 38], [INDUSTRY, 18, 37, 19, 38]).grow(3);
+    expect(city.card).toMatchObject({ notice: null, needs: null, advice: '10 of 18 buildings lack a service: see Services in Data.' });
+    // Land left over somewhere is no reason to be silent about it, and a road that is cut matters more.
+    expect(city.build([HOMES, 10, 25, 11, 26]).card.advice).toMatch(/lack a service/);
+    expect(city.build([BULLDOZE, 30, 20]).card).toMatchObject({ notice: { tone: 'bad' }, advice: null });
+    city.build([ROAD, 30, 20], [Tool.POLICE_STATION, 10, 34], [Tool.FIRE_STATION, 12, 34], [Tool.HOSPITAL, 14, 34]);
+    expect(city.card.advice).toMatch(/^10 of 18 buildings lack a service/);
+    const { population } = city;
+    expect(city.build([Tool.SCHOOL, 16, 34]).card.advice).toBe('Some Residential land needs a road beside it.');
+    expect(city.grow(8).population).toBeGreaterThan(population);
   });
 
   it('leads to flat land without a road, not to the slope before it, where a road would not help', () => {
@@ -684,7 +698,8 @@ describe('the unhappy advice', () => {
     for (let tick = 1; tick <= 600; tick++) {
       world.tick();
       if (tick % step !== 0) continue;
-      const sim = tickUpdate(world);
+      // Its far end lacks a service, and that line would hide all but the unhappy ones.
+      const sim = { ...tickUpdate(world), unserved: { lacking: 0, total: 0 } };
       samples = nextHistory(samples, sampleOf(sim));
       if (samples.length > 1 && samples[samples.length - 2].slowed !== samples[samples.length - 1].slowed) turns++;
       const text = cityStatus(sim, samples).milestone.advice;

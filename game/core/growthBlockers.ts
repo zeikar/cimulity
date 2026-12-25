@@ -25,6 +25,21 @@ export function landValueForNextStep(type: BuildingType, level: number): number 
   return landValueNeeded(type, Math.min(level + 1, ZONE_MAX_LEVEL));
 }
 
+/** The services that do not reach a building well enough for it to grow. */
+export function missingServices(world: World, building: Building): ('police' | 'fire' | 'hospital' | 'school')[] {
+  const { x, y } = doorOf(building);
+  const covers = { police: world.getServiceCoverageMap(), fire: world.getFireCoverageMap(), hospital: world.getHospitalCoverageMap(), school: world.getSchoolCoverageMap() };
+  return (['police', 'fire', 'hospital', 'school'] as const).filter((service) => covers[service].getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW);
+}
+
+/** How many of all `total` zone buildings are `lacking` at least one service, as the Services view shows them. */
+export interface Unserved { readonly lacking: number; readonly total: number }
+
+export function unserved(world: World): Unserved {
+  const buildings = [...world.getMap().getBuildings().iterBuildings()];
+  return { lacking: buildings.filter((building) => missingServices(world, building).length > 0).length, total: buildings.length };
+}
+
 /** Empty when nothing is in the way: the building then grows once it has waited long enough. */
 export function growthBlockers(world: World, building: Building): GrowthBlocker[] {
   const { x, y } = doorOf(building);
@@ -38,10 +53,7 @@ export function growthBlockers(world: World, building: Building): GrowthBlocker[
   if (!isBuildingPowered(building, world.getPowerMap())) blockers.push('power');
   if (world.getServiceFundingPerMille() !== FUNDING_FULL_PER_MILLE) blockers.push('unpaid');
   if (!isBuildingWatered(building, world.getWaterMap())) blockers.push('water');
-  if (world.getServiceCoverageMap().getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW) blockers.push('police');
-  if (world.getFireCoverageMap().getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW) blockers.push('fire');
-  if (world.getHospitalCoverageMap().getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW) blockers.push('hospital');
-  if (world.getSchoolCoverageMap().getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW) blockers.push('school');
+  blockers.push(...missingServices(world, building));
   if (world.getLandValue().getValue(x, y) < landValueForNextStep(building.type, building.level)) blockers.push('land-value');
   const demand = world.getDemand()[building.type];
   if (demand <= GROWTH_DEMAND_THRESHOLD) blockers.push('demand');

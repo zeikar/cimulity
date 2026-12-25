@@ -9,6 +9,7 @@ import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, TERRAIN_COST, leastToStart, structureCost, terrainPrice } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
+import type { Unserved } from '@/game/core/growthBlockers';
 import type { NextStep } from '@/game/core/nextStep';
 import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
 import { TAX } from '@/game/core/taxes';
@@ -36,8 +37,8 @@ const UNHAPPY_ADVICE: Record<HappinessLack, string> = {
   tax: 'Unhappy: the tax is high. Lower it in Stats.',
 };
 const LOWER_TAX_ADVICE = 'High tax halves growth: lower it in Stats to grow faster.';
-/** First tier whose advice gives way to it. */
-const UNHAPPY_ADVICE_FROM = 2;
+/** First tier whose advice gives way to it, and to the one about services: below Town the card asks for the first of each. */
+const PROBLEM_ADVICE_FROM = 2;
 
 /** What each tier gives; the last one gives nothing, and has farCity. */
 const REWARD: readonly string[] = [
@@ -51,6 +52,8 @@ export type MilestoneInput = {
   population: number;
   /** See StatsSample. */
   pastGoals: boolean;
+  fewServices: boolean;
+  unserved: Unserved;
   milestone: number;
   money: number;
   /** See StatsSample; held for a while by wantedLately in cityStatus.ts. */
@@ -197,6 +200,11 @@ export function pastLastGoal(population: number, before: boolean): boolean {
   return population >= PEOPLE_AFTER_THE_LAST_TIER.at(-1)! - (before ? 1000 : 0);
 }
 
+/** Whether so many buildings lack a service that it holds the city back. `before`: they did a moment ago; a building more or less must not turn the advice about. */
+export function fewServices({ lacking, total }: Unserved, before: boolean): boolean {
+  return before ? lacking > 8 && lacking > 0.15 * total : lacking >= 10 && lacking >= 0.2 * total;
+}
+
 function goalOf({ population, milestone, pastGoals }: MilestoneInput): Goal {
   const next = MILESTONES[milestone + 1];
   const people = next?.population ?? (pastGoals ? undefined : PEOPLE_AFTER_THE_LAST_TIER.find((target) => population < target));
@@ -292,7 +300,7 @@ function nextWish({ milestone, centralStations, landmarks, landmarkProgress, mon
 }
 
 function isUnhappy({ milestone, slowed, lack }: MilestoneInput): boolean {
-  return slowed && lack !== null && milestone >= UNHAPPY_ADVICE_FROM;
+  return slowed && lack !== null && milestone >= PROBLEM_ADVICE_FROM;
 }
 
 function adviceOf(input: MilestoneInput): string | null {
@@ -303,10 +311,12 @@ function adviceOf(input: MilestoneInput): string | null {
   const roadForJobs = unhappy && lack === 'jobs' && !apart && nextStep?.what === 'road' && !nextStep.types.includes('residential');
   // High is for saving, and every building that is needed stands.
   const tooHigh = input.nextTaxRate === 'high' && canLowerTax(input) && missingBuilding(input) === null;
-  // Land left over beside buildings that stand holds a city back less than unhappiness or a high tax does.
-  if (nextStep !== null && (roadForJobs || !((unhappy || tooHigh) && nextStep.partly))) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
+  const unserved = input.fewServices && input.milestone >= PROBLEM_ADVICE_FROM;
+  // Land left over beside buildings that stand holds a city back less than unhappiness, a high tax or missing services do.
+  if (nextStep !== null && (roadForJobs || !((unhappy || tooHigh || unserved) && nextStep.partly))) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
   if (unhappy) return lack === 'jobs' && apart ? APART : UNHAPPY_ADVICE[lack!];
   if (tooHigh) return LOWER_TAX_ADVICE;
+  if (unserved) return `${formatNumber(input.unserved.lacking)} of ${formatNumber(input.unserved.total)} buildings lack a service: see Services in Data.`;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
   if (apart && !wanted.includes('residential')) return APART;
   return growMore(input);

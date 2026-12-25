@@ -3,7 +3,7 @@ import { WARNING_AFTER_TICKS, laborStatus, laborWarning } from './laborStatus';
 import { nextHistory } from './sampleStats';
 import type { StatsSample } from './sampleStats';
 
-const sample = (tick: number, unemploymentRate: number): StatsSample => ({ tick, population: 0, money: 0, happiness: 0, pastGoals: false, congestion: 0, unemploymentRate, slowed: false, lack: null, wanted: [] });
+const sample = (tick: number, unemploymentRate: number): StatsSample => ({ tick, population: 0, money: 0, happiness: 0, pastGoals: false, fewServices: false, congestion: 0, unemploymentRate, slowed: false, lack: null, wanted: [] });
 /** One sample every `step` ticks up to `to`, all at the same rate. */
 const steady = (rate: number, to = 40, step = 1) => Array.from({ length: Math.floor(to / step) + 1 }, (_, i) => sample(i * step, rate));
 

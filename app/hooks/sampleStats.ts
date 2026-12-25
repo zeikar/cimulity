@@ -12,6 +12,8 @@ export type StatsSample = {
   population: number;
   /** Past the last goal of the card; see pastLastGoal in milestoneStatus.ts. */
   pastGoals: boolean;
+  /** Too many buildings lack a service; see fewServices in milestoneStatus.ts. */
+  fewServices: boolean;
   money: number;
   happiness: number;
   congestion: number;

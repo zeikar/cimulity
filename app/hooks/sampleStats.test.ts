@@ -4,7 +4,7 @@ import { STATS_HISTORY_CAPACITY, StatsSample, nextHistory } from './sampleStats'
 const s = (tick: number, population = 0, money = 0, happiness = 0, congestion = 0, unemploymentRate = 0): StatsSample => ({
   tick,
   population,
-  pastGoals: false,
+  pastGoals: false, fewServices: false,
   money,
   happiness,
   congestion,
