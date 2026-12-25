@@ -8,7 +8,7 @@ import type { ScreenCoord } from '../types/coordinates';
 import { projectTileCornerScreen } from './IsoTransform';
 
 /** World px from sea level down to the lower edge of the cut, and to the bed of water cut open. */
-const EDGE_DEPTH = 40;
+export const EDGE_DEPTH = 40;
 const WATER_DEPTH = 14;
 
 export interface EdgeFace {

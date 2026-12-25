@@ -103,6 +103,26 @@ export function onPaper({ built, street }: Daylight): number {
   return [16, 8, 0].reduce((sum, shift) => sum * 256 + 255 - 3 * Math.round((255 - ((light >> shift) & 255)) / 3), 0);
 }
 
+/** Behind the map: colours from the horizon down to the foot of the window, and what the shadow of the map leaves of them. */
+export interface BackdropLight {
+  top: number;
+  middle: number;
+  foot: number;
+  shadow: number;
+}
+
+/** The horizon has the light that falls on buildings, on cream: rose in the evening. The foot is a deeper sky. */
+const [HORIZON, DEEP] = [0xfff3e8, 0xd2dcea];
+/** At noon, and at night, when hardly any light is left that the map could take. */
+const SHADOW = { day: 0x8c9ab6, night: 0xb4b6cc } as const;
+
+export const backdropAt = ({ sky, built, street }: Daylight): BackdropLight => ({
+  top: mixColor(sky, times(HORIZON, built), 0.45),
+  middle: sky,
+  foot: times(sky, DEEP),
+  shadow: mixColor(SHADOW.day, SHADOW.night, street),
+});
+
 /** The light that makes `to` out of `from`. It can only take away: a channel in which `to` has more stays as it is. */
 export const lightBetween = (from: number, to: number): number =>
   [16, 8, 0].reduce((sum, shift) => sum * 256 + Math.min(255, Math.round((255 * ((to >> shift) & 255)) / Math.max(1, (from >> shift) & 255))), 0);

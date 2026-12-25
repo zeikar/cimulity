@@ -24,8 +24,9 @@ import type { View } from './life/carTraffic';
 import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
+import { Backdrop } from './Backdrop';
 import { BACKGROUND_COLOR } from './visuals/palette';
-import { NOON, daylightAt, mixColor, onPaper, type Daylight } from './visuals/style/daylight';
+import { NOON, backdropAt, daylightAt, mixColor, onPaper, type Daylight } from './visuals/style/daylight';
 import { SUMMER, onSnow, shareOf, snowfallOf } from './visuals/style/seasons';
 import { showDaylight } from './visuals/polygon/lightPicture';
 import { loadSeason } from './visuals/polygon/seasonPictures';
@@ -136,6 +137,7 @@ export class PixiApp {
   private drawnLow = false;
   private readonly clock = new DayClock();
   private phase: Phase | null = null;
+  private backdrop: Backdrop | null = null;
   private streetGlow: StreetGlow | null = null;
   private readonly year = new SeasonClock();
   private seasonPainter: SeasonPainter | null = null;
@@ -227,7 +229,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: ground (terrain → map edge) → street glow → data view → grid → reach → building → overlay → selection.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → data view → grid → reach → building → overlay → selection.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -264,6 +266,9 @@ export class PixiApp {
     this.selectionContainer.sortableChildren = false;
 
     this.groundContainer.addChild(this.terrainContainer, this.mapEdgeContainer);
+    this.backdrop = new Backdrop(this.app.stage);
+    // Pixi draws it while the pictures of the map are still on their way.
+    this.backdrop.showLight(backdropAt(daylightAt(this.clock.hour)));
     this.app.stage.addChild(this.groundContainer);
     this.streetGlow = new StreetGlow(this.app.stage.addChild(new Container()));
     this.app.stage.addChild(this.dataViewContainer);
@@ -340,6 +345,7 @@ export class PixiApp {
         this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom(), this.dataView);
       }
       if (this.camera && this.app) {
+        this.backdrop?.render(this.view(), this.turn.width, this.turn.height);
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
@@ -435,7 +441,7 @@ export class PixiApp {
       this.utilityOverlay!.showLight(paper);
       this.callbacks.onPaperLight(paper);
     }
-    this.app!.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : light.sky;
+    this.backdrop!.showLight(backdropAt(light), viewing ? greyGround : undefined);
   }
 
   /** `still`: none, as in a data view. At one pace for all speeds of the game. */
@@ -772,6 +778,7 @@ export class PixiApp {
 
     this.tileRenderer?.destroy();
     this.gridRenderer?.destroy();
+    this.backdrop?.destroy();
     this.mapEdgeRenderer?.destroy();
     this.reachRenderer?.destroy();
     this.structureRenderer?.destroy();

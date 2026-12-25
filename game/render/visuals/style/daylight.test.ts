@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HOME_WALLS } from './buildingColors';
-import { NOON, daylightAt, isLeafy, lightBetween, times } from './daylight';
+import { NOON, backdropAt, daylightAt, isLeafy, lightBetween, times } from './daylight';
 import { LAWN, LEAF, LEAF_2 } from './sharedColors';
 
 const channels = (color: number) => [16, 8, 0].map((shift) => (color >> shift) & 255);
@@ -32,6 +32,29 @@ describe('the light of a time of day', () => {
   it('fades a lamp in and out over 0.06 hours', () => {
     // Group 0 comes on in the evening and goes out in the morning, group 2 goes out early.
     for (const [group, from] of [[0, 20.1], [0, 5.1], [2, 23.3]]) expect(daylightAt(from + 0.03).lamps[group]).toBeCloseTo(0.5);
+  });
+});
+
+describe('the backdrop', () => {
+  const luma = (color: number) => channels(color).reduce((sum, c, i) => sum + c * [0.3, 0.59, 0.11][i], 0);
+
+  it('is the sky in the middle, a little lighter and warmer above and a little deeper below, at every quarter of an hour', () => {
+    for (const hour of every(0.25)) {
+      const light = daylightAt(hour);
+      const { top, middle, foot, shadow } = backdropAt(light);
+      expect(middle).toBe(light.sky);
+      const warmth = (color: number) => channels(color)[0] - channels(color)[2];
+      expect(warmth(top), `at ${hour}`).toBeGreaterThan(warmth(middle));
+      for (const [a, b] of [[top, middle], [middle, foot]]) {
+        expect(luma(a) - luma(b), `at ${hour}`).toBeGreaterThan(5);
+        expect(luma(a) - luma(b), `at ${hour}`).toBeLessThan(45);
+      }
+      for (const c of channels(shadow)) expect(c).toBeLessThan(255);
+    }
+  });
+
+  it('has a weaker shadow of the map at night', () => {
+    expect(luma(backdropAt(daylightAt(0)).shadow)).toBeGreaterThan(luma(backdropAt(NOON).shadow) + 20);
   });
 });
 
