@@ -26,8 +26,10 @@
  *     demand stays unbadged, since a road/power can't fix them).
  * Water is NEVER shown on empty zones: water gates only level-up/density, not spawn, so an
  * unwatered-but-powered zone still spawns a level-1 building — that building then carries a drop
- * badge until a tower reaches it. Power plants and water towers are structures, not
- * buildings/zones — they never get a badge.
+ * badge until a tower reaches it.
+ *
+ * A plant, water tower or service does nothing until a road touches it. Then the road sign of the zones hangs over
+ * it, at every zoom: one such building can be the reason for all the badges in the city. It is under them, so it hides none.
  *
  * A roof badge warns about its own building, so nothing covers it. Nothing covers a slope sign either:
  * it can stand for a single tile, which the goal card sends the player to look for, and it shows at every
@@ -40,7 +42,10 @@ import { coreOf, turnOf, type BuildingView, type CityView } from '../cityView';
 import type { Turn } from '../turn';
 import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
-import { requiredMilestone } from '@/game/core/milestones';
+import { NEEDED_TO_GROW, requiredMilestone } from '@/game/core/milestones';
+import { touchesRoad } from '@/game/core/roadGraph';
+import type { Silhouette } from '../buildingPick';
+import type { StructureRenderer } from '../StructureRenderer';
 import type { DepthOrder } from '../depthOrder';
 import type { Construction } from '../life/construction';
 import { clamp01 } from '../life/quadWriter';
@@ -51,7 +56,7 @@ import { ISO_CONFIG, tileToScreenWithHeight } from '../IsoTransform';
 import { signPlaces } from './signPlaces';
 import { PAPER } from '../visuals/style/sharedColors';
 import { slopeMarkAt } from '../TileRenderer';
-import type { TileCoord } from '@/game/types/coordinates';
+import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
 import { isZoneType } from '@/game/core/Tile';
 import { classifyEmptyZoneSpawnBlock } from '@/game/core/zoneGrowth';
 import type { BuildingVisualInput } from '../visuals/TileVisual';
@@ -93,6 +98,8 @@ const PLATE_BOLT_SCALE = { x: 1, y: 0.55 } as const;
 const ZONE_SIGN_DOWN_PX = 3;
 /** From the middle of the tile, so that it leaves the mark in the front corner free. */
 const SLOPE_SIGN_UP_PX = 5;
+/** From the highest point of a building without a road to the middle of its sign. */
+const ROOF_SIGN_UP_PX = 8;
 /** Below this zoom the signs are only grit. */
 const ZONE_SIGN_ZOOM = 0.5;
 
@@ -136,6 +143,14 @@ function drawZoneSign(gfx: Graphics, kind: ZoneSignKind): void {
   gfx.fill({ color: line });
 }
 
+/** The highest point of a drawing. The middle of the whole can be beside a tower at one end, over the building behind it. */
+function tipOf({ shapes }: Silhouette): ScreenCoord {
+  const points = shapes.flatMap((shape) => shape.points);
+  const y = Math.min(...points.map((point) => point.y));
+  const top = points.filter((point) => point.y < y + 1).map((point) => point.x);
+  return { x: (Math.min(...top) + Math.max(...top)) / 2, y };
+}
+
 function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   if (kind === 'bolt') drawBolt(gfx);
   else drawDrop(gfx);
@@ -165,19 +180,22 @@ export class UtilityStatusOverlay {
   private glyphKindByBuildingId: Map<number, GlyphKind> = new Map();
   /** On EMPTY zones that can't spawn, keyed by tile index y*width+x in core; `tile`: where the picture shows it. */
   private zoneSignsByTile: Map<number, { gfx: Graphics; kind: ZoneSignKind; tile: TileCoord }> = new Map();
+  /** Over structures that no road touches, by their id. */
+  private readonly offRoadSigns = new Map<number, Graphics>();
   /** Of the city (DepthOrder) when they were placed. */
   private zoneRevision = -1;
   private light = 0xffffff;
 
-  constructor(container: Container, buildingContainer: Container, registry: VisualRegistry) {
+  constructor(container: Container, buildingContainer: Container, registry: VisualRegistry, private readonly structures: Pick<StructureRenderer, 'drawn'>) {
     this.container = container;
     this.buildingContainer = buildingContainer;
     this.registry = registry;
   }
 
-  /** Signs on the ground are paper like the panels. A badge on a roof is a warning light and keeps its colour. */
+  /** Signs are paper like the panels. A badge on a roof is a warning light and keeps its colour. */
   showLight(light: number): void {
     this.light = light;
+    for (const gfx of this.offRoadSigns.values()) gfx.tint = light;
     for (const { gfx } of this.zoneSignsByTile.values()) gfx.tint = light;
   }
 
@@ -244,7 +262,36 @@ export class UtilityStatusOverlay {
       }
     }
 
+    this.renderOffRoadSigns(world, construction);
     this.renderZoneSigns(world, depth, visibleBounds, zoom);
+  }
+
+  private renderOffRoadSigns(world: CityView, construction: Construction): void {
+    const core = coreOf(world);
+    const needed = new Set<number>();
+    for (const { id, type, footprint } of core.getStructureMap().iterStructures()) {
+      if (!NEEDED_TO_GROW.includes(type) || touchesRoad(core.getMap(), footprint)) continue;
+      const drawn = this.structures.drawn(id);
+      const structure = world.getStructureMap().getStructure(id);
+      if (drawn === null || structure === null) continue;
+      needed.add(id);
+      let gfx = this.offRoadSigns.get(id);
+      if (gfx === undefined) {
+        gfx = this.container.addChildAt(new Graphics(), 0);
+        drawZoneSign(gfx, 'road');
+        gfx.tint = this.light;
+        this.offRoadSigns.set(id, gfx);
+      }
+      const { body: { position }, silhouette } = drawn;
+      const tip = tipOf(silhouette);
+      gfx.position.set(position.x + tip.x, position.y + tip.y - ROOF_SIGN_UP_PX);
+      gfx.alpha = clamp01(construction.inUse(structure.anchor) * 5);
+    }
+    for (const [id, gfx] of this.offRoadSigns) {
+      if (needed.has(id)) continue;
+      gfx.destroy();
+      this.offRoadSigns.delete(id);
+    }
   }
 
   /**
@@ -313,6 +360,8 @@ export class UtilityStatusOverlay {
     for (const { gfx } of this.zoneSignsByTile.values()) {
       gfx.destroy();
     }
+    for (const gfx of this.offRoadSigns.values()) gfx.destroy();
+    this.offRoadSigns.clear();
     this.iconsByBuildingId.clear();
     this.glyphKindByBuildingId.clear();
     this.zoneSignsByTile.clear();

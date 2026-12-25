@@ -11,7 +11,96 @@ import { seenFrom } from '../cityView';
 import { screenToTileRaw } from '../IsoTransform';
 import { Construction } from '../life/construction';
 import { Turn } from '../turn';
+import { StructureRenderer } from '../StructureRenderer';
+import { MILESTONES } from '@/game/core/milestones';
+import { footprintCells } from '@/game/core/zoneGrowth';
+import { structureFootprintSize, type StructureType } from '@/game/core/StructureMap';
 import { UtilityStatusOverlay } from './UtilityStatusOverlay';
+
+const NO_STRUCTURES = { drawn: () => null };
+
+describe('the sign over a building that no road touches', () => {
+  const SIZE = 24;
+
+  /** A city with these structures, the first one's corner on 2, 2, each on ground of its own. */
+  function scene(types: readonly StructureType[], direction: 0 | 1 | 2 | 3 = 0) {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    world.setMilestone(MILESTONES.length - 1);
+    const place = (type: StructureType, i: number) => {
+      const anchor = { x: 2 + 5 * (i % 4), y: 2 + 5 * Math.floor(i / 4) };
+      return world.getStructureMap().addStructure({ type, anchor, footprint: footprintCells({ ...anchor, ...structureFootprintSize(type) }) })!;
+    };
+    const structures = types.map(place);
+    const buildings = new Container();
+    const above = new Container();
+    const registry = buildPixiAppRegistry();
+    const construction = new Construction();
+    const tiles = new TileRenderer(new Container(), buildings, registry, construction);
+    const drawn = new StructureRenderer(buildings, construction);
+    const overlay = new UtilityStatusOverlay(above, buildings, registry, drawn);
+    const city = seenFrom(world, new Turn(direction, SIZE, SIZE));
+    const render = (zoom = 1) => {
+      tiles.markDirty();
+      tiles.render(city);
+      drawn.render(city, tiles.getDepthOrder());
+      overlay.render(city, tiles.getDepthOrder(), undefined, construction, zoom);
+      return above.children.filter(({ visible, alpha }) => visible && alpha > 0);
+    };
+    return { world, structures, above, construction, drawn, overlay, city, render };
+  }
+
+  it.each([['power_plant', 1], ['water_tower', 1], ['police_station', 1], ['fire_station', 1], ['hospital', 1], ['school', 1],
+    ['park', 0], ['central_station', 0], ['botanical_garden', 0], ['sky_tower', 0]] as const)('%s has %i', (type, signs) => {
+    const { render, overlay, above } = scene([type]);
+    expect(render()).toHaveLength(signs);
+    expect(render(0.2)).toHaveLength(signs);
+    overlay.destroy();
+    expect(above.children).toHaveLength(0);
+  });
+
+  it.each([0, 1, 2, 3] as const)('hangs just above each of them, seen from side %i, until a road touches it', (direction) => {
+    const { world, structures, drawn, render } = scene(['power_plant', 'police_station'], direction);
+    const places = () => render().map(({ x, y }) => [x, y].map(Math.round)).sort((a, b) => a[0] - b[0]);
+    const topOf = ({ id }: { id: number }) => {
+      const { body, silhouette: { shapes } } = drawn.drawn(id)!;
+      const points = shapes.flatMap((shape) => shape.points);
+      const y = Math.min(...points.map((point) => point.y));
+      // The mouth of a chimney is round, the lamp of the police pointed.
+      const top = points.filter((point) => point.y < y + 1).map((point) => point.x);
+      return [body.x + (Math.min(...top) + Math.max(...top)) / 2, body.y + y - 8].map(Math.round);
+    };
+    expect(places()).toEqual(structures.map(topOf).sort((a, b) => a[0] - b[0]));
+    // A road at a corner does not touch it.
+    world.getMap().setTile(1, 1, createTile(1, 1, TileType.ROAD));
+    expect(places()).toHaveLength(2);
+    world.getMap().setTile(1, 2, createTile(1, 2, TileType.ROAD));
+    expect(places()).toEqual([topOf(structures[1])]);
+    world.getMap().setTile(1, 2, createTile(1, 2, TileType.GRASS));
+    expect(places()).toHaveLength(2);
+    world.getStructureMap().removeStructure(structures[0].id);
+    expect(places()).toEqual([topOf(structures[1])]);
+  });
+
+  it.each([0, 2] as const)('waits until the building is up, seen from side %i', (direction) => {
+    const { structures: [{ id }], drawn, construction, city, render } = scene(['fire_station'], direction);
+    drawn.markTilesChanged([city.getStructureMap().getStructure(id)!.anchor]);
+    construction.step(0, true);
+    expect(render()).toHaveLength(0);
+    construction.step(60, true);
+    expect(render()).toHaveLength(1);
+  });
+
+  it('lies under the badges, and takes the light of the hour, which they do not', () => {
+    const { world, above, overlay, render } = scene(['police_station']);
+    world.getMap().getBuildings().addBuilding({
+      type: 'residential', level: 1, density: 0, age: 0, abandoned: false, frontage: 'S',
+      anchor: { x: 3, y: 4 }, footprint: [{ x: 3, y: 4 }], structureRect: { x: 3, y: 4, w: 1, h: 1 },
+    });
+    render();
+    overlay.showLight(0x8090c0);
+    expect(above.children.map(({ tint }) => tint)).toEqual([0x8090c0, 0xffffff]);
+  });
+});
 
 describe('UtilityStatusOverlay', () => {
   it('sorts the icon of an empty zone with the buildings, and keeps a roof badge above them all', () => {
@@ -27,7 +116,7 @@ describe('UtilityStatusOverlay', () => {
     const roofs = new Container();
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);
-    const overlay = new UtilityStatusOverlay(roofs, buildings, registry);
+    const overlay = new UtilityStatusOverlay(roofs, buildings, registry, NO_STRUCTURES);
     const render = () => {
       tiles.markDirty();
       tiles.render(world);
@@ -63,7 +152,7 @@ describe('UtilityStatusOverlay', () => {
     const registry = buildPixiAppRegistry();
     const construction = new Construction();
     const tiles = new TileRenderer(new Container(), buildings, registry, construction);
-    const overlay = new UtilityStatusOverlay(roofs, buildings, registry);
+    const overlay = new UtilityStatusOverlay(roofs, buildings, registry, NO_STRUCTURES);
     const badge = (seconds: number) => {
       construction.step(seconds, true);
       tiles.render(world);
@@ -94,7 +183,7 @@ describe('UtilityStatusOverlay', () => {
     const [mount, badge] = [vi.spyOn(visual, 'mount'), vi.spyOn(visual, 'getBadgePoint')];
     const buildings = new Container();
     const tiles = new TileRenderer(new Container(), buildings, registry);
-    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry);
+    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry, NO_STRUCTURES);
     tiles.render(world);
     overlay.render(world, tiles.getDepthOrder(), undefined, new Construction());
     // The street has no say in it.
@@ -120,7 +209,7 @@ describe('UtilityStatusOverlay', () => {
     const buildings = new Container();
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);
-    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry);
+    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry, NO_STRUCTURES);
     tiles.render(city);
     overlay.render(city, tiles.getDepthOrder(), undefined, new Construction());
     const height = world.getTerrain().getRenderHeight(0, 0);
@@ -146,7 +235,7 @@ describe('UtilityStatusOverlay', () => {
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);
     const above = new Container();
-    const overlay = new UtilityStatusOverlay(above, buildings, registry);
+    const overlay = new UtilityStatusOverlay(above, buildings, registry, NO_STRUCTURES);
     const icons = (zoom?: number) => {
       tiles.markDirty();
       tiles.render(world);

@@ -112,7 +112,7 @@ class Picture {
   readonly tiles = new TileRenderer(this.ground, this.buildings, this.registry, this.construction);
   readonly structures = new StructureRenderer(this.buildings, this.construction);
   private readonly decorations = new DecorationRenderer(this.buildings);
-  private readonly overlay = new UtilityStatusOverlay(this.badges, this.buildings, this.registry);
+  private readonly overlay = new UtilityStatusOverlay(this.badges, this.buildings, this.registry, this.structures);
   private turn = new Turn(0, SIZE, SIZE);
 
   constructor(private readonly world: World) {}

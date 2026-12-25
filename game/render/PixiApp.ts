@@ -289,7 +289,7 @@ export class PixiApp {
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
     this.scaffoldRenderer = new ScaffoldRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
-    this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry);
+    this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry, this.structureRenderer);
     this.selectionRenderer = new SelectionRenderer(this.selectionContainer);
     this.hoverOutline = new BuildingOutline(this.buildingContainer, HOVER_COLOR);
     this.selectedOutline = new BuildingOutline(this.buildingContainer, SELECTED_COLOR);
