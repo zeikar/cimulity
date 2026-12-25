@@ -109,7 +109,9 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
   // Tools that neither pave, zone nor build shape no ground of their own here.
   if (tool !== Tool.ROAD && !(tool in ZONE_TILE) && !isStructureType(tool)) return { refused, ground: [] };
   if (tiles.length > 1 && tool !== Tool.ROAD) {
-    const { writes, misfits } = gradeLand(world, open);
+    // Land of another use ends a lot, unless this drag gives it the new one. A park may lie behind any.
+    const zone = ZONE_TILE[tool], dragged = new Set(tiles.filter((tile) => !refused.has(tile)).map(({ x, y }) => `${x},${y}`));
+    const { writes, misfits } = gradeLand(world, open, ({ type, x, y }) => !zone || type === zone || dragged.has(`${x},${y}`));
     for (const tile of misfits) refused.set(tile, 'slope');
     return { refused, ground: writes };
   }

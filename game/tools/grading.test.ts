@@ -225,6 +225,45 @@ describe('gradeLand', () => {
     const [slope, level] = [{ x: 0, y: 1 }, { x: 1, y: 2 }];
     expect(gradeLand(world, [slope, level])).toEqual({ writes: [], misfits: new Set([slope]) });
   });
+
+  // Three streets that end one step below a plain once lifted a strip each: 12 of 32 tiles for 6,510, where 22 were level.
+  it('spoils no plain for the strip ahead of a street that ends below it, but lowers it for a street along it', () => {
+    const rows = ['1111111', '1111111', ...Array<string>(7).fill('2222222')];
+    const ends = worldOf(rows);
+    for (const x of [1, 4]) pave(ends, x, 0);
+    expect(gradeLand(ends, box(0, 1, 5, 7))).toEqual({ writes: [], misfits: new Set(box(0, 1, 5, 1)) });
+    const along = worldOf(rows);
+    for (let x = 0; x < 6; x++) pave(along, x, 0);
+    const ground = gradeLand(along, box(0, 1, 5, 7));
+    expect(names(ground.misfits)).toEqual(names(box(0, 5, 5, 5)));
+    expect(after(along, ground)).toEqual([...Array<string>(6).fill('1111111'), ...rows.slice(6)]);
+  });
+
+  it('gives up only the piece of ground that does not pay', () => {
+    const world = worldOf(['1'.repeat(17), '1'.repeat(17), ...Array<string>(7).fill('2'.repeat(17))]);
+    pave(world, 13, 0);
+    for (let x = 0; x < 6; x++) pave(world, x, 0);
+    const { writes, misfits } = gradeLand(world, box(0, 1, 15, 4));
+    expect(Math.max(...writes.map(({ vx }) => vx))).toBe(6);
+    expect(names(misfits)).toEqual(names([...box(6, 1, 15, 1), ...box(6, 2, 6, 4)]));
+  });
+
+  it('spoils no level tile for less than two that a building can take', () => {
+    const world = worldOf(['111', '111', '122', '122', '122']);
+    pave(world, 0, 0);
+    const [first, second, level] = [{ x: 0, y: 1 }, { x: 0, y: 2 }, { x: 1, y: 2 }];
+    expect(gradeLand(world, [first, level])).toEqual({ writes: [], misfits: new Set([first]) });
+    expect(gradeLand(world, [first, second, level])).toEqual({ writes: [2, 3].map((vy) => ({ vx: 1, vy, height: 1 })), misfits: new Set([level]) });
+  });
+
+  it('counts no land behind a zone that is not of the same lot', () => {
+    const world = worldOf(['111', '111', '111', '121', '111']);
+    for (let x = 0; x < 2; x++) {
+      pave(world, x, 0);
+      pave(world, x, 1, TileType.ZONE_INDUSTRIAL);
+    }
+    expect(gradeLand(world, box(0, 2, 1, 2), () => false).writes).toEqual([]);
+  });
 });
 
 describe('gradeBuilding', () => {

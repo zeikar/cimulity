@@ -12,6 +12,7 @@ import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
 import { MILESTONES, RAIL_FROM, requiredMilestone } from '../core/milestones';
 import { isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { createRng } from '../core/prng';
+import { classifyEmptyZoneSpawnBlock } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
 
 /** Everything unlocked, so these tests exercise placement rules rather than the milestone locks. */
@@ -2339,6 +2340,69 @@ describe('the ground under what is built', () => {
     // Every tool but Rail did shape ground, also under tracks.
     expect([...shaped.keys()].sort()).toEqual([...new Set(tools)].filter((tool) => tool !== Tool.RAIL).sort());
     expect(overTracks).toBeGreaterThan(10);
+  });
+
+  it('on 20 generated maps leaves a drag of homes no fewer tiles than were level, and tilts one only for two more that a building can take', () => {
+    const size = 40;
+    let shaped = 0, tilted = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const world = new World(size, size, { regenerate: false });
+      world.reset({ seed });
+      unlocked(world);
+      const next = createRng(seed);
+      const pick = (n: number) => Math.floor(next() * n);
+      const map = world.getMap();
+      const isFree = ({ x, y }: TileCoord) => [TileType.GRASS, TileType.DIRT].includes(map.getTile(x, y)!.type) && !world.isWater(x, y);
+      const isLevel = ({ x, y }: TileCoord) => world.canBuildAt(x, y, 1, 1);
+      for (let i = 0; i < 12; i++) {
+        world.setMoney(1_000_000);
+        const [x, y] = [pick(size - 12), pick(size - 12)];
+        executeDrag(Tool.ROAD, { x, y }, i % 2 ? { x: x + 11, y } : { x, y: y + 11 }, world);
+      }
+      for (let i = 0; i < 12; i++) {
+        world.setMoney(1_000_000);
+        const roads = [...map.iterateTiles()].filter(({ type }) => type === TileType.ROAD);
+        const road = roads[pick(roads.length)];
+        const start = { x: Math.max(0, road.x - pick(8)), y: Math.max(0, road.y - pick(8)) };
+        const end = { x: Math.min(size - 1, start.x + 3 + pick(8)), y: Math.min(size - 1, start.y + 3 + pick(8)) };
+        const plan = planAction(Tool.ZONE_RESIDENTIAL, start, end, world);
+        const free = [...map.iterateTiles()].filter((tile) => tile.x >= start.x && tile.x <= end.x && tile.y >= start.y && tile.y <= end.y && isFree(tile));
+        const level = free.filter(isLevel);
+        /** The same drag without the ground, and with it. */
+        const [bare, done] = [false, true].map((digs) => {
+          const copy = new World(size, size, { regenerate: false });
+          deserializeWorldInto(copy, serializeWorld(world));
+          if (digs) executeDrag(Tool.ZONE_RESIDENTIAL, start, end, copy);
+          else for (const tile of level) copy.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, TileType.ZONE_RESIDENTIAL));
+          const zoned = free.filter((tile) => copy.getMap().getTile(tile.x, tile.y)!.type === TileType.ZONE_RESIDENTIAL);
+          return { zoned: zoned.length, usable: zoned.filter((tile) => classifyEmptyZoneSpawnBlock(tile, copy, () => true) === null).length, tilted: level.filter((tile) => !copy.canBuildAt(tile.x, tile.y, 1, 1)).length };
+        });
+        const label = `map ${seed}, ${start.x},${start.y} to ${end.x},${end.y}`;
+        expect(done.zoned, label).toBeGreaterThanOrEqual(bare.zoned);
+        expect(done.usable - bare.usable, label).toBeGreaterThanOrEqual(Math.max(plan.groundCost > 0 ? 1 : 0, 2 * done.tilted));
+        if (plan.groundCost > 0) shaped++;
+        tilted += done.tilted;
+        // Some of it stays, so later boxes meet land zoned before.
+        if (i % 3 === 0) executeDrag(Tool.ZONE_RESIDENTIAL, start, end, world);
+      }
+    }
+    expect(shaped).toBeGreaterThan(50);
+    expect(tilted).toBeGreaterThan(20);
+  });
+
+  it('is dug for a zone only where a lot of its own can reach, for a park behind any', () => {
+    const drag = (tool: Tool, from: number) => {
+      const world = makeWorld(8);
+      executeDrag(Tool.ROAD, { x: 0, y: 0 }, { x: 6, y: 0 }, world);
+      executeDrag(Tool.ZONE_INDUSTRIAL, { x: 0, y: 1 }, { x: 6, y: 1 }, world);
+      world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+      return planAction(tool, { x: 0, y: from }, { x: 6, y: 2 }, world).ground.length;
+    };
+    expect(drag(Tool.ZONE_INDUSTRIAL, 2)).toBe(1);
+    expect(drag(Tool.PARK, 2)).toBe(1);
+    expect(drag(Tool.ZONE_RESIDENTIAL, 2)).toBe(0);
+    // This one gives the first row the same use.
+    expect(drag(Tool.ZONE_RESIDENTIAL, 1)).toBe(1);
   });
 });
 
