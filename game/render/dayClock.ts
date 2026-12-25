@@ -37,7 +37,10 @@ export class DayClock {
   /** `atOnce`: without the run, as at the start and with reduced motion. */
   choose(daytime: Daytime, atOnce = false): void {
     this.daytime = daytime;
-    this.goal = null;
+    // A run back to the day goes on to the morning, or time would pass from the end of the day and the dusk begin at once.
+    if (daytime !== 'passes' || this.goal !== DAY.to) this.goal = null;
+    // The same where night was asked for in this very frame.
+    if (daytime === 'day' && this.hour === DAY.to) this.hour = DAY.from;
     const { hour } = this;
     // Where it is that light already, the clock just stands.
     if (daytime === 'passes' || (daytime === 'day' ? isDay(hour) : isNight(hour))) return;

@@ -47,6 +47,19 @@ describe('the clock of the day', () => {
     expect(clock.hour).toBe(7.2);
   });
 
+  it.each([[90, 72], [36, 27], [18, 18], [1, 1], [0, 0], [30, 0]])('begins a whole day after three quick presses by day, %d and %d frames apart', (toSecond, toThird) => {
+    const clock = at(10);
+    const run = (frames: number) => { for (let i = 0; i < frames; i++) clock.step(1 / 60, 1); };
+    clock.next();
+    run(toSecond);
+    clock.next();
+    run(toThird);
+    expect(clock.next()).toBe('passes');
+    run(122);
+    expect(clock.hour).toBeGreaterThanOrEqual(7.2);
+    expect(clock.hour).toBeLessThan(7.3);
+  });
+
   it('is there at once where nothing may move, and a stored choice is given up by the next press', () => {
     const clock = new DayClock();
     clock.choose('night', true);
