@@ -6,7 +6,7 @@ import type { ScreenCoord } from '@/game/types/coordinates';
 import { afterText, refusalText } from '@/app/hooks/actionText';
 
 const SHOWN_MS = 3000;
-/** What holds the ground and the two steps out take longer to read, and a missing road is still missing after 3 s. */
+/** What holds the ground or what it costs to level, and the ways out, take longer to read, and a missing road is still missing after 3 s. */
 const LONG_SHOWN_MS = 7000;
 
 export interface RefusalBubbleProps {
@@ -24,7 +24,8 @@ export interface RefusalBubbleProps {
 export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProps) {
   useEffect(() => {
     if (refused === null) return;
-    const timer = setTimeout(onDone, refused.plan.hold || refused.plan.reason === null ? LONG_SHOWN_MS : SHOWN_MS);
+    const { hold, levelCost, reason } = refused.plan;
+    const timer = setTimeout(onDone, hold || levelCost !== null || reason === null ? LONG_SHOWN_MS : SHOWN_MS);
     return () => clearTimeout(timer);
   }, [refused, onDone]);
 
