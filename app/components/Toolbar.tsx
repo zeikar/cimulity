@@ -5,7 +5,7 @@
 
 import { Tool, TOOL_KEYS } from '@/game/tools';
 import { lockedToolMessage, onToolbar, toolLockedUntil } from '@/app/hooks/milestoneStatus';
-import { TOOL_GROUPS, TOOL_INFO, shortPrice, tooDear, toolLabel } from '@/app/hooks/toolInfo';
+import { TOOL_GROUPS, TOOL_INFO, shortPrice, standsAlready, tooDear, toolLabel } from '@/app/hooks/toolInfo';
 import type { ToolCity, ToolGroup } from '@/app/hooks/toolInfo';
 import { Glyph, ToolIcon } from './icons';
 import { BUTTON, ON } from './ui';
@@ -30,6 +30,7 @@ function ToolButton({ tool, held, fresh, crowded, money, city, onToolChange }: {
   const cost = TOOL_INFO[tool].cost(city);
   const key = TOOL_KEYS[tool];
   const lockedUntil = toolLockedUntil(tool, city.milestone);
+  const stands = standsAlready(tool, city);
   // A key takes a landmark in hand also before it is earned, and once it stands.
   const locked = lockedToolMessage(tool, city, []) !== null;
   // Amber, not the usual green: a locked tool is held, but it cannot build.
@@ -42,14 +43,14 @@ function ToolButton({ tool, held, fresh, crowded, money, city, onToolChange }: {
       aria-label={toolLabel(tool, city, lockedUntil)}
       aria-pressed={held}
       aria-keyshortcuts={key}
-      title={`${name} (${key})${lockedUntil !== null ? `: unlocks at ${lockedUntil}` : ''}`}
+      title={`${name} (${key})${stands ? ': stands already' : lockedUntil !== null ? `: unlocks at ${lockedUntil}` : ''}`}
       onClick={() => onToolChange(tool)}
     >
       <ToolIcon tool={tool} className={locked ? 'grayscale' : ''} />
       <span className={`absolute top-0 left-[3px] text-[11px] max-[56rem]:hidden ${quiet('text-dim')}`}>{key}</span>
       {locked && <span className="absolute top-px right-px text-warn"><Glyph name="lock" className="size-3.5" /></span>}
       <span className="tracking-[-0.02em] whitespace-nowrap max-xl:hidden">{short}</span>
-      {tool !== Tool.SELECT && <span className={quiet(tooDear(tool, city, money) ? 'font-bold text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
+      {tool !== Tool.SELECT && !stands && <span className={quiet(tooDear(tool, city, money) ? 'font-bold text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
     </button>
   );
 }

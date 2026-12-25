@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { afterText, refusalText, stripText } from './actionText';
 import { TOOL_INFO } from './toolInfo';
 import { World } from '@/game/core/World';
-import type { LandmarkType } from '@/game/core/StructureMap';
+import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
 import { executeClick, executeDrag, planAction } from '@/game/engine';
 import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import { lockedToolMessage } from './milestoneStatus';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
-const NEW = { centralStations: 0, milestone: 0, population: 0, money: 1_000_000, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
+const NEW = { centralStations: 0, milestone: 0, population: 0, money: 1_000_000, missingForNext: [], landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
@@ -56,9 +56,9 @@ describe('stripText', () => {
   describe('on a landmark', () => {
     const EARNED = { ...NEW, milestone: 4, population: 3000, landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 } };
     const TOWER = 'Buildings within 12 tiles can grow denser.';
-    const says = (tool: Tool, fields: Partial<Omit<typeof EARNED, 'landmarks'>> & { landmarks?: LandmarkType[] }, p: ActionPlan | null = null) => {
+    const says = (tool: Tool, fields: Partial<Omit<typeof EARNED, 'landmarks' | 'missingForNext'>> & { landmarks?: LandmarkType[]; missingForNext?: StructureType[] }, p: ActionPlan | null = null) => {
       const city = { ...EARNED, ...fields };
-      const { tone, text } = stripText(tool, city, p, lockedToolMessage(tool, city, []))!;
+      const { tone, text } = stripText(tool, city, p, lockedToolMessage(tool, city, city.missingForNext))!;
       return [tone, text];
     };
 
@@ -85,15 +85,17 @@ describe('stripText', () => {
       expect(says(Tool.SKY_TOWER, { landmarks: ['sky_tower'] })).toEqual(['warn', 'Sky Tower stands already: a city has only one.']);
     });
 
-    it('names the tier before a Metropolis, and in a City nothing else', () => {
-      expect(says(Tool.SKY_TOWER, { milestone: 1 })).toEqual(['warn', `Sky Tower unlocks at Metropolis, after City. Costs 400,000. ${TOWER}`]);
-      expect(says(Tool.SKY_TOWER, { milestone: 3, population: 1200 })).toEqual(['warn', 'Sky Tower unlocks at Metropolis: population 1,200 / 2,500.']);
+    it('names the tier before a Metropolis, and in a City that lacks a building only what is missing', () => {
+      expect(says(Tool.SKY_TOWER, { milestone: 1, missingForNext: ['school'] })).toEqual(['warn', `Sky Tower unlocks at Metropolis, after City. Costs 400,000. ${TOWER}`]);
+      expect(says(Tool.SKY_TOWER, { milestone: 3, population: 1200 })).toEqual(['warn', `Sky Tower unlocks at Metropolis: population 1,200 / 2,500. Costs 400,000. ${TOWER}`]);
+      expect(says(Tool.SKY_TOWER, { milestone: 3, population: 1200, missingForNext: ['central_station'] })).toEqual(['warn', 'Sky Tower unlocks at Metropolis: population 1,200 / 2,500. Metropolis also needs: Central Station.']);
     });
 
     it('stays within two lines of a phone', () => {
       const lengths = [Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER].flatMap((tool) => [0, 1, 3, 4].flatMap((milestone) =>
-        [0, 999].map((short) => says(tool, { milestone, population: 2499, money: short * 800, landmarks: [tool === Tool.SKY_TOWER ? 'botanical_garden' : 'sky_tower'], landmarkProgress: { skyscraperJobs: 400 - Number(short === 0), parkResidents: 2000 - Number(short === 0) } })[1].length)));
-      expect(Math.max(...lengths)).toBeLessThanOrEqual(116);
+        [0, 999].map((short) => says(tool, { milestone, population: 2499, money: short * 800, missingForNext: short === 0 ? ['central_station'] : [], landmarks: [tool === Tool.SKY_TOWER ? 'botanical_garden' : 'sky_tower'], landmarkProgress: { skyscraperJobs: 400 - Number(short === 0), parkResidents: 2000 - Number(short === 0) } })[1].length)));
+      // The longest, the Garden in a City, fills 364 and 357 of the 366 px at a width of 390 px.
+      expect(Math.max(...lengths)).toBeLessThanOrEqual(119);
     });
 
     it('names the ground in the price', () => {

@@ -4,6 +4,7 @@ import type { TileText } from './tileText';
 import { TOOL_INFO } from './toolInfo';
 import { LEVEL_THRESHOLDS } from '@/game/core/growthConstants';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
+import { METROPOLIS } from '@/game/core/milestones';
 import { World } from '@/game/core/World';
 import type { StructureType } from '@/game/core/StructureMap';
 import { TileType, createTile } from '@/game/core/Tile';
@@ -72,6 +73,12 @@ describe('tileText on a building', () => {
     [['density-demand'], 'plain', 'Fully grown for now. It gets denser when demand is high, or near a Central Station.'],
   ])('%j', (blockers, tone, text) => {
     expect(line(home(blockers))).toEqual({ tone, text });
+  });
+
+  it('names the Sky Tower beside the station from Metropolis on', () => {
+    const grown = home(['density-demand'], { level: 5 });
+    expect(line(grown, METROPOLIS - 1).text).toBe('Fully grown for now. It gets denser when demand is high, or near a Central Station.');
+    expect(line(grown, METROPOLIS).text).toBe('Fully grown for now. It gets denser when demand is high, or near a Central Station or the Sky Tower.');
   });
 
   it('says how a fully grown building joins, and what a narrow shop gains by it', () => {

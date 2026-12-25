@@ -1,11 +1,11 @@
 // actionText: every sentence about the tool in hand and what it would do. Pure, so the wording stays under test.
 
-import type { ActionPlan } from '@/game/engine';
+import type { ActionPlan, TickUpdate } from '@/game/engine';
 import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import { Tool } from '@/game/tools';
-import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
+import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, standsAlready, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
 type Reason = NonNullable<ActionPlan['reason']>;
@@ -156,12 +156,18 @@ export interface StripText {
   touchHint?: string;
 }
 
+/** What the strip reads of a TickUpdate. */
+export type StripCity = ToolCity & Pick<TickUpdate, 'money' | 'missingForNext'>;
+
 /** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map. */
-export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: ActionPlan | null, lockedText: string | null): StripText | null {
+export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
-  // What a landmark gives is worth knowing before it is earned and paid for. In a City the sentence already takes both lines of a phone.
-  if (lockedText !== null && isLandmark(tool)) return { tone: 'warn', text: city.landmarks.includes(tool) || city.milestone === METROPOLIS - 1 ? lockedText : `${lockedText} Costs ${description(city)}` };
+  if (lockedText !== null && isLandmark(tool)) {
+    // What a landmark gives is worth knowing before it is earned and paid for. But a sentence that names missing buildings, as in a City, already takes both lines of a phone.
+    const full = city.milestone === METROPOLIS - 1 && city.missingForNext.length > 0;
+    return { tone: 'warn', text: full || standsAlready(tool, city) ? lockedText : `${lockedText} Costs ${description(city)}` };
+  }
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, tool === Tool.RAIL ? ' a tile' : '')}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {

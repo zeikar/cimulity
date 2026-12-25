@@ -148,7 +148,7 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
       return warn(`Not growing. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, building, needed, milestone)}`);
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
-    case 'density-demand': return plain(`Fully grown for now. It gets denser when demand is high, or near a Central Station.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
+    case 'density-demand': return plain(`Fully grown for now. It gets denser when demand is high, or near a Central Station${toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ' or the Sky Tower' : ''}.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
   }
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TOOL_GROUPS, TOOL_INFO, formatNumber, percentDown, serviceReach, shortPrice, toolLabel } from './toolInfo';
+import type { ToolCity } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
 import { isLandmark } from '@/game/core/StructureMap';
 import { World } from '@/game/core/World';
@@ -120,6 +121,12 @@ describe('toolLabel', () => {
     expect(toolLabel(Tool.POLICE_STATION, NEW, null)).toBe('Police, 800, then 160 a month');
     expect(toolLabel(Tool.POLICE_STATION, NEW, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
     expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 324,000, then 600 a month');
+  });
+
+  it('names no price of a landmark that stands, but the double price of the other one', () => {
+    const city: ToolCity = { ...NEW, milestone: 4, landmarks: ['botanical_garden'] };
+    expect(toolLabel(Tool.BOTANICAL_GARDEN, city, null)).toBe('Botanical Garden, stands already');
+    expect(toolLabel(Tool.SKY_TOWER, city, null)).toBe('Sky Tower, 800,000');
   });
 });
 

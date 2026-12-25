@@ -6,7 +6,7 @@ import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/L
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { METROPOLIS } from '@/game/core/milestones';
-import { isStructureType } from '@/game/core/StructureMap';
+import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { LandmarkType } from '@/game/core/StructureMap';
 import { BULLDOZE_COST, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
@@ -152,9 +152,15 @@ export const TOOL_GROUPS: readonly { name: ToolGroup; tools: readonly Tool[] }[]
   return [...groups].map(([name, tools]) => ({ name, tools }));
 })();
 
+/** Whether `tool` is a landmark that stands. It has no price then: a city has only one, and the cost would count it as the other. */
+export function standsAlready(tool: Tool, { landmarks }: ToolCity): boolean {
+  return isLandmark(tool) && landmarks.includes(tool);
+}
+
 /** What a screen reader says for the button of `tool`; `lockedUntil` is the tier that unlocks it. */
 export function toolLabel(tool: Tool, city: ToolCity, lockedUntil: string | null): string {
   const { name, cost, upkeep } = TOOL_INFO[tool];
+  if (standsAlready(tool, city)) return `${name}, stands already`;
   const price = tool === Tool.SELECT ? '' : `, ${priceText(cost(city), upkeep)}`;
   return `${name}${price}${lockedUntil === null ? '' : `, unlocks at ${lockedUntil}`}`;
 }
