@@ -202,9 +202,6 @@ export class PixiApp {
     // Only now: destroy() throws on an Application whose init() failed.
     this.app = app;
 
-    this.app.canvas.style.display = 'block';
-    container.appendChild(this.app.canvas);
-
     // Without a context Pixi throws as soon as it needs a new program, as for a data view, and after that no frame ever follows.
     this.app.canvas.addEventListener('webglcontextlost', () => this.app?.stop());
     this.app.renderer.runners.contextChange.add({ contextChange: () => {
@@ -267,8 +264,11 @@ export class PixiApp {
 
     this.groundContainer.addChild(this.terrainContainer, this.mapEdgeContainer);
     this.backdrop = new Backdrop(this.app.stage);
-    // Pixi draws it while the pictures of the map are still on their way.
+    // It is what shows while the pictures of the map are on their way. Drawn before the canvas is in the page, where it would be black without a picture.
     this.backdrop.showLight(backdropAt(daylightAt(this.clock.hour)));
+    this.app.render();
+    this.app.canvas.style.display = 'block';
+    container.appendChild(this.app.canvas);
     this.app.stage.addChild(this.groundContainer);
     this.streetGlow = new StreetGlow(this.app.stage.addChild(new Container()));
     this.app.stage.addChild(this.dataViewContainer);
