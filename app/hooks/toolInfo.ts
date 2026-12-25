@@ -95,7 +95,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     group: 'Road',
     cost: () => ROAD_COST,
     upkeep: ROAD_UPKEEP,
-    description: () => `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Carries power, water and services.`,
+    description: () => `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Drag a street; it carries power, water and services.`,
   },
   [Tool.RAIL]: {
     name: 'Rail',
@@ -104,8 +104,8 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     upkeep: RAIL_UPKEEP,
     description: () => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another, above roads, water and hills.`,
   },
-  [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
-  // These two and Level fill two lines with the touch hint on a phone 390 px wide; one more word makes it three.
+  [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here. Drag to fill a block.'),
+  // Road, all three zones and Level fill two lines with the touch hint on a phone 390 px wide; one more word makes it three.
   [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles gain land value.`),
   [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles lose land value.`),
   [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => 'Powers buildings beside its roads.'),

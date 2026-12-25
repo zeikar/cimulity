@@ -30,7 +30,7 @@ describe('stripText', () => {
 
   it('names and describes every other tool', () => {
     for (const tool of TOOLS) expect(stripText(tool, NEW, null, null)).toMatchObject({ tone: 'plain', text: `${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description(NEW)}` });
-    expect(stripText(Tool.ROAD, NEW, null, null)?.text).toBe('Road 10 a tile, then 2 a month. Carries power, water and services.');
+    expect(stripText(Tool.ROAD, NEW, null, null)?.text).toBe('Road 10 a tile, then 2 a month. Drag a street; it carries power, water and services.');
   });
 
   it('quotes the price the next Central Station has now', () => {

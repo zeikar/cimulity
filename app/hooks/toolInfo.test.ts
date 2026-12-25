@@ -74,9 +74,9 @@ describe('TOOL_INFO', () => {
   });
 
   it.each([
-    [Tool.ROAD, '10 a tile, then 2 a month. Carries power, water and services.'],
+    [Tool.ROAD, '10 a tile, then 2 a month. Drag a street; it carries power, water and services.'],
     [Tool.RAIL, '500 a tile, then 15 a month. Drag from one Central Station to another, above roads, water and hills.'],
-    [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Needs a road and power.'],
+    [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Drag to fill a block. Needs a road and power.'],
     [Tool.ZONE_COMMERCIAL, '5 a tile. Jobs. Homes within 4 tiles gain land value. Needs a road and power.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Homes within 4 tiles lose land value. Needs a road and power.'],
     [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
