@@ -19,6 +19,10 @@
 - **Shape the land.** Raise, lower and level hills, shores and lakes.
 - **Climb six tiers**, from Settlement to Megacity, and unlock new buildings on the way. There is no game over.
 
+Day and night take turns over the city: windows and streets light up, and a district without power stays dark.
+
+![The same city at night, with lit windows and streets](docs/screenshots/city-night.png)
+
 Every map comes from a seed you can share. Up to six cities are saved in your browser.
 
 ## Controls
@@ -29,7 +33,7 @@ Every map comes from a seed you can share. Up to six cities are saved in your br
 | Zoom | Mouse wheel or pinch |
 | Turn the map | `,` and `.` |
 | Build | Pick a tool, then click or drag |
-| Low buildings, evening light | `X`, `Z` |
+| Low buildings, day or night | `X`, `Z` |
 | Pause, speed | `Space`, `1` `2` `3` |
 
 It also works by touch. All keys and the detailed rules are in the [game rules](docs/game-rules.md).
@@ -46,7 +50,6 @@ Built with Next.js, React, TypeScript, PixiJS and Tailwind CSS. All buildings ar
 
 ## Roadmap
 
-- [ ] A day and night cycle
 - [ ] Seasons
 - [ ] More kinds of terrain
 

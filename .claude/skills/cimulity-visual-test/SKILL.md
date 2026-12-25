@@ -149,6 +149,8 @@ Read /Users/zeikar/Developer/Projects/cimulity/.playwright-mcp/cube-after-<chang
 
 The map can be seen from four sides, so take the picture of a render change from each: `pixiApp.turnBy(1)`, one frame, screenshot, four times. The fourth turn leads back. Every tile you pass to the dev API stays the same tile.
 
+The time of day passes while the game runs, and the first dusk comes after almost five minutes. Before you compare pictures, hold the day: `pixiApp.getClock().choose('day', true)`. For another hour set it while the clock is held: `pixiApp.getClock().hour = 22.6`. Look at a new or changed drawing at 9, 21 and 22.6 o'clock: a fill that does not go through `paintFaces` or `inDaylight` stays bright at night.
+
 ### Step 5 — Cleanup (MANDATORY before finishing the turn)
 
 The Playwright MCP server creates `.playwright-mcp/` and writes session console logs there even when the skill doesn't explicitly save anything. After the visual check is done — successful or not — remove the directory so the working tree is clean and `git status` doesn't show stray files:
@@ -181,6 +183,7 @@ A pure HMR update without a reload often won't show the change because the exist
 | `.pixiApp.pickDrawn({ x, y })` | Tile of the building or track drawn at a point in world px (`getCamera().screenToWorld(...)`), or null. A tile of core, whatever side the map is seen from. This is what Select hits. |
 | `.pixiApp.turnBy(quarters)` | Turn the map by quarters, clockwise on the screen; the next frame shows it. After a render change look at all four sides. |
 | `.pixiApp.setLow(low)` | Draw all buildings low, or as they are. The button does not follow; press `x` where it matters. |
+| `.pixiApp.getClock()` | The time of day, `DayClock`: `hour` (0 to 24, can be set) and `choose('day' \| 'night' \| 'passes', true)`, at once. The button does not follow and nothing is stored; press `z` where that matters. A data view is always by day. |
 | `.pixiApp.setDataView(view)` | Draw a data view without the panel: `'traffic'`, `'jobs'`, `'utilities'`, `'services'`, `'land'`, or `'none'` for the normal look. The map turns grey, only the data keeps its colour, and empty zoned tiles get the letter of their type (R, C or I), so set `'none'` before judging the normal picture. `'traffic'` and `'land'` draw every building as a low block. |
 | `.dev.seedScene(spec)` | Declarative scene seeding. Returns `{ tilesPlaced, buildingsAdded }`. |
 | `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`, from every side. |
@@ -198,7 +201,7 @@ Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by
 - **Judging a preview by its fill.** The fill is faint on grass on purpose; the white-on-dark outline round the whole area is what must be readable. The preview needs a real pointer over the canvas. After a click that built something, the pointer has to enter another tile.
 - **Judging building colours with a tool in hand or an info panel open.** The buildings it reaches are pale blue or violet then (`ReachRenderer`). Press `s` and close the panel first. With a tool in hand a tower in front of its tile is also drawn at a quarter of its opacity.
 - **Seeding the same state on other tiles to compare it.** Form and colours of a home, shop or factory follow from its place, and some colours from its id, so keep tile and id the same in both scenes.
-- **Comparing two pictures pixel by pixel while the game runs.** Cars, trains, smoke and the crests on the water move. Pause first (Space).
+- **Comparing two pictures pixel by pixel while the game runs.** Cars, trains, smoke and the crests on the water move, and the light changes. Pause first (Space) and hold the day (Step 4).
 - **A screenshot right after growth, placing or demolition.** Buildings stand in scaffolding for up to about 2.5 s, and their smoke and badges come in after it, so wait 3.5 s before judging a building. `seedScene` and `markDirty` show the finished scene at once. To film the motion, stop `pixiApp.app.ticker`, act, and call `ticker.update(ticker.lastTime + 50)` before each picture; one call moves the clock by at most 100 ms.
 - **Forgetting to reset the camera** before screenshotting. The camera opens on the city, or on flat land when the map is empty, not on the seeded test area. Always call `dev.setCameraTile(...)` before the screenshot.
 - **Trusting HMR for renderer cache changes**. If your change is in `ZoneBuildingVisual` / the recipes (`zoneBuildings.ts`, `zoneLooks.ts`, `homes.ts`, `offices.ts`, `factories.ts`) / `palette.ts` / `DiamondTileVisual.ts`, hard-reload the page after the edit — the renderer's display-object map + the visual's `GraphicsContext` cache survive HMR.
