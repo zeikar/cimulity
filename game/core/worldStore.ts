@@ -378,6 +378,19 @@ export function hasUnsavedPlay(): boolean {
   return store.__cimulityUnsaved ?? false;
 }
 
+const unsavedWatchers = new Set<() => void>();
+
+/** Calls `onChange` when hasUnsavedPlay may have changed. Returns what stops the watch. */
+export function watchUnsavedPlay(onChange: () => void): () => void {
+  unsavedWatchers.add(onChange);
+  return () => { unsavedWatchers.delete(onChange); };
+}
+
+function setUnsaved(unsaved: boolean): void {
+  store.__cimulityUnsaved = unsaved;
+  for (const onChange of unsavedWatchers) onChange();
+}
+
 /** Go on with this tab's copy of a city that another tab has or deleted. It gets a number of its own once it can be saved. */
 export function keepAsNewCity(): void {
   const seed = readIndex().cities[store.__cimulityCity ?? 1]?.seed;
@@ -397,7 +410,7 @@ export function saveWorld(world: World): boolean {
     const text = serializeWorld(world);
     // Nothing to write, unless the save is gone: this tab may hold the only copy.
     if (text === store.__cimulitySaved && readSave() !== null) {
-      store.__cimulityUnsaved = false;
+      setUnsaved(false);
       return true;
     }
     let city = store.__cimulityCity ?? 1;
@@ -405,7 +418,7 @@ export function saveWorld(world: World): boolean {
     if (isNew) city = Math.max(readIndex().next, 1 + Math.max(0, ...cityNumbers()));
     localStorage.setItem(cityKey(city), text);
     store.__cimulitySaved = text;
-    store.__cimulityUnsaved = false;
+    setUnsaved(false);
     if (isNew) {
       store.__cimulityCity = city;
       const opened = store.__cimulityOpened = Date.now();
@@ -416,8 +429,8 @@ export function saveWorld(world: World): boolean {
     }
     return true;
   } catch {
-    // Quota exceeded / private mode. Autosave ignores it; the home screen, Menu and OtherTabScreen tell the player.
-    store.__cimulityUnsaved = true;
+    // Quota exceeded / private mode. The goal card, the home screen, Menu and OtherTabScreen tell the player.
+    setUnsaved(true);
     return false;
   }
 }
@@ -492,7 +505,7 @@ function install(world: World, city: number): void {
   store.__cimulitySaved = undefined;
   store.__cimulityOpened = undefined;
   store.__cimulityLost = false;
-  store.__cimulityUnsaved = false;
+  setUnsaved(false);
   store.__cimulityNew = undefined;
 }
 

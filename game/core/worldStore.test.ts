@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, watchUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -520,6 +520,23 @@ describe('cities', () => {
     fakeStorage.setItem = setItem;
     expect(saveWorld(getWorld())).toBe(true);
     expect(fakeStorage._data[STORAGE_KEY]).toBe(saved);
+  });
+
+  it('tells who watches when a save fails and when one works again', () => {
+    newCity(1);
+    const seen: boolean[] = [];
+    const stop = watchUnsavedPlay(() => { seen.push(hasUnsavedPlay()); });
+    const setItem = fakeStorage.setItem;
+    fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    getWorld().setMoney(5);
+    saveWorld(getWorld());
+    fakeStorage.setItem = setItem;
+    saveWorld(getWorld());
+    expect(seen).toEqual([true, false]);
+    stop();
+    getWorld().setMoney(6);
+    saveWorld(getWorld());
+    expect(seen).toHaveLength(2);
   });
 
   it('keeps the seed of a city that is opened, and saves a second city on that seed', () => {

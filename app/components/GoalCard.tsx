@@ -17,6 +17,8 @@ const CARD = 'pointer-events-auto min-h-0 touch-pan-y overflow-y-auto rounded-md
 
 export interface GoalCardProps {
   status: MilestoneStatus;
+  /** The last try to save failed. */
+  unsaved: boolean;
   /** Tier just reached, or null when there is nothing to announce. */
   reached: number | null;
   /** Where a skyscraper has just come up, or null. A new tier is announced first. */
@@ -30,7 +32,7 @@ export interface GoalCardProps {
   panelOpen: boolean;
 }
 
-export function GoalCard({ status, reached, skyscraper, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
+export function GoalCard({ status, unsaved, reached, skyscraper, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
   // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
   const news = reached ?? skyscraper;
   useEffect(() => {
@@ -46,7 +48,7 @@ export function GoalCard({ status, reached, skyscraper, population, onDismiss, o
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel className="flex min-h-0 flex-col">
-      {(goal || notice || needs || advice) && (
+      {(goal || unsaved || notice || needs || advice) && (
         <section aria-label={message ? 'Warning' : 'Goal'} className={`${CARD} ${message ? 'mb-2 shrink-0' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
           {goal && (
             <>
@@ -59,6 +61,8 @@ export function GoalCard({ status, reached, skyscraper, population, onDismiss, o
               </div>
             </>
           )}
+          {/* The longest that fits in one line. */}
+          {unsaved && <p className="text-bad not-first:mt-1.5">Not saved: storage full or blocked.</p>}
           {notice && <p className={`not-first:mt-1.5 ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
           {place && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(place)}>Show</button>}
           {needs && <p className="not-first:mt-1.5">{needs}</p>}

@@ -102,6 +102,12 @@ function removedText(removes: ActionPlan['removes']): string {
   return ` Removes ${isStructureType(kind) ? TOOL_INFO[kind].name : `1 ${ZONE_NAMES[kind].toLowerCase()} building`}.`;
 }
 
+/** What the tint on the map means (ReachRenderer), said while a price stands in place of the description. With all else it takes three lines at 390 px, no more than that. */
+const HOME_COLORS: Partial<Record<Tool, string>> = {
+  [Tool.ZONE_COMMERCIAL]: ' Blue: homes gain land value.',
+  [Tool.ZONE_INDUSTRIAL]: ' Violet: homes lose land value.',
+};
+
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText({ tool, tiles, changes, cost, money, removes, tracksRemoved, rail, sloped }: ActionPlan, city: ToolCity): string | null {
   const { name, group, upkeep, description } = TOOL_INFO[tool];
@@ -124,7 +130,7 @@ function effectText({ tool, tiles, changes, cost, money, removes, tracksRemoved,
   if (group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) return null;
   if (tiles === 1 && removes.length === 0) return null;
   const left = sloped === 0 ? '' : ` ${formatNumber(sloped)} on a slope: Level ${sloped === 1 ? 'it' : 'them'} first.`;
-  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}${left}`;
+  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}${left}${HOME_COLORS[tool] ?? ''}`;
 }
 
 export interface StripText {

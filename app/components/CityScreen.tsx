@@ -37,7 +37,7 @@ import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
 import type { TaxRate } from '@/game/core/taxes';
-import { discardNewCity, getWorld, saveWorld } from '@/game/core/worldStore';
+import { discardNewCity, getWorld, hasUnsavedPlay, saveWorld, watchUnsavedPlay } from '@/game/core/worldStore';
 
 // Without the debug panel, camera and FPS updates have no reader, so panning must not render React.
 const IS_DEV = process.env.NODE_ENV === 'development';
@@ -80,6 +80,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [season, setSeason] = useState<SeasonChoice>('passes');
   const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
   const pageZoomed = useSyncExternalStore(watchPageZoom, isPageZoomed, () => false);
+  const unsaved = useSyncExternalStore(watchUnsavedPlay, hasUnsavedPlay, () => false);
   // React state is the single source of truth for the active data-view overlay.
   // useState's setter is already stable so no useCallback is needed.
   const [dataView, setDataView] = useState<DataView>('none');
@@ -323,7 +324,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:p-2 ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} reached={reachedMilestone} skyscraper={skyscraper} population={sim.population} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} unsaved={unsaved} reached={reachedMilestone} skyscraper={skyscraper} population={sim.population} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}

@@ -131,12 +131,14 @@ export function DataViewPanel({ active, season, onSelect, onSeason, className, o
         // Only here: a data view is drawn in summer.
         <>
           <p className="mt-2 text-[12px] text-dim">Season</p>
-          <div role="group" aria-label="Season" className="mt-1 grid grid-cols-4 gap-1 sm:grid-cols-2">
+          {/* One row on a phone, where the strip about a tool in hand would cut off a second one. */}
+          <div role="group" aria-label="Season" className="mt-1 flex flex-wrap gap-1 sm:grid sm:grid-cols-2">
             {(Object.keys(SEASON_LABELS) as SeasonChoice[]).map((choice) => (
-              <button key={choice} aria-pressed={season === choice} onClick={() => onSeason(choice)} className={`${BUTTON} h-11 lg:h-9 ${choice === 'passes' ? 'col-span-full' : ''} ${season === choice ? ON : ''}`}>
+              <button key={choice} aria-pressed={season === choice} onClick={() => onSeason(choice)} className={`${BUTTON} h-11 flex-auto lg:h-9 ${choice === 'passes' ? 'col-span-full' : ''} ${season === choice ? ON : ''}`}>
                 {SEASON_LABELS[choice]}
               </button>
             ))}
+            <p className="col-span-full row-start-2 text-[12px] text-balance text-dim max-sm:basis-full">At their own pace, apart from the date</p>
           </div>
         </>
       )}
