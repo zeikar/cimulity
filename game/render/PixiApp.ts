@@ -829,6 +829,7 @@ export class PixiApp {
     this.camera = null;
     this.tileRenderer = null;
     this.gridRenderer = null;
+    this.backdrop = null;
     this.mapEdgeRenderer = null;
     this.reachRenderer = null;
     this.structureRenderer = null;
