@@ -6,7 +6,7 @@ import { Glyph } from './icons';
 import type { GlyphName } from './icons';
 import { BUTTON, GO, ON } from './ui';
 
-const BAR_BUTTON = `${BUTTON} flex h-11 min-w-11 items-center justify-center gap-1.5 sm:max-[48rem]:min-w-10 lg:h-9`;
+const BAR_BUTTON = `${BUTTON} flex h-11 min-w-11 items-center justify-center gap-1.5 max-[21.25rem]:min-w-10 sm:max-[48rem]:min-w-10 lg:h-9`;
 const SPEEDS = [1, 2, 3] as const;
 type Speed = (typeof SPEEDS)[number];
 
@@ -69,7 +69,7 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
     </button>
   );
   return (
-    <header className="pointer-events-auto flex h-24 shrink-0 flex-wrap content-center items-center justify-between sheet gap-x-2.5 px-1.5 sm:h-12 sm:flex-nowrap sm:gap-x-1.5 min-[48rem]:gap-x-2.5 min-[48rem]:px-2 min-[55rem]:gap-x-5">
+    <header className="pointer-events-auto flex h-24 shrink-0 flex-wrap content-center items-center justify-between sheet gap-x-2.5 px-1.5 max-[21.25rem]:gap-x-2 sm:h-12 sm:flex-nowrap sm:gap-x-1.5 min-[48rem]:gap-x-2.5 min-[48rem]:px-2 min-[55rem]:gap-x-5">
       <Figure label="Population" glyph="people" value={formatNumber(sim.population)} below={tier} className="order-1 flex" />
       <Figure
         label="Money"
