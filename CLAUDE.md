@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Cimulity is a browser city-sim (Next.js 16 App Router + React 19 + PixiJS 8, TS strict). See [docs/architecture.md](docs/architecture.md) for the full layer diagram, directory structure, and coordinate math; [docs/game-rules.md](docs/game-rules.md) for the game's rules, numbers and keys; [README.md](README.md) for the short pitch and roadmap. Behaviour changes update the rules, not the README. This file covers only what isn't obvious from reading those.
+Cimulity is a browser city-sim (Next.js 16 App Router + React 19 + PixiJS 8, TS strict). See [docs/architecture.md](docs/architecture.md) for the full layer diagram, directory structure, and coordinate math; [docs/game-rules.md](docs/game-rules.md) for the game's rules, numbers and keys; [README.md](README.md) for the short pitch and roadmap. Behaviour changes update the rules, and the README only where its pitch, controls or roadmap become wrong. This file covers only what isn't obvious from reading those.
 
 ## Commands
 

@@ -17,7 +17,7 @@
 - **Move people.** Workers commute over your roads and clog them. Central stations and rail take them off the street.
 - **Balance the books.** Set the tax, pay the upkeep, keep people happy.
 - **Shape the land.** Raise, lower and level hills, shores and lakes.
-- **Climb six tiers**, from Settlement to Megacity, each with something new. There is no game over.
+- **Climb six tiers**, from Settlement to Megacity, and unlock new buildings on the way. There is no game over.
 
 Every map comes from a seed you can share. Up to six cities are saved in your browser.
 
@@ -32,7 +32,7 @@ Every map comes from a seed you can share. Up to six cities are saved in your br
 | Low buildings, evening light | `X`, `Z` |
 | Pause, speed | `Space`, `1` `2` `3` |
 
-It also works by touch. Every key, number and rule is in the [game rules](docs/game-rules.md).
+It also works by touch. All keys and the detailed rules are in the [game rules](docs/game-rules.md).
 
 ## Development
 
@@ -46,7 +46,7 @@ Built with Next.js, React, TypeScript, PixiJS and Tailwind CSS. All buildings ar
 
 ## Roadmap
 
-- [ ] Day and night
+- [ ] A day and night cycle
 - [ ] Seasons
 - [ ] More kinds of terrain
 
