@@ -1595,12 +1595,23 @@ describe('v21 landmark persistence', () => {
     expect(dst.getStructureMap().getStructureAt(4, 5)?.type).toBe('sky_tower');
   });
 
-  it('rejects a landmark that lacks its structure or a tile', () => {
-    const change = (damage: (save: { s: unknown[]; m: unknown }) => void) => {
+  it('rejects a landmark that lacks its structure or a tile, or has another size', () => {
+    type Save = { s: { type: string; foot: [number, number][] }[]; t: string[] };
+    const loads = (damage: (save: Save) => void) => {
       const save = JSON.parse(serializeWorld(makeWorldWithLandmarks()));
       damage(save);
       return deserializeWorldInto(new World(8, 8, { regenerate: false }), JSON.stringify(save));
     };
-    expect([change(() => {}), change((save) => { save.s.pop(); })]).toEqual([true, false]);
+    const clear = (save: Save, x: number, y: number) => { save.t[y * 8 + x] = 'grass'; };
+    expect(loads(() => {})).toBe(true);
+    expect(loads((save) => { save.s.pop(); })).toBe(false);
+    expect(loads((save) => clear(save, 5, 6))).toBe(false);
+    // 2x2, and no tile of the other five is left over.
+    expect(loads((save) => {
+      const tower = save.s.find(({ type }) => type === 'sky_tower')!;
+      const isKept = ([x, y]: [number, number]) => x < 6 && y < 7;
+      for (const [x, y] of tower.foot.filter((cell) => !isKept(cell))) clear(save, x, y);
+      tower.foot = tower.foot.filter(isKept);
+    })).toBe(false);
   });
 });
