@@ -284,7 +284,7 @@ describe('tileText on everything else', () => {
     ['a track without trains over water', { ground: 'water', rail: { trains: false } }, { title: 'Rail', lines: [{ tone: 'warn', text: 'No train yet. The track must join two Central Stations.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }, RAISES], facts: [{ label: 'Land value', value: '31%' }] }],
     ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Join the road to a power plant.' }, LOWERS] }],
-    ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Buildings need flat ground. Bulldoze the zone round it too, then zone it all again.' }] }],
+    ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Buildings need flat ground, so this tile stays empty. Bulldoze it, zone flat land.' }] }],
     ['a zone without demand', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'demand' }, { lines: [{ tone: 'plain', text: 'There is no demand for more shops now.' }, RAISES] }],
     ['a zone that fills soon', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'soon' }, { title: 'Residential zone', lines: [{ tone: 'plain', text: 'A building will start here soon.' }], facts: [{ label: 'Land value for homes', value: '31%' }] }],
   ])('%s', (_, tile, expected) => {
