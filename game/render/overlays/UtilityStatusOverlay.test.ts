@@ -96,9 +96,12 @@ describe('the sign over a building that no road touches', () => {
       type: 'residential', level: 1, density: 0, age: 0, abandoned: false, frontage: 'S',
       anchor: { x: 3, y: 4 }, footprint: [{ x: 3, y: 4 }], structureRect: { x: 3, y: 4, w: 1, h: 1 },
     });
-    render();
+    const tints = () => above.children.map(({ tint }) => tint);
     overlay.showLight(0x8090c0);
-    expect(above.children.map(({ tint }) => tint)).toEqual([0x8090c0, 0xffffff]);
+    render();
+    expect(tints()).toEqual([0x8090c0, 0xffffff]);
+    overlay.showLight(0xffe0c0);
+    expect(tints()).toEqual([0xffe0c0, 0xffffff]);
   });
 });
 

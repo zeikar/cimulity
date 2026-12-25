@@ -362,9 +362,10 @@ describe('the advice from Village on, with every building in place', () => {
     expect(hill.build([BULLDOZE, 22, 11, 28, 11]).card.advice).toBe(MORE_HOMES);
   });
 
+  const SECOND_QUARTER: Action[] = [[ROAD, 30, 11, 30, 36], [ROAD, 8, 36, 29, 36], [HOMES, 10, 37, 14, 38], [SHOPS, 15, 37, 17, 38], [INDUSTRY, 18, 37, 19, 38]];
+
   it('counts the buildings of a second quarter that no service reaches, until services of its own do', () => {
-    const FAR_STREET: Action[] = [[ROAD, 30, 11, 30, 36], [ROAD, 8, 36, 29, 36]];
-    const city = new City(2).build(...BUILT, [Tool.PARK, 12, 9], ...FULL, ...FAR_STREET, [HOMES, 10, 37, 14, 38], [SHOPS, 15, 37, 17, 38], [INDUSTRY, 18, 37, 19, 38]).grow(3);
+    const city = new City(2).build(...BUILT, [Tool.PARK, 12, 9], ...FULL, ...SECOND_QUARTER).grow(3);
     expect(city.card).toMatchObject({ notice: null, needs: null, advice: '10 of 18 buildings lack a service: see Services in Data.' });
     // Land left over somewhere is no reason to be silent about it, and a road that is cut matters more.
     expect(city.build([HOMES, 10, 25, 11, 26]).card.advice).toMatch(/lack a service/);
@@ -374,6 +375,13 @@ describe('the advice from Village on, with every building in place', () => {
     const { population } = city;
     expect(city.build([Tool.SCHOOL, 16, 34]).card.advice).toBe('Some Residential land needs a road beside it.');
     expect(city.grow(8).population).toBeGreaterThan(population);
+  });
+
+  it('goes on counting them just below the number at which it began', () => {
+    const city = new City(2).build(...BUILT, [Tool.PARK, 12, 9], ...FULL, ...SECOND_QUARTER).grow(3).build([BULLDOZE, 10, 37]);
+    expect(city.card.advice).toBe('9 of 17 buildings lack a service: see Services in Data.');
+    const sim = tickUpdate(city.world);
+    expect(cityStatus(sim, [sampleOf(sim)]).milestone.advice).not.toMatch(/lack a service/);
   });
 
   it('leads to flat land without a road, not to the slope before it, where a road would not help', () => {
