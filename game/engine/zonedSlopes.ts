@@ -1,4 +1,4 @@
-/** For tests: zoned land on slopes, which the tools refuse and which old saves still have. */
+/** For tests: zoned land on slopes, which the tools no longer make and which old saves still have. */
 
 import { TileType, createTile } from '../core/Tile';
 import type { World } from '../core/World';

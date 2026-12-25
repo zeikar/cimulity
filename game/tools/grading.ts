@@ -183,7 +183,7 @@ export function gradeRoad(world: World, path: readonly TileCoord[]): Grading {
     const outer = tiles[i].findIndex((corner) => !entered.includes(corner) && !left.includes(corner));
     if (outer >= 0) draft.set(tiles[i][outer], draft.at(tiles[i][(outer + 1) % 4]) + draft.at(tiles[i][(outer + 3) % 4]) - draft.at(tiles[i][(outer + 2) % 4]));
   }
-  // The outer corners of two turns lie beside each other without a tile of the road between them.
+  // The corner outside a turn lies beside one of another tile of the road, and no tile of the road has both.
   const cliff = path.find((_, i) => tiles[i].some((corner) => !draft.fits(corner, draft.at(corner))));
   return cliff ? stuck(cliff) : { writes: draft.writes(), misfits: new Set() };
 }

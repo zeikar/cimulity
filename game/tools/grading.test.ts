@@ -99,6 +99,24 @@ describe('gradeRoad', () => {
     for (const { x, y } of path) expect(world.canBuildRoadAt(x, y), `${x}`).toBe(true);
   });
 
+  it('takes a slant of 2 or more out of a street, though leaving it would move no ground', () => {
+    const level = ['1111111111', '1111111111'];
+    for (const side of ['3333333333', '4444444444']) expect(drag(worldOf([level[0], side]), { x: 0, y: 0 }, { x: 8, y: 0 })).not.toContain(side);
+    expect(drag(worldOf([level[0], '3333333333']), { x: 0, y: 0 }, { x: 8, y: 0 })).toEqual(level);
+  });
+
+  it('keeps to the step of 3 beside the path', () => {
+    // Lowering the 4 would move the least ground, but it touches a 7.
+    expect(drag(worldOf(['1111', '1111', '1147', '1147']), { x: 0, y: 1 }, { x: 1, y: 1 })).toEqual(['1111', '2341', '2347', '1147']);
+  });
+
+  it('refuses a diagonal where two corners that share no tile of it would lie more than 3 steps apart', () => {
+    const world = worldOf(['114444', '114444', '444555', '444555', '555555', '555555']);
+    pave(world, 0, 1);
+    // Every tile would be even with 1 at corner (2, 1), but (3, 2) beside it is a 5.
+    expect(drag(world, { x: 1, y: 1 }, { x: 3, y: 3 })).toEqual({ x: 1, y: 1 });
+  });
+
   it('makes one clicked tile even, but not level', () => {
     const at = { x: 0, y: 0 };
     expect(drag(worldOf(['12', '12']), at, at)).toEqual(['12', '12']);
@@ -181,6 +199,14 @@ describe('gradeLand', () => {
     expect(ground.misfits.size).toBe(2);
   });
 
+  it('digs nothing behind land that an old save has zoned on a slope', () => {
+    const world = worldOf(['11', '11', '22', '23', '33']);
+    pave(world, 0, 0);
+    pave(world, 0, 1, TileType.ZONE_RESIDENTIAL);
+    const slope = { x: 0, y: 2 };
+    expect(gradeLand(world, [slope])).toEqual({ writes: [], misfits: new Set([slope]) });
+  });
+
   // One bump at the end of a level plain once raised the whole plain, tile by tile, for 5,040.
   it('never lifts a level plain from a bump at its end', () => {
     const world = worldOf(['11', '11', '22', '22', '22', '22'].map((h) => h + '1'.repeat(19)));
@@ -213,6 +239,11 @@ describe('gradeBuilding', () => {
     pave(world, 0, 0);
     pave(world, 0, 2);
     expect(gradeBuilding(world, [{ x: 0, y: 1 }]).misfits.size).toBe(1);
+  });
+
+  it('keeps to the step of 3 beside it, though another height would move fewer corners', () => {
+    const world = worldOf(['1111', '1111', '1147', '1147']);
+    expect(after(world, gradeBuilding(world, [{ x: 1, y: 1 }]))).toEqual(['1111', '1441', '1447', '1147']);
   });
 
   it('makes one tile flat far from any road', () => {

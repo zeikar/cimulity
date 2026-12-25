@@ -175,13 +175,14 @@ export const CENTRAL_STATION_COST = 4000;
 /** Each station standing multiplies the price of the next, so that a rich city always has one to save for. */
 export const CENTRAL_STATION_COST_GROWTH = 3;
 /**
- * Price of every tile that a terrain tool changes, by tier. Free ground would leave money with little to
- * buy between two central stations; a flat price that a new city can pay, a big one would not notice.
+ * Price of every tile whose ground changes, by a terrain tool or under what is built, by tier. Free ground would leave
+ * money with little to buy between two central stations; a flat price that a new city can pay, a big one would not notice.
  */
 export const TERRAIN_COST: readonly number[] = [20, 20, 20, 60, 150, 300];
 /**
- * What terrain work must leave in the treasury of a Settlement. It is enough to become a Village, which earns more than
- * its plant and all five services cost, so digging can never leave a city stuck.
+ * What Raise, Lower and Level must leave in the treasury of a Settlement. It is enough to become a Village, which earns more
+ * than its plant and all five services cost, so these tools can never leave a city stuck. Ground under roads, zones and
+ * buildings may take it, because they are what the money is for.
  */
 export const SETTLEMENT_RESERVE = 3000;
 /**

@@ -1557,6 +1557,16 @@ describe('layOut', () => {
     expect(refusals(Tool.BULLDOZE, path)).toEqual([null, null, null, null]);
   });
 
+  it('looks at the ground of a road only where nothing else refuses it', () => {
+    // Four roads hold the corners of (2, 2), one of them higher than the rest.
+    for (const [x, y] of [[1, 1], [3, 1], [1, 3], [3, 3]]) world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
+    world.getTerrain().unsafeSetVertexHeight(2, 2, 2);
+    const path = [{ x: 2, y: 2 }, { x: 2, y: 3 }];
+    expect(refusals(Tool.ROAD, path)).toEqual(['slope', null]);
+    world.getMap().setTile(2, 3, createTile(2, 3, TileType.ZONE_COMMERCIAL));
+    expect(refusals(Tool.ROAD, path)).toEqual([null, 'zone']);
+  });
+
   it('names a track before the road below it, and only for what cannot go under it', () => {
     world.getMap().setTile(1, 0, createTile(1, 0, TileType.ROAD));
     const path = [1, 2].map((x) => ({ x, y: 0 }));
