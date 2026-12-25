@@ -4,7 +4,7 @@ import type { MilestoneStatus } from './milestoneStatus';
 import { nextHistory } from './sampleStats';
 import type { StatsSample } from './sampleStats';
 import { HOME_TURNS } from '@/game/core/growthConstants';
-import { missingForGrowth } from '@/game/core/milestones';
+import { CITY, missingForGrowth } from '@/game/core/milestones';
 import { createRng } from '@/game/core/prng';
 import { World, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { HappinessParts } from '@/game/core/World';
@@ -513,6 +513,22 @@ describe('the advice from Village on, with every building in place', () => {
     expect(adviceAfter(homes, 1)).toEqual([MORE_HOMES]);
   });
 
+  it('leaves land left over on a slope to its marks from City on, and names what else waits', () => {
+    const adviceAt = (milestone: number, ...more: Action[]) => {
+      const { world } = new City(milestone).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, ...FULL, [HOMES, 22, 11, 28, 11], ...more).grow(3);
+      const sim = { ...tickUpdate(world), missingForNext: [], missingForGrowth: [], demand: { residential: 1, commercial: 1, industrial: 0 } };
+      return cityStatus(sim, [sampleOf(sim)]).milestone.advice;
+    };
+    const slope = 'Marked Residential land is on a slope. Bulldoze it, zone flat land.';
+    const farShops: Action = [SHOPS, 10, 30, 13, 31];
+    for (const more of [[], [farShops]]) expect(adviceAt(CITY - 1, ...more)).toBe(slope);
+    expect(adviceAt(CITY)).toBe('To grow, zone homes and shops by a road near services.');
+    // The homes come first, so their slope hid what the shops wait for.
+    expect(adviceAt(CITY, farShops)).toBe('Some Commercial land needs a road beside it.');
+    // A whole zone on a slope is still what a city without homes waits for.
+    expect(new City(CITY).build(STREET, PLANT, [TERRAIN_UP, 14, 12, 18, 12], [HOMES, 14, 11, 18, 11]).card.needs).toBe(SLOPE);
+  });
+
   it('asks for workplaces while jobs are short, though demand still asks for homes', () => {
     const city = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12], [HOMES, 22, 11, 28, 11]).grow(2);
     let samples: StatsSample[] = [];
@@ -657,12 +673,9 @@ describe('the unhappy advice', () => {
     return advice;
   };
 
-  it.each([1, 3])('stays while the slowdown comes and goes, with a look every %i ticks', (step) => {
-    expect(adviceOver600Ticks(step)).toEqual([MORE_JOBS, MORE_HOMES, 'Out of flat land? Level hills and shores, then zone more blocks.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
-  });
-
-  it.each([1, 3])('stays also with zoned land left over on a slope, with a look every %i ticks', (step) => {
-    expect(adviceOver600Ticks(step, true)).toEqual([MORE_JOBS, MORE_HOMES, 'Marked Residential land is on a slope. Bulldoze it, zone flat land.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
+  // From City on, zoned land left over on a slope changes nothing here.
+  it.each([[1, false], [3, false], [1, true], [3, true]])('stays while the slowdown comes and goes, with a look every %i ticks, a zoned slope left over: %s', (step, leftover) => {
+    expect(adviceOver600Ticks(step, leftover)).toEqual([MORE_JOBS, MORE_HOMES, 'Out of flat land? Level hills and shores, then zone more blocks.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
   });
 
   it('keeps its part while others cost more for a moment, but drops the tax as soon as it can no longer be cut', () => {
