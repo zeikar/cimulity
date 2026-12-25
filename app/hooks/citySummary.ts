@@ -30,8 +30,8 @@ export function citySummary({ number, world, seed, opened }: SavedCity): CitySum
   const { year, month } = world.getDate();
   const population = world.getPopulation().toLocaleString('en-US');
   return {
-    title: `City ${number} · ${tier}`,
-    stats: joined([`Population ${population}`, `Year ${year}, Month ${month}`]),
+    title: `City ${number}`,
+    stats: joined([`${tier}, population ${population}`, `Year ${year}, Month ${month}`]),
     origin: joined([
       seed === null ? '' : `Seed ${formatSeed(seed)}`,
       opened === null ? '' : `Opened ${new Date(opened).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`,
