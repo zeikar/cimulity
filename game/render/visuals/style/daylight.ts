@@ -16,6 +16,8 @@ export interface Daylight {
   ground: number;
   /** On water, over that of the ground, which leaves blue almost as it is: a lake would shine like noon in a dark land. */
   water: number;
+  /** On bare rock, over that of the ground: grey takes all of its blue, and a hilltop would look like a lake. */
+  rock: number;
   /** Behind the map. */
   sky: number;
   /** Street lamps and their light on the ground, 0..1. */
@@ -24,23 +26,23 @@ export interface Daylight {
   lamps: readonly number[];
 }
 
-const NIGHT = [0xa5a0d6, 0x8ca6f4, 0xc8c0a8, 0x4c5a92, 1] as const;
-const DAY = [0xffffff, 0xffffff, 0xffffff, 0xa9c3cc, 0] as const;
+const NIGHT = [0xa5a0d6, 0x8ca6f4, 0xc8c0a8, 0xffd48e, 0x4c5a92, 1] as const;
+const DAY = [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xa9c3cc, 0] as const;
 
 /**
- * [hour, built, ground, water, sky, street]. From one line to the next the light runs evenly. Water loses its blue first and
+ * [hour, built, ground, water, rock, sky, street]. From one line to the next the light runs evenly. Water loses its blue first and
  * then its brightness, or on the way it would have the colour of a shop zone.
  */
-const HOURS: readonly (readonly [number, number, number, number, number, number])[] = [
+const HOURS: readonly (readonly [number, number, number, number, number, number, number])[] = [
   [0, ...NIGHT],
   [5, ...NIGHT],
-  [5.9, 0xd3bade, 0xb6bfe8, 0xffffd0, 0xa79dc4, 0.6],
-  [6.5, 0xffe3d0, 0xf4eee4, 0xffffff, 0xdcc4c4, 0],
+  [5.9, 0xd3bade, 0xb6bfe8, 0xffffd0, 0xffeab6, 0xa79dc4, 0.6],
+  [6.5, 0xffe3d0, 0xf4eee4, 0xffffff, 0xffffff, 0xdcc4c4, 0],
   [7.2, ...DAY],
   [19.4, ...DAY],
-  [20.2, 0xffe6c4, 0xfbf4e4, 0xffffff, 0xdccbb8, 0],
-  [21, 0xe6bccc, 0xc8cbe6, 0xffffd0, 0xc3a2c0, 0.7],
-  [21.6, 0xc2a8d6, 0xb4bbe6, 0xe0dcb8, 0x8a7fb4, 1],
+  [20.2, 0xffe6c4, 0xfbf4e4, 0xffffff, 0xffffff, 0xdccbb8, 0],
+  [21, 0xe6bccc, 0xc8cbe6, 0xffffd0, 0xfff0c9, 0xc3a2c0, 0.7],
+  [21.6, 0xc2a8d6, 0xb4bbe6, 0xe0dcb8, 0xffecb6, 0x8a7fb4, 1],
   [22.4, ...NIGHT],
   [24, ...NIGHT],
 ];
@@ -70,9 +72,10 @@ export function daylightAt(hour: number): Daylight {
     built: mix(a[1], b[1], t),
     ground: mix(a[2], b[2], t),
     water: mix(a[3], b[3], t),
-    sky: mix(a[4], b[4], t),
+    rock: mix(a[4], b[4], t),
+    sky: mix(a[5], b[5], t),
     // In steps too small to be seen, or the sheet of the trees would be painted in almost every frame of a dusk.
-    street: Math.round((a[5] + (b[5] - a[5]) * t) * 100) / 100,
+    street: Math.round((a[6] + (b[6] - a[6]) * t) * 100) / 100,
     lamps: Array.from({ length: LAMP_GROUPS }, (_, group) => lampAt(group, hour)),
   };
 }

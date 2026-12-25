@@ -72,7 +72,7 @@ describe('colours that must be told apart, also without red and green', () => {
   });
 
   it.each(DARK)('at %d o\'clock', (hour) => {
-    const { built, ground, water, street } = daylightAt(hour);
+    const { built, ground, water, rock, street } = daylightAt(hour);
     const [onWall, onGround] = [(color: number) => times(color, isLeafy(color) ? ground : built), (color: number) => times(color, ground)];
     const zones = [home, shop, plant].map(onGround);
     // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
@@ -87,6 +87,11 @@ describe('colours that must be told apart, also without red and green', () => {
     const lake = times(onGround(WATER.base), water);
     expect(worst([zones[1]], [lake])).toBeGreaterThan(2);
     expect(worst([lake], [GRASS.base, SAND.base].map(onGround))).toBeGreaterThan(10);
+    // A hilltop of rock is no lake: it stays a warm grey. In the dusk both are as light as each other, so without red and green they are close.
+    const rocks = [ROCK.base, ROCK.light, ROCK.dark].map((color) => times(onGround(color), rock));
+    expect(worst(rocks, [lake])).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : 3.7);
+    expect(worst(rocks.slice(0, 1), [onGround(GRASS.base)])).toBeGreaterThan(5);
+    for (const [r, , b] of rocks.map(channels)) expect(r).toBeGreaterThan(b);
     expect(worst([onGround(ROAD.asphalt)], [onGround(PAVEMENT.base)])).toBeGreaterThan(13);
     expect(apart(onGround(GRASS.base), times(onGround(GRASS.base), 0xe0e0e0))).toBeGreaterThan(4.9);
     // On a straight street and a wide one, whose light is added up from more tiles.

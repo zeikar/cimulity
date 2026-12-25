@@ -8,6 +8,7 @@ import type { ScreenCoord } from '@/game/types/coordinates';
 import { greyOf } from '@/game/render/dataViewColors';
 import { WATER_FRAMES, waterFrame } from '@/game/render/life/waterFrames';
 import { BRIGHTEST, DARKEST } from '../lighting';
+import type { Daylight } from '../style/daylight';
 import { SLOPE } from '../style/groundColors';
 import { decoHash } from './decorationPlacement';
 import { PROP_FRAMES, PROP_SCALE, type Prop } from './yardPropFrames';
@@ -63,11 +64,15 @@ const GLOW = { color: [232, 176, 88], cover: 0.4 } as const;
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
 let waterCanvases: HTMLCanvasElement[] = [];
-/** The step on the map now, by day; null before the first one. */
-let waterStep: HTMLCanvasElement | null = null;
-/** The light on water, and the step drawn in it. By day the step itself is on the map. */
-let waterLight = 0xffffff;
-let litWater: CanvasRenderingContext2D | null = null;
+/** The picture that all water or all rock shares, as it is by day; the light on it; and it drawn in that light. By day the picture itself is on the map. */
+interface OwnLight {
+  picture: CanvasImageSource | null;
+  light: number;
+  lit: CanvasRenderingContext2D | null;
+}
+/** Its picture is the step of the swell on the map now. */
+const water: OwnLight = { picture: null, light: 0xffffff, lit: null };
+const rock: OwnLight = { picture: null, light: 0xffffff, lit: null };
 
 /** Smooth at every zoom: the pictures are drawn for zoom 2 and get smaller copies of themselves for the zooms below. */
 const SMOOTH = { scaleMode: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 4 } as const;
@@ -155,33 +160,34 @@ function drawWaterFrames(texture: Texture): HTMLCanvasElement[] {
 /** Put frame `frame` into the texture that all water shares, so no tile is drawn again. */
 export function showWaterFrame(frame: number): void {
   const canvas = waterCanvases[frame];
-  if (!canvas || waterStep === canvas) return;
-  waterStep = canvas;
-  paintWater();
+  if (!canvas || water.picture === canvas) return;
+  water.picture = canvas;
+  paintLit(waterTexture, water);
 }
 
-/** The same for a new light on water. */
-export function showWaterLight(light: number): void {
-  if (light === waterLight) return;
-  waterLight = light;
-  paintWater();
+/** The same for a new light on water and on rock. */
+export function showOwnLights({ water: onWater, rock: onRock }: Pick<Daylight, 'water' | 'rock'>): void {
+  for (const [texture, own, light] of [[waterTexture, water, onWater], [rockTexture, rock, onRock]] as const) {
+    if (light === own.light) continue;
+    own.light = light;
+    paintLit(texture, own);
+  }
 }
 
-function paintWater(): void {
-  const source = waterTexture?.source;
-  waterStep ??= waterCanvases[0] ?? null;
-  if (!source || !waterStep) return;
-  if (waterLight === 0xffffff) source.resource = waterStep;
+function paintLit(texture: Texture | null, own: OwnLight): void {
+  if (!texture || !own.picture) return;
+  const { source } = texture;
+  if (own.light === 0xffffff) source.resource = own.picture;
   else {
-    const { width, height } = waterStep;
-    litWater ??= Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
-    if (!litWater) return;
-    litWater.globalCompositeOperation = 'copy';
-    litWater.drawImage(waterStep, 0, 0);
-    litWater.globalCompositeOperation = 'multiply';
-    litWater.fillStyle = `#${waterLight.toString(16).padStart(6, '0')}`;
-    litWater.fillRect(0, 0, width, height);
-    source.resource = litWater.canvas;
+    const { pixelWidth: width, pixelHeight: height } = source;
+    own.lit ??= Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+    if (!own.lit) return;
+    own.lit.globalCompositeOperation = 'copy';
+    own.lit.drawImage(own.picture, 0, 0);
+    own.lit.globalCompositeOperation = 'multiply';
+    own.lit.fillStyle = `#${own.light.toString(16).padStart(6, '0')}`;
+    own.lit.fillRect(0, 0, width, height);
+    source.resource = own.lit.canvas;
   }
   source.update();
 }
@@ -218,7 +224,11 @@ export async function preloadFaceTextures(): Promise<void> {
   for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture, ...groundSprites.values()]) {
     if (texture && !grey.has(texture)) addGrey(texture);
   }
-  if (waterTexture && waterCanvases.length === 0) waterCanvases = drawWaterFrames(waterTexture);
+  if (waterTexture && waterCanvases.length === 0) {
+    waterCanvases = drawWaterFrames(waterTexture);
+    water.picture = waterCanvases[0] ?? null;
+  }
+  rock.picture ??= rockTexture?.source.resource ?? null;
 }
 
 /** Draws a thing of yard-props.png with its place on the ground at `at`: four points. */

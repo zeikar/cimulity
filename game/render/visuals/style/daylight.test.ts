@@ -9,7 +9,7 @@ const every = (step: number) => Array.from({ length: Math.floor(24 / step) }, (_
 describe('the light of a time of day', () => {
   it('is plain by day, for half of the cycle', () => {
     for (const hour of [7.2, 8, 12, 19.4]) expect(daylightAt(hour)).toEqual(NOON);
-    expect(NOON).toMatchObject({ built: 0xffffff, ground: 0xffffff, water: 0xffffff, street: 0 });
+    expect(NOON).toMatchObject({ built: 0xffffff, ground: 0xffffff, water: 0xffffff, rock: 0xffffff, street: 0 });
     expect(NOON.lamps.every((on) => on === 0)).toBe(true);
   });
 
@@ -18,7 +18,7 @@ describe('the light of a time of day', () => {
     const frame = 1.6 / 60 / 25;
     for (const hour of every(frame)) {
       const [a, b] = [daylightAt(hour), daylightAt((hour + frame) % 24)];
-      const largest = Math.max(...(['built', 'ground', 'water', 'sky'] as const).flatMap((key) => channels(a[key]).map((c, i) => Math.abs(c - channels(b[key])[i]))));
+      const largest = Math.max(...(['built', 'ground', 'water', 'rock', 'sky'] as const).flatMap((key) => channels(a[key]).map((c, i) => Math.abs(c - channels(b[key])[i]))));
       if (largest > 1) expect(largest, `at ${hour}`).toBe(1);
     }
   });

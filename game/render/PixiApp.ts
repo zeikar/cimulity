@@ -39,7 +39,7 @@ import { startTile } from './startTile';
 import { frontmostAt } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
-import { preloadFaceTextures, showWaterFrame, showWaterLight } from './visuals/polygon/faceTexture';
+import { preloadFaceTextures, showOwnLights, showWaterFrame } from './visuals/polygon/faceTexture';
 import { ELEVATION_HEIGHT } from '../core/Terrain';
 import { structureFootprintSize } from '../core/StructureMap';
 import type { World } from '../core/World';
@@ -383,7 +383,7 @@ export class PixiApp {
     this.drawnLight = drawnLight;
     this.light = light;
     showDaylight(light);
-    showWaterLight(light.water);
+    showOwnLights(light);
     this.mapEdgeRenderer!.showWaterLight(light.water);
     this.groundContainer!.tint = light.ground;
     this.app!.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : light.sky;
@@ -722,8 +722,8 @@ export class PixiApp {
     // Decoration sprite textures (tree/bench/flowerbed) are shared Assets.load
     // textures held by faceTexture for the process lifetime — intentionally not
     // destroyed here (matches all other face textures; keeps HMR re-init safe).
-    // The water goes back to its picture of the day, or a hot reload of faceTexture at night would take the dark one for it.
-    showWaterLight(0xffffff);
+    // Water and rock go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
+    showOwnLights(NOON);
 
     if (this.app) {
       // Pixi lets go only of the points of the group it packed last, and those of a city are megabytes.
