@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, earnedLandmarks, landmarkMessage, landmarksToAnnounce, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, earnedLandmarks, landmarkMessage, landmarksToAnnounce, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, pastLastGoal, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import type { ToolCity } from './toolInfo';
 import { laborStatus, laborWarning } from './laborStatus';
@@ -20,7 +20,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, false), milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -85,7 +85,7 @@ describe('milestoneStatus', () => {
 
   it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {
     const labor = laborStatus({ employed: 0, unemployed: 35, jobsCapacity: 0 });
-    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
+    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, pastGoals: false, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
     const missing = { missingForNext: missingForNext(1, []), missingForGrowth: missingForGrowth([]) };
     expect(status(35, 1, { ...missing, laborWarning: laborWarning(labor, samples) })).toMatchObject({
       notice: { tone: 'warn', text: '100% of workers have no job. Zone commercial or industrial land beside a road.' },
@@ -111,6 +111,16 @@ describe('milestoneStatus', () => {
     expect(status(41_230, MEGACITY, { nextStep: { firstHome: false, what: 'slope', types: ['residential'], partly: true } }).advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
     // Its conditions are met for good, whatever happens to them later.
     expect(status(9000, MEGACITY, { happiness: 0.2, centralStations: 0, landmarks: [], money: 0 }).needs).toBe('Save 4,000 for one more Central Station.');
+  });
+
+  it('a city that swings about the last goal keeps the card without a bar until it is well below', () => {
+    let before = false;
+    const bars = [39_500, 40_000, 39_999, 39_000, 40_100, 38_999, 39_500, 39_999, 40_000].map((population) => {
+      before = pastLastGoal(population, before);
+      return status(population, MEGACITY, { pastGoals: before }).goal?.name;
+    });
+    expect(bars).toEqual(['40,000 people', null, null, null, null, '40,000 people', '40,000 people', '40,000 people', null]);
+    expect(status(39_500, MEGACITY, { pastGoals: true }).goal).toEqual({ name: null, progress: null, count: '39,500 people' });
   });
 
   it.each<[BuildingType[], string]>([
@@ -173,8 +183,12 @@ describe('milestoneStatus', () => {
     it('are what a Megacity hears of between its sixth and its seventh station, always with advice until something can be built', () => {
       const [garden, tower] = LANDMARKS;
       const steps: [Partial<MilestoneInput>, string | null][] = [
-        [{ centralStations: 5, landmarks: [tower], landmarkProgress: EARNED, money: 971_999 }, 'Save 972,000 for one more Central Station.'],
-        [{ centralStations: 5, landmarks: [tower], landmarkProgress: EARNED, money: 972_000 }, 'You can build one more Central Station. See busy roads in Data.'],
+        [{ centralStations: 5, landmarks: [tower], money: 971_999 }, 'Save 972,000 for one more Central Station.'],
+        [{ centralStations: 5, landmarks: [tower], money: 972_000 }, 'You can build one more Central Station. See busy roads in Data.'],
+        // A landmark that can be paid for today comes before a station to save for, or that can be built too.
+        [{ centralStations: 5, landmarks: [garden], landmarkProgress: EARNED, money: 799_999 }, 'Save 972,000 for one more Central Station.'],
+        [{ centralStations: 5, landmarks: [garden], landmarkProgress: EARNED, money: 800_000 }, 'You can build the Sky Tower now.'],
+        [{ centralStations: 5, landmarks: [garden], landmarkProgress: EARNED, money: 972_000 }, 'You can build the Sky Tower now.'],
         [{ centralStations: 6, landmarks: [tower] }, 'For the Garden, put parks near 2,000 residents (1,240 now).'],
         [{ centralStations: 6, landmarks: [garden] }, 'For the Sky Tower, grow skyscrapers with 400 jobs (300 now).'],
         [{ centralStations: 6, landmarks: [tower], landmarkProgress: EARNED, money: 799_999 }, 'Save 800,000 for the Garden.'],

@@ -10,6 +10,8 @@ export const STATS_HISTORY_CAPACITY = 240;
 export type StatsSample = {
   tick: number;
   population: number;
+  /** Past the last goal of the card; see pastLastGoal in milestoneStatus.ts. */
+  pastGoals: boolean;
   money: number;
   happiness: number;
   congestion: number;

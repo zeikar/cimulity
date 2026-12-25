@@ -49,6 +49,8 @@ const REWARD: readonly string[] = [
 
 export type MilestoneInput = {
   population: number;
+  /** See StatsSample. */
+  pastGoals: boolean;
   milestone: number;
   money: number;
   /** See StatsSample; held for a while by wantedLately in cityStatus.ts. */
@@ -185,9 +187,14 @@ function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad,
   return { tone: 'bad', text: `Missing: ${buildingList(lost)}. ${text}` };
 }
 
-function goalOf(population: number, milestone: number): Goal {
+/** Whether the city is past the last number of people to aim for. `before`: it was a moment ago. A city that swings about that number must not get a bar and lose it again every few days. */
+export function pastLastGoal(population: number, before: boolean): boolean {
+  return population >= PEOPLE_AFTER_THE_LAST_TIER.at(-1)! - (before ? 1000 : 0);
+}
+
+function goalOf({ population, milestone, pastGoals }: MilestoneInput): Goal {
   const next = MILESTONES[milestone + 1];
-  const people = next?.population ?? PEOPLE_AFTER_THE_LAST_TIER.find((target) => population < target);
+  const people = next?.population ?? (pastGoals ? undefined : PEOPLE_AFTER_THE_LAST_TIER.find((target) => population < target));
   if (people === undefined) return { name: null, progress: null, count: `${formatNumber(population)} people` };
   return {
     name: next?.name ?? `${formatNumber(people)} people`,
@@ -257,7 +264,8 @@ function missingBuilding(input: MilestoneInput): Wish | null {
 
 /**
  * At the last tier: a sixth station, then the landmarks, then a seventh station. The sixth brings more people than a second
- * landmark for about the same money; an eighth would cost 8.7 million.
+ * landmark for about the same money; an eighth would cost 8.7 million. But a landmark that can be paid for today comes first,
+ * or the card would ask to save beside its button. In 14 played cities no number of people came more than 40 days later for it.
  */
 function nextWish({ milestone, centralStations, landmarks, landmarkProgress, money }: MilestoneInput): Wish | null {
   if (milestone < MILESTONES.length - 1) return null;
@@ -265,9 +273,11 @@ function nextWish({ milestone, centralStations, landmarks, landmarkProgress, mon
     ? { text: `Save ${formatNumber(cost)} for ${what}.`, tooDear: true, canBuild: false }
     : { text: `You can build ${what}${now}`, tooDear: false, canBuild: true };
   const left = LANDMARKS.filter((type) => !landmarks.includes(type));
+  const earned = left.filter((type) => landmarkReady(type, landmarkProgress));
+  const landmark = earned.length === 0 ? null : save(`the ${landmarkNames(earned)}`, structureCost(earned[0], 0, landmarks.length), ' now.');
+  if (landmark?.canBuild) return landmark;
   if (centralStations >= 6 && left.length > 0) {
-    const earned = left.filter((type) => landmarkReady(type, landmarkProgress));
-    if (earned.length > 0) return save(`the ${landmarkNames(earned)}`, structureCost(earned[0], 0, landmarks.length), ' now.');
+    if (landmark !== null) return landmark;
     const text = left[0] === 'sky_tower'
       ? `For the Sky Tower, grow skyscrapers with ${SKYSCRAPER_JOBS_NEEDED} jobs (${formatNumber(landmarkProgress.skyscraperJobs)} now).`
       : `For the Garden, put ${landmarkNeeds('botanical_garden', landmarkProgress)}.`;
@@ -310,16 +320,16 @@ function cannotStart({ population, missingForGrowth, blackout, nextStep, money }
 }
 
 export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
-  const { population, milestone, missingForNext, nextStep } = input;
+  const { milestone, missingForNext, nextStep } = input;
   const dead = cannotStart(input);
-  if (dead !== null) return { tier: MILESTONES[milestone].name, goal: goalOf(population, milestone), notice: { tone: 'bad', text: dead }, needs: null, advice: null };
+  if (dead !== null) return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice: { tone: 'bad', text: dead }, needs: null, advice: null };
   const notice = noticeOf(input);
   const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
   // These are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides.
   const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? nextWish(input);
   return {
     tier: MILESTONES[milestone].name,
-    goal: goalOf(population, milestone),
+    goal: goalOf(input),
     notice,
     needs: first ?? building?.text ?? null,
     advice: notice === null && first === null && !building?.canBuild ? adviceOf(input) : null,

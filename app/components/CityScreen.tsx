@@ -138,7 +138,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     }
     setNewLandmarks((prev) => landmarksToAnnounce([...prev, ...earned], update));
     // In the same event, not in an effect after it: a state-setting effect on every tick made fast building raise React error #185.
-    setHistory((prev) => nextHistory(prev, sampleOf(update)));
+    setHistory((prev) => nextHistory(prev, sampleOf(update, prev[prev.length - 1])));
     setInspect((prev) => {
       const info = prev && inspectTile(getWorld(), prev.info);
       return info && { ...prev, info };

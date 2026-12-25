@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cityStatus, sampleOf } from './cityStatus';
 import type { MilestoneStatus } from './milestoneStatus';
-import { nextHistory } from './sampleStats';
+import { STATS_HISTORY_CAPACITY, nextHistory } from './sampleStats';
 import type { StatsSample } from './sampleStats';
 import { HOME_TURNS } from '@/game/core/growthConstants';
 import { CITY, missingForGrowth } from '@/game/core/milestones';
@@ -707,4 +707,25 @@ describe('the unhappy advice', () => {
     // Normal would not pay the bills, so nothing says to lower it.
     expect(adviceAfter(1, { ...high, money: 1e6, monthlyUpkeep: 99_000 })).toEqual([LOW_LAND]);
   });
+});
+
+it('the goal card remembers that it was past the last goal for as long as the visit lasts, not only as long as the samples', () => {
+  const now = { ...tickUpdate(new City(5).world), milestone: 5 };
+  let samples: StatsSample[] = [];
+  let tick = 0;
+  const goalAt = (population: number, ticks = 1) => {
+    let goal: MilestoneStatus['goal'] = null;
+    for (let i = 0; i < ticks; i++) {
+      const sim = { ...now, population, tick: tick++ };
+      samples = nextHistory(samples, sampleOf(sim, samples[samples.length - 1]));
+      goal = cityStatus(sim, samples).milestone.goal;
+    }
+    return goal!.name;
+  };
+  // A city opened between the two numbers has a bar.
+  expect(goalAt(39_500)).toBe('40,000 people');
+  expect(goalAt(40_000)).toBeNull();
+  expect(goalAt(39_500, 2 * STATS_HISTORY_CAPACITY)).toBeNull();
+  expect(goalAt(38_999)).toBe('40,000 people');
+  expect(goalAt(39_500)).toBe('40,000 people');
 });

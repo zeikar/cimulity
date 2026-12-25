@@ -16,7 +16,7 @@ import { WARNING_MIN_WORKFORCE, laborStatus, laborWarning } from './laborStatus'
 import type { LaborStatus } from './laborStatus';
 import { migrationStatus, slowedLately } from './migrationStatus';
 import type { MigrationStatus } from './migrationStatus';
-import { canLowerTax, milestoneStatus } from './milestoneStatus';
+import { canLowerTax, milestoneStatus, pastLastGoal } from './milestoneStatus';
 import type { MilestoneStatus } from './milestoneStatus';
 import { lastSpell } from './sampleStats';
 import type { StatsSample } from './sampleStats';
@@ -74,11 +74,12 @@ function lackOf(sim: TickUpdate): HappinessLack | null {
   return largestLack(sim.happinessParts, taxCanFall(sim));
 }
 
-export function sampleOf(sim: TickUpdate): StatsSample {
+/** `last` is the sample before it in this visit. */
+export function sampleOf(sim: TickUpdate, last?: StatsSample): StatsSample {
   const { tick, population, money, happiness, congestion } = sim;
   const { slowed } = migrationOf(sim);
   const labor = laborStatus(sim);
-  return { tick, population, money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
+  return { tick, population, pastGoals: pastLastGoal(population, last?.pastGoals ?? false), money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
 }
 
 /** What cost the most happiness while homes were slowed; a part that is the largest only for a moment does not change the advice. */
@@ -98,6 +99,7 @@ export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { 
   const lack = lackLately(sim, samples);
   const milestone = milestoneStatus({
     ...sim,
+    pastGoals: samples[samples.length - 1].pastGoals,
     budgetWarning: budget.warning,
     laborWarning: laborWarning(labor, samples, stepOf(sim, wantedTypes(sim.demand)) ?? roadlessWorkplaces(sim)),
     slowed,
