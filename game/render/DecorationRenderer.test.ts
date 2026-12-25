@@ -166,6 +166,25 @@ describe('DecorationRenderer', () => {
     pictures.mockRestore();
   });
 
+  it('has no tree of another colour in a grove, but still some along streets', () => {
+    const pictures = vi.spyOn(LitPictures.prototype, 'get').mockImplementation((label) => new Texture({ label }));
+    const world = town();
+    const depth = new DepthOrder();
+    depth.update(world);
+    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+    const container = new Container();
+    const renderer = new DecorationRenderer(container, { render: () => {} } as unknown as Renderer);
+    renderer.render(world, depth, { terrain: all, buildings: all }, false);
+    const leafy = (container.children as Sprite[]).filter(({ texture }) => /^tree[01]/.test(texture.label!));
+    // Only on open land do trees have their full size.
+    const labels = (inGroves: boolean) => new Set(leafy.filter(({ scale }) => scale.y > 0.75 === inGroves).map(({ texture }) => texture.label!));
+    // Group 2 is green in spring, and the round trees of group 3 are red in autumn.
+    expect([...labels(true)].sort()).toEqual(['tree00', 'tree01', 'tree10', 'tree11', 'tree13']);
+    expect([...labels(false)].some((label) => label.endsWith('2'))).toBe(true);
+    renderer.destroy();
+    pictures.mockRestore();
+  });
+
   it('shows a season also without a picture that did not load', () => {
     const missing = vi.spyOn(faceTexture, 'getGroundSprite').mockImplementation((name) => (name === 'bush' ? null : new Texture()));
     const renderer = new DecorationRenderer(new Container(), { render: () => {} } as unknown as Renderer);

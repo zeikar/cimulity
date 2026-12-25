@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import {
   decoHash,
@@ -13,6 +14,7 @@ import {
   parkPlan,
   pavementObjects,
 } from './decorationPlacement';
+import { World } from '@/game/core/World';
 import { roadAutoTile } from '../../roadAutoTile';
 import { Turn } from '../../turn';
 
@@ -90,6 +92,39 @@ describe('landTreesForCell', () => {
       }
     }
     expect([...kinds.keys()].sort()).toEqual(['bush', 'tree0', 'tree1', 'tree2']);
+  });
+
+  it.each([
+    [0x1, 774, '92a7b6133ca83592'], [0x2, 746, '6ab2976bc3a6eeaf'], [0x3, 774, '14c75ce116691786'], [0x8f3a21c0, 783, '44e643bd98eaa51b'], [0xc0ffee, 796, '412105f15fcfb63f'],
+  ])('leaves the trees of saved cities where they stood before there were groves, firs and bushes too: map %i', (seed, count, digest) => {
+    const world = new World(64, 64, { regenerate: false });
+    world.reset({ seed });
+    const isGrass = (x: number, y: number) => world.getMap().getTile(x, y) !== null && !world.isWater(x, y);
+    const trees = Array.from({ length: 64 * 64 }, (_, i) => landTreesForCell(i % 64, Math.floor(i / 64), noRoad, isGrass)).flat();
+    const places = trees.map(({ key, dx, dy, kind }) => `${key} ${dx} ${dy} ${kind === 'tree2' || kind === 'bush' ? kind : 'leafy'}`);
+    expect(trees).toHaveLength(count);
+    expect(createHash('sha1').update(places.join('\n')).digest('hex').slice(0, 16)).toBe(digest);
+  });
+
+  it('gathers round and tall trees in groves, with some strays', () => {
+    const trees = Array.from({ length: 150 * 150 }, (_, i) => [i % 150, Math.floor(i / 150)]).flatMap(([x, y]) =>
+      landTreesForCell(x, y, noRoad, alwaysGrass).filter(({ kind }) => kind === 'tree0' || kind === 'tree1').map(({ kind }) => ({ kind, x, y })));
+    /** Of two trees at this distance in tiles, how many are of one kind. */
+    const alike = (from: number, to: number) => {
+      const pairs = trees.flatMap((a) => trees.filter((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) >= from && Math.hypot(a.x - b.x, a.y - b.y) < to).map((b) => a.kind === b.kind));
+      return pairs.filter(Boolean).length / pairs.length;
+    };
+    expect(alike(0, 2)).toBeGreaterThan(0.7);
+    expect(alike(0, 2)).toBeLessThan(0.9);
+    expect(alike(8, 14)).toBeLessThan(0.56);
+    const round = trees.filter(({ kind }) => kind === 'tree0').length / trees.length;
+    expect(Math.abs(round - 0.5)).toBeLessThan(0.12);
+  });
+
+  it('has trees of many sizes, none much smaller or larger than the picture', () => {
+    const scales = Array.from({ length: 2500 }, (_, i) => landTreesForCell(i % 50, Math.floor(i / 50), noRoad, alwaysGrass)).flat().map(({ scale }) => scale);
+    expect(Math.min(...scales)).toBeCloseTo(0.78);
+    expect(Math.max(...scales)).toBeCloseTo(1.15);
   });
 
   it('jitter stays within tile diamond half-extents (HW*0.6=~19, HH*0.6=~9)', () => {

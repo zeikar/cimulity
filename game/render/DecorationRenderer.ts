@@ -88,8 +88,13 @@ const OTHERS: Partial<Record<DecoKind, SpriteFile>> = { fir: 'tree-2', planter: 
 const GROUPS = Array.from({ length: TREE_GROUPS }, (_, group) => group);
 /** This one has no blossom in spring, and the round trees of the other are red in autumn. */
 const [GREEN_GROUP, RED_GROUP] = [2, 3];
+/** The groups for open land, where trees stand in groves of one colour: without the two above that have another one. */
+const GROVE_GROUPS: Partial<Record<DecoKind, readonly number[]>> = { tree0: [0, 1], tree1: [0, 1, 3] };
 /** By the place in core, so that a tree turns at the same time from whichever side one looks. */
-const groupOf = (key: string): number => ([...key].reduce((hash, c) => Math.imul(hash ^ c.charCodeAt(0), 0x45d9f3b), 7) >>> 16) % TREE_GROUPS;
+function groupOf(key: string, kind: DecoKind): number {
+  const groups = (key.startsWith('land:') && GROVE_GROUPS[kind]) || GROUPS;
+  return groups[([...key].reduce((hash, c) => Math.imul(hash ^ c.charCodeAt(0), 0x45d9f3b), 7) >>> 16) % groups.length];
+}
 /** Their share of a passage into or out of winter at which the firs have their lights on. */
 const LIT_FROM = 0.7;
 /** The middle of the light of a fir above its foot, and its size as parts of 64 px. */
@@ -162,7 +167,7 @@ export class DecorationRenderer {
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
     }
-    sprite.texture = this.grey ? getGreyTexture(tex) : this.pictures?.get(lit && kind === 'lamp' ? 'lit-lamp' : `${kind}${kind in TURNING ? groupOf(key) : 0}`) ?? tex;
+    sprite.texture = this.grey ? getGreyTexture(tex) : this.pictures?.get(lit && kind === 'lamp' ? 'lit-lamp' : `${kind}${kind in TURNING ? groupOf(key, kind) : 0}`) ?? tex;
     sprite.tint = this.grey ? GREY_TINT : 0xffffff;
     sprite.scale.set(mirrored ? -scale : scale, scale);
     // Every time, in case terrain elevation changed under the tile.

@@ -23,6 +23,7 @@ export const EMPTY_SALT = 3;
 const WOODS_SALT = 6;
 const PINE_SALT = 7;
 const PAVEMENT_SALT = 8;
+const GROVE_SALT = 10;
 
 /** Deterministic unsigned 32-bit hash of an integer tuple.
  *  View-independent: seed only from (x,y)/id + a category salt, never
@@ -134,6 +135,9 @@ const WOOD_DENSITY = 62;
 const WOOD_FROM = 0.5;
 const WOOD_TILES = 7;
 const PINE_TILES = 9;
+/** Round and tall trees keep to groves, for they have different colours in spring and autumn. `STRAYS`: how widely they mix at the edges, now about one tree in eight. */
+const GROVE_TILES = 6;
+const STRAYS = 0.24;
 
 function treeDensity(x: number, y: number): number {
   const wood = Math.max(0, noise(x, y, WOOD_TILES, WOODS_SALT) - WOOD_FROM) / (1 - WOOD_FROM);
@@ -177,15 +181,16 @@ export function landTreesForCell(
 
   const count = decoHash(x, y, 30, EMPTY_SALT) % 100 < density * 0.8 ? 2 : 1;
   const pines = noise(x, y, PINE_TILES, PINE_SALT) > 0.58 ? 75 : 6;
+  const grove = noise(x, y, GROVE_TILES, GROVE_SALT) - 0.5;
 
   return Array.from({ length: count }, (_, i) => {
     // A hash of its own for each choice, so that they do not depend on each other.
     const pick = (channel: number) => decoHash(x, y, i + channel * 10, EMPTY_SALT);
-    const kind: TreeKind = pick(3) % 100 < pines ? 'tree2' : pick(4) % 100 < 14 ? 'bush' : pick(4) % 5 < 3 ? 'tree0' : 'tree1';
+    const kind: TreeKind = pick(3) % 100 < pines ? 'tree2' : pick(4) % 100 < 14 ? 'bush' : grove > STRAYS * ((pick(6) % 100) / 100 - 0.5) ? 'tree0' : 'tree1';
     // Two on one cell keep to their own half, and the first one behind the second.
     const spread = count === 1 ? (pick(0) % 37) - 18 : (i ? 1 : -1) * (5 + (pick(0) % 14));
     const depth = count === 1 ? (pick(1) % 19) - 9 : (i ? 1 : -1) * (pick(1) % 8);
-    return { key: `land:${x}:${y}:${i}`, kind, scale: 0.82 + (pick(5) % 24) / 100, dx: spread, dy: depth, slotIndex: i };
+    return { key: `land:${x}:${y}:${i}`, kind, scale: 0.78 + (pick(5) % 38) / 100, dx: spread, dy: depth, slotIndex: i };
   });
 }
 
