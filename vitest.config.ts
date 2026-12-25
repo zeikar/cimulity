@@ -78,6 +78,8 @@ export default defineConfig({
         'game/render/life/carShape.ts',
         'game/render/life/chimneySmoke.ts',
         'game/render/life/construction.ts',
+        'game/render/life/footTraffic.ts',
+        'game/render/life/walkerShape.ts',
         'game/render/life/quadWriter.ts',
         'game/render/life/scaffold.ts',
         'game/render/life/trainRun.ts',

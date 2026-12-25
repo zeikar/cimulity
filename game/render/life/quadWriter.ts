@@ -25,12 +25,15 @@ export function colorPicture(colors: readonly number[]): { pixels: Uint8Array; w
   return { pixels, width, height: 2 };
 }
 
+/** Quads that were worked out once. */
+export interface Stamp { positions: Float32Array; uvs: Float32Array }
+
 export class QuadWriter {
   positions = new Float32Array(64 * 8);
   uvs = new Float32Array(64 * 8);
   private used = 0;
 
-  constructor(private readonly colors: readonly number[]) {}
+  constructor(readonly colors: readonly number[]) {}
 
   /** Quads written since `begin`. */
   get length(): number {
@@ -52,6 +55,28 @@ export class QuadWriter {
       this.positions[this.used] = points[i].y;
       this.uvs[this.used++] = (0.5 + (typeof opacity === 'number' ? opacity : opacity[i])) / 2;
     }
+  }
+
+  /** All quads of a `stamp` with the same colours, moved to `x`, `y`. */
+  append(stamp: Stamp, x: number, y: number, opacity: number): void {
+    const { used } = this;
+    const { length } = stamp.positions;
+    while (used + length > this.positions.length) this.grow();
+    // In locals, because this runs for some ten thousand points in a frame.
+    const { positions, uvs } = this;
+    const [from, look] = [stamp.positions, stamp.uvs];
+    uvs.set(look, used);
+    for (let i = 0; i < length; i += 2) {
+      positions[used + i] = x + from[i];
+      positions[used + i + 1] = y + from[i + 1];
+    }
+    if (opacity < 1) for (let i = 1; i < length; i += 2) uvs[used + i] = 0.25 + (look[i] - 0.25) * opacity;
+    this.used += length;
+  }
+
+  /** What was written since `begin`, to be written again at other places. */
+  stamp(): Stamp {
+    return { positions: this.positions.slice(0, this.used), uvs: this.uvs.slice(0, this.used) };
   }
 
   /** Quads left over from the last frame shrink to nothing. */

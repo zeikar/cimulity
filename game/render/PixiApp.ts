@@ -375,7 +375,9 @@ export class PixiApp {
       if (still) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
-        this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? [], low);
+        this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? [], low, {
+          hour: this.clock.hour, season: this.seasonPainter?.shown ?? SUMMER,
+        });
         this.moveWater(seconds);
       }
       if (!viewing) this.dataViewOverlay?.clear();

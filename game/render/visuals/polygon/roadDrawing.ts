@@ -4,6 +4,7 @@
  */
 
 import { SEA_LEVEL } from '@/game/core/Terrain';
+import { TileType, isZoneType } from '@/game/core/Tile';
 import type { TileCoord } from '@/game/types/coordinates';
 import type { RoadDescriptor } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
@@ -26,7 +27,7 @@ const PAVEMENT_CORNER = 0.2;
 const JOINT = 0.008;
 const DASH = { length: 0.2, half: 0.021 };
 /** Along the road from the edge of the tile, and across it. */
-const CROSSING = { from: 0.05, to: 0.25, stripes: 5, stripe: 0.062 };
+export const CROSSING = { from: 0.05, to: 0.25, stripes: 5, stripe: 0.062 };
 const ARC_STEPS = 6;
 
 const SIDES = ['N', 'E', 'S', 'W'] as const;
@@ -91,7 +92,7 @@ export type CoreAt = (dx: number, dy: number) => TileCoord;
 const none: Probe = () => false;
 
 /** Is there a crossing on this straight tile, just before the junction on its side `side`? Only asks about the tiles round it. */
-function hasCrossing(coreAt: CoreAt, side: number, isRoad: Probe): boolean {
+export function hasCrossing(coreAt: CoreAt, side: number, isRoad: Probe): boolean {
   const [dx, dy] = STEP[side];
   if (!isRoad(dx, dy) || !isRoad(dx + dy, dy + dx) || !isRoad(dx - dy, dy - dx)) return false;
   // Not on every arm: half of the junctions have them along one road only.
@@ -138,6 +139,17 @@ function markings(coreAt: CoreAt, { kind, arms }: RoadDescriptor, paved: boolean
 /** Is all of the tile below the water, and not under a causeway? `height`: of the corners of the ground, from the top corner of the tile. */
 export const openWater = (isRoad: Probe, height: (dx: number, dy: number) => number): Probe =>
   (dx, dy) => !isRoad(dx, dy) && [[0, 0], [1, 0], [1, 1], [0, 1]].every(([cx, cy]) => height(dx + cx, dy + cy) <= SEA_LEVEL);
+
+const PLACED: ReadonlySet<TileType> = new Set([
+  TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION,
+  TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK,
+  TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER,
+]);
+
+/** A zone, or anything the player placed: roads beside it have pavements. */
+export function isDevelopedLand(type: TileType): boolean {
+  return isZoneType(type) || PLACED.has(type);
+}
 
 /** Is any of the eight tiles round a road developed? Then it has pavements; at a junction only the corners may be. */
 function touchesDevelopedLand(isDeveloped: Probe): boolean {

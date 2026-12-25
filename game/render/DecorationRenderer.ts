@@ -27,9 +27,9 @@ import { tileToScreen, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform
 import { boundsKey, isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
-import { frontAt, isDevelopedLand } from './TileRenderer';
+import { frontAt } from './TileRenderer';
 import { endlessHeights } from './terrain/tileCornerHeights';
-import { isPaved, openWater } from './visuals/polygon/roadDrawing';
+import { isDevelopedLand, isPaved, openWater } from './visuals/polygon/roadDrawing';
 import { roadAutoTile } from './roadAutoTile';
 import { clamp01 } from './life/quadWriter';
 import {
@@ -66,6 +66,8 @@ function resolveTexture(kind: DecoKind): Texture | null {
 // (|dy|≤16 ⇒ |offset|≤0.16), far inside the whole-number step between ranks, so it
 // never reorders distinct tiles.
 const WITHIN_TILE_DEPTH = 0.01;
+/** From the place of the cars and people of a layer: what stands on the far pavement has all of them in front of it, and all earlier layers behind it. */
+const BEHIND_TRAFFIC = -0.3;
 
 /** The foot of every decoration in its picture, which has room for the shadow below it. See scripts/groundTiles.mjs. */
 const FOOT = { x: 24 / 48, y: 52 / 60 };
@@ -272,12 +274,15 @@ export class DecorationRenderer {
       this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + (lean.y - ISO_CONFIG.TILE_HEIGHT / 2) * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored, lit);
     };
     /** On the ground at a point of core on the tile `x`, `y` of the picture, also on a slope. */
-    const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number, lit = false) => {
+    const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number, lit = false, onPavement = false) => {
       const point = turn.point(corePoint);
       const [u, v] = [point.x - x, point.y - y];
       const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(x, y);
       const at = tileToScreenWithHeight(point, (topH * (1 - u) + rightH * u) * (1 - v) + (leftH * (1 - u) + bottomH * u) * v);
-      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + tileToScreen({ x: u - 0.5, y: v - 0.5 }).y * WITHIN_TILE_DEPTH, visibleKeys, scale, false, lit);
+      const z = onPavement && u + v < 0.99
+        ? depth.roadZIndex(depth.layerAt(x, y)) + BEHIND_TRAFFIC + (x + y) * 1e-4
+        : depth.zIndexAt(x, y) + tileToScreen({ x: u - 0.5, y: v - 0.5 }).y * WITHIN_TILE_DEPTH;
+      this.mountOrUpdate(key, kind, at, z, visibleKeys, scale, false, lit);
     };
 
     // From here on x and y are in core, unless they come from `tile`.
@@ -327,7 +332,7 @@ export class DecorationRenderer {
         });
         for (const { key, kind, u, v, scale } of objects) {
           if (kind !== 'street-tree' && lampAlpha === 0) continue;
-          standAt(key, kind, tile, { x: x + u, y: y + v }, scale, kind === 'lamp' && core.getPowerMap().isPowered(x, y));
+          standAt(key, kind, tile, { x: x + u, y: y + v }, scale, kind === 'lamp' && core.getPowerMap().isPowered(x, y), true);
         }
         continue;
       }

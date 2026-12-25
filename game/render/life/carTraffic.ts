@@ -17,6 +17,7 @@ import { tileToScreen } from '../IsoTransform';
 import { roadAutoTile } from '../roadAutoTile';
 import type { Turn as MapTurn } from '../turn';
 import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
+import { CROSSING } from '../visuals/polygon/roadDrawing';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { clamp01 } from './quadWriter';
 import { CAR_KINDS, type CarPose } from './carShape';
@@ -93,6 +94,10 @@ const PATIENCE = 3;
 const GIVE_UP = 12;
 const FADE_SECONDS = 0.5;
 const FADE = 0.3;
+/** From the front axle to the bumper. */
+const OVERHANG = 0.09;
+/** Where the front axle stops before a crossing with people on it, from the edge of the tile. */
+const STOP_LINE = CROSSING.to + OVERHANG + 0.03;
 const MARGIN = 64;
 
 /** Cars per tile of a road with this congestion. */
@@ -201,8 +206,8 @@ export class CarTraffic {
     this.random = createRng(seed);
   }
 
-  /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. */
-  step(seconds: number, streets: Streets, view: View, turn: MapTurn): void {
+  /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. `isCrossed`: are people on the crossing at this side of the tile? */
+  step(seconds: number, streets: Streets, view: View, turn: MapTurn, isCrossed: (x: number, y: number, side: number) => boolean = () => false): void {
     const busy = this.look(streets, view, turn);
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const { x, y } = this.cars[i];
@@ -221,7 +226,18 @@ export class CarTraffic {
     const target = wanted * scale;
     // Half of the missing cars per second, and rarely two at once.
     if (this.random() < ((target - this.cars.length) / 2) * seconds) this.depart(busy, wanted, streets);
-    this.drive(seconds, streets, this.cars.length > target * 1.2 + 1);
+    this.drive(seconds, streets, this.cars.length > target * 1.2 + 1, isCrossed);
+  }
+
+  /** Can people go over the crossing at `side` of this tile: is no car on it, and none too near to stop before it? */
+  isClear(x: number, y: number, side: number): boolean {
+    const [dx, dy] = [x + STEP[side as Side].x, y + STEP[side as Side].y];
+    const inwards = opposite(side as Side);
+    return !this.cars.some((car) => {
+      const left = car.path.length - car.done;
+      if (car.x === x && car.y === y) return (car.to === side && left < STOP_LINE + 0.15) || (car.from === side && car.done < STOP_LINE + AXLE_DISTANCE);
+      return car.x === dx && car.y === dy && ((car.to === inwards && left < 0.2) || (car.from === inwards && car.done < AXLE_DISTANCE + OVERHANG));
+    });
   }
 
   /** The roads in view that carry anyone. */
@@ -334,7 +350,7 @@ export class CarTraffic {
     }
   }
 
-  private drive(seconds: number, streets: Streets, crowded: boolean): void {
+  private drive(seconds: number, streets: Streets, crowded: boolean, isCrossed: (x: number, y: number, side: number) => boolean): void {
     const { width } = streets;
     const onTile = new Map<number, Car[]>();
     const at = (x: number, y: number) => onTile.get(y * width + x) ?? [];
@@ -350,7 +366,7 @@ export class CarTraffic {
         if (car.gaveUp > FADE_SECONDS) gone.add(car);
         continue;
       }
-      const room = Math.min(this.roomFor(car, at), cut ? car.path.length - car.done - 0.05 : Infinity);
+      const room = Math.min(this.roomFor(car, at), roomForPeople(car, isCrossed), cut ? car.path.length - car.done - 0.05 : Infinity);
       const free = roadSpeed(streets.traffic(car.x, car.y)) * (car.path.bent ? TURN_SPEED : 1);
       const speed = Math.min(free, Math.max(0, room) * 3);
       car.speed += Math.max(-4 * seconds, Math.min(1.5 * seconds, speed - car.speed));
@@ -425,6 +441,14 @@ export class CarTraffic {
   }
 }
 
+/** How far a car can go before it stands at a crossing with people on it. */
+function roomForPeople({ x, y, to, arriving, path, done }: Car, isCrossed: (x: number, y: number, side: number) => boolean): number {
+  const left = path.length - done;
+  if (arriving) return Infinity;
+  if (left >= STOP_LINE && isCrossed(x, y, to)) return left - STOP_LINE;
+  return isCrossed(x + STEP[to].x, y + STEP[to].y, opposite(to)) ? left - 0.05 : Infinity;
+}
+
 /** 0..1: cars fade in and out at the building where they start and end, and where they give up. */
 export function carOpacity({ departing, arriving, done, path, gaveUp }: Car): number {
   const since = departing ? done / FADE : 1;
@@ -433,7 +457,7 @@ export function carOpacity({ departing, arriving, done, path, gaveUp }: Car): nu
 }
 
 /** Height of the ground at a point of the map, in px. */
-function groundLift(terrain: TerrainView, { x, y }: ScreenCoord): number {
+export function groundLift(terrain: TerrainView, { x, y }: ScreenCoord): number {
   const [tx, ty] = [Math.floor(x), Math.floor(y)];
   const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(tx, ty);
   const [u, v] = [x - tx, y - ty];

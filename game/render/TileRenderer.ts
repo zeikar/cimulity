@@ -41,29 +41,13 @@ import type { GameMap } from '../core/Map';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import type { BuildingVisual } from './visuals/TileVisual';
-import type { Front } from './visuals/polygon/roadDrawing';
+import { isDevelopedLand, type Front } from './visuals/polygon/roadDrawing';
 import { hasSlopeMark } from './visuals/polygon/zoneMarks';
 import type { VisibleTileBounds } from './viewportCulling';
 import { boundsKey, iterateVisibleTiles, isBuildingVisible, isTileVisible } from './viewportCulling';
 import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
 import { streetOf, type Street } from './streetSides';
 import type { Turn } from './turn';
-
-/**
- * Player-placed structure types that count as DEVELOPED land for sidewalk-apron probing.
- * Developed land = a zone tile OR any placed structure (power plant, water tower, police,
- * fire, hospital, school, park, AND central station). WATER/DIRT/GRASS/ROAD remain non-developed.
- * Pure TileType read.
- */
-const DEVELOPED_STRUCTURE_TYPES: ReadonlySet<TileType> = new Set([
-  TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION,
-  TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK,
-  TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER,
-]);
-
-export function isDevelopedLand(type: TileType): boolean {
-  return isZoneType(type) || DEVELOPED_STRUCTURE_TYPES.has(type);
-}
 
 /** What a tile of core shows to a street beside it. */
 export function frontAt(map: GameMap, { x, y }: TileCoord): Front | null {

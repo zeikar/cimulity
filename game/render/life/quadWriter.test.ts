@@ -42,4 +42,21 @@ describe('QuadWriter', () => {
     out.end();
     expect(out.positions.some((value, i) => i >= 8 && value !== 0)).toBe(false);
   });
+
+  it('writes a stamp again elsewhere, also a faded one and more than there is room for', () => {
+    const part = new QuadWriter(COLORS);
+    part.quad(SQUARE, 0xff8040);
+    part.quad(SQUARE, 0xffffff, 1, 0.5);
+    const stamp = part.stamp();
+    const out = new QuadWriter(COLORS);
+    for (let i = 0; i < 50; i++) out.append(stamp, 10 * i, 5, 1);
+    out.append(stamp, 0, 0, 0.5);
+    expect(out.length).toBe(102);
+    expect([...out.positions.slice(98 * 8, 98 * 8 + 4)]).toEqual([491, 7, 493, 7]);
+    const colorOf = (quad: number) => colorAt(out.uvs[quad * 8], out.uvs[quad * 8 + 1]);
+    expect(colorOf(98)).toEqual([255, 128, 64, 255]);
+    expect(colorOf(99)[3]).toBe(128);
+    expect(colorOf(100)[3]).toBe(128);
+    expect(colorOf(101)[3]).toBe(64);
+  });
 });

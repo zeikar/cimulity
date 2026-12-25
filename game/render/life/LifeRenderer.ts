@@ -8,21 +8,26 @@
 
 import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
 import { TileType } from '../../core/Tile';
+import type { ScreenCoord } from '../../types/coordinates';
 import type { PickTarget } from '../buildingPick';
 import { coreOf, turnOf, type CityView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
 import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
 import { TRAIN } from '../visuals/style/buildingColors';
 import { LAMPLIGHT, mixColor, times, type Daylight } from '../visuals/style/daylight';
+import { shareOf, type SeasonNow } from '../visuals/style/seasons';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
-import { CarTraffic, carOpacity, carPose, isInFarLane, seenCar, streetsOf, type Car, type View } from './carTraffic';
+import { fracToLocal } from '../visuals/polygon/massingGeometry';
+import { CarTraffic, carOpacity, carPose, groundLift, isInFarLane, seenCar, streetsOf, type View } from './carTraffic';
 import { CAR_LAMPS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
 import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
+import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from './footTraffic';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
+import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, type Wear } from './walkerShape';
 
-const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES];
+const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES];
 /** White smoke cannot be seen before snow. */
 const SMOKE_ON_SNOW = 0xc3cadb;
 /**
@@ -45,6 +50,9 @@ export const PACE = [0, 1, 1.3, 1.6];
 
 /** Cars, trains, smoke and dust are gone below the first zoom and fully there from the second. */
 export const FADE_ZOOM = [0.42, 0.5] as const;
+/** The same for people, who are only specks before. */
+const PEOPLE_FADE = [0.6, 0.8] as const;
+const shareOfFade = (zoom: number, [from, to]: readonly [number, number]) => clamp01((zoom - from) / (to - from));
 
 /** Seconds from one step to the next while the view moves, when every frame is dear and nobody watches a car. */
 const DRAG_STEP = 0.05;
@@ -84,6 +92,9 @@ class SwatchMesh {
 
 export class LifeRenderer {
   private readonly traffic = new CarTraffic();
+  private readonly people = new FootTraffic();
+  /** The city that they know. */
+  private plannedFor = -1;
   /** By z-index. */
   private readonly layers = new Map<number, SwatchMesh>();
   private readonly texture: Texture;
@@ -131,8 +142,9 @@ export class LifeRenderer {
     construction: Construction,
     trains: readonly TrainRun[],
     low: boolean,
+    now: { hour: number; season: SeasonNow },
   ): void {
-    const opacity = clamp01((view.zoom - FADE_ZOOM[0]) / (FADE_ZOOM[1] - FADE_ZOOM[0]));
+    const opacity = shareOfFade(view.zoom, FADE_ZOOM);
     if (opacity === 0) {
       this.hide();
       return;
@@ -157,24 +169,37 @@ export class LifeRenderer {
     }
 
     this.clock += this.waiting;
-    this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turnOf(world));
+    const turn = turnOf(world);
+    this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, (x, y, side) => this.people.isCrossed(x, y, side));
+    const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
+    if (peopleOpacity > 0) {
+      if (this.plannedFor !== depth.revision) this.people.plan(pavementsOf(coreOf(world)));
+      this.plannedFor = depth.revision;
+      this.people.step(this.waiting, view, turn, peopleOut(now.hour, shareOf('winter', now.season)), (x, y, side) => this.traffic.isClear(x, y, side));
+    }
     this.drawn = view;
     this.building = construction.isActive();
     this.since = 0;
     this.waiting = 0;
 
     for (const { writer } of this.layers.values()) writer.begin();
-    // Cars on one road can hide each other.
-    const middle = ({ front, rear }: Car) => front.x + front.y + rear.x + rear.y;
+    // Those on one road can hide each other.
+    const onRoad: { depth: number; draw: () => void }[] = [];
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
-    for (const car of this.traffic.cars.map((car) => seenCar(car, turnOf(world))).sort((a, b) => middle(a) - middle(b))) {
+    for (const car of this.traffic.cars.map((car) => seenCar(car, turn))) {
       // Between two tiles it counts to the one behind, or its tail would show in front of a building there.
       const [rearX, rearY] = [Math.floor(car.rear.x), Math.floor(car.rear.y)];
       const own = depth.layerAt(car.x, car.y);
       const z = depth.roadZIndex(isRoad(rearX, rearY) ? Math.min(own, depth.layerAt(rearX, rearY)) : own);
       const layer = this.layer(world.getRails().has(car.x, car.y) && isInFarLane(car) ? z + BEHIND_PILLARS : z);
-      drawCar(layer.writer, car.kind, CAR_COLORS[car.color], carPose(car, world.getTerrain()), opacity * carOpacity(car));
+      const pose = carPose(car, world.getTerrain());
+      onRoad.push({ depth: pose.x + pose.y, draw: () => drawCar(layer.writer, car.kind, CAR_COLORS[car.color], pose, opacity * carOpacity(car)) });
     }
+    if (peopleOpacity > 0) for (const walker of this.people.walkers) {
+      const at = turn.point(walker.at);
+      onRoad.push({ depth: at.x + at.y, draw: () => this.drawPeople(walker, at, world, depth, now.season, peopleOpacity * walkerOpacity(walker)) });
+    }
+    for (const { draw } of onRoad.sort((a, b) => a.depth - b.depth)) draw();
     for (const part of trains.flatMap((run) => trainParts(run, this.clock))) {
       const { x, y } = part.tile;
       if (!isTileVisible(part.tile, bounds.buildings)) continue;
@@ -187,6 +212,29 @@ export class LifeRenderer {
       drawPuffs(this.layer(this.dustZ.get(dust)!).writer, construction.puffsOf(dust), opacity, DUST_SWATCHES);
     }
     for (const layer of this.layers.values()) layer.upload();
+  }
+
+  private drawPeople(walker: Walker, at: ScreenCoord, world: CityView, depth: DepthOrder, season: SeasonNow, opacity: number): void {
+    const turn = turnOf(world);
+    const tile = turn.tile(walker.piece);
+    const dir = turn.way(walker.dir);
+    const z = depth.roadZIndex(depth.layerAt(tile.x, tile.y));
+    const isFar = at.x - tile.x + at.y - tile.y < 1;
+    const out = this.layer(world.getRails().has(tile.x, tile.y) && isFar ? z + BEHIND_PILLARS : z).writer;
+    // One after the other they put on a coat.
+    const wear: Wear = shareOf('winter', season) > walker.lane ? 'warm' : shareOf('summer', season) > walker.lane ? 'light' : 'usual';
+    const phase = walker.crossing?.isWalking === false ? null : walker.walked / STRIDE;
+    const ground = ({ x, y }: ScreenCoord) => fracToLocal(x, y, groundLift(world.getTerrain(), { x, y }));
+    const { led } = walker;
+    const drawOwn = () => drawWalker(out, ground(at), dir, phase, walker.look, wear, opacity);
+    if (led === null) return drawOwn();
+    const ledAt = turn.point(walker.ledAt);
+    const isBehind = ledAt.x + ledAt.y < at.x + at.y;
+    if (!isBehind) drawOwn();
+    if (typeof led === 'number') drawDog(out, ground(ledAt), dir, phase, led, opacity);
+    // Not in step.
+    else drawWalker(out, ground(ledAt), dir, phase && phase + 0.4, led, wear, opacity);
+    if (isBehind) drawOwn();
   }
 
   private smokeZIndex(chimney: SmokingChimney, depth: DepthOrder, buildings: () => readonly PickTarget[]): number {

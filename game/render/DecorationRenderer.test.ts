@@ -139,6 +139,29 @@ describe('DecorationRenderer', () => {
     for (const { sprite } of faded) expect(sprite.alpha).toBeCloseTo(0.4);
   });
 
+  it('puts what stands on the far pavement behind the traffic of the street, and the rest in front of it', () => {
+    const world = town();
+    for (const direction of [0, 1, 2, 3] as const) {
+      const turn = new Turn(direction, SIZE, SIZE);
+      const depth = new DepthOrder();
+      depth.update(seenFrom(world, turn));
+      const seen = { far: 0, near: 0 };
+      for (const { kind, x, y, sprite } of drawn(world, direction)) {
+        if (!['lamp', 'planter', 'tree-street'].includes(kind)) continue;
+        const [tile, point] = [turn.tile({ x: Math.floor(x), y: Math.floor(y) }), turn.point({ x, y })];
+        const isFar = point.x - tile.x + point.y - tile.y < 0.98;
+        seen[isFar ? 'far' : 'near']++;
+        const layer = depth.layerAt(tile.x, tile.y);
+        const street = depth.roadZIndex(layer);
+        if (isFar) {
+          expect(sprite.zIndex).toBeLessThan(street);
+          if (layer > 0) expect(sprite.zIndex).toBeGreaterThan(depth.roadZIndex(layer - 1));
+        } else expect(sprite.zIndex).toBeGreaterThan(street);
+      }
+      expect(Math.min(seen.far, seen.near)).toBeGreaterThan(5);
+    }
+  });
+
   it('has two glows at every lamp with power, which fade with it', () => {
     const world = town();
     const powered = vi.spyOn(world.getPowerMap(), 'isPowered').mockImplementation((x) => x < 10);

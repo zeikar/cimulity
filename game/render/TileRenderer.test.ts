@@ -9,7 +9,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
-import { TileRenderer, frontAt, isDevelopedLand } from './TileRenderer';
+import { TileRenderer, frontAt } from './TileRenderer';
+import { isDevelopedLand } from './visuals/polygon/roadDrawing';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { silhouetteOf } from './buildingPick';
 import { seenFrom } from './cityView';
