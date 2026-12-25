@@ -18,6 +18,8 @@ import { LAMPLIGHT, mixColor, times, type Daylight } from '../visuals/style/dayl
 import { shareOf, type SeasonNow } from '../visuals/style/seasons';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
+import { BOAT_SWATCHES, drawBoat } from './boatShape';
+import { BoatTrips, WIND, boatOpacity, boatPlace, watersOf } from './boatTrips';
 import { CarTraffic, carOpacity, carPose, groundLift, isInFarLane, seenCar, streetsOf, type View } from './carTraffic';
 import { CAR_LAMPS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
@@ -27,7 +29,7 @@ import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from 
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, type Wear } from './walkerShape';
 
-const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES];
+const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES, ...BOAT_SWATCHES];
 /** White smoke cannot be seen before snow. */
 const SMOKE_ON_SNOW = 0xc3cadb;
 /**
@@ -44,11 +46,13 @@ export const swatchesIn = ({ ground, built, street }: Daylight, snow = 0): numbe
 /** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */
 const BEHIND_PILLARS = -0.2;
 const TRAINS = 0.2;
+/** All boats at once, behind everything built: they keep so far from the shores and tracks that they never cover any of it. */
+const BOATS = -1;
 
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
 export const PACE = [0, 1, 1.3, 1.6];
 
-/** Cars, trains, smoke and dust are gone below the first zoom and fully there from the second. */
+/** Cars, trains, boats, smoke and dust are gone below the first zoom and fully there from the second. */
 export const FADE_ZOOM = [0.42, 0.5] as const;
 /** The same for people, who are only specks before. */
 const PEOPLE_FADE = [0.6, 0.8] as const;
@@ -95,6 +99,9 @@ export class LifeRenderer {
   private readonly people = new FootTraffic();
   /** The city that they know. */
   private plannedFor = -1;
+  private readonly boats = new BoatTrips();
+  /** The ground and the tracks that they know. */
+  private boatsFor = '';
   /** By z-index. */
   private readonly layers = new Map<number, SwatchMesh>();
   private readonly texture: Texture;
@@ -158,6 +165,10 @@ export class LifeRenderer {
     let listed: readonly PickTarget[] | undefined;
     const buildings = () => (listed ??= listBuildings());
     const cityChanged = depth.revision !== this.lastRevision;
+    const core = coreOf(world);
+    const waters = `${core.getTerrainRevision()} ${core.getRails().revision}`;
+    if (waters !== this.boatsFor) this.boats.plan(watersOf(core));
+    this.boatsFor = waters;
     this.prepareLayers(world, depth, buildings, bounds, view, construction, trains.length > 0);
     this.since += seconds;
     this.waiting += seconds * PACE[speed];
@@ -171,6 +182,7 @@ export class LifeRenderer {
     this.clock += this.waiting;
     const turn = turnOf(world);
     this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, (x, y, side) => this.people.isCrossed(x, y, side));
+    this.boats.step(this.waiting);
     const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
     if (peopleOpacity > 0) {
       if (this.plannedFor !== depth.revision) this.people.plan(pavementsOf(coreOf(world)));
@@ -183,6 +195,14 @@ export class LifeRenderer {
     this.waiting = 0;
 
     for (const { writer } of this.layers.values()) writer.begin();
+    const boats = this.boats.boats.map((boat) => ({ boat, at: turn.point(boatPlace(boat)) })).sort((a, b) => a.at.x + a.at.y - b.at.x - b.at.y);
+    for (const { boat } of boats) {
+      const place = (behind: number) => {
+        const at = boatPlace(boat, behind);
+        return { ...turn.point(at), dir: turn.way(at.dir) };
+      };
+      drawBoat(this.layer(BOATS).writer, place, turn.way(WIND), boat.number, opacity * boatOpacity(boat, shareOf('winter', now.season)));
+    }
     // Those on one road can hide each other.
     const onRoad: { depth: number; draw: () => void }[] = [];
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
@@ -281,6 +301,7 @@ export class LifeRenderer {
     }
     if (cityChanged) this.dustZ = dustZIndices(construction.clouds(), depth, buildings());
     for (const dust of construction.clouds()) used.add(this.dustZ.get(dust)!);
+    if (this.boats.boats.length > 0) used.add(BOATS);
     for (const z of used) this.layer(z);
     for (const [z, layer] of this.layers) {
       if (used.has(z)) continue;

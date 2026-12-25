@@ -74,6 +74,8 @@ export default defineConfig({
         'game/render/silhouetteContour.ts',
         'game/render/gridLines.ts',
         'game/render/mapEdge.ts',
+        'game/render/life/boatShape.ts',
+        'game/render/life/boatTrips.ts',
         'game/render/life/carTraffic.ts',
         'game/render/life/carShape.ts',
         'game/render/life/chimneySmoke.ts',
