@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { hasUnsavedPlay, isCityDeleted, keepAsNewCity, reopenCity } from '@/game/core/worldStore';
+import { useBack } from './cityEntry';
 import { BUTTON, GO } from './ui';
 
 const CHOICE = `${BUTTON} px-4 py-2`;
@@ -17,6 +18,10 @@ export function OtherTabScreen({ onPlay, onMenu }: { onPlay: () => void; onMenu:
   // The other tab can delete the city later, too.
   const deleted = useSyncExternalStore(onStorage, isCityDeleted, () => false);
   const onlyHere = deleted || hasUnsavedPlay();
+  useBack(() => {
+    onMenu();
+    return true;
+  });
   return (
     <main className="fixed inset-0 flex items-center justify-center overflow-y-auto bg-ground p-4 text-[14px] leading-normal">
       <div className="flex max-w-[480px] flex-col sheet gap-4 rounded-xl p-5">

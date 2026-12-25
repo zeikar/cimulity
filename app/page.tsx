@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CityScreen } from './components/CityScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { OtherTabScreen } from './components/OtherTabScreen';
+import { addCityEntry, leaveCityEntry } from './components/cityEntry';
 import { watchForOtherTab } from '@/game/core/worldStore';
 
 /** Always one of these alone: with the game unmounted there is no simulation, autosave or shortcut behind the others. */
@@ -11,9 +12,20 @@ export default function Page() {
   const [screen, setScreen] = useState<'home' | 'city' | 'other-tab'>('home');
   useEffect(() => {
     if (screen === 'city') return watchForOtherTab(() => setScreen('other-tab'));
+    if (screen !== 'home') return;
+    // With a timer, because in development React runs this twice, and two steps back leave the site.
+    const timer = setTimeout(leaveCityEntry);
+    window.addEventListener('popstate', leaveCityEntry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', leaveCityEntry);
+    };
   }, [screen]);
 
-  const play = () => setScreen('city');
+  const play = () => {
+    addCityEntry();
+    setScreen('city');
+  };
   const menu = () => setScreen('home');
   if (screen === 'city') return <CityScreen onMenu={menu} />;
   if (screen === 'other-tab') return <OtherTabScreen onPlay={play} onMenu={menu} />;

@@ -18,6 +18,7 @@ import { ToolStrip } from './ToolStrip';
 import { RefusalBubble } from './RefusalBubble';
 import { ViewButtons } from './ViewButtons';
 import { MapFailedScreen } from './MapFailedScreen';
+import { useBack } from './cityEntry';
 import { useReadingTime } from './useReadingTime';
 import { Tool } from '@/game/tools';
 import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
@@ -270,12 +271,15 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const clearRefused = useCallback(() => setRefused(null), []);
 
+  /** False if the player stays. */
   const handleMenu = () => {
-    if (!saveWorld(getWorld()) && !window.confirm('This city could not be saved. If you leave, everything not yet saved is lost. Leave anyway?')) return;
+    if (!saveWorld(getWorld()) && !window.confirm('This city could not be saved. If you leave, everything not yet saved is lost. Leave anyway?')) return false;
     // Only on the way out: a player who turns WebGL on and reloads still has the city they started.
     if (mapFailed) discardNewCity();
     onMenu();
+    return true;
   };
+  useBack(handleMenu);
 
   if (mapFailed) return <MapFailedScreen webGLOff={mapFailed.webGLOff} unsaved={unsaved} onMenu={handleMenu} />;
 

@@ -128,6 +128,8 @@
 
 :root {
   color-scheme: light;
+  /* A swipe to the side on a touchpad goes back in the history only by mistake, and that ends the city. */
+  overscroll-behavior-x: none;
   scrollbar-color: var(--color-rim) transparent;
 }
 
