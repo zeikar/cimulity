@@ -104,19 +104,21 @@ describe('the ramps', () => {
     for (const color of shown) expect(apart(color, NO_DATA_COLOR, sight)).toBeGreaterThan(15);
   });
 
-  it.each(Object.keys(SIGHT) as Sight[])('the four colours of Utilities stand far apart, and land apart from grey ground, with %s', (sight) => {
+  it.each(Object.keys(SIGHT) as Sight[])('the four colours of Utilities stand far apart, and land apart from grey ground and roads, with %s', (sight) => {
     const colors = Object.values(UTILITY_COLORS);
     colors.forEach((color, i) => {
       for (const other of [...colors.slice(i + 1), NO_DATA_COLOR]) expect(apart(color, other, sight)).toBeGreaterThan(20);
     });
-    for (let i = 0; i <= 20; i++) expect(apart(rampColor(LAND_RAMP, i / 20), greyGround(GROUND.grass), sight)).toBeGreaterThan(20);
+    for (const color of along(LAND_RAMP)) for (const ground of [GROUND.grass, GROUND.road]) expect(apart(color, greyGround(ground), sight)).toBeGreaterThan(20);
   });
 
   it.each(Object.keys(SIGHT) as Sight[])('shops and industry stand apart from each other, from all land and from grey, with %s', (sight) => {
     const { commercial, industrial } = WORKPLACE_COLORS;
     expect(apart(commercial, industrial, sight)).toBeGreaterThan(20);
     for (const color of [commercial, industrial]) {
-      for (const other of [...along(LAND_RAMP), NO_DATA_COLOR, greyGround(GROUND.grass)]) expect(apart(color, other, sight)).toBeGreaterThan(15);
+      for (const other of [NO_DATA_COLOR, greyGround(GROUND.grass)]) expect(apart(color, other, sight)).toBeGreaterThan(15);
+      // Homes in the colours of land stand right beside them.
+      for (const other of along(LAND_RAMP)) expect(apart(color, other, sight)).toBeGreaterThan(35);
     }
   });
 
@@ -181,15 +183,24 @@ describe('BuildingColors', () => {
     for (const building of world.getMap().getBuildings().iterBuildings()) expect(new BuildingColors().of('traffic', world)(building)).toBeNull();
   });
 
-  it('marks shops and industry in Land value, abandoned ones too, and leaves homes to their land', () => {
+  it('marks shops and industry in Land value, abandoned ones too, and gives homes the colour of their land as it is now', () => {
     const world = town();
-    const [home, , shop] = world.getMap().getBuildings().iterBuildings();
+    const [home, derelict, shop] = world.getMap().getBuildings().iterBuildings();
     const factory = addBuilding(world.getMap().getBuildings(), 6, 0, 'industrial', 'S')!;
-    const of = new BuildingColors().of('land', world);
+    // Nothing gives its land a value.
+    const remote = addBuilding(world.getMap().getBuildings(), 0, 9, 'residential', 'S')!;
+    const color = (building: typeof home) => new BuildingColors().of('land', world)(building);
+    const colors: (number | null)[] = [];
     for (const abandoned of [false, true]) {
       shop.abandoned = factory.abandoned = abandoned;
-      expect([home, shop, factory].map(of)).toEqual([null, WORKPLACE_COLORS.commercial, WORKPLACE_COLORS.industrial]);
+      world.markLandValueDirty();
+      expect([derelict, remote, shop, factory].map(color)).toEqual([null, null, WORKPLACE_COLORS.commercial, WORKPLACE_COLORS.industrial]);
+      colors.push(color(home));
+      expect(colors.at(-1)).toBe(landColor(world, 1, 0));
+      for (const x of [1, 2, 3]) world.getMap().setTile(x, 1, createTile(x, 1, TileType.GRASS));
     }
+    expect(colors[0]).not.toBeNull();
+    expect(colors[1]).not.toBe(colors[0]);
   });
 });
 

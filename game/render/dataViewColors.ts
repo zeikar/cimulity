@@ -90,6 +90,8 @@ export function greyGround(color: number): number {
 // Ground
 // ---------------------------------------------------------------------------
 
+const valueColor = (value: number): number | null => (value > 0 ? LAND_STEPS[Math.round(value * 255)] : null);
+
 /**
  * What the land of a tile is worth, as its colour; null for land worth nothing and where nothing can grow:
  * roads, water and structures. A lot has one value, the one at the street corner of its building, as in growth and tile info.
@@ -100,8 +102,7 @@ export function landColor(world: CityView, x: number, y: number): number | null 
   const building = map.getBuildings().getBuildingAt(x, y);
   const turn = turnOf(world);
   const at = building === null ? { x, y } : turn.tile(doorOf({ structureRect: turn.coreRect(building.structureRect), frontage: building.frontage }));
-  const value = world.getLandValue().getValue(at.x, at.y);
-  return value > 0 ? LAND_STEPS[Math.round(value * 255)] : null;
+  return valueColor(world.getLandValue().getValue(at.x, at.y));
 }
 
 /** Of the letter on an empty zone. No colour: that of its type would read as an answer of the view. */
@@ -155,8 +156,16 @@ export class BuildingColors {
     const inCore = ({ id }: BuildingView) => world.getMap().getBuildings().getBuilding(id)!;
     if (view === 'utilities') return (building) => utilityColor(inCore(building), world);
     if (view === 'services') return (building) => serviceColor(inCore(building), world);
-    // Abandoned ones too, because they count.
-    if (view === 'land') return ({ type }) => (type === 'residential' ? null : WORKPLACE_COLORS[type]);
+    if (view === 'land') {
+      world.recomputeLandValueIfDirty();
+      return (building) => {
+        // Abandoned ones too, because they count.
+        if (building.type !== 'residential') return WORKPLACE_COLORS[building.type];
+        // Most lots have no garden that would show what their land is worth.
+        const { x, y } = doorOf(inCore(building));
+        return building.abandoned ? null : valueColor(world.getLandValue().getValue(x, y));
+      };
+    }
     if (view !== 'jobs') return () => null;
     const flows = world.getLaborMarket().getFlows();
     if (flows !== this.flows) {

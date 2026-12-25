@@ -59,9 +59,15 @@ describe('data views and tile info', () => {
     expect(check(world).utilities.power).toBeGreaterThan(0);
   });
 
-  it('agree on the land value of every tile where something can grow, and leave the others grey', () => {
+  it('agree on the land value of every tile where something can grow and of every home on it, and leave the others grey', () => {
     const world = town();
     place(world, Tool.PARK, 24, 24);
+    const homes = buildings(world).filter(({ type }) => type === 'residential');
+    expect(homes.length).toBeGreaterThan(20);
+    for (const home of homes) {
+      const { landValue } = inspectTile(world, home.footprint.at(-1)!)!;
+      expect(new BuildingColors().of('land', world)(home)).toBe(rampColor(LAND_RAMP, Math.round(landValue * 255) / 255));
+    }
     const seen = { land: 0, grey: 0 };
     for (const { x, y, type } of world.getMap().iterateTiles()) {
       const info = inspectTile(world, { x, y })!;
