@@ -243,15 +243,13 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const clearRefused = useCallback(() => setRefused(null), []);
 
   const handleMenu = () => {
-    if (saveWorld(getWorld()) || window.confirm('This city could not be saved. If you leave, everything not yet saved is lost. Leave anyway?')) {
-      onMenu();
-    }
+    if (!saveWorld(getWorld()) && !window.confirm('This city could not be saved. If you leave, everything not yet saved is lost. Leave anyway?')) return;
+    // Only on the way out: a player who turns WebGL on and reloads still has the city they started.
+    if (mapFailed) discardNewCity();
+    onMenu();
   };
 
-  if (mapFailed) {
-    // Only on the way out: a player who turns WebGL on and reloads still has the city they started.
-    return <MapFailedScreen webGLOff={mapFailed.webGLOff} onMenu={() => { discardNewCity(); onMenu(); }} />;
-  }
+  if (mapFailed) return <MapFailedScreen webGLOff={mapFailed.webGLOff} unsaved={unsaved} onMenu={handleMenu} />;
 
   // On a phone a sheet at the bottom, from 640px a column at the right.
   const bottom = 'max-sm:max-h-1/2 max-sm:shrink-0';

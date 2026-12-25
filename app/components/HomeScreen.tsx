@@ -18,6 +18,9 @@ import { preloadMap } from '@/game/render/preload';
 
 const CITY_IMAGE = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/home/city`;
 
+/** In sessionStorage for the one reload that goes on into the city opened last. */
+const GO_ON = 'cimulity:go-on';
+
 const LIST_BUTTON = `${BUTTON} px-4 py-2`;
 const MENU_BUTTON = `${LIST_BUTTON} text-left roomy-beside:py-3 disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50`;
 const PRIMARY = `${MENU_BUTTON} ${ON}`;
@@ -54,6 +57,8 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   const [message, setMessage] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
+  /** The bundler remembers this until a reload, so without one no city would start. */
+  const scriptFailed = useRef(false);
 
   const hasCities = cities !== null && cities.length > 0;
   // With nothing to continue or load, the menu would be a single button. Show what it leads to instead.
@@ -63,9 +68,14 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   const canContinue = latest !== undefined;
   const month = latest?.world?.getDate().month ?? null;
   useEffect(() => {
-    // Starting a city asks for what is missing again, and tells the player if it does not come.
-    if (idle) preloadMap(month).catch((error) => console.warn('[preload]', error));
+    // Starting a city asks for the pictures that are missing again.
+    if (idle) preloadMap(month).catch((error) => { console.warn('[preload]', error); scriptFailed.current = true; });
   }, [idle, month]);
+  useEffect(() => {
+    if (!latest || sessionStorage.getItem(GO_ON) === null) return;
+    sessionStorage.removeItem(GO_ON);
+    if (openCity(latest.number)) onPlay();
+  }, [latest, onPlay]);
   // The control that had focus is gone after every change of view, after leaving a city, and when Continue turns out to be damaged.
   useEffect(() => {
     (view === 'load' ? headingRef : primaryRef).current?.focus();
@@ -77,8 +87,15 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
     setRequested(next);
   };
 
+  /** Into the current city, which must be saved. */
+  const enter = () => {
+    if (!scriptFailed.current) return onPlay();
+    sessionStorage.setItem(GO_ON, '1');
+    location.reload();
+  };
+
   const load = (city: number) => {
-    if (openCity(city)) return onPlay();
+    if (openCity(city)) return enter();
     setCities(listCities());
     setMessage(`City ${city} could not be loaded.`);
     headingRef.current?.focus(); // Its Load button may be gone.
@@ -93,8 +110,9 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   };
 
   const start = (seed: number) => {
+    if (newCity(seed)) return enter();
     // With storage blocked the notice above the button already says it.
-    if (newCity(seed) || cities === null || window.confirm("This city cannot be saved: the browser's storage is full or blocked. Play anyway?")) {
+    if (cities === null || window.confirm("This city cannot be saved: the browser's storage is full or blocked. Play anyway?")) {
       onPlay();
     }
   };
