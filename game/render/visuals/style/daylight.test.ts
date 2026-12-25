@@ -28,6 +28,11 @@ describe('the light of a time of day', () => {
     expect([20, 22.4, 3, 7].map(onAt)).toEqual([0, 15, 10, 0]);
     expect(daylightAt(22.4).street).toBe(1);
   });
+
+  it('fades a lamp in and out over 0.06 hours', () => {
+    // Group 0 comes on in the evening and goes out in the morning, group 2 goes out early.
+    for (const [group, from] of [[0, 20.1], [0, 5.1], [2, 23.3]]) expect(daylightAt(from + 0.03).lamps[group]).toBeCloseTo(0.5);
+  });
 });
 
 it('takes a plant on a building for a part of the ground, but no wall', () => {

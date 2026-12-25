@@ -97,6 +97,7 @@ export default defineConfig({
         'game/render/terrain/terrainZIndex.ts',
         'game/render/visuals/polygon/cubePalette.ts',
         'game/render/visuals/style/daylight.ts',
+        'game/render/visuals/polygon/lightPicture.ts',
         'game/render/visuals/polygon/buildingKit.ts',
         'game/render/visuals/polygon/streetFront.ts',
         'game/render/visuals/polygon/civicBuildings.ts',

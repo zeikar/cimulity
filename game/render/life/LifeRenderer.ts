@@ -24,7 +24,7 @@ import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './train
 
 const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES];
 /** What the light makes of them, in the same order. Cars have their lamps on all day, a train while the streets have. */
-const swatchesIn = ({ ground, street }: Daylight): number[] =>
+export const swatchesIn = ({ ground, street }: Daylight): number[] =>
   SWATCHES.map((color) => (CAR_LAMPS.includes(color) ? color : color === TRAIN.window && street > 0.5 ? LAMPLIGHT : times(color, ground)));
 
 /** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */
