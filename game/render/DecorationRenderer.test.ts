@@ -112,8 +112,10 @@ describe('DecorationRenderer', () => {
       const describeAll = (sprites: Sprite[], from = { x: 0, y: 0 }) =>
         sprites.map(({ texture, x, y, scale }) => `${texture.label} ${(x - from.x).toFixed(3)} ${(y - from.y).toFixed(3)} ${scale.x} ${scale.y}`).sort();
       const [{ id, park }] = ghostsOf(seenFrom(world, turn), { type: 'park', anchors: [at], refused: false });
-      const planned = describeAll(new DecorationRenderer(new Container()).parkSprites(id, park!, turn, null));
+      const spritesIn = (color: number | null) => new DecorationRenderer(new Container()).parkSprites(id, park!, turn, color);
+      const planned = describeAll(spritesIn(null));
       expect(planned.length).toBeGreaterThan(1);
+      expect(spritesIn(0xff0000).map(({ tint }) => tint)).toEqual(planned.map(() => 0xff0000));
       world.getMap().setTile(at.x, at.y, createTile(at.x, at.y, TileType.PARK));
       expect(world.getStructureMap().addStructure({ type: 'park', footprint: [at], anchor: at })!.id).toBe(id);
       const corner = tileToScreenWithHeight(turn.tile(at), world.getTerrain().getRenderHeight(at.x, at.y));

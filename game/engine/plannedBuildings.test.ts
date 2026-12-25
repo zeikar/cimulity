@@ -1,7 +1,7 @@
 /** What the map shows before a click must be what stands there after it. So every ghost is compared with the structure of the real click. */
 
 import { describe, expect, it, vi } from 'vitest';
-import { Container, type Graphics } from 'pixi.js';
+import { Container, Sprite, type Graphics } from 'pixi.js';
 import { METROPOLIS } from '../core/milestones';
 import { createRng } from '../core/prng';
 import { TileType, createTile } from '../core/Tile';
@@ -10,9 +10,11 @@ import { seenFrom } from '../render/cityView';
 import { DecorationRenderer } from '../render/DecorationRenderer';
 import { DepthOrder } from '../render/depthOrder';
 import { GhostRenderer } from '../render/GhostRenderer';
+import { REJECT_COLOR } from '../render/SelectionRenderer';
 import { MOST_GHOSTS, drawingKey, ghostsOf, placeOf } from '../render/structureLook';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { Turn, type Direction } from '../render/turn';
+import { times } from '../render/visuals/style/daylight';
 import { Tool } from '../tools/Tool';
 import type { TileCoord } from '../types/coordinates';
 import { executeDrag, planAction } from './CommandDispatcher';
@@ -23,6 +25,7 @@ vi.mock('pixi.js', async (load) => ({ ...(await load<typeof import('pixi.js')>()
 
 const SIZE = 24;
 const TOOLS = [Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.PARK, Tool.CENTRAL_STATION] as const;
+const NO_TILES = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: [], muted: false, standardColor: 0 };
 
 function rich(size = SIZE): World {
   const world = new World(size, size, { regenerate: false });
@@ -101,7 +104,7 @@ describe('plannedBuildings', () => {
       const structures = new StructureRenderer(new Container());
       const layer = new Container();
       const ghosts = new GhostRenderer(layer, structures, new DecorationRenderer(new Container()));
-      const preview = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: plan.ground, muted: false, standardColor: 0, buildings: plannedBuildings(plan) };
+      const preview = { ...NO_TILES, ground: plan.ground, buildings: plannedBuildings(plan) };
       ghosts.render(city, preview, 0, false, 0xffffff);
       const [ghost] = layer.children as Graphics[];
       const at = { x: ghost.x, y: ghost.y };
@@ -121,6 +124,30 @@ describe('plannedBuildings', () => {
       structures.destroy();
     }
     expect(shaped).toBeGreaterThan(5);
+  });
+
+  it('are drawn low where buildings are, in red where refused, and parks with their trees', () => {
+    const world = rich();
+    const structures = new StructureRenderer(new Container());
+    const decorations = new DecorationRenderer(new Container());
+    // The pictures of trees are not loaded here.
+    const parkSprites = vi.spyOn(decorations, 'parkSprites').mockImplementation(() => [new Sprite()]);
+    const layer = new Container();
+    const ghosts = new GhostRenderer(layer, structures, decorations);
+    for (const refused of [false, true]) for (const type of ['hospital', 'park'] as const) {
+      const buildings = { type, anchors: [{ x: 5, y: 5 }], refused };
+      const [ghost] = ghostsOf(world, buildings);
+      const preview = { ...NO_TILES, buildings };
+      // Of the same preview, as when L is pressed while the pointer rests.
+      for (const low of [false, true]) {
+        ghosts.render(world, preview, 0, low, 0x808080);
+        expect((layer.children[0] as Graphics).context).toBe(structures.ghostFaces(ghost, low, refused));
+        expect(layer.children).toHaveLength(type === 'park' ? 2 : 1);
+      }
+      if (type === 'park') expect(parkSprites.mock.lastCall![3]).toBe(refused ? times(REJECT_COLOR, 0x808080) : null);
+    }
+    ghosts.destroy();
+    structures.destroy();
   });
 
   it('are none for a tool that puts up no building, and none beyond the edge of the map', () => {
