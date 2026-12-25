@@ -30,8 +30,15 @@ export class GridRenderer {
   private lastRev = -1;
   /** `pixelsPerUnit` as last drawn, at most 1. */
   private scale = 0;
+  /** Dark on snow. */
+  private look: { color: number; alpha: number } = LINE;
 
   constructor(private readonly container: Container) {}
+
+  showSeason(look: { color: number; alpha: number }): void {
+    this.look = look;
+    this.applyShown();
+  }
 
   /** Show the lines round `ground` and all better ground, or none for null. */
   setGround(ground: GridGround | null): void {
@@ -62,9 +69,9 @@ export class GridRenderer {
   private applyShown(): void {
     const last = this.shown === null ? -1 : GRID_GROUNDS.indexOf(this.shown);
     // Fainter far out, where the lines lie closer together.
-    const alpha = LINE.alpha * Math.sqrt(this.scale);
+    const alpha = this.look.alpha * Math.sqrt(this.scale);
     // Not `visible`: Pixi would then collect everything on the stage again.
-    this.meshes.forEach((mesh, i) => { mesh.alpha = i <= last ? alpha : 0; });
+    this.meshes.forEach((mesh, i) => { mesh.alpha = i <= last ? alpha : 0; mesh.tint = this.look.color; });
   }
 
   private clear(): void {

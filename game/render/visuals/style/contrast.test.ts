@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, GLASS_LIT, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
 } from './buildingColors';
-import { LAMPLIGHT, daylightAt, isLeafy, times } from './daylight';
+import { LAMPLIGHT, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
 import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
+import { SEASON_GROUND } from './seasonGround';
+import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
 import { GLOW } from '../../StreetGlow';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
@@ -35,29 +37,111 @@ const worst = (as: readonly number[], bs: readonly number[]) => Math.min(...as.f
 const over = (top: number, alpha: number, under: number) => pack(channels(top).map((c, i) => c * alpha + channels(under)[i] * (1 - alpha)));
 const zone = (type: keyof typeof ZONES) => pack(channels(ZONES[type]).map((c, i) => (c * channels(PLOT.base)[i]) / 255));
 const light = (color: number) => { const [r, g, b] = linear(color); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-const [home, shop, plant] = [zone('zone_residential'), zone('zone_commercial'), zone('zone_industrial')];
 const glass = GLASSES.map(([pane]) => pane);
 const walls = [HOME_WALLS, SHOP_WALLS, PLANT_WALLS].flat(2);
 /** Every quarter hour in which street lamps can be on. */
 const DARK = Array.from({ length: 96 }, (_, i) => i / 4).filter((hour) => daylightAt(hour).street > 0);
 
+const SUMMER_GROUND = { GRASS, PARK, SAND, ROCK, DIRT, HOME_YARD, SHOP_YARD, PLANT_YARD };
+
+/** The ground of a season in a light of the day. */
+function groundIn(season: Season, daylight: Daylight) {
+  const { ground, water, rock } = season === 'winter' ? onSnow(daylight, 1) : daylight;
+  const pictures = { ...SUMMER_GROUND, ...(season === 'summer' ? {} : SEASON_GROUND[season]) };
+  const { flat, slope } = LOOKS[season];
+  const lit = (color: number) => times(color, ground);
+  const paint = (color: number) => lit(flat.get(color) ?? color);
+  return {
+    grass: lit(pictures.GRASS.base), park: lit(pictures.PARK.base), sand: lit(pictures.SAND.base), dirt: lit(pictures.DIRT.base),
+    rock: times(lit(pictures.ROCK.base), rock), rocks: Object.values(pictures.ROCK).map((color) => times(lit(color), rock)),
+    homeYard: lit(pictures.HOME_YARD.base), shopYard: lit(pictures.SHOP_YARD.base), plantYard: lit(pictures.PLANT_YARD.base),
+    road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), lake: times(lit(WATER.base), water),
+    home: lit(zone('zone_residential')), shop: lit(zone('zone_commercial')), plant: lit(zone('zone_industrial')), line: lit(ZONE_MARK.color),
+    // As dark as the north side of a hill one step high.
+    slope: lit(over(slope.shade, 0.36, pictures.GRASS.base)),
+  };
+}
+type Ground = ReturnType<typeof groundIn>;
+
+/** [names, pair, least distance by day, least while street lamps are on, or null for what counts by day only]. */
+const GROUND_PAIRS: readonly (readonly [string, (g: Ground) => readonly [readonly number[], readonly number[]], number, number | null])[] = [
+  ['road and pavement', (g) => [[g.road], [g.pavement]], 15, 13],
+  ['road and its marks', (g) => [[g.road], [g.mark]], 20, 20],
+  ['road and open ground', (g) => [[g.road], [g.grass, g.dirt, g.sand, g.rock, g.plantYard]], 5, null],
+  ['pavement and grass', (g) => [[g.pavement], [g.grass]], 10, 9.9],
+  ['water and land', (g) => [[g.lake], [g.grass, g.sand]], 10, 10],
+  ['grass and other ground', (g) => [[g.grass], [g.sand, g.rock, g.dirt]], 5, 5],
+  ['a park and grass', (g) => [[g.park], [g.grass]], 2, 2],
+  ['an empty zone and grass', (g) => [[g.home, g.shop, g.plant], [g.grass]], 5, 5],
+  ['a home zone and the other two', (g) => [[g.home], [g.shop, g.plant]], 5, null],
+  ['a shop zone and a plant zone', (g) => [[g.shop], [g.plant]], 5, null],
+  ['an empty zone and its line and signs', (g) => [[g.home, g.shop, g.plant], [g.line]], 10, 10],
+  // Close: the line round a zone and its signs tell them apart.
+  ['a shop zone and water', (g) => [[g.shop], [g.lake]], 2, 2],
+  ['the yards of homes and of others', (g) => [[g.homeYard], [g.shopYard, g.plantYard]], 10, null],
+  ['the yards of shops and of plants', (g) => [[g.shopYard], [g.plantYard]], 10, null],
+  ['a slope and level ground', (g) => [[g.slope], [g.grass]], 4.9, 4.9],
+];
+/** What is closer in a season, and what tells it apart then. */
+const CLOSER: Partial<Record<Season, Record<string, readonly [number, number | null]>>> = {
+  autumn: {
+    // The white line and the signs.
+    'an empty zone and grass': [5, 4.4],
+    // Only dirt, and only in the dark.
+    'grass and other ground': [5, 4.8],
+    // Fences, hedges, furniture and the buildings.
+    'the yards of homes and of others': [9, null],
+  },
+  winter: {
+    // The road beside it.
+    'pavement and grass': [3.9, 3.9],
+    // Only sand, and only in the dark. It has water beside it.
+    'grass and other ground': [5, 4.7],
+    // Hedge, paths and trees.
+    'a park and grass': [0, 0],
+    'the yards of homes and of others': [3.5, null],
+    // The white line and the signs, in the dusk without red and green.
+    'a shop zone and water': [2, 1.2],
+  },
+};
+
+describe.each(SEASONS)('the ground in %s', (season) => {
+  it.each(GROUND_PAIRS)('%s', (name, pair, day, dark) => {
+    const [byDay, byLamps] = CLOSER[season]?.[name] ?? [day, dark];
+    expect(worst(...pair(groundIn(season, NOON)))).toBeGreaterThan(byDay);
+    if (byLamps !== null) for (const hour of DARK) expect(worst(...pair(groundIn(season, daylightAt(hour)))), `at ${hour}`).toBeGreaterThan(byLamps);
+  });
+
+  it('a hilltop of rock and a lake: rock stays a warm grey', () => {
+    for (const hour of DARK) {
+      const { rocks, lake } = groundIn(season, daylightAt(hour));
+      // In the dusk both are as light as each other, so without red and green they are close.
+      expect(worst(rocks, [lake]), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season === 'winter' ? 2.7 : 3.7);
+      const [r, , b] = channels(rocks[0]);
+      expect(r, `at ${hour}`).toBeGreaterThan(b);
+    }
+  });
+
+  it('road and pavement in the light of street lamps', () => {
+    for (const hour of DARK) {
+      const { road, pavement } = groundIn(season, daylightAt(hour));
+      const { street } = daylightAt(hour);
+      // On a straight street and a wide one, whose light is added up from more tiles.
+      for (const [share, least] of [[0.5, 13], [0.75, 12]]) {
+        const lit = (color: number) => pack(channels(color).map((c, i) => Math.min(255, c * (1 - GLOW.cover * share * street) + GLOW.color[i] * share * street)));
+        expect(apart(lit(road), lit(pavement)), `at ${hour}`).toBeGreaterThan(least);
+      }
+    }
+  });
+
+  it('a shadow and the ground it lies on', () => {
+    const { grass, pavement } = groundIn(season, NOON);
+    for (const ground of [grass, pavement]) expect(apart(ground, over(SHADOW_COLOR, SHADOW_ALPHA, ground))).toBeGreaterThan(8);
+  });
+});
+
 describe('colours that must be told apart, also without red and green', () => {
   it.each<[string, readonly number[], readonly number[], number]>([
-    ['road and pavement', [ROAD.asphalt], [PAVEMENT.base], 15],
-    ['road and its marks', [ROAD.asphalt], [ROAD.mark], 20],
-    ['road and open ground', [ROAD.asphalt], [GRASS.base, DIRT.base, SAND.base, ROCK.base, PLANT_YARD.base], 5],
-    ['pavement and grass', [PAVEMENT.base], [GRASS.base], 10],
-    ['water and land', [WATER.base], [GRASS.base, SAND.base], 10],
-    ['grass and other ground', [GRASS.base], [SAND.base, ROCK.base, DIRT.base], 5],
-    ['a park and grass', [PARK.base], [GRASS.base], 2],
-    ['an empty zone and grass', [home, shop, plant], [GRASS.base], 5],
-    ['a home zone and the other two', [home], [shop, plant], 5],
-    ['a shop zone and a plant zone', [shop], [plant], 5],
-    ['an empty zone and its line and signs', [home, shop, plant], [ZONE_MARK.color], 10],
-    // Close: the line round a zone and its signs tell them apart.
-    ['a shop zone and water', [shop], [WATER.base], 2],
-    ['the yards of homes and of others', [HOME_YARD.base], [SHOP_YARD.base, PLANT_YARD.base], 10],
-    ['the yards of shops and of plants', [SHOP_YARD.base], [PLANT_YARD.base], 10],
     // Closer still: homes have pitched roofs and small windows, plants flat or round ones and stacks.
     ['the roofs of homes and of plants', HOME_ROOFS.flat(), PLANT_ROOFS, 1.5],
     ['the roofs of shops and of others', SHOP_ROOFS, [...HOME_ROOFS.flat(), ...PLANT_ROOFS], 8],
@@ -72,42 +156,19 @@ describe('colours that must be told apart, also without red and green', () => {
   });
 
   it.each(DARK)('at %d o\'clock', (hour) => {
-    const { built, ground, water, rock, street } = daylightAt(hour);
-    const [onWall, onGround] = [(color: number) => times(color, isLeafy(color) ? ground : built), (color: number) => times(color, ground)];
-    const zones = [home, shop, plant].map(onGround);
+    const { built, ground } = daylightAt(hour);
+    const onWall = (color: number) => times(color, isLeafy(color) ? ground : built);
     // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
     if (hour >= 21 || hour < 5.9) {
       expect(worst([LAMPLIGHT], [NO_POWER_GLASS, DUSTY_GLASS, ...glass, HOME_WINDOWS.dark, SHOP_WINDOWS.dark, CIVIC_WINDOWS.dark].map(onWall))).toBeGreaterThan(15);
       expect(worst([LAMPLIGHT], walls.map(onWall))).toBeGreaterThan(10);
     }
     expect(worst([onWall(NO_POWER_GLASS)], walls.map(onWall))).toBeGreaterThan(11);
-    // What the player builds on.
-    expect(worst(zones, [onGround(GRASS.base)])).toBeGreaterThan(5);
-    expect(worst(zones, [onGround(ZONE_MARK.color)])).toBeGreaterThan(10);
-    const lake = times(onGround(WATER.base), water);
-    expect(worst([zones[1]], [lake])).toBeGreaterThan(2);
-    expect(worst([lake], [GRASS.base, SAND.base].map(onGround))).toBeGreaterThan(10);
-    // A hilltop of rock is no lake: it stays a warm grey. In the dusk both are as light as each other, so without red and green they are close.
-    const rocks = [ROCK.base, ROCK.light, ROCK.dark].map((color) => times(onGround(color), rock));
-    expect(worst(rocks, [lake])).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : 3.7);
-    expect(worst(rocks.slice(0, 1), [onGround(GRASS.base)])).toBeGreaterThan(5);
-    for (const [r, , b] of rocks.map(channels)) expect(r).toBeGreaterThan(b);
-    expect(worst([onGround(ROAD.asphalt)], [onGround(PAVEMENT.base)])).toBeGreaterThan(13);
-    expect(apart(onGround(GRASS.base), times(onGround(GRASS.base), 0xe0e0e0))).toBeGreaterThan(4.9);
-    // On a straight street and a wide one, whose light is added up from more tiles.
-    for (const [share, least] of [[0.5, 13], [0.75, 12]]) {
-      const lit = (color: number) => pack(channels(onGround(color)).map((c, i) => Math.min(255, c * (1 - GLOW.cover * share * street) + GLOW.color[i] * share * street)));
-      expect(apart(lit(ROAD.asphalt), lit(PAVEMENT.base))).toBeGreaterThan(least);
-    }
   });
 
   it('a wall and the same wall in the shade, or abandoned', () => {
     expect(Math.min(...walls.map((wall) => apart(wall, inShade(wall, LIGHT.left))))).toBeGreaterThan(6);
     expect(Math.min(...walls.map((wall) => apart(wall, inShade(over(DUST, 0.72, wall), 0.82))))).toBeGreaterThan(7);
-  });
-
-  it('a shadow and the ground it lies on', () => {
-    for (const ground of [GRASS.base, PAVEMENT.base]) expect(apart(ground, over(SHADOW_COLOR, SHADOW_ALPHA, ground))).toBeGreaterThan(8);
   });
 
   it('an outline and its own face, by lightness alone', () => {

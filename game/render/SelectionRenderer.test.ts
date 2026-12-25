@@ -3,7 +3,7 @@ import { STEP_COLORS, TRAFFIC_RAMP, greyGround } from './dataViewColors';
 import { Container, type Graphics } from 'pixi.js';
 import { PREVIEW_OUTLINE, SelectionRenderer } from './SelectionRenderer';
 import { LOT_ALPHA } from './overlays/DataViewOverlay';
-import { contrast, GROUND, over } from './groundTestColors';
+import { contrast, GROUND, groundOf, over } from './groundTestColors';
 import { BRIGHTEST, DARKEST } from './visuals/lighting';
 import { shadeColor } from './visuals/polygon/cubePalette';
 
@@ -35,6 +35,8 @@ describe('PREVIEW_OUTLINE', () => {
     ...Object.entries(GROUND),
     ...Object.entries(GROUND).flatMap(([name, color]) =>
       [DARKEST, BRIGHTEST].map((brightness): [string, number] => [`${name} on a slope at ${brightness}`, shadeColor(color, brightness)])),
+    ...(['autumn', 'winter'] as const).flatMap((season) => Object.entries(groundOf(season)).flatMap(([name, color]) =>
+      [DARKEST, 1, BRIGHTEST].map((brightness): [string, number] => [`${name} in ${season} at ${brightness}`, shadeColor(color, brightness)]))),
     ...Object.entries(GROUND).map(([name, color]): [string, number] => [`${name} in a data view`, greyGround(color)]),
     ...TRAFFIC_RAMP.map((color): [string, number] => [`road in the traffic view ${color.toString(16)}`, color]),
     ...STEP_COLORS.flatMap((color) =>

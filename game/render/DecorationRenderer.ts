@@ -15,8 +15,8 @@
  * Does NOT destroy buildingContainer — owned by PixiApp.
  */
 
-import { Container, Sprite } from 'pixi.js';
-import type { Renderer, Texture } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
+import type { Renderer } from 'pixi.js';
 import { TileType, isZoneType } from '@/game/core/Tile';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 import { contains } from '@/game/core/buildingFootprint';
@@ -38,12 +38,15 @@ import { SHADOW_Z } from './visuals/polygon/paintKit';
 import type { Daylight } from './visuals/style/daylight';
 import { LitPictures } from './LitPictures';
 import { getBenchTexture, getFlowerbedTexture, getGlowTexture, getGreyTexture, getGroundSprite, getTreeTexture } from './visuals/polygon/faceTexture';
+import { getFirLights, getSeasonSprite, type SpriteFile } from './visuals/polygon/seasonPictures';
+import { partOf, shareOf, type Season, type SeasonNow } from './visuals/style/seasons';
 
 function resolveTexture(kind: DecoKind): Texture | null {
   switch (kind) {
     case 'tree0': return getTreeTexture(0);
     case 'tree1': return getTreeTexture(1);
-    case 'tree2': return getGroundSprite('tree-2');
+    case 'tree2':
+    case 'fir': return getGroundSprite('tree-2');
     case 'bush': return getGroundSprite('bush');
     case 'street-tree': return getGroundSprite('tree-street');
     case 'planter':
@@ -75,7 +78,22 @@ const HALO = { x: 0.6, y: 0.6 };
 const POOL = { x: 2, y: 1 };
 const POOL_Z = SHADOW_Z + 2;
 
-const KINDS = ['tree0', 'tree1', 'tree2', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'flowerbed', 'lamp'] as const satisfies readonly DecoKind[];
+const KINDS = ['tree0', 'tree1', 'tree2', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'flowerbed', 'lamp', 'fir'] as const satisfies readonly DecoKind[];
+
+/** Trees turn in so many groups, one after the other. */
+const TREE_GROUPS = 4;
+const TURNING: Partial<Record<DecoKind, SpriteFile>> = { tree0: 'tree-0', tree1: 'tree-1', tree2: 'tree-2', bush: 'bush', 'street-tree': 'tree-street' };
+/** These change as one. */
+const OTHERS: Partial<Record<DecoKind, SpriteFile>> = { fir: 'tree-2', planter: 'planter', flowerbed: 'flowerbed', reeds: 'reeds', boulders: 'boulders', bench: 'bench' };
+const GROUPS = Array.from({ length: TREE_GROUPS }, (_, group) => group);
+/** This one has no blossom in spring, and the round trees of the other are red in autumn. */
+const [GREEN_GROUP, RED_GROUP] = [2, 3];
+/** By the place in core, so that a tree turns at the same time from whichever side one looks. */
+const groupOf = (key: string): number => ([...key].reduce((hash, c) => Math.imul(hash ^ c.charCodeAt(0), 0x45d9f3b), 7) >>> 16) % TREE_GROUPS;
+/** Their share of a passage into or out of winter at which the firs have their lights on. */
+const LIT_FROM = 0.7;
+/** The middle of the light of a fir above its foot, and its size as parts of 64 px. */
+const FIR_GLOW = { up: 20, x: 1, y: 1.1 };
 
 /** Between the ground and the buildings, which a view is about more often. */
 const GREY_TINT = 0xe4e4e4;
@@ -87,20 +105,44 @@ export class DecorationRenderer {
   private lamps: Sprite[] = [];
   private lampAlpha = 1;
   private grey = false;
-  private readonly pictures: LitPictures<DecoKind | 'lit-lamp' | 'glow'> | null;
+  private readonly pictures: LitPictures<string> | null;
   /** Everything that the sprites depend on. */
   private drawnFor = '';
 
   /** Call it when the pictures are loaded. Without a `renderer` everything has its colours of the day. */
   constructor(buildingContainer: Container, renderer?: Renderer) {
     this.buildingContainer = buildingContainer;
-    const picture = (name: DecoKind | 'lit-lamp', kind: DecoKind, light: 'ground' | 'lamp') => {
+    const picture = (name: string, kind: DecoKind, light: 'ground' | 'crown' | 'lamp') => {
       const texture = resolveTexture(kind);
       return texture ? [{ name, texture, light }] : [];
     };
+    // In the light of a blossom green would be brown.
+    const lightOf = (kind: DecoKind, group: number) => (kind in TURNING && kind !== 'tree2' && group !== GREEN_GROUP ? 'crown' : 'ground');
     this.pictures = !renderer ? null : new LitPictures(renderer, [
-      ...KINDS.flatMap((kind) => picture(kind, kind, 'ground')), ...picture('lit-lamp', 'lamp', 'lamp'), { name: 'glow', texture: getGlowTexture(), light: 'glow' },
+      ...KINDS.flatMap((kind) => (kind in TURNING ? GROUPS : [0]).flatMap((group) => picture(`${kind}${group}`, kind, lightOf(kind, group)))),
+      ...picture('lit-lamp', 'lamp', 'lamp'), { name: 'glow', texture: getGlowTexture(), light: 'glow' },
+      { name: 'fir-lights', texture: resolveTexture('fir') ?? Texture.EMPTY, light: 'fir' }, { name: 'fir-glow', texture: getGlowTexture(), light: 'fir-glow' },
     ]);
+  }
+
+  /** Call `showDaylight` after it, which paints the sheet. */
+  showSeason(now: SeasonNow): void {
+    const { pictures } = this;
+    if (!pictures) return;
+    const cross = (kind: string, group: number, file: SpriteFile, share: number) => {
+      const of = (season: Season) => {
+        if (season === 'spring' && group === GREEN_GROUP) return getSeasonSprite('summer', file);
+        return getSeasonSprite(season, season === 'autumn' && group === RED_GROUP && file === 'tree-0' ? 'tree-1' : file);
+      };
+      const [from, to] = [of(now.from), of(now.to)];
+      if (from && to) pictures.cross(`${kind}${group}`, from, to, share);
+    };
+    // The tall ones turn half a step after the round ones.
+    for (const [kind, file] of Object.entries(TURNING)) for (const group of GROUPS) cross(kind, group, file, partOf(now.t, group + (kind === 'tree1' ? 0.5 : 0), TREE_GROUPS + 0.5));
+    for (const [kind, file] of Object.entries(OTHERS)) cross(kind, 0, file, now.t);
+    pictures.showBlossom(shareOf('spring', now));
+    const lights = getFirLights();
+    if (lights) pictures.lightFirs(lights, clamp01((shareOf('winter', now) - LIT_FROM) / (1 - LIT_FROM)));
   }
 
   showDaylight(light: Daylight): void {
@@ -123,7 +165,7 @@ export class DecorationRenderer {
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
     }
-    sprite.texture = this.grey ? getGreyTexture(tex) : this.pictures?.get(lit ? 'lit-lamp' : kind) ?? tex;
+    sprite.texture = this.grey ? getGreyTexture(tex) : this.pictures?.get(lit && kind === 'lamp' ? 'lit-lamp' : `${kind}${kind in TURNING ? groupOf(key) : 0}`) ?? tex;
     sprite.tint = this.grey ? GREY_TINT : 0xffffff;
     sprite.scale.set(mirrored ? -scale : scale, scale);
     // Every time, in case terrain elevation changed under the tile.
@@ -134,6 +176,13 @@ export class DecorationRenderer {
     sprite.alpha = fades ? this.lampAlpha : 1;
     if (fades) this.lamps.push(sprite);
     if (!lit) return;
+    if (kind === 'fir') {
+      const lights = this.pictures?.get('fir-lights');
+      if (!lights || this.grey) return;
+      this.mountLight(`${key}:glow`, 'fir-glow', { x: at.x, y: at.y - FIR_GLOW.up * scale }, zIndex, { x: FIR_GLOW.x * scale, y: FIR_GLOW.y * scale }, { x: 0.5, y: 0.5 }, visibleKeys);
+      this.mountLight(`${key}:lights`, 'fir-lights', at, zIndex, { x: scale, y: scale }, FOOT, visibleKeys);
+      return;
+    }
     this.mountGlow(`${key}:halo`, { x: at.x, y: at.y - LAMP_HEAD_PX }, zIndex, HALO, visibleKeys);
     this.mountGlow(`${key}:pool`, at, POOL_Z, POOL, visibleKeys);
   }
@@ -150,6 +199,21 @@ export class DecorationRenderer {
     glow.zIndex = zIndex;
     glow.alpha = this.lampAlpha;
     this.lamps.push(glow);
+  }
+
+  /** Part of the sheet, which is clear there out of winter. */
+  private mountLight(key: string, name: string, at: ScreenCoord, zIndex: number, scale: ScreenCoord, anchor: ScreenCoord, visibleKeys: Set<string>): void {
+    visibleKeys.add(key);
+    let light = this.byKey.get(key);
+    if (!light) {
+      light = new Sprite({ texture: this.pictures!.get(name)!, anchor });
+      this.buildingContainer.addChild(light);
+      this.byKey.set(key, light);
+    }
+    light.position.set(at.x, at.y);
+    light.scale.set(scale.x, scale.y);
+    // Over its fir, and below all in front of it.
+    light.zIndex = zIndex + 1e-6;
   }
 
   /** `grey`: a data view is on. */
@@ -172,11 +236,11 @@ export class DecorationRenderer {
     const visibleKeys = new Set<string>();
 
     /** `dx`, `dy`: px from the middle of a tile of the picture in a city that is not turned. */
-    const standBeside = (key: string, kind: DecoKind, { x, y }: TileCoord, dx: number, dy: number, scale?: number, mirrored?: boolean) => {
+    const standBeside = (key: string, kind: DecoKind, { x, y }: TileCoord, dx: number, dy: number, scale?: number, mirrored?: boolean, lit?: boolean) => {
       const middle = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
       const lean = turn.offset({ x: dx, y: dy });
       const at = { x: middle.x + lean.x, y: middle.y + ISO_CONFIG.TILE_HEIGHT / 2 + lean.y };
-      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + lean.y * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored);
+      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + lean.y * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored, lit);
     };
     /** On the ground at a point of core on the tile `x`, `y` of the picture, also on a slope. */
     const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number, lit = false) => {
@@ -211,9 +275,11 @@ export class DecorationRenderer {
     for (const structure of world.getStructureMap().iterStructures()) {
       if (structure.type !== 'park' || !isBuildingVisible(structure.footprint, visibleBounds.buildings)) continue;
       const { x, y } = turn.coreTile(structure.anchor);
+      // Its lights hang on the street beside it, as a lamp does.
+      const hasPower = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => core.getPowerMap().isPowered(x + dx, y + dy));
       for (const { key, kind, scale, dx, dy, mirrored } of parkObjectsForCell(structure.id, parkPlan(x, y, structure.id, isPark))) {
         // After a quarter turn a bench lies along the other axis.
-        standBeside(key, kind, structure.anchor, dx, dy, scale, kind === 'bench' && mirrored !== (turn.direction % 2 === 1));
+        standBeside(key, kind, structure.anchor, dx, dy, scale, kind === 'bench' && mirrored !== (turn.direction % 2 === 1), kind === 'fir' && hasPower);
       }
     }
 

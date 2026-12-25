@@ -230,5 +230,6 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
 export function toolMiniature(tool: Tool): readonly Shape[] {
   const k = new BuildingKit('normal', 0);
   RECIPES[tool](k);
-  return k.shapes;
+  // The buttons paint every shape, and have no season.
+  return k.shapes.filter(({ snow }) => snow === undefined);
 }

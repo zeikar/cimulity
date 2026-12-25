@@ -3,7 +3,9 @@
  */
 
 import { TILE_COLORS } from './visuals/palette';
-import { DIRT, GRASS, PARK, PLOT, ROAD, ROCK, SAND, WATER } from './visuals/style/groundColors';
+import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER } from './visuals/style/groundColors';
+import { SEASON_GROUND } from './visuals/style/seasonGround';
+import { LOOKS } from './visuals/style/seasons';
 import { LEAF, LEAF_2 } from './visuals/style/sharedColors';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './visuals/style/yardColors';
 
@@ -22,6 +24,12 @@ export const GROUND = {
   yardCommercial: SHOP_YARD.base,
   yardIndustrial: PLANT_YARD.base,
 };
+
+/** What of it looks different in a season, and its roads. */
+export function groundOf(season: keyof typeof SEASON_GROUND): Record<string, number> {
+  const pictures = Object.entries(SEASON_GROUND[season]).flatMap(([name, look]) => (typeof look === 'object' && 'base' in look ? [[name.toLowerCase(), look.base]] : []));
+  return { ...Object.fromEntries(pictures), ...Object.fromEntries([['road', ROAD.asphalt], ['pavement', PAVEMENT.base]].map(([name, color]) => [name, LOOKS[season].flat.get(color as number) ?? color])) };
+}
 
 export const channels = (color: number) => [16, 8, 0].map((shift) => (color >> shift) & 255);
 /** An empty zone: its near-white ground, tinted. */

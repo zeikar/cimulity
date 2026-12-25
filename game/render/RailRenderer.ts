@@ -17,7 +17,7 @@ import { NO_DATA_COLOR } from './dataViewColors';
 import type { DepthOrder } from './depthOrder';
 import { trainRun, type TrainRun } from './life/trainRun';
 import {
-  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, trackShadow, turnedTrack, type Gate,
+  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, snowShapes, trackShadow, turnedTrack, type Gate,
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/style/tone';
@@ -97,7 +97,7 @@ export class RailRenderer {
         const inLayer = pieces.filter((piece) => piece.layer === layer);
         const pillars = this.mount(inLayer.flatMap(({ tile, pillar }) => (pillar ? pillarShapes(tile) : [])), depth.roadZIndex(layer) + PILLARS);
         const decks = this.mount(
-          inLayer.flatMap(({ tile, platforms }) => [...deck(tile), ...platforms.flatMap((platform) => platformShapes(platform, !viewing))]),
+          inLayer.flatMap(({ tile, platforms }) => [...deck(tile), ...(viewing ? [] : snowShapes(tile)), ...platforms.flatMap((platform) => platformShapes(platform, !viewing))]),
           depth.roadZIndex(layer) + DECKS,
         );
         if (viewing) pillars.alpha = decks.alpha = VIEW_ALPHA;

@@ -18,7 +18,8 @@ import { hash01 } from './buildingKit';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { STATION } from '../style/buildingColors';
 import { LAMPLIGHT } from '../style/daylight';
-import { byLamp, inDaylight } from './lightPicture';
+import { byLamp, inDaylight, inSnow } from './lightPicture';
+import { snowIn } from '../style/seasons';
 import { inShade, ink, LIGHT, OUTLINE_ALPHA } from '../style/tone';
 
 const { wall: WALL, roof: ROOF, trim: TRIM, clock: CLOCK, hand: CLOCK_HAND, glassLit: GLASS_LIT, glassDark: GLASS_DARK } = STATION;
@@ -43,6 +44,12 @@ function fill(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number)
 function drawPoly(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
   fill(ctx, points, color);
   ctx.stroke({ ...inDaylight(ink(color)), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
+}
+
+/** Clear but in winter. It ends above the eave. */
+function snow(ctx: GraphicsContext, points: ReadonlyArray<Point>, light: number): void {
+  const [low, high] = [Math.max(...points.map(({ y }) => y)), Math.min(...points.map(({ y }) => y))];
+  ctx.poly(points.flatMap(({ x, y }) => [x, y - 2.4 * ((y - high) / (low - high || 1)) ** 2 + 0.3])).fill(inSnow(snowIn(light), 0));
 }
 
 /** Cream surround with glass (or a door) inside it. */
@@ -93,6 +100,8 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number, st
   }
   drawPoly(ctx, tower.capLeft, inShade(ROOF, SHADE_LEFT));
   drawPoly(ctx, tower.capRight, ROOF);
+  snow(ctx, tower.capLeft, SHADE_LEFT);
+  snow(ctx, tower.capRight, 1);
   for (const { center, outline, hands } of tower.clocks) {
     drawPoly(ctx, outline, CLOCK);
     for (const tip of hands) {
@@ -100,7 +109,10 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number, st
     }
   }
 
-  if (hall.slopeBack !== null) drawPoly(ctx, hall.slopeBack, inShade(ROOF, LIGHT.slopeBack));
+  if (hall.slopeBack !== null) {
+    drawPoly(ctx, hall.slopeBack, inShade(ROOF, LIGHT.slopeBack));
+    snow(ctx, hall.slopeBack, LIGHT.slopeBack);
+  }
   drawPoly(ctx, hall.wallSW, inShade(WALL, SHADE_LEFT));
   fill(ctx, wallBand(hall.wallSW, 0, 3), inShade(TRIM, SHADE_LEFT));
   fill(ctx, wallBand(hall.wallSW, STATION_HALL_WALL_PX - 3, STATION_HALL_WALL_PX), inShade(PLINTH, SHADE_LEFT));
@@ -135,6 +147,7 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number, st
     const [left, right] = [[ridgeW, eaveW], [ridgeE, eaveE]].map(([from, to]) => ({ x: from.x + (to.x - from.x) * down, y: from.y + (to.y - from.y) * down }));
     return { x: left.x + (right.x - left.x) * t, y: left.y + (right.y - left.y) * t };
   };
+  snow(ctx, hall.slopeFront, LIGHT.slopeSW);
   // Glass over the platforms, then seams, so the largest surface is not one flat patch.
   fill(ctx, [onRoof(0.06, 0.16), onRoof(0.94, 0.16), onRoof(0.94, 0.58), onRoof(0.06, 0.58)], ROOF_GLASS);
   for (const t of [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84]) {

@@ -19,6 +19,10 @@ describe('drawLowBlock', () => {
     expect(new Set(signs).size).toBe(TYPES.length);
   });
 
+  it('has no snow on it, which would hide what it says', () => {
+    for (const type of [undefined, ...TYPES]) expect(drawLowBlock(2, 2, type).shapes.filter(({ snow }) => snow !== undefined)).toEqual([]);
+  });
+
   it('leaves the block of a zone building plain', () => {
     expect(drawLowBlock(2, 1).shapes.filter(({ line }) => line === undefined)).toHaveLength(3);
   });

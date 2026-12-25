@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Container, Texture, type Sprite } from 'pixi.js';
+import { Container, Texture, type Renderer, type Sprite } from 'pixi.js';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from './cityView';
 import { DecorationRenderer } from './DecorationRenderer';
 import { DepthOrder } from './depthOrder';
+import { LitPictures } from './LitPictures';
 import { screenToTileRaw, tileToScreenWithHeight } from './IsoTransform';
 import { Turn, type Direction } from './turn';
 
@@ -18,7 +19,8 @@ vi.mock('./visuals/polygon/faceTexture', () => {
   };
   return {
     getTreeTexture: (variant: number) => named(`tree-${variant}`), getGroundSprite: named, getBenchTexture: () => named('bench'),
-    getFlowerbedTexture: () => named('flowerbed'), getGreyTexture: (texture: Texture) => texture, getGlowTexture: () => named('glow'),
+    getFlowerbedTexture: () => named('flowerbed'), getGreyTexture: (texture: Texture) => texture, getGlowTexture: () => named('glow'), getGrassTexture: () => named('grass'), getParkTexture: () => named('park'),
+    getDirtTexture: () => named('dirt'), getRockTexture: () => named('rock'), getSandTexture: () => named('sand'), getYardTexture: named, getYardPropsTexture: () => named('yard-props'), SPRITE_OPTIONS: {},
   };
 });
 
@@ -132,6 +134,35 @@ describe('DecorationRenderer', () => {
     for (const { alpha } of glows) expect(alpha).toBeCloseTo(0.4);
     powered.mockRestore();
     renderer.destroy();
+  });
+
+  it('has lights on a fir beside a street with power, and none without power or in a data view', () => {
+    const world = town();
+    const map = world.getMap();
+    const isRoad = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD;
+    const power = vi.spyOn(world.getPowerMap(), 'isPowered');
+    const pictures = vi.spyOn(LitPictures.prototype, 'get').mockImplementation((label) => new Texture({ label }));
+    const depth = new DepthOrder();
+    depth.update(world);
+    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+    const count = (hasPower: boolean, grey: boolean) => {
+      power.mockImplementation((x, y) => hasPower && isRoad(x, y));
+      const container = new Container();
+      const renderer = new DecorationRenderer(container, { render: () => {} } as unknown as Renderer);
+      renderer.render(world, depth, { terrain: all, buildings: all }, grey);
+      const counts = ['fir0', 'fir-lights', 'fir-glow'].map((label) => (container.children as Sprite[]).filter(({ texture }) => texture.label === label).length);
+      renderer.destroy();
+      return counts;
+    };
+    const [firs, lights, glows] = count(true, false);
+    expect(lights).toBeGreaterThan(0);
+    expect(glows).toBe(lights);
+    // Some stand in the middle of the park, where no street is.
+    expect(lights).toBeLessThan(firs);
+    expect(count(false, false)).toEqual([firs, 0, 0]);
+    expect(count(true, true).slice(1)).toEqual([0, 0]);
+    power.mockRestore();
+    pictures.mockRestore();
   });
 
   it('does not fade a tree that takes the place of a lamp', () => {

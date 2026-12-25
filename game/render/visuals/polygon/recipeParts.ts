@@ -53,6 +53,7 @@ export function roundTree(k: BuildingKit, x: number, y: number, r: number, leaf:
   k.poly(crown(0, 0, r + 0.6), leaf.line);
   k.poly(crown(0, 0, r - 0.5), leaf.shade);
   k.poly(crown(r * 0.08, -r * 0.16, r * 0.72), leaf.light);
+  k.snowOnPlant(crown(0, 0, r - 0.5), leaf.light);
 }
 
 /** The way out to the garden: one pane in a pale frame down to the ground, of the size of the front door that covers it at a street. `half` its width and its height are in px. */

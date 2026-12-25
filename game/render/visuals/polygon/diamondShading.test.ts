@@ -3,7 +3,9 @@ import { planDiamondShading } from './diamondShading';
 import type { CornerHeights } from '../../terrain/tileCornerHeights';
 import { faceBrightness, upwardTriangleNormal, LIGHTING_Z_SCALE } from '../lighting';
 import { shadeColor } from './cubePalette';
-import { channels, GROUND, ZONED } from '../../groundTestColors';
+import { SLOPE } from '../style/groundColors';
+import { LOOKS } from '../style/seasons';
+import { channels, GROUND, groundOf, over, ZONED } from '../../groundTestColors';
 
 const ch = (topH: number, rightH: number, bottomH: number, leftH: number): CornerHeights => ({
   topH, rightH, bottomH, leftH,
@@ -336,6 +338,21 @@ describe('planDiamondShading', () => {
       for (const [name, color] of Object.entries(natural)) {
         const ratio = luma(shadeColor(color, brightness(corners))) / luma(color);
         expect(Math.max(ratio, 1 / ratio), name).toBeGreaterThanOrEqual(1.06);
+      }
+    });
+
+    it.each(['autumn', 'winter'] as const)('shades them in %s in colours of its own, which are not those of water', (season) => {
+      const { grass } = groundOf(season);
+      const { shade, sun } = LOOKS[season].slope;
+      const [dark, bright] = SLOPE.grass.strength;
+      const far = (a: number, b: number) => Math.hypot(...channels(a).map((c, i) => c - channels(b)[i]));
+      for (const [name, corners] of shapes) {
+        const light = brightness(corners);
+        const drawn = light < 1 ? over(shade, (1 - light) * dark, grass) : over(sun, (light - 1) * bright, grass);
+        if (light < 1) expect(luma(grass) / luma(drawn), name).toBeGreaterThanOrEqual(1.06);
+        // Snow in the sun cannot be much lighter than snow: it is cream instead.
+        expect(far(drawn, grass), name).toBeGreaterThan(15);
+        expect(far(drawn, water), name).toBeGreaterThan(60);
       }
     });
 

@@ -1,20 +1,21 @@
 /**
  * The light of the time of day as a picture of a few pixels. Every fill of a building is multiplied with one of them, so a new
  * light is a new picture and no new drawing: one pixel for what is built, one for what lies on the ground, and one for each group of windows, which
- * goes from clear to white. Lit panes lie as fills of their own over the panes of the day.
- * What changes with the season is a white fill that takes all its colour from a pixel: flat paint on the ground, plants and pools.
+ * goes from clear to white, as does one for the snow on each group of roofs. Lit panes and snow lie as fills of their own over the look of a summer day.
+ * What else changes with the season is a white fill that takes all its colour from a pixel: flat paint on the ground, plants and pools.
  */
 
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
 import { BINS, HOME_DOORS } from '../style/buildingColors';
 import { LAMP_GROUPS, NOON, isLeafy, times, type Daylight } from '../style/daylight';
-import { FLATS, POOLS } from '../style/seasons';
+import { FLATS, POOLS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, type SeasonNow } from '../style/seasons';
 import { LIGHT, inShade } from '../style/tone';
 
 const BUILT = 0;
 const GROUND = 1;
 const LAMPS = 2;
-const FLAT = LAMPS + LAMP_GROUPS;
+const SNOWS = LAMPS + LAMP_GROUPS;
+const FLAT = SNOWS + SNOW_GROUPS;
 const PLANTS = FLAT + FLATS.length;
 const MOST_PLANTS = 64;
 const COUNT = PLANTS + MOST_PLANTS;
@@ -37,19 +38,31 @@ const NO_PLANTS: readonly number[] = [...BINS, ...BINS.map((color) => inShade(co
 /** Colours of plants and pools on buildings, each with its light, in the order of their pixels. They come as they are first drawn. */
 const plants: { color: number; light: typeof BUILT | typeof GROUND }[] = [];
 let daylight = NOON;
+let season = SUMMER;
 
 const put = (i: number, color: number): void => pixels.set([color >> 16, (color >> 8) & 255, color & 255, 255], i * 4);
 
 function paint(): void {
+  const look = lookOf(season);
   const lights = [daylight.built, daylight.ground];
   lights.forEach((light, i) => put(i, light));
   daylight.lamps.forEach((on, group) => pixels.fill(Math.round(on * 255), (LAMPS + group) * 4, (LAMPS + group + 1) * 4));
-  plants.forEach(({ color, light }, i) => put(PLANTS + i, times(color, lights[light])));
+  roofSnow(season).forEach((share, group) => {
+    put(SNOWS + group, daylight.ground);
+    for (let k = 0; k < 4; k++) pixels[(SNOWS + group) * 4 + k] *= share;
+  });
+  FLATS.forEach((color, i) => put(FLAT + i, look.flat(color)));
+  plants.forEach(({ color, light }, i) => put(PLANTS + i, times(look.leaf(color), lights[light])));
   texture.source.update();
 }
 
 export function showDaylight(now: Daylight): void {
   daylight = now;
+  paint();
+}
+
+export function showSeason(now: SeasonNow): void {
+  season = now;
   paint();
 }
 
@@ -76,10 +89,13 @@ export function groundPaint(color: number, tint = 0xffffff) {
 
 /** For one that is only there while the lamps of `group` are on. */
 export const byLamp = (color: number, group: number) => ({ color, ...styles[LAMPS + group] });
+/** For one that is only there while snow lies on the roofs of `group`. */
+export const inSnow = (color: number, group: number) => ({ color, ...styles[SNOWS + group] });
 
 type Style = { color: number; matrix?: Matrix | null };
 const pixelOf = ({ matrix }: Style): number => styles.findIndex((style) => style.matrix === matrix);
-export const isByLamp = (style: Style): boolean => pixelOf(style) >= LAMPS && pixelOf(style) < FLAT;
+/** A lamp or snow, which lies over the look of a summer day. */
+export const isOverlay = (style: Style): boolean => pixelOf(style) >= LAMPS && pixelOf(style) < FLAT;
 
 /** The same fill of a building with its colour of the summer, and in a pixel only its light. */
 export function summerFill<S extends Style>(style: S): S {
@@ -87,5 +103,4 @@ export function summerFill<S extends Style>(style: S): S {
   return plant ? { ...style, color: plant.color, matrix: styles[plant.light].matrix } : style;
 }
 
-FLATS.forEach((color, i) => put(FLAT + i, color));
 paint();

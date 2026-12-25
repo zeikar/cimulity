@@ -4,7 +4,7 @@ import { MITER_LIMIT } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
 import { times } from '../style/daylight';
 import type { Shape } from './buildingKit';
-import { byLamp, inDaylight } from './lightPicture';
+import { byLamp, inDaylight, inSnow } from './lightPicture';
 import { greyContext, paintFaces } from './paintKit';
 
 const triangle = (x: number) => [{ x, y: 0 }, { x: x + 5, y: 0 }, { x, y: 5 }];
@@ -57,8 +57,9 @@ describe('paintFaces', () => {
     expect(lights(paintFaces({ shapes: [wall] }, true))).toEqual([ground]);
   });
 
-  it('has no light and no lamps in grey, for a tint that is an answer', () => {
-    const drawn = paintFaces({ shapes: [{ points: triangle(0), color: 0xffeecc, outline: true }, { points: triangle(30), color: 0xffdc86, lamp: 3 }] });
+  it('has no light, no lamps and no snow in grey, for a tint that is an answer', () => {
+    const drawn = paintFaces({ shapes: [{ points: triangle(0), color: 0xffeecc, outline: true }, { points: triangle(30), color: 0xffdc86, lamp: 3 }, { points: triangle(60), color: 0xfbf6ee, snow: 2 }] });
+    expect(lights(drawn).slice(2)).toEqual([byLamp(0, 3).matrix, inSnow(0, 2).matrix]);
     const grey = greyContext(drawn);
     expect(grey.instructions.map(({ action, data }) => action !== 'texture' && data.style.texture === Texture.WHITE)).toEqual([true, true]);
     expect(lights(greyContext(drawn, 0xff8000))).toEqual(lights(drawn).slice(0, 2));

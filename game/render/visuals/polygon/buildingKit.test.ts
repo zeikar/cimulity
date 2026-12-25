@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { BOARD, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildingColors';
 import { LAMP_GROUPS, LIT_SHARE, isEarly } from '../style/daylight';
+import { polygonContains } from '../../IsoTransform';
+import { SNOW_GROUPS } from '../style/seasons';
+import { LAWN, LEAF } from '../style/sharedColors';
 import { BuildingKit, type Condition, type Shape } from './buildingKit';
-import { gardenDoor } from './recipeParts';
+import { gardenDoor, roundTree } from './recipeParts';
 
 const RECT = { x0: 0, y0: 0, x1: 1, y1: 1 };
 const edgesOf = (shapes: Shape[], isRim: boolean) =>
@@ -82,6 +85,63 @@ describe('a building at night', () => {
 
   it('is dark without power or people', () => {
     for (const shapes of [draw('unpowered'), draw('derelict')]) expect(shapes.filter((shape) => isLamp(shape) || shape.lit)).toEqual([]);
+  });
+});
+
+describe('snow', () => {
+  const snowOf = (draw: (k: BuildingKit) => void, condition: Condition = 'normal', seed = 1) => {
+    const k = new BuildingKit(condition, seed);
+    draw(k);
+    return k.shapes.flatMap((shape, i) => (shape.snow === undefined ? [] : [{ ...shape, below: k.shapes[i - 1] }]));
+  };
+  /** Px from a point to the nearest edge of the polygon, or 0 inside. */
+  const outside = (points: Shape['points'], p: Shape['points'][number]) => polygonContains(points, p) ? 0 : Math.min(...points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+  }));
+  /** A box whose top is 32 px wide and 16 px high at one tile. */
+  const box = (size: number) => (k: BuildingKit) => { k.box({ x0: 0, y0: 0, x1: size, y1: size }, 0, 20, 0xffffff, 0xffffff); };
+
+  it('lies on every kind of roof, all of it on the roof below, and leaves the front eaves free', () => {
+    const roofs: [string, (k: BuildingKit) => void, number][] = [
+      ['a box', box(1), 1],
+      ['a hip', (k) => k.hip(RECT, 20, 8, 0xffffff), 4],
+      ['a mansard', (k) => k.mansard(RECT, 20, 8, 0.2, 0xffffff), 3],
+      ['a gable', (k) => k.gable(RECT, 0, 20, 14, 'x', 0xffffff, 0xffffff), 1],
+      ['a wedge', (k) => k.wedge(RECT, 0, 10, 20, 'x', 0xffffff, 0xffffff), 1],
+    ];
+    const low = (points: Shape['points']) => Math.max(...points.map((p) => p.y));
+    for (const [name, draw, count] of roofs) {
+      const all = snowOf(draw);
+      expect(all.length, name).toBeGreaterThanOrEqual(count);
+      for (const { points, below } of all) {
+        // Less than a pixel, under the line round the roof or the slope in front.
+        for (const point of points) expect(outside(below.points, point), name).toBeLessThan(1);
+        if (points === all[all.length - 1].points) expect(low(points), name).toBeLessThan(low(below.points) - 0.5);
+      }
+    }
+  });
+
+  it('lies on no top under 24 px², and on no mouth of a chimney', () => {
+    // Of a square the top has 1024 px² per square tile.
+    expect(snowOf(box(Math.sqrt(23 / 1024)))).toHaveLength(0);
+    expect(snowOf(box(Math.sqrt(25 / 1024)))).toHaveLength(1);
+    const sections = [[0, 0.3, 0xffffff], [40, 0.2, 0]] as const;
+    expect(snowOf((k) => k.chimney(0.5, 0.5, sections, HOLE, 6))).toHaveLength(0);
+    expect(snowOf((k) => k.round(0.5, 0.5, sections, HOLE))).not.toHaveLength(0);
+  });
+
+  it('lies on a lawn, a bush and a tree only where they are too brown for the season, on an abandoned building', () => {
+    const plants: ((k: BuildingKit) => void)[] = [(k) => k.flat(RECT, 20, LAWN), (k) => k.bush(0.5, 0.5, 20, 6), (k) => roundTree(k, 0.5, 0.5, 6, LEAF)];
+    for (const draw of plants) expect((['normal', 'unpowered', 'derelict'] as const).map((condition) => snowOf(draw, condition).length)).toEqual([0, 0, 1]);
+  });
+
+  it('comes to all of a building at once, and to a city in every group', () => {
+    const groups = Array.from({ length: 80 }, (_, seed) => new Set(snowOf((k) => k.hip(RECT, 20, 8, 0xffffff), 'normal', seed).map(({ snow }) => snow)));
+    expect(groups.every(({ size }) => size === 1)).toBe(true);
+    expect(new Set(groups.flatMap((of) => [...of])).size).toBe(SNOW_GROUPS);
   });
 });
 

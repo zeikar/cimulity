@@ -78,6 +78,8 @@ const rock: OwnLight = { picture: null, light: 0xffffff, lit: null };
 const SMOOTH = { scaleMode: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 4 } as const;
 /** Pixels of a decoration sprite per world px. */
 const SPRITE_RESOLUTION = 3;
+/** Of the pictures of a season: those of the ground are only painted from, on the textures below. */
+export const SPRITE_OPTIONS = { ...SMOOTH, resolution: SPRITE_RESOLUTION, addressMode: 'clamp-to-edge' } as const;
 
 function loadTexture(url: string, resolution = 1): Promise<Texture | null> {
   // No asset loader without a browser (headless vitest mounts visuals directly).
@@ -109,8 +111,9 @@ function changedCopy(texture: Texture, change: Parameters<typeof changedPicture>
   return new Texture({ source: new CanvasSource({ ...SMOOTH, resource: canvas, resolution, addressMode }) });
 }
 
-function drawShade({ shade, sun, strength }: (typeof SLOPE)[keyof typeof SLOPE]): Texture {
+function drawShade(kind: keyof typeof SLOPE, { shade, sun }: { shade: number; sun: number }): Uint8Array<ArrayBuffer> {
   const { length, width } = SHADE;
+  const { strength } = SLOPE[kind];
   const resource = new Uint8Array(length * width * 4);
   for (let i = 0; i < length; i++) {
     const light = lightAt(i + 0.5);
@@ -120,7 +123,15 @@ function drawShade({ shade, sun, strength }: (typeof SLOPE)[keyof typeof SLOPE])
     // Half of the pixels rounded up and half down: with whole steps, a run this soft shows as fine parallel lines.
     for (let j = 0; j < width; j++) rgba.forEach((value, k) => { resource[(j * length + i) * 4 + k] = Math.floor(value + (decoHash(i, j, k, 71) % 1000) / 1000); });
   }
-  return new Texture({ source: new BufferImageSource({ resource, width: length, height: width, alphaMode: 'premultiplied-alpha', scaleMode: 'linear', addressMode: 'clamp-to-edge' }) });
+  return resource;
+}
+
+/** Shade and sun on grass in the colours of a season. */
+export function showGrassShade(colors: { shade: number; sun: number }): void {
+  const source = shades.get('grass')?.source;
+  if (!source) return;
+  source.resource = drawShade('grass', colors);
+  source.update();
 }
 
 /**
@@ -174,6 +185,12 @@ export function showOwnLights({ water: onWater, rock: onRock }: Pick<Daylight, '
   }
 }
 
+/** The picture of a season on all rock. */
+export function showRock(picture: CanvasImageSource): void {
+  rock.picture = picture;
+  paintLit(rockTexture, rock);
+}
+
 function paintLit(texture: Texture | null, own: OwnLight): void {
   if (!texture || !own.picture) return;
   const { source } = texture;
@@ -219,7 +236,10 @@ export async function preloadFaceTextures(): Promise<void> {
   await Promise.all(jobs);
   // A second city finds these already done.
   for (const kind of ['grass', 'neutral'] as const) {
-    if (!shades.has(kind) && typeof document !== 'undefined') shades.set(kind, drawShade(SLOPE[kind]));
+    if (!shades.has(kind) && typeof document !== 'undefined') {
+      const resource = drawShade(kind, SLOPE[kind]);
+      shades.set(kind, new Texture({ source: new BufferImageSource({ resource, width: SHADE.length, height: SHADE.width, alphaMode: 'premultiplied-alpha', scaleMode: 'linear', addressMode: 'clamp-to-edge' }) }));
+    }
   }
   for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture, ...groundSprites.values()]) {
     if (texture && !grey.has(texture)) addGrey(texture);
@@ -304,6 +324,11 @@ export function getYardTexture(type: BuildingType): Texture | null {
     case 'commercial':  return yardCommercialTexture;
     case 'industrial':  return yardIndustrialTexture;
   }
+}
+
+/** The sheet of what stands in yards, or null until loaded. */
+export function getYardPropsTexture(): Texture | null {
+  return yardProps.values().next().value ?? null;
 }
 
 /** Tree decoration texture (COLOUR+alpha), or null until loaded. variant 0 = a round crown, 1 = a tall one. */

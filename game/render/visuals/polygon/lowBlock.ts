@@ -48,6 +48,8 @@ const SIGNS: Record<Exclude<StructureType, 'park'>, Sign> = {
 export function drawLowBlock(w: number, h: number, type?: Exclude<StructureType, 'park'>): BuildingKit {
   const k = new BuildingKit('normal', 0);
   k.box({ x0: 0.1, y0: 0.1, x1: w - 0.1, y1: h - 0.1 }, 0, LOW_BLOCK_PX, PAPER, PAPER);
+  // Its colour or its sign says what stands there, so no snow lies on it.
+  k.shapes.splice(k.shapes.findIndex(({ snow }) => snow !== undefined), 1);
   const { x, y } = k.point(w / 2, h / 2, LOW_BLOCK_PX);
   for (const { points, light } of type ? SIGNS[type] : []) k.poly(points.map(([dx, dy]) => ({ x: x + dx, y: y + dy })), light ? PAPER : INK);
   return k;

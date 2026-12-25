@@ -63,7 +63,7 @@ interface Mounted {
 }
 
 function paint(kit: BuildingKit, body = kit.shapes): Drawing {
-  const silhouette = silhouetteOf(kit.shapes.filter(({ front, lamp }) => front === undefined && lamp === undefined));
+  const silhouette = silhouetteOf(kit.shapes.filter(({ front, lamp, snow }) => front === undefined && lamp === undefined && snow === undefined));
   return { faces: paintFaces({ shapes: body }), shadow: paintShadow(kit.masses), silhouette, badge: kit.badge, masses: kit.masses };
 }
 

@@ -417,6 +417,14 @@ describe('parkPlan', () => {
     expect(centres).toEqual(new Set(['fountain', 'flowers', 'pond', 'pavilion']));
   });
 
+  it('has one fir in a park of four tiles and one in a park on its own', () => {
+    const isPark = (x: number, y: number) => x >= 4 && x < 6 && y >= 4 && y < 6;
+    const plans = [[4, 4], [5, 4], [4, 5], [5, 5]].map(([x, y], id) => parkPlan(x, y, id, isPark));
+    expect(plans.filter(({ fir }) => fir)).toHaveLength(1);
+    expect(plans.flatMap((plan, id) => parkObjectsForCell(id, plan)).filter(({ kind }) => kind === 'fir')).toHaveLength(1);
+    expect(parkPlan(3, 3, 7, () => false).fir).toBe(true);
+  });
+
   it('leaves a park on its own the look of its id', () => {
     expect(parkPlan(3, 3, 7, () => false).look).toBe(parkLook(7));
   });
@@ -439,7 +447,7 @@ describe('parkObjectsForCell', () => {
     for (const id of ids) {
       const slots = objectsOf(id);
       for (const { dx, dy } of slots) expect(Math.abs(dx) / 32 + Math.abs(dy) / 16).toBeLessThan(1);
-      const trees = slots.filter(({ kind }) => kind === 'tree0' || kind === 'tree1');
+      const trees = slots.filter(({ kind }) => kind === 'tree0' || kind === 'tree1' || kind === 'fir');
       expect(trees.length).toBeGreaterThan(0);
       if (parkLook(id) === 'grove') continue;
       for (const direction of [0, 1, 2, 3] as const) {
@@ -450,6 +458,6 @@ describe('parkObjectsForCell', () => {
 
   it('comes in every look', () => {
     expect(new Set(ids.map(parkLook))).toEqual(new Set(['fountain', 'flowers', 'pond', 'pavilion', 'grove']));
-    expect(new Set(ids.flatMap((id) => objectsOf(id).map(({ kind }) => kind)))).toEqual(new Set(['tree0', 'tree1', 'bench', 'flowerbed', 'reeds']));
+    expect(new Set(ids.flatMap((id) => objectsOf(id).map(({ kind }) => kind)))).toEqual(new Set(['fir', 'tree0', 'tree1', 'bench', 'flowerbed', 'reeds']));
   });
 });

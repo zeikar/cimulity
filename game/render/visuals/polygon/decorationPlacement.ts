@@ -49,7 +49,7 @@ function noise(x: number, y: number, size: number, salt: number): number {
 
 /** Round, tall, conifer; a small one for pavements. */
 export type TreeKind = 'tree0' | 'tree1' | 'tree2' | 'bush';
-export type DecoKind = TreeKind | 'street-tree' | 'planter' | 'lamp' | 'boulders' | 'reeds' | 'bench' | 'flowerbed';
+export type DecoKind = TreeKind | 'fir' | 'street-tree' | 'planter' | 'lamp' | 'boulders' | 'reeds' | 'bench' | 'flowerbed';
 
 // ── Trees on the grass beside a road ─────────────────────────────────────────
 
@@ -319,6 +319,8 @@ export interface ParkPlan {
   look: ParkLook;
   /** Its trees and bench stand the other way round. */
   mirrored: boolean;
+  /** One of its trees is a fir, which has lights in winter: one for every group of four. */
+  fir: boolean;
 }
 
 /** Is there another park at the north, east, south and west side? The hedge is open there. */
@@ -332,29 +334,31 @@ const PARK_BLOCK = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 /** Parks side by side make one: of four tiles only one has a centre, the others are lawn with a tree and a bench. */
 export function parkPlan(x: number, y: number, id: number, isPark: (x: number, y: number) => boolean): ParkPlan {
   const mirrored = (decoHash(id, PARK_SALT, 2) & 1) === 1;
-  if (!parkJoins(x, y, isPark).includes(true)) return { look: parkLook(id), mirrored };
+  if (!parkJoins(x, y, isPark).includes(true)) return { look: parkLook(id), mirrored, fir: true };
   const [left, top] = [Math.floor(x / 2) * 2, Math.floor(y / 2) * 2];
   const pick = decoHash(left, top, PARK_SALT);
   const chosen = PARK_BLOCK.map((_, i) => PARK_BLOCK[(i + pick) % 4]).find(([dx, dy]) => isPark(left + dx, top + dy))!;
   const isChosen = left + chosen[0] === x && top + chosen[1] === y;
-  return { look: isChosen ? CENTRES[(pick >>> 4) % CENTRES.length] : 'grove', mirrored };
+  return { look: isChosen ? CENTRES[(pick >>> 4) % CENTRES.length] : 'grove', mirrored, fir: isChosen };
 }
 
 /** At full size a row of parks looks like wild forest, with its paths and benches covered. */
 const PARK_TREE_SCALE = 0.72;
+/** Taller than the trees beside it, or nobody would find its lights. */
+const FIR_SCALE = 0.8;
 
 /**
  * A grove has a tree and a bench. Everywhere else two small trees stand beside opposite gates, which is the one place where neither is
  * in front of the middle, from whichever side one looks.
  */
-export function parkObjectsForCell(id: number, { look, mirrored }: ParkPlan): ParkSlot[] {
+export function parkObjectsForCell(id: number, { look, mirrored, fir }: ParkPlan): ParkSlot[] {
   const h = decoHash(id, PARK_SALT, 1);
   const slot = (kind: DecoKind, dx: number, dy: number, scale: number) => ({ kind, dx: mirrored ? -dx : dx, dy, scale, mirrored });
   const tree = (bit: number, dx: number, dy: number, scale = PARK_TREE_SCALE) => slot((h >>> bit) & 1 ? 'tree0' : 'tree1', dx, dy, scale);
   const slots = [
     ...(look === 'grove'
-      ? [tree(0, -14, -1), slot('bench', 10, 5, 0.85)]
-      : [tree(0, -16, 4.8, 0.55), tree(1, 16, -4.8, 0.55)]),
+      ? [fir ? slot('fir', -14, -1, FIR_SCALE) : tree(0, -14, -1), slot('bench', 10, 5, 0.85)]
+      : [fir ? slot('fir', -16, 4.8, FIR_SCALE) : tree(0, -16, 4.8, 0.55), tree(1, 16, -4.8, 0.55)]),
     ...(look === 'flowers' ? [slot('flowerbed', 0, 0.5, 0.8)] : []),
     ...(look === 'pond' ? [slot('reeds', 9, -1, 0.45)] : []),
   ];

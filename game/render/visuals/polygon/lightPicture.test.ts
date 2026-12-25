@@ -4,11 +4,11 @@ import { BINS, HOME_DOORS, HOME_WALLS } from '../style/buildingColors';
 import { ROAD, WATER } from '../style/groundColors';
 import { LAWN, LEAF, LEAF_2, POOL } from '../style/sharedColors';
 import { LAMP_GROUPS, NOON, isLeafy, times } from '../style/daylight';
-import { FLATS } from '../style/seasons';
+import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, ink, inShade } from '../style/tone';
 import type { Shape } from './buildingKit';
 import { drawCivicBuilding } from './civicBuildings';
-import { byLamp, groundPaint, inDaylight, isByLamp, showDaylight, summerFill } from './lightPicture';
+import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, showDaylight, showSeason, summerFill } from './lightPicture';
 import { FORMS, LOOK_VARIANTS, QUARTERS, drawZoneBuilding } from './zoneBuildings';
 
 type Fill = { color: number; texture?: Texture; matrix?: Matrix };
@@ -68,9 +68,27 @@ it('gives a pixel to the plants of all buildings, in every condition, and to not
   expect(withPixel.sort()).toEqual(plants.sort());
 });
 
-it('tells the colour of a plant and which fills are lamps', () => {
+it('shows a season in its pixels, and then the summer again', () => {
+  const winter: SeasonNow = { from: 'winter', to: 'winter', t: 0 };
+  const snow = () => Array.from({ length: SNOW_GROUPS }, (_, group) => lightOn(inSnow(WALL, group), 0, 0));
+  const [leaf, road, wall, garden, park] = [inDaylight(LEAF.light), groundPaint(ROAD.asphalt), inDaylight(WALL), inDaylight(POOL), inDaylight(WATER.base, true)];
+  const now = () => [leaf, road, wall, garden, park].map(seen);
+  const summer = now();
+  expect(snow()).toEqual(Array(SNOW_GROUPS).fill([0, 0, 0, 0]));
+  showSeason(winter);
+  const { flat } = LOOKS.winter;
+  // Ice in a garden has the light of what is built, as its water, and a pond in a park that of the ground.
+  expect(now()).toEqual([times(lookOf(winter).leaf(LEAF.light), GROUND), flat.get(ROAD.asphalt), times(WALL, BUILT), times(flat.get(POOL)!, BUILT), times(flat.get(WATER.base)!, GROUND)]);
+  expect(snow()).toEqual(Array(SNOW_GROUPS).fill([0x40, 0x50, 0x60, 255]));
+  showSeason(SUMMER);
+  expect(now()).toEqual(summer);
+  expect(snow()).toEqual(Array(SNOW_GROUPS).fill([0, 0, 0, 0]));
+});
+
+it('tells the colour of a plant, and which fills lie over the look of a summer day', () => {
   expect(summerFill(inDaylight(LEAF.light))).toEqual({ ...inDaylight(WALL, true), color: LEAF.light });
   expect(summerFill(inDaylight(POOL))).toEqual({ ...inDaylight(WALL), color: POOL });
   expect(summerFill(inDaylight(WALL))).toEqual(inDaylight(WALL));
-  expect([byLamp(WALL, 0), byLamp(WALL, LAMP_GROUPS - 1), inDaylight(WALL), inDaylight(LEAF.light), groundPaint(ROAD.asphalt), { color: WALL }].map(isByLamp)).toEqual([true, true, false, false, false, false]);
+  expect([byLamp(WALL, 0), byLamp(WALL, LAMP_GROUPS - 1), inSnow(WALL, 0), inSnow(WALL, SNOW_GROUPS - 1)].map(isOverlay)).toEqual([true, true, true, true]);
+  expect([inDaylight(WALL), inDaylight(LEAF.light), groundPaint(ROAD.asphalt), { color: WALL }].map(isOverlay)).toEqual([false, false, false, false]);
 });

@@ -33,6 +33,7 @@ export class MapEdgeRenderer {
   private lastRev = -1;
   /** The light on water, over that of the ground. */
   private water = 0xffffff;
+  private colorOf = (color: number): number => color;
 
   constructor(private readonly container: Container) {}
 
@@ -46,11 +47,18 @@ export class MapEdgeRenderer {
       quadMesh(faces.filter((face) => face.side === side && face.ground === ground).map((face) => part(face.points)), color));
     this.container.addChild(...this.meshes);
     this.showWaterLight(this.water);
+    this.showSeason(this.colorOf);
   }
 
   showWaterLight(light: number): void {
     this.water = light;
     this.meshes.forEach((mesh, i) => { if (LAYERS[i].ground === 'water') mesh.tint = times(LAYERS[i].color, light); });
+  }
+
+  /** The uppermost strip is grass or snow. */
+  showSeason(colorOf: (color: number) => number): void {
+    this.colorOf = colorOf;
+    this.meshes.forEach((mesh, i) => { if (LAYERS[i].ground === 'earth') mesh.tint = colorOf(LAYERS[i].color); });
   }
 
   destroy(): void {

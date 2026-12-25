@@ -13,7 +13,7 @@ import { coreOf, turnOf, type CityView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
 import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
 import { TRAIN } from '../visuals/style/buildingColors';
-import { LAMPLIGHT, times, type Daylight } from '../visuals/style/daylight';
+import { LAMPLIGHT, mixColor, times, type Daylight } from '../visuals/style/daylight';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { CarTraffic, carOpacity, carPose, isInFarLane, seenCar, streetsOf, type Car, type View } from './carTraffic';
 import { CAR_LAMPS, CAR_SWATCHES, drawCar } from './carShape';
@@ -23,9 +23,15 @@ import { QuadWriter, clamp01, colorPicture } from './quadWriter';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 
 const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES];
-/** What the light makes of them, in the same order. Cars have their lamps on all day, a train while the streets have. */
-export const swatchesIn = ({ ground, street }: Daylight): number[] =>
-  SWATCHES.map((color) => (CAR_LAMPS.includes(color) ? color : color === TRAIN.window && street > 0.5 ? LAMPLIGHT : times(color, ground)));
+/** White smoke cannot be seen before snow. */
+const SMOKE_ON_SNOW = 0xc3cadb;
+/** What the light makes of them, in the same order. Cars have their lamps on all day, a train while the streets have. `snow`: how much of it lies, 0..1. */
+export const swatchesIn = ({ ground, street }: Daylight, snow = 0): number[] =>
+  SWATCHES.map((color) => {
+    if (CAR_LAMPS.includes(color)) return color;
+    if (color === TRAIN.window && street > 0.5) return LAMPLIGHT;
+    return times(SMOKE_SWATCHES.includes(color) ? times(color, mixColor(0xffffff, SMOKE_ON_SNOW, snow)) : color, ground);
+  });
 
 /** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */
 const BEHIND_PILLARS = -0.2;
@@ -102,8 +108,8 @@ export class LifeRenderer {
     });
   }
 
-  showDaylight(light: Daylight): void {
-    this.texture.source.resource.set(colorPicture(swatchesIn(light)).pixels);
+  showDaylight(light: Daylight, snow = 0): void {
+    this.texture.source.resource.set(colorPicture(swatchesIn(light, snow)).pixels);
     this.texture.source.update();
   }
 

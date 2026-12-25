@@ -48,7 +48,7 @@ const HOURS: readonly (readonly [number, number, number, number, number, number,
 ];
 
 const ramp = (from: number, hours: number, hour: number): number => Math.min(1, Math.max(0, (hour - from) / hours));
-const mix = (a: number, b: number, t: number): number =>
+export const mixColor = (a: number, b: number, t: number): number =>
   [16, 8, 0].reduce((sum, shift) => sum * 256 + Math.round(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t), 0);
 
 /** Hours in which a lamp comes on, a second and a half at 1x. */
@@ -69,11 +69,11 @@ export function daylightAt(hour: number): Daylight {
   const [a, b] = [HOURS[next - 1], HOURS[next]];
   const t = (hour - a[0]) / (b[0] - a[0]);
   return {
-    built: mix(a[1], b[1], t),
-    ground: mix(a[2], b[2], t),
-    water: mix(a[3], b[3], t),
-    rock: mix(a[4], b[4], t),
-    sky: mix(a[5], b[5], t),
+    built: mixColor(a[1], b[1], t),
+    ground: mixColor(a[2], b[2], t),
+    water: mixColor(a[3], b[3], t),
+    rock: mixColor(a[4], b[4], t),
+    sky: mixColor(a[5], b[5], t),
     // In steps too small to be seen, or the sheet of the trees would be painted in almost every frame of a dusk.
     street: Math.round((a[6] + (b[6] - a[6]) * t) * 100) / 100,
     lamps: Array.from({ length: LAMP_GROUPS }, (_, group) => lampAt(group, hour)),
@@ -93,3 +93,7 @@ export function isLeafy(color: number): boolean {
 
 export const times = (color: number, light: number): number =>
   [16, 8, 0].reduce((sum, shift) => sum * 256 + Math.round((((color >> shift) & 255) * ((light >> shift) & 255)) / 255), 0);
+
+/** The light that makes `to` out of `from`. It can only take away: a channel in which `to` has more stays as it is. */
+export const lightBetween = (from: number, to: number): number =>
+  [16, 8, 0].reduce((sum, shift) => sum * 256 + Math.min(255, Math.round((255 * ((to >> shift) & 255)) / Math.max(1, (from >> shift) & 255))), 0);

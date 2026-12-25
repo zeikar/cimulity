@@ -12,6 +12,7 @@ describe('toolMiniature', () => {
       expect(p.y).toBeGreaterThanOrEqual(y);
       expect(p.y).toBeLessThanOrEqual(y + size);
     }
+    expect(shapes.filter(({ snow }) => snow !== undefined)).toEqual([]);
     const same = Object.values(Tool).filter((other) => JSON.stringify(toolMiniature(other)) === JSON.stringify(shapes));
     expect(same).toEqual([tool]);
   });

@@ -7,7 +7,7 @@ import type { BuildingKit, Mass, Shape } from './buildingKit';
 import { boxed, boxesMeet, type Boxed } from './streetFront';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
-import { byLamp, inDaylight, isByLamp, summerFill } from './lightPicture';
+import { byLamp, inDaylight, inSnow, isOverlay, summerFill } from './lightPicture';
 
 /** Shadows lie on the ground, below every building in the same container. */
 export const SHADOW_Z = -1_000_000;
@@ -20,7 +20,7 @@ const LOOK_BACK = 12;
 const MITER = 2.5;
 
 const isAlike = (a: Shape, b: Shape): boolean =>
-  !a.outline && !b.outline && a.color === b.color && a.line === b.line && a.lit === b.lit && a.lamp === b.lamp && (a.alpha ?? 1) === (b.alpha ?? 1);
+  !a.outline && !b.outline && a.color === b.color && a.line === b.line && a.lit === b.lit && a.lamp === b.lamp && a.snow === b.snow && (a.alpha ?? 1) === (b.alpha ?? 1);
 
 /**
  * Shapes of one look share a fill or a stroke, because every one keeps more than a kilobyte in memory. One moves back to those
@@ -50,8 +50,8 @@ export function paintFaces(kit: Pick<BuildingKit, 'shapes'>, onGround = false): 
   // Pixi stops batching a context at 200 vertices, and most buildings have more.
   ctx.batchMode = 'batch';
   for (const shapes of fillsOf(kit.shapes)) {
-    const [{ color, line, outline, alpha = 1, lit, lamp }] = shapes;
-    const light = (of: number) => (lit ? { color: of } : lamp === undefined ? inDaylight(of, onGround) : byLamp(of, lamp));
+    const [{ color, line, outline, alpha = 1, lit, lamp, snow }] = shapes;
+    const light = (of: number) => (lit ? { color: of } : lamp !== undefined ? byLamp(of, lamp) : snow !== undefined ? inSnow(of, snow) : inDaylight(of, onGround));
     for (const { points } of shapes) ctx.poly(flat(points), line === undefined);
     if (line !== undefined) {
       ctx.stroke({ ...light(color), width: line, alpha, miterLimit: MITER_LIMIT });
@@ -73,7 +73,7 @@ export function destroySharing(graphics: Graphics): void {
 export function greyContext(context: GraphicsContext, color?: number): GraphicsContext {
   const look = (of: number) => (color === undefined ? { color: greyOf(of), texture: Texture.WHITE, matrix: null } : { color: times(greyOf(of), color) });
   const copy = context.clone();
-  copy.instructions = copy.instructions.filter(({ action, data }) => action === 'texture' || !isByLamp(data.style));
+  copy.instructions = copy.instructions.filter(({ action, data }) => action === 'texture' || !isOverlay(data.style));
   for (const [i, instruction] of copy.instructions.entries()) {
     if (instruction.action === 'texture') continue;
     const { data } = instruction;

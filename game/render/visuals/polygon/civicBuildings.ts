@@ -2,7 +2,7 @@
 
 import type { StructureType } from '@/game/core/StructureMap';
 import type { Street } from '@/game/render/streetSides';
-import { CIVIC_WINDOWS, FIRE, HOSPITAL, POLICE, POWER_PLANT, ROOF_UNIT, SCHOOL, SKYLIGHT, WATER_TOWER } from '../style/buildingColors';
+import { BINS, CIVIC_WINDOWS, FIRE, HOSPITAL, POLICE, POWER_PLANT, ROOF_UNIT, SCHOOL, SKYLIGHT, WATER_TOWER } from '../style/buildingColors';
 import { PAVEMENT, WATER } from '../style/groundColors';
 import { CONCRETE, FLOWERS, LAWN, LEAF, METAL, METAL_DARK, POOL, SOIL, TRUNK, WHITE, WOOD_DARK } from '../style/sharedColors';
 import { inShade } from '../style/tone';
@@ -64,7 +64,7 @@ function shutter(k: BuildingKit, w: Wall, u0: number, u1: number, top: number): 
 
 /** Dustbins behind a building. */
 function bins(k: BuildingKit, { rect }: Plan, x: number, y: number): void {
-  for (const [at, color] of [[x, LEAF.shade], [x + 0.13, METAL_DARK]] as const) k.prop(rect(around(at, y, 0.05, 0.05)), 0, 5, color, color);
+  for (const [at, color] of [[x, BINS[0]], [x + 0.13, METAL_DARK]] as const) k.prop(rect(around(at, y, 0.05, 0.05)), 0, 5, color, color);
 }
 
 /** A little ball tree on the forecourt. Low, so that it hides no sign. */

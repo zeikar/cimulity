@@ -86,7 +86,7 @@ function draw(type: StructureType, variant: number, { street, ground }: Place): 
     return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
   }
   const kit = drawCivicBuilding(type, variant, street, ground);
-  return { faces: paintFaces(kit, type === 'park'), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes.filter(({ lamp }) => lamp === undefined)), masses: kit.masses };
+  return { faces: paintFaces(kit, type === 'park'), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes.filter(({ lamp, snow }) => lamp === undefined && snow === undefined)), masses: kit.masses };
 }
 
 function destroyDrawing({ faces, grey, block, shadow }: Drawing): void {

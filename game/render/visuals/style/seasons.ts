@@ -1,11 +1,20 @@
 /**
- * Colours that a season changes. Summer is the look of all other files here. Looks only: no rule asks for the season, and no save
- * knows it. Pure.
+ * Colours of the seasons. Summer is the look of all other files here; a season names only what differs from it. The pictures of
+ * the ground, of trees and of what stands in yards are files of their own, in the colours of seasonGround.ts.
+ * Looks only: no rule asks for the season, and no save knows it. Pure.
  */
 
-import { FOAM, PAVEMENT, QUAY, ROAD, TUFT, WATER } from './groundColors';
+import { lightBetween, mixColor, times, type Daylight } from './daylight';
+import { FOAM, PAVEMENT, QUAY, ROAD, SLOPE, TUFT, TURF, WATER } from './groundColors';
 import { LAWN, POOL } from './sharedColors';
 import { PARKING, TERRACE, WILD_GROUND } from './yardColors';
+
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+export type Season = (typeof SEASONS)[number];
+
+/** From one season to the next by the share `t`; both are the same while nothing passes. */
+export interface SeasonNow { from: Season; to: Season; t: number }
+export const SUMMER: SeasonNow = { from: 'summer', to: 'summer', t: 0 };
 
 /** Flat paint on the ground that has a pixel of its own, so that a season changes it without drawing a tile again. */
 export const FLATS: readonly number[] = [
@@ -13,5 +22,90 @@ export const FLATS: readonly number[] = [
   TERRACE.base, TERRACE.joint, WILD_GROUND.lawn, PARKING.base, PARKING.bay, POOL,
 ];
 
-/** Pools, ponds and fountains that are drawn with a building. */
+/** Pools, ponds and fountains that are drawn with a building. They freeze; lakes and the sea do not: water has to be water at a glance. */
 export const POOLS: readonly number[] = [POOL, WATER.base];
+
+interface Look {
+  /** Of flat paint and of pools: colour in summer to colour in this season. */
+  flat: ReadonlyMap<number, number>;
+  /** What lies on slopes in the shade and in the sun. */
+  slope: { shade: number; sun: number };
+  /** Plants on buildings, from the darkest to the lightest; null leaves them. */
+  leaf: readonly [number, number] | null;
+  /** The lines of the grid. White cannot be seen on snow. */
+  grid: { color: number; alpha: number };
+}
+
+const GRID = { color: 0xffffff, alpha: 0.45 };
+
+export const LOOKS: Record<Season, Look> = {
+  spring: { flat: new Map([[LAWN, 0xaed162], [TUFT.color, 0x8fb54a]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
+  summer: { flat: new Map(), slope: SLOPE.grass, leaf: null, grid: GRID },
+  autumn: {
+    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0x94794a], [TURF.dark, 0x7d653a]]),
+    slope: { shade: 0x6b7a34, sun: 0xeee08a }, leaf: [0x8f3d1a, 0xe9a63c], grid: GRID,
+  },
+  winter: {
+    flat: new Map([
+      [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
+      [FOAM, 0xffffff], [QUAY.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, 0xe9e0d8], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
+      [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, 0xcfe4ef], [WATER.base, 0xc3dcea],
+    ]),
+    slope: { shade: 0x7f9bd0, sun: 0xfff1da }, leaf: [0x6f8474, 0xf8f5ef], grid: { color: 0x3d4a66, alpha: 0.3 },
+  },
+};
+
+const flatIn = (season: Season, color: number): number => LOOKS[season].flat.get(color) ?? color;
+
+/** A lawn, a pool or a plant on a building: plants go by their lightness from dark to light. */
+function leafIn(season: Season, color: number): number {
+  const { flat, leaf } = LOOKS[season];
+  if (leaf === null || flat.has(color) || POOLS.includes(color)) return flatIn(season, color);
+  const luma = (((color >> 16) & 255) * 0.3 + ((color >> 8) & 255) * 0.59 + (color & 255) * 0.11) / 255;
+  return mixColor(leaf[0], leaf[1], Math.min(1, Math.max(0, (luma - 0.35) / 0.4)));
+}
+
+export function lookOf({ from, to, t }: SeasonNow) {
+  const [a, b] = [LOOKS[from], LOOKS[to]];
+  return {
+    flat: (color: number) => mixColor(flatIn(from, color), flatIn(to, color), t),
+    leaf: (color: number) => mixColor(leafIn(from, color), leafIn(to, color), t),
+    slope: { shade: mixColor(a.slope.shade, b.slope.shade, t), sun: mixColor(a.slope.sun, b.slope.sun, t) },
+    grid: { color: mixColor(a.grid.color, b.grid.color, t), alpha: a.grid.alpha * (1 - t) + b.grid.alpha * t },
+  };
+}
+
+/** How much of a season is there, 0..1. */
+export const shareOf = (season: Season, { from, to, t }: SeasonNow): number => (from === season ? 1 - t : 0) + (to === season ? t : 0);
+
+/** Share of one of `count` groups that turn one after the other, each over `spread` of their steps. */
+export const partOf = (t: number, group: number, count: number, spread = 1.5): number =>
+  Math.min(1, Math.max(0, (t * (count - 1 + spread) - group) / spread));
+
+/** Roofs get their snow in so many groups. */
+export const SNOW_GROUPS = 8;
+/** Snow on each group of roofs. It is gone from them before it is from the ground. */
+export const roofSnow = (now: SeasonNow): number[] => Array.from({ length: SNOW_GROUPS }, (_, group) => {
+  if (now.from === now.to) return now.to === 'winter' ? 1 : 0;
+  if (now.to === 'winter') return partOf(now.t, group, SNOW_GROUPS, 3);
+  return now.from === 'winter' ? 1 - partOf(Math.min(1, now.t * 1.5), group, SNOW_GROUPS, 3) : 0;
+});
+
+const SNOW = { light: 0xfbf6ee, shade: 0xccd7ec } as const;
+/** Snow on a face with this much light: blue in the shade, cream in the sun. */
+export const snowIn = (light: number): number => mixColor(SNOW.shade, SNOW.light, Math.max(0, Math.min(1, (light - 0.62) / 0.38)));
+
+/** Snow gives light back, less red and green being missing then: without it a night on snow is one large strong blue. By day nothing changes. */
+const GIVEN_BACK = [0.36, 0.34, 0] as const;
+/** The light of an hour with this share of snow. */
+export function onSnow(light: Daylight, share: number): Daylight {
+  const ground = [16, 8, 0].reduce((sum, s, i) => { const c = (light.ground >> s) & 255; return sum * 256 + Math.round(c + (255 - c) * GIVEN_BACK[i] * share); }, 0);
+  return {
+    ...light,
+    ground,
+    // No snow lies on water.
+    water: times(light.water, lightBetween(ground, light.ground)),
+    // On ground that is less blue it takes less to keep rock grey: with all of it rock would be mud.
+    rock: mixColor(light.rock, 0xffffff, share / 3),
+  };
+}

@@ -277,6 +277,14 @@ export function deckShapes(tile: TrackTile): Shape[] {
   return shapes;
 }
 
+/** Snow on both sides of the track, clear but in winter. */
+export function snowShapes({ points }: TrackTile): Shape[] {
+  return [-1, 1].map((side) => {
+    const [a, b] = [side * (BED_HALF + 0.004), side * (DECK_HALF - 0.012)];
+    return { points: band(points, Math.min(a, b), Math.max(a, b)), color: 0xfbf6ee, snow: 3 };
+  });
+}
+
 /** The deck without anything that would lie over another part of it, so that it can be drawn half clear. */
 export function plainDeckShapes(tile: TrackTile): Shape[] {
   return slab(tile, -DECK_HALF, DECK_HALF, false);

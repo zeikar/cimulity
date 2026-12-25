@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HOME_WALLS } from './buildingColors';
-import { NOON, daylightAt, isLeafy, times } from './daylight';
+import { NOON, daylightAt, isLeafy, lightBetween, times } from './daylight';
 import { LAWN, LEAF, LEAF_2 } from './sharedColors';
 
 const channels = (color: number) => [16, 8, 0].map((shift) => (color >> shift) & 255);
@@ -38,6 +38,13 @@ describe('the light of a time of day', () => {
 it('takes a plant on a building for a part of the ground, but no wall', () => {
   for (const plant of [LAWN, LEAF.light, LEAF.shade, LEAF_2.light]) expect(isLeafy(plant)).toBe(true);
   for (const wall of HOME_WALLS.flat()) expect(isLeafy(wall)).toBe(false);
+});
+
+it('finds the light that takes another back, and none that would add to it', () => {
+  const [ground, lifted] = [0x8ca6f4, 0xb5c4f4];
+  const back = times(lifted, lightBetween(lifted, ground));
+  channels(back).forEach((c, i) => expect(Math.abs(c - channels(ground)[i])).toBeLessThanOrEqual(1));
+  expect([lightBetween(ground, ground), lightBetween(ground, lifted), lightBetween(0, 0)]).toEqual([0xffffff, 0xffffff, 0]);
 });
 
 it('leaves white in the colour of the light, and black black', () => {

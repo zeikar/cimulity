@@ -10,7 +10,7 @@ import { DepthOrder } from './depthOrder';
 import { Construction } from './life/construction';
 import { StructureRenderer } from './StructureRenderer';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
-import { isByLamp, inDaylight, summerFill } from './visuals/polygon/lightPicture';
+import { isOverlay, inDaylight, summerFill } from './visuals/polygon/lightPicture';
 
 describe('StructureRenderer', () => {
   it('redraws when a reset hands an id to another type', () => {
@@ -95,8 +95,8 @@ describe('StructureRenderer', () => {
     depth.update(world);
     renderer.render(world, depth);
     const styles = (of: number) => (renderer.drawn(of)!.body as Graphics).context.instructions.flatMap(({ action, data }) => (action === 'texture' ? [] : [data.style]));
-    expect(styles(id).filter(isByLamp).length).toBeGreaterThan(2);
-    expect(new Set(styles(park.id).map((style) => summerFill(style).matrix))).toEqual(new Set([inDaylight(0xffffff, true).matrix]));
+    expect(styles(id).filter(isOverlay).length).toBeGreaterThan(2);
+    expect(new Set(styles(park.id).filter((style) => !isOverlay(style)).map((style) => summerFill(style).matrix))).toEqual(new Set([inDaylight(0xffffff, true).matrix]));
     renderer.destroy();
   });
 
