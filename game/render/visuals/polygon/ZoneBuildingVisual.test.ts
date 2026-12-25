@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Container, type Graphics, type GraphicsContext } from 'pixi.js';
+import { Container, Texture, type Graphics, type GraphicsContext } from 'pixi.js';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import type { BuildingVisualInput } from '../TileVisual';
-import { LAMPLIGHT } from '../style/evening';
 import { SHADOW_Z } from './paintKit';
 import { ZoneBuildingVisual } from './ZoneBuildingVisual';
 import { TOP_PX } from './zoneBuildings';
@@ -131,7 +130,7 @@ describe('ZoneBuildingVisual', () => {
     visual.dispose();
   });
 
-  it('draws every building of one size as the same low block while a view asks for it', () => {
+  it('draws every building of one size and zone as the same low block while a view asks for it', () => {
     const visual = new ZoneBuildingVisual();
     const parent = new Container();
     const tower: BuildingVisualInput = { ...input, buildingId: 2, type: 'commercial', level: 5, density: 2 };
@@ -140,7 +139,13 @@ describe('ZoneBuildingVisual', () => {
     visual.low = true;
     visual.update(input, home);
     visual.update(tower, office);
-    expect(bodyOf(office)).toBe(bodyOf(home));
+    const shop = visual.mount({ ...tower, buildingId: 3, level: 2 }, parent);
+    expect(bodyOf(office)).toBe(bodyOf(shop));
+    // In the colour of its zone and the light of the day; a tint from a data view or a reach has neither.
+    expect(colorsOf(bodyOf(office))).not.toEqual(colorsOf(bodyOf(home)));
+    visual.setTint(shop, 0xffffff);
+    expect(bodyOf(shop).instructions.map(({ data }) => (data as { style: { texture: Texture } }).style.texture === Texture.WHITE).every(Boolean)).toBe(true);
+    expect(bodyOf(office).instructions.map(({ data }) => (data as { style: { texture: Texture } }).style.texture === Texture.WHITE).some(Boolean)).toBe(false);
     expect(office.children.map(({ visible }) => visible)).toEqual([true, false]);
     expect(-visual.getSilhouette(office).minY).toBeLessThan(20);
     visual.low = false;
@@ -191,39 +196,8 @@ describe('ZoneBuildingVisual', () => {
     visual.dispose();
   });
 
-  it('draws all again when the light changes, and keeps no drawing of the other light', () => {
-    const visual = new ZoneBuildingVisual();
-    const parent = new Container();
-    const other = { ...input, buildingId: 5, level: 3 };
-    const [a, b] = [visual.mount(input, parent), visual.mount(other, parent)];
-    const shop = visual.mount({ ...input, type: 'commercial' }, parent);
-    const unused = layers(shop);
-    visual.unmount(shop);
-    const day = [...layers(a), ...layers(b)];
-    const [before, doorBefore] = layers(a).map(colorsOf);
-    expect(unused.some(({ destroyed }) => destroyed)).toBe(false);
-    visual.evening = true;
-    expect(unused.every(({ destroyed }) => destroyed)).toBe(true);
-    visual.update(input, a);
-    // The other one still shows what it has.
-    expect(day.map(({ destroyed }) => destroyed)).toEqual([true, true, false, false]);
-    visual.update(other, b);
-    expect(day.every(({ destroyed }) => destroyed)).toBe(true);
-    const evening = [...layers(a), ...layers(b)];
-    expect(colorsOf(bodyOf(a))).toContain(LAMPLIGHT);
-    expect(colorsOf(bodyOf(a))).not.toEqual(before);
-    expect(doorBefore.length).toBeGreaterThan(0);
-    expect(colorsOf(layers(a)[1])).not.toEqual(doorBefore);
-    visual.evening = false;
-    visual.update(input, a);
-    visual.update(other, b);
-    expect(evening.every(({ destroyed }) => destroyed)).toBe(true);
-    expect(colorsOf(bodyOf(a))).toEqual(before);
-    visual.dispose();
-  });
-
   // Pixi reads the drawing of a hidden Graphics too, and a destroyed one stops its ticker for good.
-  it.each([['a turn hides its front', 'away', false], ['it is a low block', 'SW', true]] as const)('has no destroyed drawing when the light changes after %s', (_, street, low) => {
+  it.each([['a turn hides its front', 'away', false], ['it is a low block', 'SW', true]] as const)('has no destroyed drawing after %s', (_, street, low) => {
     const visual = new ZoneBuildingVisual();
     // From behind its front is empty.
     const house = { ...input, buildingId: 2 };
@@ -231,8 +205,6 @@ describe('ZoneBuildingVisual', () => {
     visual.low = low;
     visual.update({ ...house, street }, building);
     expect(building.children.map(({ visible }) => visible)).toEqual([true, false]);
-    visual.evening = true;
-    visual.update({ ...house, street }, building);
     expect(layers(building).map(({ destroyed }) => destroyed)).toEqual([false, false]);
     visual.dispose();
   });

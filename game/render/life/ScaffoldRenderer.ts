@@ -10,7 +10,6 @@ import { Graphics, type Container, type GraphicsContext } from 'pixi.js';
 import type { DepthOrder } from '../depthOrder';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { destroySharing, paintFaces } from '../visuals/polygon/paintKit';
-import { BUILT_LIGHT } from '../visuals/style/evening';
 import type { Construction, Work } from './construction';
 import { LIFT_PX, SCAFFOLD_UP, liftShapes, liftStands, type Lift } from './scaffold';
 
@@ -37,11 +36,11 @@ export class ScaffoldRenderer {
   constructor(private readonly buildingContainer: Container) {}
 
   /** Call it in every frame, once the buildings of the frame are known. */
-  render(construction: Construction, depth: DepthOrder, evening = false): void {
+  render(construction: Construction, depth: DepthOrder): void {
     const works = new Set(construction.underWay());
     for (const [work, drawn] of this.drawn) if (!works.has(work)) this.remove(work, drawn);
     for (const work of works) {
-      const { lifts, old, top } = this.drawn.get(work) ?? this.mount(work, evening ? BUILT_LIGHT : 0xffffff);
+      const { lifts, old, top } = this.drawn.get(work) ?? this.mount(work);
       const { x, y } = work.site.rect;
       const z = depth.zIndexAt(x, y);
       const t = construction.progress(work);
@@ -59,15 +58,14 @@ export class ScaffoldRenderer {
     }
   }
 
-  /** The light does not change before all works are over. */
-  private mount(work: Work, tint: number): Drawn {
+  private mount(work: Work): Drawn {
     const { site: { at }, before } = work;
     const lifts = work.lifts.map((lift) => {
       const { x0, y0, x1, y1 } = lift.rect;
       const foot = fracToLocal(x0, y0, lift.z);
       const [x, y] = [at.x + foot.x, at.y + foot.y];
       const { back, front } = this.drawing(x1 - x0, y1 - y0);
-      return { lift, y, back: new Graphics({ context: back, x, tint }), front: new Graphics({ context: front, x, tint }) };
+      return { lift, y, back: new Graphics({ context: back, x }), front: new Graphics({ context: front, x }) };
     });
     // Back to front, because they share a place in the draw order.
     const old = [...before].sort(({ rect: a }, { rect: b }) => a.x + a.y - b.x - b.y)

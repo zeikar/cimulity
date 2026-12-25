@@ -86,7 +86,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
 
   const stubBuilding: BuildingVisual = {
     layer: 'building' as const,
-    low: false, evening: false,
+    low: false,
     mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
     update: vi.fn(),
     unmount: vi.fn((o) => o.destroy()),
@@ -129,7 +129,7 @@ describe('TileRenderer — structureRect propagation', () => {
     const mountInputs: BuildingVisualInput[] = [];
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
-      low: false, evening: false,
+      low: false,
       mount: vi.fn((input: BuildingVisualInput, parent: Container) => {
         mountInputs.push(input);
         const o = makeDisplayObject();
@@ -394,17 +394,6 @@ describe('TileRenderer — low blocks', () => {
     renderer.render(world);
     expect([visual.low, updates()]).toEqual([false, 2]);
   });
-
-  it('leaves the drawings of the buildings behind them in their light until they are seen again', () => {
-    const registry = makeStubRegistry(makeStubTerrainVisual());
-    const visual = registry.getBuilding('residential');
-    const renderer = new TileRenderer(makeContainer(), makeContainer(), registry);
-    const lightAt = (low: boolean, evening: boolean) => {
-      renderer.render(new World(6, 6, { regenerate: false }), undefined, null, low, 1, 'none', evening);
-      return visual.evening;
-    };
-    expect([lightAt(false, true), lightAt(true, false), lightAt(false, true), lightAt(true, false), lightAt(false, false)]).toEqual([true, true, true, true, false]);
-  });
 });
 
 describe('TileRenderer — terrain revision dirty detection', () => {
@@ -548,7 +537,7 @@ describe('road developedNeighbors wiring', () => {
     for (const t of allTypes) registry.registerTerrain(t, visual);
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
-      low: false, evening: false,
+      low: false,
       mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),

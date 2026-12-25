@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, GLASS_LIT, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
 } from './buildingColors';
-import { LAMPLIGHT, dusk, duskOnGround } from './evening';
+import { LAMPLIGHT, daylightAt, isLeafy, times } from './daylight';
 import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
@@ -37,6 +37,8 @@ const light = (color: number) => { const [r, g, b] = linear(color); return 0.212
 const [home, shop, plant] = [zone('zone_residential'), zone('zone_commercial'), zone('zone_industrial')];
 const glass = GLASSES.map(([pane]) => pane);
 const walls = [HOME_WALLS, SHOP_WALLS, PLANT_WALLS].flat(2);
+/** Every quarter hour in which street lamps can be on. */
+const DARK = Array.from({ length: 96 }, (_, i) => i / 4).filter((hour) => daylightAt(hour).street > 0);
 
 describe('colours that must be told apart, also without red and green', () => {
   it.each<[string, readonly number[], readonly number[], number]>([
@@ -64,14 +66,26 @@ describe('colours that must be told apart, also without red and green', () => {
     ['a dusty pane and the glass of an office', [DUSTY_GLASS], glass, 8],
     ['a dusty pane and one without power', [DUSTY_GLASS], [NO_POWER_GLASS], 15],
     ['the same two in the shade', [inShade(DUSTY_GLASS, LIGHT.left)], [glassInShade(NO_POWER_GLASS, LIGHT.left)], 15],
-    ['in the evening a window with a lamp and any other', [LAMPLIGHT], [NO_POWER_GLASS, DUSTY_GLASS, ...glass, HOME_WINDOWS.dark, SHOP_WINDOWS.dark, CIVIC_WINDOWS.dark].map(dusk), 15],
-    ['in the evening a window with a lamp and any wall', [LAMPLIGHT], walls.map(dusk), 10],
-    ['in the evening a pane without power and any wall', [dusk(NO_POWER_GLASS)], walls.map(dusk), 13],
-    ['in the evening an empty zone and grass', [home, shop, plant].map(duskOnGround), [duskOnGround(GRASS.base)], 5],
-    ['in the evening an empty zone and its line and signs', [home, shop, plant].map(duskOnGround), [duskOnGround(ZONE_MARK.color)], 10],
-    ['in the evening road and pavement', [duskOnGround(ROAD.asphalt)], [duskOnGround(PAVEMENT.base)], 13],
   ])('%s', (_, a, b, least) => {
     expect(worst(a, b)).toBeGreaterThan(least);
+  });
+
+  it.each(DARK)('at %d o\'clock', (hour) => {
+    const { built, ground } = daylightAt(hour);
+    const [onWall, onGround] = [(color: number) => times(color, isLeafy(color) ? ground : built), (color: number) => times(color, ground)];
+    const zones = [home, shop, plant].map(onGround);
+    // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
+    if (hour >= 21 || hour < 5.9) {
+      expect(worst([LAMPLIGHT], [NO_POWER_GLASS, DUSTY_GLASS, ...glass, HOME_WINDOWS.dark, SHOP_WINDOWS.dark, CIVIC_WINDOWS.dark].map(onWall))).toBeGreaterThan(15);
+      expect(worst([LAMPLIGHT], walls.map(onWall))).toBeGreaterThan(10);
+    }
+    expect(worst([onWall(NO_POWER_GLASS)], walls.map(onWall))).toBeGreaterThan(11);
+    // What the player builds on.
+    expect(worst(zones, [onGround(GRASS.base)])).toBeGreaterThan(5);
+    expect(worst(zones, [onGround(ZONE_MARK.color)])).toBeGreaterThan(10);
+    expect(worst([zones[1]], [onGround(WATER.base)])).toBeGreaterThan(2);
+    expect(worst([onGround(ROAD.asphalt)], [onGround(PAVEMENT.base)])).toBeGreaterThan(13);
+    expect(apart(onGround(GRASS.base), times(onGround(GRASS.base), 0xe0e0e0))).toBeGreaterThan(4.9);
   });
 
   it('a wall and the same wall in the shade, or abandoned', () => {

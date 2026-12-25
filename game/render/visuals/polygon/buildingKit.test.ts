@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { BOARD, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildingColors';
+import { LAMP_GROUPS, LIT_SHARE, isEarly } from '../style/daylight';
 import { BuildingKit, type Condition, type Shape } from './buildingKit';
 import { gardenDoor } from './recipeParts';
 
@@ -22,42 +23,65 @@ describe('the lines of a solid', () => {
   });
 });
 
-describe('a building in the evening', () => {
-  const draw = (condition: Condition, evening: boolean, share?: number) => {
-    const k = new BuildingKit(condition, 7, evening);
+describe('a building at night', () => {
+  const draw = (condition: Condition, share?: number) => {
+    const k = new BuildingKit(condition, 7);
     const { se } = k.walls({ ...RECT, y1: 4 }, 0, 200);
     for (let row = 0; row < 20; row++) k.windows(se, row * 10, row * 10 + 6, row, { lit: 0xffffff, dark: 0x808080, share });
     k.shining(() => k.flat(RECT, 200, 0x123456));
     k.flat(RECT, 210, 0x123456);
     return k.shapes;
   };
-  const lamps = (shapes: Shape[]) => shapes.map(({ lit }) => lit === true);
+  const isLamp = ({ lamp }: Shape) => lamp !== undefined;
 
-  it('has a lamp behind half of its windows, also behind all that are bright by day', () => {
+  it('has a lamp over three of five windows, also over all that are bright by day', () => {
     for (const share of [0.1, 0.5, 0.8]) {
-      const [day, evening] = [draw('normal', false, share), draw('normal', true, share)];
-      const lit = lamps(evening);
-      const windows = lit.slice(0, -2);
-      expect(Math.abs(windows.filter(Boolean).length / windows.length - Math.max(share, 0.5))).toBeLessThan(0.08);
-      expect(day.slice(0, -2).every(({ color }, i) => color !== 0xffffff || lit[i])).toBe(true);
-      expect(day.map(({ points }) => points)).toEqual(evening.map(({ points }) => points));
-      expect(lit.slice(-2)).toEqual([true, false]);
+      const shapes = draw('normal', share);
+      const panes = shapes.slice(0, -2).filter((shape) => !isLamp(shape));
+      const lamps = shapes.filter(isLamp);
+      expect(Math.abs(lamps.length / panes.length - Math.max(share, LIT_SHARE))).toBeLessThan(0.08);
+      const lit = new Set(lamps.map(({ points }) => points));
+      expect(panes.every(({ color, points }) => color !== 0xffffff || lit.has(points))).toBe(true);
+      // Right over its own pane, or a wall that is drawn later would show through.
+      expect(lamps.every((lamp) => shapes[shapes.indexOf(lamp) - 1].points === lamp.points)).toBe(true);
+      expect(shapes.slice(-2).map(({ lit: own }) => own === true)).toEqual([true, false]);
     }
   });
 
-  it('has a lamp behind half of the doors to a garden, which are all dark by day', () => {
-    const count = (evening: boolean) => Array.from({ length: 200 }, (_, seed) => {
-      const k = new BuildingKit('normal', seed, evening);
+  it('has a lamp over three of five doors to a garden, which are all dark by day', () => {
+    const lamps = Array.from({ length: 200 }, (_, seed) => {
+      const k = new BuildingKit('normal', seed);
       for (const w of Object.values(k.walls(RECT, 0, 20))) gardenDoor(k, w, 0.5, 4, 8.5);
-      return lamps(k.shapes).filter(Boolean).length;
+      return k.shapes.filter(isLamp).length;
     }).reduce((a, b) => a + b);
-    expect(Math.abs(count(true) / 400 - 0.5)).toBeLessThan(0.08);
-    expect(count(false)).toBe(0);
+    expect(Math.abs(lamps / 400 - LIT_SHARE)).toBeLessThan(0.08);
   });
 
-  it('is dark without power or people, and has no light of its own by day', () => {
-    for (const shapes of [draw('unpowered', true), draw('derelict', true), draw('normal', false)]) expect(lamps(shapes)).not.toContain(true);
-    expect(draw('unpowered', true)).toEqual(draw('unpowered', false));
+  it('has its lamps in two of the groups, and a street in all', () => {
+    const groups = (seed: number) => {
+      const k = new BuildingKit('normal', seed);
+      const { se } = k.walls({ ...RECT, y1: 4 }, 0, 200);
+      for (let row = 0; row < 20; row++) k.windows(se, row * 10, row * 10 + 6, row, { lit: 0xffffff, dark: 0x808080 });
+      return new Set(k.shapes.flatMap(({ lamp }) => (lamp === undefined ? [] : [lamp])));
+    };
+    const all = Array.from({ length: 60 }, (_, seed) => groups(seed));
+    expect(all.every(({ size }) => size === 2)).toBe(true);
+    expect(new Set(all.flatMap((of) => [...of])).size).toBe(LAMP_GROUPS);
+  });
+
+  it('has its first lamp on until the morning, and that of each street too, so that no building with power is dark at night', () => {
+    for (let seed = 0; seed < 60; seed++) {
+      const k = new BuildingKit('normal', seed);
+      const pane = (roll: number) => k.lampPoly([], 1, roll);
+      k.atStreet(['SW'], () => pane(0.2));
+      k.atStreet(['SE'], () => pane(0.8));
+      pane(0.2);
+      expect(k.shapes.some(({ lamp }) => isEarly(lamp!))).toBe(false);
+    }
+  });
+
+  it('is dark without power or people', () => {
+    for (const shapes of [draw('unpowered'), draw('derelict')]) expect(shapes.filter((shape) => isLamp(shape) || shape.lit)).toEqual([]);
   });
 });
 

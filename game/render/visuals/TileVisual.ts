@@ -87,8 +87,6 @@ export interface BuildingVisual {
   readonly layer: 'building';
   /** Every building as a low block; the next update() of each one shows it. */
   low: boolean;
-  /** In the light of the evening, with lamps on; shown in the same way. */
-  evening: boolean;
   mount(input: BuildingVisualInput, parent: Container): Container;
   update(input: BuildingVisualInput, displayObject: Container): void;
   /** The whole building in shades of one colour, or as it is for null. Stays through update(). */

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GraphicsContext } from 'pixi.js';
+import { Texture, type GraphicsContext } from 'pixi.js';
 import { MITER_LIMIT } from '@/game/render/buildingPick';
 import type { Shape } from './buildingKit';
-import { paintFaces } from './paintKit';
+import { byLamp, inDaylight } from './lightPicture';
+import { greyContext, paintFaces } from './paintKit';
 
 const triangle = (x: number) => [{ x, y: 0 }, { x: x + 5, y: 0 }, { x, y: 5 }];
 
@@ -44,10 +45,21 @@ describe('paintFaces', () => {
     expect(paintFaces({ shapes }).instructions).toHaveLength(7);
   });
 
-  it('changes every colour to that of the light, but not what has a light of its own', () => {
-    const halved = (color: number) => (color >> 1) & 0x7f7f7f;
-    const drawn = paintFaces({ shapes: [{ points: triangle(0), color: 0xff0000 }, { points: triangle(10), color: 0xff0000, lit: true }] }, halved);
-    expect(painted([drawn]).map(({ color }) => color)).toEqual([0x7f0000, 0xff0000]);
+  const lights = (context: GraphicsContext) => context.instructions.flatMap(({ action, data }) => (action === 'texture' ? [] : [data.style.matrix]));
+
+  it('gives every colour the light of the day, a plant and a park that of the ground, but nothing that has a light of its own', () => {
+    const [wall, plant, sign, pane] = [{ points: triangle(0), color: 0xffeecc }, { points: triangle(10), color: 0x84b442 }, { points: triangle(20), color: 0xff0000, lit: true as const }, { points: triangle(30), color: 0xffdc86, lamp: 3 }];
+    const [built, ground] = [inDaylight(0xffeecc).matrix, inDaylight(0x84b442).matrix];
+    expect(built).not.toBe(ground);
+    expect(lights(paintFaces({ shapes: [wall, plant, sign, pane] }))).toEqual([built, ground, null, byLamp(0, 3).matrix]);
+    expect(lights(paintFaces({ shapes: [wall] }, true))).toEqual([ground]);
+  });
+
+  it('has no light and no lamps in grey, for a tint that is an answer', () => {
+    const drawn = paintFaces({ shapes: [{ points: triangle(0), color: 0xffeecc, outline: true }, { points: triangle(30), color: 0xffdc86, lamp: 3 }] });
+    const grey = greyContext(drawn);
+    expect(grey.instructions.map(({ action, data }) => action !== 'texture' && data.style.texture === Texture.WHITE)).toEqual([true, true]);
+    expect(lights(greyContext(drawn, 0xff8000))).toEqual(lights(drawn).slice(0, 2));
   });
 
   it('keeps the order of shapes that lie on each other', () => {

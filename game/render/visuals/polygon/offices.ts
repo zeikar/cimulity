@@ -409,7 +409,7 @@ function panes(k: BuildingKit, w: Wall, z0: number, z1: number, row: number, gla
     const sheen = sheenAt((u + (du * fill) / 2) * w.tiles * 32, (z0 + z1) / 2, w.side);
     const color = glassInShade(mix(glass, GLASS_LIT, sheen), w.shade);
     const roll = rollOf(k, w, i, row);
-    k.glassPoly([w.at(u, z1), w.at(u + du * fill, z1), w.at(u + du * fill, z0), w.at(u, z0)], color, w.shade, roll, k.isLit(roll, 0));
+    k.glassPoly([w.at(u, z1), w.at(u + du * fill, z1), w.at(u + du * fill, z0), w.at(u, z0)], color, w.shade, roll, k.hasLamp(roll));
   }
 }
 
@@ -458,9 +458,9 @@ function glassSheet(k: BuildingKit, w: Wall, z0: number, storey: number, count: 
     }
     // People work side by side, so the lamps are on in runs of panes.
     const roll = (salt: number): number => hash01(k.seed, salt, w.side === 'SW' ? 1 : 2, row + floor);
-    if (k.hasLight && k.isLit(roll(21), 0)) {
+    if (k.hasLamp(roll(21))) {
       const cells = Math.ceil(n * (0.35 + 0.65 * roll(22)));
-      k.glassPoly(cell(Math.floor(roll(23) * (n - cells + 1)), storey * 0.24, storey - 1.6, cells), glass, w.shade, 1, true);
+      k.lampPoly(cell(Math.floor(roll(23) * (n - cells + 1)), storey * 0.24, storey - 1.6, cells), w.shade, roll(24));
     }
     if (floor > 0) k.poly([w.at(u0, z + width / 2), w.at(u1, z + width / 2), w.at(u1, z - width / 2), w.at(u0, z - width / 2)], glassInShade(line, w.shade));
   }

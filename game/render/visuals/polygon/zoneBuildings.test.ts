@@ -322,8 +322,9 @@ describe('conditions', () => {
     for (const form of numbers(FORMS)) {
       const [normal, unpowered, derelict] = CONDITIONS.map((condition) => draw({ type, form, w: 2, condition }));
       const colours = (kit: typeof normal) => kit.shapes.map((s) => s.color).join();
+      const byDay = (kit: typeof normal) => kit.shapes.flatMap((s) => (s.lamp === undefined ? [s.points] : []));
       expect(new Set([normal, unpowered, derelict].map(colours)).size).toBe(3);
-      expect(unpowered.shapes.map((s) => s.points)).toEqual(normal.shapes.map((s) => s.points));
+      expect(byDay(unpowered)).toEqual(byDay(normal));
       expect([unpowered.top, derelict.top]).toEqual([normal.top, normal.top]);
     }
   });
@@ -337,7 +338,7 @@ describe('conditions', () => {
 
   it.each(TYPES)('%s: without power every window that changes goes dark', (type) => {
     for (const state of STATES.slice(1)) for (const form of numbers(FORMS)) { // a level 1 factory shed has no glass
-      const lit = draw({ type, ...state, form }).shapes;
+      const lit = draw({ type, ...state, form }).shapes.filter(({ lamp }) => lamp === undefined);
       const glass = draw({ type, ...state, form, condition: 'unpowered' }).shapes.filter((shape, i) => shape.color !== lit[i].color);
       expect(glass.length, `${type} ${state.level} ${state.density} ${form}`).toBeGreaterThan(0);
       expect(Math.max(...glass.flatMap(({ color }) => [color >> 16, (color >> 8) & 255, color & 255]))).toBeLessThan(0x68);
@@ -347,7 +348,7 @@ describe('conditions', () => {
   it('without power the glass of an office mirrors nothing: one tone on each wall', () => {
     const dark = [LIGHT.left, LIGHT.right].map((light) => glassInShade(NO_POWER_GLASS, light));
     for (const level of [2, 3, 4, 5]) for (const form of numbers(FORMS)) for (const quarter of numbers(QUARTERS)) {
-      const [lit, unpowered] = (['normal', 'unpowered'] as const).map((condition) => draw({ type: 'commercial', level, form, quarter, condition }).shapes);
+      const [lit, unpowered] = (['normal', 'unpowered'] as const).map((condition) => draw({ type: 'commercial', level, form, quarter, condition }).shapes.filter(({ lamp }) => lamp === undefined));
       const glass = unpowered.filter(({ color }, i) => color !== lit[i].color);
       expect(glass.filter(({ color }) => !dark.includes(color)), `${level} ${form} ${quarter}`).toEqual([]);
     }

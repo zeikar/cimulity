@@ -5,7 +5,7 @@
  */
 
 import { BOARD, DUST, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildingColors';
-import { LAMPLIGHT, LIT_SHARE } from '../style/evening';
+import { LAMPLIGHT, LAMP_GROUPS, LIT_SHARE, isEarly } from '../style/daylight';
 import { CREAM, LEAF, WHITE } from '../style/sharedColors';
 import { LIGHT, OUTLINE_ALPHA, glassInShade, inShade, ink } from '../style/tone';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
@@ -20,8 +20,10 @@ export type Shape = {
   alpha?: number;
   /** Only there with one of these streets: see `atStreet`. */
   front?: readonly Street[];
-  /** A lamp, or glass with one behind it: the evening does not dim it. */
+  /** It has a light of its own, which the night does not dim. */
   lit?: true;
+  /** Glass with a lamp behind it, over the same glass by day: only there while the lamps of this group are on. */
+  lamp?: number;
 };
 /** A ground rect and the height of what stands on it. */
 export type Mass = { rect: FracRect; top: number };
@@ -152,9 +154,10 @@ export class BuildingKit {
   /** Mouths of the chimneys, for the smoke. */
   readonly chimneys: Chimney[] = [];
   private roofZ = 0;
+  private hasLamps = false;
 
-  /** `evening`: its lamps are on. All other colours stay those of the day; the light of `paintFaces` changes them. */
-  constructor(readonly condition: Condition, readonly seed: number, readonly evening = false) {}
+  /** All colours are those of the day; the light of `paintFaces` changes them. */
+  constructor(readonly condition: Condition, readonly seed: number) {}
 
   private tone(color: number): number {
     return this.condition === 'derelict' ? inShade(mix(color, DUST, 0.72), 0.82) : color;
@@ -178,26 +181,34 @@ export class BuildingKit {
    */
   atStreet(on: Side | readonly Street[], draw: () => void): void {
     const from = this.shapes.length;
+    const { hasLamps } = this;
     draw();
+    // It is not there from every side.
+    this.hasLamps = hasLamps;
     const front = typeof on === 'string' ? STREETS[on] : on;
     for (const shape of this.shapes.slice(from)) shape.front = front;
   }
 
-  /** What has a light of its own in the evening, in the colours of the day: a beacon, a sign. */
+  /** What has a light of its own at night, in the colours of the day: a beacon, a sign. */
   shining(draw: () => void): void {
     const from = this.shapes.length;
     draw();
-    if (this.hasLight) for (const shape of this.shapes.slice(from)) shape.lit = true;
+    if (this.condition === 'normal') for (const shape of this.shapes.slice(from)) shape.lit = true;
   }
 
-  /** Is that so now: evening, and somebody there with power? */
-  get hasLight(): boolean {
-    return this.evening && this.condition === 'normal';
+  /** Is there a lamp at night behind a window with this `roll` in 0..1? Behind all that are bright by day, the first `share` of them, and others until `LIT_SHARE` are lit. */
+  hasLamp(roll: number, share = 0): boolean {
+    return this.condition === 'normal' && roll < Math.max(share, LIT_SHARE);
   }
 
-  /** Is there a lamp behind a window with this `roll` in 0..1? By day behind `share` of them. In the evening these stay on and others join them, until `LIT_SHARE` are lit. */
-  isLit(roll: number, share: number): boolean {
-    return roll < (this.hasLight ? Math.max(share, LIT_SHARE) : share);
+  /** Glass with a lamp behind it, for as long as it is on. */
+  lampPoly(points: Point[], shade: number, roll = 1): void {
+    const groupOf = (half: 0 | 0.5) => Math.floor((hash01(this.seed, 31) * 0.999 + half) * LAMP_GROUPS) % LAMP_GROUPS;
+    let lamp = groupOf(roll < 0.5 ? 0.5 : 0);
+    // The first one is on all night, or a building with few windows would look like one without power.
+    if (!this.hasLamps && isEarly(lamp)) lamp = groupOf(roll < 0.5 ? 0 : 0.5);
+    this.hasLamps = true;
+    this.shapes.push({ points, color: inShade(LAMPLIGHT, 0.9 + 0.1 * shade), lamp });
   }
 
   // ---- plain shapes ----
@@ -420,12 +431,13 @@ export class BuildingKit {
     for (let floor = 0; floor < floors; floor++) {
       const z = z0 + floor * storey + storey * (1 - fill) * 0.6;
       for (let i = 0; i < n; i++) {
-        const isLit = this.isLit(hash01(this.seed, 7, i, floor), 0.36);
+        const lamp = hash01(this.seed, 7, i, floor);
+        const isLit = lamp < 0.36;
         const from = Math.PI * (1 - (i + 0.06) / n);
         const to = Math.PI * (1 - (i + 0.94) / n);
         const shade = (from + to) / 2 > ROUND_SHADE_ANGLE ? LIGHT.left : LIGHT.right;
         const color = isLit ? inShade(lit, 0.9 + 0.1 * shade) : glassInShade(i % 2 ? dark : glass, shade);
-        this.glassPoly([at(from, z), at(to, z), at(to, z + storey * fill), at(from, z + storey * fill)], color, shade, hash01(this.seed, 9, i, floor), isLit);
+        this.glassPoly([at(from, z), at(to, z), at(to, z + storey * fill), at(from, z + storey * fill)], color, shade, hash01(this.seed, 9, i, floor), this.hasLamp(lamp, 0.36));
       }
     }
   }
@@ -548,7 +560,7 @@ export class BuildingKit {
         P(a1, b1 - frame, top - 1.5),
         P(a1, b1 - frame, h + 2),
       ];
-      this.glassPoly(pane, inShade(glass, shade), shade, 1, this.isLit(hash01(this.seed, 15, i), 0));
+      this.glassPoly(pane, inShade(glass, shade), shade, 1, this.hasLamp(hash01(this.seed, 15, i)));
     }
 
     this.masses.push({ rect: r, top: h + rise / 2 });
@@ -622,13 +634,13 @@ export class BuildingKit {
 
   /** One pane of glass that is always lit or always dark. */
   pane(w: Wall, u0: number, u1: number, z0: number, z1: number, color: number, lit = true): void {
-    this.glassPoly(wallRect(w, u0, u1, z0, z1), (lit ? inShade : glassInShade)(color, w.shade), w.shade, 1, lit);
+    this.glassPoly(wallRect(w, u0, u1, z0, z1), (lit ? inShade : glassInShade)(color, w.shade), w.shade, 1, lit && this.hasLamp(0));
   }
 
-  /** Glass of any form; see `glass`. `lamp`: one is behind it, which shows in the evening. */
+  /** Glass of any form; see `glass`. `lamp`: one is behind it, which shows at night. */
   glassPoly(points: Point[], color: number, shade = 1, roll = 1, lamp = false): void {
-    if (lamp && this.hasLight) this.shapes.push({ points, color: inShade(LAMPLIGHT, 0.9 + 0.1 * shade), lit: true });
-    else this.shapes.push({ points, color: this.glass(color, shade, roll) });
+    this.shapes.push({ points, color: this.glass(color, shade, roll) });
+    if (lamp) this.lampPoly(points, shade, roll);
   }
 
   /** One storey of separate windows; `row` picks which of them are lit. */
@@ -638,11 +650,12 @@ export class BuildingKit {
     const du = (u1 - u0) / n;
     for (let i = 0; i < n; i++) {
       const side = w.side === 'SW' ? 1 : 2;
-      const lit = this.isLit(hash01(this.seed, side, i, row), share);
+      const lamp = hash01(this.seed, side, i, row);
+      const lit = lamp < share;
       const a = u0 + du * (i + (1 - fill) / 2);
       // Lit glass glows: the shaded wall does not dim it fully.
       const color = lit ? inShade(litColor, 0.9 + 0.1 * w.shade) : inShade(dark, w.shade);
-      this.glassPoly(wallRect(w, a, a + du * fill, z0, z1), color, w.shade, hash01(this.seed, side + 10, i, row), lit);
+      this.glassPoly(wallRect(w, a, a + du * fill, z0, z1), color, w.shade, hash01(this.seed, side + 10, i, row), this.hasLamp(lamp, share));
     }
   }
 

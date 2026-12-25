@@ -17,7 +17,8 @@ import type { Point } from './massingGeometry';
 import { hash01 } from './buildingKit';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { STATION } from '../style/buildingColors';
-import { LAMPLIGHT, dusk } from '../style/evening';
+import { LAMPLIGHT } from '../style/daylight';
+import { byLamp, inDaylight } from './lightPicture';
 import { inShade, ink, LIGHT, OUTLINE_ALPHA } from '../style/tone';
 
 const { wall: WALL, roof: ROOF, trim: TRIM, clock: CLOCK, hand: CLOCK_HAND, glassLit: GLASS_LIT, glassDark: GLASS_DARK } = STATION;
@@ -32,16 +33,16 @@ const SIDE_WINDOWS = 5;
 /** The glass over the way in on the shaded side. */
 const PORTAL_GLASS = inShade(GLASS_LIT, 0.94);
 const LAMPS: ReadonlySet<number> = new Set([GLASS_LIT, PORTAL_GLASS, CLOCK]);
-/** What the evening makes of its colours: windows and clocks have a lamp. */
-export const stationDusk = (color: number): number => (LAMPS.has(color) ? LAMPLIGHT : dusk(color));
 
 function fill(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
-  ctx.poly(points.flatMap(({ x, y }) => [x, y])).fill({ color });
+  const outline = points.flatMap(({ x, y }) => [x, y]);
+  ctx.poly(outline).fill(inDaylight(color));
+  if (LAMPS.has(color)) ctx.poly(outline).fill(byLamp(LAMPLIGHT, 0));
 }
 
 function drawPoly(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
   fill(ctx, points, color);
-  ctx.stroke({ color: ink(color), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
+  ctx.stroke({ ...inDaylight(ink(color)), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
 }
 
 /** Cream surround with glass (or a door) inside it. */
@@ -70,7 +71,7 @@ function platformRoof(ctx: GraphicsContext, wall: ReadonlyArray<Point>): void {
   fill(ctx, [at(0, STATION_HALL_WALL_PX, 0), at(1, STATION_HALL_WALL_PX, 0), at(1, STATION_HALL_WALL_PX, out), at(0, STATION_HALL_WALL_PX, out)], TRIM);
   for (const u of [0.04, 0.27, 0.5, 0.73, 0.96]) {
     const [head, foot] = [at(u, 11, out * 0.8), at(u, STATION_HALL_WALL_PX, out * 0.8)];
-    ctx.moveTo(head.x, head.y).lineTo(foot.x, foot.y).stroke({ color: inShade(TRIM, SHADE_LEFT), width: 1.4 });
+    ctx.moveTo(head.x, head.y).lineTo(foot.x, foot.y).stroke({ ...inDaylight(inShade(TRIM, SHADE_LEFT)), width: 1.4 });
   }
   drawPoly(ctx, [at(0, 5, 0), at(1, 5, 0), at(1, 10, out), at(0, 10, out)], inShade(ROOF, LIGHT.slopeSW));
 }
@@ -95,7 +96,7 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number, st
   for (const { center, outline, hands } of tower.clocks) {
     drawPoly(ctx, outline, CLOCK);
     for (const tip of hands) {
-      ctx.moveTo(center.x, center.y).lineTo(tip.x, tip.y).stroke({ color: CLOCK_HAND, width: 1.2 });
+      ctx.moveTo(center.x, center.y).lineTo(tip.x, tip.y).stroke({ ...inDaylight(CLOCK_HAND), width: 1.2 });
     }
   }
 
@@ -140,9 +141,9 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number, st
     ctx
       .moveTo(ridgeW.x + (ridgeE.x - ridgeW.x) * t, ridgeW.y + (ridgeE.y - ridgeW.y) * t)
       .lineTo(eaveW.x + (eaveE.x - eaveW.x) * t, eaveW.y + (eaveE.y - eaveW.y) * t)
-      .stroke({ color: inShade(ROOF, 0.76), width: 1 });
+      .stroke({ ...inDaylight(inShade(ROOF, 0.76)), width: 1 });
   }
   const [rakeN, apex, rakeS] = hall.gable.points;
   ctx.moveTo(rakeN.x, rakeN.y).lineTo(apex.x, apex.y).lineTo(rakeS.x, rakeS.y).lineTo(eaveW.x, eaveW.y)
-    .stroke({ color: TRIM, width: 1.5 });
+    .stroke({ ...inDaylight(TRIM), width: 1.5 });
 }

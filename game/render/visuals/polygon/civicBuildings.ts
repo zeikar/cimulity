@@ -466,8 +466,8 @@ const RECIPES: Record<Exclude<CivicType, 'park'>, (k: BuildingKit, street: Stree
 };
 
 /** `street` has no say in a water tower and a park. `ground`: only of a park, a lone one if there is none. */
-export function drawCivicBuilding(type: CivicType, seed: number, street: Street, evening = false, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
-  const k = new BuildingKit('normal', seed, evening);
+export function drawCivicBuilding(type: CivicType, seed: number, street: Street, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
+  const k = new BuildingKit('normal', seed);
   if (type === 'park') park(k, ground);
   else RECIPES[type](k, street);
   return k;

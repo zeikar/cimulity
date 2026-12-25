@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { HOME_WALLS } from './buildingColors';
+import { NOON, daylightAt, isLeafy, times } from './daylight';
+import { LAWN, LEAF, LEAF_2 } from './sharedColors';
+
+const channels = (color: number) => [16, 8, 0].map((shift) => (color >> shift) & 255);
+const every = (step: number) => Array.from({ length: Math.floor(24 / step) }, (_, i) => i * step);
+
+describe('the light of a time of day', () => {
+  it('is plain by day, for half of the cycle', () => {
+    for (const hour of [7.2, 8, 12, 19.4]) expect(daylightAt(hour)).toEqual(NOON);
+    expect(NOON).toMatchObject({ built: 0xffffff, ground: 0xffffff, street: 0 });
+    expect(NOON.lamps.every((on) => on === 0)).toBe(true);
+  });
+
+  it('never jumps: no channel of a light moves more than one step in a frame at the highest speed, also at midnight', () => {
+    // A sixtieth of a second, in hours.
+    const frame = 1.6 / 60 / 25;
+    for (const hour of every(frame)) {
+      const [a, b] = [daylightAt(hour), daylightAt((hour + frame) % 24)];
+      const largest = Math.max(...(['built', 'ground', 'sky'] as const).flatMap((key) => channels(a[key]).map((c, i) => Math.abs(c - channels(b[key])[i]))));
+      if (largest > 1) expect(largest, `at ${hour}`).toBe(1);
+    }
+  });
+
+  it('has every lamp on after the dusk, most of them late at night and none by day', () => {
+    const onAt = (hour: number) => daylightAt(hour).lamps.filter((on) => on > 0).length;
+    expect([20, 22.4, 3, 7].map(onAt)).toEqual([0, 15, 10, 0]);
+    expect(daylightAt(22.4).street).toBe(1);
+  });
+});
+
+it('takes a plant on a building for a part of the ground, but no wall', () => {
+  for (const plant of [LAWN, LEAF.light, LEAF.shade, LEAF_2.light]) expect(isLeafy(plant)).toBe(true);
+  for (const wall of HOME_WALLS.flat()) expect(isLeafy(wall)).toBe(false);
+});
+
+it('leaves white in the colour of the light, and black black', () => {
+  expect([times(0xffffff, 0xd6b9d8), times(0, 0xd6b9d8), times(0xff8000, 0xbcbfe2)]).toEqual([0xd6b9d8, 0, 0xbc6000]);
+});

@@ -20,7 +20,6 @@ import {
   deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, trackShadow, turnedTrack, type Gate,
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
-import { dusk } from './visuals/style/evening';
 import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/style/tone';
 import { SHADOW_Z, greyContext, paintFaces } from './visuals/polygon/paintKit';
 
@@ -40,7 +39,6 @@ export class RailRenderer {
   private railRevision = -1;
   private view: DataView = 'none';
   private low = false;
-  private evening = false;
   /** Everything that the drawings depend on. */
   private key = '';
 
@@ -62,15 +60,14 @@ export class RailRenderer {
   }
 
   /** Call it once the draw order of the frame is known. */
-  render(world: CityView, depth: DepthOrder, view: DataView, low = LOW_VIEWS.has(view), evening = false): void {
+  render(world: CityView, depth: DepthOrder, view: DataView, low = LOW_VIEWS.has(view)): void {
     const core = coreOf(world);
     const rails = core.getRails();
-    if (depth.revision === this.depthRevision && rails.revision === this.railRevision && view === this.view && low === this.low && evening === this.evening) return;
+    if (depth.revision === this.depthRevision && rails.revision === this.railRevision && view === this.view && low === this.low) return;
     this.depthRevision = depth.revision;
     this.railRevision = rails.revision;
     this.view = view;
     this.low = low;
-    this.evening = evening;
     const viewing = view !== 'none';
 
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
@@ -86,7 +83,7 @@ export class RailRenderer {
     }))).sort((a, b) => a.tile.x + a.tile.y - b.tile.x - b.tile.y);
 
     const key = JSON.stringify([
-      rails.revision, world.getTerrainRevision(), view, low, evening,
+      rails.revision, world.getTerrainRevision(), view, low,
       lines.map(({ stops }) => stops.map(({ station, at }) => [station.id, at])),
       pieces.map(({ layer, pillar }) => [layer, pillar]),
     ]);
@@ -132,7 +129,7 @@ export class RailRenderer {
   }
 
   private mount(shapes: Shape[], zIndex: number): Graphics {
-    const faces = paintFaces({ shapes }, this.evening ? dusk : undefined);
+    const faces = paintFaces({ shapes });
     if (this.view === 'none') return this.add(faces, zIndex);
     const grey = greyContext(faces);
     faces.destroy();

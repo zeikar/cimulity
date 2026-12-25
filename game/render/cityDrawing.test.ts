@@ -96,8 +96,6 @@ interface Look {
   view: DataView;
   /** The player asked for low blocks. */
   low?: boolean;
-  /** The light the player asked for. */
-  evening?: boolean;
   /** First and last tile in view, each way. */
   from: number;
   to: number;
@@ -117,7 +115,7 @@ class Picture {
 
   constructor(private readonly world: World) {}
 
-  draw({ direction, zoom, view, low: asked = false, evening: wished = false, from, to }: Look, changes?: ReturnType<Town['takeChanges']>): void {
+  draw({ direction, zoom, view, low: asked = false, from, to }: Look, changes?: ReturnType<Town['takeChanges']>): void {
     if (direction !== this.turn.direction) {
       const before = this.turn;
       this.turn = new Turn(direction, SIZE, SIZE);
@@ -130,11 +128,10 @@ class Picture {
     this.structures.markTilesChanged(changed);
     const part = { minX: from, maxX: to, minY: from, maxY: to };
     const [bounds, low] = [{ terrain: part, buildings: part }, asked || LOW_VIEWS.has(view)];
-    const evening = wished && view === 'none';
-    this.tiles.render(city, bounds, null, low, zoom, view, evening);
+    this.tiles.render(city, bounds, null, low, zoom, view);
     const depth = this.tiles.getDepthOrder();
-    this.structures.render(city, depth, bounds, view, low, evening);
-    this.decorations.render(city, depth, bounds, view !== 'none', zoom, evening);
+    this.structures.render(city, depth, bounds, view, low);
+    this.decorations.render(city, depth, bounds, view !== 'none', zoom);
     this.overlay.render(city, depth, bounds, this.construction, zoom);
   }
 
@@ -198,8 +195,8 @@ describe('a city drawn piece by piece', () => {
       } else {
         look = [
           { ...look, direction: addTurns(look.direction, 1) }, { ...look, zoom: [0.4, 0.6, 1][below(3)] },
-          { ...look, view: VIEWS[below(VIEWS.length)] }, { ...look, from: below(5), to: SIZE - below(5) }, { ...look, low: !look.low }, { ...look, evening: !look.evening },
-        ][below(6)];
+          { ...look, view: VIEWS[below(VIEWS.length)] }, { ...look, from: below(5), to: SIZE - below(5) }, { ...look, low: !look.low },
+        ][below(5)];
         name = `${step} look ${JSON.stringify(look)}`;
       }
       picture.draw(look, town.takeChanges());
@@ -209,14 +206,14 @@ describe('a city drawn piece by piece', () => {
     picture.destroy();
   });
 
-  it('looks like one drawn anew from one data view to the next, with low blocks or without, by day and in the evening', () => {
+  it('looks like one drawn anew from one data view to the next, with low blocks or without', () => {
     const town = new Town();
     town.tick(200);
     const picture = new Picture(town.world);
-    for (const [low, evening] of [[false, false], [true, false], [true, true], [false, true]]) for (const view of [...VIEWS, 'traffic', 'none', 'land', 'jobs', 'none'] as const) {
-      const look: Look = { direction: 1, zoom: 1, view, low, evening, from: 0, to: SIZE };
+    for (const low of [false, true, false]) for (const view of [...VIEWS, 'traffic', 'none', 'land', 'jobs', 'none'] as const) {
+      const look: Look = { direction: 1, zoom: 1, view, low, from: 0, to: SIZE };
       picture.draw(look);
-      expectSame(picture, town.world, look, `${view} ${low} ${evening}`);
+      expectSame(picture, town.world, look, `${view} ${low}`);
     }
     picture.destroy();
   });

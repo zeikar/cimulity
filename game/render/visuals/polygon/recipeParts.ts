@@ -64,7 +64,7 @@ export function gardenDoor(k: BuildingKit, w: Wall, u: number, half: number, top
 }
 
 /** Never by day. `tile`: which one of the wall it is in. */
-export const isGardenDoorLit = (k: BuildingKit, side: Side, tile = 0): boolean => k.isLit(hash01(k.seed, 16, side === 'SW' ? 1 : 2, tile), 0);
+export const isGardenDoorLit = (k: BuildingKit, side: Side, tile = 0): boolean => k.hasLamp(hash01(k.seed, 16, side === 'SW' ? 1 : 2, tile));
 
 /** Raised rim of a flat roof, with a band of its colour on the two visible walls below it. */
 export function parapet(k: BuildingKit, r: FracRect, z: number, color: number, deck: number, band = 2): void {

@@ -183,7 +183,6 @@ export class TileRenderer {
   private tinted = false;
   /** Drawn as low blocks. */
   private low = false;
-  private evening = false;
   /** As drawn: only without a data view do the streets have hedges. */
   private view: DataView = 'none';
   /** Counts the changes of the ground, which most changes of the city are not. */
@@ -205,7 +204,7 @@ export class TileRenderer {
   /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
   render(
     world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false, zoom = 1,
-    view: DataView = 'none', evening = false,
+    view: DataView = 'none',
   ): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
@@ -214,15 +213,10 @@ export class TileRenderer {
     const currentRev = world.getTerrainRevision();
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
-    const lookChanged = low !== this.low || evening !== this.evening;
+    const lookChanged = low !== this.low;
     if (lookChanged) {
       this.low = low;
-      this.evening = evening;
-      for (const visual of BUILDING_TYPES.map((type) => this.registry.getBuilding(type))) {
-        visual.low = low;
-        // A low block is the same by day and in the evening. Traffic and Land value are by day, and to draw the whole city again behind their blocks is slow.
-        if (!low) visual.evening = evening;
-      }
+      for (const type of BUILDING_TYPES) this.registry.getBuilding(type).low = low;
     }
     const greenChanged = (view === 'none') !== (this.view === 'none');
     this.view = view;
