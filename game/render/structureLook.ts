@@ -1,0 +1,76 @@
+/** Which of its drawings a structure gets, for those that stand and for those that a tool would build. Pure. */
+
+import { TileType } from '../core/Tile';
+import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
+import type { TileCoord } from '../types/coordinates';
+import { coreOf, turnOf, type CityView } from './cityView';
+import { streetOf, type Street } from './streetSides';
+import type { ParkGround } from './visuals/polygon/civicBuildings';
+import { parkJoins, parkPlan, type ParkPlan } from './visuals/polygon/decorationPlacement';
+
+/** What of a structure its look depends on. The anchor is in the picture. */
+export type Placed = Pick<Structure, 'id' | 'type' | 'anchor'>;
+
+/** What the look depends on beside the type and the variant. */
+export interface Place { street: Street; ground?: ParkGround }
+
+/** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
+const VARIANTS = 4;
+
+export const lookOf = ({ street, ground }: Place): string => (ground ? [ground.look, ...ground.joins].join() : street);
+
+export const variantOf = ({ id }: Placed, { ground }: Place): number => (ground ? 0 : id % VARIANTS);
+
+/** Structures with the same one share a drawing. */
+export const drawingKey = (structure: Placed, place: Place): string => `${structure.type}:${variantOf(structure, place)}:${lookOf(place)}`;
+
+/** Asked for a tile of core. */
+type IsPark = (x: number, y: number) => boolean;
+
+const standingParks = (world: CityView): IsPark => (x, y) => coreOf(world).getMap().getTile(x, y)?.type === TileType.PARK;
+
+export function placeOf(world: CityView, structure: Placed, isPark = standingParks(world)): Place {
+  if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure, isPark) };
+  // A water tower is the same from every side.
+  return { street: structure.type === 'water_tower' ? 'away' : streetOf(world, { ...structure.anchor, ...structureFootprintSize(structure.type) }) };
+}
+
+/** The look follows the place in core; the open sides are those of the picture. */
+function parkGround(world: CityView, { id, anchor }: Placed, isPark: IsPark): ParkGround {
+  const turn = turnOf(world);
+  const { x, y } = turn.coreTile(anchor);
+  return { look: parkPlan(x, y, id, isPark).look, joins: parkJoins(anchor.x, anchor.y, (px, py) => isPark(turn.coreX(px, py), turn.coreY(px, py))) };
+}
+
+/** What a plan would put up. */
+export interface PlannedBuildings {
+  readonly type: StructureType;
+  /** In core, in the order in which they get their ids. */
+  readonly anchors: readonly TileCoord[];
+  /** Nothing would be built, for want of a place or of money. */
+  readonly refused: boolean;
+}
+
+/** One building of a plan as it will stand, with the id it will get. */
+export interface Ghost extends Placed {
+  readonly place: Place;
+  /** What stands on it, if it is a park. */
+  readonly park?: ParkPlan;
+}
+
+/** Of a drag with more parks none is shown: some of them would seem to be all that it builds. The coloured area says it still. */
+export const MOST_GHOSTS = 400;
+
+export function ghostsOf(world: CityView, { type, anchors }: PlannedBuildings): Ghost[] {
+  if (anchors.length > MOST_GHOSTS) return [];
+  const turn = turnOf(world);
+  const nextId = coreOf(world).getStructureMap().getNextId();
+  const stands = standingParks(world);
+  const planned = new Set(anchors.map(({ x, y }) => `${x},${y}`));
+  const isPark: IsPark = (x, y) => stands(x, y) || planned.has(`${x},${y}`);
+  return anchors.map((tile, i) => {
+    const { x, y } = turn.rect({ ...tile, ...structureFootprintSize(type) });
+    const structure = { id: nextId + i, type, anchor: { x, y } };
+    return { ...structure, place: placeOf(world, structure, isPark), park: type === 'park' ? parkPlan(tile.x, tile.y, structure.id, isPark) : undefined };
+  });
+}

@@ -22,6 +22,7 @@ import { SEA_LEVEL } from '@/game/core/Terrain';
 import { contains } from '@/game/core/buildingFootprint';
 import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
+import type { Turn } from './turn';
 import { tileToScreen, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
 import { boundsKey, isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
@@ -32,7 +33,7 @@ import { isPaved, openWater } from './visuals/polygon/roadDrawing';
 import { roadAutoTile } from './roadAutoTile';
 import { clamp01 } from './life/quadWriter';
 import {
-  STREET_TREE_SCALE, beachObject, landTreesForCell, parkObjectsForCell, parkPlan, pavementObjects, streetTreeForCell, type DecoKind,
+  STREET_TREE_SCALE, beachObject, landTreesForCell, parkObjectsForCell, parkPlan, pavementObjects, streetTreeForCell, type DecoKind, type ParkPlan,
 } from './visuals/polygon/decorationPlacement';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
 import type { Daylight } from './visuals/style/daylight';
@@ -100,6 +101,15 @@ const LIT_FROM = 0.7;
 /** The middle of the light of a fir above its foot, and its size as parts of 64 px. */
 const FIR_GLOW = { up: 20, x: 1, y: 1.1 };
 
+/** From the back corner of a tile of the picture. `dx`, `dy`: px from its middle in a city that is not turned. */
+function leanOf(turn: Turn, dx: number, dy: number): ScreenCoord {
+  const { x, y } = turn.offset({ x: dx, y: dy });
+  return { x, y: ISO_CONFIG.TILE_HEIGHT / 2 + y };
+}
+
+/** After a quarter turn a bench lies along the other axis. */
+const isMirrored = (kind: DecoKind, mirrored: boolean, turn: Turn): boolean => kind === 'bench' && mirrored !== (turn.direction % 2 === 1);
+
 /** Between the ground and the buildings, which a view is about more often. */
 const GREY_TINT = 0xe4e4e4;
 
@@ -154,6 +164,23 @@ export class DecorationRenderer {
     this.pictures?.show(light);
   }
 
+  /** In the light of the day and the look of the season. */
+  private pictureOf(key: string, kind: DecoKind): Texture | null {
+    return this.pictures?.get(`${kind}${kind in TURNING ? groupOf(key, kind) : 0}`) ?? null;
+  }
+
+  /** What will stand on a park that is not built yet, from the back corner of its tile, without lights. With a `color`, all in that one. */
+  parkSprites(id: number, plan: ParkPlan, turn: Turn, color: number | null): Sprite[] {
+    return parkObjectsForCell(id, plan).flatMap(({ key, kind, scale, dx, dy, mirrored }) => {
+      const summer = resolveTexture(kind);
+      if (summer === null) return [];
+      const texture = color === null ? this.pictureOf(key, kind) ?? summer : getGreyTexture(summer);
+      const sprite = new Sprite({ texture, anchor: FOOT, tint: color ?? 0xffffff, scale: { x: isMirrored(kind, mirrored, turn) ? -scale : scale, y: scale } });
+      sprite.position.copyFrom(leanOf(turn, dx, dy));
+      return [sprite];
+    });
+  }
+
   /** Skips silently when the texture did not load: all are asked for before the first frame, so it will not come later. */
   private mountOrUpdate(key: string, kind: DecoKind, at: ScreenCoord, zIndex: number, visibleKeys: Set<string>, scale = 1, mirrored = false, lit = false): void {
     const tex = resolveTexture(kind);
@@ -167,7 +194,7 @@ export class DecorationRenderer {
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
     }
-    sprite.texture = this.grey ? getGreyTexture(tex) : this.pictures?.get(lit && kind === 'lamp' ? 'lit-lamp' : `${kind}${kind in TURNING ? groupOf(key, kind) : 0}`) ?? tex;
+    sprite.texture = this.grey ? getGreyTexture(tex) : (lit && kind === 'lamp' && this.pictures?.get('lit-lamp')) || this.pictureOf(key, kind) || tex;
     sprite.tint = this.grey ? GREY_TINT : 0xffffff;
     sprite.scale.set(mirrored ? -scale : scale, scale);
     // Every time, in case terrain elevation changed under the tile.
@@ -239,10 +266,10 @@ export class DecorationRenderer {
 
     /** `dx`, `dy`: px from the middle of a tile of the picture in a city that is not turned. */
     const standBeside = (key: string, kind: DecoKind, { x, y }: TileCoord, dx: number, dy: number, scale?: number, mirrored?: boolean, lit?: boolean) => {
-      const middle = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
-      const lean = turn.offset({ x: dx, y: dy });
-      const at = { x: middle.x + lean.x, y: middle.y + ISO_CONFIG.TILE_HEIGHT / 2 + lean.y };
-      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + lean.y * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored, lit);
+      const corner = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
+      const lean = leanOf(turn, dx, dy);
+      const at = { x: corner.x + lean.x, y: corner.y + lean.y };
+      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + (lean.y - ISO_CONFIG.TILE_HEIGHT / 2) * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored, lit);
     };
     /** On the ground at a point of core on the tile `x`, `y` of the picture, also on a slope. */
     const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number, lit = false) => {
@@ -280,8 +307,7 @@ export class DecorationRenderer {
       // Its lights hang on the street beside it, as a lamp does.
       const hasPower = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => core.getPowerMap().isPowered(x + dx, y + dy));
       for (const { key, kind, scale, dx, dy, mirrored } of parkObjectsForCell(structure.id, parkPlan(x, y, structure.id, isPark))) {
-        // After a quarter turn a bench lies along the other axis.
-        standBeside(key, kind, structure.anchor, dx, dy, scale, kind === 'bench' && mirrored !== (turn.direction % 2 === 1), kind === 'fir' && hasPower);
+        standBeside(key, kind, structure.anchor, dx, dy, scale, isMirrored(kind, mirrored, turn), kind === 'fir' && hasPower);
       }
     }
 

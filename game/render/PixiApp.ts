@@ -8,6 +8,7 @@ import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { BuildingOutline, type Drawn } from './BuildingOutline';
 import { HOVER_COLOR, SELECTED_COLOR, SelectionRenderer } from './SelectionRenderer';
+import { GhostRenderer } from './GhostRenderer';
 import { ReachRenderer } from './ReachRenderer';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { DataViewOverlay } from './overlays/DataViewOverlay';
@@ -98,6 +99,7 @@ export class PixiApp {
   private camera: Camera | null = null;
   private tileRenderer: TileRenderer | null = null;
   private selectionRenderer: SelectionRenderer | null = null;
+  private ghostRenderer: GhostRenderer | null = null;
   private hoverOutline: BuildingOutline | null = null;
   private selectedOutline: BuildingOutline | null = null;
   private hoverTile: TileCoord | null = null;
@@ -226,7 +228,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → data view → grid → reach → building → overlay → selection.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → data view → grid → reach → building → selection → overlay.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -275,8 +277,9 @@ export class PixiApp {
     this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
     this.app.stage.addChild(this.reachContainer);
     this.app.stage.addChild(this.buildingContainer);
-    this.app.stage.addChild(this.overlayContainer);
     this.app.stage.addChild(this.selectionContainer);
+    // Above it, or the building in a preview would hide the warnings on the roofs behind it.
+    this.app.stage.addChild(this.overlayContainer);
     this.snowfall = new Snowfall(this.app.stage.addChild(new Container()));
 
     // Initialize renderers, each bound to its own container.
@@ -300,6 +303,7 @@ export class PixiApp {
     await Promise.all([preloadFaceTextures(), loadSeason(from), loadSeason(to)]);
     if (this.abandoned) return;
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer, this.app.renderer);
+    this.ghostRenderer = new GhostRenderer(this.selectionRenderer.ghostLayer, this.structureRenderer, this.decorationRenderer);
     this.seasonPainter = new SeasonPainter(this.decorationRenderer, this.mapEdgeRenderer, this.gridRenderer);
 
     // Render initial frame
@@ -394,6 +398,7 @@ export class PixiApp {
           (x, y) => tileCornerHeights(terrain, x, y),
           this.turn,
         );
+        this.ghostRenderer?.render(this.city, this.selectionRenderer.getDragPreview(), depth.revision, low, this.light.ground);
       }
       if (turned) this.callbacks.onTurn(this.turn.direction);
       if (lowChanged) this.callbacks.onLow();
@@ -795,6 +800,7 @@ export class PixiApp {
     this.snowfall?.destroy();
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
+    this.ghostRenderer?.destroy();
     this.selectionRenderer?.destroy();
     this.hoverOutline?.destroy();
     this.selectedOutline?.destroy();
@@ -842,6 +848,7 @@ export class PixiApp {
     this.snowfall = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
+    this.ghostRenderer = null;
     this.selectionRenderer = null;
     this.hoverOutline = null;
     this.selectedOutline = null;

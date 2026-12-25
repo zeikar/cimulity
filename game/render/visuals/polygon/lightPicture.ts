@@ -97,6 +97,13 @@ const pixelOf = ({ matrix }: Style): number => styles.findIndex((style) => style
 /** A lamp or snow, which lies over the look of a summer day. */
 export const isOverlay = (style: Style): boolean => pixelOf(style) >= LAMPS && pixelOf(style) < FLAT;
 
+/** The same without a light of its own: null for a lamp, and what shines at night in the light of the day. */
+export function unlit<S extends Style>(style: S): S | null {
+  const pixel = pixelOf(style);
+  if (pixel < 0) return { ...style, ...inDaylight(style.color) };
+  return pixel >= LAMPS && pixel < SNOWS ? null : style;
+}
+
 /** The same fill of a building with its colour of the summer, and in a pixel only its light. */
 export function summerFill<S extends Style>(style: S): S {
   const plant = plants[pixelOf(style) - PLANTS];

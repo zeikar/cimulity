@@ -1,4 +1,4 @@
-import { GraphicsContext, Texture, type Graphics } from 'pixi.js';
+import { GraphicsContext, Texture, type ConvertedFillStyle, type Graphics } from 'pixi.js';
 import { OUTLINE_ALPHA, SHADOW_COLOR, SHADOW_LAYERS, ink } from '../style/tone';
 import { times } from '../style/daylight';
 import { shadowPolygons } from './cubeDropShadow';
@@ -7,7 +7,7 @@ import type { BuildingKit, Mass, Shape } from './buildingKit';
 import { boxed, boxesMeet, type Boxed } from './streetFront';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
-import { byLamp, inDaylight, inSnow, isOverlay, summerFill } from './lightPicture';
+import { byLamp, inDaylight, inSnow, isOverlay, summerFill, unlit } from './lightPicture';
 
 /** Shadows lie on the ground, below every building in the same container. */
 export const SHADOW_Z = -1_000_000;
@@ -69,20 +69,30 @@ export function destroySharing(graphics: Graphics): void {
   graphics.destroy();
 }
 
+/** A copy with other fills and strokes, and without those for which `restyle` gives null. */
+function restyled(context: GraphicsContext, restyle: (style: ConvertedFillStyle) => ConvertedFillStyle | null): GraphicsContext {
+  // It shares the styles with the original, so none may be changed in place.
+  const copy = context.clone();
+  copy.instructions = copy.instructions.flatMap((instruction): GraphicsContext['instructions'] => {
+    if (instruction.action === 'texture') return [instruction];
+    const style = restyle(instruction.data.style);
+    return style ? [{ ...instruction, data: { ...instruction.data, style } } as typeof instruction] : [];
+  });
+  return copy;
+}
+
 /** Without its colours, for a tint, and by day; with a `color`, in that one and still in the light of the day. */
 export function greyContext(context: GraphicsContext, color?: number): GraphicsContext {
   const look = (of: number) => (color === undefined ? { color: greyOf(of), texture: Texture.WHITE, matrix: null } : { color: times(greyOf(of), color) });
-  const copy = context.clone();
-  copy.instructions = copy.instructions.filter(({ action, data }) => action === 'texture' || !isOverlay(data.style));
-  for (const [i, instruction] of copy.instructions.entries()) {
-    if (instruction.action === 'texture') continue;
-    const { data } = instruction;
-    const style = summerFill(data.style);
-    // The clone shares the styles with the original.
-    copy.instructions[i] = { ...instruction, data: { ...data, style: { ...style, ...look(style.color) } } } as typeof instruction;
-  }
-  return copy;
+  return restyled(context, (style) => {
+    if (isOverlay(style)) return null;
+    const summer = summerFill(style);
+    return { ...summer, ...look(summer.color) };
+  });
 }
+
+/** Without lamps, beacons and shining signs, but with snow in winter. */
+export const unlitContext = (context: GraphicsContext): GraphicsContext => restyled(context, unlit);
 
 export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {
   const ctx = new GraphicsContext();

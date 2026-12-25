@@ -17,8 +17,8 @@ describe('SelectionRenderer', () => {
     const renderer = new SelectionRenderer(container);
     /** Of all that is drawn, how many fills and strokes have that colour. */
     const dark = (rejectedTiles: { x: number; y: number }[], affectedFootprintTiles: { x: number; y: number }[] = []) => {
-      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, ground: [], toWater: [], toLand: [], muted: false, standardColor: 0x00ff00 });
-      const drawn = (container.children as Graphics[]).flatMap(({ context }) => context.instructions)
+      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, ground: [], toWater: [], toLand: [], muted: false, standardColor: 0x00ff00, buildings: null });
+      const drawn = (container.children as Graphics[]).flatMap(({ context }) => context?.instructions ?? [])
         .filter(({ action, data }) => action !== 'texture' && data.style.color === 0x8c1d18);
       return ['fill', 'stroke'].map((action) => drawn.filter((instruction) => instruction.action === action).length);
     };
@@ -42,7 +42,7 @@ describe('the ground as it will be', () => {
     const renderer = new SelectionRenderer(container);
     const turn = new Turn(direction, SIZE.width, SIZE.height);
     renderer.refreshIfDirty(1, zoom, () => ({ topH: 2, rightH: 2, bottomH: 2, leftH: 2 }), turn);
-    const drawn = () => (container.children as Graphics[]).flatMap(({ context }) => context.instructions).flatMap((instruction) => {
+    const drawn = () => (container.children as Graphics[]).flatMap(({ context }) => context?.instructions ?? []).flatMap((instruction) => {
       if (instruction.action === 'texture') return [];
       const { style, path } = instruction.data;
       return [{ action: instruction.action, color: style.color, shapes: path.shapePath.shapePrimitives.map(({ shape }) => shape) }];
@@ -58,7 +58,7 @@ describe('the ground as it will be', () => {
     return { renderer, turn, drawn, points, at };
   };
   const preview = (ground: VertexWrite[], standardTiles = [{ x: 1, y: 1 }]) =>
-    ({ standardTiles, rejectedTiles: [], affectedFootprintTiles: [], ground, toWater: [], toLand: [], muted: false, standardColor: TOOL });
+    ({ standardTiles, rejectedTiles: [], affectedFootprintTiles: [], ground, toWater: [], toLand: [], muted: false, standardColor: TOOL, buildings: null });
   const UP = { vx: 2, vy: 1, height: 4 };
   const DOWN = { vx: 1, vy: 2, height: 1 };
 
@@ -108,6 +108,19 @@ describe('the ground as it will be', () => {
     renderer.setDragPreview(preview([UP]));
     renderer.clearDragPreview();
     expect(drawn()).toEqual([]);
+    renderer.destroy();
+  });
+
+  it('has the buildings of a preview over the area and under the arrows', () => {
+    const container = new Container();
+    const renderer = new SelectionRenderer(container);
+    renderer.refreshIfDirty(1, 1, () => ({ topH: 2, rightH: 2, bottomH: 2, leftH: 2 }), new Turn(0, SIZE.width, SIZE.height));
+    renderer.setDragPreview(preview([UP]));
+    const place = container.children.indexOf(renderer.ghostLayer);
+    const drawn = (children: Container[]) => (children as Graphics[]).flatMap(({ context }) => context?.instructions ?? []);
+    const colors = (children: Container[]) => drawn(children).map(({ action, data }) => (action === 'texture' ? null : data.style.color));
+    expect(colors(container.children.slice(0, place))).toContain(TOOL);
+    expect(colors(container.children.slice(place + 1))).toEqual([ARROW.edge, ARROW.up]);
     renderer.destroy();
   });
 

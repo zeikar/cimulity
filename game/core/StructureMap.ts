@@ -131,6 +131,11 @@ export class StructureMap {
     return structure;
   }
 
+  /** The id that the next `addStructure` gives. */
+  getNextId(): number {
+    return this.nextId;
+  }
+
   addExistingStructure(s: Structure): boolean {
     if (
       !Number.isInteger(s.id) ||

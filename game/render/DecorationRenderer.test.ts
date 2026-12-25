@@ -5,6 +5,7 @@ import { World } from '../core/World';
 import { seenFrom } from './cityView';
 import { DecorationRenderer } from './DecorationRenderer';
 import { DepthOrder } from './depthOrder';
+import { ghostsOf } from './structureLook';
 import { LitPictures } from './LitPictures';
 import { screenToTileRaw, tileToScreenWithHeight } from './IsoTransform';
 import { Turn, type Direction } from './turn';
@@ -101,6 +102,24 @@ describe('DecorationRenderer', () => {
       .map(({ x, y, sprite }) => `${x.toFixed(2)} ${y.toFixed(2)} ${Math.sign(sprite.scale.x)}`).sort();
     expect(benches(2)).toEqual(benches(0));
     expect(benches(1)).toEqual(benches(0).map((bench) => (bench.endsWith('-1') ? bench.slice(0, -2) + '1' : bench.slice(0, -1) + '-1')).sort());
+  });
+
+  it('gives the preview of a park what will stand on it, from every side', () => {
+    const at = { x: 1, y: 6 };
+    for (const direction of [0, 1, 2, 3] as const) {
+      const world = town();
+      const turn = new Turn(direction, SIZE, SIZE);
+      const describeAll = (sprites: Sprite[], from = { x: 0, y: 0 }) =>
+        sprites.map(({ texture, x, y, scale }) => `${texture.label} ${(x - from.x).toFixed(3)} ${(y - from.y).toFixed(3)} ${scale.x} ${scale.y}`).sort();
+      const [{ id, park }] = ghostsOf(seenFrom(world, turn), { type: 'park', anchors: [at], refused: false });
+      const planned = describeAll(new DecorationRenderer(new Container()).parkSprites(id, park!, turn, null));
+      expect(planned.length).toBeGreaterThan(1);
+      world.getMap().setTile(at.x, at.y, createTile(at.x, at.y, TileType.PARK));
+      expect(world.getStructureMap().addStructure({ type: 'park', footprint: [at], anchor: at })!.id).toBe(id);
+      const corner = tileToScreenWithHeight(turn.tile(at), world.getTerrain().getRenderHeight(at.x, at.y));
+      const all = describeAll(drawn(world, direction).map(({ sprite }) => sprite), corner);
+      expect(all).toEqual(expect.arrayContaining(planned));
+    }
   });
 
   it('has no lamps on a small map, and nothing on pavements in a data view', () => {

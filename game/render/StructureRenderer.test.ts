@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Container, type Graphics } from 'pixi.js';
+import { Container, type Graphics, type GraphicsContext, type Matrix } from 'pixi.js';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from './cityView';
@@ -9,8 +9,10 @@ import { NO_DATA_COLOR } from './dataViewColors';
 import { DepthOrder } from './depthOrder';
 import { Construction } from './life/construction';
 import { StructureRenderer } from './StructureRenderer';
+import { ghostsOf } from './structureLook';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
-import { isOverlay, inDaylight, summerFill } from './visuals/polygon/lightPicture';
+import { byLamp, isOverlay, inDaylight, summerFill } from './visuals/polygon/lightPicture';
+import { LAMP_GROUPS } from './visuals/style/daylight';
 
 describe('StructureRenderer', () => {
   it('redraws when a reset hands an id to another type', () => {
@@ -97,6 +99,42 @@ describe('StructureRenderer', () => {
     const styles = (of: number) => (renderer.drawn(of)!.body as Graphics).context.instructions.flatMap(({ action, data }) => (action === 'texture' ? [] : [data.style]));
     expect(styles(id).filter(isOverlay).length).toBeGreaterThan(2);
     expect(new Set(styles(park.id).filter((style) => !isOverlay(style)).map((style) => summerFill(style).matrix))).toEqual(new Set([inDaylight(0xffffff, true).matrix]));
+    renderer.destroy();
+  });
+
+  it('gives a preview the drawing of the building without its lights, red where it is refused, and the low block in low views', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const renderer = new StructureRenderer(new Container());
+    const stylesOf = (context: GraphicsContext) => context.instructions.flatMap(({ action, data }) => (action === 'texture' ? [] : [data.style]));
+    const lamps = Array.from({ length: LAMP_GROUPS }, (_, group) => byLamp(0, group).matrix);
+    const isLamp = ({ matrix }: { matrix?: Matrix | null }) => lamps.some((lamp) => lamp === matrix);
+    for (const type of ['police_station', 'fire_station', 'central_station'] as const) {
+      const [ghost] = ghostsOf(world, { type, anchors: [{ x: 3, y: 3 }], refused: false });
+      const faces = renderer.ghostFaces(ghost, false, false);
+      expect(renderer.ghostFaces({ ...ghost, id: ghost.id + 4 }, false, false)).toBe(faces);
+      const block = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }];
+      const { id } = world.getStructureMap().addStructure({ type, footprint: block, anchor: block[0] })!;
+      const depth = new DepthOrder();
+      depth.update(world);
+      renderer.render(world, depth);
+      const real = stylesOf((renderer.drawn(id)!.body as Graphics).context);
+      const own = stylesOf(faces);
+      expect(own).toHaveLength(real.filter((style) => !isLamp(style)).length);
+      expect(own.length).toBeLessThan(real.length);
+      // Snow is the other overlay.
+      expect(own.some(isLamp)).toBe(false);
+      expect(own.some(isOverlay)).toBe(true);
+      // What shines by itself has no picture of the light of the day.
+      expect(own.every(({ matrix }) => matrix)).toBe(true);
+
+      const red = stylesOf(renderer.ghostFaces(ghost, false, true));
+      expect(red.every(({ color }) => (color >> 16) > 3 * (color & 255))).toBe(true);
+      expect(stylesOf(renderer.ghostFaces(ghost, true, false)).length).toBeLessThan(own.length);
+      expect(renderer.ghostFaces(ghost, true, true)).not.toBe(renderer.ghostFaces(ghost, true, false));
+      world.getStructureMap().removeStructure(id);
+    }
+    const [park] = ghostsOf(world, { type: 'park', anchors: [{ x: 1, y: 1 }], refused: false });
+    expect(renderer.ghostFaces(park, true, false)).toBe(renderer.ghostFaces(park, false, false));
     renderer.destroy();
   });
 

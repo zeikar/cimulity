@@ -24,6 +24,7 @@ import { KeyboardHandler } from '../input/KeyboardHandler';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import type { ActionPlan } from './CommandDispatcher';
 import { plannedReach } from './reach';
+import { plannedBuildings } from './plannedBuildings';
 import { inspectTile } from './inspectTile';
 import type { TileInfo } from './inspectTile';
 import { GameLoop, DEFAULT_SPEED_MULTIPLIER } from '../core/GameLoop';
@@ -674,7 +675,8 @@ export class GameSession {
   }
 
   /** Translates a plan into a SelectionRenderer setDragPreview call. */
-  private applyToolPreview({ preview, tool, ground, toWater, toLand }: ActionPlan): void {
+  private applyToolPreview(plan: ActionPlan): void {
+    const { preview, tool, ground, toWater, toLand } = plan;
     const selectionRenderer = this.pixiApp?.getSelectionRenderer();
     if (!selectionRenderer) return;
     if (preview.pathTiles.length === 0) {
@@ -700,6 +702,7 @@ export class GameSession {
       toLand,
       muted: preview.allOrNothingBlocked,
       standardColor: DRAG_PREVIEW_COLORS[tool] ?? 0x4a4a4a,
+      buildings: plannedBuildings(plan),
     });
   }
 

@@ -1,0 +1,166 @@
+/** What the map shows before a click must be what stands there after it. So every ghost is compared with the structure of the real click. */
+
+import { describe, expect, it, vi } from 'vitest';
+import { Container, type Graphics } from 'pixi.js';
+import { METROPOLIS } from '../core/milestones';
+import { createRng } from '../core/prng';
+import { TileType, createTile } from '../core/Tile';
+import { World } from '../core/World';
+import { seenFrom } from '../render/cityView';
+import { DecorationRenderer } from '../render/DecorationRenderer';
+import { DepthOrder } from '../render/depthOrder';
+import { GhostRenderer } from '../render/GhostRenderer';
+import { MOST_GHOSTS, drawingKey, ghostsOf, placeOf } from '../render/structureLook';
+import { StructureRenderer } from '../render/StructureRenderer';
+import { Turn, type Direction } from '../render/turn';
+import { Tool } from '../tools/Tool';
+import type { TileCoord } from '../types/coordinates';
+import { executeDrag, planAction } from './CommandDispatcher';
+import { plannedBuildings } from './plannedBuildings';
+
+// A filter asks the page for a canvas.
+vi.mock('pixi.js', async (load) => ({ ...(await load<typeof import('pixi.js')>()), AlphaFilter: class {} }));
+
+const SIZE = 24;
+const TOOLS = [Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.PARK, Tool.CENTRAL_STATION] as const;
+
+function rich(size = SIZE): World {
+  const world = new World(size, size, { regenerate: false });
+  world.setMilestone(METROPOLIS);
+  world.setMoney(100_000_000);
+  return world;
+}
+
+/** Level ground with some hills, streets here and there, and parks. */
+function town(random: () => number): World {
+  const world = rich();
+  const drag = (tool: Tool, from: TileCoord, to: TileCoord) => executeDrag(tool, from, to, world);
+  const at = () => ({ x: 1 + Math.floor(random() * (SIZE - 3)), y: 1 + Math.floor(random() * (SIZE - 3)) });
+  for (let i = 0; i < 12; i++) drag(random() < 0.7 ? Tool.TERRAIN_UP : Tool.TERRAIN_DOWN, at(), at());
+  for (let i = 0; i < 5; i++) {
+    const { x, y } = at();
+    drag(Tool.ROAD, { x, y }, random() < 0.5 ? { x: Math.min(SIZE - 1, x + 7), y } : { x, y: Math.min(SIZE - 1, y + 7) });
+  }
+  for (let i = 0; i < 8; i++) drag(Tool.PARK, at(), at());
+  // Ids that are free again are not given again.
+  for (const { x, y } of [at(), at(), at()]) drag(Tool.BULLDOZE, { x, y }, { x: x + 4, y: y + 4 });
+  return world;
+}
+
+const looksOf = (world: World, direction: Direction) => {
+  const city = seenFrom(world, new Turn(direction, SIZE, SIZE));
+  return new Map(Array.from(city.getStructureMap().iterStructures(), (structure) =>
+    [structure.id, { id: structure.id, anchor: structure.anchor, look: drawingKey(structure, placeOf(city, structure)) }] as const));
+};
+
+describe('plannedBuildings', () => {
+  it('are those that the click puts up: the same place, look, variant and joins, from every side', () => {
+    const random = createRng(43);
+    const seen = new Set<string>();
+    let built = 0;
+    let joined = 0;
+    for (let round = 0; round < 60; round++) {
+      const world = town(random);
+      for (let i = 0; i < 12; i++) {
+        const tool = TOOLS[Math.floor(random() * TOOLS.length)];
+        const start = { x: Math.floor(random() * SIZE), y: Math.floor(random() * SIZE) };
+        const end = tool === Tool.PARK ? { x: Math.min(SIZE - 1, start.x + Math.floor(random() * 5)), y: Math.min(SIZE - 1, start.y + Math.floor(random() * 5)) } : start;
+        const direction = Math.floor(random() * 4) as Direction;
+        const plan = planAction(tool, start, end, world);
+        const planned = plannedBuildings(plan)!;
+        const ghosts = ghostsOf(seenFrom(world, new Turn(direction, SIZE, SIZE)), planned);
+        const before = new Set(looksOf(world, direction).keys());
+        executeDrag(tool, start, end, world);
+        const placed = [...looksOf(world, direction).values()].filter(({ id }) => !before.has(id));
+        expect(planned.refused).toBe(placed.length === 0);
+        if (planned.refused) continue;
+        expect(ghosts.map((ghost) => ({ id: ghost.id, anchor: ghost.anchor, look: drawingKey(ghost, ghost.place) }))).toEqual(placed);
+        built += placed.length;
+        for (const { look } of placed) seen.add(look);
+        joined += ghosts.filter(({ place }) => place.ground?.joins.includes(true)).length;
+      }
+    }
+    expect(built).toBeGreaterThan(200);
+    expect(joined).toBeGreaterThan(50);
+    // Types, streets and variants in many pairs, and many kinds of parks.
+    expect(seen.size).toBeGreaterThan(80);
+  });
+
+  it('are drawn where the building will stand, on the ground as it will be', () => {
+    const random = createRng(7);
+    let shaped = 0;
+    for (let round = 0; round < 80; round++) {
+      const world = town(random);
+      const tool = TOOLS[round % TOOLS.length];
+      const start = { x: Math.floor(random() * SIZE), y: Math.floor(random() * SIZE) };
+      const plan = planAction(tool, start, start, world);
+      if (plan.reason !== null) continue;
+      if (plan.ground.length > 0) shaped++;
+      const city = seenFrom(world, new Turn((round % 4) as Direction, SIZE, SIZE));
+      const id = world.getStructureMap().getNextId();
+      const structures = new StructureRenderer(new Container());
+      const layer = new Container();
+      const ghosts = new GhostRenderer(layer, structures, new DecorationRenderer(new Container()));
+      const preview = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: plan.ground, muted: false, standardColor: 0, buildings: plannedBuildings(plan) };
+      ghosts.render(city, preview, 0, false, 0xffffff);
+      const [ghost] = layer.children as Graphics[];
+      const at = { x: ghost.x, y: ghost.y };
+      ghosts.render(city, preview, 0, false, 0xffffff);
+      // Nothing new is made while the pointer rests.
+      expect(layer.children[0]).toBe(ghost);
+      ghosts.render(city, { ...preview, buildings: null }, 0, false, 0xffffff);
+      expect(layer.children).toEqual([]);
+
+      executeDrag(tool, start, start, world);
+      const depth = new DepthOrder();
+      depth.update(city);
+      structures.render(city, depth);
+      const { x, y } = structures.drawn(id)!.body;
+      expect(at).toEqual({ x, y });
+      ghosts.destroy();
+      structures.destroy();
+    }
+    expect(shaped).toBeGreaterThan(5);
+  });
+
+  it('are none for a tool that puts up no building, and none beyond the edge of the map', () => {
+    const world = rich();
+    const at = { x: 5, y: 5 };
+    for (const tool of Object.values(Tool)) {
+      if (tool === Tool.SELECT) continue;
+      expect([tool, plannedBuildings(planAction(tool, at, at, world)) !== null]).toEqual([tool, (TOOLS as readonly Tool[]).includes(tool)]);
+      expect(plannedBuildings(planAction(tool, { x: -3, y: 5 }, { x: -3, y: 5 }, world))).toBeNull();
+    }
+  });
+
+  it('are refused where nothing can stand and without the money, and still say what and where', () => {
+    const world = rich();
+    const at = { x: 5, y: 5 };
+    const hospital = () => plannedBuildings(planAction(Tool.HOSPITAL, at, at, world));
+    expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: false });
+    world.setMoney(1);
+    expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: true });
+    world.setMoney(100_000);
+    world.getMap().setTile(6, 6, createTile(6, 6, TileType.ROAD));
+    expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: true });
+  });
+
+  it('are parks on every tile that a drag does not go round, also without the money', () => {
+    const world = rich();
+    for (let y = 0; y < SIZE; y++) world.getMap().setTile(6, y, createTile(6, y, TileType.ROAD));
+    const parks = (from: TileCoord, to: TileCoord) => plannedBuildings(planAction(Tool.PARK, from, to, world))!;
+    const free = [{ x: 5, y: 5 }, { x: 7, y: 5 }];
+    expect(parks({ x: 5, y: 5 }, { x: 7, y: 5 })).toEqual({ type: 'park', anchors: free, refused: false });
+    world.setMoney(1);
+    expect(parks({ x: 5, y: 5 }, { x: 7, y: 5 })).toEqual({ type: 'park', anchors: free, refused: true });
+    expect(parks({ x: 6, y: 5 }, { x: 6, y: 5 })).toEqual({ type: 'park', anchors: [{ x: 6, y: 5 }], refused: true });
+  });
+
+  it('are all shown or, of a drag with too many parks, none', () => {
+    const world = rich(30);
+    const shown = (width: number, height: number) =>
+      ghostsOf(world, plannedBuildings(planAction(Tool.PARK, { x: 0, y: 0 }, { x: width - 1, y: height - 1 }, world))!).length;
+    expect(shown(20, MOST_GHOSTS / 20)).toBe(MOST_GHOSTS);
+    expect(shown(21, MOST_GHOSTS / 20)).toBe(0);
+  });
+});

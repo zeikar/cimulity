@@ -1,8 +1,7 @@
 /** Draws every player-placed structure. Trees, benches and flowerbeds in parks are DecorationRenderer's. */
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import { coreOf, turnOf, type CityView, type MapView } from './cityView';
-import { TileType } from '../core/Tile';
+import type { CityView } from './cityView';
 import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
@@ -13,15 +12,17 @@ import { tileToScreenWithHeight } from './IsoTransform';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import type { Mass } from './visuals/polygon/buildingKit';
-import { drawCivicBuilding, type ParkGround } from './visuals/polygon/civicBuildings';
-import { parkJoins, parkPlan } from './visuals/polygon/decorationPlacement';
+import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
-import { streetOf, type Street } from './streetSides';
-import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './visuals/polygon/paintKit';
+import { REJECT_COLOR } from './SelectionRenderer';
+import { drawingKey, lookOf, placeOf, variantOf, type Ghost, type Place, type Placed } from './structureLook';
+import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow, unlitContext } from './visuals/polygon/paintKit';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { NO_DATA_COLOR, isSource } from './dataViewColors';
+
+interface Block { faces: GraphicsContext; silhouette: Silhouette; refused?: GraphicsContext }
 
 /** Shared by all structures of a type that look the same. */
 interface Drawing {
@@ -29,7 +30,10 @@ interface Drawing {
   faces: GraphicsContext;
   grey?: GraphicsContext;
   /** The low block, once a view has shown it instead. */
-  block?: { faces: GraphicsContext; silhouette: Silhouette };
+  block?: Block;
+  /** For a preview, once one has shown it. */
+  unlit?: GraphicsContext;
+  refused?: GraphicsContext;
   shadow: GraphicsContext;
   silhouette: Silhouette;
   masses: readonly Mass[];
@@ -44,20 +48,6 @@ interface Entry {
   /** It is drawn again when that changes: by a turn, by a road, and a park by another one beside it. */
   look: string;
   resize: Resize;
-}
-
-/** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
-const VARIANTS = 4;
-
-/** What the look depends on beside the type and the variant. */
-interface Place { street: Street; ground?: ParkGround }
-
-const lookOf = ({ street, ground }: Place): string => (ground ? [ground.look, ...ground.joins].join() : street);
-
-function placeOf(world: CityView, structure: Structure): Place {
-  if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure) };
-  // A water tower is the same from every side.
-  return { street: structure.type === 'water_tower' ? 'away' : streetOf(world, { ...structure.anchor, ...structureFootprintSize(structure.type) }) };
 }
 
 function entryOf({ type, anchor }: Structure, drawing: Drawing, look: string): Entry {
@@ -89,18 +79,11 @@ function draw(type: StructureType, variant: number, { street, ground }: Place): 
   return { faces: paintFaces(kit, type === 'park'), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes.filter(({ lamp, snow }) => lamp === undefined && snow === undefined)), masses: kit.masses };
 }
 
-function destroyDrawing({ faces, grey, block, shadow }: Drawing): void {
-  for (const context of [faces, grey, block?.faces, shadow]) context?.destroy();
+function destroyDrawing({ faces, grey, block, unlit, refused, shadow }: Drawing): void {
+  for (const context of [faces, grey, block?.faces, block?.refused, unlit, refused, shadow]) context?.destroy();
 }
 
-/** The look follows the place in core; the open sides are those of the picture. */
-function parkGround(world: CityView, { id, anchor }: Structure): ParkGround {
-  const isPark = (map: Pick<MapView, 'getTile'>) => (x: number, y: number) => map.getTile(x, y)?.type === TileType.PARK;
-  const { x, y } = turnOf(world).coreTile(anchor);
-  return { look: parkPlan(x, y, id, isPark(coreOf(world).getMap())).look, joins: parkJoins(anchor.x, anchor.y, isPark(world.getMap())) };
-}
-
-function blockOf(type: Exclude<StructureType, 'park'>): { faces: GraphicsContext; silhouette: Silhouette } {
+function blockOf(type: Exclude<StructureType, 'park'>): Block {
   const { w, h } = structureFootprintSize(type);
   const kit = drawLowBlock(w, h, type);
   return { faces: paintFaces(kit), silhouette: silhouetteOf(kit.shapes) };
@@ -193,12 +176,19 @@ export class StructureRenderer {
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
   }
 
-  private drawing({ type, id }: Structure, place: Place): Drawing {
-    const variant = place.ground ? 0 : id % VARIANTS;
-    const key = `${type}:${variant}:${lookOf(place)}`;
+  private drawing(structure: Placed, place: Place): Drawing {
+    const key = drawingKey(structure, place);
     let drawing = this.drawings.get(key);
-    if (drawing === undefined) this.drawings.set(key, (drawing = draw(type, variant, place)));
+    if (drawing === undefined) this.drawings.set(key, (drawing = draw(structure.type, variantOf(structure, place), place)));
     return drawing;
+  }
+
+  /** The drawing of a structure that a tool would build, without lamps: it stands nowhere yet. `refused`: in the red of the preview. */
+  ghostFaces(ghost: Ghost, low: boolean, refused: boolean): GraphicsContext {
+    const drawing = this.drawing(ghost, ghost.place);
+    const block = low && ghost.type !== 'park' ? (drawing.block ??= blockOf(ghost.type)) : null;
+    if (!refused) return block?.faces ?? (drawing.unlit ??= unlitContext(drawing.faces));
+    return ((block ?? drawing).refused ??= greyContext((block ?? drawing).faces, REJECT_COLOR));
   }
 
   /** The structures as they are drawn now, for picking and for seeing through. */

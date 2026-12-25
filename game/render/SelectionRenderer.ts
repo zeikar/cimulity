@@ -9,6 +9,7 @@ import { projectTileCornerScreen, tileToScreenWithHeight } from './IsoTransform'
 import { ELEVATION_HEIGHT, tilesTouching, tileVertices } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
+import type { PlannedBuildings } from './structureLook';
 import type { CornerHeights } from './terrain/tileCornerHeights';
 import { outlineLoops } from './areaOutline';
 import { hatching } from './hatching';
@@ -17,7 +18,7 @@ import { WATER_COLOR } from './visuals/palette';
 import { planDiamondShading } from './visuals/polygon/diamondShading';
 import { shadeColor } from './visuals/polygon/cubePalette';
 
-const REJECT_COLOR = 0xff3b30;
+export const REJECT_COLOR = 0xff3b30;
 const MARK_COLOR = 0xffd23f;
 export const HOVER_COLOR = 0xffffff;
 export const SELECTED_COLOR = 0xffff00;
@@ -64,9 +65,13 @@ export interface DragPreviewInput {
   toLand: readonly TileCoord[];
   muted: boolean;
   standardColor: number;
+  /** What GhostRenderer draws on the tiles; null for a tool that builds none. */
+  buildings: PlannedBuildings | null;
 }
 
-const NO_PREVIEW: DragPreviewInput = { ground: [], standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], muted: false, standardColor: 0x4a4a4a };
+const NO_PREVIEW: DragPreviewInput = {
+  ground: [], standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], muted: false, standardColor: 0x4a4a4a, buildings: null,
+};
 
 export class SelectionRenderer {
   private container: Container;
@@ -74,6 +79,9 @@ export class SelectionRenderer {
   private selectedGraphics: Graphics;
   private markedGraphics: Graphics;
   private dragPreviewGraphics: Graphics;
+  /** Between the previewed area and the arrows, which must not lie behind a wall. */
+  readonly ghostLayer = new Container();
+  private arrowGraphics: Graphics;
   private currentHover: TileCoord | null = null;
   private currentSelected: TileCoord | null = null;
   private currentMarked: ReadonlyArray<TileCoord> = [];
@@ -95,10 +103,11 @@ export class SelectionRenderer {
     this.selectedGraphics = new Graphics();
     this.markedGraphics = new Graphics();
     this.dragPreviewGraphics = new Graphics();
+    this.arrowGraphics = new Graphics();
 
     this.container.addChild(this.markedGraphics);
     this.container.addChild(this.selectedGraphics);
-    this.container.addChild(this.dragPreviewGraphics); // Drag preview below hover
+    this.container.addChild(this.dragPreviewGraphics, this.ghostLayer, this.arrowGraphics); // Drag preview below hover
     this.container.addChild(this.hoverGraphics); // Hover on top
   }
 
@@ -146,6 +155,10 @@ export class SelectionRenderer {
   clearDragPreview(): void {
     this.currentDragPreview = NO_PREVIEW;
     this.renderDragPreview();
+  }
+
+  getDragPreview(): DragPreviewInput {
+    return this.currentDragPreview;
   }
 
   /**
@@ -231,6 +244,7 @@ export class SelectionRenderer {
 
   private renderDragPreview(): void {
     this.dragPreviewGraphics.clear();
+    this.arrowGraphics.clear();
     const { muted, standardColor } = this.currentDragPreview;
     const [standardTiles, rejectedTiles, affectedFootprintTiles] =
       [this.currentDragPreview.standardTiles, this.currentDragPreview.rejectedTiles, this.currentDragPreview.affectedFootprintTiles].map((tiles) => this.shown(tiles));
@@ -292,7 +306,7 @@ export class SelectionRenderer {
    * more to work out that many round line ends.
    */
   private drawArrows(ground: readonly VertexWrite[]): void {
-    const graphics = this.dragPreviewGraphics;
+    const graphics = this.arrowGraphics;
     const head = ARROW.head * this.lineScale;
     const half = (ARROW.stem * this.lineScale) / 2;
     // Below zoom 0.5 the arrows would grow into one another, so the longest of a few neighbours stands for all that go its way.
@@ -356,5 +370,7 @@ export class SelectionRenderer {
     this.selectedGraphics.destroy();
     this.markedGraphics.destroy();
     this.dragPreviewGraphics.destroy();
+    this.ghostLayer.destroy();
+    this.arrowGraphics.destroy();
   }
 }
