@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CityScreen } from './components/CityScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { OtherTabScreen } from './components/OtherTabScreen';
 import { addCityEntry, leaveCityEntry } from './components/cityEntry';
-import { watchForOtherTab } from '@/game/core/worldStore';
+import { hasUnsavedPlay, watchForOtherTab, watchUnsavedPlay } from '@/game/core/worldStore';
 
 /** Always one of these alone: with the game unmounted there is no simulation, autosave or shortcut behind the others. */
 export default function Page() {
@@ -21,6 +21,16 @@ export default function Page() {
       window.removeEventListener('popstate', leaveCityEntry);
     };
   }, [screen]);
+
+  const unsaved = useSyncExternalStore(watchUnsavedPlay, hasUnsavedPlay, () => false);
+  // Not on the menu: whoever got there chose to lose it.
+  const asks = unsaved && screen !== 'home';
+  useEffect(() => {
+    if (!asks) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [asks]);
 
   const play = () => {
     addCityEntry();
