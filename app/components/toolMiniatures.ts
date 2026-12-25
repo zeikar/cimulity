@@ -219,7 +219,7 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
   },
   [Tool.TERRAIN_LEVEL](k) {
     block(k, 6);
-    mark(k, WHITE, [at(-20, -13), at(20, -13)], [at(-20, -21), at(-20, -5)], [at(20, -21), at(20, -5)]);
+    mark(k, WHITE, [at(-16, -13), at(16, -13)], [at(-16, -21), at(-16, -5)], [at(16, -21), at(16, -5)]);
   },
   [Tool.BULLDOZE](k) {
     ground(k, TILE_COLORS.dirt);

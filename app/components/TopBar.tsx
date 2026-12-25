@@ -62,8 +62,8 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
   // Paused, no speed is running: the frame marks the one that Play goes on with.
   const chosenSpeed = paused ? 'border-on! font-bold' : ON;
   const overlay = dataView === 'none' ? '' : `: ${DATA_VIEW_LABELS[dataView]}`;
-  const panelButton = (name: string, glyph: GlyphName, on: boolean, title: string, onClick: () => void, aria: React.AriaAttributes = {}, suffix = '') => (
-    <button className={`${BAR_BUTTON} xl:px-2.5 ${on ? ON : ''}`} title={title} aria-label={name + suffix} onClick={onClick} {...aria}>
+  const panelButton = (name: string, glyph: GlyphName, on: boolean, title: string, onClick: () => void, aria: React.AriaAttributes = {}, suffix = '', width = '') => (
+    <button className={`${BAR_BUTTON} xl:px-2.5 ${width} ${on ? ON : ''}`} title={title} aria-label={name + suffix} onClick={onClick} {...aria}>
       <Glyph name={glyph} />
       <span className="max-xl:hidden">{name}{suffix}</span>
     </button>
@@ -116,7 +116,8 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
       </div>
       <i className="order-2 h-1 basis-full sm:hidden" />
       <div className="order-4 flex gap-1">
-        {panelButton('Data', 'data', panel === 'data' || dataView !== 'none', 'Data: colour the map, hold a season', () => onPanel('data'), { 'aria-expanded': panel === 'data' }, overlay)}
+        {/* Always as wide as "Data: Land value", so that choosing a view pushes nothing. */}
+        {panelButton('Data', 'data', panel === 'data' || dataView !== 'none', 'Data: colour the map, hold a season', () => onPanel('data'), { 'aria-expanded': panel === 'data' }, overlay, 'xl:min-w-39')}
         {panelButton('Stats', 'stats', panel === 'stats', 'Stats: numbers and charts', () => onPanel('stats'), { 'aria-expanded': panel === 'stats' })}
         {/* The label stays "Mute" in both states: with "Unmute", a screen reader would say "Unmute, pressed". */}
         {panelButton('Mute', muted ? 'muted' : 'sound', muted, muted ? 'Turn sound on (M)' : 'Turn sound off (M)', onMuteToggle, { 'aria-pressed': muted })}

@@ -326,7 +326,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           onMenu={handleMenu}
         />
         {/* Tile info below the goal card keeps about half of a low window. */}
-        <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
+        <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
             <GoalCard status={milestone} unsaved={unsaved} reached={reachedMilestone} skyscraper={skyscraper} population={sim.population} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
