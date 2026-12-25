@@ -34,6 +34,7 @@ export default defineConfig({
         'game/core/taxes.ts',
         'game/core/blackout.ts',
         'game/core/milestones.ts',
+        'game/core/landmarks.ts',
         'game/core/nextStep.ts',
         'game/core/growthBlockers.ts',
         'game/core/migrationPace.ts',

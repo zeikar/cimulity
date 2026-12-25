@@ -36,7 +36,8 @@ import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
 import { lockedToolMessage, onToolbar, toolsUnlockedAt } from '@/app/hooks/milestoneStatus';
 import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
-import type { ToolGroup } from '@/app/hooks/toolInfo';
+import type { ToolCity, ToolGroup } from '@/app/hooks/toolInfo';
+import { isLandmark } from '@/game/core/StructureMap';
 import type { TaxRate } from '@/game/core/taxes';
 import { discardNewCity, getWorld, hasUnsavedPlay, saveWorld, watchUnsavedPlay } from '@/game/core/worldStore';
 
@@ -46,8 +47,13 @@ const IS_DEV = process.env.NODE_ENV === 'development';
 /** A click this close to the right edge of the map would be under a panel opened there. */
 const RIGHT_PANEL_ZONE = 300;
 
-/** How long the toolbar points out what a tier unlocked. */
+/** How long the toolbar points out a new tool. */
 const FRESH_MS = 10_000;
+
+/** Those a city has earned, or did before: they stand. */
+function earnedLandmarks(city: ToolCity): Tool[] {
+  return Object.values(Tool).filter((tool) => isLandmark(tool) && (city.landmarks.includes(tool) || onToolbar(tool, city, Tool.SELECT)));
+}
 
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
@@ -64,8 +70,10 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   /** Where the city got a skyscraper; null once dismissed or timed out. */
   const [skyscraper, setSkyscraper] = useState<TileCoord | null>(null);
-  /** What that tier unlocked and the player has not taken in hand yet. Not tied to the message, which can be dismissed. */
-  const [fresh, setFresh] = useState<{ tier: number; tools: readonly Tool[] } | null>(null);
+  /** What a tier unlocked or the city earned and the player has not taken in hand yet. Not tied to the message, which can be dismissed. `round` counts up with every new tool, whose time starts again. */
+  const [fresh, setFresh] = useState<{ round: number; tools: readonly Tool[] } | null>(null);
+  /** The landmarks not to point out any more: a button can go and come back. */
+  const knownLandmarksRef = useRef<readonly Tool[]>(earnedLandmarks(sim));
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
   const [plan, setPlan] = useState<ActionPlan | null>(null);
   const [refused, setRefused] = useState<{ plan: ActionPlan; screen: ScreenCoord } | null>(null);
@@ -121,15 +129,23 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     if (IS_DEV) setFps(value);
   }, []);
 
-  const handleSimUpdate = useCallback((update: TickUpdate) => {
+  // A locked tool can be in hand already, and then needs no pointing out.
+  const pointOut = (tools: readonly Tool[]) => setFresh((prev) => ({ round: (prev?.round ?? 0) + 1, tools: [...(prev?.tools ?? []), ...tools.filter((tool) => tool !== currentTool)] }));
+
+  const handleSimUpdate = (update: TickUpdate) => {
     setSim(update);
+    const earned = earnedLandmarks(update).filter((tool) => !knownLandmarksRef.current.includes(tool));
+    if (earned.length > 0) {
+      knownLandmarksRef.current = [...knownLandmarksRef.current, ...earned];
+      pointOut(earned);
+    }
     // In the same event, not in an effect after it: a state-setting effect on every tick made fast building raise React error #185.
     setHistory((prev) => nextHistory(prev, sampleOf(update)));
     setInspect((prev) => {
       const info = prev && inspectTile(getWorld(), prev.info);
       return info && { ...prev, info };
     });
-  }, []);
+  };
 
   // A SELECT click sends a snapshot and where it was; a non-SELECT click sends null, which dismisses the panel.
   const handleTileInspect = useCallback((info: TileInfo | null, screen: ScreenCoord) => {
@@ -152,16 +168,16 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const handleMilestone = (tier: number) => {
     setReachedMilestone(tier);
-    // A locked tool can be in hand already, and then needs no pointing out.
-    setFresh({ tier, tools: toolsUnlockedAt(tier).filter((tool) => tool !== currentTool) });
+    // A landmark is new when it is earned.
+    pointOut(toolsUnlockedAt(tier).filter((tool) => !isLandmark(tool)));
   };
 
-  const freshTier = fresh?.tier;
+  const freshRound = fresh?.round;
   useEffect(() => {
-    if (freshTier === undefined) return;
+    if (freshRound === undefined) return;
     const timer = setTimeout(() => setFresh(null), FRESH_MS);
     return () => clearTimeout(timer);
-  }, [freshTier]);
+  }, [freshRound]);
 
   // Dismiss the inspector panel when switching to a non-SELECT tool, so a
   // build tool (even without clicking) hides stale tile info. Shared by the
@@ -176,7 +192,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const handleGroup = (group: ToolGroup) => {
     // A key can take a tool in hand that the toolbar does not show yet, and then the group must still lead to the ones it has.
-    const shown = TOOL_GROUPS.find(({ name }) => name === group)!.tools.filter((tool) => onToolbar(tool, sim.milestone));
+    const shown = TOOL_GROUPS.find(({ name }) => name === group)!.tools.filter((tool) => onToolbar(tool, sim, currentTool));
     if (shown.includes(currentTool)) return;
     handleToolChange(shown.find((tool) => tool === lastToolsRef.current[group]) ?? shown[0]);
   };
@@ -231,7 +247,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   }, []);
 
   const { labor, budget, migration, milestone } = cityStatus(sim, statsSamples);
-  const lockedText = lockedToolMessage(currentTool, sim.population, sim.milestone, sim.missingForNext);
+  const lockedText = lockedToolMessage(currentTool, sim, sim.missingForNext);
 
   const services = dataView === 'services' && currentTool === Tool.SELECT
     ? servicesStrip(hovered && inspectTile(getWorld(), hovered), inspect?.info ?? null)

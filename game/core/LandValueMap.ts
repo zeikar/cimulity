@@ -9,7 +9,7 @@
  *   - service coverage   (weight 0.50, the AVERAGE of the four services' normalized
  *                         coverage — police, fire, hospital, school).
  *   - amenity proximity  (additive +PARK_BOOST_MAX = 0.25, Chebyshev distance to a park
- *                         within radius 4 or a central station within
+ *                         within radius 4 (6 with a Botanical Garden) or a central station within
  *                         CENTRAL_STATION_RADIUS = 8; the strongest one wins, never a sum).
  *   - road congestion    (subtractive −CONGESTION_PENALTY_MAX = 0.20, the strongest
  *                         distance-weighted congestion among ROAD tiles within radius 6).
@@ -40,6 +40,8 @@ import { TileType, isZoneType } from './Tile';
 
 const ROAD_RADIUS = 6;
 export const PARK_RADIUS = 4; // tunable
+/** The same in a city with a Botanical Garden. */
+export const GARDEN_PARK_RADIUS = 6;
 const PARK_BOOST_MAX = 0.25; // tunable
 const ROAD_WEIGHT = 0.40;      // tunable
 const DIVERSITY_WEIGHT = 0.10; // tunable
@@ -98,12 +100,18 @@ export function workplaceScores(lots: Iterable<Rect>, w: number, h: number): Flo
   return scores;
 }
 
-/** Per tile, what the strongest single park or central station gives; they never add up. 64 bits, because rounding would shift land value. */
-export function amenityScores(structures: Iterable<Structure>, w: number, h: number): Float64Array {
+/** How far every park of a city with these structures reaches. */
+export function parkRadius(structures: Iterable<Structure>): number {
+  for (const { type } of structures) if (type === 'botanical_garden') return GARDEN_PARK_RADIUS;
+  return PARK_RADIUS;
+}
+
+/** Per tile, what the strongest single park, which reaches `parks` tiles, or central station gives; they never add up. 64 bits, because rounding would shift land value. */
+export function amenityScores(structures: Iterable<Structure>, w: number, h: number, parks: number): Float64Array {
   const scores = new Float64Array(w * h);
   for (const { type, footprint } of structures) {
     if (type !== 'park' && type !== 'central_station') continue;
-    const radius = type === 'park' ? PARK_RADIUS : CENTRAL_STATION_RADIUS;
+    const radius = type === 'park' ? parks : CENTRAL_STATION_RADIUS;
     for (const { x, y } of footprint) spread(scores, { x, y, w: 1, h: 1 }, radius, w, h);
   }
   return scores;
@@ -196,7 +204,7 @@ export class LandValueMap {
     }
 
     // Stage 3: proximity to amenities, shops and industry.
-    const amenities = amenityScores(structures.iterStructures(), w, h);
+    const amenities = amenityScores(structures.iterStructures(), w, h, parkRadius(structures.iterStructures()));
 
     const shopScores = workplaceScores(workplaceLots(map, 'commercial'), w, h);
     const industryScores = workplaceScores(workplaceLots(map, 'industrial'), w, h);

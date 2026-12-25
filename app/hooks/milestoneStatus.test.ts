@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil, toolsUnlockedAt } from './milestoneStatus';
+import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
+import type { ToolCity } from './toolInfo';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
@@ -270,7 +271,7 @@ describe('milestoneMessage', () => {
     [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', /^Build all five near your homes\..*at least 25% of all four services reach them\.$/],
     [2, 'Your village is now a', 'Town!', [Tool.PARK], 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\..* Shops within 4 tiles help homes too, and industry that close holds them back\.$/],
     [3, 'Your town is now a', 'City!', [Tool.CENTRAL_STATION, Tool.RAIL], 'Unlocked: Central Station and Rail.', /^Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare\. Tall buildings cost more to serve\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
-    [4, 'Your city is now a', 'Metropolis!', [], 'Services now reach 27 tiles along the road instead of 18.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by your busiest roads \(Data, Traffic\)\. Jobs, services and parks keep people happy\. Shaping land now costs 150 a tile\.$/],
+    [4, 'Your city is now a', 'Metropolis!', LANDMARKS, 'Unlocked: Botanical Garden and Sky Tower.', /^Earn a landmark and its button appears\. The Garden asks for parks near 2,000 residents, and then every park reaches 6 tiles instead of 4\. The Sky Tower asks for 400 jobs in skyscrapers, and buildings near it grow denser\. A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Services now reach 27 tiles along the road instead of 18\. Shaping land now costs 150 a tile\.$/],
     [5, 'Your metropolis is now a', 'Megacity!', [], 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
   ])('tier %i', (to, lead, tier, unlocks, gives, body) => {
     expect(milestoneMessage(to, MILESTONES[to].population)).toEqual({ lead, tier, unlocks, gives, body: expect.stringMatching(body) });
@@ -305,49 +306,66 @@ describe('skyscraperMessage', () => {
 });
 
 describe('locked tools', () => {
+  const city = (population: number, milestone: number, rest: Partial<ToolCity> = {}): ToolCity =>
+    ({ population, milestone, centralStations: 0, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 }, ...rest });
+  const EARNED = { landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 } };
+
   it('names the next tier with live progress', () => {
-    expect(lockedToolMessage(Tool.POLICE_STATION, 35, 0, [])).toBe('Police unlocks at Village: population 35 / 60.');
+    expect(lockedToolMessage(Tool.POLICE_STATION, city(35, 0), [])).toBe('Police unlocks at Village: population 35 / 60.');
   });
 
   it('adds the buildings the next tier still waits for', () => {
-    expect(lockedToolMessage(Tool.PARK, 315, 1, ['fire_station', 'school'])).toBe(
+    expect(lockedToolMessage(Tool.PARK, city(315, 1), ['fire_station', 'school'])).toBe(
       'Park unlocks at Town: population 315 / 300. Town also needs: Fire, School.',
     );
   });
 
   it('says the same of Rail, which the toolbar shows only from City on and which no tier asks for', () => {
-    expect(lockedToolMessage(Tool.RAIL, 35, 0, [])).toBe('Rail unlocks at City, after Town.');
-    expect(lockedToolMessage(Tool.RAIL, 640, 2, ['park'])).toBe('Rail unlocks at City: population 640 / 800. City also needs: Park.');
-    expect(lockedToolMessage(Tool.RAIL, 800, CITY, [])).toBeNull();
-    expect(MILESTONES.map((_, tier) => onToolbar(Tool.RAIL, tier))).toEqual([false, false, false, true, true, true]);
-    expect(Object.values(Tool).filter((tool) => !onToolbar(tool, 0))).toEqual([...LANDMARKS, Tool.RAIL]);
+    expect(lockedToolMessage(Tool.RAIL, city(35, 0), [])).toBe('Rail unlocks at City, after Town.');
+    expect(lockedToolMessage(Tool.RAIL, city(640, 2), ['park'])).toBe('Rail unlocks at City: population 640 / 800. City also needs: Park.');
+    expect(lockedToolMessage(Tool.RAIL, city(800, CITY), [])).toBeNull();
+    expect(MILESTONES.map((_, tier) => onToolbar(Tool.RAIL, city(0, tier), Tool.SELECT))).toEqual([false, false, false, true, true, true]);
+    expect(Object.values(Tool).filter((tool) => !onToolbar(tool, city(0, 0), Tool.SELECT))).toEqual([...LANDMARKS, Tool.RAIL]);
     expect(missingForNext(CITY, [])).toEqual(['central_station']);
   });
 
-  it('says of a landmark at every tier that it cannot be built yet, and no card or toolbar names one', () => {
-    MILESTONES.forEach((_, tier) => {
-      expect(LANDMARKS.map((tool) => lockedToolMessage(tool, 9000, tier, []))).toEqual(['Botanical Garden cannot be built yet.', 'Sky Tower cannot be built yet.']);
-      for (const tool of LANDMARKS) expect([onToolbar(tool, tier), toolsUnlockedAt(tier).includes(tool)]).toEqual([false, false]);
-    });
+  it('a landmark has a button from when it is earned until it stands, and always while it is in hand', () => {
+    const shown = (at: ToolCity, held: Tool = Tool.SELECT) => LANDMARKS.map((tool) => onToolbar(tool, at, held));
+    expect(MILESTONES.map((_, tier) => shown(city(3000, tier, EARNED)))).toEqual([0, 1, 2, 3, 4, 5].map((tier) => [tier >= METROPOLIS, tier >= METROPOLIS]));
+    expect(shown(city(3000, METROPOLIS))).toEqual([false, false]);
+    expect(shown(city(3000, METROPOLIS, { landmarkProgress: { skyscraperJobs: 400, parkResidents: 1999 } }))).toEqual([false, true]);
+    expect(shown(city(3000, METROPOLIS, { ...EARNED, landmarks: ['sky_tower'] }))).toEqual([true, false]);
+    // By its key, whatever the city lacks.
+    for (const at of [city(0, 0), city(3000, METROPOLIS), city(3000, METROPOLIS, { ...EARNED, landmarks: ['sky_tower'] })]) expect(shown(at, Tool.SKY_TOWER)[1]).toBe(true);
+  });
+
+  it('says of a landmark which tier it waits for, then what it asks for, then that it stands', () => {
+    const says = (at: ToolCity) => LANDMARKS.map((tool) => lockedToolMessage(tool, at, []));
+    expect(says(city(35, 0))).toEqual(['Botanical Garden unlocks at Metropolis, after City.', 'Sky Tower unlocks at Metropolis, after City.']);
+    expect(says(city(3000, METROPOLIS, { landmarkProgress: { skyscraperJobs: 212, parkResidents: 1340 } }))).toEqual([
+      'Botanical Garden needs parks near 2,000 residents (1,340 now).', 'Sky Tower needs 400 jobs in skyscrapers (212 now).',
+    ]);
+    expect(says(city(3000, METROPOLIS, EARNED))).toEqual([null, null]);
+    expect(says(city(3000, METROPOLIS, { ...EARNED, landmarks: ['botanical_garden'] }))).toEqual(['Botanical Garden stands already: a city has only one.', null]);
   });
 
   it('gives only the order for a later tier', () => {
-    expect(lockedToolMessage(Tool.CENTRAL_STATION, 35, 0, ['power_plant'])).toBe('Central Station unlocks at City, after Town.');
-    expect(lockedToolMessage(Tool.PARK, 35, 0, [])).toBe('Park unlocks at Town, after Village.');
+    expect(lockedToolMessage(Tool.CENTRAL_STATION, city(35, 0), ['power_plant'])).toBe('Central Station unlocks at City, after Town.');
+    expect(lockedToolMessage(Tool.PARK, city(35, 0), [])).toBe('Park unlocks at Town, after Village.');
   });
 
   it('is null for a tool that can be used', () => {
-    expect(lockedToolMessage(Tool.POLICE_STATION, 0, 1, ALL_SERVICES)).toBeNull();
-    expect(lockedToolMessage(Tool.POWER_PLANT, 0, 0, [])).toBeNull();
+    expect(lockedToolMessage(Tool.POLICE_STATION, city(0, 1), ALL_SERVICES)).toBeNull();
+    expect(lockedToolMessage(Tool.POWER_PLANT, city(0, 0), [])).toBeNull();
     for (const tool of [Tool.SELECT, Tool.ROAD, Tool.BULLDOZE, Tool.ZONE_RESIDENTIAL, Tool.TERRAIN_LEVEL]) {
-      expect(lockedToolMessage(tool, 0, 0, [])).toBeNull();
+      expect(lockedToolMessage(tool, city(0, 0), [])).toBeNull();
     }
   });
 
   it('toolLockedUntil names the tier until it is reached', () => {
     expect(toolLockedUntil(Tool.POLICE_STATION, 0)).toBe('Village');
     expect(toolLockedUntil(Tool.POLICE_STATION, 1)).toBeNull();
-    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null && !LANDMARKS.includes(tool))).toHaveLength(8);
+    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(10);
     expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, CITY) !== null)).toEqual(LANDMARKS);
   });
 });

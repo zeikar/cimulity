@@ -1,10 +1,10 @@
 /** What the map shows before a click must be what stands there after it. So every ghost is compared with the structure of the real click. */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container, Sprite, type Graphics } from 'pixi.js';
+import * as landmarks from '../core/landmarks';
 import { METROPOLIS } from '../core/milestones';
 import { createRng } from '../core/prng';
-import { isLandmark } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from '../render/cityView';
@@ -25,7 +25,7 @@ import { plannedBuildings } from './plannedBuildings';
 vi.mock('pixi.js', async (load) => ({ ...(await load<typeof import('pixi.js')>()), AlphaFilter: class {} }));
 
 const SIZE = 24;
-const TOOLS = [Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.PARK, Tool.CENTRAL_STATION] as const;
+const TOOLS = [Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.PARK, Tool.CENTRAL_STATION, Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER] as const;
 const NO_TILES = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: [], muted: false, standardColor: 0 };
 
 function rich(size = SIZE): World {
@@ -57,8 +57,16 @@ const looksOf = (world: World, direction: Direction) => {
     [structure.id, { id: structure.id, anchor: structure.anchor, look: drawingKey(structure, placeOf(city, structure)) }] as const));
 };
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** These towns have nobody in them. */
+const earnLandmarks = () => vi.spyOn(landmarks, 'landmarkReady').mockReturnValue(true);
+
 describe('plannedBuildings', () => {
   it('are those that the click puts up: the same place, look, variant and joins, from every side', () => {
+    earnLandmarks();
     const random = createRng(43);
     const seen = new Set<string>();
     let built = 0;
@@ -91,6 +99,7 @@ describe('plannedBuildings', () => {
   });
 
   it('are drawn where the building will stand, on the ground as it will be', () => {
+    earnLandmarks();
     const random = createRng(7);
     let shaped = 0;
     for (let round = 0; round < 80; round++) {
@@ -155,7 +164,7 @@ describe('plannedBuildings', () => {
     const world = rich();
     const at = { x: 5, y: 5 };
     for (const tool of Object.values(Tool)) {
-      if (tool === Tool.SELECT || isLandmark(tool)) continue;
+      if (tool === Tool.SELECT) continue;
       expect([tool, plannedBuildings(planAction(tool, at, at, world)) !== null]).toEqual([tool, (TOOLS as readonly Tool[]).includes(tool)]);
       expect(plannedBuildings(planAction(tool, { x: -3, y: 5 }, { x: -3, y: 5 }, world))).toBeNull();
     }

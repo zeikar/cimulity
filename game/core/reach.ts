@@ -8,7 +8,7 @@ import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { isDowntown } from './downtown';
-import { amenityScores, workplaceLots, workplaceScores } from './LandValueMap';
+import { amenityScores, parkRadius, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { propagateServiceCoverage } from './serviceCoveragePropagation';
@@ -56,7 +56,7 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
   return { harms, gains, shared, buildings };
 }
 
-/** What `own`, standing or planned, reaches; null for power plants and landmarks. */
+/** What `own`, standing or planned, reaches; null for power plants, and for the Botanical Garden, which changes every park wherever it stands. */
 export function reachOfStructure(world: World, own: Structure): Reach | null {
   const map = world.getMap();
   const width = map.getWidth();
@@ -68,8 +68,11 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
   switch (type) {
     case 'power_plant':
     case 'botanical_garden':
-    case 'sky_tower':
       return null;
+    case 'sky_tower': {
+      const [mine, theirs] = groups.map((group): Strength => (x, y) => Number(isDowntown({ iterStructures: () => group }, x, y)));
+      return compare(world, mine, theirs);
+    }
     case 'water_tower': {
       const [mine, theirs] = sources.map((isSource) => {
         const watered = propagateThroughRoadNetwork(map, all, isRoad, isSource);
@@ -80,7 +83,7 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
     case 'park':
     case 'central_station': {
       const [mine, theirs] = groups.map((group) => {
-        const scores = amenityScores(group, width, map.getHeight());
+        const scores = amenityScores(group, width, map.getHeight(), parkRadius(others));
         return (x: number, y: number) => scores[y * width + x];
       });
       if (type === 'park') return compare(world, mine, theirs);

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { isLandmark, isStructureType, structureFootprintSize, StructureMap } from './StructureMap';
+import { isLandmark, isStructureType, landmarksIn, structureFootprintSize, StructureMap } from './StructureMap';
+import { footprintCells } from './zoneGrowth';
 
 function make2x2Footprint(ox: number, oy: number) {
   return [
@@ -17,6 +18,14 @@ describe('landmarks', () => {
       expect(structureFootprintSize(type)).toEqual({ w: 3, h: 3 });
     }
     for (const type of ['central_station', 'park', 'road', '']) expect(isLandmark(type)).toBe(false);
+  });
+
+  it('are found among the structures', () => {
+    const structures = new StructureMap(8, 8);
+    structures.addStructure({ type: 'park', anchor: { x: 7, y: 7 }, footprint: [{ x: 7, y: 7 }] });
+    expect(landmarksIn(structures.iterStructures())).toEqual([]);
+    structures.addStructure({ type: 'sky_tower', anchor: { x: 0, y: 0 }, footprint: footprintCells({ x: 0, y: 0, w: 3, h: 3 }) });
+    expect(landmarksIn(structures.iterStructures())).toEqual(['sky_tower']);
   });
 });
 

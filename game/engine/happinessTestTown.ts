@@ -9,8 +9,11 @@
 import { afterEach, expect } from 'vitest';
 import { World } from '../core/World';
 import type { Building } from '../core/Building';
+import type { Rect } from '../core/buildingFootprint';
 import { NEUTRAL_HAPPINESS } from '../core/migrationPace';
-import { CITY } from '../core/milestones';
+import { CITY, METROPOLIS } from '../core/milestones';
+import { createTile, type TileType } from '../core/Tile';
+import { footprintCells } from '../core/zoneGrowth';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag } from './CommandDispatcher';
 
@@ -82,6 +85,19 @@ export function zoneBlock(world: World, i: number): void {
   const x = 2 + 5 * (i % 4);
   const y = 2 + 5 * Math.floor(i / 4);
   executeDrag(ZONES[BLOCKS[i]], { x, y }, { x: x + 3, y: y + 3 }, world);
+}
+
+/** 2,000 people near a park and 400 jobs in skyscrapers, just enough for both landmarks, on 14x6 tiles of open ground from `x`, `y`. */
+export function earnLandmarks(world: World, x: number, y: number): void {
+  world.setMilestone(METROPOLIS);
+  const add = (type: Building['type'], rect: Rect) => {
+    const footprint = footprintCells(rect);
+    for (const cell of footprint) world.getMap().setTile(cell.x, cell.y, createTile(cell.x, cell.y, `zone_${type}` as TileType));
+    expect(world.getMap().getBuildings().addBuilding({ type, footprint, anchor: { x: rect.x, y: rect.y }, level: 5, density: 2, age: 0, abandoned: false, frontage: 'S', structureRect: rect })).not.toBeNull();
+  };
+  for (const row of [y, y + 4]) for (let i = 0; i < 5; i++) add('residential', { x: x + 2 * i, y: row, w: 2, h: 2 });
+  for (const i of [10, 12]) add('commercial', { x: x + i, y, w: 2, h: 2 });
+  place(world, Tool.PARK, x + 4, y + 3);
 }
 
 /** Everything unlocked and paid for: streets, all services, and the first `blocks` blocks zoned. */

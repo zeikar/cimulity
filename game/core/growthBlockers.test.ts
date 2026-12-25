@@ -66,14 +66,14 @@ describe('growthBlockers', () => {
     expect(growthBlockers(world, home)).toEqual(['abandoned', 'road', 'power', 'unpaid', 'water', 'police', 'fire', 'hospital', 'school', 'land-value', 'demand']);
   });
 
-  it('asks for more demand before the last level gets denser, unless a central station is near', () => {
+  it.each([['central_station', 2], ['sky_tower', 3]] as const)('asks for more demand before the last level gets denser, unless a %s is near', (type, side) => {
     const { world, home } = readyHome({ level: 5 });
     const bar = DENSITY_DEMAND_BAR.residential;
     const demand = vi.spyOn(world, 'getDemand').mockReturnValue({ residential: bar, commercial: 0, industrial: 0 });
     expect(growthBlockers(world, home)).toEqual([]);
     demand.mockReturnValue({ residential: bar - 0.01, commercial: 0, industrial: 0 });
     expect(growthBlockers(world, home)).toEqual(['density-demand']);
-    world.getStructureMap().addStructure({ type: 'central_station', anchor: { x: 0, y: 0 }, footprint: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }] });
+    world.getStructureMap().addStructure({ type, anchor: { x: 0, y: 0 }, footprint: footprintCells({ x: 0, y: 0, w: side, h: side }) });
     expect(growthBlockers(world, home)).toEqual([]);
   });
 

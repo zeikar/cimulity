@@ -3,9 +3,10 @@
  * every reach is compared with the maps of the simulation before and after the real click.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { doorOf, type Building } from '../core/Building';
 import { isDowntown } from '../core/downtown';
+import * as landmarks from '../core/landmarks';
 import { reachAt } from '../core/reach';
 import type { Reach } from '../core/reach';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
@@ -16,8 +17,12 @@ import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import type { TileCoord } from '../types/coordinates';
 import { executeDrag, planAction } from './CommandDispatcher';
-import { CITY, buildings, flatWorld, place, run, streets, zoneBlock } from './happinessTestTown';
+import { CITY, buildings, earnLandmarks, flatWorld, place, run, streets, zoneBlock } from './happinessTestTown';
 import { plannedReach } from './reach';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** Streets with power and small buildings on most blocks; no water, service, park or station. */
 function town(milestone = CITY): World {
@@ -221,6 +226,38 @@ describe('parks and stations', () => {
     expect(gainers.some(atDoor((x, y) => before.get(`${x},${y}`)!.downtown))).toBe(true);
     expect(reach.gains.some(({ x, y }) => read(x, y).value === before.get(`${x},${y}`)!.value)).toBe(true);
     expect(reach.shared.length).toBeGreaterThan(0);
+  });
+});
+
+describe('landmarks', () => {
+  it('a Sky Tower reaches what is then downtown, also once it stands, and shares what a station reaches', () => {
+    // This town is too small to earn one.
+    vi.spyOn(landmarks, 'landmarkReady').mockReturnValue(true);
+    const world = town(METROPOLIS);
+    const at = { x: 22, y: 5 };
+    const downtown = (x: number, y: number) => isDowntown(world.getStructureMap(), x, y);
+    const plan = planned(world, Tool.SKY_TOWER, at);
+    expectSame(plan, sinceClick(world, Tool.SKY_TOWER, at, downtown, atDoor(downtown)));
+    expect(keys(plan!.gains)).toContain('10,5');
+    expect(keys(plan!.gains)).not.toContain('9,5');
+    expect(reachAt(world, at)).toEqual(plan);
+    place(world, Tool.CENTRAL_STATION, 22, 1);
+    expect(reachAt(world, at)!.shared.length).toBeGreaterThan(0);
+  });
+
+  it('a Botanical Garden colours nothing itself, and every park then reaches 6 tiles, planned or standing', () => {
+    const world = flatWorld();
+    world.setMoney(10_000_000);
+    earnLandmarks(world, 0, 0);
+    const [at, park] = [{ x: 22, y: 0 }, { x: 14, y: 16 }];
+    expect(planned(world, Tool.PARK, park)!.gains).toHaveLength(9 * 9);
+    expect(planned(world, Tool.BOTANICAL_GARDEN, at)).toBeNull();
+    place(world, Tool.BOTANICAL_GARDEN, at.x, at.y);
+    expect(reachAt(world, at)).toBeNull();
+    const reach = planned(world, Tool.PARK, park);
+    expect(reach!.gains).toHaveLength(13 * 13);
+    place(world, Tool.PARK, park.x, park.y);
+    expect(reachAt(world, park)).toEqual(reach);
   });
 });
 

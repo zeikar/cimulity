@@ -1,13 +1,13 @@
 // tileText: what the panel for a clicked tile says, by kind of tile, and the strip of the Services view. Pure, so the wording stays under test.
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
-import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
+import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
-import { PARK_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN } from '@/game/core/LandValueMap';
+import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN } from '@/game/core/LandValueMap';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
-import type { StructureType } from '@/game/core/StructureMap';
+import { isLandmark, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
 import { structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
@@ -66,20 +66,21 @@ function serviceEffect(milestone: number): string {
   return `Buildings need ${NEEDED_COVER} cover from it to grow. Cover runs along roads and fades: it is enough up to ${serviceReach(milestone)} tiles away.`;
 }
 
-const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number) => string> = {
+/** `parks` is TileInfo.parkRadius. */
+const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number) => string> = {
   power_plant: () => 'Powers buildings beside every road connected to it.',
   water_tower: () => 'Brings water to buildings beside every road connected to it.',
   police_station: serviceEffect,
   fire_station: serviceEffect,
   hospital: serviceEffect,
   school: serviceEffect,
-  park: () => `Raises land value within ${PARK_RADIUS} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
+  park: (_, parks) => `Raises land value within ${parks} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
   central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
-  botanical_garden: () => 'A landmark of your city.',
-  sky_tower: () => 'A landmark of your city.',
+  botanical_garden: () => `Every park in the city reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`,
+  sky_tower: () => `Within ${SKY_TOWER_RADIUS} tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.`,
 };
 
-/** The reach of the first two is a distance, and a landmark only stands there; everything else works through a road. */
+/** What they do reaches a distance, or in the case of the Botanical Garden the whole city; everything else works through a road. */
 const WORKS_WITHOUT_ROAD: ReadonlySet<StructureType> = new Set<StructureType>(['park', 'central_station', 'botanical_garden', 'sky_tower']);
 
 /** Null when traffic takes nothing. Never "0%", which would say so. */
@@ -115,7 +116,7 @@ function landValueHint(info: TileInfo, { type, lotWidth }: TileBuildingInfo, nee
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing.
   if (type === 'residential' && lotWidth === 1 && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
-  if (toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${PARK_RADIUS} tiles raises it.`;
+  if (toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;
   return 'Better service cover raises it.';
 }
 
@@ -203,18 +204,19 @@ function stationLines(rail: NonNullable<TileInfo['structure']>['rail']): TileTex
   return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
 }
 
-function structureText({ type, connected, rail }: NonNullable<TileInfo['structure']>, milestone: number): Omit<TileText, 'note'> {
+function structureText({ type, connected, rail }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
   return {
     title: TOOL_INFO[type].name,
     lines: [
       ...(connected || WORKS_WITHOUT_ROAD.has(type) ? [] : [{ tone: 'warn' as const, text: 'Not connected. Put a road next to it.' }]),
-      { tone: 'plain', text: STRUCTURE_EFFECTS[type](milestone) },
+      { tone: 'plain', text: STRUCTURE_EFFECTS[type](milestone, parks) },
       ...stationLines(rail),
+      ...(isLandmark(type) && !connected ? [{ tone: 'plain' as const, text: 'Dark at night: no road with power beside it.' }] : []),
     ],
     checks: null,
     facts: [
       ...(rail?.joined ? [{ label: 'Take the train here', value: formatNumber(rail.riders) }] : []),
-      { label: 'Upkeep', value: `${formatNumber(structureUpkeep(type))} a month` },
+      { label: 'Upkeep', value: isLandmark(type) ? 'none' : `${formatNumber(structureUpkeep(type))} a month` },
     ],
   };
 }
@@ -264,7 +266,7 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
 export function tileText(info: TileInfo, milestone: number): TileText {
   const { building, structure } = info;
   const at = `Tile ${info.x}, ${info.y}`;
-  if (building === null) return { note: at, ...(structure === null ? groundText(info) : structureText(structure, milestone)) };
+  if (building === null) return { note: at, ...(structure === null ? groundText(info) : structureText(structure, milestone, info.parkRadius)) };
   // An abandoned building keeps its capacity, but nobody is in it.
   const people = `${formatNumber(building.abandoned ? 0 : building.capacity)} ${building.type === 'residential' ? 'residents' : 'jobs'}`;
   return { note: `${at}. ${people}`, ...buildingText(info, building, milestone) };

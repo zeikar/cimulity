@@ -14,7 +14,8 @@ import type { TileCoord } from '../types/coordinates';
 import type { World } from '../core/World';
 import type { ToolCommand } from './ToolCommand';
 import type { StructureType } from '../core/StructureMap';
-import { isLandmark, isStructureType, structureFootprintSize } from '../core/StructureMap';
+import { isLandmark, isStructureType, landmarksIn, structureFootprintSize } from '../core/StructureMap';
+import { landmarkProgress, landmarkReady } from '../core/landmarks';
 import { requiredMilestone } from '../core/milestones';
 import { gradeBuilding, gradeRoad, gradeLand, isStructuredCell } from './grading';
 
@@ -311,8 +312,8 @@ export function powerPlantFootprint(anchor: TileCoord): TileCoord[] {
 /**
  * Shared placement validator for any service structure (power plant, water
  * tower, police station). Identical rules for every structure type — only the
- * footprint size and the unlocking milestone (via the type) differ — so all structure tools share one body
- * to prevent drift.
+ * footprint size, the unlocking milestone (via the type) and what a city must have earned for a landmark
+ * differ — so all structure tools share one body to prevent drift.
  */
 function classifyStructurePlacement(
   world: World,
@@ -320,15 +321,16 @@ function classifyStructurePlacement(
   y: number,
   type: StructureType,
 ): 'emit' | Refusal {
-  // No rule says yet how a city earns one. Those of a save stand.
-  if (isLandmark(type)) return 'locked';
   if (requiredMilestone(type) > world.getMilestone()) return 'locked';
   const map = world.getMap();
+  const structures = world.getStructureMap();
+  // Before any look at the ground, or its price would be named for what cannot be built.
+  if (isLandmark(type) && (landmarksIn(structures.iterStructures()).includes(type) || !landmarkReady(type, landmarkProgress(map, structures)))) return 'locked';
   const cells = structureFootprint({ x, y }, type);
   if (cells.some((c) => !map.getTile(c.x, c.y))) return 'off-map';
   for (const { x: cx, y: cy } of cells) {
     if (map.getBuildings().getBuildingAt(cx, cy) !== null) return 'building';
-    if (world.getStructureMap().getStructureAt(cx, cy) !== null) return 'building';
+    if (structures.getStructureAt(cx, cy) !== null) return 'building';
     if (world.getRails().has(cx, cy)) return 'track';
     const { type: ground } = map.getTile(cx, cy)!;
     if (ground === TileType.ROAD) return 'road';

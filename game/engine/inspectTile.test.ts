@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { World } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import { inspectTile } from './inspectTile';
-import { executeClick, executeDrag } from './CommandDispatcher';
+import { applyCommands, executeClick, executeDrag } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 
@@ -650,6 +650,25 @@ describe('inspectTile', () => {
     expect(inspectTile(world, { x: 2, y: 2 })!.structure!.connected).toBe(false);
     executeClick(Tool.ROAD, { x: 4, y: 3 }, world);
     expect(inspectTile(world, { x: 2, y: 2 })!.structure!.connected).toBe(true);
+  });
+
+  it('reports of a landmark whether a road with power touches it, which lights it, and how far parks reach', () => {
+    const world = makeWorld(8);
+    const at = { x: 2, y: 2 };
+    const look = () => {
+      const { structure, parkRadius } = inspectTile(world, at)!;
+      return [structure?.connected, parkRadius];
+    };
+    expect(look()).toEqual([undefined, 4]);
+    world.setMoney(1_000_000);
+    applyCommands([{ kind: 'place-structure', ...at, structureType: 'botanical_garden' }], world);
+    expect(look()).toEqual([false, 6]);
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 7, y: 5 }, world);
+    expect(look()).toEqual([false, 6]);
+    executeClick(Tool.POWER_PLANT, { x: 0, y: 6 }, world);
+    expect(look()).toEqual([true, 6]);
+    executeClick(Tool.BULLDOZE, at, world);
+    expect(look()).toEqual([undefined, 4]);
   });
 
   it('reports the congestion of a road tile and none beside it', () => {

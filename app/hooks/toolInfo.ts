@@ -2,10 +2,12 @@
 // upkeep and what it does. The numbers come from the constants the simulation uses.
 
 import type { BuildingType } from '@/game/core/Building';
-import { PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
-import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
+import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
+import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
+import type { LandmarkProgress } from '@/game/core/landmarks';
 import { METROPOLIS } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
+import type { LandmarkType } from '@/game/core/StructureMap';
 import { BULLDOZE_COST, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
@@ -23,6 +25,9 @@ export interface ToolCity {
   /** Tier, an index into MILESTONES. */
   milestone: number;
   population: number;
+  /** Those that stand. */
+  landmarks: readonly LandmarkType[];
+  landmarkProgress: LandmarkProgress;
 }
 
 export interface ToolInfo {
@@ -52,9 +57,9 @@ export function listNames(names: readonly string[]): string {
   return names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** A price on a toolbar button, which has room for six characters: "36,000", then "108K" and "2.2M". */
+/** A price on a toolbar button, where ten buildings on a phone leave room for five characters: "4,000", then "36K", "108K" and "2.2M". */
 export function shortPrice(cost: number): string {
-  return cost < 100_000 ? formatNumber(cost) : cost.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+  return cost < 10_000 ? formatNumber(cost) : cost.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 }
 
 /** What a tool costs: "5" or "800, then 160 a month", with `unit` after the price. */
@@ -68,7 +73,7 @@ function zone(name: string, use: string): ToolInfo {
 
 function building(tool: Tool, name: string, effect: (city: ToolCity) => string): ToolInfo {
   if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
-  const cost = ({ centralStations }: ToolCity) => structureCost(tool, centralStations);
+  const cost = ({ centralStations, landmarks }: ToolCity) => structureCost(tool, centralStations, landmarks.length);
   const upkeep = structureUpkeep(tool);
   return { name, group: 'Buildings', cost, upkeep, description: (city) => `${priceText(cost(city), upkeep)}. ${effect(city)}` };
 }
@@ -107,10 +112,10 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.FIRE_STATION]: building(Tool.FIRE_STATION, 'Fire', service),
   [Tool.HOSPITAL]: building(Tool.HOSPITAL, 'Hospital', service),
   [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', service),
-  [Tool.PARK]: building(Tool.PARK, 'Park', () => `Raises land value within ${PARK_RADIUS} tiles.`),
+  [Tool.PARK]: building(Tool.PARK, 'Park', ({ landmarks }) => `Raises land value within ${landmarks.includes('botanical_garden') ? GARDEN_PARK_RADIUS : PARK_RADIUS} tiles.`),
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`), short: 'Station' },
-  [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => 'A landmark of your city.'), short: 'Garden' },
-  [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => 'A landmark of your city.'),
+  [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => `Parks then reach ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`), short: 'Garden' },
+  [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),

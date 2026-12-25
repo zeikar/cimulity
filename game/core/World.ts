@@ -170,7 +170,7 @@ export const HOSPITAL_COST = 800;
 export const SCHOOL_COST = 800;
 /** Cost to place a 1×1 park — cheaper than the 800 service blocks; a small amenity; tunable. */
 export const PARK_COST = 100;
-/** Cost to place a landmark (3×3), of which a city has one of each kind. */
+/** Cost to place the first landmark (3×3); while it stands the second costs twice as much. */
 export const LANDMARK_COST = 400_000;
 /** Cost to place the first central station (2×2); see CENTRAL_STATION_COST_GROWTH for the next ones. */
 export const CENTRAL_STATION_COST = 4000;
@@ -241,10 +241,10 @@ export function buildingUpkeep(b: Building): number {
 }
 
 /**
- * Build price of one structure, by type, in a city where `centralStations` stand.
+ * Build price of one structure, by type, in a city where so many `centralStations` and `landmarks` stand.
  * Exhaustive for the same reason as structureUpkeep below.
  */
-export function structureCost(type: StructureType, centralStations: number): number {
+export function structureCost(type: StructureType, centralStations: number, landmarks = 0): number {
   switch (type) {
     case 'power_plant':
       return POWER_PLANT_COST;
@@ -264,7 +264,7 @@ export function structureCost(type: StructureType, centralStations: number): num
       return CENTRAL_STATION_COST * CENTRAL_STATION_COST_GROWTH ** centralStations;
     case 'botanical_garden':
     case 'sky_tower':
-      return LANDMARK_COST;
+      return LANDMARK_COST * 2 ** landmarks;
   }
 }
 
@@ -1644,8 +1644,8 @@ export class World {
           // otherwise-unreachable state; this gate does not and cannot guard against that.
           // Density is a growth rung too, so it shares the upkeep-funding freeze (`upkeepFunded`).
           // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
-          // central station's reach any demand above GROWTH_DEMAND_THRESHOLD is enough, which is
-          // what the station is for; it relaxes this one condition and no other.
+          // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
+          // enough, which is what they are for; they relax this one condition and no other.
           if (
             upkeepFunded &&
             (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||

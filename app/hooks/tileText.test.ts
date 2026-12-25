@@ -19,7 +19,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null, rail: null,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
 };
 
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
@@ -128,6 +128,7 @@ describe('tileText on a building', () => {
     // The four points that a nearer shop would add, or all eight, are not enough here.
     expect(hint({ landValue: 0.6, shopGain: 0.04 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56 })).toMatch(/A park within 4 tiles raises it\.$/);
+    expect(hint({ landValue: 0.56, parkRadius: 6 })).toMatch(/A park within 6 tiles raises it\.$/);
     // Workplaces gain nothing from a shop.
     expect(hint({ landValue: 0.62 }, { type: 'commercial' })).toMatch(/A park within 4 tiles raises it\.$/);
   });
@@ -308,10 +309,14 @@ describe('tileText on everything else', () => {
     }
   });
 
-  it('says of a landmark what it is, and asks for no road', () => {
-    for (const [type, title] of [['botanical_garden', 'Botanical Garden'], ['sky_tower', 'Sky Tower']] as const) {
-      const structure = { type, connected: false, rail: null };
-      expect(tileText({ ...land, structure }, 3)).toMatchObject({ title, lines: [{ tone: 'plain', text: 'A landmark of your city.' }] });
+  it('says of a landmark what it gives, that it costs nothing, and why it is dark, but asks for no road', () => {
+    for (const [type, title, gives] of [
+      ['botanical_garden', 'Botanical Garden', 'Every park in the city reaches 6 tiles instead of 4.'],
+      ['sky_tower', 'Sky Tower', 'Within 12 tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.'],
+    ] as const) {
+      const at = (connected: boolean) => tileText({ ...land, structure: { type, connected, rail: null } }, 4);
+      expect(at(true)).toEqual({ note: 'Tile 29, 38', title, lines: [{ tone: 'plain', text: gives }], checks: null, facts: [{ label: 'Upkeep', value: 'none' }] });
+      expect(at(false).lines).toEqual([{ tone: 'plain', text: gives }, { tone: 'plain', text: 'Dark at night: no road with power beside it.' }]);
     }
   });
 
@@ -339,6 +344,7 @@ describe('tileText on everything else', () => {
     for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away.');
     expect(effect('hospital', 4)).toMatch(/enough up to 27 tiles away\.$/);
     expect(effect('park')).toBe('Raises land value within 4 tiles, most right beside it. Buildings need high land value for levels 4 and 5.');
+    expect(tileText({ ...land, parkRadius: 6, structure: { type: 'park', connected: true, rail: null } }, 4).lines[0].text).toMatch(/^Raises land value within 6 tiles,/);
     expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.');
   });
 });

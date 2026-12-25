@@ -39,7 +39,7 @@ import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { isSkyscraper } from '../core/Building';
-import { missingForGrowth, missingForNext, offRoad } from '../core/milestones';
+import { METROPOLIS, missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { nextSteps } from '../core/nextStep';
 import { reachAt } from '../core/reach';
 import { blackout } from '../core/blackout';
@@ -47,8 +47,10 @@ import type { Blackout } from '../core/blackout';
 import type { TaxRate } from '../core/taxes';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
-import { isStructureType } from '../core/StructureMap';
-import type { StructureType } from '../core/StructureMap';
+import { NO_LANDMARK_PROGRESS, landmarkProgress } from '../core/landmarks';
+import type { LandmarkProgress } from '../core/landmarks';
+import { isLandmark, isStructureType, landmarksIn } from '../core/StructureMap';
+import type { LandmarkType, StructureType } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
 
 // Drag-preview colors sourced from the shared palette so there's one source of truth.
@@ -155,7 +157,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 
 /**
  * Snapshot passed to `onTickUpdate`. Bundled into one object rather than positional
- * args: it is 26 fields fanned out across four engine-internal emit sites plus the
+ * args: it is 28 fields fanned out across four engine-internal emit sites plus the
  * hand-written `stableForwarders` wrapper in GameCanvas, and same-typed neighbors
  * (happiness, congestion) would silently swap under a positional list with no compiler
  * error. TypeScript also accepts a SHORTER-arity callback for a longer signature, so a
@@ -198,6 +200,10 @@ export interface TickUpdate {
   nextTaxRate: TaxRate;
   /** Central stations standing; the price of the next one depends on it. */
   centralStations: number;
+  /** The landmarks that stand; the price of the next one depends on them. */
+  landmarks: readonly LandmarkType[];
+  /** How far the city is with what they ask for. Not counted before Metropolis, when none can be built. */
+  landmarkProgress: LandmarkProgress;
   /** People who take the train to work, and what they pay for the next settled month; `monthlyIncome` is without it. */
   railRiders: number;
   monthlyFares: number;
@@ -206,7 +212,7 @@ export interface TickUpdate {
 }
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'railRiders' | 'monthlyFares' | 'nextSteps'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'nextSteps'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
@@ -219,6 +225,8 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     taxRate: world?.getTaxRate() ?? 'normal',
     nextTaxRate: world?.getNextTaxRate() ?? 'normal',
     centralStations: centralStationCount(structures),
+    landmarks: landmarksIn(structures),
+    landmarkProgress: world && milestone >= METROPOLIS ? landmarkProgress(world.getMap(), world.getStructureMap()) : NO_LANDMARK_PROGRESS,
     railRiders: world?.getRiders().riders ?? 0,
     monthlyFares: world?.monthlyFares() ?? 0,
     nextSteps: world ? nextSteps(world) : [],
@@ -480,6 +488,11 @@ export class GameSession {
     if (changed) {
       // The next click on the same tile shapes the land again, so it needs its price.
       if (shapesLand(tool)) this.showPlan(end, end);
+      // A city has only one, so there is nothing more to build with this tool.
+      else if (isLandmark(tool)) {
+        this.setTool(Tool.SELECT);
+        this.callbacks.onToolChange?.(Tool.SELECT);
+      }
       // With any other tool the new plan would at once refuse to build over what now stands there.
       else {
         this.clearPlan();
@@ -842,15 +855,14 @@ export class GameSession {
       },
       onTileClick: (tile, screen) => {
         // Single-tile execution goes through the dispatcher, same as drags
+        // Read before the click acts: after a landmark Select is in hand, and must not open its info at once.
+        const inspects = this.toolManager.getCurrentTool() === Tool.SELECT;
         const built = this.act(tile, tile, screen, (held) => executeClick(held, tile, world));
         pixiApp.setHoverTile(tile);
         this.callbacks.onTileClick(tile);
         // SELECT clicks emit an info snapshot and where the pointer was;
         // other tools clear the panel.
-        this.callbacks.onTileInspect?.(
-          this.toolManager.getCurrentTool() === Tool.SELECT ? inspectTile(world, tile) : null,
-          screen
-        );
+        this.callbacks.onTileInspect?.(inspects ? inspectTile(world, tile) : null, screen);
         return built;
       },
       onTileDrag: (start, end, screen) => {

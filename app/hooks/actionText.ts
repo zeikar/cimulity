@@ -1,7 +1,7 @@
 // actionText: every sentence about the tool in hand and what it would do. Pure, so the wording stays under test.
 
 import type { ActionPlan } from '@/game/engine';
-import { MILESTONES } from '@/game/core/milestones';
+import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import { Tool } from '@/game/tools';
@@ -160,8 +160,8 @@ export interface StripText {
 export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: ActionPlan | null, lockedText: string | null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
-  // What cannot be bought has no price.
-  if (lockedText !== null && isLandmark(tool)) return { tone: 'warn', text: lockedText };
+  // What a landmark gives is worth knowing before it is earned and paid for. In a City the sentence already takes both lines of a phone.
+  if (lockedText !== null && isLandmark(tool)) return { tone: 'warn', text: city.landmarks.includes(tool) || city.milestone === METROPOLIS - 1 ? lockedText : `${lockedText} Costs ${description(city)}` };
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, tool === Tool.RAIL ? ' a tile' : '')}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
@@ -174,7 +174,7 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
     if (refusal !== null) return { tone: idle ? 'warn' : 'bad', text: `${name} ${refusal}` };
     if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };
   }
-  if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. You have ${formatNumber(city.money)}.`, touchHint: touchHint(tool) };
+  if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${isLandmark(tool) ? description(city) : `${priceText(cost(city), upkeep)}.`} You have ${formatNumber(city.money)}.`, touchHint: touchHint(tool) };
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };
 }
 

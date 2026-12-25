@@ -20,12 +20,14 @@ import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import { doorOf } from '../core/Building';
 import type { Building, BuildingType } from '../core/Building';
+import { isLandmark } from '../core/StructureMap';
 import type { Structure, StructureType } from '../core/StructureMap';
+import { parkRadius } from '../core/LandValueMap';
 import { centralStations } from '../core/downtown';
 import { railLines, railNetworks } from '../core/railway';
 import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
-import { isBuildingPowered } from '../core/PowerMap';
+import { hasPowerBeside, isBuildingPowered } from '../core/PowerMap';
 import { isBuildingWatered } from '../core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { buildingCapacity } from '../core/buildingCapacity';
@@ -95,6 +97,8 @@ export interface TileInfo {
   /** Land value that nearby industry takes, and that nearby shops add; same unit, 0 on commercial and industrial zones. */
   readonly industryLoss: number;
   readonly shopGain: number;
+  /** How far every park of the city reaches now. */
+  readonly parkRadius: number;
   /** Congestion of this road tile in [0, 1]; 0 off the road. */
   readonly traffic: number;
   readonly ground: 'flat' | 'slope' | 'water';
@@ -105,7 +109,7 @@ export interface TileInfo {
   /** Player-placed structure (e.g. power plant) occupying this tile, if any. */
   readonly structure: {
     readonly type: StructureType;
-    /** A road touches it; without one a plant, tower or service reaches nobody. */
+    /** A road touches it; without one a plant, tower or service reaches nobody. For a landmark: a road with power, without which it is dark at night. */
     readonly connected: boolean;
     /** Null for everything but a central station. */
     readonly rail: {
@@ -161,6 +165,10 @@ function buildingInfo(world: World, building: Building, powered: boolean): TileB
     maxDensity: maxDensityForLot(lot, building.frontage),
     blockers: growthBlockers(world, building),
   };
+}
+
+function isConnected(world: World, { type, footprint }: Structure): boolean {
+  return isLandmark(type) ? hasPowerBeside(world.getPowerMap(), lotBboxOf(footprint)) : touchesRoad(world.getMap(), footprint);
 }
 
 function stationRail(world: World, { id, type }: Structure): NonNullable<TileInfo['structure']>['rail'] {
@@ -233,11 +241,12 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     congestionPenalty: world.getLandValue().getCongestionPenalty(gradedCoord.x, gradedCoord.y),
     industryLoss: world.getLandValue().getIndustryLoss(gradedCoord.x, gradedCoord.y),
     shopGain: world.getLandValue().getShopGain(gradedCoord.x, gradedCoord.y),
+    parkRadius: parkRadius(world.getStructureMap().iterStructures()),
     traffic: world.getTrafficMap().getCongestionNormalized(coord.x, coord.y),
     ground: world.isWater(coord.x, coord.y) ? 'water' : isFlat(world, coord, coord) ? 'flat' : 'slope',
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: touchesRoad(map, structure.footprint), rail: stationRail(world, structure) } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure) } : null,
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

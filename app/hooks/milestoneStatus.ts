@@ -1,19 +1,22 @@
 // milestoneStatus: every player-facing sentence about population milestones and locked
 // tools (goal card, toolbar tooltip, strip). Pure, so the wording stays under test.
 
-import { WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
+import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
+import { PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
+import type { LandmarkProgress } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES, RAIL_FROM, requiredMilestone } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost, terrainPrice } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
-import type { StructureType } from '@/game/core/StructureMap';
+import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
 import { TAX } from '@/game/core/taxes';
 import type { TaxRate } from '@/game/core/taxes';
 import { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import type { HappinessLack } from './happinessText';
+import type { ToolCity } from './toolInfo';
 import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
 
 /** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
@@ -40,7 +43,7 @@ const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them.',
   `Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back.`,
   'Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare. Tall buildings cost more to serve. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
-  'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by your busiest roads (Data, Traffic). Jobs, services and parks keep people happy.',
+  `Earn a landmark and its button appears. The Garden asks for parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents, and then every park reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}. The Sky Tower asks for ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers, and buildings near it grow denser. A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`,
   'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.',
 ];
 
@@ -268,26 +271,24 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   };
 }
 
-/** What a tier that unlocks no building gives. */
-function otherGain(milestone: number): string {
-  if (milestone !== METROPOLIS) return 'This is the highest tier.';
-  return `Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`;
-}
-
 /** Index of the tier from which `tool` can be used. */
 function tierOf(tool: Tool): number {
   if (tool === Tool.RAIL) return RAIL_FROM;
   return isStructureType(tool) ? requiredMilestone(tool) : 0;
 }
 
-/** The tools that tier `milestone` (1 or higher) unlocks, in the order of Tool. A landmark cannot be built yet. */
+/** The tools that tier `milestone` (1 or higher) unlocks, in the order of Tool. */
 export function toolsUnlockedAt(milestone: number): readonly Tool[] {
-  return Object.values(Tool).filter((tool) => tierOf(tool) === milestone && !isLandmark(tool));
+  return Object.values(Tool).filter((tool) => tierOf(tool) === milestone);
 }
 
-/** A locked building shows what is to come. Rail would only make the opening look fuller, and give the phone's Road group a second row; a landmark has no button while it cannot be built. */
-export function onToolbar(tool: Tool, milestone: number): boolean {
-  return !isLandmark(tool) && (tool !== Tool.RAIL || milestone >= RAIL_FROM);
+/**
+ * Whether `tool` has a button while `held` is in hand. A locked building shows what is to come. Rail would only make the opening
+ * look fuller, and give the phone's Road group a second row. A landmark has one from when the city has earned it until it stands.
+ */
+export function onToolbar(tool: Tool, { milestone, landmarks, landmarkProgress }: ToolCity, held: Tool): boolean {
+  if (isLandmark(tool)) return tool === held || (milestone >= tierOf(tool) && !landmarks.includes(tool) && landmarkReady(tool, landmarkProgress));
+  return tool !== Tool.RAIL || milestone >= RAIL_FROM;
 }
 
 /** What stays on the card above the message for a new tier: a blackout or unpaid upkeep must not wait until it goes. */
@@ -304,7 +305,8 @@ export function milestoneMessage(to: number, population: number): MilestoneMessa
     lead: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a`,
     tier: `${name}!`,
     unlocks,
-    gives: unlocks.length === 0 ? otherGain(to) : `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
+    // Every other tier unlocks something.
+    gives: unlocks.length === 0 ? 'This is the highest tier.' : `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
     body: REWARD[to - 1] + land,
   };
 }
@@ -327,17 +329,26 @@ export function toolLockedUntil(tool: Tool, milestone: number): string | null {
   return required > milestone ? MILESTONES[required].name : null;
 }
 
-/** Why `tool` cannot be placed yet, or null when it is not locked. */
+/** What a landmark asks of the city, and how far it is. */
+function landmarkNeeds(type: LandmarkType, { skyscraperJobs, parkResidents }: LandmarkProgress): string {
+  return type === 'sky_tower'
+    ? `${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers (${formatNumber(skyscraperJobs)} now)`
+    : `parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents (${formatNumber(parkResidents)} now)`;
+}
+
+/** Why `tool` cannot be placed, by the rule that also refuses the click ('locked'), or null when it is not locked. */
 export function lockedToolMessage(
   tool: Tool,
-  population: number,
-  milestone: number,
+  { population, milestone, landmarks, landmarkProgress }: ToolCity,
   missing: readonly StructureType[],
 ): string | null {
   const label = TOOL_INFO[tool].name;
-  if (isLandmark(tool)) return `${label} cannot be built yet.`;
   const tier = toolLockedUntil(tool, milestone);
-  if (tier === null) return null;
+  if (tier === null) {
+    if (!isLandmark(tool)) return null;
+    if (landmarks.includes(tool)) return `${label} stands already: a city has only one.`;
+    return landmarkReady(tool, landmarkProgress) ? null : `${label} needs ${landmarkNeeds(tool, landmarkProgress)}.`;
+  }
   const required = tierOf(tool);
   if (required > milestone + 1) return `${label} unlocks at ${tier}, after ${MILESTONES[required - 1].name}.`;
   const progress = `${label} unlocks at ${tier}: population ${formatNumber(population)} / ${formatNumber(MILESTONES[required].population)}.`;

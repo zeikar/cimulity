@@ -3230,7 +3230,7 @@ describe('budget constants', () => {
       for (const stations of [0, 5]) expect(structureCost(type, stations), type).toBe(cost);
     }
     expect([0, 1, 2, 3, 4, 5].map((stations) => structureCost('central_station', stations))).toEqual([4000, 12_000, 36_000, 108_000, 324_000, 972_000]);
-    for (const landmark of ['botanical_garden', 'sky_tower'] as const) expect(structureCost(landmark, 5)).toBe(400_000);
+    for (const landmark of ['botanical_garden', 'sky_tower'] as const) expect([0, 1].map((standing) => structureCost(landmark, 5, standing))).toEqual([400_000, 800_000]);
   });
 
   describe('buildingUpkeep()', () => {

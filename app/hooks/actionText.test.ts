@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { afterText, refusalText, stripText } from './actionText';
 import { TOOL_INFO } from './toolInfo';
 import { World } from '@/game/core/World';
-import { isLandmark } from '@/game/core/StructureMap';
+import type { LandmarkType } from '@/game/core/StructureMap';
 import { executeClick, executeDrag, planAction } from '@/game/engine';
 import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
+import { lockedToolMessage } from './milestoneStatus';
 
-const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
-const NEW = { centralStations: 0, milestone: 0, population: 0, money: 10_000 };
+const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+const NEW = { centralStations: 0, milestone: 0, population: 0, money: 1_000_000, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
@@ -38,7 +39,7 @@ describe('stripText', () => {
   });
 
   it('says in amber what the treasury holds when the tool in hand costs more', () => {
-    const short = { centralStations: 3, milestone: 3, population: 1000, money: 64_000 };
+    const short = { ...NEW, centralStations: 3, milestone: 3, population: 1000, money: 64_000 };
     const expected = { tone: 'warn', text: 'Central Station 108,000, then 600 a month. You have 64,000.' };
     expect(stripText(Tool.CENTRAL_STATION, short, null, null)).toEqual(expected);
     expect(stripText(Tool.CENTRAL_STATION, { ...short, money: 107_999 }, null, null)?.tone).toBe('warn');
@@ -52,9 +53,56 @@ describe('stripText', () => {
     expect(plain).toEqual([Tool.BULLDOZE]);
   });
 
-  it('names no price of a landmark, which cannot be bought yet', () => {
-    const text = 'Sky Tower cannot be built yet.';
-    expect(stripText(Tool.SKY_TOWER, NEW, plan(Tool.SKY_TOWER, { reason: 'locked', changes: 0 }), text)).toEqual({ tone: 'warn', text });
+  describe('on a landmark', () => {
+    const EARNED = { ...NEW, milestone: 4, population: 3000, landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 } };
+    const TOWER = 'Buildings within 12 tiles can grow denser.';
+    const says = (tool: Tool, fields: Partial<Omit<typeof EARNED, 'landmarks'>> & { landmarks?: LandmarkType[] }, p: ActionPlan | null = null) => {
+      const city = { ...EARNED, ...fields };
+      const { tone, text } = stripText(tool, city, p, lockedToolMessage(tool, city, []))!;
+      return [tone, text];
+    };
+
+    it('names price and effect once it is earned, and the double price beside the other one', () => {
+      expect(says(Tool.SKY_TOWER, {})).toEqual(['plain', `Sky Tower 400,000. ${TOWER}`]);
+      expect(says(Tool.SKY_TOWER, { landmarks: ['botanical_garden'] })).toEqual(['plain', `Sky Tower 800,000. ${TOWER}`]);
+      expect(says(Tool.BOTANICAL_GARDEN, {})).toEqual(['plain', 'Botanical Garden 400,000. Parks then reach 6 tiles instead of 4.']);
+    });
+
+    it('keeps the effect, in amber, while the money is short', () => {
+      expect(says(Tool.SKY_TOWER, { money: 399_999 })).toEqual(['warn', `Sky Tower 400,000. ${TOWER} You have 399,999.`]);
+      expect(says(Tool.SKY_TOWER, { money: 400_000 })[0]).toBe('plain');
+    });
+
+    it('says what it asks for and how far the city is, then price and effect, wherever the pointer is', () => {
+      const few = { landmarkProgress: { skyscraperJobs: 212, parkResidents: 1340 } };
+      const tower = ['warn', `Sky Tower needs 400 jobs in skyscrapers (212 now). Costs 400,000. ${TOWER}`];
+      expect(says(Tool.SKY_TOWER, few)).toEqual(tower);
+      expect(says(Tool.SKY_TOWER, few, plan(Tool.SKY_TOWER, { reason: 'locked', changes: 0 }))).toEqual(tower);
+      expect(says(Tool.BOTANICAL_GARDEN, few)).toEqual(['warn', 'Botanical Garden needs parks near 2,000 residents (1,340 now). Costs 400,000. Parks then reach 6 tiles instead of 4.']);
+    });
+
+    it('names no price of one that stands', () => {
+      expect(says(Tool.SKY_TOWER, { landmarks: ['sky_tower'] })).toEqual(['warn', 'Sky Tower stands already: a city has only one.']);
+    });
+
+    it('names the tier before a Metropolis, and in a City nothing else', () => {
+      expect(says(Tool.SKY_TOWER, { milestone: 1 })).toEqual(['warn', `Sky Tower unlocks at Metropolis, after City. Costs 400,000. ${TOWER}`]);
+      expect(says(Tool.SKY_TOWER, { milestone: 3, population: 1200 })).toEqual(['warn', 'Sky Tower unlocks at Metropolis: population 1,200 / 2,500.']);
+    });
+
+    it('stays within two lines of a phone', () => {
+      const lengths = [Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER].flatMap((tool) => [0, 1, 3, 4].flatMap((milestone) =>
+        [0, 999].map((short) => says(tool, { milestone, population: 2499, money: short * 800, landmarks: [tool === Tool.SKY_TOWER ? 'botanical_garden' : 'sky_tower'], landmarkProgress: { skyscraperJobs: 400 - Number(short === 0), parkResidents: 2000 - Number(short === 0) } })[1].length)));
+      expect(Math.max(...lengths)).toBeLessThanOrEqual(116);
+    });
+
+    it('names the ground in the price', () => {
+      expect(says(Tool.SKY_TOWER, {}, plan(Tool.SKY_TOWER, { cost: 400_120, groundCost: 120, money: 1_000_000 }))).toEqual(['plain', 'Sky Tower 400,120 (120 for the ground).']);
+    });
+
+    it('that stands and changes the parks, says so of Park', () => {
+      expect(says(Tool.PARK, { landmarks: ['botanical_garden'] })).toEqual(['plain', 'Park 100, then 20 a month. Raises land value within 6 tiles.']);
+    });
   });
 
   it('says of a locked tool what unlocks it and what it will cost, wherever the pointer is', () => {

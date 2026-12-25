@@ -1,10 +1,10 @@
 /**
- * All 18 tools in one row. A window too narrow for them (under 56rem) shows six group buttons, and the
- * tools of the open group beside or above them. The open group is the one of the tool in hand.
+ * All 18 tools in one row, and a landmark's from when it is earned until it stands. A window too narrow for them (under
+ * 56rem) shows six group buttons, and the tools of the open group beside or above them. The open group is the one of the tool in hand.
  */
 
 import { Tool, TOOL_KEYS } from '@/game/tools';
-import { onToolbar, toolLockedUntil } from '@/app/hooks/milestoneStatus';
+import { lockedToolMessage, onToolbar, toolLockedUntil } from '@/app/hooks/milestoneStatus';
 import { TOOL_GROUPS, TOOL_INFO, shortPrice, tooDear, toolLabel } from '@/app/hooks/toolInfo';
 import type { ToolCity, ToolGroup } from '@/app/hooks/toolInfo';
 import { Glyph, ToolIcon } from './icons';
@@ -25,23 +25,24 @@ export interface ToolbarProps {
   fresh: readonly Tool[];
 }
 
-function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: Tool; held: boolean; fresh: boolean } & Pick<ToolbarProps, 'money' | 'city' | 'onToolChange'>) {
+function ToolButton({ tool, held, fresh, crowded, money, city, onToolChange }: { tool: Tool; held: boolean; fresh: boolean; crowded: boolean } & Pick<ToolbarProps, 'money' | 'city' | 'onToolChange'>) {
   const { name, short = name } = TOOL_INFO[tool];
   const cost = TOOL_INFO[tool].cost(city);
   const key = TOOL_KEYS[tool];
   const lockedUntil = toolLockedUntil(tool, city.milestone);
-  const locked = lockedUntil !== null;
+  // A key takes a landmark in hand also before it is earned, and once it stands.
+  const locked = lockedToolMessage(tool, city, []) !== null;
   // Amber, not the usual green: a locked tool is held, but it cannot build.
   const look = !held ? (fresh ? FRESH : '') : locked ? 'held' : ON;
   // On the green neither dim nor red text can be read; for the tool in hand the strip says that money is short.
   const quiet = (look: string) => (held ? '' : look);
   return (
     <button
-      className={`${BUTTON} relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:min-w-10 max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-1.5 ${look}`}
+      className={`${BUTTON} relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-1.5 ${crowded ? 'max-sm:min-w-8 max-[62rem]:w-[39px]' : 'max-sm:min-w-10'} ${look}`}
       aria-label={toolLabel(tool, city, lockedUntil)}
       aria-pressed={held}
       aria-keyshortcuts={key}
-      title={`${name} (${key})${locked ? `: unlocks at ${lockedUntil}` : ''}`}
+      title={`${name} (${key})${lockedUntil !== null ? `: unlocks at ${lockedUntil}` : ''}`}
       onClick={() => onToolChange(tool)}
     >
       <ToolIcon tool={tool} className={locked ? 'grayscale' : ''} />
@@ -55,8 +56,10 @@ function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: To
 
 export function Toolbar({ currentTool, onToolChange, onGroup, money, city, fresh }: ToolbarProps) {
   const openGroup = TOOL_INFO[currentTool].group;
-  const groups = TOOL_GROUPS.map(({ name, tools }) => ({ name, tools: tools.filter((tool) => onToolbar(tool, city.milestone)) }));
-  // Only the eight buildings need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
+  const groups = TOOL_GROUPS.map(({ name, tools }) => ({ name, tools: tools.filter((tool) => onToolbar(tool, city, currentTool)) }));
+  // With a landmark's button all tools still fit one row from 56rem on, and all buildings one row on a phone.
+  const crowded = groups.some(({ tools }) => tools.length > 8);
+  // Only the buildings need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
   const stacked = openGroup === 'Buildings' ? 'max-[50rem]:flex-col-reverse max-[50rem]:items-center' : 'max-sm:flex-col-reverse';
   return (
     <div role="toolbar" aria-label="Tools" className={`pointer-events-auto flex max-w-full sheet gap-1 p-1 max-sm:w-full sm:rounded-xl ${stacked}`}>
@@ -81,7 +84,7 @@ export function Toolbar({ currentTool, onToolChange, onGroup, money, city, fresh
           className={`gap-0.5 max-sm:w-full min-[56rem]:flex ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? 'border-line min-[56rem]:border-l min-[56rem]:pl-1' : ''}`}
         >
           {tools.map((tool) => (
-            <ToolButton key={tool} tool={tool} held={tool === currentTool} fresh={fresh.includes(tool)} money={money} city={city} onToolChange={onToolChange} />
+            <ToolButton key={tool} tool={tool} held={tool === currentTool} fresh={fresh.includes(tool)} crowded={crowded} money={money} city={city} onToolChange={onToolChange} />
           ))}
         </div>
       ))}

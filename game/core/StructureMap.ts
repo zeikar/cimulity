@@ -7,7 +7,7 @@
 
 import { isCanonicalFootprintRect } from './buildingFootprint';
 
-/** A city can have one of each. */
+/** A city can have one of each; see landmarks.ts. */
 export type LandmarkType = 'botanical_garden' | 'sky_tower';
 export type StructureType = 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | LandmarkType;
 
@@ -24,6 +24,10 @@ export interface Structure {
   readonly type: StructureType;
   readonly footprint: ReadonlyArray<{ x: number; y: number }>;
   readonly anchor: { x: number; y: number };
+}
+
+export function landmarksIn(structures: Iterable<Structure>): LandmarkType[] {
+  return [...structures].map(({ type }) => type).filter(isLandmark);
 }
 
 /** All that the reach of structures is worked out from, so that it can be asked for a plan too. */

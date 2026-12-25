@@ -3,13 +3,14 @@
  * that redraws everything draws, whatever the order of moves, ticks and actions.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
 import { World } from '../core/World';
+import * as landmarks from '../core/landmarks';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
+import { METROPOLIS } from '../core/milestones';
 import { isBuildingPowered } from '../core/PowerMap';
 import { createRng } from '../core/prng';
-import { isLandmark } from '../core/StructureMap';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
 import { coreOf, seenFrom, type CityView } from '../render/cityView';
@@ -26,6 +27,10 @@ import { executeClick, executeDrag } from './CommandDispatcher';
 import { BLOCKS, buildings, run, servicedTown } from './happinessTestTown';
 
 const SIZE = 26;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function town(): World {
   const world = new World(SIZE, SIZE, { regenerate: false });
@@ -193,8 +198,10 @@ describe('what TileRenderer leaves alone is still right', () => {
     const view = randomView(rand);
     const seen = viewer(city);
     const reference = viewer(city);
-    // No click builds a landmark yet.
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
+    // This town is too small to earn a landmark.
+    vi.spyOn(landmarks, 'landmarkReady').mockReturnValue(true);
+    world.setMilestone(METROPOLIS);
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
     const done = new Set<Tool>();
     let switched = 0;
     for (let frame = 0; frame < 700; frame++) {

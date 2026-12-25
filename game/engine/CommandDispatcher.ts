@@ -20,7 +20,7 @@ import { NEEDED_TO_GROW } from '../core/milestones';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
-import { isStructureType } from '../core/StructureMap';
+import { isStructureType, landmarksIn } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
@@ -81,15 +81,18 @@ function pathForTool(
  * A vertex edit pays for every tile it reshapes, neighbours outside the drag included: with free
  * neighbours, clicking every second tile would cost a quarter.
  *
- * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. A central
- * station's price counts the stations standing before the batch, and no batch places two: only parks
+ * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. The price of a central
+ * station or landmark counts those standing before the batch, and no batch places two: only parks
  * are placed by dragging.
  * A remove-structure pays BULLDOZE_COST once per plant — drag-rect dedup
  * happens at the tool layer, so one plant cannot be billed twice.
  */
 function commandCost(cmd: ToolCommand, world: World): number {
   if (cmd.kind === 'vertex-edit') return tilesTouching(cmd.writes, world.getTerrain().getWidth(), world.getTerrain().getHeight()).length * terrainPrice(world.getMilestone(), world.getPopulation());
-  if (cmd.kind === 'place-structure') return structureCost(cmd.structureType, centralStationCount(world.getStructureMap().iterStructures()));
+  if (cmd.kind === 'place-structure') {
+    const standing = world.getStructureMap().getAllStructures();
+    return structureCost(cmd.structureType, centralStationCount(standing), landmarksIn(standing).length);
+  }
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
   const t = cmd.tile.type;
@@ -97,6 +100,11 @@ function commandCost(cmd: ToolCommand, world: World): number {
   if (isZoneType(t)) return ZONE_COST;
   if (t === TileType.DIRT) return BULLDOZE_COST;
   return 0;
+}
+
+/** Parks and stations raise land value themselves, the Botanical Garden through every park. */
+function changesLandValue(type: StructureType): boolean {
+  return type === 'park' || type === 'central_station' || type === 'botanical_garden';
 }
 
 function tileKey(x: number, y: number): string {
@@ -270,12 +278,12 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       // any structure footprint is excluded from the hospital sweep.
       // School coverage is invalidated too: a school is a coverage source, and
       // any structure footprint is excluded from the school sweep.
-      // Land value: parks and central stations contribute a proximity boost (fast-path
+      // Land value: some structures change it by themselves (fast-path
       // below), AND any structure/road edit affects land value via the service-coverage
       // term — but we do NOT set landValueInvalidated for the other structures because the
       // markServiceDirty()/markFireDirty()/markHospitalDirty()/markSchoolDirty() calls
       // below cascade into landValueDirty (World.ts).
-      if (cmd.structureType === 'park' || cmd.structureType === 'central_station') landValueInvalidated = true;
+      if (changesLandValue(cmd.structureType)) landValueInvalidated = true;
       powerInvalidated = true;
       waterInvalidated = true;
       serviceInvalidated = true;
@@ -305,12 +313,12 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       // structure changes the sweep's exclusion set).
       // School coverage too (removing a school drops its coverage; removing any
       // structure changes the sweep's exclusion set).
-      // Land value: parks and central stations contribute a proximity boost (fast-path
+      // Land value: some structures change it by themselves (fast-path
       // below), AND any structure/road edit affects land value via the service-coverage
       // term — but we do NOT set landValueInvalidated for the other structures because the
       // markServiceDirty()/markFireDirty()/markHospitalDirty()/markSchoolDirty() calls
       // below cascade into landValueDirty (World.ts).
-      if (s.type === 'park' || s.type === 'central_station') landValueInvalidated = true;
+      if (changesLandValue(s.type)) landValueInvalidated = true;
       powerInvalidated = true;
       waterInvalidated = true;
       serviceInvalidated = true;

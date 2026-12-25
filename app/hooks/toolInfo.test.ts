@@ -6,7 +6,7 @@ import { World } from '@/game/core/World';
 import { planAction, executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
-const NEW = { centralStations: 0, milestone: 0, population: 0 };
+const NEW = { centralStations: 0, milestone: 0, population: 0, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
 
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {
@@ -19,7 +19,7 @@ describe('TOOL_INFO', () => {
 
   it('quotes the price one click really costs', () => {
     for (const tool of Object.values(Tool)) {
-      // No click builds a landmark yet.
+      // No click builds a landmark that is not earned; landmarks.test.ts compares its price.
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
       const world = new World(8, 8, { regenerate: false });
       world.setMilestone(3);
@@ -68,7 +68,7 @@ describe('TOOL_INFO', () => {
       return cost;
     });
     expect(prices).toEqual([4000, 12_000, 36_000, 108_000, 324_000, 972_000]);
-    expect(prices.map(shortPrice)).toEqual(['4,000', '12,000', '36,000', '108K', '324K', '972K']);
+    expect(prices.map(shortPrice)).toEqual(['4,000', '12K', '36K', '108K', '324K', '972K']);
     expect([5, 2_187_000].map(shortPrice)).toEqual(['5', '2.2M']);
   });
 
@@ -82,12 +82,21 @@ describe('TOOL_INFO', () => {
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along the road.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
     [Tool.CENTRAL_STATION, '4,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
+    [Tool.BOTANICAL_GARDEN, '400,000. Parks then reach 6 tiles instead of 4.'],
+    [Tool.SKY_TOWER, '400,000. Buildings within 12 tiles can grow denser.'],
     [Tool.TERRAIN_UP, '20 a tile that changes. Lifts the ground one step.'],
     [Tool.TERRAIN_DOWN, '20 a tile that changes. Digs the ground one step; at sea level it becomes water.'],
     [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want.'],
     [Tool.BULLDOZE, '2 a tile, or 2 for a whole placed building. Works without money too.'],
   ])('%s: %s', (tool, description) => {
     expect(TOOL_INFO[tool].description(NEW)).toBe(description);
+  });
+
+  it('counts the landmarks that stand, in their price and in the reach of a park', () => {
+    const city = { ...NEW, landmarks: ['botanical_garden'] as const };
+    expect(TOOL_INFO[Tool.SKY_TOWER].description(city)).toBe('800,000. Buildings within 12 tiles can grow denser.');
+    expect(shortPrice(TOOL_INFO[Tool.SKY_TOWER].cost(city))).toBe('800K');
+    expect(TOOL_INFO[Tool.PARK].description(city)).toBe('100, then 20 a month. Raises land value within 6 tiles.');
   });
 
   it.each([[3, 'City', 18], [4, 'Metropolis', 27], [5, 'Megacity', 27]])('states the service reach that a straight road gives, tier %i (%s): %i', (milestone, _, reach) => {
