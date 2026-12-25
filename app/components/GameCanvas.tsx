@@ -17,7 +17,7 @@ import type { TaxRate } from '@/game/core/taxes';
 import type { DataView } from '@/game/render/dataView';
 import type { Phase } from '@/game/render/dayClock';
 import type { Direction } from '@/game/render/turn';
-import type { Daytime } from '@/game/storedChoice';
+import type { Daytime, SeasonChoice } from '@/game/storedChoice';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 
 export interface GameCanvasProps {
@@ -54,6 +54,8 @@ export interface GameCanvasProps {
   onDaytimeChange?: (daytime: Daytime) => void;
   /** Engine → React mirror callback for the part of the day over the city: a few calls in a whole day, none per frame. */
   onPhaseChange?: (phase: Phase) => void;
+  /** Engine → React mirror callback for the choice of the season. */
+  onSeasonChange?: (season: SeasonChoice) => void;
   /** The map could not be drawn, so there is no game. */
   onMapFailed?: (webGLOff: boolean) => void;
   /** Page-supplied ref; GameCanvas populates with a speed commander after mount. */
@@ -70,6 +72,8 @@ export interface GameCanvasProps {
   commandLowRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the next time of day after mount. */
   commandDaytimeRef?: React.RefObject<(() => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that chooses the season after mount. */
+  commandSeasonRef?: React.RefObject<((season: SeasonChoice) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
   commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
@@ -103,6 +107,7 @@ export function GameCanvas({
   onLowChange,
   onDaytimeChange,
   onPhaseChange,
+  onSeasonChange,
   onMapFailed,
   commandSpeedRef,
   commandPauseRef,
@@ -111,6 +116,7 @@ export function GameCanvas({
   commandTurnBackRef,
   commandLowRef,
   commandDaytimeRef,
+  commandSeasonRef,
   commandShowRef,
   commandTaxRef,
   onCommandsReady,
@@ -142,6 +148,7 @@ export function GameCanvas({
     onLowChange,
     onDaytimeChange,
     onPhaseChange,
+    onSeasonChange,
     onMapFailed,
   });
 
@@ -168,6 +175,7 @@ export function GameCanvas({
     onLowChange: (low: boolean) => callbacksRef.current.onLowChange?.(low),
     onDaytimeChange: (daytime: Daytime) => callbacksRef.current.onDaytimeChange?.(daytime),
     onPhaseChange: (phase: Phase) => callbacksRef.current.onPhaseChange?.(phase),
+    onSeasonChange: (season: SeasonChoice) => callbacksRef.current.onSeasonChange?.(season),
     onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
 
@@ -201,6 +209,7 @@ export function GameCanvas({
       onLowChange,
       onDaytimeChange,
       onPhaseChange,
+      onSeasonChange,
       onMapFailed,
     };
     currentToolRef.current = currentTool;
@@ -260,6 +269,9 @@ export function GameCanvas({
     if (commandDaytimeRef) {
       commandDaytimeRef.current = () => sessionRef.current?.nextDaytime();
     }
+    if (commandSeasonRef) {
+      commandSeasonRef.current = (season) => sessionRef.current?.chooseSeason(season);
+    }
     if (commandShowRef) {
       commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
     }
@@ -289,12 +301,13 @@ export function GameCanvas({
       if (commandTurnBackRef) commandTurnBackRef.current = null;
       if (commandLowRef) commandLowRef.current = null;
       if (commandDaytimeRef) commandDaytimeRef.current = null;
+      if (commandSeasonRef) commandSeasonRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
       if (commandTaxRef) commandTaxRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandDaytimeRef, commandShowRef, commandTaxRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandDaytimeRef, commandSeasonRef, commandShowRef, commandTaxRef, onCommandsReady]);
 
   return (
     <div

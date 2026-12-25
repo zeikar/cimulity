@@ -10,7 +10,7 @@ import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import { LOW_VIEWS, type DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
 import type { Direction } from '../render/turn';
-import { DAYTIME, SEASON, type Daytime } from '../storedChoice';
+import { DAYTIME, SEASON, type Daytime, type SeasonChoice } from '../storedChoice';
 import { START_HOUR, type Phase } from '../render/dayClock';
 import { SeasonClock } from '../render/seasonClock';
 import { SoundPlayer } from '../audio/SoundPlayer';
@@ -287,6 +287,8 @@ export interface GameSessionCallbacks {
   onDaytimeChange?: (daytime: Daytime) => void;
   /** Fires with the first picture, then whenever day, dusk, night or dawn begins. */
   onPhaseChange?: (phase: Phase) => void;
+  /** Fires with the first picture for the stored choice, then for every other one. */
+  onSeasonChange?: (season: SeasonChoice) => void;
   /** The map could not be drawn, so there is no game: neither time nor shortcuts run. */
   onMapFailed?: (webGLOff: boolean) => void;
 }
@@ -428,6 +430,14 @@ export class GameSession {
     this.daytime = this.pixiApp.nextDaytime();
     DAYTIME.save(this.daytime);
     this.callbacks.onDaytimeChange?.(this.daytime);
+  }
+
+  /** Hold a season, or let them take turns again. */
+  chooseSeason(season: SeasonChoice): void {
+    // Before there is a map it only has to be stored: start() reads it.
+    SEASON.save(season);
+    this.pixiApp?.chooseSeason(season);
+    this.callbacks.onSeasonChange?.(season);
   }
 
   /** Choose the tax from next month on. */
@@ -774,6 +784,7 @@ export class GameSession {
 
     // Not before the map is there: the button says for two seconds why the city stays dark.
     this.callbacks.onDaytimeChange?.(this.daytime);
+    this.callbacks.onSeasonChange?.(SEASON.load());
     // PixiApp ignores a resize until it has a camera, so catch up with one made during init().
     pixiApp.resize(window.innerWidth, window.innerHeight);
     if (this.visit) {

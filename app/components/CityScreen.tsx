@@ -25,7 +25,7 @@ import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import { LOW_VIEWS, type DataView } from '@/game/render/dataView';
 import type { Phase } from '@/game/render/dayClock';
 import type { Direction } from '@/game/render/turn';
-import type { Daytime } from '@/game/storedChoice';
+import type { Daytime, SeasonChoice } from '@/game/storedChoice';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 import { inspectTile, tickUpdate } from '@/game/engine';
 import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
@@ -77,6 +77,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [low, setLow] = useState(false);
   const [daytime, setDaytime] = useState<Daytime>('passes');
   const [phase, setPhase] = useState<Phase>('day');
+  const [season, setSeason] = useState<SeasonChoice>('passes');
   const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
   const pageZoomed = useSyncExternalStore(watchPageZoom, isPageZoomed, () => false);
   // React state is the single source of truth for the active data-view overlay.
@@ -96,6 +97,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const turnBackCommandRef = useRef<(() => void) | null>(null);
   const lowCommandRef = useRef<(() => void) | null>(null);
   const daytimeCommandRef = useRef<(() => void) | null>(null);
+  const seasonCommandRef = useRef<((season: SeasonChoice) => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
   /**
@@ -210,6 +212,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const handleTurnBack = useCallback(() => turnBackCommandRef.current?.(), []);
   const handleLow = useCallback(() => lowCommandRef.current?.(), []);
   const handleDaytime = useCallback(() => daytimeCommandRef.current?.(), []);
+  const handleSeason = useCallback((choice: SeasonChoice) => seasonCommandRef.current?.(choice), []);
   const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
 
   const handleCommandsReady = useCallback(() => {
@@ -279,6 +282,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandTurnBackRef={turnBackCommandRef}
         commandLowRef={lowCommandRef}
         commandDaytimeRef={daytimeCommandRef}
+        commandSeasonRef={seasonCommandRef}
         commandShowRef={showCommandRef}
         commandTaxRef={taxCommandRef}
         onCommandsReady={handleCommandsReady}
@@ -289,6 +293,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onLowChange={setLow}
         onDaytimeChange={setDaytime}
         onPhaseChange={setPhase}
+        onSeasonChange={setSeason}
         onMapFailed={(webGLOff) => setMapFailed({ webGLOff })}
         dataView={dataView}
         selected={inspect?.info ?? null}
@@ -324,7 +329,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           {/* Before a sheet at the bottom, which pushes them up. */}
           <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} daytime={daytime} phase={phase} byDay={dataView !== 'none'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} />
           {!inspect?.low && tileInfo}
-          {showing === 'data' && <DataViewPanel active={dataView} onSelect={handleDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
+          {showing === 'data' && <DataViewPanel active={dataView} season={season} onSelect={handleDataView} onSeason={handleSeason} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}
           {IS_DEV && (
             <DebugPanel

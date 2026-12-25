@@ -116,7 +116,7 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
       </div>
       <i className="order-2 h-1 basis-full sm:hidden" />
       <div className="order-4 flex gap-1">
-        {panelButton('Data', 'data', panel === 'data' || dataView !== 'none', 'Data: colour the map', () => onPanel('data'), { 'aria-expanded': panel === 'data' }, overlay)}
+        {panelButton('Data', 'data', panel === 'data' || dataView !== 'none', 'Data: colour the map, hold a season', () => onPanel('data'), { 'aria-expanded': panel === 'data' }, overlay)}
         {panelButton('Stats', 'stats', panel === 'stats', 'Stats: numbers and charts', () => onPanel('stats'), { 'aria-expanded': panel === 'stats' })}
         {/* The label stays "Mute" in both states: with "Unmute", a screen reader would say "Unmute, pressed". */}
         {panelButton('Mute', muted ? 'muted' : 'sound', muted, muted ? 'Turn sound on (M)' : 'Turn sound off (M)', onMuteToggle, { 'aria-pressed': muted })}

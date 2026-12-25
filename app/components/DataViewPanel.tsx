@@ -1,5 +1,5 @@
 /**
- * DataViewPanel: a button for each data view, and the legend of the chosen one.
+ * DataViewPanel: a button for each data view, and the legend of the chosen one, or without one the season to hold.
  *
  * Closing the panel does NOT reset the view: panel visibility and the active overlay are
  * independent, and only clicking a button changes the view.
@@ -12,10 +12,15 @@ import type { BuildingType } from '@/game/core/Building';
 import { landValueNeeded } from '@/game/core/growthConstants';
 import type { DataView } from '@/game/render/dataView';
 import { LAND_RAMP, STEP_COLORS, TRAFFIC_RAMP, UTILITY_COLORS, WORKPLACE_COLORS } from '@/game/render/dataViewColors';
+import type { SeasonChoice } from '@/game/storedChoice';
 import { BUTTON, ON, Panel } from './ui';
 
 export const DATA_VIEW_LABELS: Record<DataView, string> = {
   none: 'None', traffic: 'Traffic', jobs: 'Jobs', utilities: 'Utilities', services: 'Services', land: 'Land value',
+};
+
+const SEASON_LABELS: Record<SeasonChoice, string> = {
+  passes: 'Take turns', spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter',
 };
 
 // Convert a packed 0xRRGGBB integer to a CSS hex string.
@@ -100,12 +105,14 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
 
 interface DataViewPanelProps {
   active: DataView;
+  season: SeasonChoice;
   onSelect: (v: DataView) => void;
+  onSeason: (season: SeasonChoice) => void;
   className: string;
   onClose: () => void;
 }
 
-export function DataViewPanel({ active, onSelect, className, onClose }: DataViewPanelProps) {
+export function DataViewPanel({ active, season, onSelect, onSeason, className, onClose }: DataViewPanelProps) {
   return (
     <Panel title="Data" className={className} onClose={onClose}>
       <div className="grid grid-cols-2 gap-1 sm:grid-cols-1">
@@ -115,11 +122,23 @@ export function DataViewPanel({ active, onSelect, className, onClose }: DataView
           </button>
         ))}
       </div>
-      {active !== 'none' && (
+      {active !== 'none' ? (
         <div className="mt-3 text-[12px]">
           {LEGENDS[active].legend}
           <p className="mt-2 text-dim">{LEGENDS[active].note} R, C, I: zones still empty.</p>
         </div>
+      ) : (
+        // Only here: a data view is drawn in summer.
+        <>
+          <p className="mt-2 text-[12px] text-dim">Season</p>
+          <div role="group" aria-label="Season" className="mt-1 grid grid-cols-4 gap-1 sm:grid-cols-2">
+            {(Object.keys(SEASON_LABELS) as SeasonChoice[]).map((choice) => (
+              <button key={choice} aria-pressed={season === choice} onClick={() => onSeason(choice)} className={`${BUTTON} h-11 lg:h-9 ${choice === 'passes' ? 'col-span-full' : ''} ${season === choice ? ON : ''}`}>
+                {SEASON_LABELS[choice]}
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </Panel>
   );

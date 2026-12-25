@@ -658,6 +658,13 @@ export class PixiApp {
     this.year.choose(choice, true);
   }
 
+  /** The next frames run to that season. */
+  chooseSeason(choice: SeasonChoice): void {
+    // Now and not when the run gets there; pressed again, it also tries pictures again that did not come.
+    if (choice !== 'passes') void loadSeason(choice);
+    this.year.choose(choice, this.reducedMotion.matches);
+  }
+
   /** Show what a building reaches, or nothing for null. */
   setReach(reach: Reach | null): void {
     this.reachRenderer?.setReach(reach);
