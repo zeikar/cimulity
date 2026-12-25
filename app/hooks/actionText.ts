@@ -105,8 +105,15 @@ const HOME_COLORS: Partial<Record<Tool, string>> = {
   [Tool.ZONE_INDUSTRIAL]: ' Violet: homes lose land value.',
 };
 
+/** What a terrain tool does to the shore. */
+function shoreText({ toWater, toLand }: ActionPlan): string {
+  return [[toWater.length, 'water'] as const, [toLand.length, 'land'] as const]
+    .map(([n, what]) => (n === 0 ? '' : ` ${formatNumber(n)} ${n === 1 ? 'becomes' : 'become'} ${what}.`)).join('');
+}
+
 /** What the action will cost and take away, where that is more than the price in the description. */
-function effectText({ tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, offRoad }: ActionPlan, city: ToolCity): string | null {
+function effectText(plan: ActionPlan, city: ToolCity): string | null {
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, offRoad } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   if (rail !== null) {
@@ -114,10 +121,11 @@ function effectText({ tool, tiles, changes, cost, groundCost, money, removes, tr
     return tiles === 1 && rail.more === 0 ? null : `${name}, ${count(tiles, 'tile')}, ${priceText(cost, upkeep * tiles)}. ${trackEffect(rail)}`;
   }
   if (group === 'Terrain') {
-    const changed = count(changes, 'tile');
+    const changed = count(changes, 'tile'), shore = shoreText(plan);
     // One click changes tiles around the one it is on, so the price of one tile is not the price of a click.
-    if (tiles === 1) return `${name} ${description(city)} Here: ${changed}, ${formatNumber(cost)}.`;
-    return `${name}, ${changed} ${changes === 1 ? 'changes' : 'change'}, ${formatNumber(cost)}.`;
+    // At the shore the description gives way: that of Lower says in general what the count says of this place.
+    if (tiles === 1 && shore === '') return `${name} ${description(city)} Here: ${changed}, ${formatNumber(cost)}.`;
+    return `${name}, ${changed} ${changes === 1 ? 'changes' : 'change'}, ${formatNumber(cost)}.${shore}`;
   }
   const removed = removedText(removes);
   // Bulldoze takes no more than the treasury has.
@@ -148,7 +156,7 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan, city) : null;
-    if (effect !== null) return { tone: plan.offRoad ? 'warn' : 'plain', text: effect };
+    if (effect !== null) return { tone: plan.offRoad || plan.toWater.length > 0 ? 'warn' : 'plain', text: effect };
     const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
     if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };

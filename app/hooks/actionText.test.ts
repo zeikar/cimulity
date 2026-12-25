@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0,
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -92,6 +92,16 @@ describe('stripText', () => {
     [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
+  });
+
+  it('counts what becomes water, in amber, and what becomes land, for a click and for a drag', () => {
+    const some = (n: number) => Array.from({ length: n }, (_, x) => ({ x, y: 0 }));
+    expect(strip(plan(Tool.TERRAIN_LEVEL, { tiles: 60, changes: 95, cost: 1900, toWater: some(83) }))).toEqual({ tone: 'warn', text: 'Level, 95 tiles change, 1,900. 83 become water.' });
+    expect(strip(plan(Tool.TERRAIN_UP, { tiles: 20, changes: 40, cost: 800, toLand: some(29) }))).toEqual({ tone: 'plain', text: 'Raise, 40 tiles change, 800. 29 become land.' });
+    expect(strip(plan(Tool.TERRAIN_DOWN, { tiles: 2, changes: 2, cost: 40, toWater: some(1) }))?.text).toBe('Lower, 2 tiles change, 40. 1 becomes water.');
+    // The count takes the place of the sentence about the sea level.
+    expect(strip(plan(Tool.TERRAIN_DOWN, { changes: 9, cost: 180, toWater: some(9) }))).toEqual({ tone: 'warn', text: 'Lower, 9 tiles change, 180. 9 become water.' });
+    expect(strip(plan(Tool.TERRAIN_UP, { changes: 9, cost: 180, toLand: some(1) }))).toEqual({ tone: 'plain', text: 'Raise, 9 tiles change, 180. 1 becomes land.' });
   });
 
   it('names the ground also in amber, over a building that no road touches', () => {

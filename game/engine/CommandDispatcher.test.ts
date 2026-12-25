@@ -2214,7 +2214,8 @@ describe('planAction agrees with what then happens', () => {
     const structures = () => world.getStructureMap().getAllStructures().length;
     const reasons = new Set<string | null>();
     const landPrices = new Set<number>();
-    let removed = 0;
+    const waterTiles = () => [...world.getMap().iterateTiles()].filter(({ x, y }) => world.isWater(x, y)).map(({ x, y }) => `${x},${y}`);
+    let removed = 0, drowned = 0, drained = 0;
 
     for (let i = 0; i < 3000; i++) {
       const tool = tools[pick(tools.length)];
@@ -2229,6 +2230,7 @@ describe('planAction agrees with what then happens', () => {
       expect(serializeWorld(world)).toBe(before);
 
       const stood = structures();
+      const sea = new Set(waterTiles());
       const tracks = world.getRails().count();
       const price = terrainPrice(world.getMilestone(), world.getPopulation());
       const result = i % 2 === 0 ? executeClick(tool, start, world) : executeDrag(tool, start, end, world);
@@ -2242,6 +2244,12 @@ describe('planAction agrees with what then happens', () => {
         expect(plan, label).toMatchObject({ cost: price * result.changedTiles.length, changes: result.changedTiles.length });
         landPrices.add(price);
       }
+      const seaNow = new Set(waterTiles());
+      const [toWater, toLand] = [plan.toWater, plan.toLand].map((some) => some.map(({ x, y }) => `${x},${y}`).sort());
+      expect(toWater, label).toEqual([...seaNow].filter((tile) => !sea.has(tile)).sort());
+      expect(toLand, label).toEqual([...sea].filter((tile) => !seaNow.has(tile)).sort());
+      drowned += toWater.length;
+      drained += toLand.length;
       const went = result.removedBuildingIds.length + (tool === Tool.BULLDOZE ? stood - structures() : 0);
       expect(plan.removes, label).toHaveLength(went);
       expect(world.getRails().count() - tracks, label).toBe(tool === Tool.RAIL && plan.reason === null ? plan.changes : 0 - plan.tracksRemoved);
@@ -2257,8 +2265,28 @@ describe('planAction agrees with what then happens', () => {
       }
     }
     expect(removed).toBeGreaterThan(20);
+    expect(Math.min(drowned, drained)).toBeGreaterThan(100);
     expect([...landPrices].sort((a, b) => a - b)).toEqual([...new Set(TERRAIN_COST)]);
     expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'no-way'].sort());
+  });
+
+  it('says which land a terrain tool drowns and which water it fills, and nothing when it is refused', () => {
+    const world = makeWorld(8);
+    world.setMoney(100_000);
+    const at = { x: 3, y: 3 };
+    const nine = [2, 3, 4].flatMap((y) => [2, 3, 4].map((x) => ({ x, y })));
+    const shore = (tool: Tool) => {
+      const { toWater, toLand } = planAction(tool, at, at, world);
+      const rows = (tiles: readonly TileCoord[]) => [...tiles].sort((a, b) => a.y - b.y || a.x - b.x);
+      return [rows(toWater), rows(toLand)];
+    };
+    // Flat land at 1: one step down floods every tile that has one of the four corners.
+    expect(shore(Tool.TERRAIN_DOWN)).toEqual([nine, []]);
+    expect(shore(Tool.TERRAIN_UP)).toEqual([[], []]);
+    executeClick(Tool.TERRAIN_DOWN, at, world);
+    expect(shore(Tool.TERRAIN_UP)).toEqual([[], nine]);
+    world.setMoney(0);
+    expect(shore(Tool.TERRAIN_UP)).toEqual([[], []]);
   });
 
   it('and for the one reason that the dice do not meet: a track from the middle of another', () => {

@@ -23,7 +23,7 @@ import { contains } from '../core/buildingFootprint';
 import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 import { TileType, createTile, isZoneType } from '../core/Tile';
-import { SEA_LEVEL, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
+import { SEA_LEVEL, tileVertices, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
@@ -470,6 +470,18 @@ export interface ActionPlan {
   readonly offRoad: boolean;
   /** Tiles that a drag of zones or parks leaves out as banks between two heights, while it changes others. */
   readonly sloped: number;
+  /** Land that becomes water, and water that becomes land. Only a terrain tool does that, so both are empty for all else and for what is refused. */
+  readonly toWater: readonly TileCoord[];
+  readonly toLand: readonly TileCoord[];
+}
+
+/** Those of `reshaped` that change between land and water once the corners of `ground` have moved, by World.isWater. */
+function shoreChanges(ground: readonly VertexWrite[], reshaped: readonly TileCoord[], world: World): Pick<ActionPlan, 'toWater' | 'toLand'> {
+  const terrain = world.getTerrain(), size = terrain.getWidth() + 1;
+  const planned = new Map(ground.map(({ vx, vy, height }) => [vy * size + vx, height]));
+  const willBeWater = ({ x, y }: TileCoord) => tileVertices(x, y).some(([vx, vy]) => (planned.get(vy * size + vx) ?? terrain.getVertexHeight(vx, vy)) <= SEA_LEVEL);
+  const changing = reshaped.filter((tile) => willBeWater(tile) !== world.isWater(tile.x, tile.y));
+  return { toWater: changing.filter(willBeWater), toLand: changing.filter((tile) => !willBeWater(tile)) };
 }
 
 /** Why a path gives no commands. */
@@ -597,5 +609,6 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,
     sloped: reason === null ? [...preview.refused.values()].filter((refusal) => refusal === 'slope').length : 0,
+    ...shoreChanges(ground, reason === null ? reshaped : [], world),
   };
 }

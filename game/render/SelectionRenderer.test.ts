@@ -8,6 +8,7 @@ import { Turn, type Direction } from './turn';
 import { LOT_ALPHA } from './overlays/DataViewOverlay';
 import { contrast, GROUND, groundOf, over } from './groundTestColors';
 import { BRIGHTEST, DARKEST } from './visuals/lighting';
+import { WATER_COLOR } from './visuals/palette';
 import { shadeColor } from './visuals/polygon/cubePalette';
 
 describe('SelectionRenderer', () => {
@@ -16,7 +17,7 @@ describe('SelectionRenderer', () => {
     const renderer = new SelectionRenderer(container);
     /** Of all that is drawn, how many fills and strokes have that colour. */
     const dark = (rejectedTiles: { x: number; y: number }[], affectedFootprintTiles: { x: number; y: number }[] = []) => {
-      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, ground: [], muted: false, standardColor: 0x00ff00 });
+      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, ground: [], toWater: [], toLand: [], muted: false, standardColor: 0x00ff00 });
       const drawn = (container.children as Graphics[]).flatMap(({ context }) => context.instructions)
         .filter(({ action, data }) => action !== 'texture' && data.style.color === 0x8c1d18);
       return ['fill', 'stroke'].map((action) => drawn.filter((instruction) => instruction.action === action).length);
@@ -57,7 +58,7 @@ describe('the ground as it will be', () => {
     return { renderer, turn, drawn, points, at };
   };
   const preview = (ground: VertexWrite[], standardTiles = [{ x: 1, y: 1 }]) =>
-    ({ standardTiles, rejectedTiles: [], affectedFootprintTiles: [], ground, muted: false, standardColor: TOOL });
+    ({ standardTiles, rejectedTiles: [], affectedFootprintTiles: [], ground, toWater: [], toLand: [], muted: false, standardColor: TOOL });
   const UP = { vx: 2, vy: 1, height: 4 };
   const DOWN = { vx: 1, vy: 2, height: 1 };
 
@@ -74,6 +75,17 @@ describe('the ground as it will be', () => {
     // The six tiles beside the action that share those corners.
     const beside = drawn().filter(({ action, shapes }) => action === 'stroke' && shapes.length === 1).length - PREVIEW_OUTLINE.length;
     expect(beside).toBe(6);
+    renderer.destroy();
+  });
+
+  it.each([0, 1, 2, 3] as const)('has the blue of water and the brown of earth where land and water change, in place of the tint of the tool, seen from side %i', (direction) => {
+    const { renderer, points, at } = onGround(direction);
+    const corners = (x: number) => [at(x, 1, 2), at(x + 1, 1, 2), at(x + 1, 2, 2), at(x, 2, 2)].sort();
+    const [water, land, other] = [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }];
+    renderer.setDragPreview({ ...preview([], [water, land, other]), toWater: [water], toLand: [land] });
+    expect(points(WATER_COLOR).sort()).toEqual(corners(1));
+    expect(points(0xd9a55b).sort()).toEqual(corners(2));
+    expect(points(TOOL).sort()).toEqual(corners(3));
     renderer.destroy();
   });
 

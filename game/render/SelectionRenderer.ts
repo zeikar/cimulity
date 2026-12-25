@@ -13,6 +13,7 @@ import type { CornerHeights } from './terrain/tileCornerHeights';
 import { outlineLoops } from './areaOutline';
 import { hatching } from './hatching';
 import { NOT_TURNED, type Turn } from './turn';
+import { WATER_COLOR } from './visuals/palette';
 import { planDiamondShading } from './visuals/polygon/diamondShading';
 import { shadeColor } from './visuals/polygon/cubePalette';
 
@@ -43,8 +44,10 @@ const REJECT_OUTLINE = [
   { color: 0xffffff, width: 5, alpha: 1 },
   { color: HATCHING.color, width: 2.4, alpha: 1 },
 ] as const;
-/** Bare earth: a tile beside the action that tilts with it. `relief`: power of the light on its slope, stronger than on ground, because it shows through. */
+/** Bare earth: a tile beside the action that tilts with it, and land that comes out of the water. `relief`: power of the light on its slope, stronger than on ground, because it shows through. */
 const EARTH = { color: 0xd9a55b, alpha: 0.7, relief: 1.5 } as const;
+/** Of tiles that change between land and water: nearly opaque, or blue over grass would look like the tint of the tool. */
+const SHORE_ALPHA = 0.9;
 /** A corner that moves, from its old to its new height: a flat colour cannot show height. White goes up, amber down. */
 export const ARROW = { edge: 0x24323a, up: 0xffffff, down: 0xffc861, stem: 2.5, head: 5, rim: 1.25 } as const;
 
@@ -56,9 +59,14 @@ export interface DragPreviewInput {
   /** Cells belonging to buildings whose entire footprint will be removed by
    *  this action (bulldoze, or a zone of another type): red like rejectedTiles, but without their stripes. */
   affectedFootprintTiles: TileCoord[];
+  /** Those of the standard tiles that turn from land to water, and from water to land: in the colour of what comes. */
+  toWater: readonly TileCoord[];
+  toLand: readonly TileCoord[];
   muted: boolean;
   standardColor: number;
 }
+
+const NO_PREVIEW: DragPreviewInput = { ground: [], standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], muted: false, standardColor: 0x4a4a4a };
 
 export class SelectionRenderer {
   private container: Container;
@@ -69,14 +77,7 @@ export class SelectionRenderer {
   private currentHover: TileCoord | null = null;
   private currentSelected: TileCoord | null = null;
   private currentMarked: ReadonlyArray<TileCoord> = [];
-  private currentDragPreview: DragPreviewInput = {
-    ground: [],
-    standardTiles: [],
-    rejectedTiles: [],
-    affectedFootprintTiles: [],
-    muted: false,
-    standardColor: 0x4a4a4a,
-  };
+  private currentDragPreview = NO_PREVIEW;
   /** Latest corner-heights callback injected by refreshIfDirty. Until the first call all ground is at height 0. */
   private getCorners: (x: number, y: number) => CornerHeights = () => ({ topH: 0, rightH: 0, bottomH: 0, leftH: 0 });
   /** New heights of the corners of the picture (see cornerKey), only while the preview is drawn: hover and selection lie on the real ground. */
@@ -143,14 +144,7 @@ export class SelectionRenderer {
    * Clear drag preview
    */
   clearDragPreview(): void {
-    this.currentDragPreview = {
-      ground: [],
-      standardTiles: [],
-      rejectedTiles: [],
-      affectedFootprintTiles: [],
-      muted: false,
-      standardColor: 0x4a4a4a,
-    };
+    this.currentDragPreview = NO_PREVIEW;
     this.renderDragPreview();
   }
 
@@ -259,7 +253,11 @@ export class SelectionRenderer {
     const stdColor = muted ? MUTED_COLOR : standardColor;
     const stdAlpha = muted ? MUTED_ALPHA : STANDARD_ALPHA;
     const filteredStandard = standardTiles.filter((t) => !rejectUnionKeys.has(`${t.x},${t.y}`));
-    this.drawDragTiles(filteredStandard, stdColor, stdAlpha);
+    const [toWater, toLand] = [this.currentDragPreview.toWater, this.currentDragPreview.toLand].map((tiles) => this.shown(tiles));
+    const shoreKeys = new Set([...toWater, ...toLand].map((t) => `${t.x},${t.y}`));
+    this.drawDragTiles(filteredStandard.filter((t) => !shoreKeys.has(`${t.x},${t.y}`)), stdColor, stdAlpha);
+    this.drawDragTiles(toWater, WATER_COLOR, SHORE_ALPHA);
+    this.drawDragTiles(toLand, EARTH.color, SHORE_ALPHA);
 
     // Pass 2: reject union drawn exactly once.
     this.drawDragTiles([...rejectUnionMap.values()], REJECT_COLOR, muted ? BLOCKING_ALPHA : REJECT_ALPHA);

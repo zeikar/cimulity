@@ -674,7 +674,7 @@ export class GameSession {
   }
 
   /** Translates a plan into a SelectionRenderer setDragPreview call. */
-  private applyToolPreview({ preview, tool, ground }: ActionPlan): void {
+  private applyToolPreview({ preview, tool, ground, toWater, toLand }: ActionPlan): void {
     const selectionRenderer = this.pixiApp?.getSelectionRenderer();
     if (!selectionRenderer) return;
     if (preview.pathTiles.length === 0) {
@@ -696,6 +696,8 @@ export class GameSession {
       rejectedTiles: [...preview.rejected],
       affectedFootprintTiles,
       ground,
+      toWater,
+      toLand,
       muted: preview.allOrNothingBlocked,
       standardColor: DRAG_PREVIEW_COLORS[tool] ?? 0x4a4a4a,
     });
