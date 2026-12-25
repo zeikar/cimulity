@@ -1,24 +1,25 @@
 /**
  * Draws what stands in yards and on the verges of streets into one picture, public/textures/yard-props.png, and writes where each
- * thing is in it to game/render/visuals/polygon/yardPropFrames.ts.
+ * thing is in it to game/render/visuals/polygon/yardPropFrames.ts. The pictures of the other seasons share these places.
  *
- *   node scripts/yardProps.mjs
+ *   node scripts/yardProps.mjs [season]
  *
  * Needs what groundTiles.mjs needs. Colours, light and outlines come from game/render/visuals/style. Lengths are in tiles,
  * heights in world px. Names ending in -x and -y are the same thing along the two axes of the screen's tiles; those ending in
  * -e, -s, -w, -n look towards +x, +y, -x and -y.
  */
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { CAR_COLORS, CAR_GLASS, CONCRETE, CRATE, FLOWERS, LEAF, LEAF_2, LEAF_LINE_ALPHA, METAL, METAL_DARK, POOL, SOIL, TRUNK, WHITE, WOOD, WOOD_DARK } from '../game/render/visuals/style/sharedColors.ts';
 import { LIGHT, SHADOW_COLOR, inShade, ink } from '../game/render/visuals/style/tone.ts';
-import { CONTAINERS, PARASOLS, TERRACE, WILD } from '../game/render/visuals/style/yardColors.ts';
+import { colors, fileOf, season } from './season.mjs';
 
-const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
-const OUT_PICTURE = path('../public/textures/yard-props.png');
-const OUT_FRAMES = path('../game/render/visuals/polygon/yardPropFrames.ts');
+const {
+  CAR_COLORS, CAR_GLASS, CONCRETE, CONTAINERS, CRATE, FLOWERS, ICE, LEAF, LEAF_2, LEAF_LINE_ALPHA, METAL, METAL_DARK, PARASOLS, POOL, SOIL, TERRACE, TRUNK, WHITE, WILD, WOOD, WOOD_DARK,
+  LID: SNOW, YARD_CROWN = LEAF, FRUIT = 0xe8604c,
+} = colors;
+const OUT_FRAMES = fileURLToPath(new URL('../game/render/visuals/polygon/yardPropFrames.ts', import.meta.url));
 
 /** Pixels per world px: the largest zoom on a screen with two pixels per px. */
 const SCALE = 4;
@@ -68,7 +69,8 @@ const shadowUnder = (x, y, rx, ry = rx * 0.45) =>
 const box = ({ x0, y0, x1, y1 }, z, h, wall, roof = wall, width = LINE) => [
   poly([P(x0, y1, z), P(x1, y1, z), P(x1, y1, z + h), P(x0, y1, z + h)], inShade(wall, LIGHT.left), width),
   poly([P(x1, y1, z), P(x1, y0, z), P(x1, y0, z + h), P(x1, y1, z + h)], wall, width),
-  poly([P(x0, y0, z + h), P(x1, y0, z + h), P(x1, y1, z + h), P(x0, y1, z + h)], roof, width),
+  // Snow on every lid, but what is this low is ground.
+  poly([P(x0, y0, z + h), P(x1, y0, z + h), P(x1, y1, z + h), P(x0, y1, z + h)], SNOW && h > 1.3 ? SNOW.light : roof, width),
 ].join('');
 
 /** Part of the wall of `r` that looks to the lower left ('x' runs along it) or to the lower right. */
@@ -84,12 +86,12 @@ const gable = (r, z, rise, axis, wall, roof) => {
     const mid = (r.y0 + r.y1) / 2;
     return poly([P(r.x1, r.y0, z), P(r.x1, r.y1, z), P(r.x1, mid, z + rise)], wall)
       + poly([P(r.x0 - o, r.y0 - o, z), P(r.x1 + o, r.y0 - o, z), P(r.x1 + o, mid, z + rise), P(r.x0 - o, mid, z + rise)], inShade(roof, LIGHT.slopeBack))
-      + poly([P(r.x0 - o, r.y1 + o, z - 0.5), P(r.x1 + o, r.y1 + o, z - 0.5), P(r.x1 + o, mid, z + rise), P(r.x0 - o, mid, z + rise)], inShade(roof, LIGHT.slopeSW));
+      + poly([P(r.x0 - o, r.y1 + o, z - 0.5), P(r.x1 + o, r.y1 + o, z - 0.5), P(r.x1 + o, mid, z + rise), P(r.x0 - o, mid, z + rise)], SNOW?.shade ?? inShade(roof, LIGHT.slopeSW));
   }
   const mid = (r.x0 + r.x1) / 2;
   return poly([P(r.x0, r.y1, z), P(r.x1, r.y1, z), P(mid, r.y1, z + rise)], inShade(wall, LIGHT.left))
     + poly([P(r.x0 - o, r.y0 - o, z), P(r.x0 - o, r.y1 + o, z), P(mid, r.y1 + o, z + rise), P(mid, r.y0 - o, z + rise)], inShade(roof, LIGHT.slopeBack))
-    + poly([P(r.x1 + o, r.y0 - o, z - 0.5), P(r.x1 + o, r.y1 + o, z - 0.5), P(mid, r.y1 + o, z + rise), P(mid, r.y0 - o, z + rise)], roof);
+    + poly([P(r.x1 + o, r.y0 - o, z - 0.5), P(r.x1 + o, r.y1 + o, z - 0.5), P(mid, r.y1 + o, z + rise), P(mid, r.y0 - o, z + rise)], SNOW?.light ?? roof);
 };
 
 /** Upright round body; `r` in px on the screen. */
@@ -97,7 +99,7 @@ const drum = ([x, y], r, z, h, color, top = color, width = LINE) => {
   const ry = r / 2;
   const [foot, head, split] = [y - z, y - z - h, x - r * 0.34];
   const body = (c, to, lower, attributes = '') => `<path d="M${x - r} ${foot}A${r} ${ry} 0 0 0 ${to} ${foot + lower}L${to} ${head + lower}L${x - r} ${head}Z" fill="${hex(c)}"${attributes}/>`;
-  return body(color, x + r, 0, edge(color, width)) + body(inShade(color, LIGHT.left), split, ry * 0.94) + oval([x, head], r, ry, top, width);
+  return body(color, x + r, 0, edge(color, width)) + body(inShade(color, LIGHT.left), split, ry * 0.94) + oval([x, head], r, ry, SNOW?.light ?? top, width);
 };
 
 // ---- plants ----
@@ -148,9 +150,10 @@ const pool = (axis) => {
   const water = rectOn(axis, [-0.29, 0.29], [-0.18, 0.18]);
   const chair = (a, color) => box(rectOn(axis, [a - 0.035, a + 0.035], [0.275, 0.37]), 0, 1.4, WHITE, color, 0.5);
   const glint = (from, to) => line([P(...on(axis, ...from)), P(...on(axis, ...to))], 0xd6f3fa, 0.9);
+  const { light, shade } = ICE ?? { light: POOL, shade: inShade(POOL, 0.72) };
   return slab(rectOn(axis, [-0.36, 0.36], [-0.25, 0.25]), TERRACE.base)
-    + onGround(tileRect(grow(water, 0.025), WHITE, 0.05), tileRect(water, inShade(POOL, 0.72), 0.035), tileRect({ ...water, x0: water.x0 + 0.035, y0: water.y0 + 0.035 }, POOL, 0.03))
-    + glint([-0.1, -0.03], [0.04, -0.03]) + glint([0.03, 0.05], [0.13, 0.05]) + chair(-0.1, PARASOLS[0]) + chair(0.06, PARASOLS[2]);
+    + onGround(tileRect(grow(water, 0.025), WHITE, 0.05), tileRect(water, shade, 0.035), tileRect({ ...water, x0: water.x0 + 0.035, y0: water.y0 + 0.035 }, light, 0.03))
+    + glint([-0.1, -0.03], [0.04, -0.03]) + glint([0.03, 0.05], [0.13, 0.05]) + (ICE ? '' : chair(-0.1, PARASOLS[0]) + chair(0.06, PARASOLS[2]));
 };
 
 /** Four rows; every second one has fruit. */
@@ -161,9 +164,9 @@ const beds = (axis) => {
     return line([P(...on(axis, -0.31, across + 0.045)), P(...on(axis, 0.31, across + 0.045))], inShade(SOIL, 0.8), 1.2)
       + plants.map(([x, y]) => oval([x, y - 1.4], 2.2, 2, leaf.shade)).join('')
       + plants.map(([x, y]) => oval([x + 0.1, y - 1.9], 1.7, 1.45, leaf.light)).join('')
-      + (row % 2 ? '' : petals(plants.map(([x, y]) => [x, y - 2.3]), [row ? 0xf4a043 : 0xe8604c], 1.05));
+      + (row % 2 || SNOW ? '' : petals(plants.map(([x, y]) => [x, y - 2.3]), [row ? 0xf4a043 : 0xe8604c], 1.05));
   });
-  return box(rectOn(axis, [-0.35, 0.35], [-0.27, 0.27]), 0, 1.2, WOOD, SOIL, 0.6) + rows.join('');
+  return box(rectOn(axis, [-0.35, 0.35], [-0.27, 0.27]), 0, 1.2, WOOD, SNOW?.bed ?? SOIL, 0.6) + rows.join('');
 };
 
 const shed = (axis) => {
@@ -177,7 +180,7 @@ const parasol = (color) => {
   const [rx, ry, z, tip] = [7.6, 3.7, 10, 14.6];
   const chairs = [[-0.1, -0.02], [0.02, -0.1], [0.1, 0.02], [-0.02, 0.1]].map(([x, y]) => box({ x0: x - 0.025, y0: y - 0.025, x1: x + 0.025, y1: y + 0.025 }, 0, 2.2, WOOD, WOOD, 0.5));
   const rim = Array.from({ length: 8 }, (_, i) => [rx * Math.cos(((i + 0.5) * Math.PI) / 4), -z + ry * Math.sin(((i + 0.5) * Math.PI) / 4)]);
-  const parts = [5, 4, 6, 3, 7, 2, 0, 1].map((i) => poly([rim[i], rim[(i + 1) % 8], [0, -tip]], inShade(i % 2 ? WHITE : color, [1, 0.86, 0.78, 0.74, 0.86, 1, 1, 1][i]), 0));
+  const parts = [5, 4, 6, 3, 7, 2, 0, 1].map((i) => poly([rim[i], rim[(i + 1) % 8], [0, -tip]], inShade(SNOW?.light ?? (i % 2 ? WHITE : color), [1, 0.86, 0.78, 0.74, 0.86, 1, 1, 1][i]), 0));
   return shadowUnder(0, 0, 7) + chairs[0] + chairs[1] + drum([0, 0], 2.6, 1.6, 0.8, WHITE, WHITE, 0.6) + chairs[2] + chairs[3]
     + line([[0, -2.5], [0, -z]], WOOD_DARK, 1) + poly(rim, inShade(color, 0.7), 0.9) + parts.join('') + `<path d="${pathOf(rim)}Z" fill="none"${edge(inShade(color, 0.8), 0.9)}/>`;
 };
@@ -296,8 +299,8 @@ const PROPS = Object.fromEntries([
   // Beside the way to a door.
   ...lying('hedge-short', (axis) => hedge(axis, LEAF, 0.31, CLIPPED.slice(0, 3))),
   ...lying('trough', trough),
-  ['tree', tree(7.6, 19.5, LEAF)], ['tree-small', tree(5.8, 14.5, LEAF_2)],
-  ['tree-fruit', tree(7, 17.5, LEAF) + petals([[-3, -13], [2.4, -12.4], [0, -9.2], [4, -9], [-4.4, -9]], [0xe8604c])],
+  ['tree', tree(7.6, 19.5, YARD_CROWN)], ['tree-small', tree(5.8, 14.5, LEAF_2)],
+  ['tree-fruit', tree(7, 17.5, YARD_CROWN) + (SNOW ? '' : petals([[-3, -13], [2.4, -12.4], [0, -9.2], [4, -9], [-4.4, -9]], [FRUIT]))],
   ['bush', bush(3.6, LEAF)], ['bush-flowers', bush(3.6, LEAF_2, [FLOWERS[2], FLOWERS[3]])], ['bush-roses', bush(3.6, LEAF, [FLOWERS[0], FLOWERS[1]])],
   ...lying('pool', pool), ...lying('beds', beds), ...lying('shed', shed), ...lying('swing', swing), ['sandpit', sandpit()],
   ...PARASOLS.map((color, i) => [`parasol-${i}`, parasol(color)]),
@@ -330,10 +333,10 @@ for (const picture of [...pictures].sort((a, b) => b.h - a.h)) {
 }
 const height = Math.ceil((y + shelf + GAP) / 64) * 64;
 const { size } = await sharp({ create: { width: WIDTH, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-  .composite(pictures.map(({ data, x: left, y: top }) => ({ input: data, left, top }))).png({ palette: true, quality: 100, effort: 10 }).toFile(OUT_PICTURE);
+  .composite(pictures.map(({ data, x: left, y: top }) => ({ input: data, left, top }))).png({ palette: true, quality: 100, effort: 10 }).toFile(fileOf('yard-props'));
 
 const rows = pictures.map(({ name, x: left, y: top, w, h, left: ox, top: oy }) => `  '${name}': [${left}, ${top}, ${w}, ${h}, ${ox}, ${oy}],`);
-writeFileSync(OUT_FRAMES, `/** Written by scripts/yardProps.mjs, not by hand: where each thing is in public/textures/yard-props.png. */
+const frames = `/** Written by scripts/yardProps.mjs, not by hand: where each thing is in public/textures/yard-props.png. */
 
 /** Pixels of the picture per world px. */
 export const PROP_SCALE = ${SCALE};
@@ -344,5 +347,7 @@ ${rows.join('\n')}
 } as const satisfies Record<string, readonly [number, number, number, number, number, number]>;
 
 export type Prop = keyof typeof PROP_FRAMES;
-`);
-console.log(`${pictures.length} things, ${WIDTH}x${height}, ${(size / 1024).toFixed(0)} KB`);
+`;
+if (season === 'summer') writeFileSync(OUT_FRAMES, frames);
+else if (frames !== readFileSync(OUT_FRAMES, 'utf8')) throw new Error(`in ${season} something has another outline than in summer, so its picture does not fit yardPropFrames.ts`);
+console.log(`${season}: ${pictures.length} things, ${WIDTH}x${height}, ${(size / 1024).toFixed(0)} KB`);
