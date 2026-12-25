@@ -121,7 +121,7 @@ function hedge(k: BuildingKit, plan: Plan, r: FracRect, h = 5): void {
 }
 
 const hedgePart = (k: BuildingKit, plan: Plan, r: FracRect, h?: number): Part => ({ on: r, draw: () => hedge(k, plan, r, h) });
-/** On its own ground, which hides the shadow that the city gives to a building. The light comes from the left whatever the turn. */
+/** On its own ground, which would hide the shadow that the city gives to a building: a landmark gets none. The light comes from the left whatever the turn. */
 function shadow(k: BuildingKit, x: number, y: number, r: number, long: number): void {
   const c = fracToLocal(x, y, 0);
   k.shapes.push({ points: dot({ x: c.x + long, y: c.y + long / 2 }, r * CIRCLE_X, r * CIRCLE_Y, 18), color: ink(PAVEMENT.joint), alpha: 0.16 });
@@ -309,7 +309,12 @@ function lilyPool(k: BuildingKit, plan: Plan): void {
   k.round(x, y, [[0, 0.26, CREAM], [3, 0.27, 0]], WHITE, 12);
   k.disc(x, y, 3, 0.215, POOL);
   for (const [dx, dy, r] of [[-0.1, 0.05, 0.045], [0.11, -0.04, 0.05], [0.04, 0.12, 0.04], [-0.05, -0.12, 0.035]]) k.disc(...plan.at(1.5 + dx, 2.6 + dy), 3, r, LEAF_2.light);
-  for (const [dx, dy] of [[-0.1, 0.05], [0.11, -0.04]]) k.poly(dot(plan.point(1.5 + dx, 2.6 + dy, 4.2), 1.5), FLOWERS[2]);
+  for (const [dx, dy] of [[-0.1, 0.05], [0.11, -0.04]]) {
+    const bloom = plan.point(1.5 + dx, 2.6 + dy, 4.2);
+    k.poly(dot(bloom, 1.5), FLOWERS[2]);
+    // Wider than the bloom: the kit lays no snow on anything as small as that.
+    k.snowOnPlant(dot(bloom, 3), FLOWERS[2]);
+  }
 }
 
 /** A stone vase with a small palm beside the way in. */
@@ -505,7 +510,7 @@ function stripes(k: BuildingKit, middle: number, half: number, z: number, radius
 
 function shaft(k: BuildingKit, plan: Plan): void {
   const [x, y] = [MIDDLE, MIDDLE];
-  // For its shadow and the scaffolding.
+  // For the scaffolding.
   k.masses.push({ rect: rect(x - 0.4, y - 0.4, x + 0.4, y + 0.4), top: HEAD.top });
   k.round(x, y, SHAFT.map(([z, radius]): RoundSection => [z, radius, WHITE]), WHITE, 12);
   const strip = (from: number, to: number, color: number) =>

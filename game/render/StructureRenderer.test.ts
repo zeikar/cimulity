@@ -129,6 +129,30 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('builds a landmark behind scaffolding in 4.5 s, and without a shadow beyond its own ground', () => {
+    const place = (type: 'botanical_garden' | 'sky_tower' | 'power_plant', size: number) => {
+      const world = new World(8, 8, { regenerate: false });
+      const footprint = Array.from({ length: size * size }, (_, i) => ({ x: 2 + (i % size), y: 2 + Math.floor(i / size) }));
+      world.getStructureMap().addStructure({ type, footprint, anchor: footprint[0] });
+      const container = new Container();
+      const construction = new Construction();
+      construction.step(0, true);
+      const renderer = new StructureRenderer(container, construction);
+      const depth = new DepthOrder();
+      depth.update(world);
+      renderer.markTilesChanged(footprint);
+      renderer.render(world, depth);
+      const [{ seconds, lifts }] = construction.underWay();
+      const hasShadow = (container.children[0] as Graphics).context.instructions.length > 0;
+      renderer.destroy();
+      return { seconds, hasScaffolding: lifts.length > 0, hasShadow };
+    };
+    for (const type of ['botanical_garden', 'sky_tower'] as const) expect(place(type, 3)).toEqual({ seconds: 4.5, hasScaffolding: true, hasShadow: false });
+    const plant = place('power_plant', 2);
+    expect(plant).toMatchObject({ hasScaffolding: true, hasShadow: true });
+    expect(plant.seconds).toBeLessThanOrEqual(2);
+  });
+
   it.each(['fire_station', 'central_station'] as const)('gives a %s lamps for the night, and a park the light of the ground', (type) => {
     const world = new World(8, 8, { regenerate: false });
     const block = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }];

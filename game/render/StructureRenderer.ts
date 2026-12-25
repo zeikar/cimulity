@@ -77,7 +77,9 @@ function draw(type: StructureType, variant: number, { street, ground, landmark }
     return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
   }
   const kit = isLandmark(type) ? drawLandmark(type, landmark) : drawCivicBuilding(type, variant, street, ground);
-  return { faces: paintFaces(kit, type === 'park'), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes.filter(({ lamp, snow }) => lamp === undefined && snow === undefined)), masses: kit.masses };
+  // A landmark draws its shadows on its own ground. Of this one only the far end would be seen, as a strip beside that ground.
+  const shadow = paintShadow(isLandmark(type) ? [] : kit.masses);
+  return { faces: paintFaces(kit, type === 'park'), shadow, silhouette: silhouetteOf(kit.shapes.filter(({ lamp, snow }) => lamp === undefined && snow === undefined)), masses: kit.masses };
 }
 
 function destroyDrawing({ faces, grey, block, unlit, refused, shadow }: Drawing): void {

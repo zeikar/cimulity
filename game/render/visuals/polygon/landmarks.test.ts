@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { structureFootprintSize, type LandmarkType } from '@/game/core/StructureMap';
+import { polygonContains } from '@/game/render/IsoTransform';
 import { SIDES } from '@/game/render/streetSides';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { isEarly, isLeafy } from '../style/daylight';
-import { LAWN, LEAF, LEAF_2 } from '../style/sharedColors';
+import { FLOWERS, LAWN, LEAF, LEAF_2 } from '../style/sharedColors';
 import { inShade } from '../style/tone';
 import { PALM, drawLandmark } from './landmarks';
 
@@ -40,6 +41,18 @@ describe('drawLandmark', () => {
       expect(lamps.length).toBeGreaterThan(20);
       expect(lamps.filter(isEarly)).toEqual([]);
       expect(drawLandmark(type, { front, dark: true }).shapes.filter(({ lamp, lit }) => lamp !== undefined || lit)).toEqual([]);
+    }
+  });
+
+  it('no pink flower is seen in winter: snow lies on the beds and on the water lilies', () => {
+    for (const front of SIDES) for (const dark of [false, true]) {
+      const { shapes } = drawLandmark('botanical_garden', { front, dark });
+      const blooms = shapes.flatMap(({ points, color }, i) => (color === FLOWERS[2] ? [{ points, above: shapes.slice(i + 1) }] : []));
+      // A row of a bed and two in the pool.
+      expect(blooms).toHaveLength(8);
+      for (const { points, above } of blooms) {
+        expect(above.some((shape) => shape.snow !== undefined && points.every((point) => polygonContains(shape.points, point)))).toBe(true);
+      }
     }
   });
 
