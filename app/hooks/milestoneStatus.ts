@@ -429,6 +429,12 @@ export function landmarkMessage(tool: Tool, city: ToolCity): MilestoneMessage {
   };
 }
 
+/** How long a message shows: 20 s, and longer the more words it has above 40, which one reads in about that time. */
+export function messageMs({ lead, tier, gives, body }: MilestoneMessage): number {
+  const words = `${lead} ${tier} ${gives} ${body}`.split(' ').length;
+  return Math.min(40_000, 20_000 + 300 * Math.max(0, words - 40));
+}
+
 /** Name of the tier that unlocks `tool`, or null when it can be used now. */
 export function toolLockedUntil(tool: Tool, milestone: number): string | null {
   const required = tierOf(tool);

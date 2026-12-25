@@ -95,7 +95,7 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
   It is dark at night unless a road with power is beside it.
 
 - Call it **while the game is running**. While paused, the placement lock lifts but the toolbar, panels and message do not update.
-- It shows the milestone message at the top left and makes the unlocked toolbar buttons pulse in green for 10 seconds. Click `Dismiss` (or wait 20 seconds) before taking a screenshot, and wait for the pulse to end if the toolbar matters.
+- It shows the milestone message at the top left and makes the unlocked toolbar buttons pulse in green for 10 seconds. Click `Dismiss` before taking a screenshot, and wait for the pulse to end if the toolbar matters: both times stand still while the game is paused or the mouse is on the message.
 - `dev.resetWorld()`, `dev.resetFlat()` and `dev.regenerateTerrain()` go back to Settlement (0), so call it after them.
 - Missing-water badges are only drawn from Village (1) up, so a badge check needs at least `setMilestone(1)`.
 - Every empty zone tile has a faint sign of its use on the ground (house, awning, factory), and a pale line runs round the area. What the land lacks stands on it once per connected area, or once per 4 x 4 block of a large one, as a brown sign on a small cream plate, from zoom 0.5 up: a road where none reaches it, else a bolt. Too uneven ground has a brown ramp on a cream plate in the front corner of every second such tile, and one ramp sign per area above all buildings, at every zoom.

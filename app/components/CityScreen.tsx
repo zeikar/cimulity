@@ -5,7 +5,7 @@
  * Mounted once per visit to a city, so every piece of state below starts fresh; GameSession brings back pause, speed and view, the side included.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { GameCanvas } from './GameCanvas';
 import { TopBar } from './TopBar';
 import { GoalCard } from './GoalCard';
@@ -18,6 +18,7 @@ import { ToolStrip } from './ToolStrip';
 import { RefusalBubble } from './RefusalBubble';
 import { ViewButtons } from './ViewButtons';
 import { MapFailedScreen } from './MapFailedScreen';
+import { useReadingTime } from './useReadingTime';
 import { Tool } from '@/game/tools';
 import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
 import { times } from '@/game/render/visuals/style/daylight';
@@ -175,12 +176,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     pointOut(toolsUnlockedAt(tier).filter((tool) => !isLandmark(tool)));
   };
 
-  const freshRound = fresh?.round;
-  useEffect(() => {
-    if (freshRound === undefined) return;
-    const timer = setTimeout(() => setFresh(null), FRESH_MS);
-    return () => clearTimeout(timer);
-  }, [freshRound]);
+  useReadingTime(fresh?.round ?? null, FRESH_MS, paused, () => setFresh(null));
 
   // Dismiss the inspector panel when switching to a non-SELECT tool, so a
   // build tool (even without clicking) hides stale tile info. Shared by the
@@ -251,11 +247,11 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const tierShown = reachedMilestone !== null;
   const skyscraperShown = !tierShown && skyscraper !== null;
   /** Closes the one of the messages that shows. */
-  const dismissMessage = useCallback(() => {
+  const dismissMessage = () => {
     if (tierShown) setReachedMilestone(null);
     else if (skyscraperShown) setSkyscraper(null);
     else setNewLandmarks((prev) => prev.slice(1));
-  }, [tierShown, skyscraperShown]);
+  };
 
   const handleShow = (tile: TileCoord) => {
     // On a phone a message reaches down to the middle of the map, where the place then is.
@@ -266,11 +262,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     }
     showCommandRef.current?.(tile);
   };
-  useEffect(() => {
-    if (!clearFor) return;
-    const timer = setTimeout(() => setClearFor(null), CLEAR_MS);
-    return () => clearTimeout(timer);
-  }, [clearFor]);
+  useReadingTime(clearFor, CLEAR_MS, paused, () => setClearFor(null));
 
   const columnRef = useRef<HTMLDivElement>(null);
   /** Straight to the style: at dusk it comes about once a second, and nothing else in React depends on it. */
@@ -360,7 +352,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} paused={paused} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}

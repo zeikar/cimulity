@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, earnedLandmarks, fewServices, landmarkMessage, landmarksToAnnounce, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, pastLastGoal, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, earnedLandmarks, fewServices, landmarkMessage, landmarksToAnnounce, lockedToolMessage, messageMs, milestoneMessage, milestoneStatus, onToolbar, pastLastGoal, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import type { ToolCity } from './toolInfo';
 import { laborStatus, laborWarning } from './laborStatus';
@@ -518,5 +518,17 @@ describe('locked tools', () => {
     expect(toolLockedUntil(Tool.POLICE_STATION, 1)).toBeNull();
     expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(10);
     expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, CITY) !== null)).toEqual(LANDMARKS);
+  });
+});
+
+describe('messageMs', () => {
+  const wordy = (words: number) => messageMs({ lead: 'one two', tier: 'three', unlocks: [], gives: 'four', body: Array(words - 4).fill('word').join(' ') });
+
+  it('is 20 s up to 40 words, then 0.3 s more for each, and never above 40 s', () => {
+    expect([10, 40, 41, 84, 106, 107, 300].map(wordy)).toEqual([20_000, 20_000, 20_300, 33_200, 39_800, 40_000, 40_000]);
+  });
+
+  it('gives every tier a time that fits its message', () => {
+    for (let tier = 1; tier < MILESTONES.length; tier++) expect(messageMs(milestoneMessage(tier, 100))).toBeLessThan(40_000);
   });
 });

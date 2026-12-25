@@ -4,8 +4,7 @@
  * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached, the first skyscraper or a landmark just earned, below a warning if there is one.
  */
 
-import { useEffect } from 'react';
-import { besideMessage, landmarkMessage, milestoneMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
+import { besideMessage, landmarkMessage, messageMs, milestoneMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
 import { TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolCity } from '@/app/hooks/toolInfo';
@@ -13,8 +12,8 @@ import type { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import { Glyph, ToolIcon } from './icons';
 import { BUTTON } from './ui';
+import { MESSAGE_ID, useReadingTime } from './useReadingTime';
 
-const MESSAGE_MS = 20_000;
 const CARD = 'pointer-events-auto min-h-0 touch-pan-y goes-on overflow-y-auto sheet rounded-xl px-3 py-2.5 text-[13px]';
 
 export interface GoalCardProps {
@@ -28,7 +27,7 @@ export interface GoalCardProps {
   /** One just earned, or null. Announced last. */
   landmark: Tool | null;
   city: ToolCity;
-  /** Must be stable: a new identity restarts the message's timer. */
+  paused: boolean;
   onDismiss: () => void;
   /** Moves the map to the place that a sentence speaks of. */
   onShow: (tile: TileCoord) => void;
@@ -36,16 +35,10 @@ export interface GoalCardProps {
   panelOpen: boolean;
 }
 
-export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city, onDismiss, onShow, panelOpen }: GoalCardProps) {
-  // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
-  const news = reached ?? skyscraper ?? landmark;
-  useEffect(() => {
-    if (news === null) return;
-    const timer = setTimeout(onDismiss, MESSAGE_MS);
-    return () => clearTimeout(timer);
-  }, [news, onDismiss]);
-
+export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city, paused, onDismiss, onShow, panelOpen }: GoalCardProps) {
   const message = reached !== null ? milestoneMessage(reached, city.population) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
+  // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
+  useReadingTime(reached ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
   const { goal, notice, needs, advice, place } = message ? besideMessage(status) : status;
   const show = (at: TileCoord | null | undefined) => at && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(at)}>Show</button>;
   return (
@@ -77,7 +70,7 @@ export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city,
       )}
       {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
           The goal stays outside it: its live population would be read out at every change. */}
-      <div role="status" className="flex min-h-0 flex-col">
+      <div role="status" id={MESSAGE_ID} className="flex min-h-0 flex-col">
         {message && (
           // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
           <div key={reached ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
