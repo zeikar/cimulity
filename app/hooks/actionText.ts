@@ -4,7 +4,6 @@ import type { ActionPlan } from '@/game/engine';
 import { MILESTONES } from '@/game/core/milestones';
 import { isStructureType } from '@/game/core/StructureMap';
 import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
-import { LOT_MAX_DEPTH } from '@/game/core/zoneGrowth';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
@@ -33,17 +32,8 @@ function earthText(groundCost: number): string {
   return groundCost === 0 ? '' : ` (${formatNumber(groundCost)} for the ground)`;
 }
 
-/** Why `slopes` slopes stay in a drag of zones or parks. Short: with the prices before it, it must fit two lines at 390 px. */
-function holdText(why: NonNullable<ActionPlan['slopeHold']>, slopes: number): string {
-  switch (why) {
-    case 'held': return `What stands beside ${slopes === 1 ? 'it' : 'them'} holds the ground.`;
-    case 'deep': return `Land is made flat up to ${LOT_MAX_DEPTH} tiles from a road.`;
-    case 'no-road': return `A drag from a road makes land flat up to ${LOT_MAX_DEPTH} tiles deep.`;
-  }
-}
-
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, tiles, reason, yard, cost, groundCost, money, slopeHold }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, reason, yard, cost, groundCost, money, sloped }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -62,10 +52,9 @@ export function refusalText({ tool, tiles, reason, yard, cost, groundCost, money
     case 'one-station': return 'Drag from this station to another one.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
-      if (tool === Tool.ROAD) return 'The red tile cannot be made even: what stands on or beside it holds the ground, or it is too steep. End the road before it, or try another way.';
-      return tiles === 1
-        ? 'The ground cannot be made flat here: what stands beside it holds it, or it is too steep. Try a tile or two further on.'
-        : `This slope stays. ${slopeHold === null ? 'The drag has no free, flat way straight to it from a road, or it is too steep.' : holdText(slopeHold, 1)}`;
+      if (TOOL_INFO[tool].group === 'Zones' || tool === Tool.PARK) return `${sloped === 1 ? 'This slope stays' : 'These slopes stay'} empty. Level can flatten open ground.`;
+      // No reason, and no other way out for a road: ending it earlier is none for its first tile.
+      return `The ground cannot be made flat here${tool === Tool.ROAD ? '' : ': what stands beside it holds it, or it is too steep'}. Try a tile or two further on.`;
     case 'same':
       if (tool === Tool.RAIL) return 'There is track here already.';
       return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
@@ -124,7 +113,7 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: ToolCity): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, slopeHold, offRoad } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, offRoad } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   if (rail !== null) {
@@ -148,9 +137,8 @@ function effectText(plan: ActionPlan, city: ToolCity): string | null {
   if (groundCost === 0 && ((group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
   if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${offRoad ? ` ${OFF_ROAD}` : ''}`;
   if (sloped > 0) {
-    // Two lines at 390 px have no room for the size of the box, nor for both what goes and why the slopes stay. What goes matters more.
-    const why = removed === '' && slopeHold !== null ? ` ${holdText(slopeHold, sloped)}` : '';
-    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}${why === '' ? ' empty' : ''}.${why}`;
+    // Two lines at 390 px have no room for the size of the box. The red on the map says where the slopes are.
+    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}.`;
   }
   const colors = removed !== '' && groundCost > 0 ? '' : HOME_COLORS[tool] ?? '';
   return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${colors}`;

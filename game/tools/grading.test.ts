@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
-import { gradeBuilding, gradeLand, gradeRoad, whySlopesStay } from './grading';
+import { gradeBuilding, gradeLand, gradeRoad } from './grading';
 import type { Grading } from './grading';
 import { snapRoadDragPath } from './RoadTool';
 
@@ -306,67 +306,6 @@ describe('gradeLand', () => {
     pave(world, 2, 2, TileType.ZONE_INDUSTRIAL);
     const level = { x: 1, y: 2 };
     expect(gradeLand(world, [...box(0, 1, 0, 2), level], () => false)).toEqual({ writes: [2, 3].map((vy) => ({ vx: 1, vy, height: 1 })), misfits: new Set([level]) });
-  });
-});
-
-describe('whySlopesStay', () => {
-  const why = (world: World, tiles: TileCoord[]) => {
-    const { writes, misfits } = gradeLand(world, tiles);
-    return whySlopesStay(world, tiles, new Map([...misfits].map((tile) => [tile, 'slope'])), writes);
-  };
-
-  it('is the missing road of a drag that touches none, and not of one that begins at a road or behind land zoned before', () => {
-    expect(why(worldOf(['1111', '1211', '1211', '1211']), box(0, 1, 2, 2))).toBe('no-road');
-    const world = worldOf(['1111', '1111', '1111', '1111', '1211', '1211', '1211', '1211', '1211']);
-    for (let x = 0; x < 3; x++) pave(world, x, 0);
-    // One row off the street.
-    expect(why(world, box(0, 5, 2, 7))).toBe('no-road');
-    expect(why(world, box(0, 1, 2, 7))).toBe('deep');
-    for (let x = 0; x < 3; x++) pave(world, x, 1, TileType.ZONE_RESIDENTIAL);
-    expect(why(world, box(0, 2, 2, 7))).toBe('deep');
-  });
-
-  it('is what stands beside it, also with no road, and also the zones that the drag itself lays', () => {
-    const world = worldOf(['1111', '1111', '2222', '2222']);
-    pave(world, 0, 0, TileType.ZONE_RESIDENTIAL);
-    pave(world, 0, 2, TileType.PARK);
-    expect(why(world, [{ x: 0, y: 1 }])).toBe('held');
-    const climbs = worldOf(['1111222', '1111222', '1121222', '1111322']);
-    for (let x = 0; x < 6; x++) pave(climbs, x, 0);
-    expect(why(climbs, box(0, 1, 5, 2))).toBe('held');
-    // Below its first row this bank is level until the drag lowers the land to the left of it.
-    const lowered = worldOf([...Array<string>(2).fill('11111222'), ...Array<string>(4).fill('22222222')]);
-    for (let x = 0; x < 7; x++) pave(lowered, x, 0);
-    const tiles = box(0, 1, 6, 4);
-    expect(names(gradeLand(lowered, tiles).misfits)).toEqual(names(box(4, 1, 4, 4)));
-    expect(why(lowered, tiles)).toBe('held');
-  });
-
-  it('counts the way to a road on every side', () => {
-    const world = worldOf(Array<string>(4).fill('12121212'));
-    for (let y = 0; y < 3; y++) pave(world, 0, y);
-    const at = (x: number) => {
-      const [road, slope] = [{ x: 0, y: 1 }, { x, y: 1 }];
-      return whySlopesStay(world, [road, slope], new Map([[road, 'road'], [slope, 'slope']]), []);
-    };
-    expect([1, 2, 3, 4, 5].map(at)).toEqual([null, null, null, null, 'deep']);
-  });
-
-  it('is what holds for the most of them, and nothing where that is another thing', () => {
-    // At the street a bank between two heights, and five rows from it more and more slopes of the hill.
-    const drag = (depth: number) => {
-      const world = worldOf(['1122', ...Array<string>(4).fill('1122'), ...Array<string>(5).fill('1212')]);
-      for (let x = 0; x < 3; x++) pave(world, x, 0);
-      return why(world, box(0, 1, 2, depth));
-    };
-    expect(drag(5)).toBe('held');
-    expect(drag(9)).toBe('deep');
-    const foreign = worldOf(['1111', '1111', '1211']);
-    for (let x = 0; x < 3; x++) pave(foreign, x, 0);
-    // Not dug although nothing holds it, as behind land of another use.
-    const slopes = box(0, 1, 1, 1);
-    expect(whySlopesStay(foreign, slopes, new Map(slopes.map((tile) => [tile, 'slope'])), [])).toBeNull();
-    expect(whySlopesStay(foreign, slopes, new Map(slopes.map((tile) => [tile, 'water'])), [])).toBeNull();
   });
 });
 

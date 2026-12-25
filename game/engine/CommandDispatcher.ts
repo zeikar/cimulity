@@ -12,7 +12,7 @@ import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
-import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint, whySlopesStay } from '../tools';
+import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint } from '../tools';
 import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, structureCost, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
@@ -27,7 +27,7 @@ import { SEA_LEVEL, tileVertices, tilesTouching, tilesTouchingVertex } from '../
 import type { VertexWrite } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
-import type { Refusal, SlopeHold, ToolCommand, ToolResult, ToolPreview } from '../tools';
+import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
 
 /**
  * Single place tool→path mapping lives. Each drag tool owns its own path
@@ -468,10 +468,8 @@ export interface ActionPlan {
   readonly yard: BuildingType | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
-  /** Slopes that a drag of zones or parks leaves out, while it changes other tiles. */
+  /** Tiles refused as slopes: with zones and parks all that a drag leaves out, also where it changes nothing else. */
   readonly sloped: number;
-  /** Why most of the slopes stay that a drag of zones or parks leaves out, also where it changes nothing else. See whySlopesStay. */
-  readonly slopeHold: SlopeHold | null;
   /** Land that becomes water, and water that becomes land. Only a terrain tool does that, so both are empty for all else and for what is refused. */
   readonly toWater: readonly TileCoord[];
   readonly toLand: readonly TileCoord[];
@@ -610,8 +608,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,
-    sloped: reason === null ? [...preview.refused.values()].filter((refusal) => refusal === 'slope').length : 0,
-    slopeHold: tool !== Tool.ROAD && tiles.length > 1 && (reason === null || reason === 'slope') ? whySlopesStay(world, tiles, preview.refused, ground) : null,
+    sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),
   };
 }
