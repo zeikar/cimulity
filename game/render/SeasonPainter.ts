@@ -2,7 +2,7 @@
 
 import { showSeason } from './visuals/polygon/lightPicture';
 import { showGrassShade } from './visuals/polygon/faceTexture';
-import { GROUND_FILES, hasSeason, loadSeason, paintGround } from './visuals/polygon/seasonPictures';
+import { GROUND_FILES, hasSeason, keepSummer, loadSeason, paintGround } from './visuals/polygon/seasonPictures';
 import { SEASONS, SUMMER, lookOf, type SeasonNow } from './visuals/style/seasons';
 import type { DecorationRenderer } from './DecorationRenderer';
 import type { GridRenderer } from './GridRenderer';
@@ -19,7 +19,10 @@ export class SeasonPainter {
   private due = 0;
   private turn = 0;
 
-  constructor(private readonly decorations: DecorationRenderer, private readonly edge: MapEdgeRenderer, private readonly grid: GridRenderer) {}
+  /** Call it when the pictures are loaded. */
+  constructor(private readonly decorations: DecorationRenderer, private readonly edge: MapEdgeRenderer, private readonly grid: GridRenderer) {
+    keepSummer();
+  }
 
   /** True if the pictures of the trees have to be painted again. `atOnce`: all ground in this frame and not one picture a frame, as before the first frame and for a data view. */
   show({ from, to, t }: SeasonNow, atOnce: boolean): boolean {

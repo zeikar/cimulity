@@ -83,12 +83,19 @@ function snowMask(share: number): HTMLCanvasElement {
   return mask.canvas;
 }
 
+/** Call it when the textures are loaded and before anything is painted into them: without the pictures of its season a city draws light on rock before the first `paintGround`. */
+export function keepSummer(): void {
+  for (const file of GROUND_FILES) {
+    const texture = GROUNDS[file]();
+    if (texture && !own.has(file)) own.set(file, texture.source.resource);
+  }
+}
+
 /** Show `file` between two seasons. Snow comes and goes in patches, all else as an even change. */
 export function paintGround(file: Ground, from: Season, to: Season, t: number): void {
   const source = GROUNDS[file]()?.source;
-  if (!source) return;
-  if (!own.has(file)) own.set(file, source.resource);
-  const summer = own.get(file)!;
+  const summer = own.get(file);
+  if (!source || !summer) return;
   const picture = (season: Season): CanvasImageSource => seasons.get(season)?.get(file)?.source.resource ?? summer;
   // Rock has a light of its own, which has to be drawn into it.
   const show = (now: CanvasImageSource): void => {
