@@ -362,6 +362,12 @@ describe('the advice from Village on, with every building in place', () => {
     expect(hill.build([BULLDOZE, 22, 11, 28, 11]).card.advice).toBe(MORE_HOMES);
   });
 
+  it('leads to flat land without a road, not to the slope before it, where a road would not help', () => {
+    const city = new City(1).build(...BUILT, ...FULL, [TERRAIN_UP, 10, 29, 14, 29], [HOMES, 10, 30, 13, 32]).grow(3);
+    expect(city.world.getMap().getTile(10, 30)?.type).toBe('zone_residential');
+    expect(city.card).toMatchObject({ advice: 'Some Residential land needs a road beside it.', place: { x: 10, y: 31 } });
+  });
+
   it.each<[string, number, Action[], Tool, string, string]>([
     ['homes of a Settlement', 0, FULL, HOMES, 'Some Residential land needs a road beside it.', 'Shops and industry need workers: zone more homes beside a road.'],
     ['homes', 1, FULL, HOMES, 'Some Residential land needs a road beside it.', MORE_HOMES],
@@ -587,7 +593,9 @@ describe('the advice from Village on, with every building in place', () => {
     expect(cardAt([SOME_INDUSTRY, [SHOPS, 10, 30, 13, 31]], 10).advice).toBe('The Commercial zone needs a road beside it.');
     expect(cardAt([SOME_SHOPS, FAR_INDUSTRY], 0).advice).toBe(MORE_HOMES);
     expect(cardAt([SOME_SHOPS], 30).notice?.text).toBe('30% of workers have no job. Zone commercial or industrial land beside a road.');
-    expect(cardAt([SOME_SHOPS, FAR_INDUSTRY], 30).notice?.text).toBe('30% of workers have no job. The Industrial zone needs a road beside it.');
+    expect(cardAt([SOME_SHOPS, FAR_INDUSTRY], 30).notice).toEqual({ tone: 'warn', text: '30% of workers have no job. The Industrial zone needs a road beside it.', at: { x: 10, y: 30 } });
+    // The zone is not where the open jobs are.
+    expect(cardAt([SOME_SHOPS, FAR_INDUSTRY], 30, { jobsCapacity: 120 }).notice).toEqual({ tone: 'warn', text: '30% of workers have no job. 50 jobs are open, but no road joins them.', at: undefined });
     // Happiness can miss jobs also while the few people without one are no reason to ask for workplaces.
     const unhappy = { happiness: 0.4, monthlyIncome: 100_000, happinessParts: { land: 0.35, jobs: 0, budget: 0.2, traffic: 0, power: 0, tax: 0 } };
     expect(cardAt([SOME_SHOPS, SOME_INDUSTRY], 4, unhappy).advice).toBe('Unhappy: too many have no job. Zone shops and industry.');

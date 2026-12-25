@@ -1877,6 +1877,10 @@ describe('planAction, what a placed building leaves', () => {
     vi.spyOn(world, 'monthlyTaxIncome').mockReturnValue(360);
     expect(leaves(Tool.WATER_TOWER, 804, world)).toBe(4);
     expect(leaves(Tool.WATER_TOWER, 805, world)).toBeNull();
+    // Train fares count like the tax.
+    const fares = vi.spyOn(world, 'monthlyFares').mockReturnValue(1);
+    expect(leaves(Tool.WATER_TOWER, 800, world)).toBeNull();
+    fares.mockReturnValue(0);
     vi.spyOn(world, 'monthlyTaxIncome').mockReturnValue(361);
     expect(leaves(Tool.WATER_TOWER, 800, world)).toBeNull();
   });

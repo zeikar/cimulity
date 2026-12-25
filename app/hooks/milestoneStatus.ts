@@ -368,7 +368,7 @@ export function landmarksToAnnounce(earned: readonly Tool[], city: ToolCity): To
   return earned.filter((tool) => onToolbar(tool, city, Tool.SELECT));
 }
 
-/** What stays on the card above the message for a new tier:a blackout or unpaid upkeep must not wait until it goes. */
+/** What stays on the card above the message for a new tier: a blackout or unpaid upkeep must not wait until it goes. */
 export function besideMessage({ tier, notice }: MilestoneStatus): MilestoneStatus {
   return { tier, goal: null, notice: notice?.tone === 'bad' ? notice : null, needs: null, advice: null };
 }
