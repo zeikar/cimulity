@@ -91,6 +91,9 @@ export const roofSnow = (now: SeasonNow): number[] => Array.from({ length: SNOW_
   return now.from === 'winter' ? 1 - partOf(Math.min(1, now.t * 1.5), group, SNOW_GROUPS, 3) : 0;
 });
 
+/** How thickly snow falls, 0..1: on the way into winter, with a soft begin and end. */
+export const snowfallOf = ({ from, to, t }: SeasonNow): number => (to === 'winter' && from !== to ? Math.max(0, Math.min(1, t / 0.1, (1 - t) / 0.2)) : 0);
+
 const SNOW = { light: 0xfbf6ee, shade: 0xccd7ec } as const;
 /** Snow on a face with this much light: blue in the shade, cream in the sun. */
 export const snowIn = (light: number): number => mixColor(SNOW.shade, SNOW.light, Math.max(0, Math.min(1, (light - 0.62) / 0.38)));

@@ -42,3 +42,7 @@ export const MUTED = storedChoice('cimulity:muted', [['0', false], ['1', true]])
 /** Whether the time of day passes, or it is always day or night. */
 export type Daytime = 'passes' | 'day' | 'night';
 export const DAYTIME = storedChoice<Daytime>('cimulity:daytime', [['passes', 'passes'], ['day', 'day'], ['night', 'night']]);
+
+/** Whether seasons take turns, or it is always one of them. */
+export type SeasonChoice = 'passes' | 'spring' | 'summer' | 'autumn' | 'winter';
+export const SEASON = storedChoice<SeasonChoice>('cimulity:season', [['passes', 'passes'], ['spring', 'spring'], ['summer', 'summer'], ['autumn', 'autumn'], ['winter', 'winter']]);

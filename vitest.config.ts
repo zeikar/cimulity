@@ -60,6 +60,7 @@ export default defineConfig({
         'game/render/viewportCulling.ts',
         'game/render/turn.ts',
         'game/render/dayClock.ts',
+        'game/render/seasonClock.ts',
         'game/render/cityView.ts',
         'game/render/streetSides.ts',
         'game/render/depthOrder.ts',

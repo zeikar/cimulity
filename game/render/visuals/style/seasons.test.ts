@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NOON, daylightAt, times } from './daylight';
 import { TURF } from './groundColors';
-import { FLATS, LOOKS, POOLS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, type Season } from './seasons';
+import { FLATS, LOOKS, POOLS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
 import { LEAF } from './sharedColors';
 
 const only = (season: Season) => ({ from: season, to: season, t: 0 });
@@ -41,6 +41,13 @@ describe('looks of the seasons', () => {
     expect(half[SNOW_GROUPS - 1]).toBe(0);
     expect(half).toEqual([...half].sort((a, b) => b - a));
     expect([0, 1, 2, 3].map((group) => partOf(1, group, 4))).toEqual([1, 1, 1, 1]);
+  });
+
+  it('lets snow fall on the way into winter only, softly at both ends', () => {
+    for (const { from, to } of passages) for (const t of [0, 0.05, 0.5, 0.9, 1]) {
+      expect(snowfallOf({ from, to, t })).toBeCloseTo(to === 'winter' ? { 0: 0, 0.05: 0.5, 0.5: 1, 0.9: 0.5, 1: 0 }[t]! : 0);
+    }
+    for (const season of SEASONS) expect(snowfallOf(only(season))).toBe(0);
   });
 
   it('has blue snow in the shade and cream in the light, and gives light back at night only', () => {

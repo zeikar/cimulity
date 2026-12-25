@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DAYTIME, MUTED } from './storedChoice';
+import { DAYTIME, MUTED, SEASON } from './storedChoice';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,6 +24,19 @@ describe('the choice of the time of day', () => {
     }
     data.set('cimulity:daytime', 'dusk');
     expect(DAYTIME.load()).toBe('passes');
+  });
+});
+
+describe('the choice of the season', () => {
+  it('passes at first and for an unknown value, and keeps each of the five', () => {
+    const data = stubStorage();
+    expect(SEASON.load()).toBe('passes');
+    for (const season of ['winter', 'spring', 'summer', 'autumn', 'passes'] as const) {
+      SEASON.save(season);
+      expect([SEASON.load(), data.get('cimulity:season')]).toEqual([season, season]);
+    }
+    data.set('cimulity:season', 'monsoon');
+    expect(SEASON.load()).toBe('passes');
   });
 });
 

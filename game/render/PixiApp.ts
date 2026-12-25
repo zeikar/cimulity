@@ -25,13 +25,16 @@ import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
-import { NOON, daylightAt, type Daylight } from './visuals/style/daylight';
-import { SUMMER, onSnow, shareOf, type SeasonNow } from './visuals/style/seasons';
+import { NOON, daylightAt, mixColor, type Daylight } from './visuals/style/daylight';
+import { SUMMER, onSnow, shareOf, snowfallOf } from './visuals/style/seasons';
 import { showDaylight } from './visuals/polygon/lightPicture';
+import { loadSeason } from './visuals/polygon/seasonPictures';
 import { DayClock, type Phase } from './dayClock';
+import { SeasonClock, seasonAt } from './seasonClock';
 import { SeasonPainter } from './SeasonPainter';
+import { Snowfall } from './life/Snowfall';
 import { StreetGlow } from './StreetGlow';
-import type { Daytime } from '../storedChoice';
+import type { Daytime, SeasonChoice } from '../storedChoice';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
@@ -127,8 +130,11 @@ export class PixiApp {
   private readonly clock = new DayClock();
   private phase: Phase | null = null;
   private streetGlow: StreetGlow | null = null;
-  private season: SeasonNow = SUMMER;
+  private readonly year = new SeasonClock();
   private seasonPainter: SeasonPainter | null = null;
+  private snowfall: Snowfall | null = null;
+  /** Whether the last frame drew a data view. */
+  private wasViewing = false;
   /** The light of the last frame. */
   private light: Daylight = NOON;
   /** What it was, in words; empty if all of it has to be shown again. */
@@ -243,6 +249,7 @@ export class PixiApp {
     this.app.stage.addChild(this.buildingContainer);
     this.app.stage.addChild(this.overlayContainer);
     this.app.stage.addChild(this.selectionContainer);
+    this.snowfall = new Snowfall(this.app.stage.addChild(new Container()));
 
     // Initialize renderers, each bound to its own container.
     const construction = (this.construction = new Construction());
@@ -261,7 +268,8 @@ export class PixiApp {
     this.selectedOutline = new BuildingOutline(this.buildingContainer, SELECTED_COLOR);
 
     // Before the first render, so no tile is drawn without its texture.
-    await preloadFaceTextures();
+    const { from, to } = seasonAt(this.year.year);
+    await Promise.all([preloadFaceTextures(), loadSeason(from), loadSeason(to)]);
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer, this.app.renderer);
     this.seasonPainter = new SeasonPainter(this.decorationRenderer, this.mapEdgeRenderer, this.gridRenderer);
 
@@ -334,7 +342,9 @@ export class PixiApp {
         const near = Math.min(1, Math.max(0, (this.camera.getZoom() - 0.5) / 0.25));
         this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2));
       }
-      if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
+      const still = viewing || this.reducedMotion.matches;
+      this.renderSnowfall(still);
+      if (still) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
         this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? [], low);
@@ -370,15 +380,16 @@ export class PixiApp {
     }, 500);
   }
 
-  /** Let the time of day pass and show its light and the season. Nothing is drawn again: a few pictures and the tint of the ground change. */
+  /** Let the time of day and of the year pass and show the light and the season. Nothing is drawn again: a few pictures and the tint of the ground change. */
   private renderDaylight(seconds: number): void {
     const viewing = this.dataView !== 'none';
-    // Nobody should come back from a data view to another time of day.
-    if (!viewing) this.clock.step(seconds, PACE[this.callbacks.gameSpeed()]);
+    // Nobody should come back from a data view to another time of day, or have missed the snow.
+    if (!viewing) for (const clock of [this.clock, this.year]) clock.step(seconds, PACE[this.callbacks.gameSpeed()]);
     const { phase } = this.clock;
     if (phase !== this.phase) this.callbacks.onPhase((this.phase = phase));
     const painter = this.seasonPainter!;
-    if (painter.show(this.season, this.drawnLight === '')) this.drawnLight = '';
+    if (painter.show(viewing ? SUMMER : seasonAt(this.year.year), viewing || this.wasViewing || this.drawnLight === '')) this.drawnLight = '';
+    this.wasViewing = viewing;
     const snow = shareOf('winter', painter.shown ?? SUMMER);
     // The colours of a data view are data.
     const light = viewing ? NOON : onSnow(daylightAt(this.clock.hour), snow);
@@ -395,6 +406,15 @@ export class PixiApp {
     this.mapEdgeRenderer!.showWaterLight(light.water);
     this.groundContainer!.tint = light.ground;
     this.app!.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : light.sky;
+  }
+
+  /** `still`: none, as in a data view. At one pace for all speeds of the game. */
+  private renderSnowfall(still: boolean): void {
+    // A choice can run back through a passage, and no snow falls while it melts.
+    const strength = still || this.year.isBack ? 0 : snowfallOf(this.seasonPainter!.shown ?? SUMMER);
+    const seconds = this.callbacks.gameSpeed() === 0 ? 0 : this.app!.ticker.deltaMS / 1000;
+    // Paler than the ground, or at night it would not be seen before it.
+    this.snowfall?.render(strength, this.view(), seconds, mixColor(this.light.ground, 0xffffff, 0.45));
   }
 
   /** At one pace for all speeds of the game: faster it would be restless. Far out it stands still, like all that moves in the city. */
@@ -626,6 +646,16 @@ export class PixiApp {
     return this.clock.next(this.reducedMotion.matches);
   }
 
+  getYear(): SeasonClock {
+    return this.year;
+  }
+
+  /** Before init(): the first picture shows `year` of the SeasonClock, or the season that `choice` holds. */
+  startSeason(choice: SeasonChoice, year: number): void {
+    this.year.year = year;
+    this.year.choose(choice, true);
+  }
+
   /** Show what a building reaches, or nothing for null. */
   setReach(reach: Reach | null): void {
     this.reachRenderer?.setReach(reach);
@@ -709,6 +739,7 @@ export class PixiApp {
     this.scaffoldRenderer?.destroy();
     this.streetGlow?.destroy();
     this.seasonPainter?.destroy();
+    this.snowfall?.destroy();
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
     this.selectionRenderer?.destroy();
@@ -756,6 +787,7 @@ export class PixiApp {
     this.scaffoldRenderer = null;
     this.streetGlow = null;
     this.seasonPainter = null;
+    this.snowfall = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
     this.selectionRenderer = null;

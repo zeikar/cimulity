@@ -10,11 +10,12 @@ import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import { LOW_VIEWS, type DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
 import type { Direction } from '../render/turn';
-import { DAYTIME, type Daytime } from '../storedChoice';
+import { DAYTIME, SEASON, type Daytime } from '../storedChoice';
 import { START_HOUR, type Phase } from '../render/dayClock';
+import { SeasonClock } from '../render/seasonClock';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
-import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit } from '../core/worldStore';
+import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit, type CityVisit } from '../core/worldStore';
 import { PointerHandler } from '../input/PointerHandler';
 import { CameraController } from '../input/CameraController';
 import { ToolManager } from '../input/ToolManager';
@@ -292,6 +293,8 @@ export interface GameSessionCallbacks {
 
 /** The time of day when the player left the last city. A city this tab has shown goes on from there; any other begins in the morning. */
 let leftAt = START_HOUR;
+/** The time of the year each city was left at: here, as core knows no seasons. One for all cities would open one in the season of another. */
+const years = new WeakMap<CityVisit, number>();
 
 export class GameSession {
   private callbacks: GameSessionCallbacks;
@@ -753,6 +756,7 @@ export class GameSession {
     });
     this.pixiApp = pixiApp;
     pixiApp.startDay(this.daytime, this.visit ? leftAt : START_HOUR);
+    pixiApp.startSeason(SEASON.load(), (this.visit && years.get(this.visit)) ?? SeasonClock.ofMonth(world.getDate().month));
 
     // Keyboard listener was attached above for race-safety; if Pixi init fails or returns
     // early, detach it so the dead session does not intercept window keystrokes.
@@ -956,7 +960,9 @@ export class GameSession {
     const started = this.gameLoop !== null;
     if (this.gameLoop && this.pixiApp) {
       leftAt = this.pixiApp.getClock().hour;
-      rememberVisit({ paused: this.gameLoop.isPaused(), speed: this.gameLoop.getSpeedMultiplier(), view: this.pixiApp.getView() });
+      const visit: CityVisit = { paused: this.gameLoop.isPaused(), speed: this.gameLoop.getSpeedMultiplier(), view: this.pixiApp.getView() };
+      years.set(visit, this.pixiApp.getYear().year);
+      rememberVisit(visit);
     }
     this.gameLoop?.stop();
     this.gameLoop = null;
