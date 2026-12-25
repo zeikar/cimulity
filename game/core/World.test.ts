@@ -3221,6 +3221,7 @@ describe('budget constants', () => {
     expect(structureUpkeep('school')).toBe(SCHOOL_UPKEEP);
     expect(structureUpkeep('park')).toBe(PARK_UPKEEP);
     expect(structureUpkeep('central_station')).toBe(600);
+    for (const landmark of ['botanical_garden', 'sky_tower'] as const) expect(structureUpkeep(landmark)).toBe(0);
   });
 
   it('structureCost() returns the constant for each StructureType, and triples per central station', () => {
@@ -3229,6 +3230,7 @@ describe('budget constants', () => {
       for (const stations of [0, 5]) expect(structureCost(type, stations), type).toBe(cost);
     }
     expect([0, 1, 2, 3, 4, 5].map((stations) => structureCost('central_station', stations))).toEqual([4000, 12_000, 36_000, 108_000, 324_000, 972_000]);
+    for (const landmark of ['botanical_garden', 'sky_tower'] as const) expect(structureCost(landmark, 5)).toBe(400_000);
   });
 
   describe('buildingUpkeep()', () => {

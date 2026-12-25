@@ -22,6 +22,7 @@ import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
 import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
+import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import { SEA_LEVEL, tileVertices, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
@@ -63,6 +64,8 @@ function pathForTool(
     case Tool.HOSPITAL:
     case Tool.SCHOOL:
     case Tool.CENTRAL_STATION:
+    case Tool.BOTANICAL_GARDEN:
+    case Tool.SKY_TOWER:
       // Drag collapses to a single click at the NW anchor.
       return [start];
     default:
@@ -244,15 +247,7 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       if (structure === null) {
         throw new Error('invariant: addStructure returned null after classifier passed');
       }
-      const tileType =
-        cmd.structureType === 'water_tower' ? TileType.WATER_TOWER :
-        cmd.structureType === 'police_station' ? TileType.POLICE_STATION :
-        cmd.structureType === 'fire_station' ? TileType.FIRE_STATION :
-        cmd.structureType === 'hospital' ? TileType.HOSPITAL :
-        cmd.structureType === 'school' ? TileType.SCHOOL :
-        cmd.structureType === 'park' ? TileType.PARK :
-        cmd.structureType === 'central_station' ? TileType.CENTRAL_STATION :
-        TileType.POWER_PLANT;
+      const tileType = structureTileType(cmd.structureType);
       for (const { x: cx, y: cy } of footprint) {
         const rec = map.setTileAndReconcile(cx, cy, createTile(cx, cy, tileType));
         pushChanged(cx, cy);

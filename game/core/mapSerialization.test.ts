@@ -1573,3 +1573,34 @@ describe('v21 central station persistence', () => {
     expect(deserializeWorldInto(new World(8, 8, { regenerate: false }), JSON.stringify(base))).toBe(false);
   });
 });
+
+describe('v21 landmark persistence', () => {
+  function makeWorldWithLandmarks(): World {
+    const world = makeWorldWithStation();
+    for (const [type, left] of [[TileType.BOTANICAL_GARDEN, 0], [TileType.SKY_TOWER, 4]] as const) {
+      const footprint = Array.from({ length: 9 }, (_, i) => ({ x: left + (i % 3), y: 5 + Math.floor(i / 3) }));
+      for (const { x, y } of footprint) world.getMap().setTile(x, y, createTile(x, y, type));
+      world.getStructureMap().addStructure({ type, footprint, anchor: footprint[0] });
+    }
+    return world;
+  }
+
+  it('round-trips both byte-equal, and they still stand after some months', () => {
+    const json = serializeWorld(makeWorldWithLandmarks());
+    const dst = new World(8, 8, { regenerate: false });
+    expect(deserializeWorldInto(dst, json)).toBe(true);
+    expect(serializeWorld(dst)).toBe(json);
+    for (let i = 0; i < 40; i++) dst.tick();
+    expect(dst.getStructureMap().getStructureAt(2, 7)?.type).toBe('botanical_garden');
+    expect(dst.getStructureMap().getStructureAt(4, 5)?.type).toBe('sky_tower');
+  });
+
+  it('rejects a landmark that lacks its structure or a tile', () => {
+    const change = (damage: (save: { s: unknown[]; m: unknown }) => void) => {
+      const save = JSON.parse(serializeWorld(makeWorldWithLandmarks()));
+      damage(save);
+      return deserializeWorldInto(new World(8, 8, { regenerate: false }), JSON.stringify(save));
+    };
+    expect([change(() => {}), change((save) => { save.s.pop(); })]).toEqual([true, false]);
+  });
+});

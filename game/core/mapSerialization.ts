@@ -41,9 +41,9 @@ export const WORLD_SAVE_VERSION = 21;
 
 /**
  * Maps a StructureType to its corresponding TileType — single source of truth so
- * validateStructuresArray and any future consumers never hard-code the mapping.
+ * validateStructuresArray and CommandDispatcher never hard-code the mapping.
  */
-function structureTileType(type: StructureType): TileType {
+export function structureTileType(type: StructureType): TileType {
   switch (type) {
     case 'power_plant': return TileType.POWER_PLANT;
     case 'water_tower': return TileType.WATER_TOWER;
@@ -53,12 +53,14 @@ function structureTileType(type: StructureType): TileType {
     case 'school': return TileType.SCHOOL;
     case 'park': return TileType.PARK;
     case 'central_station': return TileType.CENTRAL_STATION;
+    case 'botanical_garden': return TileType.BOTANICAL_GARDEN;
+    case 'sky_tower': return TileType.SKY_TOWER;
   }
 }
 
 /** All tile types that belong exclusively to a structure footprint; used by orphan-tile sweep.
  *  Must stay in sync with structureTileType() — every StructureType must have its tile here. */
-const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION]);
+const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER]);
 
 const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
 
@@ -68,8 +70,8 @@ const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
  */
 interface StructureSaveEntry {
   id: number;
-  type: string;             // 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station'
-  foot: [number, number][]; // exactly 4 cells for a 2x2 (or 1 cell for 1x1 structures such as water_tower/park)
+  type: string;             // a StructureType
+  foot: [number, number][]; // as many cells as structureFootprintSize has
   anc: [number, number];
 }
 

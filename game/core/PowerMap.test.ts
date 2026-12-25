@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { PowerMap, isBuildingPowered } from './PowerMap';
+import { PowerMap, hasPowerBeside, isBuildingPowered } from './PowerMap';
 import { GameMap } from './Map';
 import { StructureMap } from './StructureMap';
 import { TileType, createTile } from './Tile';
@@ -124,6 +124,18 @@ describe('PowerMap', () => {
       for (let i = 0; i < raw.length; i++) {
         expect(raw[i]).toBe(0);
       }
+    });
+  });
+
+  describe('hasPowerBeside', () => {
+    it('is true for a powered tile along any of the four sides, but not at a corner, inside or further away', () => {
+      const rect = { x: 3, y: 3, w: 3, h: 3 };
+      const beside: string[] = [];
+      for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) {
+        if (hasPowerBeside({ isPowered: (px, py) => px === x && py === y }, rect)) beside.push(`${x},${y}`);
+      }
+      expect(beside).toEqual(['3,2', '4,2', '5,2', '2,3', '6,3', '2,4', '6,4', '2,5', '6,5', '3,6', '4,6', '5,6']);
+      expect(hasPowerBeside(new PowerMap(10, 10), { x: 0, y: 0, w: 3, h: 3 })).toBe(false);
     });
   });
 

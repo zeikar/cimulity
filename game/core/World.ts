@@ -170,6 +170,8 @@ export const HOSPITAL_COST = 800;
 export const SCHOOL_COST = 800;
 /** Cost to place a 1×1 park — cheaper than the 800 service blocks; a small amenity; tunable. */
 export const PARK_COST = 100;
+/** Cost to place a landmark (3×3), of which a city has one of each kind. */
+export const LANDMARK_COST = 400_000;
 /** Cost to place the first central station (2×2); see CENTRAL_STATION_COST_GROWTH for the next ones. */
 export const CENTRAL_STATION_COST = 4000;
 /** Each station standing multiplies the price of the next, so that a rich city always has one to save for. */
@@ -260,6 +262,9 @@ export function structureCost(type: StructureType, centralStations: number): num
       return PARK_COST;
     case 'central_station':
       return CENTRAL_STATION_COST * CENTRAL_STATION_COST_GROWTH ** centralStations;
+    case 'botanical_garden':
+    case 'sky_tower':
+      return LANDMARK_COST;
   }
 }
 
@@ -295,6 +300,9 @@ export function structureUpkeep(type: StructureType): number {
       return PARK_UPKEEP;
     case 'central_station':
       return CENTRAL_STATION_UPKEEP;
+    case 'botanical_garden':
+    case 'sky_tower':
+      return 0;
   }
 }
 

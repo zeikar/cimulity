@@ -80,6 +80,8 @@ export const FIRE = { red: 0xe0705c, darkRed: 0xb9564a, roof: 0xe2d4c0, stripe: 
 export const HOSPITAL = { wall: 0xfdf9f0, roof: 0xebe5da, red: 0xe8483a, teal: 0x5fbfc0, door: 0x4f98a6, glass: 0xd2f0f5, glassDark: 0x84b9ca, deck: 0x7d8794, ring: 0xf6d65a } as const;
 export const SCHOOL = { wall: 0xf7dc98, roof: 0x72abaa, bell: 0xb8965a, door: 0xc8705c, court: 0xe8a177 } as const;
 export const POWER_PLANT = { tower: 0xf3e9dc, band: 0xe06a55, mouth: 0x857c7c, hall: 0xb4bac4, roof: 0x8d92a0, sign: 0x4a4f60, bolt: 0xffdb4a } as const;
+/** Glass greener than that of the offices, and not so green that it would take the colour of a season. */
+export const LANDMARK = { glass: 0x93d5c8, glassDark: 0x5fb2a8, red: 0xe8604c, gold: 0xf2bf4a, lavender: 0xa78fd8, maple: 0xe2674f, door: 0x4d8f80 } as const;
 export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, leg: 0x98a4ae, slab: 0xd6d0c6 } as const;
 /** The Central Station and the gatehouses of the railway. */
 export const STATION = { wall: 0xeebf8b, roof: 0x7fb9ba, roofGlass: 0xb4dfe6, trim: 0xfdf3dd, clock: 0xfffaee, hand: 0x4a4250, glassLit: 0xffdc8e, glassDark: 0x6d8aa4 } as const;

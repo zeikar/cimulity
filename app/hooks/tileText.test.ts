@@ -308,6 +308,13 @@ describe('tileText on everything else', () => {
     }
   });
 
+  it('says of a landmark what it is, and asks for no road', () => {
+    for (const [type, title] of [['botanical_garden', 'Botanical Garden'], ['sky_tower', 'Sky Tower']] as const) {
+      const structure = { type, connected: false, rail: null };
+      expect(tileText({ ...land, structure }, 3)).toMatchObject({ title, lines: [{ tone: 'plain', text: 'A landmark of your city.' }] });
+    }
+  });
+
   it('says of a station whether rail joins it, once there is another one', () => {
     const at = (rail: NonNullable<TileInfo['structure']>['rail']) => {
       const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail } }, 3);

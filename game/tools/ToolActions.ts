@@ -14,7 +14,7 @@ import type { TileCoord } from '../types/coordinates';
 import type { World } from '../core/World';
 import type { ToolCommand } from './ToolCommand';
 import type { StructureType } from '../core/StructureMap';
-import { isStructureType, structureFootprintSize } from '../core/StructureMap';
+import { isLandmark, isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { requiredMilestone } from '../core/milestones';
 import { gradeBuilding, gradeRoad, gradeLand, isStructuredCell } from './grading';
 
@@ -320,6 +320,8 @@ function classifyStructurePlacement(
   y: number,
   type: StructureType,
 ): 'emit' | Refusal {
+  // No rule says yet how a city earns one. Those of a save stand.
+  if (isLandmark(type)) return 'locked';
   if (requiredMilestone(type) > world.getMilestone()) return 'locked';
   const map = world.getMap();
   const cells = structureFootprint({ x, y }, type);

@@ -75,10 +75,12 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number) => string> = 
   school: serviceEffect,
   park: () => `Raises land value within ${PARK_RADIUS} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
   central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
+  botanical_garden: () => 'A landmark of your city.',
+  sky_tower: () => 'A landmark of your city.',
 };
 
-/** The reach of these two is a distance; everything else works through a road. */
-const WORKS_WITHOUT_ROAD: ReadonlySet<StructureType> = new Set<StructureType>(['park', 'central_station']);
+/** The reach of the first two is a distance, and a landmark only stands there; everything else works through a road. */
+const WORKS_WITHOUT_ROAD: ReadonlySet<StructureType> = new Set<StructureType>(['park', 'central_station', 'botanical_garden', 'sky_tower']);
 
 /** Null when traffic takes nothing. Never "0%", which would say so. */
 function trafficLoss({ congestionPenalty }: TileInfo): string | null {

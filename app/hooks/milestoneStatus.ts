@@ -3,7 +3,7 @@
 
 import { WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
 import { METROPOLIS, MILESTONES, RAIL_FROM, requiredMilestone } from '@/game/core/milestones';
-import { isStructureType } from '@/game/core/StructureMap';
+import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost, terrainPrice } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
@@ -280,14 +280,14 @@ function tierOf(tool: Tool): number {
   return isStructureType(tool) ? requiredMilestone(tool) : 0;
 }
 
-/** The tools that tier `milestone` (1 or higher) unlocks, in the order of Tool. */
+/** The tools that tier `milestone` (1 or higher) unlocks, in the order of Tool. A landmark cannot be built yet. */
 export function toolsUnlockedAt(milestone: number): readonly Tool[] {
-  return Object.values(Tool).filter((tool) => tierOf(tool) === milestone);
+  return Object.values(Tool).filter((tool) => tierOf(tool) === milestone && !isLandmark(tool));
 }
 
-/** A locked building shows what is to come. Rail would only make the opening look fuller, and give the phone's Road group a second row. */
+/** A locked building shows what is to come. Rail would only make the opening look fuller, and give the phone's Road group a second row; a landmark has no button while it cannot be built. */
 export function onToolbar(tool: Tool, milestone: number): boolean {
-  return tool !== Tool.RAIL || milestone >= RAIL_FROM;
+  return !isLandmark(tool) && (tool !== Tool.RAIL || milestone >= RAIL_FROM);
 }
 
 /** What stays on the card above the message for a new tier: a blackout or unpaid upkeep must not wait until it goes. */
@@ -334,9 +334,10 @@ export function lockedToolMessage(
   milestone: number,
   missing: readonly StructureType[],
 ): string | null {
+  const label = TOOL_INFO[tool].name;
+  if (isLandmark(tool)) return `${label} cannot be built yet.`;
   const tier = toolLockedUntil(tool, milestone);
   if (tier === null) return null;
-  const label = TOOL_INFO[tool].name;
   const required = tierOf(tool);
   if (required > milestone + 1) return `${label} unlocks at ${tier}, after ${MILESTONES[required - 1].name}.`;
   const progress = `${label} unlocks at ${tier}: population ${formatNumber(population)} / ${formatNumber(MILESTONES[required].population)}.`;

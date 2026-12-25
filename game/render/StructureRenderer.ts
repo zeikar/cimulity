@@ -2,7 +2,7 @@
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import type { CityView } from './cityView';
-import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
+import { isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
@@ -13,6 +13,7 @@ import { Construction, groundMiddle, type Resize, type Site } from './life/const
 import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import type { Mass } from './visuals/polygon/buildingKit';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
+import { drawLandmark } from './visuals/polygon/landmarks';
 import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { REJECT_COLOR } from './SelectionRenderer';
@@ -66,16 +67,16 @@ function entryOf({ type, anchor }: Structure, drawing: Drawing, look: string): E
 
 function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: Entry): Site {
   const rect = { ...anchor, ...structureFootprintSize(type) };
-  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette };
+  return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette, isLandmark: isLandmark(type) };
 }
 
-function draw(type: StructureType, variant: number, { street, ground }: Place): Drawing {
+function draw(type: StructureType, variant: number, { street, ground, landmark }: Place): Drawing {
   if (type === 'central_station') {
     const faces = new GraphicsContext();
     drawCentralStation(faces, variant, street);
     return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
   }
-  const kit = drawCivicBuilding(type, variant, street, ground);
+  const kit = isLandmark(type) ? drawLandmark(type, landmark) : drawCivicBuilding(type, variant, street, ground);
   return { faces: paintFaces(kit, type === 'park'), shadow: paintShadow(kit.masses), silhouette: silhouetteOf(kit.shapes.filter(({ lamp, snow }) => lamp === undefined && snow === undefined)), masses: kit.masses };
 }
 
@@ -122,7 +123,8 @@ export class StructureRenderer {
     const placed: Entry[] = [];
 
     for (const structure of world.getStructureMap().iterStructures()) {
-      if (visibleBounds && !isBuildingVisible(structure.footprint, visibleBounds.buildings)) continue;
+      // Two at most, and the Sky Tower is higher than the bounds allow for.
+      if (visibleBounds && !isLandmark(structure.type) && !isBuildingVisible(structure.footprint, visibleBounds.buildings)) continue;
       visibleIds.add(structure.id);
 
       let entry = this.byId.get(structure.id);

@@ -87,6 +87,48 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('turns a landmark with the map, and darkens it while no tile beside it has power', () => {
+    const world = new World(12, 12, { regenerate: false });
+    const place = (type: 'sky_tower' | 'power_plant', x: number, y: number, size: number) => {
+      const footprint = Array.from({ length: size * size }, (_, i) => ({ x: x + (i % size), y: y + Math.floor(i / size) }));
+      return world.getStructureMap().addStructure({ type, footprint, anchor: footprint[0] })!.id;
+    };
+    const id = place('sky_tower', 3, 3, 3);
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    const draw = (direction: Direction = 0) => {
+      const city = seenFrom(world, new Turn(direction, 12, 12));
+      depth.update(city);
+      renderer.render(city, depth);
+      return (renderer.drawn(id)!.body as Graphics).context;
+    };
+    const dark = draw();
+    expect(new Set(([0, 1, 2, 3] as const).map(draw)).size).toBe(4);
+    place('power_plant', 7, 6, 2);
+    for (let x = 3; x < 7; x++) world.getMap().setTile(x, 6, createTile(x, 6, TileType.ROAD));
+    world.markPowerDirty();
+    world.recomputePowerIfDirty();
+    const lit = draw();
+    expect(lit).not.toBe(dark);
+    const overlays = (context: GraphicsContext) => context.instructions.filter(({ action, data }) => action !== 'texture' && isOverlay(data.style)).length;
+    expect(overlays(lit)).toBeGreaterThan(overlays(dark) + 20);
+    renderer.destroy();
+  });
+
+  it('draws a landmark also where the window does not show its ground, unlike anything else', () => {
+    const world = new World(12, 12, { regenerate: false });
+    const nine = Array.from({ length: 9 }, (_, i) => ({ x: 8 + (i % 3), y: 8 + Math.floor(i / 3) }));
+    const tower = world.getStructureMap().addStructure({ type: 'sky_tower', footprint: nine, anchor: nine[0] })!;
+    const other = world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x: 6, y: 9 }], anchor: { x: 6, y: 9 } })!;
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    depth.update(world);
+    const corner = { minX: 0, maxX: 2, minY: 0, maxY: 2 };
+    renderer.render(world, depth, { terrain: corner, buildings: corner });
+    expect([renderer.drawn(tower.id), renderer.drawn(other.id)].map(Boolean)).toEqual([true, false]);
+    renderer.destroy();
+  });
+
   it.each(['fire_station', 'central_station'] as const)('gives a %s lamps for the night, and a park the light of the ground', (type) => {
     const world = new World(8, 8, { regenerate: false });
     const block = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }];

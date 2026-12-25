@@ -1,25 +1,29 @@
 /** Which of its drawings a structure gets, for those that stand and for those that a tool would build. Pure. */
 
 import { TileType } from '../core/Tile';
-import { structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
+import { hasPowerBeside } from '../core/PowerMap';
+import { isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
-import { streetOf, type Street } from './streetSides';
+import { frontOf, streetOf, type Street } from './streetSides';
 import type { ParkGround } from './visuals/polygon/civicBuildings';
+import type { LandmarkLook } from './visuals/polygon/landmarks';
 import { parkJoins, parkPlan, type ParkPlan } from './visuals/polygon/decorationPlacement';
 
 /** What of a structure its look depends on. The anchor is in the picture. */
 export type Placed = Pick<Structure, 'id' | 'type' | 'anchor'>;
 
 /** What the look depends on beside the type and the variant. */
-export interface Place { street: Street; ground?: ParkGround }
+export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook }
 
 /** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
 const VARIANTS = 4;
 
-export const lookOf = ({ street, ground }: Place): string => (ground ? [ground.look, ...ground.joins].join() : street);
+export const lookOf = ({ street, ground, landmark }: Place): string =>
+  (ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : street);
 
-export const variantOf = ({ id }: Placed, { ground }: Place): number => (ground ? 0 : id % VARIANTS);
+/** A landmark has the lamps of the first one, which stay on until the morning. */
+export const variantOf = ({ id }: Placed, { ground, landmark }: Place): number => (ground || landmark ? 0 : id % VARIANTS);
 
 /** Structures with the same one share a drawing. */
 export const drawingKey = (structure: Placed, place: Place): string => `${structure.type}:${variantOf(structure, place)}:${lookOf(place)}`;
@@ -31,8 +35,10 @@ const standingParks = (world: CityView): IsPark => (x, y) => coreOf(world).getMa
 
 export function placeOf(world: CityView, structure: Placed, isPark = standingParks(world)): Place {
   if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure, isPark) };
+  const rect = { ...structure.anchor, ...structureFootprintSize(structure.type) };
+  if (isLandmark(structure.type)) return { street: 'away', landmark: { front: frontOf(world, rect), dark: !hasPowerBeside(world.getPowerMap(), rect) } };
   // A water tower is the same from every side.
-  return { street: structure.type === 'water_tower' ? 'away' : streetOf(world, { ...structure.anchor, ...structureFootprintSize(structure.type) }) };
+  return { street: structure.type === 'water_tower' ? 'away' : streetOf(world, rect) };
 }
 
 /** The look follows the place in core; the open sides are those of the picture. */

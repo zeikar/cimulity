@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil, toolsUnlockedAt } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { Blackout } from '@/game/core/blackout';
@@ -10,6 +10,7 @@ import type { TaxRate } from '@/game/core/taxes';
 import { Tool } from '@/game/tools';
 
 const MEGACITY = MILESTONES.length - 1;
+const LANDMARKS: readonly Tool[] = [Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER];
 const ALL_SERVICES = missingForNext(1, []);
 const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
 
@@ -319,8 +320,15 @@ describe('locked tools', () => {
     expect(lockedToolMessage(Tool.RAIL, 640, 2, ['park'])).toBe('Rail unlocks at City: population 640 / 800. City also needs: Park.');
     expect(lockedToolMessage(Tool.RAIL, 800, CITY, [])).toBeNull();
     expect(MILESTONES.map((_, tier) => onToolbar(Tool.RAIL, tier))).toEqual([false, false, false, true, true, true]);
-    expect(Object.values(Tool).filter((tool) => !onToolbar(tool, 0))).toEqual([Tool.RAIL]);
+    expect(Object.values(Tool).filter((tool) => !onToolbar(tool, 0))).toEqual([...LANDMARKS, Tool.RAIL]);
     expect(missingForNext(CITY, [])).toEqual(['central_station']);
+  });
+
+  it('says of a landmark at every tier that it cannot be built yet, and no card or toolbar names one', () => {
+    MILESTONES.forEach((_, tier) => {
+      expect(LANDMARKS.map((tool) => lockedToolMessage(tool, 9000, tier, []))).toEqual(['Botanical Garden cannot be built yet.', 'Sky Tower cannot be built yet.']);
+      for (const tool of LANDMARKS) expect([onToolbar(tool, tier), toolsUnlockedAt(tier).includes(tool)]).toEqual([false, false]);
+    });
   });
 
   it('gives only the order for a later tier', () => {
@@ -339,7 +347,7 @@ describe('locked tools', () => {
   it('toolLockedUntil names the tier until it is reached', () => {
     expect(toolLockedUntil(Tool.POLICE_STATION, 0)).toBe('Village');
     expect(toolLockedUntil(Tool.POLICE_STATION, 1)).toBeNull();
-    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(8);
-    expect(Object.values(Tool).every((tool) => toolLockedUntil(tool, CITY) === null)).toBe(true);
+    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null && !LANDMARKS.includes(tool))).toHaveLength(8);
+    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, CITY) !== null)).toEqual(LANDMARKS);
   });
 });

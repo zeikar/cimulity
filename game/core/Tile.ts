@@ -20,6 +20,8 @@ export enum TileType {
   SCHOOL = 'school',
   PARK = 'park',
   CENTRAL_STATION = 'central_station',
+  BOTANICAL_GARDEN = 'botanical_garden',
+  SKY_TOWER = 'sky_tower',
 }
 
 /**

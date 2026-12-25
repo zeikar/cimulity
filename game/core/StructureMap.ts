@@ -7,10 +7,16 @@
 
 import { isCanonicalFootprintRect } from './buildingFootprint';
 
-export type StructureType = 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station';
+/** A city can have one of each. */
+export type LandmarkType = 'botanical_garden' | 'sky_tower';
+export type StructureType = 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | LandmarkType;
 
 export function isStructureType(s: string): s is StructureType {
-  return s === 'power_plant' || s === 'water_tower' || s === 'police_station' || s === 'fire_station' || s === 'hospital' || s === 'school' || s === 'park' || s === 'central_station';
+  return s === 'power_plant' || s === 'water_tower' || s === 'police_station' || s === 'fire_station' || s === 'hospital' || s === 'school' || s === 'park' || s === 'central_station' || isLandmark(s);
+}
+
+export function isLandmark(s: string): s is LandmarkType {
+  return s === 'botanical_garden' || s === 'sky_tower';
 }
 
 export interface Structure {
@@ -47,6 +53,9 @@ export function structureFootprintSize(type: StructureType): { w: number; h: num
       return { w: 1, h: 1 };
     case 'central_station':
       return { w: 2, h: 2 };
+    case 'botanical_garden':
+    case 'sky_tower':
+      return { w: 3, h: 3 };
   }
 }
 

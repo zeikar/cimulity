@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('seedScene — forbidden structure tiles', () => {
-  it.each([TileType.PARK, TileType.CENTRAL_STATION])('throws when given a %s tile', (type) => {
+  it.each([TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER])('throws when given a %s tile', (type) => {
     const world = new World(8, 8, { regenerate: false });
     const pixiApp = {
       getTileRenderer: () => null,

@@ -42,7 +42,7 @@ export interface SeedBuildingSpec {
 }
 
 export interface SeedSceneSpec {
-  /** Tiles to write via `map.setTile`. Existing tiles at the same coord are overwritten. POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, and CENTRAL_STATION are forbidden — place them via their respective placement tools. */
+  /** Tiles to write via `map.setTile`. Existing tiles at the same coord are overwritten. POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, CENTRAL_STATION, BOTANICAL_GARDEN and SKY_TOWER are forbidden — place them via their respective placement tools. */
   tiles?: ReadonlyArray<{ x: number; y: number; type: TileType; level?: number }>;
   /** Buildings to hydrate via `buildings.addExistingBuilding`. */
   buildings?: ReadonlyArray<SeedBuildingSpec>;
@@ -141,6 +141,9 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
           }
           if (t.type === TileType.CENTRAL_STATION) {
             throw new Error('seedScene cannot seed CENTRAL_STATION tiles directly — place central stations through structure placement.');
+          }
+          if (t.type === TileType.BOTANICAL_GARDEN || t.type === TileType.SKY_TOWER) {
+            throw new Error(`seedScene cannot seed ${t.type === TileType.SKY_TOWER ? 'SKY_TOWER' : 'BOTANICAL_GARDEN'} tiles directly — landmarks stand in the structure map.`);
           }
         }
         const map = world.getMap();

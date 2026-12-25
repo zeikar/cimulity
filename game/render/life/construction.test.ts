@@ -97,6 +97,15 @@ describe('Construction', () => {
     expect(film(Array.from({ length: 200 }, (_, i) => site(i % 20, Math.floor(i / 20), { top: 200 }))).done).toBeLessThan(nextPass - 0.1);
   });
 
+  it('takes 4.5 s for a landmark, and 2 s for a skyscraper that is as high', () => {
+    const seconds = (isLandmark: boolean) => {
+      const construction = running();
+      construction.build([{ site: { ...site(1, 1, { w: 3, h: 3, top: 419 }), isLandmark }, before: [], resize: vi.fn() }]);
+      return [...construction.underWay()][0].seconds;
+    };
+    expect([seconds(true), seconds(false)]).toEqual([4.5, 2]);
+  });
+
   it('keeps what is finished until all of it is, or until more is built', () => {
     const construction = running();
     const add = (x: number, top: number) => construction.build([{ site: site(x, 1, { top }), before: [], resize: vi.fn() }]);

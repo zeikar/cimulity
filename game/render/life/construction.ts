@@ -23,6 +23,8 @@ export const DUST_SWATCHES: readonly number[] = [0xeadbc2, 0xc9b394];
 /** [height in px, seconds]: a small home, and a tower; higher ones take no longer. */
 const SMALLEST = [19, 0.8] as const;
 const TALLEST = [162, 2] as const;
+/** A landmark is built once in the life of a city, and to be looked at. */
+const LANDMARK_SECONDS = 4.5;
 /**
  * One building starts so long after the one before it, but a crowded pass as a whole takes no longer than the second number.
  * With the time of the tallest that must stay below the 2.7 s from one growth pass to the next at three times the speed.
@@ -45,6 +47,7 @@ export interface Site {
   /** The lowest first. */
   drawings: readonly GraphicsContext[];
   silhouette: Silhouette;
+  isLandmark?: boolean;
 }
 
 /** Gives a drawing a part of its height, and an opacity. */
@@ -177,7 +180,7 @@ export class Construction {
     const order = [...sites].sort(({ site: { rect: a } }, { site: { rect: b } }) => a.x + a.y - b.x - b.y || a.x - b.x);
     order.forEach(({ site, before, resize }, i) => {
       const work = {
-        site, before, standIn: standInFor(site, before), lifts: liftsRound(site.masses), start: this.clock + i * wait, seconds: buildSeconds(site.top),
+        site, before, standIn: standInFor(site, before), lifts: liftsRound(site.masses), start: this.clock + i * wait, seconds: site.isLandmark ? LANDMARK_SECONDS : buildSeconds(site.top),
       };
       this.works.set(resize, work);
       this.size(resize, work);

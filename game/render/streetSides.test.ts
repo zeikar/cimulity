@@ -4,7 +4,7 @@ import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from './cityView';
 import { tileToScreen } from './IsoTransform';
-import { streetOf } from './streetSides';
+import { SIDES as PICTURE_SIDES, frontOf, streetOf } from './streetSides';
 import { Turn, type Direction } from './turn';
 
 const DIRECTIONS: Direction[] = [0, 1, 2, 3];
@@ -53,5 +53,26 @@ describe('streetOf', () => {
       expect(street(direction, ['W'])).toBe(onScreen(direction, 'W'));
       expect(street(direction, [])).toBe(onScreen(direction, 'S'));
     }
+  });
+});
+
+describe('frontOf', () => {
+  const fronts = (roads: Frontage[]) => DIRECTIONS.map((direction) => {
+    const world = new World(12, 10, { regenerate: false });
+    for (const side of roads) world.getMap().setTile(BESIDE[side].x, BESIDE[side].y, createTile(BESIDE[side].x, BESIDE[side].y, TileType.ROAD));
+    const turn = new Turn(direction, 12, 10);
+    return frontOf(seenFrom(world, turn), turn.rect(RECT));
+  });
+
+  it('is one side of the map, that comes to the next side of the picture with every turn', () => {
+    for (const side of SIDES) {
+      const seen = fronts([side]);
+      seen.forEach((front, direction) => expect(['SW', 'SE'].includes(front) ? front : 'away').toBe(onScreen(direction as Direction, side)));
+      expect(seen).toEqual(DIRECTIONS.map((direction) => PICTURE_SIDES[(PICTURE_SIDES.indexOf(seen[0]) + direction) % 4]));
+    }
+  });
+
+  it('is the first of the south, east, north and west with a road, and the south without one', () => {
+    expect([[], ['N', 'E', 'S', 'W'], ['N', 'E', 'W'], ['N', 'W']].map((roads) => fronts(roads as Frontage[])[0])).toEqual(['SW', 'SW', 'SE', 'NE']);
   });
 });

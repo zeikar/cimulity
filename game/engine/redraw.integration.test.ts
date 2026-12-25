@@ -9,6 +9,7 @@ import { World } from '../core/World';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
 import { isBuildingPowered } from '../core/PowerMap';
 import { createRng } from '../core/prng';
+import { isLandmark } from '../core/StructureMap';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { TileRenderer } from '../render/TileRenderer';
 import { coreOf, seenFrom, type CityView } from '../render/cityView';
@@ -192,7 +193,8 @@ describe('what TileRenderer leaves alone is still right', () => {
     const view = randomView(rand);
     const seen = viewer(city);
     const reference = viewer(city);
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+    // No click builds a landmark yet.
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
     const done = new Set<Tool>();
     let switched = 0;
     for (let frame = 0; frame < 700; frame++) {

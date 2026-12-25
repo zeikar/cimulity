@@ -2,7 +2,7 @@
 
 import type { ActionPlan } from '@/game/engine';
 import { MILESTONES } from '@/game/core/milestones';
-import { isStructureType } from '@/game/core/StructureMap';
+import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, tooDear } from './toolInfo';
@@ -160,6 +160,8 @@ export interface StripText {
 export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: ActionPlan | null, lockedText: string | null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
+  // What cannot be bought has no price.
+  if (lockedText !== null && isLandmark(tool)) return { tone: 'warn', text: lockedText };
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, tool === Tool.RAIL ? ' a tile' : '')}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {

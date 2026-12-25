@@ -15,6 +15,8 @@ export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.SCHOOL]: 'L',
   [Tool.PARK]: 'K',
   [Tool.CENTRAL_STATION]: 'N',
+  [Tool.BOTANICAL_GARDEN]: 'O', // orangery
+  [Tool.SKY_TOWER]: 'Y',
   [Tool.RAIL]: 'V', // viaduct
   [Tool.TERRAIN_UP]: 'R',
   [Tool.TERRAIN_DOWN]: 'F',

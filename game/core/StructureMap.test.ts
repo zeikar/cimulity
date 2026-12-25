@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isStructureType, structureFootprintSize, StructureMap } from './StructureMap';
+import { isLandmark, isStructureType, structureFootprintSize, StructureMap } from './StructureMap';
 
 function make2x2Footprint(ox: number, oy: number) {
   return [
@@ -9,6 +9,16 @@ function make2x2Footprint(ox: number, oy: number) {
     { x: ox + 1, y: oy + 1 },
   ];
 }
+
+describe('landmarks', () => {
+  it('are structures on 3x3 tiles, and nothing else is one', () => {
+    for (const type of ['botanical_garden', 'sky_tower'] as const) {
+      expect([isLandmark(type), isStructureType(type)]).toEqual([true, true]);
+      expect(structureFootprintSize(type)).toEqual({ w: 3, h: 3 });
+    }
+    for (const type of ['central_station', 'park', 'road', '']) expect(isLandmark(type)).toBe(false);
+  });
+});
 
 describe('isStructureType', () => {
   it('accepts power_plant', () => {

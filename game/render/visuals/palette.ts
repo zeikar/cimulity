@@ -29,6 +29,8 @@ export const TILE_COLORS: Record<TileType, number> = {
   school: 0x9a78d6,
   park: 0x5a9a4a,
   central_station: STATION.wall,
+  botanical_garden: 0x7accc8,
+  sky_tower: 0xe8604c,
   ...ZONES,
 };
 

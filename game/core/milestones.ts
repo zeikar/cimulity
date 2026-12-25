@@ -6,6 +6,7 @@
 import { centralStationCount } from './downtown';
 import type { GameMap } from './Map';
 import { touchesRoad } from './roadGraph';
+import { isLandmark } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 
 export interface Milestone {
@@ -15,6 +16,7 @@ export interface Milestone {
   readonly happiness?: number;
   /** Least number of central stations standing to rise to this tier. */
   readonly centralStations?: number;
+  /** The next tier waits for all of these. No landmark is among them. */
   readonly unlocks: readonly StructureType[];
 }
 
@@ -28,6 +30,8 @@ const REQUIRED_MILESTONE: Record<StructureType, number> = {
   school: 1,
   park: 2,
   central_station: 3,
+  botanical_garden: 4,
+  sky_tower: 4,
 };
 
 export function requiredMilestone(type: StructureType): number {
@@ -59,7 +63,7 @@ export const MILESTONES: readonly Milestone[] = [
   { name: 'Megacity', population: 8000, happiness: 0.75, centralStations: 6 },
 ].map((tier, index) => ({
   ...tier,
-  unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index),
+  unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index && !isLandmark(type)),
 }));
 
 export function isValidMilestone(n: unknown): n is number {

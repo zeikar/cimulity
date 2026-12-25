@@ -58,7 +58,7 @@ import type { Turn } from './turn';
 const DEVELOPED_STRUCTURE_TYPES: ReadonlySet<TileType> = new Set([
   TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION,
   TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK,
-  TileType.CENTRAL_STATION,
+  TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER,
 ]);
 
 export function isDevelopedLand(type: TileType): boolean {
@@ -116,6 +116,8 @@ export function buildPixiAppRegistry(): VisualRegistry {
     TileType.SCHOOL,
     TileType.PARK,
     TileType.CENTRAL_STATION,
+    TileType.BOTANICAL_GARDEN,
+    TileType.SKY_TOWER,
   ];
   for (const type of allTypes) {
     registry.registerTerrain(type, DiamondTileVisual);

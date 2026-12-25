@@ -10,7 +10,7 @@ import type { BuildingType } from '../core/Building';
 import { MAX_ELEVATION, SEA_LEVEL, tilesTouching } from '../core/Terrain';
 import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
 import { MILESTONES, RAIL_FROM, requiredMilestone } from '../core/milestones';
-import { isStructureType, structureFootprintSize } from '../core/StructureMap';
+import { isLandmark, isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { createRng } from '../core/prng';
 import { classifyEmptyZoneSpawnBlock } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
@@ -2065,7 +2065,7 @@ describe('planAction reasons', () => {
   });
 
   it('a drag with any other placed building is one building at its start', () => {
-    for (const tool of Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.PARK)) {
+    for (const tool of Object.values(Tool).filter((tool) => isStructureType(tool) && !isLandmark(tool) && tool !== Tool.PARK)) {
       const world = makeWorld(8);
       world.setMoney(1_000_000);
       expect(planAction(tool, at, { x: 6, y: 6 }, world)).toMatchObject({ tiles: 1, changes: 1 });
@@ -2210,7 +2210,7 @@ describe('planAction agrees with what then happens', () => {
     const world = unlocked(new World(size, size));
     const next = createRng(7);
     const pick = (n: number) => Math.floor(next() * n);
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
     const structures = () => world.getStructureMap().getAllStructures().length;
     const reasons = new Set<string | null>();
     const landPrices = new Set<number>();
@@ -2436,8 +2436,34 @@ describe('the ground under what is built', () => {
   });
 });
 
+describe('landmarks', () => {
+  const at = { x: 2, y: 2 };
+
+  it.each([Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER] as const)('%s cannot be built at any tier, whatever the treasury holds', (tool) => {
+    MILESTONES.forEach((_, tier) => {
+      const world = new World(8, 8, { regenerate: false });
+      world.setMilestone(tier);
+      world.setMoney(10_000_000);
+      expect(planAction(tool, at, at, world)).toMatchObject({ reason: 'locked', changes: 0 });
+      expect(executeClick(tool, at, world).changedTiles).toEqual([]);
+      expect(world.getMoney()).toBe(10_000_000);
+    });
+  });
+
+  it.each([Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER] as const)('a %s that stands is in the way, and the Bulldozer takes all of it', (type) => {
+    const world = makeWorld(8);
+    world.setMoney(1_000_000);
+    applyCommands([{ kind: 'place-structure', x: 2, y: 2, structureType: type }], world);
+    expect(world.getMap().getTile(4, 4)?.type).toBe(type);
+    expect(planAction(Tool.PARK, { x: 4, y: 4 }, { x: 4, y: 4 }, world).changes).toBe(0);
+    expect(planAction(Tool.BULLDOZE, at, at, world)).toMatchObject({ changes: 1, cost: BULLDOZE_COST, removes: [type] });
+    expect(executeClick(Tool.BULLDOZE, { x: 3, y: 4 }, world).changedTiles).toHaveLength(9);
+    expect(world.getStructureMap().getAllStructures()).toEqual([]);
+  });
+});
+
 describe('placed buildings on cleared ground', () => {
-  it.each(Object.values(Tool).filter((tool) => isStructureType(tool)))('%s stands where a building was just bulldozed, saves, loads and stays', (type) => {
+  it.each(Object.values(Tool).filter((tool) => isStructureType(tool) && !isLandmark(tool)))('%s stands where a building was just bulldozed, saves, loads and stays', (type) => {
     const world = makeWorld(8);
     if (!isStructureType(type)) throw new Error('unreachable');
     const { w, h } = structureFootprintSize(type);

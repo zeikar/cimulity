@@ -15,6 +15,7 @@
 
 import type { GameMap } from './Map';
 import type { StructureMap } from './StructureMap';
+import type { Rect } from './buildingFootprint';
 import { TileType } from './Tile';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 
@@ -66,5 +67,12 @@ export function isBuildingPowered(
   for (const c of building.footprint) {
     if (power.isPowered(c.x, c.y)) return true;
   }
+  return false;
+}
+
+/** For a structure, whose own tiles never have power: does a tile beside it? */
+export function hasPowerBeside(power: Pick<PowerMap, 'isPowered'>, { x, y, w, h }: Rect): boolean {
+  for (let i = 0; i < w; i++) if (power.isPowered(x + i, y - 1) || power.isPowered(x + i, y + h)) return true;
+  for (let i = 0; i < h; i++) if (power.isPowered(x - 1, y + i) || power.isPowered(x + w, y + i)) return true;
   return false;
 }

@@ -18,6 +18,6 @@ describe('citySummary', () => {
   it('leaves out what is not known', () => {
     const world = new World(64, 64, { regenerate: false });
     expect(citySummary({ number: 1, world, seed: null, opened: null }).origin).toBe('');
-    expect(citySummary({ number: 1, world: null, seed: 5, opened: 5 })).toMatchObject({ title: 'City 1', stats: 'This city is damaged and cannot be loaded.', origin: '' });
+    expect(citySummary({ number: 1, world: null, seed: 5, opened: 5 })).toMatchObject({ title: 'City 1', stats: 'This city is damaged or from a newer version. Reload the page first.', origin: '' });
   });
 });

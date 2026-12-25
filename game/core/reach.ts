@@ -56,7 +56,7 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
   return { harms, gains, shared, buildings };
 }
 
-/** What `own`, standing or planned, reaches; null for power plants. */
+/** What `own`, standing or planned, reaches; null for power plants and landmarks. */
 export function reachOfStructure(world: World, own: Structure): Reach | null {
   const map = world.getMap();
   const width = map.getWidth();
@@ -67,6 +67,8 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
   const sources = [(s: Structure) => s === own, (s: Structure) => s !== own && s.type === type];
   switch (type) {
     case 'power_plant':
+    case 'botanical_garden':
+    case 'sky_tower':
       return null;
     case 'water_tower': {
       const [mine, theirs] = sources.map((isSource) => {

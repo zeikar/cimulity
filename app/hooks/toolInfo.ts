@@ -109,6 +109,8 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', service),
   [Tool.PARK]: building(Tool.PARK, 'Park', () => `Raises land value within ${PARK_RADIUS} tiles.`),
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`), short: 'Station' },
+  [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => 'A landmark of your city.'), short: 'Garden' },
+  [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => 'A landmark of your city.'),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),

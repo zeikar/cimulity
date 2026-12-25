@@ -11,7 +11,7 @@ import { fracToLocal } from '@/game/render/visuals/polygon/massingGeometry';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  CIVIC_WINDOWS, FIRE, GLASSES, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LOADING_DOOR,
+  CIVIC_WINDOWS, FIRE, GLASSES, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
   PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, STACKS, STATION, VENT, WATER_TOWER,
 } from '@/game/render/visuals/style/buildingColors';
 import { EARTH, PAVEMENT, ROAD } from '@/game/render/visuals/style/groundColors';
@@ -206,6 +206,27 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     for (const u of [0.12, 0.42, 0.72]) k.patch(hall.sw, u, u + 0.16, 3, 12, glassDark);
     sign(k, hall.se, 0.5, 0, [[-5.5, 0], [-5.5, 12], [-3, 16], [0, 17.5], [3, 16], [5.5, 12], [5.5, 0]], trim);
     sign(k, hall.se, 0.5, 0, [[-3.5, 0], [-3.5, 11], [0, 15], [3.5, 11], [3.5, 0]], glassDark);
+  },
+  [Tool.BOTANICAL_GARDEN](k) {
+    const { glass, glassDark, gold } = LANDMARK;
+    ground(k, TILE_COLORS.grass);
+    const DOME = [0, 0.32, 0.62, 0.86, 1].map((up) => [13 + 24 * Math.sin((up * Math.PI) / 2), Math.max(0.05, 0.4 * Math.cos((up * Math.PI) / 2))] as const);
+    k.round(0.5, 0.5, [[0, 0.41, WHITE], [3, 0.4, glassDark], [11, 0.4, WHITE], [13, 0.4, 0]], WHITE, 10);
+    k.round(0.5, 0.5, DOME.map(([z, r]) => [z, r, glass] as const), glass, 10);
+    const middle = fracToLocal(0.5, 0.5, 0);
+    for (const side of [-0.92, -0.42, 0.08, 0.58]) k.line(DOME.map(([z, r]) => at(middle.x + side * r * 45, middle.y - z + Math.sqrt(1 - side * side) * r * 22)), WHITE, 2);
+    k.round(0.5, 0.5, [[36, 0.1, WHITE], [42, 0.1, gold], [47, 0.02, 0]], gold, 6);
+    for (const [x, y] of [[0.12, 0.9], [0.9, 0.12]]) k.bush(x, y, 0, 5);
+    k.poly([at(-5, 29), at(-5, 20), at(-3, 16.5), at(0, 15), at(3, 16.5), at(5, 20), at(5, 29)], WHITE, true);
+    k.poly([at(-2.6, 28.5), at(-2.6, 20.5), at(0, 18), at(2.6, 20.5), at(2.6, 28.5)], glassDark);
+  },
+  [Tool.SKY_TOWER](k) {
+    const { glass, glassDark, red } = LANDMARK;
+    ground(k, PAVING);
+    k.round(0.5, 0.5, [[0, 0.27, glassDark], [4, 0.27, glass], [8, 0.1, 0]], WHITE, 9);
+    k.round(0.5, 0.5, [[6, 0.1, WHITE], [29, 0.07, 0]], WHITE, 6);
+    k.round(0.5, 0.5, [[26, 0.09, red], [29, 0.22, glassDark], [34, 0.25, red], [38, 0.25, 0]], WHITE, 9);
+    k.round(0.5, 0.5, [[38, 0.08, WHITE], [41, 0.05, red], [48, 0.025, 0]], red, 5);
   },
   [Tool.TERRAIN_UP](k) {
     block(k, 14);

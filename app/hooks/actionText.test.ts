@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { afterText, refusalText, stripText } from './actionText';
 import { TOOL_INFO } from './toolInfo';
 import { World } from '@/game/core/World';
+import { isLandmark } from '@/game/core/StructureMap';
 import { executeClick, executeDrag, planAction } from '@/game/engine';
 import type { ActionPlan } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
-const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
 const NEW = { centralStations: 0, milestone: 0, population: 0, money: 10_000 };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
@@ -49,6 +50,11 @@ describe('stripText', () => {
   it('with an empty treasury, only what still works stays plain', () => {
     const plain = TOOLS.filter((tool) => stripText(tool, { ...NEW, money: 0 }, null, null)?.tone === 'plain');
     expect(plain).toEqual([Tool.BULLDOZE]);
+  });
+
+  it('names no price of a landmark, which cannot be bought yet', () => {
+    const text = 'Sky Tower cannot be built yet.';
+    expect(stripText(Tool.SKY_TOWER, NEW, plan(Tool.SKY_TOWER, { reason: 'locked', changes: 0 }), text)).toEqual({ tone: 'warn', text });
   });
 
   it('says of a locked tool what unlocks it and what it will cost, wherever the pointer is', () => {

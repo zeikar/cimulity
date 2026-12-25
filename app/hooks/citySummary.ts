@@ -21,9 +21,9 @@ export function citySummary({ number, world, seed, opened }: SavedCity): CitySum
   if (world === null) {
     return {
       title: `City ${number}`,
-      stats: 'This city is damaged and cannot be loaded.',
+      stats: 'This city is damaged or from a newer version. Reload the page first.',
       origin: '',
-      deleteQuestion: `Delete City ${number}? It is damaged and cannot be loaded. This cannot be undone.`,
+      deleteQuestion: `Delete City ${number}? It is damaged or from a newer version. This cannot be undone.`,
     };
   }
   const tier = MILESTONES[world.getMilestone()].name;

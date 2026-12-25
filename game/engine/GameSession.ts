@@ -67,6 +67,8 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.SCHOOL]: TILE_COLORS['school'],
   [Tool.PARK]: TILE_COLORS['park'],
   [Tool.CENTRAL_STATION]: TILE_COLORS['central_station'],
+  [Tool.BOTANICAL_GARDEN]: TILE_COLORS['botanical_garden'],
+  [Tool.SKY_TOWER]: TILE_COLORS['sky_tower'],
   [Tool.RAIL]: 0xc9c5ba,
 };
 
@@ -146,6 +148,8 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
   [Tool.SCHOOL]: 'structure',
   [Tool.PARK]: 'structure',
   [Tool.CENTRAL_STATION]: 'structure',
+  [Tool.BOTANICAL_GARDEN]: 'milestone',
+  [Tool.SKY_TOWER]: 'milestone',
   [Tool.BULLDOZE]: 'demolish',
 };
 

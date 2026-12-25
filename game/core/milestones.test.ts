@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone } from './milestones';
 import { TileType } from './Tile';
-import { isStructureType } from './StructureMap';
+import { isLandmark, isStructureType } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 
-const ALL_TYPES = (Object.values(TileType) as string[]).filter(isStructureType);
+const ALL_TYPES = (Object.values(TileType) as string[]).filter(isStructureType).filter((type) => !isLandmark(type));
 const LAST = MILESTONES.length - 1;
 const HAPPY = 1;
 
@@ -13,9 +13,11 @@ function standing(types: readonly StructureType[]): Structure[] {
 }
 
 describe('MILESTONES', () => {
-  it('unlocks every StructureType in exactly one tier', () => {
+  it('unlocks every StructureType in exactly one tier, but no landmark', () => {
     expect(MILESTONES.flatMap((m) => m.unlocks).sort()).toEqual([...ALL_TYPES].sort());
     for (const type of ALL_TYPES) expect(MILESTONES[requiredMilestone(type)].unlocks).toContain(type);
+    // Nothing waits for a landmark.
+    for (const type of ['botanical_garden', 'sky_tower'] as const) expect(requiredMilestone(type)).toBe(METROPOLIS);
   });
 
   it('starts with only the power plant, and City is the last to unlock anything', () => {

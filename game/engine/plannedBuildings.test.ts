@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Container, Sprite, type Graphics } from 'pixi.js';
 import { METROPOLIS } from '../core/milestones';
 import { createRng } from '../core/prng';
+import { isLandmark } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from '../render/cityView';
@@ -154,10 +155,21 @@ describe('plannedBuildings', () => {
     const world = rich();
     const at = { x: 5, y: 5 };
     for (const tool of Object.values(Tool)) {
-      if (tool === Tool.SELECT) continue;
+      if (tool === Tool.SELECT || isLandmark(tool)) continue;
       expect([tool, plannedBuildings(planAction(tool, at, at, world)) !== null]).toEqual([tool, (TOOLS as readonly Tool[]).includes(tool)]);
       expect(plannedBuildings(planAction(tool, { x: -3, y: 5 }, { x: -3, y: 5 }, world))).toBeNull();
     }
+  });
+
+  it('show a landmark, refused, as it would stand: with the front at the road, and dark without power', () => {
+    const world = rich();
+    const at = { x: 5, y: 5 };
+    const planned = plannedBuildings(planAction(Tool.SKY_TOWER, at, at, world));
+    expect(planned).toEqual({ type: 'sky_tower', anchors: [at], refused: true });
+    executeDrag(Tool.ROAD, { x: 8, y: 0 }, { x: 8, y: 9 }, world);
+    expect(ghostsOf(world, planned!).map((ghost) => placeOf(world, ghost).landmark)).toEqual([{ front: 'SE', dark: true }]);
+    executeDrag(Tool.POWER_PLANT, { x: 9, y: 0 }, { x: 9, y: 0 }, world);
+    expect(ghostsOf(world, planned!).map((ghost) => placeOf(world, ghost).landmark)).toEqual([{ front: 'SE', dark: false }]);
   });
 
   it('are refused where nothing can stand and without the money, and still say what and where', () => {

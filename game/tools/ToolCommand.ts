@@ -6,12 +6,13 @@
  *
  * `TileWriteCommand`      — write a tile at a grid coordinate
  * `VertexEditCommand`    — set terrain vertex heights, all together
- * `PlaceStructureCommand` — place a power plant, water tower, police station, fire station, hospital, school, or park anchored at (x, y)
+ * `PlaceStructureCommand` — place a structure anchored at (x, y)
  * `RemoveStructureCommand`— atomically remove a structure by id
  * `TrackCommand`          — lay or remove the track over one tile
  * `ToolCommand`           — discriminated union of the above
  */
 
+import type { StructureType } from '../core/StructureMap';
 import type { VertexWrite } from '../core/Terrain';
 import type { Tile } from '../core/Tile';
 
@@ -42,7 +43,7 @@ export interface PlaceStructureCommand {
   readonly x: number;
   /** NW anchor y */
   readonly y: number;
-  readonly structureType: 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station';
+  readonly structureType: StructureType;
 }
 
 /**

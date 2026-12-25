@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TOOL_GROUPS, TOOL_INFO, formatNumber, percentDown, serviceReach, shortPrice, toolLabel } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
+import { isLandmark } from '@/game/core/StructureMap';
 import { World } from '@/game/core/World';
 import { planAction, executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
@@ -13,12 +14,13 @@ describe('TOOL_INFO', () => {
     const tools = TOOL_GROUPS.flatMap((group) => group.tools);
     expect(tools).toEqual(Object.keys(TOOL_INFO));
     expect([...tools].sort()).toEqual(Object.values(Tool).sort());
-    expect(new Set(tools.map((tool) => TOOL_INFO[tool].name)).size).toBe(18);
+    expect(new Set(tools.map((tool) => TOOL_INFO[tool].name)).size).toBe(20);
   });
 
   it('quotes the price one click really costs', () => {
     for (const tool of Object.values(Tool)) {
-      if (tool === Tool.SELECT || tool === Tool.BULLDOZE) continue;
+      // No click builds a landmark yet.
+      if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
       const world = new World(8, 8, { regenerate: false });
       world.setMilestone(3);
       const { cost, changes } = planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world);

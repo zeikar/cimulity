@@ -130,7 +130,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
       {view === 'menu' && (
         <>
           {/* Above the buttons: below them a short phone would show it only after scrolling. */}
-          {cities?.some((city) => city.world === null) && <p className="font-medium text-bad">A saved city is damaged and cannot be loaded. See Load Game.</p>}
+          {cities?.some((city) => city.world === null) && <p className="font-medium text-bad">A saved city is damaged or from a newer version: reload the page. See Load Game.</p>}
           {latest && (
             <button ref={primaryRef} className={`${PRIMARY} flex flex-wrap items-center gap-4`} onClick={() => load(latest.number)}>
               {/* In a low window with a narrow column small enough to keep the text at its side: below it, the text would push the other buttons out of view. */}
