@@ -10,7 +10,8 @@ import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import { LOW_VIEWS, type DataView } from '../render/dataView';
 import type { GridGround } from '../render/gridLines';
 import type { Direction } from '../render/turn';
-import { EVENING } from '../storedChoice';
+import { DAYTIME, type Daytime } from '../storedChoice';
+import { START_HOUR, type Phase } from '../render/dayClock';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit } from '../core/worldStore';
@@ -281,11 +282,16 @@ export interface GameSessionCallbacks {
   onTurn?: (direction: Direction) => void;
   /** Fires on every toggle; a session starts with the buildings as they are. */
   onLowChange?: (low: boolean) => void;
-  /** Fires at start with the stored choice, then on every toggle. */
-  onEveningChange?: (evening: boolean) => void;
+  /** Fires with the first picture for the stored choice, then for every other one. */
+  onDaytimeChange?: (daytime: Daytime) => void;
+  /** Fires with the first picture, then whenever day, dusk, night or dawn begins. */
+  onPhaseChange?: (phase: Phase) => void;
   /** The map could not be drawn, so there is no game: neither time nor shortcuts run. */
   onMapFailed?: (webGLOff: boolean) => void;
 }
+
+/** The time of day when the player left the last city. A city this tab has shown goes on from there; any other begins in the morning. */
+let leftAt = START_HOUR;
 
 export class GameSession {
   private callbacks: GameSessionCallbacks;
@@ -311,7 +317,7 @@ export class GameSession {
   // Buffers the requested view so setDataView() calls before pixiApp exists survive.
   private pendingDataView: DataView = 'none';
   private low = false;
-  private evening = EVENING.load();
+  private daytime = DAYTIME.load();
   private disposed = false;
   /** Start and end of the action whose footprint is showing; null while none is. */
   private planned: { start: TileCoord; end: TileCoord } | null = null;
@@ -412,14 +418,13 @@ export class GameSession {
     this.callbacks.onLowChange?.(this.low);
   }
 
-  /** Draw the city in the light of the evening, or by day. */
-  toggleEvening(): void {
+  /** Hold the day or the night, or let the time of day pass again: the next choice in turn. */
+  nextDaytime(): void {
     // As with the low buildings.
-    if (this.pendingDataView !== 'none') return;
-    this.evening = !this.evening;
-    EVENING.save(this.evening);
-    this.pixiApp?.setEvening(this.evening);
-    this.callbacks.onEveningChange?.(this.evening);
+    if (this.pendingDataView !== 'none' || this.pixiApp === null) return;
+    this.daytime = this.pixiApp.nextDaytime();
+    DAYTIME.save(this.daytime);
+    this.callbacks.onDaytimeChange?.(this.daytime);
   }
 
   /** Choose the tax from next month on. */
@@ -697,11 +702,10 @@ export class GameSession {
       onMuteToggle: () => this.toggleMuted(),
       onTurn: (quarters) => this.turn(quarters),
       onLowToggle: () => this.toggleLow(),
-      onEveningToggle: () => this.toggleEvening(),
+      onDaytimeNext: () => this.nextDaytime(),
     });
     this.keyboardHandler = keyboardHandler;
     this.callbacks.onMuteChange?.(this.soundPlayer.isMuted());
-    this.callbacks.onEveningChange?.(this.evening);
     // The bar must not show a running city until the map is there.
     if (this.visit) {
       this.callbacks.onSpeedChange?.(this.visit.speed);
@@ -745,10 +749,10 @@ export class GameSession {
         this.callbacks.onTurn?.(direction);
       },
       onLow: () => this.pointerHandler?.followMap(),
+      onPhase: (phase) => this.callbacks.onPhaseChange?.(phase),
     });
     this.pixiApp = pixiApp;
-    // Before the first picture, or a big city would be drawn twice.
-    pixiApp.setEvening(this.evening);
+    pixiApp.startDay(this.daytime, this.visit ? leftAt : START_HOUR);
 
     // Keyboard listener was attached above for race-safety; if Pixi init fails or returns
     // early, detach it so the dead session does not intercept window keystrokes.
@@ -764,6 +768,8 @@ export class GameSession {
       return;
     }
 
+    // Not before the map is there: the button says for two seconds why the city stays dark.
+    this.callbacks.onDaytimeChange?.(this.daytime);
     // PixiApp ignores a resize until it has a camera, so catch up with one made during init().
     pixiApp.resize(window.innerWidth, window.innerHeight);
     if (this.visit) {
@@ -949,6 +955,7 @@ export class GameSession {
     document.removeEventListener('visibilitychange', this.flushSave);
     const started = this.gameLoop !== null;
     if (this.gameLoop && this.pixiApp) {
+      leftAt = this.pixiApp.getClock().hour;
       rememberVisit({ paused: this.gameLoop.isPaused(), speed: this.gameLoop.getSpeedMultiplier(), view: this.pixiApp.getView() });
     }
     this.gameLoop?.stop();

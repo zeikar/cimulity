@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EVENING, MUTED } from './storedChoice';
+import { DAYTIME, MUTED } from './storedChoice';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -14,7 +14,20 @@ function stubStorage(initial: Record<string, string> = {}) {
   return data;
 }
 
-describe.each([['cimulity:muted', MUTED], ['cimulity:evening', EVENING]] as const)('the choice %s', (key, choice) => {
+describe('the choice of the time of day', () => {
+  it('passes at first, and keeps each of the three', () => {
+    const data = stubStorage();
+    expect(DAYTIME.load()).toBe('passes');
+    for (const daytime of ['night', 'day', 'passes'] as const) {
+      DAYTIME.save(daytime);
+      expect([DAYTIME.load(), data.get('cimulity:daytime')]).toEqual([daytime, daytime]);
+    }
+    data.set('cimulity:daytime', 'dusk');
+    expect(DAYTIME.load()).toBe('passes');
+  });
+});
+
+describe.each([['cimulity:muted', MUTED]] as const)('the choice %s', (key, choice) => {
   it('is off at first, and remembered both ways', () => {
     stubStorage();
     expect(choice.load()).toBe(false);

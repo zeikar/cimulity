@@ -1,38 +1,44 @@
 /**
- * Yes-or-no choices of the player in localStorage. Each has a key of its own, so another city, a new save version or a
+ * Choices of the player in localStorage. Each has a key of its own, so another city, a new save version or a
  * rejected save never changes it.
  */
 
-export interface StoredChoice {
-  /** False until the player chose otherwise, or if storage cannot be read. */
-  load(): boolean;
+export interface StoredChoice<T> {
+  /** The first of the values until the player chose otherwise, or if storage cannot be read. */
+  load(): T;
   /** Best-effort: when storage is full or blocked, the choice still holds until the page reloads. */
-  save(on: boolean): void;
+  save(value: T): void;
 }
 
-function storedChoice(key: string): StoredChoice {
+/** `values`: each with the text it is stored as. */
+function storedChoice<T>(key: string, values: readonly (readonly [text: string, value: T])[]): StoredChoice<T> {
+  const [[, first]] = values;
   /** A choice storage did not take. Every visit to a city loads the choice again, so it has to outlive that. */
-  let unsaved: boolean | null = null;
+  let unsaved: T | null = null;
   return {
     load() {
       if (unsaved !== null) return unsaved;
       try {
-        return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1';
+        const text = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+        return values.find(([stored]) => stored === text)?.[1] ?? first;
       } catch {
         // Storage blocked by the browser: use the default.
-        return false;
+        return first;
       }
     },
-    save(on) {
+    save(value) {
       try {
-        localStorage.setItem(key, on ? '1' : '0');
+        localStorage.setItem(key, values.find((one) => one[1] === value)![0]);
         unsaved = null;
       } catch {
-        unsaved = on;
+        unsaved = value;
       }
     },
   };
 }
 
-export const MUTED = storedChoice('cimulity:muted');
-export const EVENING = storedChoice('cimulity:evening');
+export const MUTED = storedChoice('cimulity:muted', [['0', false], ['1', true]]);
+
+/** Whether the time of day passes, or it is always day or night. */
+export type Daytime = 'passes' | 'day' | 'night';
+export const DAYTIME = storedChoice<Daytime>('cimulity:daytime', [['passes', 'passes'], ['day', 'day'], ['night', 'night']]);

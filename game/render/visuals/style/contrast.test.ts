@@ -4,6 +4,7 @@ import {
 } from './buildingColors';
 import { LAMPLIGHT, daylightAt, isLeafy, times } from './daylight';
 import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
+import { GLOW } from '../../StreetGlow';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
 
@@ -71,7 +72,7 @@ describe('colours that must be told apart, also without red and green', () => {
   });
 
   it.each(DARK)('at %d o\'clock', (hour) => {
-    const { built, ground, water } = daylightAt(hour);
+    const { built, ground, water, street } = daylightAt(hour);
     const [onWall, onGround] = [(color: number) => times(color, isLeafy(color) ? ground : built), (color: number) => times(color, ground)];
     const zones = [home, shop, plant].map(onGround);
     // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
@@ -88,6 +89,11 @@ describe('colours that must be told apart, also without red and green', () => {
     expect(worst([lake], [GRASS.base, SAND.base].map(onGround))).toBeGreaterThan(10);
     expect(worst([onGround(ROAD.asphalt)], [onGround(PAVEMENT.base)])).toBeGreaterThan(13);
     expect(apart(onGround(GRASS.base), times(onGround(GRASS.base), 0xe0e0e0))).toBeGreaterThan(4.9);
+    // On a straight street and a wide one, whose light is added up from more tiles.
+    for (const [share, least] of [[0.5, 13], [0.75, 12]]) {
+      const lit = (color: number) => pack(channels(onGround(color)).map((c, i) => Math.min(255, c * (1 - GLOW.cover * share * street) + GLOW.color[i] * share * street)));
+      expect(apart(lit(ROAD.asphalt), lit(PAVEMENT.base))).toBeGreaterThan(least);
+    }
   });
 
   it('a wall and the same wall in the shade, or abandoned', () => {

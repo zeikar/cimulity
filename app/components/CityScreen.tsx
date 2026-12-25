@@ -23,7 +23,9 @@ import { Tool } from '@/game/tools';
 import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
 import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import { LOW_VIEWS, type DataView } from '@/game/render/dataView';
+import type { Phase } from '@/game/render/dayClock';
 import type { Direction } from '@/game/render/turn';
+import type { Daytime } from '@/game/storedChoice';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 import { inspectTile, tickUpdate } from '@/game/engine';
 import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
@@ -73,7 +75,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [muted, setMuted] = useState(false);
   const [direction, setDirection] = useState<Direction>(0);
   const [low, setLow] = useState(false);
-  const [evening, setEvening] = useState(false);
+  const [daytime, setDaytime] = useState<Daytime>('passes');
+  const [phase, setPhase] = useState<Phase>('day');
   const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
   const pageZoomed = useSyncExternalStore(watchPageZoom, isPageZoomed, () => false);
   // React state is the single source of truth for the active data-view overlay.
@@ -92,7 +95,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const turnCommandRef = useRef<((quarters: number) => void) | null>(null);
   const turnBackCommandRef = useRef<(() => void) | null>(null);
   const lowCommandRef = useRef<(() => void) | null>(null);
-  const eveningCommandRef = useRef<(() => void) | null>(null);
+  const daytimeCommandRef = useRef<(() => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
   /**
@@ -206,7 +209,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const handleTurn = useCallback((quarters: number) => turnCommandRef.current?.(quarters), []);
   const handleTurnBack = useCallback(() => turnBackCommandRef.current?.(), []);
   const handleLow = useCallback(() => lowCommandRef.current?.(), []);
-  const handleEvening = useCallback(() => eveningCommandRef.current?.(), []);
+  const handleDaytime = useCallback(() => daytimeCommandRef.current?.(), []);
   const handleTax = useCallback((rate: TaxRate) => taxCommandRef.current?.(rate), []);
 
   const handleCommandsReady = useCallback(() => {
@@ -275,7 +278,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandTurnRef={turnCommandRef}
         commandTurnBackRef={turnBackCommandRef}
         commandLowRef={lowCommandRef}
-        commandEveningRef={eveningCommandRef}
+        commandDaytimeRef={daytimeCommandRef}
         commandShowRef={showCommandRef}
         commandTaxRef={taxCommandRef}
         onCommandsReady={handleCommandsReady}
@@ -284,7 +287,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onMuteChange={setMuted}
         onTurn={setDirection}
         onLowChange={setLow}
-        onEveningChange={setEvening}
+        onDaytimeChange={setDaytime}
+        onPhaseChange={setPhase}
         onMapFailed={(webGLOff) => setMapFailed({ webGLOff })}
         dataView={dataView}
         selected={inspect?.info ?? null}
@@ -318,7 +322,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}
-          <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} evening={evening} byDay={dataView !== 'none'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onEveningToggle={handleEvening} />
+          <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} daytime={daytime} phase={phase} byDay={dataView !== 'none'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} />
           {!inspect?.low && tileInfo}
           {showing === 'data' && <DataViewPanel active={dataView} onSelect={handleDataView} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}

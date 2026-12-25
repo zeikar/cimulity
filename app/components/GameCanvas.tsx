@@ -15,7 +15,9 @@ import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { TaxRate } from '@/game/core/taxes';
 import type { DataView } from '@/game/render/dataView';
+import type { Phase } from '@/game/render/dayClock';
 import type { Direction } from '@/game/render/turn';
+import type { Daytime } from '@/game/storedChoice';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 
 export interface GameCanvasProps {
@@ -48,8 +50,10 @@ export interface GameCanvasProps {
   onTurn?: (direction: Direction) => void;
   /** Engine → React mirror callback for the low buildings. */
   onLowChange?: (low: boolean) => void;
-  /** Engine → React mirror callback for the light of the evening. */
-  onEveningChange?: (evening: boolean) => void;
+  /** Engine → React mirror callback for the choice of the time of day. */
+  onDaytimeChange?: (daytime: Daytime) => void;
+  /** Engine → React mirror callback for the part of the day over the city: a few calls in a whole day, none per frame. */
+  onPhaseChange?: (phase: Phase) => void;
   /** The map could not be drawn, so there is no game. */
   onMapFailed?: (webGLOff: boolean) => void;
   /** Page-supplied ref; GameCanvas populates with a speed commander after mount. */
@@ -64,8 +68,8 @@ export interface GameCanvasProps {
   commandTurnBackRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that switches the low buildings after mount. */
   commandLowRef?: React.RefObject<(() => void) | null>;
-  /** Page-supplied ref; GameCanvas populates with a commander that switches the light of the evening after mount. */
-  commandEveningRef?: React.RefObject<(() => void) | null>;
+  /** Page-supplied ref; GameCanvas populates with a commander that chooses the next time of day after mount. */
+  commandDaytimeRef?: React.RefObject<(() => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
   commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
@@ -97,7 +101,8 @@ export function GameCanvas({
   onMuteChange,
   onTurn,
   onLowChange,
-  onEveningChange,
+  onDaytimeChange,
+  onPhaseChange,
   onMapFailed,
   commandSpeedRef,
   commandPauseRef,
@@ -105,7 +110,7 @@ export function GameCanvas({
   commandTurnRef,
   commandTurnBackRef,
   commandLowRef,
-  commandEveningRef,
+  commandDaytimeRef,
   commandShowRef,
   commandTaxRef,
   onCommandsReady,
@@ -135,7 +140,8 @@ export function GameCanvas({
     onMuteChange,
     onTurn,
     onLowChange,
-    onEveningChange,
+    onDaytimeChange,
+    onPhaseChange,
     onMapFailed,
   });
 
@@ -160,7 +166,8 @@ export function GameCanvas({
     onMuteChange: (muted: boolean) => callbacksRef.current.onMuteChange?.(muted),
     onTurn: (direction: Direction) => callbacksRef.current.onTurn?.(direction),
     onLowChange: (low: boolean) => callbacksRef.current.onLowChange?.(low),
-    onEveningChange: (evening: boolean) => callbacksRef.current.onEveningChange?.(evening),
+    onDaytimeChange: (daytime: Daytime) => callbacksRef.current.onDaytimeChange?.(daytime),
+    onPhaseChange: (phase: Phase) => callbacksRef.current.onPhaseChange?.(phase),
     onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
 
@@ -192,7 +199,8 @@ export function GameCanvas({
       onMuteChange,
       onTurn,
       onLowChange,
-      onEveningChange,
+      onDaytimeChange,
+      onPhaseChange,
       onMapFailed,
     };
     currentToolRef.current = currentTool;
@@ -249,8 +257,8 @@ export function GameCanvas({
     if (commandLowRef) {
       commandLowRef.current = () => sessionRef.current?.toggleLow();
     }
-    if (commandEveningRef) {
-      commandEveningRef.current = () => sessionRef.current?.toggleEvening();
+    if (commandDaytimeRef) {
+      commandDaytimeRef.current = () => sessionRef.current?.nextDaytime();
     }
     if (commandShowRef) {
       commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
@@ -280,13 +288,13 @@ export function GameCanvas({
       if (commandTurnRef) commandTurnRef.current = null;
       if (commandTurnBackRef) commandTurnBackRef.current = null;
       if (commandLowRef) commandLowRef.current = null;
-      if (commandEveningRef) commandEveningRef.current = null;
+      if (commandDaytimeRef) commandDaytimeRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
       if (commandTaxRef) commandTaxRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandEveningRef, commandShowRef, commandTaxRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandDaytimeRef, commandShowRef, commandTaxRef, onCommandsReady]);
 
   return (
     <div

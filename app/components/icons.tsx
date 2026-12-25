@@ -21,7 +21,10 @@ const GLYPHS = {
   turnLeft: <path {...stroke} strokeWidth={1.8} d="M10 7.5l6 3.7-6 3.7-6-3.7zM18.5 9.5C18 4.5 14 2 9.5 2 6 2 3.5 3.5 1.8 6M1.5 1.8v4.4h4.4" />,
   turnRight: <path {...stroke} strokeWidth={1.8} d="M10 7.5l6 3.7-6 3.7-6-3.7zM1.5 9.5C2 4.5 6 2 10.5 2 14 2 16.5 3.5 18.2 6M18.5 1.8v4.4h-4.4" />,
   low: <path {...stroke} strokeWidth={1.8} d="M10 10.5l7.5 3.5v1.8L10 19.2 2.5 15.8V14zM10 1v6.5M7 5l3 3 3-3M2.7 14.2L10 17.5l7.3-3.3" />,
-  evening: <path {...stroke} strokeWidth={1.8} d="M16.5 12.2A7.2 7.2 0 1 1 8 3.3a5.8 5.8 0 0 0 8.5 8.9zM14.5 2.5v4M12.5 4.5h4" />,
+  sun: <path {...stroke} strokeWidth={1.8} d="M10 6.2a3.8 3.8 0 0 1 0 7.6a3.8 3.8 0 0 1 0-7.6zM10 1.2v1.9M10 16.9v1.9M1.2 10h1.9M16.9 10h1.9M3.8 3.8l1.3 1.3M14.9 14.9l1.3 1.3M3.8 16.2l1.3-1.3M14.9 5.1l1.3-1.3" />,
+  // Its upper half on the horizon, for dusk and dawn.
+  lowSun: <path {...stroke} strokeWidth={1.8} d="M1.5 15h17M5.5 15a4.5 4.5 0 0 1 9 0M10 5.2v2.2M3.2 8.2l1.6 1.6M16.8 8.2l-1.6 1.6" />,
+  moon: <path {...stroke} strokeWidth={1.8} d="M16.5 12.2A7.2 7.2 0 1 1 8 3.3a5.8 5.8 0 0 0 8.5 8.9z" />,
   close: <path {...stroke} d="M5 5l10 10M15 5L5 15" />,
   yes: <path {...stroke} d="M4 10.5l4 4 8-9" />,
   lock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,

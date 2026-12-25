@@ -1,7 +1,9 @@
-/** How the map is looked at: a turn to either side, all buildings low, and the light of the evening. Once it is turned, a small map joins the buttons and leads back. */
+/** How the map is looked at: a turn to either side, all buildings low, and the time of day. Once it is turned, a small map joins the buttons and leads back. */
 
 import { useEffect, useState } from 'react';
+import type { Phase } from '@/game/render/dayClock';
 import type { Direction } from '@/game/render/turn';
+import type { Daytime } from '@/game/storedChoice';
 import { Glyph } from './icons';
 import { BUTTON, ON } from './ui';
 
@@ -13,25 +15,32 @@ const FIRST_CORNER = [[10, 4.5], [18, 10], [10, 15.5], [2, 10]] as const;
 /** The way back outlasts the turn by this much, or the second click of a double click would use the tool on the map behind it. */
 const BACK_STAYS_MS = 500;
 
+const DAYTIME_LABELS: Record<Daytime, string> = { passes: 'Day and night take turns', day: 'Always day', night: 'Always night' };
+/** Above the buttons after a choice: a phone has no tooltip, and at noon "Always day" changes nothing on the map. */
+const LABEL_MS = 2000;
+
 export interface ViewButtonsProps {
   direction: Direction;
   low: boolean;
   /** The data view draws all buildings low by itself. */
   always: boolean;
-  evening: boolean;
+  daytime: Daytime;
+  /** Of the day that passes over the city. */
+  phase: Phase;
   /** A data view is on, which is drawn by day. */
   byDay: boolean;
   /** By quarters, clockwise on the screen. */
   onTurn: (quarters: number) => void;
   onTurnBack: () => void;
   onLowToggle: () => void;
-  onEveningToggle: () => void;
+  onDaytimeNext: () => void;
 }
 
-export function ViewButtons({ direction, low, always, evening, byDay, onTurn, onTurnBack, onLowToggle, onEveningToggle }: ViewButtonsProps) {
+export function ViewButtons({ direction, low, always, daytime, phase, byDay, onTurn, onTurnBack, onLowToggle, onDaytimeNext }: ViewButtonsProps) {
   const [cx, cy] = FIRST_CORNER[direction];
   const pressed = low || always;
-  const isEvening = evening && !byDay;
+  const says = DAYTIME_LABELS[daytime];
+  const shown = byDay ? 'day' : daytime === 'passes' ? phase : daytime;
   const [back, setBack] = useState(direction !== 0);
   if (direction !== 0 && !back) setBack(true);
   useEffect(() => {
@@ -39,9 +48,20 @@ export function ViewButtons({ direction, low, always, evening, byDay, onTurn, on
     const timer = setTimeout(() => setBack(false), BACK_STAYS_MS);
     return () => clearTimeout(timer);
   }, [direction]);
+  const [label, setLabel] = useState({ daytime, shows: false });
+  if (label.daytime !== daytime) setLabel({ daytime, shows: true });
+  useEffect(() => {
+    if (!label.shows) return;
+    const timer = setTimeout(() => setLabel((prev) => ({ ...prev, shows: false })), LABEL_MS);
+    return () => clearTimeout(timer);
+  }, [label]);
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
-    <div data-panel role="group" aria-label="View" className="pointer-events-auto flex shrink-0 gap-1 self-end rounded-md bg-panel p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end">
+    <div data-panel role="group" aria-label="View" className="pointer-events-auto relative flex shrink-0 gap-1 self-end rounded-md bg-panel p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end">
+      {/* Always there, or a screen reader would miss its first words. */}
+      <div role="status" className="pointer-events-none absolute right-0 bottom-full pb-1 text-[13px] whitespace-nowrap">
+        {label.shows && <div className="rounded-md bg-panel px-2 py-1">{says}</div>}
+      </div>
       {/* First, so that the others never move. */}
       {back && (
         <button className={`${SQUARE} text-warn`} title="Turn the map back" aria-label="Turn the map back to its first side" onClick={onTurnBack}>
@@ -54,7 +74,7 @@ export function ViewButtons({ direction, low, always, evening, byDay, onTurn, on
       <button className={SQUARE} title="Turn the map left (< key)" aria-label="Turn the map left" aria-keyshortcuts="," onClick={() => onTurn(-1)}><Glyph name="turnLeft" className="size-6" /></button>
       <button className={SQUARE} title="Turn the map right (> key)" aria-label="Turn the map right" aria-keyshortcuts="." onClick={() => onTurn(1)}><Glyph name="turnRight" className="size-6" /></button>
       <button className={`${SQUARE} ${pressed ? ON : ''}`} title={always ? 'This view draws all buildings low' : 'Low buildings (X)'} aria-label="Low buildings" aria-keyshortcuts="X" aria-pressed={pressed} disabled={always} onClick={onLowToggle}><Glyph name="low" className="size-6" /></button>
-      <button className={`${SQUARE} ${isEvening ? ON : ''}`} title={byDay ? 'This view is always by day' : 'Evening light (Z)'} aria-label="Evening light" aria-keyshortcuts="Z" aria-pressed={isEvening} disabled={byDay} onClick={onEveningToggle}><Glyph name="evening" className="size-6" /></button>
+      <button className={`${SQUARE} ${daytime !== 'passes' && !byDay ? ON : ''}`} title={byDay ? 'This view is always by day' : `${says} (Z)`} aria-label={`Time of day: ${says}`} aria-keyshortcuts="Z" disabled={byDay} onClick={onDaytimeNext}><Glyph name={shown === 'day' ? 'sun' : shown === 'night' ? 'moon' : 'lowSun'} className="size-6" /></button>
     </div>
   );
 }

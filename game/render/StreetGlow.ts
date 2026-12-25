@@ -1,0 +1,94 @@
+/**
+ * The light that streets with power throw on the ground at night: one soft picture with a pixel for each tile, laid over the
+ * land as one mesh below everything built. A district without power stays dark in it, also from far out, where single lamps
+ * are too small to be drawn.
+ */
+
+import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
+import { TileType } from '../core/Tile';
+import type { CityView } from './cityView';
+import { tileToScreenWithHeight } from './IsoTransform';
+import { destroyQuadMesh } from './quadMesh';
+
+/** As the light of a lamp: it covers less than it shines, so it brightens without a blend mode of its own. */
+export const GLOW = { color: [129, 88, 35], cover: 0.17 } as const;
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+/** 0..1 for each tile of the turned map: streets that have power and something built beside them, blurred into their surroundings. Pure. */
+export function streetLight(world: CityView): Float32Array {
+  const map = world.getMap();
+  const [w, h] = [map.getWidth(), map.getHeight()];
+  const isRoad = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD;
+  const isBuilt = (x: number, y: number) => map.getBuildings().getBuildingAt(x, y) !== null || world.getStructureMap().getStructureAt(x, y) !== null;
+  const lit = new Uint8Array((w + 2) * (h + 2));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (isRoad(x, y) && world.getPowerMap().isPowered(x, y) && SIDES.some(([dx, dy]) => isBuilt(x + dx, y + dy))) lit[(y + 1) * (w + 2) + x + 1] = 1;
+  }
+  const row = (i: number) => lit[i - 1] + 2 * lit[i] + lit[i + 1];
+  return Float32Array.from({ length: w * h }, (_, i) => {
+    const at = (Math.floor(i / w) + 1) * (w + 2) + (i % w) + 1;
+    return (row(at - w - 2) + 2 * row(at) + row(at + w + 2)) / 16;
+  });
+}
+
+export class StreetGlow {
+  private mesh: Mesh<MeshGeometry> | null = null;
+  private texture: Texture | null = null;
+  private pixels = new Uint8Array(0);
+  private drawnFor = '';
+  private terrain = -1;
+
+  constructor(private readonly container: Container) {}
+
+  /** `revision` of the city, and the `strength` of the light in 0..1. By day nothing is worked out. */
+  render(world: CityView, revision: number, strength: number): void {
+    if (this.mesh) this.mesh.alpha = strength;
+    if (strength === 0) return;
+    const [w, h] = [world.getMap().getWidth(), world.getMap().getHeight()];
+    if (this.mesh === null || this.terrain !== world.getTerrainRevision()) {
+      this.terrain = world.getTerrainRevision();
+      this.lay(world, w, h);
+    }
+    const drawnFor = `${revision} ${world.getTerrainRevision()}`;
+    if (drawnFor !== this.drawnFor) {
+      this.drawnFor = drawnFor;
+      streetLight(world).forEach((light, i) => {
+        GLOW.color.forEach((c, k) => { this.pixels[i * 4 + k] = c * light; });
+        this.pixels[i * 4 + 3] = 255 * GLOW.cover * light;
+      });
+      this.texture!.source.update();
+    }
+    this.mesh!.alpha = strength;
+  }
+
+  /** The mesh over the land as it is now. */
+  private lay(world: CityView, w: number, h: number): void {
+    const terrain = world.getTerrain();
+    const positions = new Float32Array((w + 1) * (h + 1) * 2);
+    const uvs = new Float32Array(positions.length);
+    const indices = new Uint32Array(w * h * 6);
+    for (let y = 0, i = 0; y <= h; y++) for (let x = 0; x <= w; x++, i += 2) {
+      const [cx, cy] = [Math.min(x, w - 1), Math.min(y, h - 1)];
+      const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(cx, cy);
+      const at = tileToScreenWithHeight({ x, y }, x === cx ? (y === cy ? topH : leftH) : y === cy ? rightH : bottomH);
+      positions.set([at.x, at.y], i);
+      uvs.set([x / w, y / h], i);
+    }
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 6) {
+      const a = y * (w + 1) + x;
+      indices.set([a, a + 1, a + w + 2, a, a + w + 2, a + w + 1], i);
+    }
+    if (this.mesh === null) {
+      this.pixels = new Uint8Array(w * h * 4);
+      this.texture = new Texture({ source: new BufferImageSource({ resource: this.pixels, width: w, height: h, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }) });
+      const geometry = new MeshGeometry({ positions, uvs, indices });
+      geometry.batchMode = 'no-batch'; // As in quadMesh.
+      this.mesh = this.container.addChild(new Mesh({ geometry, texture: this.texture }));
+    } else this.mesh.geometry.positions = positions;
+  }
+
+  destroy(): void {
+    if (this.mesh) destroyQuadMesh(this.mesh);
+    this.texture?.destroy(true);
+  }
+}

@@ -16,7 +16,7 @@ import { BuildingColors, GROUND_MATRIX, NO_DATA_COLOR, greyGround } from './data
 import { StructureRenderer } from './StructureRenderer';
 import { RailRenderer } from './RailRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
-import { FADE_ZOOM, LifeRenderer } from './life/LifeRenderer';
+import { FADE_ZOOM, LifeRenderer, PACE } from './life/LifeRenderer';
 import { Construction } from './life/construction';
 import { ScaffoldRenderer } from './life/ScaffoldRenderer';
 import { WATER_FRAMES, WATER_FRAME_SECONDS } from './life/waterFrames';
@@ -27,6 +27,9 @@ import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
 import { NOON, daylightAt, type Daylight } from './visuals/style/daylight';
 import { showDaylight } from './visuals/polygon/lightPicture';
+import { DayClock, type Phase } from './dayClock';
+import { StreetGlow } from './StreetGlow';
+import type { Daytime } from '../storedChoice';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
@@ -44,8 +47,6 @@ import type { Reach } from '../core/reach';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
 export { isWebGLSupported } from 'pixi.js';
-
-const EVENING = daylightAt(21);
 
 /** The point of the picture in the middle of the window, in px at zoom 1, the zoom, and the side the map is seen from. */
 export interface CameraView {
@@ -75,6 +76,8 @@ export interface PixiAppCallbacks {
   onTurn: (direction: Direction) => void;
   /** All buildings became low or full again, by the player's choice or a data view, and are drawn so: as onTurn for a still pointer. */
   onLow: () => void;
+  /** Another part of the day begins; also once at the start. */
+  onPhase: (phase: Phase) => void;
 }
 
 export class PixiApp {
@@ -119,10 +122,13 @@ export class PixiApp {
   private low = false;
   /** Whether the last frame drew low. */
   private drawnLow = false;
-  /** The player's own choice; a data view is always drawn by day. */
-  private evening = false;
-  /** The light of the last frame, null if it has to be shown again. */
-  private drawnLight: Daylight | null = null;
+  private readonly clock = new DayClock();
+  private phase: Phase | null = null;
+  private streetGlow: StreetGlow | null = null;
+  /** The light of the last frame. */
+  private light: Daylight = NOON;
+  /** What it was, in words; empty if all of it has to be shown again. */
+  private drawnLight = '';
   /** The city itself. Every tile that comes in or goes out of this class is one of its tiles. */
   private world: World;
   private turn: Turn;
@@ -188,7 +194,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: ground (terrain → map edge) → data view → grid → reach → building → overlay → selection.
+    // Create explicit layer containers in draw order: ground (terrain → map edge) → street glow → data view → grid → reach → building → overlay → selection.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -226,6 +232,7 @@ export class PixiApp {
 
     this.groundContainer.addChild(this.terrainContainer, this.mapEdgeContainer);
     this.app.stage.addChild(this.groundContainer);
+    this.streetGlow = new StreetGlow(this.app.stage.addChild(new Container()));
     this.app.stage.addChild(this.dataViewContainer);
     this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
     this.app.stage.addChild(this.reachContainer);
@@ -262,13 +269,14 @@ export class PixiApp {
     if (this.decorationRenderer && this.world && visibleBounds) {
       this.decorationRenderer.render(this.city, depth, visibleBounds, false, 1);
     }
+    this.renderDaylight(0);
 
     // Pixi marks only the stage as drawn. Without this it takes all that is in a group of its own for unused, and once a minute throws the city on the screen away.
     const groups = [this.groundContainer, this.buildingContainer];
     this.app.renderer.runners.prerender.add({ prerender: () => { for (const { renderGroup } of groups) renderGroup.gcTick = renderGroup.instructionSet.gcTick; } });
 
     // The card painted the sheet of the trees, so it is gone with a lost context, as on a phone after a while in the background.
-    this.app.renderer.runners.contextChange.add({ contextChange: () => { this.drawnLight = null; } });
+    this.app.renderer.runners.contextChange.add({ contextChange: () => { this.drawnLight = ''; } });
 
     // Setup render loop
     this.app.ticker.add(() => {
@@ -290,12 +298,8 @@ export class PixiApp {
         construction.step(this.app.ticker.deltaMS / 1000, live && !viewing && !low && !this.reducedMotion.matches && this.camera.getZoom() > FADE_ZOOM[0]);
       }
       const colorOf = this.buildingColors.of(this.dataView, this.world);
-      if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) {
-        this.groundContainer.filters = viewing ? [this.groundFilter] : [];
-        this.drawnLight = null;
-      }
-      // The colours of a data view are data.
-      this.renderDaylight(this.evening && !viewing ? EVENING : NOON);
+      if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) this.groundContainer.filters = viewing ? [this.groundFilter] : [];
+      this.renderDaylight((this.app?.ticker.deltaMS ?? 0) / 1000);
       if (this.tileRenderer && this.world) {
         const reached = this.reachRenderer?.tints();
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : reached;
@@ -319,6 +323,11 @@ export class PixiApp {
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.city, depth, visibleBounds, viewing, this.camera?.getZoom());
+      }
+      if (this.camera) {
+        // Close up the lamps themselves are seen, and it is where the player builds: half as much from zoom 0.75.
+        const near = Math.min(1, Math.max(0, (this.camera.getZoom() - 0.5) / 0.25));
+        this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2));
       }
       if (viewing || this.reducedMotion.matches) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
@@ -356,17 +365,28 @@ export class PixiApp {
     }, 500);
   }
 
-  /** Nothing is drawn again: a few pictures and the tint of the ground change. */
-  private renderDaylight(light: Daylight): void {
-    if (light === this.drawnLight) return;
-    this.drawnLight = light;
+  /** Let the time of day pass and show its light. Nothing is drawn again: a few pictures and the tint of the ground change. */
+  private renderDaylight(seconds: number): void {
+    const viewing = this.dataView !== 'none';
+    // Nobody should come back from a data view to another time of day.
+    if (!viewing) this.clock.step(seconds, PACE[this.callbacks.gameSpeed()]);
+    const { phase } = this.clock;
+    if (phase !== this.phase) this.callbacks.onPhase((this.phase = phase));
+    // The colours of a data view are data.
+    const light = viewing ? NOON : daylightAt(this.clock.hour);
+    const drawnLight = `${viewing} ${Object.values(light).join()}`;
+    if (drawnLight === this.drawnLight) return;
+    if (this.drawnLight === '' || light.ground !== this.light.ground || light.street !== this.light.street) {
+      this.decorationRenderer!.showDaylight(light);
+      this.lifeRenderer!.showDaylight(light);
+    }
+    this.drawnLight = drawnLight;
+    this.light = light;
     showDaylight(light);
     showWaterLight(light.water);
-    this.decorationRenderer!.showDaylight(light);
-    this.lifeRenderer!.showDaylight(light);
     this.mapEdgeRenderer!.showWaterLight(light.water);
     this.groundContainer!.tint = light.ground;
-    this.app!.renderer.background.color = this.dataView !== 'none' ? greyGround(BACKGROUND_COLOR) : light.sky;
+    this.app!.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : light.sky;
   }
 
   /** At one pace for all speeds of the game: faster it would be restless. Far out it stands still, like all that moves in the city. */
@@ -583,9 +603,19 @@ export class PixiApp {
     this.low = low;
   }
 
-  /** Draw the city in the light of the evening, or by day; the next frame does. */
-  setEvening(evening: boolean): void {
-    this.evening = evening;
+  getClock(): DayClock {
+    return this.clock;
+  }
+
+  /** Before init(): the first picture shows `hour`, or what `daytime` holds. */
+  startDay(daytime: Daytime, hour: number): void {
+    this.clock.hour = hour;
+    this.clock.choose(daytime, true);
+  }
+
+  /** The next choice of the button. The next frames run to its light. */
+  nextDaytime(): Daytime {
+    return this.clock.next(this.reducedMotion.matches);
   }
 
   /** Show what a building reaches, or nothing for null. */
@@ -669,6 +699,7 @@ export class PixiApp {
     this.decorationRenderer?.destroy();
     this.lifeRenderer?.destroy();
     this.scaffoldRenderer?.destroy();
+    this.streetGlow?.destroy();
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
     this.selectionRenderer?.destroy();
@@ -712,6 +743,7 @@ export class PixiApp {
     this.decorationRenderer = null;
     this.lifeRenderer = null;
     this.scaffoldRenderer = null;
+    this.streetGlow = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
     this.selectionRenderer = null;

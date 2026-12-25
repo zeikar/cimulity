@@ -18,7 +18,7 @@ export interface KeyboardCallbacks {
   /** A quarter turn of the map, clockwise for 1. */
   onTurn?: (quarters: 1 | -1) => void;
   onLowToggle?: () => void;
-  onEveningToggle?: () => void;
+  onDaytimeNext?: () => void;
 }
 
 const KEY_TO_TOOL: Record<string, Tool> = {
@@ -82,7 +82,7 @@ export class KeyboardHandler {
 
     const key = shortcutKey(event);
 
-    // Order: pause → speed → mute → turn → low → evening → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
+    // Order: pause → speed → mute → turn → low → time of day → tool. 1/2/3 NEVER fall through to tool lookup because they were removed from KEY_TO_TOOL.
     if (key === ' ') {
       // Space presses a focused button. A mouse click leaves no focus on the game's buttons, so this is a keyboard player.
       if (event.target instanceof Element && event.target.closest('button, a')) return;
@@ -122,7 +122,7 @@ export class KeyboardHandler {
 
     if (key === 'z') {
       event.preventDefault();
-      if (!event.repeat) this.callbacks.onEveningToggle?.();
+      if (!event.repeat) this.callbacks.onDaytimeNext?.();
       return;
     }
 

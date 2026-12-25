@@ -59,6 +59,7 @@ export default defineConfig({
         'game/render/cameraConstraints.ts',
         'game/render/viewportCulling.ts',
         'game/render/turn.ts',
+        'game/render/dayClock.ts',
         'game/render/cityView.ts',
         'game/render/streetSides.ts',
         'game/render/depthOrder.ts',

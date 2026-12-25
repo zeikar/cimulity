@@ -84,7 +84,7 @@ describe('KeyboardHandler', () => {
     expect(onToolChange).not.toHaveBeenCalled();
   });
 
-  it.each([['draws the buildings low', 'x', 'onLowToggle'], ['switches the light of the evening', 'z', 'onEveningToggle']] as const)('%s with %s, once while it is held', (_, key, callback) => {
+  it.each([['draws the buildings low', 'x', 'onLowToggle'], ['chooses the time of day', 'z', 'onDaytimeNext']] as const)('%s with %s, once while it is held', (_, key, callback) => {
     const toggle = vi.fn();
     new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle, [callback]: toggle });
     fire(key);

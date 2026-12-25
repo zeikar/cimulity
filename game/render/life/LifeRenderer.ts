@@ -32,7 +32,7 @@ const BEHIND_PILLARS = -0.2;
 const TRAINS = 0.2;
 
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
-const PACE = [0, 1, 1.3, 1.6];
+export const PACE = [0, 1, 1.3, 1.6];
 
 /** Cars, trains, smoke and dust are gone below the first zoom and fully there from the second. */
 export const FADE_ZOOM = [0.42, 0.5] as const;
