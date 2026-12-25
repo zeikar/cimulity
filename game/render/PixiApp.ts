@@ -155,6 +155,7 @@ export class PixiApp {
   private fpsUpdateInterval: number = 0;
   /** Seconds the water has moved. */
   private waterClock = 0;
+  private abandoned = false;
 
   constructor(world: World, callbacks: PixiAppCallbacks) {
     this.world = world;
@@ -270,6 +271,7 @@ export class PixiApp {
     // Before the first render, so no tile is drawn without its texture.
     const { from, to } = seasonAt(this.year.year);
     await Promise.all([preloadFaceTextures(), loadSeason(from), loadSeason(to)]);
+    if (this.abandoned) return;
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer, this.app.renderer);
     this.seasonPainter = new SeasonPainter(this.decorationRenderer, this.mapEdgeRenderer, this.gridRenderer);
 
@@ -718,6 +720,11 @@ export class PixiApp {
     }
   }
 
+  /** The city was left while init() still runs, which then draws nothing: ground, light and season are in pictures that all maps share, and by then they can be those of the next city. */
+  abandon(): void {
+    this.abandoned = true;
+  }
+
   /**
    * Clean up resources
    * Safe for React StrictMode (idempotent)
@@ -738,7 +745,11 @@ export class PixiApp {
     this.lifeRenderer?.destroy();
     this.scaffoldRenderer?.destroy();
     this.streetGlow?.destroy();
-    this.seasonPainter?.destroy();
+    if (this.seasonPainter) {
+      this.seasonPainter.destroy();
+      // Water and rock go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
+      showOwnLights(NOON);
+    }
     this.snowfall?.destroy();
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
@@ -762,8 +773,6 @@ export class PixiApp {
     // Decoration sprite textures (tree/bench/flowerbed) are shared Assets.load
     // textures held by faceTexture for the process lifetime — intentionally not
     // destroyed here (matches all other face textures; keeps HMR re-init safe).
-    // Water and rock go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
-    showOwnLights(NOON);
 
     if (this.app) {
       // Pixi lets go only of the points of the group it packed last, and those of a city are megabytes.

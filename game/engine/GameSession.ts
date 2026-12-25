@@ -975,6 +975,7 @@ export class GameSession {
     uninstallDevApi();
     // Before the loop exists init() is still pending, or it failed; start() sees `disposed` and destroys what init() made.
     if (started) this.pixiApp?.destroy();
+    else this.pixiApp?.abandon();
 
     this.pixiApp = null;
     this.pointerHandler = null;
