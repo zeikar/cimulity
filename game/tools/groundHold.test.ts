@@ -7,6 +7,7 @@ import { executeClick, executeDrag, planAction } from '../engine/CommandDispatch
 import { zoneSlopes } from '../engine/zonedSlopes';
 import type { TileCoord } from '../types/coordinates';
 import { levelHold } from './groundHold';
+import { structureFootprint } from './ToolActions';
 import { Tool } from './Tool';
 
 const { ROAD, BULLDOZE, TERRAIN_UP, TERRAIN_DOWN, TERRAIN_LEVEL: LEVEL, ZONE_RESIDENTIAL: HOMES, WATER_TOWER } = Tool;
@@ -265,6 +266,34 @@ describe('ground that is held', () => {
     }
     expect(seen.here).toBeGreaterThan(3);
     expect(seen.nowhere).toBeGreaterThan(0);
+  });
+
+  it('zones and buildings are sent to Level only where it makes flat ground of theirs', () => {
+    const next = createRng(43);
+    const pick = (n: number) => Math.floor(next() * n);
+    const seen: Record<string, number> = {};
+    for (let seed = 0; seed < 40; seed++) {
+      const world = plain(32);
+      world.reset({ regenerate: true, seed });
+      world.setMilestone(3);
+      for (let i = 0; i < 60; i++) {
+        world.setMoney(1e9);
+        const at = { x: 3 + pick(24), y: 3 + pick(24) };
+        if (i % 3 === 0) executeDrag([ROAD, HOMES][pick(2)], at, { x: at.x + pick(6), y: at.y }, world);
+        const tool = [HOMES, Tool.PARK, Tool.POLICE_STATION][pick(3)];
+        const to = tool === Tool.POLICE_STATION ? at : { x: at.x + pick(3), y: at.y + pick(3) };
+        const plan = planAction(tool, at, to, world);
+        if (plan.reason !== 'slope') continue;
+        const { x, y } = tool === Tool.POLICE_STATION ? structureFootprint(at, tool).at(-1)! : to;
+        executeDrag(LEVEL, at, { x, y }, world);
+        const after = planAction(tool, at, to, world);
+        const label = JSON.stringify({ seed, i, tool, at, to, levels: plan.levels });
+        if (plan.levels) expect(['slope', 'water'], label).not.toContain(after.reason);
+        else expect(after.reason, label).not.toBeNull();
+        seen[`${tool} ${plan.levels}`] = (seen[`${tool} ${plan.levels}`] ?? 0) + 1;
+      }
+    }
+    for (const tool of [HOMES, Tool.PARK, Tool.POLICE_STATION]) for (const levels of [true, false]) expect(seen[`${tool} ${levels}`], `${tool} ${levels}`).toBeGreaterThan(0);
   });
 
   it('is always a way out: on real hills with random roads, zones and towers, doing what it says makes every tile fit for a road', () => {

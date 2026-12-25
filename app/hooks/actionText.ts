@@ -42,7 +42,7 @@ function holdText({ by, side, from, click, level }: GroundHold): string {
 }
 
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, tiles, reason, yard, cost, money, hold, levelCost }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, tiles, reason, yard, cost, money, levels, hold, levelCost }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -61,7 +61,7 @@ export function refusalText({ tool, tiles, reason, yard, cost, money, hold, leve
     case 'one-station': return 'Drag from this station to another one.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
-      if (tool !== Tool.ROAD) return 'On a slope: Level it first.';
+      if (tool !== Tool.ROAD) return levels ? 'On a slope: Level it first.' : 'On a slope that Level cannot even out here.';
       // The bar can show more than the price, so the money kept back is named.
       if (levelCost?.reason === 'reserve') return `Too steep for a road. To level it costs ${formatNumber(levelCost.cost)}, but until this is a ${MILESTONES[1].name}, keep ${formatNumber(SETTLEMENT_RESERVE)} for its first homes.`;
       if (levelCost !== null) return `Too steep for a road, and to level it costs ${formatNumber(levelCost.cost)}, more than you have.${tiles === 1 ? '' : ' Try a shorter street.'}`;
@@ -133,7 +133,8 @@ function effectText({ tool, tiles, changes, cost, money, removes, tracksRemoved,
   }
   if (group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) return null;
   if (tiles === 1 && removes.length === 0) return null;
-  const left = sloped === 0 ? '' : ` ${formatNumber(sloped)} on a slope: Level ${sloped === 1 ? 'it' : 'them'} first.`;
+  // No word of Level: letting go zones the flat tiles beside them, which then hold their corners.
+  const left = sloped === 0 ? '' : ` ${formatNumber(sloped)} on a slope ${sloped === 1 ? 'stays' : 'stay'} empty.`;
   return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}.${removed}${left}${HOME_COLORS[tool] ?? ''}`;
 }
 

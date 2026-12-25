@@ -116,6 +116,14 @@ export function roadHold(world: World, tiles: readonly TileCoord[]): GroundHold 
   return holds.find(({ by, from }) => by !== null || from !== null) ?? holds[0];
 }
 
+/** Whether Level, dragged over sloped `tiles` from the first one, makes ground flat for zones or parks, or for one building on all of them. */
+export function levelFlattens(world: World, tiles: TileCoord[], together: boolean): boolean {
+  const after = cornersAfter(world, Tool.TERRAIN_LEVEL, tiles);
+  const flat = (tile: TileCoord) => new Set(after(tile)).size === 1 && after(tile)[0] > SEA_LEVEL;
+  if (together) return tiles.every(flat) && new Set(tiles.map((tile) => after(tile)[0])).size === 1;
+  return tiles.some((tile) => holderAt(world, tile.x, tile.y) === null && flat(tile));
+}
+
 /** For a click or drag of Level, begun at `start`, that moves nothing; null when the ground is level already. */
 export function levelHold(world: World, tiles: readonly TileCoord[], start: TileCoord): GroundHold | null {
   const target = Math.min(...cornerHeights(world, start));

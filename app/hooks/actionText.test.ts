@@ -14,7 +14,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, hold: null, levelCost: null,
+    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, levels: true, hold: null, levelCost: null,
     ...fields,
   };
 }
@@ -62,8 +62,8 @@ describe('stripText', () => {
   it.each([
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 12, cost: 60 }), 'Residential, 12 tiles, 60.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
-    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 of 12 tiles, 45. 1 on a slope: Level it first.'],
-    [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 of 12 tiles, 40. Removes 1 residential building. 3 on a slope: Level them first. Blue: homes gain land value.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 of 12 tiles, 45. 1 on a slope stays empty.'],
+    [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 of 12 tiles, 40. Removes 1 residential building. 3 on a slope stay empty. Blue: homes gain land value.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200.'],
     [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500 }), 'Park, 5 of 6 tiles, 500.'],
     [plan(Tool.TERRAIN_UP, { changes: 9, cost: 180 }), 'Raise 20 a tile that changes. Lifts the ground one step. Here: 9 tiles, 180.'],
@@ -198,6 +198,11 @@ describe('refusalText', () => {
     expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe('Too steep for a road. Drag Level along the whole street first.');
     executeDrag(Tool.TERRAIN_LEVEL, start, end, world);
     expect(planAction(Tool.ROAD, start, end, world).reason).toBeNull();
+  });
+
+  it('sends zones and buildings to Level only where it helps', () => {
+    const text = (levels: boolean) => refusalText(plan(Tool.ZONE_RESIDENTIAL, { reason: 'slope', levels }), null);
+    expect([true, false].map(text)).toEqual(['On a slope: Level it first.', 'On a slope that Level cannot even out here.']);
   });
 
   it('says where to begin Level when a drag along the whole street would spoil a part of it', () => {

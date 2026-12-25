@@ -27,7 +27,7 @@ import { SEA_LEVEL, tilesTouchingVertex } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
-import { levelHold, roadHold } from '../tools/groundHold';
+import { levelFlattens, levelHold, roadHold } from '../tools/groundHold';
 import type { GroundHold } from '../tools/groundHold';
 import type { VertexEditCommand } from '../tools/ToolCommand';
 
@@ -476,6 +476,8 @@ export interface ActionPlan {
   readonly offRoad: boolean;
   /** Tiles that a drag of zones or parks leaves out because they are not flat, while it changes others. */
   readonly sloped: number;
+  /** With 'slope' for anything but Road: Level helps. Where roads or zones hold the ground it does not, and "Level it first" would only cost money. */
+  readonly levels: boolean;
   /** What to do where Level alone does not help: only for Road with 'slope' and Level with 'ground', else null. */
   readonly hold: GroundHold | null;
   /** The price of the one drag of Level that would make a road with 'slope' fit, where the treasury does not allow it, and why not; else null. */
@@ -560,9 +562,10 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
 
   let preview = buildToolPreview(tool, tiles, world);
   let offRoad = false;
-  if (isStructureType(tool) && tiles.length === 1) {
-    // The path is the anchor alone, and one refused cell refuses the whole building. A longer path is one of parks, which stand on one tile each.
-    const footprint = structureFootprint(tiles[0], tool);
+  // A longer path is one of parks, which stand on one tile each.
+  const footprint = isStructureType(tool) && tiles.length === 1 ? structureFootprint(tiles[0], tool) : null;
+  if (footprint !== null && isStructureType(tool)) {
+    // The path is the anchor alone, and one refused cell refuses the whole building.
     preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
     offRoad = NEEDED_TO_GROW.includes(tool) && !touchesRoad(world.getMap(), footprint);
   }
@@ -609,6 +612,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,
     sloped: reason === null ? preview.rejected.filter((tile) => firstRefusal(tool, [tile], world) === 'slope').length : 0,
+    levels: reason === 'slope' && tool !== Tool.ROAD && levelFlattens(world, footprint ?? tiles, footprint !== null),
     hold,
     levelCost,
   };
