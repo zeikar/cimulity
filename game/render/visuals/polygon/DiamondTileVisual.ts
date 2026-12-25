@@ -22,6 +22,7 @@ import { FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groun
 import { LAWN } from '../style/sharedColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
 import { NOT_TURNED } from '../../turn';
+import { groundPaint } from './lightPicture';
 import { openWater, pavementShapes, roadShapes, streetGreen, type CoreAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
 import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
@@ -34,16 +35,17 @@ export function terrainCornerUv(vx: number, vy: number): Uv {
 }
 
 function fillPoly(gfx: Graphics, points: readonly ScreenCoord[], color: number): void {
-  gfx.poly(points.flatMap(({ x, y }) => [x, y])).fill({ color });
+  gfx.poly(points.flatMap(({ x, y }) => [x, y])).fill(groundPaint(color));
 }
 
-type Paint = { points: ScreenCoord[]; color: number };
+/** `tint`: that of a slope. */
+type Paint = { points: ScreenCoord[]; color: number; tint?: number };
 
 /** Painter's order. Shapes of one colour that follow each other share a fill: every fill keeps more than a kilobyte in memory. */
 function fillAll(gfx: GraphicsContext, shapes: readonly Paint[]): void {
-  shapes.forEach(({ points, color }, i) => {
+  shapes.forEach(({ points, color, tint }, i) => {
     gfx.poly(points.flatMap(({ x, y }) => [x, y]));
-    if (shapes[i + 1]?.color !== color) gfx.fill({ color });
+    if (shapes[i + 1]?.color !== color || shapes[i + 1].tint !== tint) gfx.fill(groundPaint(color, tint));
   });
 }
 
@@ -185,7 +187,8 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
 
   if (road) {
     const brightness = 1 + (meanLight - 1) * ROAD_LIGHT;
-    const paved = ({ points, color: paint }: (typeof pavement)[number]): Paint => ({ points: points.map(onTile), color: slopeTint(paint, brightness, NEUTRAL_SHADE) });
+    const tint = slopeTint(0xffffff, brightness, NEUTRAL_SHADE);
+    const paved = ({ points, color: paint }: (typeof pavement)[number]): Paint => ({ points: points.map(onTile), color: paint, tint });
     const coreAt: CoreAt = (dx, dy) => turn.coreTile({ x: x + dx, y: y + dy });
     const { lawn, things } = pavement.length > 0 && input.fronts ? streetGreen(coreAt, road, isRoadAt, input.fronts) : { lawn: [], things: [] };
     const painted = roadShapes(coreAt, road, pavement.length > 0, isRoadAt);

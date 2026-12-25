@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Texture, type GraphicsContext } from 'pixi.js';
 import { MITER_LIMIT } from '@/game/render/buildingPick';
+import { greyOf } from '@/game/render/dataViewColors';
+import { times } from '../style/daylight';
 import type { Shape } from './buildingKit';
 import { byLamp, inDaylight } from './lightPicture';
 import { greyContext, paintFaces } from './paintKit';
@@ -49,9 +51,9 @@ describe('paintFaces', () => {
 
   it('gives every colour the light of the day, a plant and a park that of the ground, but nothing that has a light of its own', () => {
     const [wall, plant, sign, pane] = [{ points: triangle(0), color: 0xffeecc }, { points: triangle(10), color: 0x84b442 }, { points: triangle(20), color: 0xff0000, lit: true as const }, { points: triangle(30), color: 0xffdc86, lamp: 3 }];
-    const [built, ground] = [inDaylight(0xffeecc).matrix, inDaylight(0x84b442).matrix];
-    expect(built).not.toBe(ground);
-    expect(lights(paintFaces({ shapes: [wall, plant, sign, pane] }))).toEqual([built, ground, null, byLamp(0, 3).matrix]);
+    const [built, leaf, ground] = [inDaylight(0xffeecc), inDaylight(0x84b442), inDaylight(0xffeecc, true)].map(({ matrix }) => matrix);
+    expect(new Set([built, leaf, ground]).size).toBe(3);
+    expect(lights(paintFaces({ shapes: [wall, plant, sign, pane] }))).toEqual([built, leaf, null, byLamp(0, 3).matrix]);
     expect(lights(paintFaces({ shapes: [wall] }, true))).toEqual([ground]);
   });
 
@@ -60,6 +62,15 @@ describe('paintFaces', () => {
     const grey = greyContext(drawn);
     expect(grey.instructions.map(({ action, data }) => action !== 'texture' && data.style.texture === Texture.WHITE)).toEqual([true, true]);
     expect(lights(greyContext(drawn, 0xff8000))).toEqual(lights(drawn).slice(0, 2));
+  });
+
+  it('has the grey of its leaves for a plant, not the white of its fill', () => {
+    const [leaf, wall] = [0x84b442, 0xffeecc];
+    const drawn = paintFaces({ shapes: [{ points: triangle(0), color: leaf }] });
+    expect(painted([greyContext(drawn)]).map(({ color }) => color)).toEqual([greyOf(leaf)]);
+    const tinted = greyContext(drawn, 0xff8000);
+    expect(painted([tinted]).map(({ color }) => color)).toEqual([times(greyOf(leaf), 0xff8000)]);
+    expect(lights(tinted)).toEqual([inDaylight(wall, true).matrix]);
   });
 
   it('keeps the order of shapes that lie on each other', () => {

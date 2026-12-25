@@ -19,6 +19,7 @@ import type { Turn } from './turn';
 import { boundsKey, isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { drawYardProp } from './visuals/polygon/faceTexture';
 import { isHomeFlipped } from './visuals/polygon/homes';
+import { groundPaint } from './visuals/polygon/lightPicture';
 import { planTowerLawn, towerWays } from './visuals/polygon/towerLawn';
 import { planYard, yardSeen, type Beyond, type YardFlat, type YardPlan } from './visuals/polygon/yardPlan';
 import { isHomeTower, zoneLookOf } from './visuals/polygon/zoneBuildings';
@@ -121,7 +122,7 @@ export class YardFurniture {
       // Pixi stops batching a context at 200 points.
       gfx.context.batchMode = 'batch';
     }
-    for (const { points, color, alpha } of [...flats, ...ways]) ground.poly(points.flatMap(([x, y]) => { const p = at(x, y); return [p.x, p.y]; })).fill({ color, alpha });
+    for (const { points, color, alpha } of [...flats, ...ways]) ground.poly(points.flatMap(([x, y]) => { const p = at(x, y); return [p.x, p.y]; })).fill({ ...groundPaint(color), alpha });
     for (const { prop, x, y, cell } of things) {
       const alpha = STAYS.test(prop) ? 1 : smallAlpha;
       if (alpha === 0) continue;

@@ -12,6 +12,7 @@ import { tileToScreen, tileToScreenWithHeight } from './IsoTransform';
 import { clamp01 } from './life/quadWriter';
 import { boundsKey, iterateVisibleTiles, type VisibleTileBounds } from './viewportCulling';
 import type { TilePoint } from './roadSurface';
+import { groundPaint } from './visuals/polygon/lightPicture';
 import { openWater, quaySides } from './visuals/polygon/roadDrawing';
 import { isShore, rockParts, type VertexHeight } from './visuals/polygon/shoreLine';
 import { slopeTufts } from './visuals/polygon/slopeShade';
@@ -69,7 +70,7 @@ export class GroundDetails {
         for (const [u, v] of tufts) {
           const place = turn.point({ x: core.x + u, y: core.y + v });
           const at = onTile([place.x - x, place.y - y]);
-          this.tufts.poly(TUFT.shape.flatMap(([dx, dy]) => [at.x + dx, at.y + dy])).fill({ color: TUFT.color });
+          this.tufts.poly(TUFT.shape.flatMap(([dx, dy]) => [at.x + dx, at.y + dy])).fill(groundPaint(TUFT.color));
         }
       }
     }
@@ -80,7 +81,7 @@ export class GroundDetails {
     for (const { towards: [dx, dy], ends, goesOn } of quaySides(isRoad, openWater(isRoad, height))) {
       const [a, b] = ends;
       const along = (t: number, inwards = 0): ScreenCoord => onTile([a[0] + (b[0] - a[0]) * t - dx * inwards, a[1] + (b[1] - a[1]) * t - dy * inwards]);
-      const fill = (points: ScreenCoord[], color: number, alpha = 1) => walls.poly(points.flatMap(({ x, y }) => [x, y])).fill({ color, alpha });
+      const fill = (points: ScreenCoord[], color: number, alpha = 1) => walls.poly(points.flatMap(({ x, y }) => [x, y])).fill({ ...groundPaint(color), alpha });
       const below = ({ x, y }: ScreenCoord, px: number): ScreenCoord => ({ x, y: y + px });
       // Of the four sides one sees the walls of those two that face the viewer.
       if (tileToScreen({ x: dx, y: dy }).y > 0) {

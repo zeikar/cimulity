@@ -7,7 +7,7 @@ import type { BuildingKit, Mass, Shape } from './buildingKit';
 import { boxed, boxesMeet, type Boxed } from './streetFront';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
-import { byLamp, inDaylight, isByLamp } from './lightPicture';
+import { byLamp, inDaylight, isByLamp, summerFill } from './lightPicture';
 
 /** Shadows lie on the ground, below every building in the same container. */
 export const SHADOW_Z = -1_000_000;
@@ -77,8 +77,9 @@ export function greyContext(context: GraphicsContext, color?: number): GraphicsC
   for (const [i, instruction] of copy.instructions.entries()) {
     if (instruction.action === 'texture') continue;
     const { data } = instruction;
+    const style = summerFill(data.style);
     // The clone shares the styles with the original.
-    copy.instructions[i] = { ...instruction, data: { ...data, style: { ...data.style, ...look(data.style.color) } } } as typeof instruction;
+    copy.instructions[i] = { ...instruction, data: { ...data, style: { ...style, ...look(style.color) } } } as typeof instruction;
   }
   return copy;
 }

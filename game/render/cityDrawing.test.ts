@@ -20,6 +20,7 @@ import { Turn, addTurns, type Direction } from './turn';
 import type { TileVisualInput } from './visuals/TileVisual';
 import { isShore, rockParts } from './visuals/polygon/shoreLine';
 import { slopeTufts } from './visuals/polygon/slopeShade';
+import { groundPaint } from './visuals/polygon/lightPicture';
 import { TUFT } from './visuals/style/groundColors';
 
 vi.mock('./visuals/polygon/faceTexture', async (importOriginal) => {
@@ -329,8 +330,9 @@ describe('what stands on the ground', () => {
     const turn = new Turn(direction, SIZE, SIZE);
     new TileRenderer(ground, new Container()).render(seenFrom(world, turn));
     const place = ({ x, y }: { x: number; y: number }) => `${(x + 1e-6).toFixed(2)} ${(y + 1e-6).toFixed(2)}`;
+    const tuft = groundPaint(TUFT.color) as { matrix?: unknown };
     const drawn = ground.children.flatMap((child) => (child instanceof Graphics ? child.context.instructions : [])).flatMap(({ action, data }) => {
-      if (action !== 'fill' || data.style.color !== TUFT.color) return [];
+      if (action !== 'fill' || data.style.matrix !== tuft.matrix) return [];
       return data.path.instructions.filter((part) => part.action === 'poly').map(({ data: [points] }) => place({ x: points[0] - TUFT.shape[0][0], y: points[1] - TUFT.shape[0][1] }));
     });
     const expected = Array.from({ length: SIZE * SIZE }, (_, i) => ({ x: i % SIZE, y: Math.floor(i / SIZE) })).flatMap(({ x, y }) =>

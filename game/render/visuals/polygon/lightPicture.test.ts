@@ -1,27 +1,76 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { Matrix, Rectangle, generateTextureMatrix } from 'pixi.js';
-import { LEAF } from '../style/sharedColors';
-import { LAMP_GROUPS, NOON } from '../style/daylight';
-import { byLamp, inDaylight, showDaylight } from './lightPicture';
+import { Matrix, Rectangle, generateTextureMatrix, type Texture } from 'pixi.js';
+import { BINS, HOME_DOORS, HOME_WALLS } from '../style/buildingColors';
+import { ROAD, WATER } from '../style/groundColors';
+import { LAWN, LEAF, LEAF_2, POOL } from '../style/sharedColors';
+import { LAMP_GROUPS, NOON, isLeafy, times } from '../style/daylight';
+import { FLATS } from '../style/seasons';
+import { LIGHT, ink, inShade } from '../style/tone';
+import type { Shape } from './buildingKit';
+import { drawCivicBuilding } from './civicBuildings';
+import { byLamp, groundPaint, inDaylight, isByLamp, showDaylight, summerFill } from './lightPicture';
+import { FORMS, LOOK_VARIANTS, QUARTERS, drawZoneBuilding } from './zoneBuildings';
+
+type Fill = { color: number; texture?: Texture; matrix?: Matrix };
 
 /** The pixel [r, g, b, a] that a fill with this style is multiplied with at a point of the drawing, found the way Pixi does. */
-function lightOn(style: ReturnType<typeof inDaylight>, x: number, y: number): number[] {
+function lightOn(style: Fill, x: number, y: number): number[] {
+  if (!style.texture) return [255, 255, 255, 255];
   const { source } = style.texture;
   const u = generateTextureMatrix(new Matrix(), style as unknown as Parameters<typeof generateTextureMatrix>[1], new Rectangle(), new Matrix()).apply({ x, y }).x;
   const pixel = Math.floor(u * source.width);
   return [...(source.resource as Uint8Array).slice(pixel * 4, pixel * 4 + 4)];
 }
 
+/** What one sees of a fill, before the light that its container has. */
+const seen = (style: Fill): number => times(style.color, lightOn(style, 0, 0).slice(0, 3).reduce((sum, c) => sum * 256 + c, 0));
+
 const WALL = 0xffeecc;
+const [BUILT, GROUND] = [0x102030, 0x405060];
 const LAMPS = Array.from({ length: LAMP_GROUPS }, (_, group) => (group + 1) / 20);
 
-beforeAll(() => showDaylight({ ...NOON, built: 0x102030, ground: 0x405060, lamps: LAMPS }));
+beforeAll(() => showDaylight({ ...NOON, built: BUILT, ground: GROUND, lamps: LAMPS }));
 afterAll(() => showDaylight(NOON));
 
 it.each([[0, 0], [-400, -900], [400, 300]])('gives every fill the pixel of its own light, at %d, %d of the drawing', (x, y) => {
   const [built, ground] = [[0x10, 0x20, 0x30, 255], [0x40, 0x50, 0x60, 255]];
+  const leaf = times(LEAF.light, GROUND);
   expect(lightOn(inDaylight(WALL), x, y)).toEqual(built);
-  expect(lightOn(inDaylight(LEAF.light), x, y)).toEqual(ground);
+  expect(lightOn(inDaylight(LEAF.light), x, y)).toEqual([leaf >> 16, (leaf >> 8) & 255, leaf & 255, 255]);
   expect(lightOn(inDaylight(WALL, true), x, y)).toEqual(ground);
   expect(LAMPS.map((_, group) => lightOn(byLamp(WALL, group), x, y))).toEqual(LAMPS.map((on) => Array(4).fill(Math.round(on * 255))));
+});
+
+it('shows every colour in its light, also of what takes all of it from a pixel', () => {
+  for (const wall of [WALL, HOME_WALLS[0][0], POOL, WATER.base]) expect([wall, seen(inDaylight(wall))]).toEqual([wall, times(wall, BUILT)]);
+  for (const color of [LEAF.light, LEAF.shade, BINS[0]]) expect([color, seen(inDaylight(color))]).toEqual([color, times(color, GROUND)]);
+  expect(seen(inDaylight(POOL, true))).toBe(times(POOL, GROUND));
+  // The light of the ground is on its container.
+  for (const color of [...FLATS, WALL]) expect([color, seen(groundPaint(color))]).toEqual([color, color]);
+  expect(seen(groundPaint(ROAD.asphalt, 0xc0c0c0))).toBe(times(ROAD.asphalt, 0xc0c0c0));
+  expect(seen(groundPaint(WALL, 0xc0c0c0))).toBe(times(WALL, 0xc0c0c0));
+});
+
+it('has the colour of plants, pools and flat ground in pixels, but not that of green paint', () => {
+  for (const fill of [inDaylight(LEAF.light), inDaylight(POOL), inDaylight(POOL, true), groundPaint(ROAD.asphalt)]) expect(fill.color).toBe(0xffffff);
+  for (const paint of [...BINS, ...HOME_DOORS].flatMap((color) => [color, inShade(color, LIGHT.left)])) expect(inDaylight(paint).color).toBe(paint);
+});
+
+it('gives a pixel to the plants of all buildings, in every condition, and to nothing else that is green', () => {
+  const colors = new Set<number>();
+  const add = ({ shapes }: { shapes: Shape[] }) => { for (const { color, outline } of shapes) for (const drawn of outline ? [color, ink(color)] : [color]) colors.add(drawn); };
+  for (const type of ['residential', 'commercial', 'industrial'] as const) for (const condition of ['normal', 'unpowered', 'derelict'] as const) for (const [level, density] of [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [5, 1], [5, 2]] as const)
+    for (const [w, h] of [[1, 1], [2, 1], [2, 2], [4, 3]]) for (let form = 0; form < FORMS; form++) for (let variant = 0; variant < LOOK_VARIANTS; variant++)
+      add(drawZoneBuilding({ type, level, density, w, h, form, variant, quarter: variant % QUARTERS, condition }));
+  for (const type of ['police_station', 'fire_station', 'hospital', 'school', 'power_plant', 'water_tower', 'park'] as const) for (let variant = 0; variant < 16; variant++) add(drawCivicBuilding(type, variant, 'SW+SE'));
+  const plants = [LAWN, LEAF.light, LEAF.shade, LEAF.line, inShade(LEAF.shade, 0.85), LEAF_2.light, LEAF_2.shade, LEAF_2.line];
+  const withPixel = [...colors].filter((color) => isLeafy(color) && inDaylight(color).color === 0xffffff);
+  expect(withPixel.sort()).toEqual(plants.sort());
+});
+
+it('tells the colour of a plant and which fills are lamps', () => {
+  expect(summerFill(inDaylight(LEAF.light))).toEqual({ ...inDaylight(WALL, true), color: LEAF.light });
+  expect(summerFill(inDaylight(POOL))).toEqual({ ...inDaylight(WALL), color: POOL });
+  expect(summerFill(inDaylight(WALL))).toEqual(inDaylight(WALL));
+  expect([byLamp(WALL, 0), byLamp(WALL, LAMP_GROUPS - 1), inDaylight(WALL), inDaylight(LEAF.light), groundPaint(ROAD.asphalt), { color: WALL }].map(isByLamp)).toEqual([true, true, false, false, false, false]);
 });
