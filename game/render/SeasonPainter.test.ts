@@ -14,7 +14,9 @@ class Canvas {
   readonly canvas = this;
   constructor() { Canvas.all.push(this); }
   getContext() { return this; }
-  addEventListener(): void {}
+  private readonly listeners = new Map<string, () => void>();
+  addEventListener(type: string, listener: () => void): void { this.listeners.set(type, listener); }
+  dispatch(type: string): void { this.listeners.get(type)?.(); }
   drawImage({ color }: { color: number[] }): void { this.color = color; }
   fillRect(): void {
     this.color = this.color.map((c, i) => Math.round((c * parseInt(this.fillStyle.slice(1 + 2 * i, 3 + 2 * i), 16)) / 255));
@@ -74,6 +76,14 @@ it.each([false, true])('leaves rock as it is by day after a night, also if the p
     showOwnLights(NOON);
     expect([rock(), grass()]).toEqual([DAY, DAY]);
   }
+});
+
+it('paints its pictures again after such a reset while the menu stands, where no map can ask for it', async () => {
+  const { showWaterFrame, water } = await loadGround((src) => (isGround(src) ? DAY : null));
+  for (const canvas of Canvas.all) canvas.color = [0, 0, 0];
+  for (const canvas of Canvas.all) canvas.dispatch('contextrestored');
+  showWaterFrame(2);
+  expect(water()).not.toEqual([0, 0, 0]);
 });
 
 it('paints water, rock and the ground again after a reset of the graphics process, which empties every canvas', async () => {
