@@ -2,27 +2,40 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
+import type { ToolCity } from '@/app/hooks/toolInfo';
+import { Tool } from '@/game/tools';
 import { GoalCard } from './GoalCard';
+import type { GoalCardProps } from './GoalCard';
 
 const NOTHING_LEFT: MilestoneStatus = { tier: 'Megacity', goal: { name: null, progress: null, count: '41,230 people' }, notice: null, needs: null, advice: null };
-const card = (unsaved: boolean, reached: number | null = null, status = NOTHING_LEFT) => renderToStaticMarkup(createElement(GoalCard, {
-  status, unsaved, reached, skyscraper: null, population: 0, onDismiss: () => {}, onShow: () => {}, panelOpen: false,
+const CITY: ToolCity = { centralStations: 5, milestone: 5, population: 41_230, landmarks: [], landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 } };
+const card = (props: Partial<GoalCardProps> = {}) => renderToStaticMarkup(createElement(GoalCard, {
+  status: NOTHING_LEFT, unsaved: false, reached: null, skyscraper: null, landmark: null, city: CITY, onDismiss: () => {}, onShow: () => {}, panelOpen: false, ...props,
 }));
 
 describe('GoalCard', () => {
   it('says that the city could not be saved, also past the last goal and above the message for a new tier', () => {
     const line = 'Not saved: storage full or blocked.';
-    expect(card(false)).not.toContain(line);
-    expect(card(true)).toContain(line);
-    expect(card(true, 1)).toContain(line);
+    expect(card()).not.toContain(line);
+    expect(card({ unsaved: true })).toContain(line);
+    expect(card({ unsaved: true, reached: 1 })).toContain(line);
   });
 
   it('has a title and the number of people past the last goal, but no bar', () => {
     const bar = 'overflow-hidden rounded-full';
-    expect(card(false)).toMatch(/<strong>Megacity<\/strong><span>41,230 people<\/span>/);
-    expect(card(false)).not.toContain(bar);
-    const next = card(false, null, { ...NOTHING_LEFT, goal: { name: '40,000 people', progress: 0.9, count: '36,000' } });
+    expect(card()).toMatch(/<strong>Megacity<\/strong><span>41,230 people<\/span>/);
+    expect(card()).not.toContain(bar);
+    const next = card({ status: { ...NOTHING_LEFT, goal: { name: '40,000 people', progress: 0.9, count: '36,000' } } });
     expect(next).toContain('<strong>Next: 40,000 people</strong>');
     expect(next).toContain(bar);
+  });
+
+  it('shows one message at a time: a new tier, then the first skyscraper, then a landmark just earned', () => {
+    const titles = (props: Partial<GoalCardProps>) => ['Metropolis!', 'Skyscraper!', 'Botanical Garden'].filter((title) => card(props).includes(title));
+    const landmark = Tool.BOTANICAL_GARDEN, skyscraper = { x: 1, y: 1 };
+    expect(titles({ reached: 4, skyscraper, landmark })).toEqual(['Metropolis!', 'Botanical Garden']); // The tier names what it unlocks.
+    expect(titles({ skyscraper, landmark })).toEqual(['Skyscraper!']);
+    expect(titles({ landmark })).toEqual(['Botanical Garden']);
+    expect(titles({})).toEqual([]);
   });
 });

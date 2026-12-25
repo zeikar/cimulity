@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, earnedLandmarks, landmarkMessage, landmarksToAnnounce, lockedToolMessage, milestoneMessage, milestoneStatus, onToolbar, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import type { ToolCity } from './toolInfo';
 import { laborStatus, laborWarning } from './laborStatus';
@@ -372,8 +372,36 @@ describe('skyscraperMessage', () => {
   it('says how to get one, and where it is', () => {
     expect(skyscraperMessage({ x: 4, y: 9 })).toEqual({
       lead: 'Your city now has a', tier: 'Skyscraper!', unlocks: [], gives: 'Shops and offices at High density become one.',
-      body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right.', at: { x: 4, y: 9 },
+      body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right. Jobs in skyscrapers earn the Sky Tower.', at: { x: 4, y: 9 },
     });
+  });
+});
+
+describe('the message for a landmark just earned', () => {
+  const city = (landmarks: ToolCity['landmarks'] = [], landmarkProgress = EARNED, milestone = METROPOLIS): ToolCity => ({ population: 3000, milestone, centralStations: 3, landmarks, landmarkProgress });
+  const [garden, tower] = [Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER];
+
+  it('says what it gives and its price now, and that the other one doubles while neither stands', () => {
+    expect(landmarkMessage(garden, city())).toEqual({
+      lead: 'You can build a', tier: 'Botanical Garden', unlocks: [garden], gives: 'Parks then reach 6 tiles instead of 4.', body: 'It costs 400,000. The second landmark costs twice as much.',
+    });
+    expect(landmarkMessage(tower, city(['botanical_garden']))).toEqual({
+      lead: 'You can build the', tier: 'Sky Tower', unlocks: [tower], gives: 'Buildings within 12 tiles can grow denser.', body: 'It costs 800,000.',
+    });
+  });
+
+  it('is only for those that a city earns, not for one that stands, nor before Metropolis', () => {
+    expect(earnedLandmarks(city())).toEqual([garden, tower]);
+    expect(earnedLandmarks(city([], NEARLY))).toEqual([]);
+    expect(earnedLandmarks(city([], EARNED, CITY))).toEqual([]);
+    // Its button comes back when it is bulldozed, and that is no news.
+    expect(earnedLandmarks(city(['sky_tower'], NEARLY))).toEqual([tower]);
+  });
+
+  it('goes once the landmark stands or is no longer earned', () => {
+    expect(landmarksToAnnounce([garden, tower], city())).toEqual([garden, tower]);
+    expect(landmarksToAnnounce([garden, tower], city(['botanical_garden']))).toEqual([tower]);
+    expect(landmarksToAnnounce([garden, tower], city([], { skyscraperJobs: 400, parkResidents: 1999 }))).toEqual([tower]);
   });
 });
 

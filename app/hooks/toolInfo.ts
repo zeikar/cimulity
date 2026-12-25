@@ -41,6 +41,8 @@ export interface ToolInfo {
   upkeep: number;
   /** Price and effect, as the strip above the toolbar says them; empty for Select, which has no strip. */
   description: (city: ToolCity) => string;
+  /** Of a building: what it does, the end of the description. */
+  effect?: (city: ToolCity) => string;
 }
 
 export function formatNumber(n: number): string {
@@ -75,7 +77,7 @@ function building(tool: Tool, name: string, effect: (city: ToolCity) => string):
   if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
   const cost = ({ centralStations, landmarks }: ToolCity) => structureCost(tool, centralStations, landmarks.length);
   const upkeep = structureUpkeep(tool);
-  return { name, group: 'Buildings', cost, upkeep, description: (city) => `${priceText(cost(city), upkeep)}. ${effect(city)}` };
+  return { name, group: 'Buildings', cost, upkeep, effect, description: (city) => `${priceText(cost(city), upkeep)}. ${effect(city)}` };
 }
 
 function terrain(name: string, effect: string): ToolInfo {

@@ -33,10 +33,10 @@ import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
-import { lockedToolMessage, onToolbar, toolsUnlockedAt } from '@/app/hooks/milestoneStatus';
+import { earnedLandmarks, landmarksToAnnounce, lockedToolMessage, onToolbar, toolsUnlockedAt } from '@/app/hooks/milestoneStatus';
 import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
-import type { ToolCity, ToolGroup } from '@/app/hooks/toolInfo';
+import type { ToolGroup } from '@/app/hooks/toolInfo';
 import { isLandmark } from '@/game/core/StructureMap';
 import type { TaxRate } from '@/game/core/taxes';
 import { discardNewCity, getWorld, hasUnsavedPlay, saveWorld, watchUnsavedPlay } from '@/game/core/worldStore';
@@ -49,11 +49,6 @@ const RIGHT_PANEL_ZONE = 300;
 
 /** How long the toolbar points out a new tool. */
 const FRESH_MS = 10_000;
-
-/** Those a city has earned, or did before: they stand. */
-function earnedLandmarks(city: ToolCity): Tool[] {
-  return Object.values(Tool).filter((tool) => isLandmark(tool) && (city.landmarks.includes(tool) || onToolbar(tool, city, Tool.SELECT)));
-}
 
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
@@ -70,6 +65,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   /** Where the city got a skyscraper; null once dismissed or timed out. */
   const [skyscraper, setSkyscraper] = useState<TileCoord | null>(null);
+  /** Those just earned, as long as their messages wait or show. */
+  const [newLandmarks, setNewLandmarks] = useState<readonly Tool[]>([]);
   /** What a tier unlocked or the city earned and the player has not taken in hand yet. Not tied to the message, which can be dismissed. `round` counts up with every new tool, whose time starts again. */
   const [fresh, setFresh] = useState<{ round: number; tools: readonly Tool[] } | null>(null);
   /** The landmarks not to point out any more: a button can go and come back. */
@@ -139,6 +136,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
       knownLandmarksRef.current = [...knownLandmarksRef.current, ...earned];
       pointOut(earned);
     }
+    setNewLandmarks((prev) => landmarksToAnnounce([...prev, ...earned], update));
     // In the same event, not in an effect after it: a state-setting effect on every tick made fast building raise React error #185.
     setHistory((prev) => nextHistory(prev, sampleOf(update)));
     setInspect((prev) => {
@@ -223,6 +221,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     if (window.matchMedia('(width < 40rem)').matches) {
       setReachedMilestone(null);
       setSkyscraper(null);
+      setNewLandmarks([]);
     }
     showCommandRef.current?.(tile);
   }, []);
@@ -254,8 +253,13 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     : null;
 
   const tierShown = reachedMilestone !== null;
-  /** Closes the one of the two messages that shows. */
-  const dismissMessage = useCallback(() => (tierShown ? setReachedMilestone(null) : setSkyscraper(null)), [tierShown]);
+  const skyscraperShown = !tierShown && skyscraper !== null;
+  /** Closes the one of the messages that shows. */
+  const dismissMessage = useCallback(() => {
+    if (tierShown) setReachedMilestone(null);
+    else if (skyscraperShown) setSkyscraper(null);
+    else setNewLandmarks((prev) => prev.slice(1));
+  }, [tierShown, skyscraperShown]);
 
   const columnRef = useRef<HTMLDivElement>(null);
   /** Straight to the style: at dusk it comes about once a second, and nothing else in React depends on it. */
@@ -345,7 +349,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} unsaved={unsaved} reached={reachedMilestone} skyscraper={skyscraper} population={sim.population} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} unsaved={unsaved} reached={reachedMilestone} skyscraper={skyscraper} landmark={newLandmarks[0] ?? null} city={sim} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}

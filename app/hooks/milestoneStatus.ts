@@ -346,7 +346,17 @@ export function onToolbar(tool: Tool, { milestone, landmarks, landmarkProgress }
   return tool !== Tool.RAIL || milestone >= RAIL_FROM;
 }
 
-/** What stays on the card above the message for a new tier: a blackout or unpaid upkeep must not wait until it goes. */
+/** Those a city has earned, or did before: they stand. */
+export function earnedLandmarks(city: ToolCity): Tool[] {
+  return Object.values(Tool).filter((tool) => isLandmark(tool) && (city.landmarks.includes(tool) || onToolbar(tool, city, Tool.SELECT)));
+}
+
+/** Those of `earned` whose message still holds: "You can build" is wrong of one that stands by now, or whose people have left. */
+export function landmarksToAnnounce(earned: readonly Tool[], city: ToolCity): Tool[] {
+  return earned.filter((tool) => onToolbar(tool, city, Tool.SELECT));
+}
+
+/** What stays on the card above the message for a new tier:a blackout or unpaid upkeep must not wait until it goes. */
 export function besideMessage({ tier, notice }: MilestoneStatus): MilestoneStatus {
   return { tier, goal: null, notice: notice?.tone === 'bad' ? notice : null, needs: null, advice: null };
 }
@@ -379,8 +389,20 @@ export function skyscraperMessage(at: TileCoord): MilestoneMessage {
     tier: 'Skyscraper!',
     unlocks: [],
     gives: 'Shops and offices at High density become one.',
-    body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right.',
+    body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right. Jobs in skyscrapers earn the Sky Tower.',
     at,
+  };
+}
+
+/** The message when a city earns a landmark: its button alone is easily missed. */
+export function landmarkMessage(tool: Tool, city: ToolCity): MilestoneMessage {
+  const { name, cost, effect } = TOOL_INFO[tool];
+  return {
+    lead: `You can build ${tool === Tool.SKY_TOWER ? 'the' : 'a'}`,
+    tier: name,
+    unlocks: [tool],
+    gives: effect!(city),
+    body: `It costs ${formatNumber(cost(city))}.${city.landmarks.length === 0 ? ' The second landmark costs twice as much.' : ''}`,
   };
 }
 

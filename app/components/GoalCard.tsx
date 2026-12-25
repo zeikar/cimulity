@@ -1,13 +1,15 @@
 'use client';
 
 /**
- * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached or the first skyscraper, below a warning if there is one.
+ * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached, the first skyscraper or a landmark just earned, below a warning if there is one.
  */
 
 import { useEffect } from 'react';
-import { besideMessage, milestoneMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
+import { besideMessage, landmarkMessage, milestoneMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
 import { TOOL_INFO } from '@/app/hooks/toolInfo';
+import type { ToolCity } from '@/app/hooks/toolInfo';
+import type { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import { Glyph, ToolIcon } from './icons';
 import { BUTTON } from './ui';
@@ -23,7 +25,9 @@ export interface GoalCardProps {
   reached: number | null;
   /** Where a skyscraper has just come up, or null. A new tier is announced first. */
   skyscraper: TileCoord | null;
-  population: number;
+  /** One just earned, or null. Announced last. */
+  landmark: Tool | null;
+  city: ToolCity;
   /** Must be stable: a new identity restarts the message's timer. */
   onDismiss: () => void;
   /** Moves the map to the place of the notice. */
@@ -32,16 +36,16 @@ export interface GoalCardProps {
   panelOpen: boolean;
 }
 
-export function GoalCard({ status, unsaved, reached, skyscraper, population, onDismiss, onShow, panelOpen }: GoalCardProps) {
+export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city, onDismiss, onShow, panelOpen }: GoalCardProps) {
   // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
-  const news = reached ?? skyscraper;
+  const news = reached ?? skyscraper ?? landmark;
   useEffect(() => {
     if (news === null) return;
     const timer = setTimeout(onDismiss, MESSAGE_MS);
     return () => clearTimeout(timer);
   }, [news, onDismiss]);
 
-  const message = reached !== null ? milestoneMessage(reached, population) : skyscraper && skyscraperMessage(skyscraper);
+  const message = reached !== null ? milestoneMessage(reached, city.population) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
   const { goal, notice, needs, advice } = message ? besideMessage(status) : status;
   const place = notice?.at;
   const newsAt = message?.at;
@@ -76,9 +80,10 @@ export function GoalCard({ status, unsaved, reached, skyscraper, population, onD
       <div role="status" className="flex min-h-0 flex-col">
         {message && (
           // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
-          <div key={reached ?? 'skyscraper'} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
+          <div key={reached ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
+            {/* At 22px "Botanical Garden" and its picture leave no room for the button. */}
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12px]">{message.lead} <strong className="flex h-7 items-center gap-2 text-[22px]">{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>
+              <p className="text-[12px]">{message.lead} <strong className={`flex h-7 items-center whitespace-nowrap ${message.tier.length > 12 ? 'gap-1.5 text-[18px]' : 'gap-2 text-[22px]'}`}>{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>
               <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>
             </div>
             {message.unlocks.length > 1 ? (
