@@ -6,7 +6,7 @@
  * stretched picture could not have.
  */
 
-import { GlProgram, Mesh, MeshGeometry, Shader, UniformGroup, type Container } from 'pixi.js';
+import { Geometry, GlProgram, Mesh, Shader, UniformGroup, type Container } from 'pixi.js';
 import type { View } from './life/carTraffic';
 import { EDGE_DEPTH } from './mapEdge';
 import { ISO_CONFIG } from './IsoTransform';
@@ -64,11 +64,11 @@ export class Backdrop {
     uFoot: { value: new Float32Array(3), type: 'vec3<f32>' },
     uShadow: { value: new Float32Array(3), type: 'vec3<f32>' },
   });
-  private readonly mesh: Mesh<MeshGeometry, Shader>;
+  private readonly mesh: Mesh<Geometry, Shader>;
 
   /** `parent` may have any place and scale: the quad always covers the window. */
   constructor(parent: Container) {
-    const geometry = new MeshGeometry({ positions: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) });
+    const geometry = new Geometry({ attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] }, indexBuffer: [0, 1, 2, 0, 2, 3] });
     const shader = new Shader({ glProgram: GlProgram.from({ name: 'backdrop', vertex: VERTEX, fragment: FRAGMENT }), resources: { backdrop: this.colors } });
     this.mesh = parent.addChild(new Mesh({ geometry, shader }));
   }
