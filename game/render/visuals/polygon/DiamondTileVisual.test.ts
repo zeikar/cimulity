@@ -114,6 +114,21 @@ describe('DiamondTileVisual of streets in town', () => {
     expect(drawings.size).toBe(looks.size);
   });
 
+  it('are darker on a slope in the shade, all of pavement and road alike', () => {
+    const input = { ...street(3, 4, 0), roadNeighbors: (dx: number) => dx === 0, fronts: () => null };
+    const colors = (rise: number) => {
+      const vertexHeight = (_: number, dy: number) => 2 + rise * dy;
+      const cornerHeights = { topH: 2, rightH: 2, bottomH: 2 + rise, leftH: 2 + rise };
+      const { context } = DiamondTileVisual.mount({ ...input, vertexHeight, cornerHeights }, new Container()) as Graphics;
+      return context.instructions.map(({ data }) => (data as { style: { color: number } }).style.color);
+    };
+    const level = colors(0);
+    expect(new Set(level)).toEqual(new Set([0xffffff]));
+    const shaded = [colors(1), colors(-1)].find((all) => all.some((color) => color !== 0xffffff))!;
+    expect(shaded).toHaveLength(level.length);
+    expect(new Set(shaded).size).toBe(1);
+  });
+
   it('stand where they are, and leave the drawing to the others', () => {
     const parent = new Container();
     const input = { ...street(3, 4, 0), roadNeighbors: (dx: number) => dx === 0, fronts: () => null };

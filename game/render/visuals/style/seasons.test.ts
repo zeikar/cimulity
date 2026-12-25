@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOON, daylightAt, times } from './daylight';
+import { NOON, daylightAt, mixColor, times } from './daylight';
 import { TURF } from './groundColors';
 import { FLATS, LOOKS, POOLS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
 import { LEAF } from './sharedColors';
@@ -43,6 +43,12 @@ describe('looks of the seasons', () => {
     expect([0, 1, 2, 3].map((group) => partOf(1, group, 4))).toEqual([1, 1, 1, 1]);
   });
 
+  it('has clear roofs after two thirds of the thaw', () => {
+    const thaw = (t: number) => Math.max(...roofSnow({ from: 'winter', to: 'spring', t }));
+    expect(thaw(0.6)).toBeGreaterThan(0);
+    expect(thaw(2 / 3)).toBeCloseTo(0);
+  });
+
   it('lets snow fall on the way into winter only, softly at both ends', () => {
     for (const { from, to } of passages) for (const t of [0, 0.05, 0.5, 0.9, 1]) {
       expect(snowfallOf({ from, to, t })).toBeCloseTo(to === 'winter' ? { 0: 0, 0.05: 0.5, 0.5: 1, 0.9: 0.5, 1: 0 }[t]! : 0);
@@ -59,5 +65,8 @@ describe('looks of the seasons', () => {
     const channels = (color: number) => [color >> 16, (color >> 8) & 255, color & 255];
     const [before, after] = [night, snowy].map(({ ground, water }) => channels(times(ground, water)));
     after.forEach((c, i) => expect(Math.abs(c - before[i])).toBeLessThanOrEqual(1));
+    // Rock needs less of its own light then to stay grey.
+    expect(snowy.rock).toBe(mixColor(night.rock, 0xffffff, 1 / 3));
+    expect(snowy.rock).not.toBe(night.rock);
   });
 });
