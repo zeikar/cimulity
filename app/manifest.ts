@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Cimulity",
     short_name: "Cimulity",
-    description: "Open-source minimal city simulation game in the browser.",
+    description: "A SimCity-style city builder that runs in your browser. Free, open source, nothing to install.",
     start_url: BASE,
     scope: BASE,
     display: "standalone",

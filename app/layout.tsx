@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 const SITE_URL = "https://zeikar.dev/cimulity/";
 const DESCRIPTION =
-  "Open-source minimal city simulation game in the browser.";
+  "A SimCity-style city builder that runs in your browser. Free, open source, nothing to install.";
 const OG_IMAGE = `${SITE_URL}share.jpg`;
 const OG_ALT = "An isometric city in Cimulity with skyscrapers, homes, factories and a train";
 
