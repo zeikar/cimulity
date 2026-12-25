@@ -63,6 +63,35 @@
   --color-rim: #d9573f;
 }
 
+/*
+ * The foot of a sheet that scrolls fades into the paper while there is more below, or a cut between two rows looks like the end. Fits a padding of 0.75rem.
+ * Scrolling the last stretch takes the fade away. A browser that cannot tie an animation to scrolling shows none, and nor does a sheet with nothing to scroll.
+ */
+@utility goes-on {
+  scroll-padding-bottom: 0.25rem;
+  @supports (animation-timeline: scroll()) {
+    scroll-padding-bottom: 2.5rem;
+    &::after {
+      content: "";
+      display: block;
+      position: sticky;
+      bottom: -0.75rem;
+      height: 2.5rem;
+      margin: -2.5rem -0.75rem 0;
+      background: linear-gradient(transparent, var(--color-panel) 90%);
+      pointer-events: none;
+      opacity: 0;
+      animation: goes-on linear;
+      animation-timeline: scroll();
+      animation-range: calc(100% - 2.5rem) 100%;
+      animation-fill-mode: backwards;
+    }
+  }
+}
+@keyframes goes-on {
+  from { opacity: 1; }
+}
+
 /* A button stands on the paper; what is chosen or held lies pressed into it, so the state shows without its colour. The main action is as green, but stands. */
 @utility key {
   border: 1.5px solid var(--color-key);

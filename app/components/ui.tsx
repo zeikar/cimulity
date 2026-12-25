@@ -27,7 +27,7 @@ export function Panel({ title, note, className, onClose, children }: {
           <Glyph name="close" />
         </button>
       </div>
-      <div className="-mt-1 min-h-0 touch-pan-y scroll-py-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-3">{children}</div>
+      <div className="-mt-1 min-h-0 touch-pan-y goes-on scroll-pt-1 overflow-y-auto overscroll-contain rounded-b-xl px-3 pt-1 pb-3">{children}</div>
     </aside>
   );
 }
