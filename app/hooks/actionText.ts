@@ -1,11 +1,13 @@
 // actionText: every sentence about the tool in hand and what it would do. Pure, so the wording stays under test.
 
 import type { ActionPlan, TickUpdate } from '@/game/engine';
+import { LANDMARKS } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
+import type { StructureType } from '@/game/core/StructureMap';
 import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import { Tool } from '@/game/tools';
-import { TOOL_INFO, ZONE_NAMES, formatNumber, priceText, standsAlready, tooDear } from './toolInfo';
+import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, priceText, standsAlready, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
 type Reason = NonNullable<ActionPlan['reason']>;
@@ -95,12 +97,26 @@ function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
   return `${morePeople(more)} ${one ? 'takes' : 'take'} the train and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
 }
 
-/** Names a single building: the ground under the pointer can belong to another one than the tower drawn there. */
+/** What can cost a fortune to build again, and there is no undo. */
+const DEAR: readonly StructureType[] = [...LANDMARKS, 'central_station'];
+
+/** "the Sky Tower", "a Central Station" or "2 Central Stations" for each kind of DEAR among what goes. */
+function dearNames(removes: ActionPlan['removes']): string[] {
+  return DEAR.flatMap((type) => {
+    const n = removes.filter((kind) => kind === type).length;
+    if (n === 0) return [];
+    return n > 1 ? count(n, TOOL_INFO[type].name) : `${isLandmark(type) ? 'the' : 'a'} ${TOOL_INFO[type].name}`;
+  });
+}
+
+/** Names a single building: the ground under the pointer can belong to another one than the tower drawn there. Of more it names what is dear. */
 function removedText(removes: ActionPlan['removes']): string {
   if (removes.length === 0) return '';
-  if (removes.length > 1) return ` Removes ${count(removes.length, 'building')}.`;
   const [kind] = removes;
-  return ` Removes ${isStructureType(kind) ? TOOL_INFO[kind].name : `1 ${ZONE_NAMES[kind].toLowerCase()} building`}.`;
+  if (removes.length === 1) return ` Removes ${isStructureType(kind) ? TOOL_INFO[kind].name : `1 ${ZONE_NAMES[kind].toLowerCase()} building`}.`;
+  const all = count(removes.length, 'building'), dear = listNames(dearNames(removes));
+  if (dear === '') return ` Removes ${all}.`;
+  return ` Removes ${removes.every((other) => DEAR.some((type) => type === other)) ? dear : `${all}, ${dear} too`}.`;
 }
 
 /** What the tint on the map means (ReachRenderer), said while a price stands in place of the description. Not beside slopes that stay, nor beside both a price for the ground and what goes: it would take a third line at 390 px. */
@@ -134,7 +150,9 @@ function effectText(plan: ActionPlan, city: ToolCity): string | null {
   const removed = removedText(removes);
   // Bulldoze takes no more than the treasury has.
   if (group === 'Bulldoze') {
-    const tracks = tracksRemoved === 0 ? '' : ` Removes ${count(tracksRemoved, 'tile')} of track. What is under it stays.`;
+    // Beside what is dear, two lines at 390 px have less room for the track, and beside two kinds of it none.
+    const dear = dearNames(removes).length;
+    const tracks = tracksRemoved === 0 || dear > 1 ? '' : ` Removes ${count(tracksRemoved, 'tile')} of track.${dear === 0 ? ' What is under it stays.' : ''}`;
     return removed + tracks === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tracks}`;
   }
   // The description has the price of a building or of one tile, but not that of the ground.
@@ -172,7 +190,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan, city) : null;
-    const warns = plan.offRoad || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money);
+    const warns = plan.offRoad || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0;
     if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
     // Holding a drag of Level over land that stays as it is, one asks why nothing shows. Amber, because its footprint is not red.
     const idle = plan.tiles > 1 && (plan.reason === 'ground' || plan.reason === 'occupied');

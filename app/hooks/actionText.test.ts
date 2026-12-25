@@ -152,6 +152,42 @@ describe('stripText', () => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
   });
 
+  it.each<[ActionPlan['removes'], number, string]>([
+    [['residential', 'residential', 'botanical_garden'], 0, 'Removes 3 buildings, the Botanical Garden too.'],
+    [['central_station', 'residential'], 0, 'Removes 2 buildings, a Central Station too.'],
+    [['central_station', 'residential', 'sky_tower', 'central_station'], 0, 'Removes 4 buildings, the Sky Tower and 2 Central Stations too.'],
+    [['botanical_garden'], 0, 'Removes Botanical Garden.'],
+    [['central_station'], 0, 'Removes Central Station.'],
+    // Nothing else goes, so there is no "too".
+    [['central_station', 'central_station'], 0, 'Removes 2 Central Stations.'],
+    [['sky_tower', 'botanical_garden'], 0, 'Removes the Botanical Garden and the Sky Tower.'],
+    [['residential', 'central_station'], 13, 'Removes 2 buildings, a Central Station too. Removes 13 tiles of track.'],
+    [['residential', 'central_station', 'sky_tower'], 13, 'Removes 3 buildings, the Sky Tower and a Central Station too.'],
+  ])('names in amber the landmarks and Central Stations that a bulldozer takes: %j and %i tiles of track', (removes, tracksRemoved, text) => {
+    expect(strip(plan(Tool.BULLDOZE, { tiles: 9, changes: 9, cost: 18, removes, tracksRemoved }))).toEqual({ tone: 'warn', text: `Bulldoze costs 18. ${text}` });
+  });
+
+  it('keeps within two lines of a phone what a box over the whole city takes', () => {
+    const homes = Array<'residential'>(1200).fill('residential'), stations = Array<'central_station'>(12).fill('central_station');
+    for (const [landmarks, tracksRemoved] of [[['botanical_garden', 'sky_tower'], 0], [['botanical_garden', 'sky_tower'], 200], [[], 200]] as const) {
+      const text = strip(plan(Tool.BULLDOZE, { tiles: 4096, changes: 4000, cost: 8000, money: 1_000_000, removes: [...homes, ...landmarks, ...stations], tracksRemoved }))!.text;
+      expect(text.length, text).toBeLessThanOrEqual(119);
+    }
+  });
+
+  it('says of a real box and of a click what stands there, which no zone can take', () => {
+    const world = new World(12, 12, { regenerate: false });
+    world.setMilestone(3);
+    world.setMoney(100_000);
+    executeClick(Tool.CENTRAL_STATION, { x: 2, y: 2 }, world);
+    executeClick(Tool.PARK, { x: 5, y: 2 }, world);
+    const box = (tool: Tool, x: number, y: number, toX: number, toY: number) => strip(planAction(tool, { x, y }, { x: toX, y: toY }, world));
+    expect(box(Tool.BULLDOZE, 1, 1, 6, 4)).toEqual({ tone: 'warn', text: 'Bulldoze costs 4. Removes 2 buildings, a Central Station too.' });
+    expect(box(Tool.BULLDOZE, 3, 3, 3, 3)).toEqual({ tone: 'warn', text: 'Bulldoze costs 2. Removes Central Station.' });
+    expect(box(Tool.BULLDOZE, 5, 2, 5, 2)).toEqual({ tone: 'plain', text: 'Bulldoze costs 2. Removes Park.' });
+    expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 1, y: 1 }, { x: 6, y: 4 }, world).removes).toEqual([]);
+  });
+
   it('counts what becomes water, in amber, and what becomes land, for a click and for a drag', () => {
     const some = (n: number) => Array.from({ length: n }, (_, x) => ({ x, y: 0 }));
     expect(strip(plan(Tool.TERRAIN_LEVEL, { tiles: 60, changes: 95, cost: 1900, toWater: some(83) }))).toEqual({ tone: 'warn', text: 'Level, 95 tiles change, 1,900. 83 become water.' });
