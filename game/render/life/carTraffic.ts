@@ -439,7 +439,8 @@ export class CarTraffic {
     if (car.arriving) return room;
     const ahead = { from: opposite(car.to), to: car.next.to };
     for (const other of at(car.x + STEP[car.to].x, car.y + STEP[car.to].y)) {
-      if (other.from === ahead.from) room = Math.min(room, left + other.done - HEADWAY);
+      // One that turns round comes back towards whoever follows it.
+      if (other.from === ahead.from) room = Math.min(room, other.to === other.from ? left - 0.05 : left + other.done - HEADWAY);
       else if (inTheWay(ahead, other)) room = Math.min(room, left - 0.05);
     }
     return room;

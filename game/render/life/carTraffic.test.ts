@@ -190,6 +190,28 @@ describe('CarTraffic', () => {
     expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
+  it('is not hit by the next one when it turns round because people stand before every door of a dead end', () => {
+    const streets = city(['BBBBBBB', 'B#####B', 'BBBBBBB']);
+    const people = { isCrossed: () => false, isOnPavement: () => true };
+    const middle = ({ front, rear }: Car) => ({ x: (front.x + rear.x) / 2, y: (front.y + rear.y) / 2 });
+    let [turning, nearest] = [0, Infinity];
+    for (let seed = 1; seed <= 10; seed++) {
+      const traffic = new CarTraffic(seed);
+      for (let t = 0; t < 30; t += FRAME) {
+        traffic.step(FRAME, streets, EVERYWHERE, NOT_TURNED, people);
+        const seen = traffic.cars.filter((car) => carOpacity(car) === 1);
+        if (seen.length > 1) turning += seen.filter(({ from, to }) => from === to).length;
+        seen.forEach((car, i) => seen.slice(i + 1).forEach((other) => {
+          const [a, b] = [middle(car), middle(other)];
+          nearest = Math.min(nearest, Math.hypot(a.x - b.x, a.y - b.y));
+        }));
+      }
+    }
+    expect(turning).toBeGreaterThan(100);
+    // Those in opposite lanes pass at twice LANE.
+    expect(nearest).toBeGreaterThan(0.2);
+  });
+
   it('drives home when its road loses its traffic', () => {
     const traffic = drive(city(['################', '...............B']), 2, () => {});
     expect(traffic.cars.length).toBeGreaterThan(0);
