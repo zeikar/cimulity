@@ -268,6 +268,11 @@ export function structureCost(type: StructureType, centralStations: number, land
   }
 }
 
+/** Least money with which a city that has no people can still get some: a plant if none stands, or else at least one more tile of zone, whatever it lacks. */
+export function leastToStart(plantStands: boolean): number {
+  return plantStands ? ZONE_COST : POWER_PLANT_COST;
+}
+
 /** Price of one changed tile. It follows the people too, or a Town could hold back its park and level the whole map cheaply. */
 export function terrainPrice(milestone: number, population: number): number {
   return TERRAIN_COST[Math.max(milestone, MILESTONES.findLastIndex((tier) => population >= tier.population))];

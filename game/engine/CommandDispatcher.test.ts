@@ -1852,6 +1852,47 @@ describe('central_station structure', () => {
   });
 });
 
+describe('planAction, what a placed building leaves', () => {
+  const at = { x: 2, y: 2 };
+  const leaves = (tool: Tool, money: number, world = makeWorld(12), end = at) => {
+    world.setMoney(money);
+    return planAction(tool, at, end, world).leaves;
+  };
+
+  it('is named when a month without income uses it up, and the price of what the city still needs is part of that', () => {
+    // 200 for the first month, then 5 for a tile of homes.
+    expect([1000, 1200, 1204, 1205].map((money) => leaves(Tool.POWER_PLANT, money))).toEqual([0, 200, 204, null]);
+    // 160 for the month, then a plant.
+    expect([1000, 1959, 1960].map((money) => leaves(Tool.WATER_TOWER, money))).toEqual([200, 1159, null]);
+    const powered = makeWorld(12);
+    executeClick(Tool.POWER_PLANT, { x: 8, y: 8 }, powered);
+    expect([1164, 1165].map((money) => leaves(Tool.WATER_TOWER, money, powered))).toEqual([364, null]);
+    // Four parks at once.
+    expect([484, 485].map((money) => leaves(Tool.PARK, money + 200, powered, { x: 5, y: 2 }))).toEqual([284, null]);
+  });
+
+  it('is not named in a city that earns more than the building costs a month', () => {
+    const world = makeWorld(12);
+    executeClick(Tool.POWER_PLANT, { x: 8, y: 8 }, world);
+    vi.spyOn(world, 'monthlyTaxIncome').mockReturnValue(360);
+    expect(leaves(Tool.WATER_TOWER, 804, world)).toBe(4);
+    expect(leaves(Tool.WATER_TOWER, 805, world)).toBeNull();
+    vi.spyOn(world, 'monthlyTaxIncome').mockReturnValue(361);
+    expect(leaves(Tool.WATER_TOWER, 800, world)).toBeNull();
+  });
+
+  it('is never named for a landmark, for anything but a building, or for what is refused', () => {
+    const world = makeWorld(20);
+    earnLandmarks(world, 0, 0);
+    vi.spyOn(world, 'monthlyTaxIncome').mockReturnValue(0);
+    world.setMoney(400_000);
+    const free = { x: 0, y: 17 };
+    expect(planAction(Tool.SKY_TOWER, free, free, world)).toMatchObject({ reason: null, leaves: null });
+    expect([Tool.ROAD, Tool.ZONE_RESIDENTIAL].map((tool) => leaves(tool, 10))).toEqual([null, null]);
+    expect(leaves(Tool.POWER_PLANT, 999)).toBeNull();
+  });
+});
+
 describe('planAction reasons', () => {
   const at = { x: 2, y: 2 };
   const landPrice = TERRAIN_COST[MILESTONES.length - 1];

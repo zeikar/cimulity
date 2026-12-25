@@ -13,14 +13,14 @@ import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
 import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint } from '../tools';
-import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, structureCost, terrainPrice } from '../core/World';
+import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { NEEDED_TO_GROW } from '../core/milestones';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
-import { isStructureType, landmarksIn } from '../core/StructureMap';
+import { isLandmark, isStructureType, landmarksIn } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
@@ -471,6 +471,8 @@ export interface ActionPlan {
   readonly yard: BuildingType | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
+  /** What a placed building would leave in the treasury, if that is too little to go on; see tooLittleLeft. Else null. */
+  readonly leaves: number | null;
   /** Tiles refused as slopes: with zones and parks all that a drag leaves out, also where it changes nothing else. */
   readonly sloped: number;
   /** Land that becomes water, and water that becomes land. Only a terrain tool does that, so both are empty for all else and for what is refused. */
@@ -551,6 +553,18 @@ function railForecast(tool: Tool, tiles: readonly TileCoord[], world: World): Ra
 }
 
 /**
+ * What is left after `count` buildings of `type` for `cost`, if the city could not go on with it: no month adds to it, and once
+ * the next one is paid it is less than leastToStart. A landmark comes too late for that: its city has long earned a living.
+ */
+function tooLittleLeft(type: StructureType, count: number, cost: number, world: World): number | null {
+  if (isLandmark(type)) return null;
+  const left = world.getMoney() - cost;
+  const balance = world.monthlyTaxIncome() + world.monthlyFares() - world.monthlyUpkeep() - count * structureUpkeep(type);
+  const plantStands = type === 'power_plant' || world.getStructureMap().getAllStructures().some((s) => s.type === 'power_plant');
+  return balance <= 0 && left + balance < leastToStart(plantStands) ? left : null;
+}
+
+/**
  * Plan a click (`start` equals `end`) or a drag without doing it. It builds the very commands
  * that executeClick and executeDrag apply, so what it says is what happens. Pure.
  * SELECT never acts, so the session does not ask for its plan.
@@ -611,6 +625,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,
+    leaves: reason === null && isStructureType(tool) ? tooLittleLeft(tool, builds, cost, world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),
   };

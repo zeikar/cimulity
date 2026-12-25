@@ -16,7 +16,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -249,6 +249,25 @@ describe('stripText', () => {
     // What stops the click comes first.
     world.setMoney(10);
     expect(look(Tool.SCHOOL, 7)?.tone).toBe('bad');
+  });
+
+  it.each([
+    [Tool.POWER_PLANT, { cost: 1000 }, 'Power Plant 1,000, then 200 a month. This leaves 200.'],
+    [Tool.POWER_PLANT, { cost: 1120, groundCost: 120 }, 'Power Plant 1,120 (120 for the ground), then 200 a month. This leaves 200.'],
+    [Tool.WATER_TOWER, { cost: 800, offRoad: true }, 'Water Tower 800, then 160 a month. This leaves 200. No road touches it here.'],
+    [Tool.PARK, { cost: 100 }, 'Park, 1 tile, 100. This leaves 200.'],
+    [Tool.PARK, { cost: 420, groundCost: 120, tiles: 6, changes: 3, sloped: 3 }, 'Park, 3 tiles, 420 (120 for the ground). This leaves 200. 3 slopes stay.'],
+    [Tool.CENTRAL_STATION, { cost: 12_000, rail: { more: 640, joins: true } }, 'Central Station 12,000, then 600 a month. This leaves 200.'],
+  ])('says in amber what the last money leaves: %s %j', (tool, fields, text) => {
+    const last = plan(tool, { ...fields, leaves: 200, money: 1_000_000 });
+    expect(strip(last)).toEqual({ tone: 'warn', text });
+    expect(strip({ ...last, leaves: null })?.text).not.toContain('This leaves');
+  });
+
+  it('says it after a tap, but not after a drag, and never of what was refused', () => {
+    expect(afterText(plan(Tool.POWER_PLANT, { leaves: 200 }))).toBe('You have 200 left, and no month adds to it yet.');
+    expect(afterText(plan(Tool.PARK, { leaves: 200, tiles: 2 }))).toBeNull();
+    expect(afterText(plan(Tool.POWER_PLANT, { leaves: 200, reason: 'money' }))).toBeNull();
   });
 
   it('says it again after the click, for a finger that saw no strip before, and only of what was built', () => {

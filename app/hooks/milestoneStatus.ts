@@ -6,7 +6,7 @@ import { LANDMARKS, PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES, RAIL_FROM, requiredMilestone } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
-import { POWER_PLANT_COST, TERRAIN_COST, ZONE_COST, structureCost, terrainPrice } from '@/game/core/World';
+import { POWER_PLANT_COST, TERRAIN_COST, leastToStart, structureCost, terrainPrice } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { NextStep } from '@/game/core/nextStep';
@@ -315,7 +315,7 @@ function adviceOf(input: MilestoneInput): string | null {
 function cannotStart({ population, missingForGrowth, blackout, nextStep, money }: MilestoneInput): string | null {
   if (blackout !== null || population > 0 || !nextStep?.firstHome || nextStep.what === 'wait') return null;
   const noPlant = missingForGrowth.includes('power_plant');
-  if (money >= (noPlant ? structureCost('power_plant', 0) : ZONE_COST)) return null;
+  if (money >= leastToStart(!noPlant)) return null;
   return `Not enough money left ${noPlant ? 'for a Power Plant' : 'to build anything'}. Start a new city from the Menu.`;
 }
 

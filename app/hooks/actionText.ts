@@ -69,11 +69,13 @@ export function refusalText({ tool, reason, yard, cost, groundCost, money, slope
 const OFF_ROAD = 'No road touches it here.';
 
 /** What to say after an action that worked, or null. */
-export function afterText({ reason, offRoad, tiles, groundCost, toWater, toLand }: ActionPlan): string | null {
+export function afterText({ reason, offRoad, tiles, groundCost, leaves, toWater, toLand }: ActionPlan): string | null {
   if (reason !== null) return null;
   // A drag had its strip for longer.
   const tap = tiles === 1;
   return [
+    // Without money the road cannot follow, so this comes first.
+    ...(tap && leaves !== null ? [`You have ${formatNumber(leaves)} left, and no month adds to it yet.`] : []),
     ...(offRoad ? [`${OFF_ROAD} It does nothing until one does.`] : []),
     ...(tap && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for the ground.`] : []),
     ...(tap && toWater.length > 0 ? [`${toWater.length} became water.`] : []),
@@ -133,10 +135,12 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: ToolCity): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, offRoad } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, offRoad, leaves } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
-  if (rail !== null) {
+  const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
+  // Two lines at 390 px have no room for both, and the trains can wait.
+  if (rail !== null && left === '') {
     if (tool !== Tool.RAIL) return `${name} ${priceText(cost, upkeep, earth)}. Joined by rail, ${rail.more === 0 ? 'no more people' : morePeople(rail.more)} would take the train.`;
     return tiles === 1 && rail.more === 0 ? null : `${name}, ${count(tiles, 'tile')}, ${priceText(cost, upkeep * tiles)}. ${trackEffect(rail)}`;
   }
@@ -156,14 +160,14 @@ function effectText(plan: ActionPlan, city: ToolCity): string | null {
     return removed + tracks === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tracks}`;
   }
   // The description has the price of a building or of one tile, but not that of the ground.
-  if (groundCost === 0 && ((group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
-  if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${offRoad ? ` ${OFF_ROAD}` : ''}`;
+  if (groundCost === 0 && left === '' && ((group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
+  if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${left}${offRoad ? ` ${OFF_ROAD}` : ''}`;
   if (sloped > 0) {
     // Two lines at 390 px have no room for the size of the box. The red on the map says where the slopes are.
-    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}.`;
+    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}.`;
   }
   const colors = removed !== '' && groundCost > 0 ? '' : HOME_COLORS[tool] ?? '';
-  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${colors}`;
+  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left}${colors}`;
 }
 
 export interface StripText {
@@ -190,7 +194,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan, city) : null;
-    const warns = plan.offRoad || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0;
+    const warns = plan.offRoad || plan.leaves !== null || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0;
     if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
     // Holding a drag of Level over land that stays as it is, one asks why nothing shows. Amber, because its footprint is not red.
     const idle = plan.tiles > 1 && (plan.reason === 'ground' || plan.reason === 'occupied');
