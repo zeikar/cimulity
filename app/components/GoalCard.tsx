@@ -53,12 +53,14 @@ export function GoalCard({ status, unsaved, reached, skyscraper, population, onD
           {goal && (
             <>
               <div className="flex justify-between gap-2 text-[14px]">
-                <strong>Next: {goal.name}</strong>
+                <strong>{goal.name === null ? status.tier : `Next: ${goal.name}`}</strong>
                 <span>{goal.count}</span>
               </div>
-              <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border-[1.5px] border-edge bg-well">
-                <div className="box-content h-full border-r-[1.5px] border-edge bg-zone-r" style={{ width: `${goal.progress * 100}%` }} />
-              </div>
+              {goal.progress !== null && (
+                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border-[1.5px] border-edge bg-well">
+                  <div className="box-content h-full border-r-[1.5px] border-edge bg-zone-r" style={{ width: `${goal.progress * 100}%` }} />
+                </div>
+              )}
             </>
           )}
           {/* The longest that fits in one line. */}

@@ -12,6 +12,9 @@ import { PARK_RADIUS } from './LandValueMap';
 import type { GameMap } from './Map';
 import type { LandmarkType, Structures } from './StructureMap';
 
+/** In the order of the toolbar. */
+export const LANDMARKS: readonly LandmarkType[] = ['botanical_garden', 'sky_tower'];
+
 /** For the Sky Tower: jobs in skyscrapers. Three to four of them. */
 export const SKYSCRAPER_JOBS_NEEDED = 400;
 /** For the Botanical Garden: residents within PARK_RADIUS of a park. */

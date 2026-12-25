@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { LANDMARKS } from './landmarks';
 import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone } from './milestones';
 import { TileType } from './Tile';
 import { isLandmark, isStructureType } from './StructureMap';
@@ -16,8 +17,8 @@ describe('MILESTONES', () => {
   it('unlocks every StructureType in exactly one tier, but no landmark', () => {
     expect(MILESTONES.flatMap((m) => m.unlocks).sort()).toEqual([...ALL_TYPES].sort());
     for (const type of ALL_TYPES) expect(MILESTONES[requiredMilestone(type)].unlocks).toContain(type);
-    // Nothing waits for a landmark.
-    for (const type of ['botanical_garden', 'sky_tower'] as const) expect(requiredMilestone(type)).toBe(METROPOLIS);
+    // The next tier would wait for both.
+    for (const type of LANDMARKS) expect(requiredMilestone(type)).toBe(METROPOLIS);
   });
 
   it('starts with only the power plant, and City is the last to unlock anything', () => {
@@ -49,12 +50,16 @@ describe('nextMilestone', () => {
     expect(nextMilestone(LAST, 1_000_000, HAPPY, everything)).toBe(LAST);
   });
 
-  it('Megacity needs 8,000 people, happiness 0.75 and six central stations, read from a one-time iterator', () => {
-    const stations = (n: number) => standing(Array.from({ length: n }, () => 'central_station' as const)).values();
-    expect(nextMilestone(METROPOLIS, 8000, 0.75, stations(6))).toBe(LAST);
-    expect(nextMilestone(METROPOLIS, 7999, 0.75, stations(6))).toBe(METROPOLIS);
-    expect(nextMilestone(METROPOLIS, 8000, 0.749, stations(6))).toBe(METROPOLIS);
-    expect(nextMilestone(METROPOLIS, 8000, 0.75, stations(5))).toBe(METROPOLIS);
+  it('Megacity needs 8,000 people, happiness 0.75, five central stations and a landmark of either kind, read from a one-time iterator', () => {
+    const built = (stations: number, ...landmarks: StructureType[]) => standing([...Array<StructureType>(stations).fill('central_station'), ...landmarks]).values();
+    for (const landmark of LANDMARKS) {
+      expect(nextMilestone(METROPOLIS, 8000, 0.75, built(5, landmark))).toBe(LAST);
+      expect(nextMilestone(METROPOLIS, 7999, 0.75, built(5, landmark))).toBe(METROPOLIS);
+      expect(nextMilestone(METROPOLIS, 8000, 0.749, built(5, landmark))).toBe(METROPOLIS);
+      expect(nextMilestone(METROPOLIS, 8000, 0.75, built(4, landmark))).toBe(METROPOLIS);
+    }
+    expect(nextMilestone(METROPOLIS, 8000, 0.75, built(6))).toBe(METROPOLIS);
+    expect(nextMilestone(METROPOLIS, 8000, 0.75, built(4, ...LANDMARKS))).toBe(METROPOLIS);
   });
 
   it('low happiness holds back no tier before Megacity', () => {

@@ -3,7 +3,7 @@ import { cityStatus, sampleOf } from './cityStatus';
 import type { MilestoneStatus } from './milestoneStatus';
 import { nextHistory } from './sampleStats';
 import type { StatsSample } from './sampleStats';
-import { MILESTONES } from '@/game/core/milestones';
+import { isLandmark, landmarksIn } from '@/game/core/StructureMap';
 import { World } from '@/game/core/World';
 import { executeClick, executeDrag, planAction, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
@@ -24,6 +24,10 @@ type Action = { tool: Tool; x: number; y: number; toX: number; toY: number };
 class CardPlayer {
   readonly world = new World(64, 64, { regenerate: false });
   longestWait = 0;
+  /** The tick on which the city became one. */
+  megacity = Infinity;
+  /** What the card said of the next building, without repeats, until a landmark stood. */
+  readonly needsBefore: string[] = [];
   private card!: MilestoneStatus;
   private samples: StatsSample[] = [];
   private readonly lots: Lot[] = [];
@@ -104,12 +108,19 @@ class CardPlayer {
     return true;
   }
 
+  /** Among homes if there are any, because the Garden asks for people who live near parks. */
   private buildPark(): void {
-    const lot = this.zoned().find(({ park }) => !park)!;
+    const free = this.zoned().filter((lot) => !lot.park && !this.hasLandmark(lot));
+    const lot = free.find(({ use }) => use === HOMES) ?? free[0];
     lot.park = true;
     const [x, y] = [lot.x + this.w - 2, lot.y + this.h - 1];
     this.add(BULLDOZE, x, y);
     this.add(PARK, x, y);
+  }
+
+  /** The bulldozer would take it too. */
+  private hasLandmark({ x, y }: Lot): boolean {
+    return this.world.getStructureMap().getAllStructures().some(({ type, footprint }) => isLandmark(type) && footprint.some((tile) => tile.x >= x && tile.x < x + this.w && tile.y >= y && tile.y < y + this.h));
   }
 
   /** On the busiest road, away from the other stations. */
@@ -121,10 +132,21 @@ class CardPlayer {
       return sum;
     };
     const stations = this.lots.filter(({ station }) => station);
-    const lot = this.zoned().filter((zone) => stations.every((station) => this.distance(zone, station) >= 9)).sort((a, b) => cars(b) - cars(a))[0];
+    const lot = this.zoned().filter((zone) => !this.hasLandmark(zone) && stations.every((station) => this.distance(zone, station) >= 9)).sort((a, b) => cars(b) - cars(a))[0];
     lot.station = true;
     this.add(BULLDOZE, lot.x, lot.y, lot.x + 1, lot.y + 1);
     this.add(CENTRAL_STATION, lot.x, lot.y);
+  }
+
+  /** On a field of its own, or where that is too narrow, on the nearest free land: across the fields it would keep their roads from closing. */
+  private buildLandmark(tool: Tool): void {
+    if (this.w >= 3 && this.h >= 3) {
+      const { x, y } = this.take(tool);
+      return this.add(tool, x, y);
+    }
+    const tiles = Array.from({ length: 62 * 62 }, (_, i) => ({ x: i % 62, y: Math.floor(i / 62) })).sort((a, b) => this.distance(a, this.home) - this.distance(b, this.home));
+    const { x, y } = tiles.find((tile) => planAction(tool, tile, tile, this.world).reason === null)!;
+    this.add(tool, x, y);
   }
 
   private build(names: readonly string[]): void {
@@ -164,21 +186,27 @@ class CardPlayer {
     } else if (text.endsWith(': cut taxes or add parks.')) this.world.chooseTaxRate('low');
     else if (text.endsWith(' See busy roads in Data.')) this.buildStation();
     else if (/: raise the tax in Stats\.$|^High tax .*: lower it in Stats/.test(text)) this.world.chooseTaxRate('normal');
+    else if (/ put parks near /.test(text)) this.buildPark();
+    else if (/you can build the /i.test(text)) this.buildLandmark(text.includes('Sky Tower') ? Tool.SKY_TOWER : Tool.BOTANICAL_GARDEN);
     // Only what these say to wait for may leave the player without a job.
-    else if (!/ The next costs [\d,]+\.$|People are about to move in\.$|More buildings are on the way\.$/.test(text)) throw new Error(`What does the player do now? ${text}`);
+    else if (!/ The next costs [\d,]+\.$|^Megacity needs a landmark\. The .* costs [\d,]+\.$|^Save [\d,]+ for |^For the Sky Tower, grow skyscrapers with |People are about to move in\.$|More buildings are on the way\.$/.test(text)) throw new Error(`What does the player do now? ${text}`);
   }
 
-  /** Until the last tier, or for `ticks`. */
-  play(ticks: number): this {
+  /** Until so many `people` live there, or for `ticks`. */
+  play(ticks: number, people: number): this {
     const { world, queue } = this;
     let [lastLook, lastAction] = [-Infinity, 0];
-    for (let tick = 0; tick < ticks && world.getMilestone() < MILESTONES.length - 1; tick++) {
+    for (let tick = 0; tick < ticks && world.getPopulation() < people; tick++) {
       if (tick % 8 === 0) {
         const sim = tickUpdate(world);
         this.samples = nextHistory(this.samples, sampleOf(sim));
         this.card = cityStatus(sim, this.samples).milestone;
+        const { needs } = this.card;
+        if (needs !== null && needs !== this.needsBefore.at(-1) && landmarksIn(world.getStructureMap().iterStructures()).length === 0) this.needsBefore.push(needs);
+        if (this.card.tier === 'Megacity') this.megacity = Math.min(this.megacity, tick);
       }
       if (tick % 4 === 0) {
+        this.longestWait = Math.max(this.longestWait, tick - lastAction);
         if (queue.length === 0 && tick - lastLook >= 16) {
           lastLook = tick;
           for (const text of [this.card.notice?.text, this.card.needs, this.card.advice]) if (text) this.obey(text);
@@ -189,10 +217,7 @@ class CardPlayer {
         if (plan && plan.cost <= world.getMoney() && plan.reason !== 'reserve') {
           queue.shift();
           const { changedTiles } = next.x === to.x && next.y === to.y ? executeClick(next.tool, next, world) : executeDrag(next.tool, next, to, world);
-          if (changedTiles.length > 0) {
-            this.longestWait = Math.max(this.longestWait, tick - lastAction);
-            lastAction = tick;
-          }
+          if (changedTiles.length > 0) lastAction = tick;
         }
       }
       world.tick();
@@ -205,8 +230,13 @@ it.each([
   ['C15A1E11', 'blocks', 4, 4],
   ['8F3A21C0', 'strips', 9, 2],
   ['00C0FFEE', 'blocks', 4, 4],
-])('the goal card alone leads to a Megacity on map %s in %s, and never leaves the player idle', (seed, _, w, h) => {
-  const { world, longestWait } = new CardPlayer(parseInt(seed, 16), w, h).play(1600);
-  expect(MILESTONES[world.getMilestone()].name).toBe('Megacity');
+])('the goal card alone leads to a Megacity and then to 16,000 people on map %s in %s, and never leaves the player idle', (seed, _, w, h) => {
+  const { world, longestWait, megacity, needsBefore } = new CardPlayer(parseInt(seed, 16), w, h).play(1700, 16_000);
+  expect(megacity).toBeLessThanOrEqual(1300);
+  expect(world.getPopulation()).toBeGreaterThanOrEqual(16_000);
   expect(longestWait).toBeLessThanOrEqual(60);
+  // A landmark once earned stays earned while the player saves for it.
+  const earned = needsBefore.findIndex((text) => /landmark(\. The|: you can)/.test(text));
+  expect(earned).toBeGreaterThanOrEqual(0);
+  expect(needsBefore.slice(earned).filter((text) => text.includes('put parks'))).toEqual([]);
 });

@@ -2,7 +2,7 @@
 // tools (goal card, toolbar tooltip, strip). Pure, so the wording stays under test.
 
 import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
-import { PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
+import { LANDMARKS, PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES, RAIL_FROM, requiredMilestone } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
@@ -25,7 +25,7 @@ const ZONE_BLOCKS_AT_CITY = 'Zone more blocks, on the hills too, and Raise the s
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
-const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000];
+const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000, 32_000, 40_000];
 
 /** Replaces the tier advice from Town on, where every building it names is unlocked, and names only what costs the most happiness. */
 const UNHAPPY_ADVICE: Record<HappinessLack, string> = {
@@ -39,12 +39,12 @@ const LOWER_TAX_ADVICE = 'High tax halves growth: lower it in Stats to grow fast
 /** First tier whose advice gives way to it. */
 const UNHAPPY_ADVICE_FROM = 2;
 
+/** What each tier gives; the last one gives nothing, and has farCity. */
 const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them.',
   `Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back.`,
   'Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare. Tall buildings cost more to serve. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
-  `Earn a landmark and its button appears. The Garden asks for parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents, and then every park reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}. The Sky Tower asks for ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers, and buildings near it grow denser. A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`,
-  'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.',
+  `Earn a landmark and its button appears. The Garden asks for parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents, and then every park reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}. The Sky Tower asks for ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers, and buildings near it grow denser. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations. Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`,
 ];
 
 export type MilestoneInput = {
@@ -56,6 +56,9 @@ export type MilestoneInput = {
   happiness: number;
   /** How many stand. */
   centralStations: number;
+  /** Those that stand. */
+  landmarks: readonly LandmarkType[];
+  landmarkProgress: LandmarkProgress;
   /** See missingForNext, missingForGrowth and offRoad in milestones.ts. */
   missingForNext: readonly StructureType[];
   missingForGrowth: readonly StructureType[];
@@ -82,15 +85,18 @@ export type MilestoneInput = {
   lack: HappinessLack | null;
 };
 
+/** The next tier, then a number of people. `name` and `progress` are null past the last of them, where there is nothing left to fill. */
+export type Goal = { name: string | null; progress: number | null; count: string };
+
 export type MilestoneStatus = {
   tier: string;
-  /** The next tier, then a number of people; null beyond the last of them. */
-  goal: { name: string; progress: number; count: string } | null;
+  /** Null only beside a message; see besideMessage. */
+  goal: Goal | null;
   /** The most pressing problem, and its place on the map if there is one to show. */
   notice: { tone: 'bad' | 'warn'; text: string; at?: TileCoord | null } | null;
-  /** What the first home or else the next tier still waits for; the latter also explains a full bar that does not advance. */
+  /** What the first home or else the next tier still waits for, which also explains a full bar that does not advance. At the last tier, what to build next. */
   needs: string | null;
-  /** What to do meanwhile: only without a notice, and with `needs` only while the money for that is short. */
+  /** What to do meanwhile: only without a notice, and with `needs` only until that can be built. */
   advice: string | null;
 };
 
@@ -120,10 +126,11 @@ function zoneMore(types: readonly BuildingType[], jobsStand: boolean, nearServic
 }
 
 /** The next step from Village on: what the city asks for most. */
-function growMore({ milestone, wanted, centralStations }: MilestoneInput): string {
+function growMore({ population, milestone, wanted, centralStations }: MilestoneInput): string {
   if (wanted.length < 3) return zoneMore(wanted, true, true);
   if (milestone === METROPOLIS - 1) return ZONE_BLOCKS_AT_CITY;
-  return milestone === METROPOLIS && centralStations >= MILESTONES[METROPOLIS + 1].centralStations! ? ENOUGH_STATIONS : ZONE_BLOCKS;
+  const { population: people, centralStations: stations } = MILESTONES[METROPOLIS + 1];
+  return milestone === METROPOLIS && population < people && centralStations >= stations! ? ENOUGH_STATIONS : ZONE_BLOCKS;
 }
 
 export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand: boolean): string {
@@ -178,10 +185,10 @@ function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad,
   return { tone: 'bad', text: `Missing: ${buildingList(lost)}. ${text}` };
 }
 
-function goalOf(population: number, milestone: number): MilestoneStatus['goal'] {
+function goalOf(population: number, milestone: number): Goal {
   const next = MILESTONES[milestone + 1];
   const people = next?.population ?? PEOPLE_AFTER_THE_LAST_TIER.find((target) => population < target);
-  if (people === undefined) return null;
+  if (people === undefined) return { name: null, progress: null, count: `${formatNumber(population)} people` };
   return {
     name: next?.name ?? `${formatNumber(people)} people`,
     progress: Math.min(1, population / people),
@@ -201,22 +208,72 @@ function missingHappiness(input: MilestoneInput): string | null {
   const { population, milestone, happiness, nextTaxRate, wanted } = input;
   const next = MILESTONES[milestone + 1];
   if (next?.happiness === undefined || population < next.population || happiness >= next.happiness) return null;
-  // Where no more homes are wanted, jobs are what is missing. On Low, a station that is too dear would ask to raise the tax again.
-  const cut = wanted.includes('residential') && canLowerTax(input) && !(nextTaxRate === 'normal' && missingStations(input)?.tooDear);
+  // Where no more homes are wanted, jobs are what is missing. On Low, a building that is too dear would ask to raise the tax again.
+  const cut = wanted.includes('residential') && canLowerTax(input) && !(nextTaxRate === 'normal' && missingBuilding(input)?.tooDear);
   return `${next.name} also needs ${percentDown(next.happiness)} happiness (now ${percentDown(happiness)}): ${cut ? 'cut taxes or add parks' : 'add jobs and parks'}.`;
 }
 
-function missingStations(input: MilestoneInput): { text: string; tooDear: boolean } | null {
-  const { milestone, centralStations, money, nextTaxRate, monthlyIncome, monthlyFares, monthlyUpkeep } = input;
+/** A building the city should have next. `tooDear`: only the money is missing. */
+type Wish = { text: string; tooDear: boolean; canBuild: boolean };
+
+/** Low can delay a Megacity by hundreds of days. From Normal to High gains nothing here: the people come later. */
+function raiseTax({ money, nextTaxRate, monthlyIncome, monthlyFares, monthlyUpkeep }: MilestoneInput, cost: number): string {
+  // A choice starts next month, too late for what this month's money pays for.
+  return nextTaxRate === 'low' && cost - money > monthlyIncome + monthlyFares - monthlyUpkeep ? ': raise the tax in Stats' : '';
+}
+
+function missingStations(input: MilestoneInput): Wish | null {
+  const { milestone, centralStations, money } = input;
   const next = MILESTONES[milestone + 1];
   if (next?.centralStations === undefined || centralStations >= next.centralStations) return null;
   const cost = structureCost('central_station', centralStations);
   const tooDear = cost > money;
-  // Low can delay a Megacity by hundreds of days. From Normal to High gains nothing here: the people come later.
-  // A choice starts next month, too late for a station that this month's money pays for.
-  const raise = nextTaxRate === 'low' && cost - money > monthlyIncome + monthlyFares - monthlyUpkeep;
-  const how = tooDear ? `The next costs ${formatNumber(cost)}${raise ? ': raise the tax in Stats' : ''}.` : 'See busy roads in Data.';
-  return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${how}`, tooDear };
+  const how = tooDear ? `The next costs ${formatNumber(cost)}${raiseTax(input, cost)}.` : 'See busy roads in Data.';
+  return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${how}`, tooDear, canBuild: !tooDear };
+}
+
+/** "Garden or Sky Tower". */
+function landmarkNames(types: readonly LandmarkType[]): string {
+  return types.map((type) => TOOL_INFO[type].short ?? TOOL_INFO[type].name).join(' or ');
+}
+
+function missingLandmark(input: MilestoneInput): Wish | null {
+  const { milestone, landmarks, landmarkProgress, money } = input;
+  const next = MILESTONES[milestone + 1];
+  if (landmarks.length >= (next?.landmarks ?? 0)) return null;
+  const lead = `${next.name} needs a landmark`;
+  const earned = LANDMARKS.filter((type) => landmarkReady(type, landmarkProgress));
+  // The Garden's way only: a park can be built today, a skyscraper cannot.
+  if (earned.length === 0) return { text: `${lead}: put ${landmarkNeeds('botanical_garden', landmarkProgress)}.`, tooDear: false, canBuild: false };
+  const cost = structureCost(earned[0], 0, landmarks.length);
+  if (cost > money) return { text: `${lead}. The ${landmarkNames(earned)} costs ${formatNumber(cost)}${raiseTax(input, cost)}.`, tooDear: true, canBuild: false };
+  return { text: `${lead}: you can build the ${landmarkNames(earned)} now.`, tooDear: false, canBuild: true };
+}
+
+/** What the next tier still asks the player to build. The stations come first: they make the city that earns a landmark. */
+function missingBuilding(input: MilestoneInput): Wish | null {
+  return missingStations(input) ?? missingLandmark(input);
+}
+
+/**
+ * At the last tier: a sixth station, then the landmarks, then a seventh station. The sixth brings more people than a second
+ * landmark for about the same money; an eighth would cost 8.7 million.
+ */
+function nextWish({ milestone, centralStations, landmarks, landmarkProgress, money }: MilestoneInput): Wish | null {
+  if (milestone < MILESTONES.length - 1) return null;
+  const save = (what: string, cost: number, now: string): Wish => cost > money
+    ? { text: `Save ${formatNumber(cost)} for ${what}.`, tooDear: true, canBuild: false }
+    : { text: `You can build ${what}${now}`, tooDear: false, canBuild: true };
+  const left = LANDMARKS.filter((type) => !landmarks.includes(type));
+  if (centralStations >= 6 && left.length > 0) {
+    const earned = left.filter((type) => landmarkReady(type, landmarkProgress));
+    if (earned.length > 0) return save(`the ${landmarkNames(earned)}`, structureCost(earned[0], 0, landmarks.length), ' now.');
+    const text = left[0] === 'sky_tower'
+      ? `For the Sky Tower, grow skyscrapers with ${SKYSCRAPER_JOBS_NEEDED} jobs (${formatNumber(landmarkProgress.skyscraperJobs)} now).`
+      : `For the Garden, put ${landmarkNeeds('botanical_garden', landmarkProgress)}.`;
+    return { text, tooDear: false, canBuild: false };
+  }
+  return centralStations >= 7 ? null : save('one more Central Station', structureCost('central_station', centralStations), '. See busy roads in Data.');
 }
 
 function isUnhappy({ milestone, slowed, lack }: MilestoneInput): boolean {
@@ -224,18 +281,16 @@ function isUnhappy({ milestone, slowed, lack }: MilestoneInput): boolean {
 }
 
 function adviceOf(input: MilestoneInput): string | null {
-  const { population, milestone, wanted, nextStep, employed, unemployed, jobsCapacity, lack } = input;
+  const { wanted, nextStep, employed, unemployed, jobsCapacity, lack } = input;
   const apart = unemployed > 0 && jobsCapacity > employed;
-  const done = goalOf(population, milestone) === null;
   const unhappy = isUnhappy(input);
   // "Zone shops and industry" would only make more of what already waits for a road.
   const roadForJobs = unhappy && lack === 'jobs' && !apart && nextStep?.what === 'road' && !nextStep.types.includes('residential');
-  // High is for saving, and every station that is needed stands.
-  const tooHigh = input.nextTaxRate === 'high' && canLowerTax(input) && missingStations(input) === null;
+  // High is for saving, and every building that is needed stands.
+  const tooHigh = input.nextTaxRate === 'high' && canLowerTax(input) && missingBuilding(input) === null;
   // Land left over beside buildings that stand holds a city back less than unhappiness or a high tax does.
-  if (nextStep !== null && (roadForJobs || (!done && !((unhappy || tooHigh) && nextStep.partly)))) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
+  if (nextStep !== null && (roadForJobs || !((unhappy || tooHigh) && nextStep.partly))) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
   if (unhappy) return lack === 'jobs' && apart ? APART : UNHAPPY_ADVICE[lack!];
-  if (done) return null;
   if (tooHigh) return LOWER_TAX_ADVICE;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
   if (apart && !wanted.includes('residential')) return APART;
@@ -260,14 +315,14 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   if (dead !== null) return { tier: MILESTONES[milestone].name, goal: goalOf(population, milestone), notice: { tone: 'bad', text: dead }, needs: null, advice: null };
   const notice = noticeOf(input);
   const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
-  // The stations are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides.
-  const stations = first !== null || (notice === null && isUnhappy(input)) ? null : missingStations(input);
+  // These are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides.
+  const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? nextWish(input);
   return {
     tier: MILESTONES[milestone].name,
     goal: goalOf(population, milestone),
     notice,
-    needs: first ?? stations?.text ?? null,
-    advice: notice === null && first === null && (stations === null || stations.tooDear) ? adviceOf(input) : null,
+    needs: first ?? building?.text ?? null,
+    advice: notice === null && first === null && !building?.canBuild ? adviceOf(input) : null,
   };
 }
 
@@ -296,6 +351,12 @@ export function besideMessage({ tier, notice }: MilestoneStatus): MilestoneStatu
   return { tier, goal: null, notice: notice?.tone === 'bad' ? notice : null, needs: null, advice: null };
 }
 
+/** The first target that is not nearly reached already. */
+function farCity(population: number): string {
+  const target = PEOPLE_AFTER_THE_LAST_TIER.find((people) => people >= 1.25 * population);
+  return `Few cities get this far. ${target === undefined ? 'Start' : `Can yours hold ${formatNumber(target)} people? Or start`} another city on a new map from the Menu.`;
+}
+
 /** The message for reaching tier `to` (1 or higher). `population` can already set the land price of a later one. */
 export function milestoneMessage(to: number, population: number): MilestoneMessage {
   const { name } = MILESTONES[to];
@@ -307,7 +368,7 @@ export function milestoneMessage(to: number, population: number): MilestoneMessa
     unlocks,
     // Every other tier unlocks something.
     gives: unlocks.length === 0 ? 'This is the highest tier.' : `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
-    body: REWARD[to - 1] + land,
+    body: (REWARD[to - 1] ?? farCity(population)) + land,
   };
 }
 

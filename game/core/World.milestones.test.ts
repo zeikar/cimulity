@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { World, ZONE_GROWTH_INTERVAL } from './World';
 import { executeClick, executeDrag } from '../engine/CommandDispatcher';
+import { earnLandmarks } from '../engine/happinessTestTown';
 import { Tool } from '../tools/Tool';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { deserializeWorldInto, serializeWorld } from './mapSerialization';
@@ -152,14 +153,24 @@ describe('Metropolis and Megacity', () => {
     expect(covers(world, 32)).toEqual([0, 0, 0, 0]);
   });
 
-  it.each([[0.749, 6, METROPOLIS], [0.75, 5, METROPOLIS], [0.75, 6, MEGACITY]])('happiness %f and %i stations give tier %i', (happiness, stations, tier) => {
+  it.each([[0.749, 5, 1, METROPOLIS], [0.75, 4, 1, METROPOLIS], [0.75, 6, 0, METROPOLIS], [0.75, 5, 1, MEGACITY]])('happiness %f, %i stations and %i landmarks give tier %i, which stays without them', (happiness, stations, landmarks, tier) => {
     const world = longRoad(stations);
     world.setMilestone(METROPOLIS);
+    earnLandmarks(world, 20, 8);
+    if (landmarks > 0) place(world, Tool.SKY_TOWER, 30, 15);
     vi.spyOn(world, 'getPopulation').mockReturnValue(8000);
     world['recomputeHappiness'] = () => {
       world['happiness'] = happiness;
     };
     growthPass(world);
     expect(world.getMilestone()).toBe(tier);
+    executeDrag(Tool.BULLDOZE, { x: 0, y: 15 }, { x: 39, y: 21 }, world);
+    expect(world.getStructureMap().getAllStructures().filter(({ type }) => type === 'central_station' || type === 'sky_tower')).toEqual([]);
+    growthPass(world);
+    expect(world.getMilestone()).toBe(tier);
+    // As in a save from before landmarks.
+    const loaded = new World(40, 24, { regenerate: false });
+    expect(deserializeWorldInto(loaded, serializeWorld(world))).toBe(true);
+    expect(loaded.getMilestone()).toBe(tier);
   });
 });

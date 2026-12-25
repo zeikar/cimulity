@@ -6,7 +6,7 @@
 import { centralStationCount } from './downtown';
 import type { GameMap } from './Map';
 import { touchesRoad } from './roadGraph';
-import { isLandmark } from './StructureMap';
+import { isLandmark, landmarksIn } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 
 export interface Milestone {
@@ -16,7 +16,9 @@ export interface Milestone {
   readonly happiness?: number;
   /** Least number of central stations standing to rise to this tier. */
   readonly centralStations?: number;
-  /** The next tier waits for all of these. No landmark is among them. */
+  /** Least number of landmarks standing to rise to this tier, of either kind. */
+  readonly landmarks?: number;
+  /** The next tier waits for all of these. No landmark is among them, or it would wait for both. */
   readonly unlocks: readonly StructureType[];
 }
 
@@ -51,8 +53,8 @@ export const METROPOLIS = 4;
  * Village at 60: enough tax to carry the plant and all five services. Those five unlock
  * together because growth past level 1 needs every one of them, so splitting them would
  * hand out a reward that does nothing.
- * Megacity asks for more than size, so that growing fast and badly is not enough. Its sixth station
- * costs 972,000 and is what the money is for: a condition of five never held up a fast player.
+ * Megacity asks for more than size, so that growing fast and badly is not enough. After five stations its
+ * money goes into a landmark for 400,000: a sixth station for 972,000 was a wait of up to 260 days with nothing to do.
  */
 export const MILESTONES: readonly Milestone[] = [
   { name: 'Settlement', population: 0 },
@@ -60,7 +62,7 @@ export const MILESTONES: readonly Milestone[] = [
   { name: 'Town', population: 300 },
   { name: 'City', population: 800 },
   { name: 'Metropolis', population: 2500 },
-  { name: 'Megacity', population: 8000, happiness: 0.75, centralStations: 6 },
+  { name: 'Megacity', population: 8000, happiness: 0.75, centralStations: 5, landmarks: 1 },
 ].map((tier, index) => ({
   ...tier,
   unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index && !isLandmark(type)),
@@ -109,6 +111,6 @@ export function nextMilestone(milestone: number, population: number, happiness: 
   if (next === undefined || population < next.population || happiness < (next.happiness ?? 0)) return milestone;
   // Copied, because it is read twice and an iterator can be read only once.
   const standing = [...structures];
-  if (centralStationCount(standing) < (next.centralStations ?? 0)) return milestone;
+  if (centralStationCount(standing) < (next.centralStations ?? 0) || landmarksIn(standing).length < (next.landmarks ?? 0)) return milestone;
   return missingForNext(milestone, standing).length === 0 ? milestone + 1 : milestone;
 }
