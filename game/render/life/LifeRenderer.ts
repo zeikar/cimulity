@@ -25,12 +25,15 @@ import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './train
 const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES];
 /** White smoke cannot be seen before snow. */
 const SMOKE_ON_SNOW = 0xc3cadb;
-/** What the light makes of them, in the same order. Cars have their lamps on all day, a train while the streets have. `snow`: how much of it lies, 0..1. */
-export const swatchesIn = ({ ground, street }: Daylight, snow = 0): number[] =>
+/**
+ * What the light makes of them, in the same order. Cars have their lamps on all day, a train while the streets have. Smoke has the
+ * light of its chimney: in that of the ground, white is a bright blue at night. `snow`: how much of it lies, 0..1.
+ */
+export const swatchesIn = ({ ground, built, street }: Daylight, snow = 0): number[] =>
   SWATCHES.map((color) => {
     if (CAR_LAMPS.includes(color)) return color;
     if (color === TRAIN.window && street > 0.5) return LAMPLIGHT;
-    return times(SMOKE_SWATCHES.includes(color) ? times(color, mixColor(0xffffff, SMOKE_ON_SNOW, snow)) : color, ground);
+    return SMOKE_SWATCHES.includes(color) ? times(times(color, mixColor(0xffffff, SMOKE_ON_SNOW, snow)), built) : times(color, ground);
   });
 
 /** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */

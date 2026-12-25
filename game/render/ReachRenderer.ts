@@ -1,6 +1,6 @@
 /**
  * What the building in hand, or the one whose info is open, reaches: a tint on the ground with a line
- * round it, and the buildings that gain in a deeper colour, with a line round each (ReachRims). On the
+ * round it, and the buildings that gain in a paler one, with a line round each (ReachRims). On the
  * ground alone it would not show in a dense city, and over the buildings it would look like fog.
  */
 
@@ -18,8 +18,8 @@ import type { Turn } from './turn';
 
 /** Near those of shops and industry in Land value; the red of a refused preview is taken. */
 const COLORS = { good: 0x5cb8ff, harm: 0x9a70ff } as const;
-/** Of the buildings, deeper: the glass of offices is a light blue too. */
-const BUILDINGS = { good: { tint: 0x4f98ff, rim: 0x1f6fd0 }, harm: { tint: 0x9468ff, rim: 0x5f35c4 } } as const;
+/** Of the buildings. The tint is pale, so that each still shows what it is; the line tells it from the light blue glass of offices. */
+const BUILDINGS = { good: { tint: 0xa9cbff, rim: 0x1f6fd0 }, harm: { tint: 0xc9b4ff, rim: 0x5f35c4 } } as const;
 const GAINS_ALPHA = 0.55;
 const SHARED_ALPHA = 0.28;
 const EDGE = { color: 0x24323a, width: 4, alpha: 0.5 } as const;

@@ -14,6 +14,12 @@ it('dims what moves with the ground, but no lamp of a car, and lights the window
   expect(at(20.3, TRAIN.window)).toBe(times(TRAIN.window, daylightAt(20.3).ground));
 });
 
+it('gives smoke the light of its chimney, so that it is not blue at night', () => {
+  const day = swatchesIn(NOON);
+  const { built } = daylightAt(23);
+  for (const smoke of SMOKE_SWATCHES) expect(swatchesIn(daylightAt(23))[day.indexOf(smoke)]).toBe(times(smoke, built));
+});
+
 it('darkens smoke before snow, and nothing else', () => {
   const [day, onSnow] = [swatchesIn(NOON), swatchesIn(NOON, 1)];
   expect(day.filter((color, i) => color !== onSnow[i])).toEqual([...SMOKE_SWATCHES]);
