@@ -2370,7 +2370,7 @@ describe('the ground under what is built', () => {
     expect(overTracks).toBeGreaterThan(10);
   });
 
-  it('on 20 generated maps leaves a drag of homes no fewer tiles than were level, and tilts one only for two more that a building can take', () => {
+  it.each([Tool.ZONE_RESIDENTIAL, Tool.PARK] as const)('on 20 generated maps leaves a drag of %s no fewer tiles than were level, and tilts one only for two more that are of use', (tool) => {
     const size = 40;
     let shaped = 0, tilted = 0;
     for (let seed = 1; seed <= 20; seed++) {
@@ -2393,17 +2393,19 @@ describe('the ground under what is built', () => {
         const road = roads[pick(roads.length)];
         const start = { x: Math.max(0, road.x - pick(8)), y: Math.max(0, road.y - pick(8)) };
         const end = { x: Math.min(size - 1, start.x + 3 + pick(8)), y: Math.min(size - 1, start.y + 3 + pick(8)) };
-        const plan = planAction(Tool.ZONE_RESIDENTIAL, start, end, world);
+        const plan = planAction(tool, start, end, world);
         const free = [...map.iterateTiles()].filter((tile) => tile.x >= start.x && tile.x <= end.x && tile.y >= start.y && tile.y <= end.y && isFree(tile));
         const level = free.filter(isLevel);
         /** The same drag without the ground, and with it. */
         const [bare, done] = [false, true].map((digs) => {
           const copy = new World(size, size, { regenerate: false });
           deserializeWorldInto(copy, serializeWorld(world));
-          if (digs) executeDrag(Tool.ZONE_RESIDENTIAL, start, end, copy);
-          else for (const tile of level) copy.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, TileType.ZONE_RESIDENTIAL));
-          const zoned = free.filter((tile) => copy.getMap().getTile(tile.x, tile.y)!.type === TileType.ZONE_RESIDENTIAL);
-          return { zoned: zoned.length, usable: zoned.filter((tile) => classifyEmptyZoneSpawnBlock(tile, copy, () => true) === null).length, tilted: level.filter((tile) => !copy.canBuildAt(tile.x, tile.y, 1, 1)).length };
+          const type = tool === Tool.PARK ? TileType.PARK : TileType.ZONE_RESIDENTIAL;
+          if (digs) executeDrag(tool, start, end, copy);
+          else for (const tile of level) copy.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, type));
+          const zoned = free.filter((tile) => copy.getMap().getTile(tile.x, tile.y)!.type === type);
+          // A park needs no road.
+          return { zoned: zoned.length, usable: zoned.filter((tile) => tool === Tool.PARK || classifyEmptyZoneSpawnBlock(tile, copy, () => true) === null).length, tilted: level.filter((tile) => !copy.canBuildAt(tile.x, tile.y, 1, 1)).length };
         });
         const label = `map ${seed}, ${start.x},${start.y} to ${end.x},${end.y}`;
         expect(done.zoned, label).toBeGreaterThanOrEqual(bare.zoned);
@@ -2411,7 +2413,7 @@ describe('the ground under what is built', () => {
         if (plan.groundCost > 0) shaped++;
         tilted += done.tilted;
         // Some of it stays, so later boxes meet land zoned before.
-        if (i % 3 === 0) executeDrag(Tool.ZONE_RESIDENTIAL, start, end, world);
+        if (i % 3 === 0) executeDrag(tool, start, end, world);
       }
     }
     expect(shaped).toBeGreaterThan(50);

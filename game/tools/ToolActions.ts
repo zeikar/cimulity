@@ -111,7 +111,7 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
   if (tiles.length > 1 && tool !== Tool.ROAD) {
     // Land of another use ends a lot, unless this drag gives it the new one. A park may lie behind any.
     const zone = ZONE_TILE[tool], dragged = new Set(tiles.filter((tile) => !refused.has(tile)).map(({ x, y }) => `${x},${y}`));
-    const { writes, misfits } = gradeLand(world, open, ({ type, x, y }) => !zone || type === zone || dragged.has(`${x},${y}`));
+    const { writes, misfits } = gradeLand(world, open, ({ type, x, y }) => !zone || type === zone || dragged.has(`${x},${y}`), zone !== undefined);
     for (const tile of misfits) refused.set(tile, 'slope');
     return { refused, ground: writes };
   }

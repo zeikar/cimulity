@@ -264,6 +264,15 @@ describe('gradeLand', () => {
     }
     expect(gradeLand(world, box(0, 2, 1, 2), () => false).writes).toEqual([]);
   });
+
+  it('takes a level tile behind such a zone for useless also before the drag', () => {
+    const world = worldOf(['11111', '11111', '12222', '12222', '12222']);
+    pave(world, 0, 0);
+    pave(world, 3, 2);
+    pave(world, 2, 2, TileType.ZONE_INDUSTRIAL);
+    const level = { x: 1, y: 2 };
+    expect(gradeLand(world, [...box(0, 1, 0, 2), level], () => false)).toEqual({ writes: [2, 3].map((vy) => ({ vx: 1, vy, height: 1 })), misfits: new Set([level]) });
+  });
 });
 
 describe('whySlopesStay', () => {
@@ -291,6 +300,22 @@ describe('whySlopesStay', () => {
     const climbs = worldOf(['1111222', '1111222', '1121222', '1111322']);
     for (let x = 0; x < 6; x++) pave(climbs, x, 0);
     expect(why(climbs, box(0, 1, 5, 2))).toBe('held');
+    // Below its first row this bank is level until the drag lowers the land to the left of it.
+    const lowered = worldOf([...Array<string>(2).fill('11111222'), ...Array<string>(4).fill('22222222')]);
+    for (let x = 0; x < 7; x++) pave(lowered, x, 0);
+    const tiles = box(0, 1, 6, 4);
+    expect(names(gradeLand(lowered, tiles).misfits)).toEqual(names(box(4, 1, 4, 4)));
+    expect(why(lowered, tiles)).toBe('held');
+  });
+
+  it('counts the way to a road on every side', () => {
+    const world = worldOf(Array<string>(4).fill('12121212'));
+    for (let y = 0; y < 3; y++) pave(world, 0, y);
+    const at = (x: number) => {
+      const [road, slope] = [{ x: 0, y: 1 }, { x, y: 1 }];
+      return whySlopesStay(world, [road, slope], new Map([[road, 'road'], [slope, 'slope']]), []);
+    };
+    expect([1, 2, 3, 4, 5].map(at)).toEqual([null, null, null, null, 'deep']);
   });
 
   it('is what holds for the most of them, and nothing where that is another thing', () => {

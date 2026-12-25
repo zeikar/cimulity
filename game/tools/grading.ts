@@ -222,22 +222,22 @@ export function gradeBuilding(world: World, cells: readonly TileCoord[]): Gradin
   return layFlat(draft, cells) ? { writes: draft.writes(), misfits: new Set() } : { writes: [], misfits: new Set(cells) };
 }
 
-/** How many tiles more for buildings one level tile must bring that a drag of zones or parks tilts. */
+/** How many tiles more of use one level tile must bring that a drag of zones or parks tilts. */
 const WORTH_A_LEVEL_TILE = 2;
 
 /**
  * The ground for a drag of zones or parks over `tiles`. `joins` tells whether a zoned tile that is not one of them can be land of the
- * same lot.
+ * same lot. A level tile is of use to a zone where a lot can reach it, and to a park (`needsRoad` false) anywhere.
  *
  * Shaping land tilts what is beside it, so a street that ends one step below a plain would lift or cut a strip and spoil level land on
  * both sides. Each piece of moved ground must therefore pay: no fewer level tiles in all, and WORTH_A_LEVEL_TILE. Where one does not,
  * the level tiles it would tilt keep their ground, and the drag is laid again round them. So it never ends with fewer tiles than
  * without shaping, and each round keeps at least one more.
  */
-export function gradeLand(world: World, tiles: readonly TileCoord[], joins: (tile: Tile) => boolean = () => true): Grading {
+export function gradeLand(world: World, tiles: readonly TileCoord[], joins: (tile: Tile) => boolean = () => true, needsRoad = true): Grading {
   const ground = new Draft(world);
   const level = new Set(tiles.filter((tile) => ground.isLevel(tile)));
-  const before = layRows(world, [...level], joins, []).reached;
+  const before = needsRoad ? layRows(world, [...level], joins, []).reached : level;
   const kept: TileCoord[] = [];
   for (;;) {
     const { draft, misfits, reached } = layRows(world, tiles, joins, kept);
@@ -245,7 +245,7 @@ export function gradeLand(world: World, tiles: readonly TileCoord[], joins: (til
       const count = (has: (tile: TileCoord) => boolean) => piece.filter(has).length;
       const lost = piece.filter((tile) => level.has(tile) && misfits.has(tile));
       const pays = count((tile) => !misfits.has(tile)) >= count((tile) => level.has(tile))
-        && count((tile) => reached.has(tile)) - count((tile) => before.has(tile)) >= WORTH_A_LEVEL_TILE * lost.length;
+        && count((tile) => (needsRoad ? reached.has(tile) : !misfits.has(tile))) - count((tile) => before.has(tile)) >= WORTH_A_LEVEL_TILE * lost.length;
       return pays ? [] : lost;
     });
     if (wasted.length === 0) return { writes: draft.writes(), misfits };
