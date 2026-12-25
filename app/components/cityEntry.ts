@@ -28,6 +28,13 @@ export function useBack(leave: () => boolean): void {
   useEffect(() => {
     const listener = () => onPopState();
     window.addEventListener('popstate', listener);
-    return () => window.removeEventListener('popstate', listener);
+    // A second Back can stop the way forward. The player then gets a new entry with the next click or key, which the browser does not skip.
+    window.addEventListener('pointerup', addCityEntry, true);
+    window.addEventListener('keydown', addCityEntry, true);
+    return () => {
+      window.removeEventListener('popstate', listener);
+      window.removeEventListener('pointerup', addCityEntry, true);
+      window.removeEventListener('keydown', addCityEntry, true);
+    };
   }, []);
 }
