@@ -23,6 +23,10 @@ Day and night take turns over the city: windows and streets light up, and a dist
 
 ![The same city at night, with lit windows and streets](docs/screenshots/city-night.png)
 
+Seasons take turns too, with blossom in spring and snow in winter, and the Data panel can hold the one you like.
+
+![The same city in winter, with snow on the ground, roofs and trees](docs/screenshots/city-winter.png)
+
 Every map comes from a seed you can share. Up to six cities are saved in your browser.
 
 ## Controls
@@ -50,7 +54,6 @@ Built with Next.js, React, TypeScript, PixiJS and Tailwind CSS. All buildings ar
 
 ## Roadmap
 
-- [ ] Seasons
 - [ ] More kinds of terrain
 
 Ideas and bug reports are welcome in the [issues](https://github.com/zeikar/cimulity/issues).
