@@ -722,6 +722,8 @@ export class PixiApp {
     // Decoration sprite textures (tree/bench/flowerbed) are shared Assets.load
     // textures held by faceTexture for the process lifetime — intentionally not
     // destroyed here (matches all other face textures; keeps HMR re-init safe).
+    // The water goes back to its picture of the day, or a hot reload of faceTexture at night would take the dark one for it.
+    showWaterLight(0xffffff);
 
     if (this.app) {
       // Pixi lets go only of the points of the group it packed last, and those of a city are megabytes.
