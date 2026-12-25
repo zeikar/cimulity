@@ -3,7 +3,7 @@
  * Handles initialization, cleanup, and React integration
  */
 
-import { Application, ColorMatrixFilter, Container, Rectangle, type Batcher, type ColorMatrix } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Rectangle, type Batcher, type ColorMatrix, type WebGLRenderer } from 'pixi.js';
 import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { BuildingOutline, type Drawn } from './BuildingOutline';
@@ -44,7 +44,7 @@ import { startTile } from './startTile';
 import { frontmostAt } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
-import { preloadFaceTextures, showOwnLights, showWaterFrame } from './visuals/polygon/faceTexture';
+import { preloadFaceTextures, repaintPictures, showOwnLights, showWaterFrame } from './visuals/polygon/faceTexture';
 import { ELEVATION_HEIGHT } from '../core/Terrain';
 import { structureFootprintSize } from '../core/StructureMap';
 import type { World } from '../core/World';
@@ -83,7 +83,12 @@ export interface PixiAppCallbacks {
   onLow: () => void;
   /** Another part of the day begins; also once at the start. */
   onPhase: (phase: Phase) => void;
+  /** The browser took the graphics context away and does not give it back: the picture stands still for good. */
+  onContextLost: () => void;
 }
+
+/** Seconds. After a reset of its graphics process a browser gives the context back in one or two. */
+const LONGEST_WITHOUT_CONTEXT = 5;
 
 export class PixiApp {
   private app: Application | null = null;
@@ -153,6 +158,8 @@ export class PixiApp {
   private construction: Construction | null = null;
   private callbacks: PixiAppCallbacks;
   private fpsUpdateInterval: number = 0;
+  /** Seconds the graphics context has been gone while the page is in view. */
+  private withoutContext = 0;
   /** Seconds the water has moved. */
   private waterClock = 0;
   private abandoned = false;
@@ -192,6 +199,18 @@ export class PixiApp {
 
     this.app.canvas.style.display = 'block';
     container.appendChild(this.app.canvas);
+
+    // Without a context Pixi throws as soon as it needs a new program, as for a data view, and after that no frame ever follows.
+    this.app.canvas.addEventListener('webglcontextlost', () => this.app?.stop());
+    this.app.renderer.runners.contextChange.add({ contextChange: () => {
+      // What the card and the canvases held is gone, as on a phone after a while in the background: the next frame paints the season and the light again.
+      repaintPictures();
+      this.seasonPainter?.repaint();
+      this.drawnLight = '';
+      // Also if a frame came between the loss and its event, and threw.
+      this.app?.stop();
+      this.app?.start();
+    } });
 
     const registry = buildPixiAppRegistry();
 
@@ -290,9 +309,6 @@ export class PixiApp {
     const groups = [this.groundContainer, this.buildingContainer];
     this.app.renderer.runners.prerender.add({ prerender: () => { for (const { renderGroup } of groups) renderGroup.gcTick = renderGroup.instructionSet.gcTick; } });
 
-    // The card painted the sheet of the trees, so it is gone with a lost context, as on a phone after a while in the background.
-    this.app.renderer.runners.contextChange.add({ contextChange: () => { this.drawnLight = ''; } });
-
     // Setup render loop
     this.app.ticker.add(() => {
       // A window moved to a sharper screen keeps its size, so no resize event tells it. The change event of a resolution query can come late or never.
@@ -378,6 +394,9 @@ export class PixiApp {
     this.fpsUpdateInterval = window.setInterval(() => {
       if (this.app) {
         this.callbacks.onFpsUpdate(Math.round(this.app.ticker.FPS));
+        // A browser may keep the context back while nobody looks, so only what the player waits counts.
+        if (!(this.app.renderer as WebGLRenderer).context.isLost) this.withoutContext = 0;
+        else if (!document.hidden && (this.withoutContext += 0.5) === LONGEST_WITHOUT_CONTEXT) this.callbacks.onContextLost();
       }
     }, 500);
   }

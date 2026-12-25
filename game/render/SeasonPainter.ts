@@ -58,6 +58,11 @@ export class SeasonPainter {
     return isNew;
   }
 
+  /** The canvases of the ground are empty: the next `show` paints what was on them. */
+  repaint(): void {
+    if (this.shown !== null) this.due = GROUND_FILES.length;
+  }
+
   /** The textures of the ground outlive a city: they go back to the summer, or a hot reload would take what is in them for it. */
   destroy(): void {
     for (const file of GROUND_FILES) paintGround(file, 'summer', 'summer', 0);

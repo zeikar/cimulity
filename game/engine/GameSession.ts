@@ -289,7 +289,7 @@ export interface GameSessionCallbacks {
   onPhaseChange?: (phase: Phase) => void;
   /** Fires with the first picture for the stored choice, then for every other one. */
   onSeasonChange?: (season: SeasonChoice) => void;
-  /** The map could not be drawn, so there is no game: neither time nor shortcuts run. */
+  /** The map could not be drawn, or no longer can, so there is no game: neither time nor shortcuts run. */
   onMapFailed?: (webGLOff: boolean) => void;
 }
 
@@ -763,6 +763,11 @@ export class GameSession {
       },
       onLow: () => this.pointerHandler?.followMap(),
       onPhase: (phase) => this.callbacks.onPhaseChange?.(phase),
+      onContextLost: () => {
+        // The player must not come back to a city that went on unseen.
+        this.gameLoop?.setPaused(true);
+        this.callbacks.onMapFailed?.(false);
+      },
     });
     this.pixiApp = pixiApp;
     pixiApp.startDay(this.daytime, this.visit ? leftAt : START_HOUR);

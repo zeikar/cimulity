@@ -8,7 +8,7 @@ import type { ScreenCoord } from '@/game/types/coordinates';
 import { greyOf } from '@/game/render/dataViewColors';
 import { WATER_FRAMES, waterFrame } from '@/game/render/life/waterFrames';
 import { BRIGHTEST, DARKEST } from '../lighting';
-import type { Daylight } from '../style/daylight';
+import { NOON, type Daylight } from '../style/daylight';
 import { SLOPE } from '../style/groundColors';
 import { decoHash } from './decorationPlacement';
 import { PROP_FRAMES, PROP_SCALE, type Prop } from './yardPropFrames';
@@ -91,6 +91,9 @@ function loadTexture(url: string, resolution = 1): Promise<Texture | null> {
     });
 }
 
+/** Each draws one of the pictures below again. */
+const changes: (() => void)[] = [];
+
 /** The picture of `texture` after `change` has drawn on it, or null where a canvas cannot be used. */
 function changedPicture({ source: { resource, pixelWidth: width, pixelHeight: height } }: Texture, change: (context: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas');
@@ -99,9 +102,25 @@ function changedPicture({ source: { resource, pixelWidth: width, pixelHeight: he
   // Not its `filter`: Safari has none on a canvas.
   const context = canvas.getContext('2d');
   if (!context) return null;
-  context.drawImage(resource, 0, 0);
-  change(context, canvas);
+  const draw = () => {
+    context.globalCompositeOperation = 'copy';
+    context.drawImage(resource, 0, 0);
+    change(context, canvas);
+  };
+  draw();
+  changes.push(draw);
+  // With no map there is nobody to call `repaintPictures`, and the pictures wait for the next one.
+  canvas.addEventListener('contextrestored', draw);
   return canvas;
+}
+
+/**
+ * Call it when the browser gives the graphics context back: a reset of its graphics process empties every canvas too, also one in
+ * main memory. Water and rock are then in the light of the day, until `showOwnLights` brings another one.
+ */
+export function repaintPictures(): void {
+  for (const draw of changes) draw();
+  showOwnLights(NOON);
 }
 
 function changedCopy(texture: Texture, change: Parameters<typeof changedPicture>[1]): Texture | null {
