@@ -33,8 +33,17 @@ function earthText(groundCost: number): string {
   return groundCost === 0 ? '' : ` (${formatNumber(groundCost)} for the ground)`;
 }
 
+/** Why `slopes` slopes stay in a drag of zones or parks. Short: with the prices before it, it must fit two lines at 390 px. */
+function holdText(why: NonNullable<ActionPlan['slopeHold']>, slopes: number): string {
+  switch (why) {
+    case 'held': return `What stands beside ${slopes === 1 ? 'it' : 'them'} holds the ground.`;
+    case 'deep': return `Land is made flat up to ${LOT_MAX_DEPTH} tiles from a road.`;
+    case 'no-road': return `A drag from a road makes land flat up to ${LOT_MAX_DEPTH} tiles deep.`;
+  }
+}
+
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, tiles, reason, yard, cost, groundCost, money }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, tiles, reason, yard, cost, groundCost, money, slopeHold }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -56,7 +65,7 @@ export function refusalText({ tool, tiles, reason, yard, cost, groundCost, money
       if (tool === Tool.ROAD) return 'The red tile cannot be made even: what stands on or beside it holds the ground, or it is too steep. End the road before it, or try another way.';
       return tiles === 1
         ? 'The ground cannot be made flat here: what stands beside it holds it, or it is too steep. Try a tile or two further on.'
-        : `This slope stays. A drag from a road makes land flat up to ${LOT_MAX_DEPTH} tiles deep, where the ground beside it allows it.`;
+        : `This slope stays. ${slopeHold === null ? 'What stands beside it holds the ground, or it is too steep.' : holdText(slopeHold, 1)}`;
     case 'same':
       if (tool === Tool.RAIL) return 'There is track here already.';
       return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
@@ -101,7 +110,7 @@ function removedText(removes: ActionPlan['removes']): string {
   return ` Removes ${isStructureType(kind) ? TOOL_INFO[kind].name : `1 ${ZONE_NAMES[kind].toLowerCase()} building`}.`;
 }
 
-/** What the tint on the map means (ReachRenderer), said while a price stands in place of the description. With all else it takes three lines at 390 px, no more than that. */
+/** What the tint on the map means (ReachRenderer), said while a price stands in place of the description. Not beside slopes that stay: it would take a third line at 390 px. */
 const HOME_COLORS: Partial<Record<Tool, string>> = {
   [Tool.ZONE_COMMERCIAL]: ' Blue: homes gain land value.',
   [Tool.ZONE_INDUSTRIAL]: ' Violet: homes lose land value.',
@@ -115,7 +124,7 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: ToolCity): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, offRoad } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, slopeHold, offRoad } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   if (rail !== null) {
@@ -138,8 +147,12 @@ function effectText(plan: ActionPlan, city: ToolCity): string | null {
   // The description has the price of a building or of one tile, but not that of the ground.
   if (groundCost === 0 && ((group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
   if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${offRoad ? ` ${OFF_ROAD}` : ''}`;
-  const left = sloped === 0 ? '' : ` ${formatNumber(sloped)} on a slope ${sloped === 1 ? 'stays' : 'stay'} empty.`;
-  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left}${HOME_COLORS[tool] ?? ''}`;
+  if (sloped > 0) {
+    // Two lines at 390 px have no room for the size of the box, nor for both what goes and why the slopes stay. What goes matters more.
+    const why = removed === '' && slopeHold !== null ? ` ${holdText(slopeHold, sloped)}` : '';
+    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}${why === '' ? ' empty' : ''}.${why}`;
+  }
+  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${HOME_COLORS[tool] ?? ''}`;
 }
 
 export interface StripText {
@@ -160,8 +173,10 @@ export function stripText(tool: Tool, city: ToolCity & { money: number }, plan: 
     const effect = plan.reason === null ? effectText(plan, city) : null;
     const warns = plan.offRoad || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money);
     if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
-    const refusal = plan.reason === null || ONLY_AFTER_THE_CLICK.has(plan.reason) ? null : refusalText(plan, lockedText);
-    if (refusal !== null) return { tone: 'bad', text: `${name} ${refusal}` };
+    // Holding a drag of Level over land that stays as it is, one asks why nothing shows. Amber, because its footprint is not red.
+    const idle = plan.tiles > 1 && (plan.reason === 'ground' || plan.reason === 'occupied');
+    const refusal = plan.reason === null || (ONLY_AFTER_THE_CLICK.has(plan.reason) && !idle) ? null : refusalText(plan, lockedText);
+    if (refusal !== null) return { tone: idle ? 'warn' : 'bad', text: `${name} ${refusal}` };
     if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };
   }
   if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. You have ${formatNumber(city.money)}.`, touchHint: touchHint(tool) };

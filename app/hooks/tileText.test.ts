@@ -274,7 +274,7 @@ describe('tileText on everything else', () => {
   const LOWERS = { tone: 'plain' as const, text: 'Lowers the land value of homes within 4 tiles. It needs less land value than they do.' };
   it.each<[string, Partial<TileInfo>, Partial<TileText>]>([
     ['open land', {}, { title: 'Open land', lines: [], facts: [{ label: 'Land value for homes', value: '31%' }] }],
-    ['cleared ground on a slope', { type: TileType.DIRT, ground: 'slope' }, { title: 'Cleared ground', lines: [{ tone: 'plain', text: 'A slope. What is built here shapes the ground, for a price.' }] }],
+    ['cleared ground on a slope', { type: TileType.DIRT, ground: 'slope' }, { title: 'Cleared ground', lines: [{ tone: 'plain', text: 'A slope. Roads, zones and buildings flatten it where the ground beside it allows, for a price.' }] }],
     ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Raise the ground to build here.' }], facts: [] }],
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }] }],
     ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] }],

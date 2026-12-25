@@ -40,6 +40,7 @@ const TILT = [0, 1, 12, 30] as const;
 const SLOPED_END = 4;
 
 const HEIGHTS = MAX_ELEVATION - MIN_LAND_ELEVATION + 1;
+const SIDES = [[0, -1], [-1, 0], [1, 0], [0, 1]] as const;
 
 /** Corner heights as they will be: the terrain with what is planned on top. Corners are counted row by row. */
 class Draft {
@@ -51,9 +52,13 @@ class Draft {
     this.size = world.getTerrain().getWidth() + 1;
   }
 
+  corner(vx: number, vy: number): number {
+    return vy * this.size + vx;
+  }
+
   /** The corners of a tile, in the order of tileVertices. */
   corners({ x, y }: TileCoord): number[] {
-    return tileVertices(x, y).map(([vx, vy]) => vy * this.size + vx);
+    return tileVertices(x, y).map(([vx, vy]) => this.corner(vx, vy));
   }
 
   now(corner: number): number {
@@ -282,7 +287,7 @@ function layRows(world: World, tiles: readonly TileCoord[], joins: (tile: Tile) 
   const id = ({ x, y }: TileCoord) => y * map.getWidth() + x;
   for (const corner of kept.flatMap((tile) => draft.corners(tile))) draft.hold(corner);
   /** Whether a lot from a road `row` tiles away can reach the tile. */
-  const isReached = ({ x, y }: TileCoord, row: number) => [[0, -1], [-1, 0], [1, 0], [0, 1]].some(([dx, dy]) => {
+  const isReached = ({ x, y }: TileCoord, row: number) => SIDES.some(([dx, dy]) => {
     if (map.getTile(x + dx * row, y + dy * row)?.type !== TileType.ROAD) return false;
     for (let i = 1; i < row; i++) {
       const between = map.getTile(x + dx * i, y + dy * i)!;
@@ -308,4 +313,41 @@ function layRows(world: World, tiles: readonly TileCoord[], joins: (tile: Tile) 
     if (!draft.isLevel(tile)) misfits.add(tile);
   }
   return { draft, misfits, reached };
+}
+
+/** Held between two heights by what stands beside it, too far from a road, or in a drag that begins at none. */
+export type SlopeHold = 'held' | 'deep' | 'no-road';
+
+/**
+ * Why a drag of zones or parks over `tiles` leaves the slopes among `refused` out: what is true of most of them, or null where that
+ * is nothing of the above, as behind land of another use. `ground` is what the drag moves.
+ */
+export function whySlopesStay(world: World, tiles: readonly TileCoord[], refused: ReadonlyMap<TileCoord, string>, ground: readonly VertexWrite[]): SlopeHold | null {
+  const slopes = tiles.filter((tile) => refused.get(tile) === 'slope');
+  if (slopes.length === 0) return null;
+  const draft = new Draft(world);
+  const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
+  const isHeldApart = (tile: TileCoord) => new Set(draft.corners(tile).filter((corner) => draft.isHeld(corner)).map((corner) => draft.at(corner))).size > 1;
+  const between = new Set(slopes.filter(isHeldApart));
+  // Behind land zoned before, a drag gets the height of a street that it does not touch.
+  const fromRoad = ground.length > 0 || tiles.some(({ x, y }) => isRoad(x, y) || SIDES.some(([dx, dy]) => isRoad(x + dx, y + dy)));
+  // The new zones and parks stand beside a bank as well.
+  for (const { vx, vy, height } of ground) draft.set(draft.corner(vx, vy), height);
+  for (const corner of tiles.filter((tile) => !refused.has(tile)).flatMap((tile) => draft.corners(tile))) draft.hold(corner);
+
+  // Not only straight ahead: beside the end of a street `4 tiles from a road` would sound wrong.
+  const isNearRoad = ({ x, y }: TileCoord) => {
+    for (let dy = -LOT_MAX_DEPTH; dy <= LOT_MAX_DEPTH; dy++) {
+      const reach = LOT_MAX_DEPTH - Math.abs(dy);
+      for (let dx = -reach; dx <= reach; dx++) if (isRoad(x + dx, y + dy)) return true;
+    }
+    return false;
+  };
+
+  const counts = new Map<SlopeHold | null, number>();
+  for (const tile of slopes) {
+    const why = between.has(tile) ? 'held' : !fromRoad ? 'no-road' : !isNearRoad(tile) ? 'deep' : isHeldApart(tile) ? 'held' : null;
+    counts.set(why, (counts.get(why) ?? 0) + 1);
+  }
+  return [...counts].reduce((most, next) => (next[1] > most[1] ? next : most))[0];
 }

@@ -252,7 +252,7 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
   }
   return {
     title: info.type === TileType.DIRT ? 'Cleared ground' : 'Open land',
-    lines: info.ground === 'slope' ? [{ tone: 'plain', text: 'A slope. What is built here shapes the ground, for a price.' }] : [],
+    lines: info.ground === 'slope' ? [{ tone: 'plain', text: 'A slope. Roads, zones and buildings flatten it where the ground beside it allows, for a price.' }] : [],
     checks: null,
     facts,
   };
