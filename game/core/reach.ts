@@ -7,7 +7,7 @@ import { lotBboxOf } from './buildingFootprint';
 import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
-import { isDowntown } from './downtown';
+import { centralStations, isDowntown } from './downtown';
 import { amenityScores, parkRadius, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
@@ -27,6 +27,19 @@ export interface Reach {
   readonly shared: readonly Cell[];
   /** Ids of the zone buildings that gain. */
   readonly buildings: ReadonlySet<number>;
+  /** Only of a central station and the Sky Tower; see stationLand. */
+  readonly fresh?: readonly Cell[];
+}
+
+/** The land that `own`, a central station or the Sky Tower, reaches: `fresh` where no other station does, so where traffic is not halved yet. */
+export function stationLand(world: World, own: Structure): { fresh: Cell[]; shared: Cell[] } {
+  const others = centralStations(world.getStructureMap().iterStructures()).filter(({ id }) => id !== own.id);
+  const land = { fresh: [] as Cell[], shared: [] as Cell[] };
+  for (const { x, y } of world.getMap().iterateTiles()) {
+    if (!isDowntown({ iterStructures: () => [own] }, x, y) || world.isWater(x, y)) continue;
+    land[isDowntown({ iterStructures: () => others }, x, y) ? 'shared' : 'fresh'].push({ x, y });
+  }
+  return land;
 }
 
 /** How much a tile gets; 0 out of reach. */
@@ -71,7 +84,7 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
       return null;
     case 'sky_tower': {
       const [mine, theirs] = groups.map((group): Strength => (x, y) => Number(isDowntown({ iterStructures: () => group }, x, y)));
-      return compare(world, mine, theirs);
+      return { ...compare(world, mine, theirs), fresh: stationLand(world, own).fresh };
     }
     case 'water_tower': {
       const [mine, theirs] = sources.map((isSource) => {
@@ -88,7 +101,7 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
       });
       if (type === 'park') return compare(world, mine, theirs);
       // Land that becomes downtown gains even where a park gives it as much land value.
-      return compare(world, mine, (x, y) => (isDowntown({ iterStructures: () => others }, x, y) ? theirs(x, y) : 0));
+      return { ...compare(world, mine, (x, y) => (isDowntown({ iterStructures: () => others }, x, y) ? theirs(x, y) : 0)), fresh: stationLand(world, own).fresh };
     }
     default: {
       const [mine, theirs] = sources.map((isSource) => {

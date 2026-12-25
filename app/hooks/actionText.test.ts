@@ -16,7 +16,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, eased: false, reason: null, yard: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -153,6 +153,24 @@ describe('stripText', () => {
     [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, money: 20_000, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
+  });
+
+  it.each<[Partial<ActionPlan>, string]>([
+    [{ rail: { more: 640, joins: true } }, '9,000, then 600 a month. Halves traffic inside the line. By rail, 640 more riders.'],
+    [{ rail: { more: 0, joins: true } }, '9,000, then 600 a month. Halves traffic inside the line.'],
+    [{ rail: { more: 1, joins: true }, eased: true }, '9,000, then 600 a month. Other stations already halve this traffic. By rail, 1 more rider.'],
+    [{ rail: { more: 0, joins: true }, eased: true }, '9,000, then 600 a month. Other stations already halve this traffic. It still raises land value.'],
+    [{ rail: { more: 640, joins: true }, eased: true, groundCost: 120, money: 20_000 }, '9,000 (120 for the ground), then 600 a month. Other stations already halve this traffic.'],
+  ])('says in Traffic alone what a further station does to it: %j', (fields, text) => {
+    const further = plan(Tool.CENTRAL_STATION, { cost: 9000, ...fields });
+    expect(stripText(Tool.CENTRAL_STATION, NEW, further, null, 'traffic')).toEqual({ tone: 'plain', text: `Central Station ${text}` });
+    for (const view of ['none', 'land'] as const) expect(stripText(Tool.CENTRAL_STATION, NEW, further, null, view)).toEqual(strip(further));
+    expect(strip(further)?.text).not.toContain('raffic');
+  });
+
+  it('says the same of a track in every view', () => {
+    const track = plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } });
+    expect(stripText(Tool.RAIL, NEW, track, null, 'traffic')).toEqual(strip(track));
   });
 
   it.each<[ActionPlan['removes'], number, string]>([

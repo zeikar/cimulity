@@ -283,7 +283,7 @@ export class PixiApp {
     this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry, construction);
     this.gridRenderer = new GridRenderer(this.gridContainer);
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
-    this.reachRenderer = new ReachRenderer(this.reachContainer, this.buildingContainer);
+    this.reachRenderer = new ReachRenderer(this.reachContainer, this.buildingContainer, this.selectionContainer);
     this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
     this.railRenderer = new RailRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
@@ -350,11 +350,7 @@ export class PixiApp {
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
-      if (this.reachContainer && this.camera) {
-        // A tint would change the colours of the data.
-        this.reachContainer.visible = !viewing;
-        if (!viewing) this.reachRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()), this.turn);
-      }
+      if (this.camera) this.reachRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()), this.turn, this.dataView);
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }

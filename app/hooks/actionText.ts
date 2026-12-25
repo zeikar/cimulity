@@ -6,6 +6,7 @@ import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { StructureType } from '@/game/core/StructureMap';
 import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
+import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, priceText, standsAlready, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
@@ -136,13 +137,18 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 }
 
 /** What the action will cost and take away, where that is more than the price in the description. */
-function effectText(plan: ActionPlan, city: ToolCity): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, sloped, offRoad, leaves } = plan;
+function effectText(plan: ActionPlan, city: ToolCity, view: DataView): string | null {
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, eased, sloped, offRoad, leaves } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
   // Two lines at 390 px have no room for both, and the trains can wait.
   if (rail !== null && left === '') {
+    // What the line on the map means (ReachRenderer). Where it halves nothing, a station still does what it does elsewhere for riders and land value.
+    if (tool !== Tool.RAIL && view === 'traffic') {
+      const riders = rail.more > 0 ? ` By rail, ${count(rail.more, 'more rider')}.` : eased ? ' It still raises land value.' : '';
+      return `${name} ${priceText(cost, upkeep, earth)}. ${eased ? 'Other stations already halve this traffic.' : 'Halves traffic inside the line.'}${earth === '' ? riders : ''}`;
+    }
     if (tool !== Tool.RAIL) return `${name} ${priceText(cost, upkeep, earth)}. Joined by rail, ${rail.more === 0 ? 'no more people' : morePeople(rail.more)} would take the train.`;
     return tiles === 1 && rail.more === 0 ? null : `${name}, ${count(tiles, 'tile')}, ${priceText(cost, upkeep * tiles)}. ${trackEffect(rail)}`;
   }
@@ -184,7 +190,7 @@ export interface StripText {
 export type StripCity = ToolCity & Pick<TickUpdate, 'money' | 'missingForNext'>;
 
 /** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map. */
-export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null): StripText | null {
+export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null, view: DataView = 'none'): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
   if (lockedText !== null && isLandmark(tool)) {
@@ -195,7 +201,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, tool === Tool.RAIL ? ' a tile' : '')}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
-    const effect = plan.reason === null ? effectText(plan, city) : null;
+    const effect = plan.reason === null ? effectText(plan, city, view) : null;
     const warns = plan.offRoad || plan.leaves !== null || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0;
     if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
     // Holding a drag of Level over land that stays as it is, one asks why nothing shows. Amber, because its footprint is not red.

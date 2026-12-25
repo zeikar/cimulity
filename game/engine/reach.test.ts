@@ -227,6 +227,37 @@ describe('parks and stations', () => {
     expect(reach.gains.some(({ x, y }) => read(x, y).value === before.get(`${x},${y}`)!.value)).toBe(true);
     expect(reach.shared.length).toBeGreaterThan(0);
   });
+
+  it('a station halves the traffic on its fresh land alone, and the plan says where no busy road is left to it', () => {
+    const world = town();
+    const traffic = () => new Map(tilesWhere(world, () => true).map(({ x, y }) => [`${x},${y}`, world.getTrafficMap().getCongestion(x, y)]));
+    const halvedBy = (at: TileCoord) => {
+      const plan = planAction(Tool.CENTRAL_STATION, at, at, world);
+      const fresh = plannedReach(world, plan)!.fresh!;
+      const before = traffic();
+      place(world, Tool.CENTRAL_STATION, at.x, at.y);
+      const after = traffic();
+      expect(reachAt(world, at)!.fresh).toEqual(fresh);
+      const isFresh = new Set(keys(fresh));
+      for (const [key, was] of before) expect(after.get(key)).toBe(isFresh.has(key) ? Math.round(was / 2) : was);
+      return { eased: plan.eased, fresh: fresh.length, busy: keys(fresh).filter((key) => before.get(key)! > 0).length };
+    };
+    const [first, second, third, inside, below] = [{ x: 22, y: 5 }, { x: 7, y: 7 }, { x: 22, y: 13 }, { x: 24, y: 5 }, { x: 22, y: 16 }].map(halvedBy);
+    for (const { eased, busy } of [first, second, third]) expect([eased, busy > 0]).toEqual([false, true]);
+    expect(inside).toEqual({ eased: true, fresh: 0, busy: 0 });
+    // Land was left to this one, but only below the last street.
+    expect(below).toEqual({ eased: true, fresh: 12 * 3, busy: 0 });
+    expect(planAction(Tool.PARK, { x: 24, y: 9 }, { x: 24, y: 9 }, world).eased).toBe(false);
+  });
+
+  it('out in the open, no other station has eased anything', () => {
+    const world = flatWorld();
+    world.setMilestone(CITY);
+    world.setMoney(1_000_000);
+    expect(planAction(Tool.CENTRAL_STATION, NEAR, NEAR, world).eased).toBe(false);
+    place(world, Tool.CENTRAL_STATION, NEAR.x, NEAR.y);
+    expect(planAction(Tool.CENTRAL_STATION, FAR, FAR, world).eased).toBe(false);
+  });
 });
 
 describe('landmarks', () => {
@@ -242,7 +273,11 @@ describe('landmarks', () => {
     expect(keys(plan!.gains)).not.toContain('9,5');
     expect(reachAt(world, at)).toEqual(plan);
     place(world, Tool.CENTRAL_STATION, 22, 1);
-    expect(reachAt(world, at)!.shared.length).toBeGreaterThan(0);
+    const { shared, gains, fresh } = reachAt(world, at)!;
+    expect(shared.length).toBeGreaterThan(0);
+    expect(keys(fresh!)).toEqual(keys(gains));
+    // The tower halves no traffic, so all the land of the station is fresh.
+    expect(keys(reachAt(world, { x: 22, y: 1 })!.fresh!)).toEqual(keys(tilesWhere(world, (x, y) => x >= 14 && y <= 10)));
   });
 
   it('a Botanical Garden colours nothing itself, and every park then reaches 6 tiles, planned or standing', () => {

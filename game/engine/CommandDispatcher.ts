@@ -16,6 +16,7 @@ import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structur
 import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
+import { stationLand } from '../core/reach';
 import { NEEDED_TO_GROW } from '../core/milestones';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
@@ -465,6 +466,8 @@ export interface ActionPlan {
   readonly tracksRemoved: number;
   /** For Rail and Central Station, see railForecast. Null for every other tool and where the action changes nothing. */
   readonly rail: RailForecast | null;
+  /** A Central Station that would halve no traffic: other stations reach every busy road that it reaches. */
+  readonly eased: boolean;
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
   /** With 'building': only yards are in the way, which can go without their buildings. The use of the first one, else null. */
@@ -552,6 +555,13 @@ function railForecast(tool: Tool, tiles: readonly TileCoord[], world: World): Ra
   };
 }
 
+/** See ActionPlan.eased. */
+function isEased(footprint: readonly TileCoord[], world: World): boolean {
+  const { fresh, shared } = stationLand(world, { id: -1, type: 'central_station', footprint, anchor: footprint[0] });
+  const isBusy = ({ x, y }: TileCoord) => world.getTrafficMap().getCongestion(x, y) > 0;
+  return !fresh.some(isBusy) && (fresh.length === 0 || shared.some(isBusy));
+}
+
 /**
  * What is left after `count` buildings of `type` for `cost`, if the city could not go on with it: no month adds to it, and once
  * the next one is paid it is less than leastToStart. A landmark comes too late for that: its city has long earned a living.
@@ -622,6 +632,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     ],
     tracksRemoved: commands.filter((c) => c.kind === 'track' && !c.on).length,
     rail: reason === null ? railForecast(tool, tiles, world) : null,
+    eased: reason === null && tool === Tool.CENTRAL_STATION && isEased(preview.pathTiles, world),
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,

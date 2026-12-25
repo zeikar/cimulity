@@ -10,6 +10,7 @@ import type { BuildingView, TerrainView } from './cityView';
 import type { TileCoord } from '../types/coordinates';
 import { outlineLoops } from './areaOutline';
 import type { Drawn } from './BuildingOutline';
+import type { DataView } from './dataView';
 import { projectTileCornerScreen } from './IsoTransform';
 import { ReachRims } from './ReachRims';
 import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
@@ -34,7 +35,8 @@ export class ReachRenderer {
 
   private readonly rims: ReachRims;
 
-  constructor(private readonly container: Container, buildingContainer: Container) {
+  /** `above` lies over the buildings, `container` below them. */
+  constructor(private readonly container: Container, buildingContainer: Container, private readonly above: Container) {
     this.rims = new ReachRims(buildingContainer);
   }
 
@@ -55,16 +57,20 @@ export class ReachRenderer {
     else this.rims.render(this.reach.buildings, BUILDINGS[this.reach.harms ? 'harm' : 'good'].rim, drawn, lineScale);
   }
 
-  /** `lineScale` widens the line on a map zoomed out. The reach is in tiles of core. */
-  render(terrain: TerrainView, rev: number, lineScale: number, turn: Turn): void {
+  /**
+   * `lineScale` widens the line on a map zoomed out. The reach is in tiles of core. A tint would change the colours of a data
+   * view, so there nothing shows but in Traffic a line round the land where a station would be the first to halve it. It lies
+   * over the buildings: they are low there, and behind them it would be in pieces.
+   */
+  render(terrain: TerrainView, rev: number, lineScale: number, turn: Turn, view: DataView): void {
     const { reach } = this;
-    const now = [reach, rev, lineScale];
+    const now = [reach, rev, lineScale, view];
     if (now.every((value, i) => value === this.drawn[i])) return;
     this.drawn = now;
     this.meshes.forEach(destroyQuadMesh);
     this.meshes = [];
     this.line.clear();
-    if (reach === null) return;
+    if (reach === null || (view !== 'none' && view !== 'traffic')) return;
 
     const color = reach.harms ? COLORS.harm : COLORS.good;
     const corners = (tile: TileCoord): Quad => {
@@ -76,9 +82,10 @@ export class ReachRenderer {
         projectTileCornerScreen(tile, 'left', leftH),
       ];
     };
-    const [gains, shared] = [reach.gains, reach.shared].map((tiles) => tiles.map((tile) => turn.tile(tile)));
+    const isTraffic = view === 'traffic';
+    const [gains, shared] = (isTraffic ? [reach.fresh ?? [], []] : [reach.gains, reach.shared]).map((tiles) => tiles.map((tile) => turn.tile(tile)));
     for (const [tiles, alpha] of [[gains, GAINS_ALPHA], [shared, SHARED_ALPHA]] as const) {
-      if (tiles.length === 0) continue;
+      if (isTraffic || tiles.length === 0) continue;
       const mesh = quadMesh(tiles.map(corners), color);
       mesh.alpha = alpha;
       this.meshes.push(mesh);
@@ -87,7 +94,8 @@ export class ReachRenderer {
     for (const style of [EDGE, { color, width: LINE_WIDTH, alpha: 1 }]) {
       for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });
     }
-    this.container.addChild(...this.meshes, this.line);
+    if (isTraffic) this.above.addChildAt(this.line, 0);
+    else this.container.addChild(...this.meshes, this.line);
   }
 
   destroy(): void {
