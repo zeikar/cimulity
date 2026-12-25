@@ -5,13 +5,14 @@
  * to core. Tools never mutate core directly.
  *
  * `TileWriteCommand`      — write a tile at a grid coordinate
- * `VertexEditCommand`    — set terrain vertex heights in deterministic order
+ * `VertexEditCommand`    — set terrain vertex heights, all together
  * `PlaceStructureCommand` — place a power plant, water tower, police station, fire station, hospital, school, or park anchored at (x, y)
  * `RemoveStructureCommand`— atomically remove a structure by id
  * `TrackCommand`          — lay or remove the track over one tile
  * `ToolCommand`           — discriminated union of the above
  */
 
+import type { VertexWrite } from '../core/Terrain';
 import type { Tile } from '../core/Tile';
 
 /**
@@ -27,11 +28,7 @@ export interface TileWriteCommand {
 export interface VertexEditCommand {
   readonly kind: 'vertex-edit';
   readonly direction: 'up' | 'down' | 'level';
-  readonly writes: ReadonlyArray<{
-    readonly vx: number;
-    readonly vy: number;
-    readonly height: number;
-  }>;
+  readonly writes: readonly VertexWrite[];
 }
 
 /**

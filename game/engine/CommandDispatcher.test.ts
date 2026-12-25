@@ -748,6 +748,15 @@ describe('CommandDispatcher applyCommands invariant throws', () => {
     const cmd = { kind: 'remove-structure' as const, structureId: 999 };
     expect(() => applyCommands([cmd], world)).toThrow(/invariant/i);
   });
+
+  it('a vertex-edit that breaks the step throws before anything is paid or built', () => {
+    const world = makeWorld();
+    const before = serializeWorld(world);
+    const ground = { kind: 'vertex-edit' as const, direction: 'level' as const, writes: [{ vx: 1, vy: 1, height: 2 }, { vx: 4, vy: 4, height: 5 }] };
+    const road = { kind: 'tile' as const, x: 0, y: 0, tile: createTile(0, 0, TileType.ROAD) };
+    expect(() => applyCommands([road, ground], world)).toThrow(/invariant/i);
+    expect(serializeWorld(world)).toBe(before);
+  });
 });
 
 describe('planAction preview of a click', () => {

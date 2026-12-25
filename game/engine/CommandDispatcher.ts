@@ -23,13 +23,12 @@ import { contains } from '../core/buildingFootprint';
 import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 import { TileType, createTile, isZoneType } from '../core/Tile';
-import { SEA_LEVEL, tilesTouchingVertex } from '../core/Terrain';
+import { SEA_LEVEL, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
 import { levelFlattens, levelHold, roadHold } from '../tools/groundHold';
 import type { GroundHold } from '../tools/groundHold';
-import type { VertexEditCommand } from '../tools/ToolCommand';
 
 /**
  * Single place tool→path mapping lives. Each drag tool owns its own path
@@ -73,24 +72,12 @@ function pathForTool(
 }
 
 /**
- * Every tile with a corner that moves, neighbours outside the drag included, in the order of applyCommands' changedTiles.
- * All are paid for: with free neighbours, clicking every second tile would cost a quarter.
- */
-function reshapedTiles(cmd: VertexEditCommand, world: World): TileCoord[] {
-  const terrain = world.getTerrain();
-  const tiles = new Map<string, TileCoord>();
-  for (const { vx, vy } of cmd.writes) {
-    for (const [x, y] of tilesTouchingVertex(vx, vy, terrain.getWidth(), terrain.getHeight())) tiles.set(tileKey(x, y), { x, y });
-  }
-  return [...tiles.values()];
-}
-
-/**
  * Cost for a single command, keyed on the tile type being written.
  * DIRT is the tile bulldoze writes for both ROAD→DIRT and ZONE→DIRT clears,
  * so BULLDOZE_COST is charged for any bulldoze command regardless of the
  * source tile type. Zone types share ZONE_COST when being placed.
- * A vertex edit pays for every tile it reshapes.
+ * A vertex edit pays for every tile it reshapes, neighbours outside the drag included: with free
+ * neighbours, clicking every second tile would cost a quarter.
  *
  * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. A central
  * station's price counts the stations standing before the batch, and no batch places two: only parks
@@ -99,7 +86,7 @@ function reshapedTiles(cmd: VertexEditCommand, world: World): TileCoord[] {
  * happens at the tool layer, so one plant cannot be billed twice.
  */
 function commandCost(cmd: ToolCommand, world: World): number {
-  if (cmd.kind === 'vertex-edit') return reshapedTiles(cmd, world).length * terrainPrice(world.getMilestone(), world.getPopulation());
+  if (cmd.kind === 'vertex-edit') return tilesTouching(cmd.writes, world.getTerrain().getWidth(), world.getTerrain().getHeight()).length * terrainPrice(world.getMilestone(), world.getPopulation());
   if (cmd.kind === 'place-structure') return structureCost(cmd.structureType, centralStationCount(world.getStructureMap().iterStructures()));
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
@@ -187,6 +174,10 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
 
   const total = commands.reduce((s, c) => s + commandCost(c, world), 0);
   if (whyNotPaid(commands, total, world) !== null) return { changedTiles: [], affectedTiles: [], removedBuildingIds: [], cutBuildingIds: [] };
+  // The builders give only legal ground. Checked before anything is paid, because a road on ground that did not move would not load again.
+  if (commands.some((c) => c.kind === 'vertex-edit' && !world.getTerrain().canPlayerSetVertexHeights(c.writes))) {
+    throw new Error('invariant: a vertex-edit command makes an illegal step between two corners');
+  }
   // Less than the total only for a removal-only batch (see the JSDoc above). Never call trySpend(0).
   const charge = Math.min(total, world.getMoney());
   if (charge > 0) world.trySpend(charge);
@@ -216,11 +207,10 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
     if (cmd.kind === 'vertex-edit') {
       const terrain = world.getTerrain();
       const convertedDirt = new Set<string>();
-      for (const write of cmd.writes) {
-        const prevHeight = terrain.getVertexHeight(write.vx, write.vy);
-        const changed = terrain.setPlayerVertexHeight(write.vx, write.vy, write.height);
-        if (!changed) continue;
-
+      const before = cmd.writes.map(({ vx, vy }) => terrain.getVertexHeight(vx, vy));
+      terrain.setPlayerVertexHeights(cmd.writes);
+      for (const [i, write] of cmd.writes.entries()) {
+        const prevHeight = before[i];
         for (const [tx, ty] of tilesTouchingVertex(write.vx, write.vy, terrain.getWidth(), terrain.getHeight())) {
           pushChanged(tx, ty);
 
@@ -569,7 +559,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
     offRoad = NEEDED_TO_GROW.includes(tool) && !touchesRoad(world.getMap(), footprint);
   }
-  const reshaped = commands.flatMap((c) => (c.kind === 'vertex-edit' ? reshapedTiles(c, world) : []));
+  const reshaped = commands.flatMap((c) => (c.kind === 'vertex-edit' ? tilesTouching(c.writes, world.getTerrain().getWidth(), world.getTerrain().getHeight()) : []));
   if (reshaped.length > 0) preview = { ...preview, pathTiles: reshaped };
 
   let reason: ActionPlan['reason'];

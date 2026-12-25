@@ -1,3 +1,5 @@
+import type { TileCoord } from "../types/coordinates";
+
 export type HeightMode = "vertex-smooth";
 
 export type BaseTerrain = "grass" | "water" | "sand" | "rock";
@@ -77,6 +79,15 @@ export function tilesTouchingVertex(
     if (tx >= 0 && ty >= 0 && tx < width && ty < height) out.push([tx, ty]);
   }
   return out;
+}
+
+/** Every tile with a corner in `writes`, neighbours of the action included, once each and in the order of the writes. */
+export function tilesTouching(writes: readonly VertexWrite[], width: number, height: number): TileCoord[] {
+  const tiles = new Map<number, TileCoord>();
+  for (const { vx, vy } of writes) {
+    for (const [x, y] of tilesTouchingVertex(vx, vy, width, height)) tiles.set(y * width + x, { x, y });
+  }
+  return [...tiles.values()];
 }
 
 export function projectTileHeightsToVertexHeights(tileHeights: number[][]): number[][] {
@@ -179,28 +190,33 @@ export class Terrain {
   }
 
   canPlayerSetVertexHeight(vx: number, vy: number, newHeight: number): boolean {
-    if (!this.inVertexBounds(vx, vy)) return false;
-    if (!Number.isInteger(newHeight)) return false;
-    if (newHeight < 0) return false;
-    if (newHeight > MAX_ELEVATION) return false;
-
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const nvx = vx + dx;
-        const nvy = vy + dy;
-        if (!this.inVertexBounds(nvx, nvy)) continue;
-        const neighborHeight = this.data.vertexHeights[nvy][nvx];
-        if (Math.abs(neighborHeight - newHeight) > MAX_PLAYER_SLOPE_DELTA) return false;
-      }
-    }
-
-    return true;
+    return this.canPlayerSetVertexHeights([{ vx, vy, height: newHeight }]);
   }
 
   setPlayerVertexHeight(vx: number, vy: number, newHeight: number): boolean {
-    if (!this.canPlayerSetVertexHeight(vx, vy, newHeight)) return false;
-    this.data.vertexHeights[vy][vx] = newHeight;
+    return this.setPlayerVertexHeights([{ vx, vy, height: newHeight }]);
+  }
+
+  /** Whether all of `writes` together leave every corner legal and within the step of its neighbours. */
+  canPlayerSetVertexHeights(writes: readonly VertexWrite[]): boolean {
+    const columns = this.data.width + 1;
+    const after = new Map(writes.map(({ vx, vy, height }) => [vy * columns + vx, height]));
+    return writes.every(({ vx, vy, height }) => {
+      if (!this.inVertexBounds(vx, vy) || !Number.isInteger(height) || height < SEA_LEVEL || height > MAX_ELEVATION) return false;
+      for (let y = Math.max(0, vy - 1); y <= Math.min(this.data.height, vy + 1); y++) {
+        for (let x = Math.max(0, vx - 1); x <= Math.min(this.data.width, vx + 1); x++) {
+          const beside = after.get(y * columns + x) ?? this.data.vertexHeights[y][x];
+          if (Math.abs(beside - height) > MAX_PLAYER_SLOPE_DELTA) return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  /** Move corners together, or none of them: one after the other, a legal end could pass through a step that is too high. */
+  setPlayerVertexHeights(writes: readonly VertexWrite[]): boolean {
+    if (!this.canPlayerSetVertexHeights(writes)) return false;
+    for (const { vx, vy, height } of writes) this.data.vertexHeights[vy][vx] = height;
     this.onMutate?.();
     return true;
   }

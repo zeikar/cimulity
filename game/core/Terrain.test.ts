@@ -7,6 +7,7 @@ import {
   SEA_LEVEL,
   projectTileHeightsToVertexHeights,
   tileVertices,
+  tilesTouching,
   tilesTouchingVertex,
 } from "./Terrain";
 
@@ -49,6 +50,12 @@ describe("coordinate helpers", () => {
     );
     expect(tilesTouchingVertex(5, 5, 5, 5)).toEqual([[4, 4]]);
   });
+
+  it("tilesTouching names a tile once, also on a map that is no square", () => {
+    const at = (vx: number, vy: number) => ({ vx, vy, height: 1 });
+    expect(tilesTouching([at(0, 0), at(1, 0), at(3, 2)], 3, 2)).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 1 }]);
+    expect(tilesTouching([], 3, 2)).toEqual([]);
+  });
 });
 
 describe("vertex reads and writes", () => {
@@ -78,6 +85,31 @@ describe("vertex reads and writes", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(t.setPlayerVertexHeight(1, 1, MAX_ELEVATION + 1)).toBe(false);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("corners that move together reach a legal end that no order of single moves reaches", () => {
+    const t = new Terrain(1, 1);
+    // From 1 to 8: any corner that goes first stands 7 above the others.
+    const writes = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([vx, vy]) => ({ vx, vy, height: MAX_ELEVATION }));
+    for (const { vx, vy, height } of writes) expect(t.canPlayerSetVertexHeight(vx, vy, height)).toBe(false);
+    const spy = vi.fn();
+    t.setOnMutate(spy);
+    expect(t.setPlayerVertexHeights(writes)).toBe(true);
+    for (const { vx, vy } of writes) expect(t.getVertexHeight(vx, vy)).toBe(MAX_ELEVATION);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("one illegal corner keeps all of them where they are", () => {
+    const good = { vx: 0, vy: 0, height: 2 };
+    for (const bad of [{ vx: 2, vy: 2, height: 5 }, { vx: 2, vy: 2, height: 1.5 }, { vx: 2, vy: 2, height: -1 }, { vx: 2, vy: 2, height: MAX_ELEVATION + 1 }, { vx: 4, vy: 0, height: 1 }]) {
+      const t = new Terrain(3, 3);
+      const spy = vi.fn();
+      t.setOnMutate(spy);
+      expect(t.canPlayerSetVertexHeights([good, bad])).toBe(false);
+      expect(t.setPlayerVertexHeights([good, bad])).toBe(false);
+      expect(t.getVertexHeight(0, 0)).toBe(1);
+      expect(spy).not.toHaveBeenCalled();
+    }
   });
 });
 
