@@ -62,7 +62,9 @@ export class LitPictures<Name extends string> {
 
   /** One picture goes while the other comes. Only the next `show` paints it. */
   cross(name: Name, from: Texture, to: Texture, t: number): void {
-    const place = this.places.get(name)!;
+    const place = this.places.get(name);
+    // Its summer file did not load.
+    if (!place) return;
     place.below.texture = from;
     place.below.alpha = Math.min(1, 2 - 2 * t);
     if (t > 0 && !place.above) {

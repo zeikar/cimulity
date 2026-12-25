@@ -8,6 +8,7 @@ import { DepthOrder } from './depthOrder';
 import { LitPictures } from './LitPictures';
 import { screenToTileRaw, tileToScreenWithHeight } from './IsoTransform';
 import { Turn, type Direction } from './turn';
+import * as faceTexture from './visuals/polygon/faceTexture';
 
 const SIZE = 24;
 
@@ -163,6 +164,15 @@ describe('DecorationRenderer', () => {
     expect(count(true, true).slice(1)).toEqual([0, 0]);
     power.mockRestore();
     pictures.mockRestore();
+  });
+
+  it('shows a season also without a picture that did not load', () => {
+    const missing = vi.spyOn(faceTexture, 'getGroundSprite').mockImplementation((name) => (name === 'bush' ? null : new Texture()));
+    const renderer = new DecorationRenderer(new Container(), { render: () => {} } as unknown as Renderer);
+    missing.mockRestore();
+    // As if the season had a picture of it.
+    for (const t of [0, 0.5]) expect(() => renderer.showSeason({ from: 'spring', to: 'summer', t })).not.toThrow();
+    renderer.destroy();
   });
 
   it('does not fade a tree that takes the place of a lamp', () => {
