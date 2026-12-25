@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_COLORS, TRAFFIC_RAMP, greyGround } from './dataViewColors';
-import { Container, type Graphics } from 'pixi.js';
-import { PREVIEW_OUTLINE, SelectionRenderer } from './SelectionRenderer';
+import { Container, Polygon, type Graphics } from 'pixi.js';
+import type { VertexWrite } from '../core/Terrain';
+import { tileToScreenWithHeight } from './IsoTransform';
+import { ARROW, HOVER_COLOR, PREVIEW_OUTLINE, SELECTED_COLOR, SelectionRenderer } from './SelectionRenderer';
+import { Turn, type Direction } from './turn';
 import { LOT_ALPHA } from './overlays/DataViewOverlay';
 import { contrast, GROUND, groundOf, over } from './groundTestColors';
 import { BRIGHTEST, DARKEST } from './visuals/lighting';
@@ -13,7 +16,7 @@ describe('SelectionRenderer', () => {
     const renderer = new SelectionRenderer(container);
     /** Of all that is drawn, how many fills and strokes have that colour. */
     const dark = (rejectedTiles: { x: number; y: number }[], affectedFootprintTiles: { x: number; y: number }[] = []) => {
-      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, muted: false, standardColor: 0x00ff00 });
+      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, ground: [], muted: false, standardColor: 0x00ff00 });
       const drawn = (container.children as Graphics[]).flatMap(({ context }) => context.instructions)
         .filter(({ action, data }) => action !== 'texture' && data.style.color === 0x8c1d18);
       return ['fill', 'stroke'].map((action) => drawn.filter((instruction) => instruction.action === action).length);
@@ -26,6 +29,98 @@ describe('SelectionRenderer', () => {
     expect(dark([], [{ x: 2, y: 1 }])).toEqual([0, 1]);
     expect(dark([{ x: 2, y: 1 }], [{ x: 2, y: 1 }, { x: 3, y: 1 }])).toEqual([stripes, 1]);
     renderer.destroy();
+  });
+});
+
+describe('the ground as it will be', () => {
+  const SIZE = { width: 5, height: 4 };
+  const TOOL = 0x00ff00;
+  /** Level ground at 2, and what a renderer draws on it from one side. */
+  const onGround = (direction: Direction, zoom = 1) => {
+    const container = new Container();
+    const renderer = new SelectionRenderer(container);
+    const turn = new Turn(direction, SIZE.width, SIZE.height);
+    renderer.refreshIfDirty(1, zoom, () => ({ topH: 2, rightH: 2, bottomH: 2, leftH: 2 }), turn);
+    const drawn = () => (container.children as Graphics[]).flatMap(({ context }) => context.instructions).flatMap((instruction) => {
+      if (instruction.action === 'texture') return [];
+      const { style, path } = instruction.data;
+      return [{ action: instruction.action, color: style.color, shapes: path.shapePath.shapePrimitives.map(({ shape }) => shape) }];
+    });
+    /** Every point of the polygons of a colour. */
+    const points = (color: number, action = 'fill') => drawn().filter((d) => d.color === color && d.action === action)
+      .flatMap(({ shapes }) => shapes).flatMap((shape) => (shape instanceof Polygon ? [shape.points] : []))
+      .flatMap((flat) => flat.flatMap((x, i) => (i % 2 === 0 ? [`${x},${flat[i + 1]}`] : [])));
+    const at = (vx: number, vy: number, height: number) => {
+      const { x, y } = tileToScreenWithHeight(turn.point({ x: vx, y: vy }), height);
+      return `${x},${y}`;
+    };
+    return { renderer, turn, drawn, points, at };
+  };
+  const preview = (ground: VertexWrite[], standardTiles = [{ x: 1, y: 1 }]) =>
+    ({ standardTiles, rejectedTiles: [], affectedFootprintTiles: [], ground, muted: false, standardColor: TOOL });
+  const UP = { vx: 2, vy: 1, height: 4 };
+  const DOWN = { vx: 1, vy: 2, height: 1 };
+
+  it.each([0, 1, 2, 3] as const)('lies under fill, outline and arrows, seen from side %i', (direction) => {
+    const { renderer, points, at, drawn } = onGround(direction);
+    renderer.setDragPreview(preview([UP, DOWN]));
+    const corners = [at(1, 1, 2), at(2, 1, 4), at(2, 2, 2), at(1, 2, 1)].sort();
+    expect(points(TOOL).sort()).toEqual(corners);
+    expect([...new Set(points(PREVIEW_OUTLINE[1].color, 'stroke'))].sort()).toEqual(corners);
+    // An arrow ends at the new height of its corner, in the colour of its way.
+    expect(points(ARROW.up)).toContain(at(2, 1, 4));
+    expect(points(ARROW.up)).not.toContain(at(1, 2, 1));
+    expect(points(ARROW.down)).toContain(at(1, 2, 1));
+    // The six tiles beside the action that share those corners.
+    const beside = drawn().filter(({ action, shapes }) => action === 'stroke' && shapes.length === 1).length - PREVIEW_OUTLINE.length;
+    expect(beside).toBe(6);
+    renderer.destroy();
+  });
+
+  it('is not that of the hovered and the selected tile', () => {
+    const { renderer, points, at } = onGround(0);
+    renderer.setDragPreview(preview([UP, DOWN]));
+    renderer.setHover({ x: 1, y: 1 });
+    renderer.setSelected({ x: 1, y: 1 });
+    const now = [at(1, 1, 2), at(2, 1, 2), at(2, 2, 2), at(1, 2, 2)];
+    expect(points(SELECTED_COLOR, 'stroke')).toEqual(now);
+    expect(points(HOVER_COLOR, 'stroke')).toEqual(expect.arrayContaining(now));
+    renderer.destroy();
+  });
+
+  it('has no arrow and no earth where nothing moves, and none are left when it goes', () => {
+    const { renderer, points, drawn } = onGround(0);
+    renderer.setDragPreview(preview([]));
+    expect(points(ARROW.up)).toEqual([]);
+    expect(drawn()).toHaveLength(1 + PREVIEW_OUTLINE.length);
+    renderer.setDragPreview(preview([UP]));
+    renderer.clearDragPreview();
+    expect(drawn()).toEqual([]);
+    renderer.destroy();
+  });
+
+  it('is told by three fills, however many corners move: strokes would hold up the first frame', () => {
+    const { renderer, drawn } = onGround(0);
+    const every = Array.from({ length: 30 }, (_, i) => ({ vx: i % 6, vy: Math.floor(i / 6), height: i % 2 ? 1 : 3 }));
+    renderer.setDragPreview(preview(every, Array.from({ length: 20 }, (_, i) => ({ x: i % 5, y: Math.floor(i / 5) }))));
+    expect(drawn().filter(({ action }) => action === 'stroke')).toHaveLength(PREVIEW_OUTLINE.length);
+    expect(drawn().slice(-3).map(({ action, color, shapes }) => [action, color, shapes.length])).toEqual([
+      ['fill', ARROW.edge, 60], ['fill', ARROW.up, 30], ['fill', ARROW.down, 30],
+    ]);
+    renderer.destroy();
+  });
+
+  it('from far has one arrow for its neighbours: the longest, and one for each way', () => {
+    const { renderer, points, at } = onGround(0, 0.25);
+    renderer.setDragPreview(preview([{ vx: 2, vy: 2, height: 3 }, { vx: 3, vy: 2, height: 5 }, { vx: 3, vy: 3, height: 1 }]));
+    expect(points(ARROW.up)).toHaveLength(3);
+    expect(points(ARROW.up)).toContain(at(3, 2, 5));
+    expect(points(ARROW.down)).toContain(at(3, 3, 1));
+    renderer.destroy();
+  });
+
+  it.each([['up', ARROW.up], ['down', ARROW.down]])('shows an arrow %s on its dark edge', (_, color) => {
+    expect(contrast(color, ARROW.edge)).toBeGreaterThanOrEqual(3);
   });
 });
 

@@ -5,12 +5,16 @@
  */
 
 import { Container, Graphics } from 'pixi.js';
-import { projectTileCornerScreen } from './IsoTransform';
+import { projectTileCornerScreen, tileToScreenWithHeight } from './IsoTransform';
+import { ELEVATION_HEIGHT, tilesTouching, tileVertices } from '../core/Terrain';
+import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { CornerHeights } from './terrain/tileCornerHeights';
 import { outlineLoops } from './areaOutline';
 import { hatching } from './hatching';
 import { NOT_TURNED, type Turn } from './turn';
+import { planDiamondShading } from './visuals/polygon/diamondShading';
+import { shadeColor } from './visuals/polygon/cubePalette';
 
 const REJECT_COLOR = 0xff3b30;
 const MARK_COLOR = 0xffd23f;
@@ -39,8 +43,14 @@ const REJECT_OUTLINE = [
   { color: 0xffffff, width: 5, alpha: 1 },
   { color: HATCHING.color, width: 2.4, alpha: 1 },
 ] as const;
+/** Bare earth: a tile beside the action that tilts with it. `relief`: power of the light on its slope, stronger than on ground, because it shows through. */
+const EARTH = { color: 0xd9a55b, alpha: 0.7, relief: 1.5 } as const;
+/** A corner that moves, from its old to its new height: a flat colour cannot show height. White goes up, amber down. */
+export const ARROW = { edge: 0x24323a, up: 0xffffff, down: 0xffc861, stem: 2.5, head: 5, rim: 1.25 } as const;
 
 export interface DragPreviewInput {
+  /** The corners of core that will move: the preview lies on the ground as it will be. */
+  ground: readonly VertexWrite[];
   standardTiles: TileCoord[];
   rejectedTiles: TileCoord[];
   /** Cells belonging to buildings whose entire footprint will be removed by
@@ -60,6 +70,7 @@ export class SelectionRenderer {
   private currentSelected: TileCoord | null = null;
   private currentMarked: ReadonlyArray<TileCoord> = [];
   private currentDragPreview: DragPreviewInput = {
+    ground: [],
     standardTiles: [],
     rejectedTiles: [],
     affectedFootprintTiles: [],
@@ -68,6 +79,8 @@ export class SelectionRenderer {
   };
   /** Latest corner-heights callback injected by refreshIfDirty. Until the first call all ground is at height 0. */
   private getCorners: (x: number, y: number) => CornerHeights = () => ({ topH: 0, rightH: 0, bottomH: 0, leftH: 0 });
+  /** New heights of the corners of the picture (see cornerKey), only while the preview is drawn: hover and selection lie on the real ground. */
+  private planned: ReadonlyMap<number, number> = new Map();
   /** Last terrain revision seen; -1 means never synced. */
   private lastRev: number = -1;
   private turn: Turn = NOT_TURNED;
@@ -131,6 +144,7 @@ export class SelectionRenderer {
    */
   clearDragPreview(): void {
     this.currentDragPreview = {
+      ground: [],
       standardTiles: [],
       rejectedTiles: [],
       affectedFootprintTiles: [],
@@ -172,13 +186,31 @@ export class SelectionRenderer {
   }
 
   private cornerPointsFor(tile: TileCoord): ScreenCoord[] {
-    const c = this.getCorners(tile.x, tile.y);
+    const c = this.cornersFor(tile);
     return [
       projectTileCornerScreen(tile, 'top',    c.topH),
       projectTileCornerScreen(tile, 'right',  c.rightH),
       projectTileCornerScreen(tile, 'bottom', c.bottomH),
       projectTileCornerScreen(tile, 'left',   c.leftH),
     ];
+  }
+
+  private cornersFor(tile: TileCoord): CornerHeights {
+    const { topH, rightH, bottomH, leftH } = this.getCorners(tile.x, tile.y);
+    const [top, right, bottom, left] = tileVertices(tile.x, tile.y).map(([x, y]) => this.planned.get(this.cornerKey(x, y)));
+    return { topH: top ?? topH, rightH: right ?? rightH, bottomH: bottom ?? bottomH, leftH: left ?? leftH };
+  }
+
+  private cornerKey(x: number, y: number): number {
+    return y * (this.turn.width + 1) + x;
+  }
+
+  /** The real height of a corner of the picture. */
+  private heightAt(x: number, y: number): number {
+    const tile = { x: Math.min(x, this.turn.width - 1), y: Math.min(y, this.turn.height - 1) };
+    const { topH, rightH, bottomH, leftH } = this.getCorners(tile.x, tile.y);
+    if (x === tile.x) return y === tile.y ? topH : leftH;
+    return y === tile.y ? rightH : bottomH;
   }
 
   /** Where the picture shows these tiles of core. */
@@ -210,6 +242,13 @@ export class SelectionRenderer {
       [this.currentDragPreview.standardTiles, this.currentDragPreview.rejectedTiles, this.currentDragPreview.affectedFootprintTiles].map((tiles) => this.shown(tiles));
     if (!this.isPreviewing()) return;
 
+    const ground = this.currentDragPreview.ground.map(({ vx, vy, height }): VertexWrite => {
+      const { x, y } = this.turn.point({ x: vx, y: vy });
+      return { vx: x, vy: y, height };
+    });
+    this.planned = new Map(ground.map(({ vx, vy, height }) => [this.cornerKey(vx, vy), height]));
+    this.drawEarth(ground, [...standardTiles, ...rejectedTiles]);
+
     // Pass 2: build deduped reject union (rejectedTiles ∪ affectedFootprintTiles).
     const rejectUnionMap = new Map<string, TileCoord>();
     for (const t of rejectedTiles) rejectUnionMap.set(`${t.x},${t.y}`, t);
@@ -233,6 +272,58 @@ export class SelectionRenderer {
 
     this.drawOutline(this.dragPreviewGraphics, [...filteredStandard, ...rejectUnionMap.values()], PREVIEW_OUTLINE);
     this.drawOutline(this.dragPreviewGraphics, [...rejectUnionMap.values()], REJECT_OUTLINE);
+    this.planned = new Map();
+    this.drawArrows(ground);
+  }
+
+  private drawEarth(ground: readonly VertexWrite[], action: readonly TileCoord[]): void {
+    const own = new Set(action.map(({ x, y }) => `${x},${y}`));
+    for (const tile of tilesTouching(ground, this.turn.width, this.turn.height)) {
+      if (own.has(`${tile.x},${tile.y}`)) continue;
+      const { brightnessNorth, brightnessEast, brightnessSouth, brightnessWest } = planDiamondShading(this.cornersFor(tile));
+      // The mean of its two halves: the other two of the four are always 1.
+      const brightness = (brightnessNorth + brightnessEast + brightnessSouth + brightnessWest) / 2 - 1;
+      this.dragPreviewGraphics.poly(this.cornerPointsFor(tile))
+        .fill({ color: shadeColor(EARTH.color, brightness ** EARTH.relief), alpha: EARTH.alpha })
+        .stroke({ ...OUTLINE_EDGE, width: this.lineScale });
+    }
+  }
+
+  /**
+   * Fills and no strokes, all of a colour in one: a drag over the whole map moves thousands of corners, and Pixi needs 50 ms and
+   * more to work out that many round line ends.
+   */
+  private drawArrows(ground: readonly VertexWrite[]): void {
+    const graphics = this.dragPreviewGraphics;
+    const head = ARROW.head * this.lineScale;
+    const half = (ARROW.stem * this.lineScale) / 2;
+    // Below zoom 0.5 the arrows would grow into one another, so the longest of a few neighbours stands for all that go its way.
+    const every = Math.ceil(this.lineScale / 2);
+    const longest = new Map<string, { corner: VertexWrite; steps: number }>();
+    for (const corner of ground) {
+      const steps = corner.height - this.heightAt(corner.vx, corner.vy);
+      const key = `${Math.floor(corner.vx / every)},${Math.floor(corner.vy / every)},${steps > 0}`;
+      if (Math.abs(steps) > Math.abs(longest.get(key)?.steps ?? 0)) longest.set(key, { corner, steps });
+    }
+    const arrows = [...longest.values()].map(({ corner, steps }) => {
+      const { x, y: tip } = tileToScreenWithHeight({ x: corner.vx, y: corner.vy }, corner.height);
+      const way = steps > 0 ? -1 : 1;
+      // Zoomed out, a step is shorter than the head: the arrow then starts beyond the old height.
+      const length = Math.max(Math.abs(steps) * ELEVATION_HEIGHT, head * 2);
+      return { x, tip, way, neck: tip - way * head * 1.3, foot: tip - way * length };
+    });
+    const paint = (some: typeof arrows, color: number, rim: number) => {
+      if (some.length === 0) return;
+      const wide = head + rim * 1.6;
+      for (const { x, tip, way, neck, foot } of some) {
+        graphics.rect(x - half - rim, Math.min(neck, foot - way * rim), 2 * (half + rim), Math.abs(foot - neck) + rim);
+        graphics.poly([{ x, y: tip + way * rim * 1.6 }, { x: x + wide, y: neck - way * rim }, { x: x - wide, y: neck - way * rim }]);
+      }
+      graphics.fill({ color });
+    };
+    paint(arrows, ARROW.edge, ARROW.rim * this.lineScale);
+    paint(arrows.filter(({ way }) => way < 0), ARROW.up, 0);
+    paint(arrows.filter(({ way }) => way > 0), ARROW.down, 0);
   }
 
   private drawDragTiles(tiles: TileCoord[], color: number, alpha: number): void {
