@@ -353,6 +353,21 @@ describe('PointerHandler — gestures', () => {
     }
   });
 
+  it('a hand that trembles onto the next tile while it builds hovers that tile, where the next press acts', () => {
+    for (const tool of ['draws', 'pans'] as const) {
+      const { calls, at, mouse } = setup(tool);
+      calls.onTileClick.mockReturnValue(true);
+      const [[x, y], [nextX, nextY]] = [at(5, 5), at(6, 5)];
+      const [edgeX, edgeY] = [(x + nextX) / 2, (y + nextY) / 2];
+      mouse('pointermove', [edgeX - 3, edgeY], { buttons: 0 });
+      mouse('pointerdown', [edgeX - 3, edgeY]);
+      mouse('pointermove', [edgeX + 3, edgeY]);
+      mouse('pointerup', [edgeX + 3, edgeY]);
+      expect(calls.onTileClick.mock.calls.map(([tile]) => tile)).toEqual([{ x: 5, y: 5 }]);
+      expect(calls.onTileHover.mock.calls).toEqual([[{ x: 5, y: 5 }], [{ x: 6, y: 5 }]]);
+    }
+  });
+
   it('a drag with a drawing tool previews, then builds on release and does not move the map', () => {
     const { handler, canvas, camera, calls, at, mouse } = setup('draws');
     mouse('pointerdown', at(5, 5));
