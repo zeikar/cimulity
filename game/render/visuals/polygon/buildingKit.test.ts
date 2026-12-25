@@ -138,6 +138,11 @@ describe('snow', () => {
     for (const draw of plants) expect((['normal', 'unpowered', 'derelict'] as const).map((condition) => snowOf(draw, condition).length)).toEqual([0, 0, 1]);
   });
 
+  it('has no light of its own on a sign, or it would lie there in summer too', () => {
+    const snow = snowOf((k) => k.shining(() => k.prop(RECT, 20, 8, 0xffffff, 0xffffff)));
+    expect(snow.map(({ lit, below }) => [lit, below.lit])).toEqual([[undefined, true]]);
+  });
+
   it('comes to all of a building at once, and to a city in every group', () => {
     const groups = Array.from({ length: 80 }, (_, seed) => new Set(snowOf((k) => k.hip(RECT, 20, 8, 0xffffff), 'normal', seed).map(({ snow }) => snow)));
     expect(groups.every(({ size }) => size === 1)).toBe(true);

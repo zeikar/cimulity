@@ -197,11 +197,11 @@ export class BuildingKit {
     for (const shape of this.shapes.slice(from)) shape.front = front;
   }
 
-  /** What has a light of its own at night, in the colours of the day: a beacon, a sign. */
+  /** What has a light of its own at night, in the colours of the day: a beacon, a sign. Snow on it has none: it comes and goes with the season. */
   shining(draw: () => void): void {
     const from = this.shapes.length;
     draw();
-    if (this.condition === 'normal') for (const shape of this.shapes.slice(from)) shape.lit = true;
+    if (this.condition === 'normal') for (const shape of this.shapes.slice(from)) if (shape.snow === undefined) shape.lit = true;
   }
 
   /** Is there a lamp at night behind a window with this `roll` in 0..1? Behind all that are bright by day, the first `share` of them, and others until `LIT_SHARE` are lit. */
