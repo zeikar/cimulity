@@ -71,7 +71,7 @@ describe('colours that must be told apart, also without red and green', () => {
   });
 
   it.each(DARK)('at %d o\'clock', (hour) => {
-    const { built, ground } = daylightAt(hour);
+    const { built, ground, water } = daylightAt(hour);
     const [onWall, onGround] = [(color: number) => times(color, isLeafy(color) ? ground : built), (color: number) => times(color, ground)];
     const zones = [home, shop, plant].map(onGround);
     // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
@@ -83,7 +83,9 @@ describe('colours that must be told apart, also without red and green', () => {
     // What the player builds on.
     expect(worst(zones, [onGround(GRASS.base)])).toBeGreaterThan(5);
     expect(worst(zones, [onGround(ZONE_MARK.color)])).toBeGreaterThan(10);
-    expect(worst([zones[1]], [onGround(WATER.base)])).toBeGreaterThan(2);
+    const lake = times(onGround(WATER.base), water);
+    expect(worst([zones[1]], [lake])).toBeGreaterThan(2);
+    expect(worst([lake], [GRASS.base, SAND.base].map(onGround))).toBeGreaterThan(10);
     expect(worst([onGround(ROAD.asphalt)], [onGround(PAVEMENT.base)])).toBeGreaterThan(13);
     expect(apart(onGround(GRASS.base), times(onGround(GRASS.base), 0xe0e0e0))).toBeGreaterThan(4.9);
   });

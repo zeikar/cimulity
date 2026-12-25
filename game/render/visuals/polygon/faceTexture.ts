@@ -63,6 +63,11 @@ const GLOW = { color: [232, 176, 88], cover: 0.4 } as const;
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
 let waterCanvases: HTMLCanvasElement[] = [];
+/** The step on the map now, by day; null before the first one. */
+let waterStep: HTMLCanvasElement | null = null;
+/** The light on water, and the step drawn in it. By day the step itself is on the map. */
+let waterLight = 0xffffff;
+let litWater: CanvasRenderingContext2D | null = null;
 
 /** Smooth at every zoom: the pictures are drawn for zoom 2 and get smaller copies of themselves for the zooms below. */
 const SMOOTH = { scaleMode: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 4 } as const;
@@ -149,10 +154,35 @@ function drawWaterFrames(texture: Texture): HTMLCanvasElement[] {
 
 /** Put frame `frame` into the texture that all water shares, so no tile is drawn again. */
 export function showWaterFrame(frame: number): void {
-  const source = waterTexture?.source;
   const canvas = waterCanvases[frame];
-  if (!source || !canvas || source.resource === canvas) return;
-  source.resource = canvas;
+  if (!canvas || waterStep === canvas) return;
+  waterStep = canvas;
+  paintWater();
+}
+
+/** The same for a new light on water. */
+export function showWaterLight(light: number): void {
+  if (light === waterLight) return;
+  waterLight = light;
+  paintWater();
+}
+
+function paintWater(): void {
+  const source = waterTexture?.source;
+  waterStep ??= waterCanvases[0] ?? null;
+  if (!source || !waterStep) return;
+  if (waterLight === 0xffffff) source.resource = waterStep;
+  else {
+    const { width, height } = waterStep;
+    litWater ??= Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+    if (!litWater) return;
+    litWater.globalCompositeOperation = 'copy';
+    litWater.drawImage(waterStep, 0, 0);
+    litWater.globalCompositeOperation = 'multiply';
+    litWater.fillStyle = `#${waterLight.toString(16).padStart(6, '0')}`;
+    litWater.fillRect(0, 0, width, height);
+    source.resource = litWater.canvas;
+  }
   source.update();
 }
 

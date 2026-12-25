@@ -6,6 +6,7 @@ import type { Container, Mesh } from 'pixi.js';
 import type { TerrainView } from './cityView';
 import { edgeFaces, type EdgeFace } from './mapEdge';
 import { destroyQuadMesh, quadMesh } from './quadMesh';
+import { times } from './visuals/style/daylight';
 import { EARTH, TURF, WATER_CUT } from './visuals/style/groundColors';
 
 /** World px from the upper edge of the cut down to where the roots and dark soil end. */
@@ -30,6 +31,8 @@ const LAYERS = ([['south', 'light'], ['east', 'dark']] as const).flatMap(([side,
 export class MapEdgeRenderer {
   private meshes: Mesh[] = [];
   private lastRev = -1;
+  /** The light on water, over that of the ground. */
+  private water = 0xffffff;
 
   constructor(private readonly container: Container) {}
 
@@ -42,6 +45,12 @@ export class MapEdgeRenderer {
     this.meshes = LAYERS.map(({ side, ground, color, part }) =>
       quadMesh(faces.filter((face) => face.side === side && face.ground === ground).map((face) => part(face.points)), color));
     this.container.addChild(...this.meshes);
+    this.showWaterLight(this.water);
+  }
+
+  showWaterLight(light: number): void {
+    this.water = light;
+    this.meshes.forEach((mesh, i) => { if (LAYERS[i].ground === 'water') mesh.tint = times(LAYERS[i].color, light); });
   }
 
   destroy(): void {

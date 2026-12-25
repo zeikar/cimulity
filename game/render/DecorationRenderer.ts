@@ -9,14 +9,14 @@
  *
  * Shared decoration textures (loaded by faceTexture's preloadFaceTextures) are
  * held for the process lifetime and are NOT destroyed here — see faceTexture.ts
- * for the Assets.load/process-lifetime rationale. Only the per-sprite Sprite
- * objects are destroyed on prune/destroy.
+ * for the Assets.load/process-lifetime rationale. The sprites and the sheet of
+ * these pictures in the light of the day (LitPictures.ts) are.
  *
  * Does NOT destroy buildingContainer — owned by PixiApp.
  */
 
 import { Container, Sprite } from 'pixi.js';
-import type { Texture } from 'pixi.js';
+import type { Renderer, Texture } from 'pixi.js';
 import { TileType, isZoneType } from '@/game/core/Tile';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 import { contains } from '@/game/core/buildingFootprint';
@@ -35,7 +35,8 @@ import {
   STREET_TREE_SCALE, beachObject, landTreesForCell, parkObjectsForCell, parkPlan, pavementObjects, streetTreeForCell, type DecoKind,
 } from './visuals/polygon/decorationPlacement';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
-import { GROUND_LIGHT } from './visuals/style/evening';
+import type { Daylight } from './visuals/style/daylight';
+import { LitPictures } from './LitPictures';
 import { getBenchTexture, getFlowerbedTexture, getGlowTexture, getGreyTexture, getGroundSprite, getTreeTexture } from './visuals/polygon/faceTexture';
 
 function resolveTexture(kind: DecoKind): Texture | null {
@@ -74,6 +75,8 @@ const HALO = { x: 0.6, y: 0.6 };
 const POOL = { x: 2, y: 1 };
 const POOL_Z = SHADOW_Z + 2;
 
+const KINDS = ['tree0', 'tree1', 'tree2', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'flowerbed', 'lamp'] as const satisfies readonly DecoKind[];
+
 /** Between the ground and the buildings, which a view is about more often. */
 const GREY_TINT = 0xe4e4e4;
 
@@ -84,12 +87,24 @@ export class DecorationRenderer {
   private lamps: Sprite[] = [];
   private lampAlpha = 1;
   private grey = false;
-  private evening = false;
+  private readonly pictures: LitPictures<DecoKind | 'lit-lamp' | 'glow'> | null;
   /** Everything that the sprites depend on. */
   private drawnFor = '';
 
-  constructor(buildingContainer: Container) {
+  /** Call it when the pictures are loaded. Without a `renderer` everything has its colours of the day. */
+  constructor(buildingContainer: Container, renderer?: Renderer) {
     this.buildingContainer = buildingContainer;
+    const picture = (name: DecoKind | 'lit-lamp', kind: DecoKind, light: 'ground' | 'lamp') => {
+      const texture = resolveTexture(kind);
+      return texture ? [{ name, texture, light }] : [];
+    };
+    this.pictures = !renderer ? null : new LitPictures(renderer, [
+      ...KINDS.flatMap((kind) => picture(kind, kind, 'ground')), ...picture('lit-lamp', 'lamp', 'lamp'), { name: 'glow', texture: getGlowTexture(), light: 'glow' },
+    ]);
+  }
+
+  showDaylight(light: Daylight): void {
+    this.pictures?.show(light);
   }
 
   /** Skips silently when the texture is not loaded, and tries again in the next frame. */
@@ -108,8 +123,8 @@ export class DecorationRenderer {
       this.buildingContainer.addChild(sprite);
       this.byKey.set(key, sprite);
     }
-    sprite.texture = this.grey ? getGreyTexture(tex) : tex;
-    sprite.tint = this.grey ? GREY_TINT : this.evening && !lit ? GROUND_LIGHT : 0xffffff;
+    sprite.texture = this.grey ? getGreyTexture(tex) : this.pictures?.get(lit ? 'lit-lamp' : kind) ?? tex;
+    sprite.tint = this.grey ? GREY_TINT : 0xffffff;
     sprite.scale.set(mirrored ? -scale : scale, scale);
     // Every time, in case terrain elevation changed under the tile.
     sprite.position.set(at.x, at.y);
@@ -127,7 +142,7 @@ export class DecorationRenderer {
     visibleKeys.add(key);
     let glow = this.byKey.get(key);
     if (!glow) {
-      glow = new Sprite({ texture: getGlowTexture(), anchor: 0.5, scale });
+      glow = new Sprite({ texture: this.pictures?.get('glow') ?? getGlowTexture(), anchor: 0.5, scale });
       this.buildingContainer.addChild(glow);
       this.byKey.set(key, glow);
     }
@@ -137,8 +152,8 @@ export class DecorationRenderer {
     this.lamps.push(glow);
   }
 
-  /** `grey`: a data view is on. `evening`: the lamps shine where there is power. */
-  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean, zoom = 1, evening = false): void {
+  /** `grey`: a data view is on. */
+  render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds, grey: boolean, zoom = 1): void {
     const lampAlpha = clamp01((zoom - LAMP_FADE[0]) / (LAMP_FADE[1] - LAMP_FADE[0]));
     if (lampAlpha !== this.lampAlpha) {
       this.lampAlpha = lampAlpha;
@@ -147,12 +162,11 @@ export class DecorationRenderer {
     const core = coreOf(world);
     const turn = turnOf(world);
     const rails = core.getRails();
-    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0, evening].join();
+    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0].join();
     if (drawnFor === this.drawnFor) return;
     this.drawnFor = drawnFor;
 
     this.grey = grey;
-    this.evening = evening;
     this.lamps = [];
     const terrain = world.getTerrain();
     const visibleKeys = new Set<string>();
@@ -219,7 +233,7 @@ export class DecorationRenderer {
         });
         for (const { key, kind, u, v, scale } of objects) {
           if (kind !== 'street-tree' && lampAlpha === 0) continue;
-          standAt(key, kind, tile, { x: x + u, y: y + v }, scale, kind === 'lamp' && evening && core.getPowerMap().isPowered(x, y));
+          standAt(key, kind, tile, { x: x + u, y: y + v }, scale, kind === 'lamp' && core.getPowerMap().isPowered(x, y));
         }
         continue;
       }
@@ -255,6 +269,7 @@ export class DecorationRenderer {
     }
     this.byKey.clear();
     this.lamps = [];
+    this.pictures?.destroy();
     // buildingContainer is owned by PixiApp — not destroyed here.
   }
 }
