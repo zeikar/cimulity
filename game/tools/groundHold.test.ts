@@ -106,10 +106,10 @@ describe('ground that is held', () => {
     executeClick(ROAD, { x: 5, y: 4 }, world);
     executeClick(WATER_TOWER, { x: 6, y: 6 }, world);
     expect(planAt(world, ROAD, gap).hold).toMatchObject({ by: 'building', side: 'higher', from: 'road' });
-    // A drag says it of the first tile in its way, not of the last, which something else holds.
     const last = { x: 7, y: 5 };
     expect(planAt(world, ROAD, last).hold).toMatchObject({ by: null, from: 'building' });
-    expect(planAction(ROAD, gap, last, world).hold).toEqual(planAt(world, ROAD, gap).hold);
+    // For a street, what holds one of its tiles is no advice.
+    expect(planAction(ROAD, gap, last, world).hold).toMatchObject({ by: null, from: null, level: 'nowhere', at: gap });
     executeClick(BULLDOZE, { x: 6, y: 6 }, world);
     executeClick(HOMES, { x: 6, y: 6 }, world);
     expect(planAt(world, ROAD, gap).hold).toMatchObject({ by: 'zone', side: 'higher', from: 'road' });
@@ -168,7 +168,7 @@ describe('ground that is held', () => {
     expect(planAt(world, ROAD, gap).reason).toBeNull();
   });
 
-  it('names what holds a later tile of a street, and is nothing where one drag of Level makes the whole street fit', () => {
+  it('sends a street that something holds another way, and is nothing where one drag of Level makes the whole street fit', () => {
     const world = plain(12);
     // Free hills at x 2 and 3, and past them a terrace with a tower beside the street.
     world.getTerrain().unsafeSetVertexHeight(3, 5, 2);
@@ -178,36 +178,13 @@ describe('ground that is held', () => {
     executeClick(WATER_TOWER, { x: 8, y: 6 }, world);
     const { hold, preview } = planAction(ROAD, start, end, world);
     expect(preview.rejected[0]).toEqual({ x: 2, y: 5 });
-    expect(hold).toMatchObject({ from: 'building', at: { x: 7, y: 5 } });
+    expect(hold).toMatchObject({ by: null, from: null, level: 'nowhere', at: { x: 2, y: 5 } });
     executeClick(BULLDOZE, { x: 8, y: 6 }, world);
     executeDrag(LEVEL, start, end, world);
     expect(planAction(ROAD, start, end, world).reason).toBeNull();
   });
 
-  it('speaks of a red tile of a street, not of one before it that fits now and that Level would spoil', () => {
-    const world = plain(12);
-    // The street climbs sideways, which a road can, but for the dip beside the homes.
-    for (let vx = 0; vx <= 12; vx++) for (let vy = 6; vy <= 12; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
-    executeClick(WATER_TOWER, { x: 2, y: 6 }, world);
-    executeClick(HOMES, { x: 9, y: 6 }, world);
-    world.getTerrain().unsafeSetVertexHeight(8, 6, 1);
-    const { hold, preview } = planAction(ROAD, { x: 0, y: 5 }, { x: 10, y: 5 }, world);
-    expect(preview.rejected.map(({ x }) => x)).toEqual([7, 8]);
-    expect(hold).toMatchObject({ from: 'zone', at: { x: 8, y: 5 } });
-  });
-
-  it('names what holds a street also where a cliff holds it first', () => {
-    const world = plain(14);
-    world.getTerrain().unsafeSetVertexHeight(4, 5, 2);
-    world.getTerrain().unsafeSetVertexHeight(5, 4, 5);
-    for (let vx = 10; vx <= 14; vx++) for (let vy = 6; vy <= 14; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
-    executeClick(WATER_TOWER, { x: 10, y: 6 }, world);
-    const start = { x: 0, y: 5 };
-    expect(planAction(ROAD, start, { x: 7, y: 5 }, world).hold).toMatchObject({ by: null, from: null });
-    expect(planAction(ROAD, start, { x: 12, y: 5 }, world).hold).toMatchObject({ from: 'building', at: { x: 9, y: 5 } });
-  });
-
-  it('is true of whole streets on new maps: one drag of Level is enough on open land, and beside zones what holds them is named', () => {
+  it('is true of whole streets on new maps: one drag of Level is enough on open land, beside zones or not, and where it is not, nobody is told so', () => {
     const next = createRng(37);
     const pick = (n: number) => Math.floor(next() * n);
     const seen: Record<string, number> = {};
@@ -228,14 +205,14 @@ describe('ground that is held', () => {
         // Water further on can still be in the way.
         if (hold === null) expect(planAction(ROAD, start, end, world).reason, label).not.toBe('slope');
         else expect(planAction(ROAD, start, end, world).reason, label).toBe('slope');
-        see(hold === null ? 'free' : String(hold.by ?? hold.from));
+        see(hold === null ? 'free' : 'held');
       }
     }
     expect(seen.free).toBeGreaterThan(30);
-    expect(seen.zone).toBeGreaterThan(10);
+    expect(seen.held).toBeGreaterThan(10);
   });
 
-  it('sends nobody to a bulldozer for a tile that is not red: Level begins further on, or the street goes another way', () => {
+  it('sends no street to a bulldozer: Level begins further on, or the street goes another way', () => {
     const next = createRng(41);
     const pick = (n: number) => Math.floor(next() * n);
     const seen = { here: 0, nowhere: 0 };
@@ -253,9 +230,7 @@ describe('ground that is held', () => {
         if (reason !== 'slope' || hold === null) continue;
         const red = preview.rejected.some(({ x, y }) => x === hold.at!.x && y === hold.at!.y);
         const label = `${seed} ${JSON.stringify({ start, end, hold })}`;
-        if (hold.by !== null || hold.from !== null) expect(red, label).toBe(true);
-        if (!hold.level) continue;
-        seen[hold.level]++;
+        seen[hold.level!]++;
         expect(hold, label).toMatchObject({ by: null, from: null });
         if (hold.level === 'nowhere') expect(red, label).toBe(true);
         else {

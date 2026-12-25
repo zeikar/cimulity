@@ -24,7 +24,7 @@ export interface GroundHold {
   readonly from: Holder | null;
   /** One click with this makes the tile fit for a road, so that `by` can stay. */
   readonly click?: Tool.TERRAIN_UP | Tool.TERRAIN_DOWN;
-  /** Nothing holds the red tiles of the street, but Level dragged along all of it would spoil one that fits now: begin it at `at`, or build elsewhere. */
+  /** Only for a street, which Level dragged along all of it does not make fit: begin Level at `at`, or build elsewhere. */
   readonly level?: 'here' | 'nowhere';
   /** The tile of a street that it is about, which need not be the first red one. */
   readonly at?: TileCoord;
@@ -94,26 +94,21 @@ function holdOf(world: World, tile: TileCoord): GroundHold {
   };
 }
 
-/** How far along a street Level is tried from. Each try plans a whole drag. */
+/** How far along a street Level is tried from, and up to how many tiles. Each try plans a whole drag, at every move of the pointer. */
 const LATER_STARTS = 6;
+const LATER_START_TILES = 81;
 
 /** For a street too steep for a road; null when one drag with Level from its first tile to its last, or a click on its only one, is enough. */
 export function roadHold(world: World, tiles: readonly TileCoord[]): GroundHold | null {
-  const stuckFrom = (start: TileCoord) => {
+  const fitsFrom = (start: TileCoord) => {
     const after = cornersAfter(world, Tool.TERRAIN_LEVEL, rectDragPath(start, tiles[tiles.length - 1]), start);
-    return tiles.filter((tile) => !isEvenSlope(after(tile)));
+    return tiles.every((tile) => isEvenSlope(after(tile)));
   };
-  const stuck = stuckFrom(tiles[0]);
-  if (stuck.length === 0) return null;
-  const isRed = (tile: TileCoord) => !isEvenSlope(cornerHeights(world, tile));
-  const red = stuck.filter(isRed);
-  if (red.length === 0) {
-    // What holds a tile that fits now is not in the way of the street, so nobody is told to bulldoze it.
-    const later = tiles.slice(1, 1 + LATER_STARTS).find((start) => stuckFrom(start).length === 0);
-    return { by: null, side: null, from: null, level: later ? 'here' : 'nowhere', at: later ?? tiles.find(isRed) };
-  }
-  const holds = red.map((at) => ({ ...holdOf(world, at), at }));
-  return holds.find(({ by, from }) => by !== null || from !== null) ?? holds[0];
+  if (fitsFrom(tiles[0])) return null;
+  if (tiles.length === 1) return { ...holdOf(world, tiles[0]), at: tiles[0] };
+  // What holds one tile is no advice for a street: with that bulldozed, another tile can still be too steep.
+  const later = tiles.length > LATER_START_TILES ? undefined : tiles.slice(1, 1 + LATER_STARTS).find(fitsFrom);
+  return { by: null, side: null, from: null, level: later ? 'here' : 'nowhere', at: later ?? tiles.find((tile) => !isEvenSlope(cornerHeights(world, tile))) };
 }
 
 /** Whether Level, dragged over sloped `tiles` from the first one, makes ground flat for zones or parks, or for one building on all of them. */
