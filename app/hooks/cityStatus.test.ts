@@ -630,12 +630,13 @@ describe('buildings that no road touches', () => {
     expect(city.build([BULLDOZE, 16, 8]).card.notice).toEqual(bad('No road touches: Police. It does nothing yet.'));
   });
 
-  it('share the line with the lost ones, and leave it to money and jobs', () => {
+  it('share the line with the lost ones, come before jobs, and leave it to money', () => {
     const city = village(3).build(...SERVICES);
     expect(city.card.notice).toEqual(bad('Missing: Water Tower. No road touches: Police, Fire, Hospital, School.'));
-    const idle = new City(1).build(STREET, PLANT, [HOMES, 12, 8, 20, 9], ...SERVICES).run(ZONE_GROWTH_INTERVAL);
-    expect(idle.card.notice?.text).toMatch(/^No road touches/);
-    expect(idle.grow(2).card.notice?.text).toMatch(/of workers have no job/);
+    const idle = new City(1).build(STREET, PLANT, [HOMES, 12, 8, 20, 9], SERVICES[0]).grow(4);
+    expect(idle.card.notice).toEqual(bad('No road touches: Police. It does nothing yet.'));
+    // One of the kind that works is enough: then the jobs matter more than the other one.
+    expect(idle.build([Tool.POLICE_STATION, 24, 8]).card.notice?.text).toMatch(/of workers have no job/);
     const poor = new City(1).build(STREET, PLANT, [HOMES, 12, 11], ...SERVICES).grow(1);
     expect(poor.card.notice?.text).toMatch(/^No road touches/);
     poor.world.setMoney(0);

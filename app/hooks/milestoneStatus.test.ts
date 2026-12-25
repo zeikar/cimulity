@@ -52,6 +52,10 @@ describe('milestoneStatus', () => {
     // School is already named by the line for the next tier.
     expect(status(130, 1, { ...all, budgetWarning: null, laborWarning: null }).notice).toEqual({ tone: 'bad', text: 'Buildings cannot grow without: Power Plant.' });
     expect(status(130, 1, { budgetWarning: 'money' }).advice).toBeNull();
+    // One that stands and only lacks a road comes before the jobs, not before the money.
+    const offRoad = ['police_station'] as const;
+    expect(status(130, 1, { laborWarning: 'jobs', offRoad }).notice).toEqual({ tone: 'bad', text: 'No road touches: Police. It does nothing yet.' });
+    expect(status(130, 1, { ...all, offRoad }).notice?.text).toBe('money');
   });
 
   describe('a blackout', () => {

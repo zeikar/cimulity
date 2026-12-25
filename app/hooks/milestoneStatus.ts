@@ -173,15 +173,16 @@ function blackoutText({ dark, total, lostTax, cause }: Blackout, money: number):
 
 /**
  * A blackout comes first: cut roads often cause the other problems, which can also stay true for months.
- * Jobs come before services: without them homes stop at 35 people however many services stand,
- * and with them the same city reaches hundreds.
+ * Jobs come before a lost service: without them homes stop at 35 people however many services stand,
+ * and with them the same city reaches hundreds. But a building that stands only waits for a road, which costs next to
+ * nothing, while its price is paid and its upkeep goes on.
  */
 function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, nextStep, budgetWarning, laborWarning, laborAt }: MilestoneInput): MilestoneStatus['notice'] {
   if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at };
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
-  if (laborWarning !== null) return { tone: 'warn', text: laborWarning, at: laborAt };
+  if (laborWarning !== null && offRoad.length === 0) return { tone: 'warn', text: laborWarning, at: laborAt };
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
   if (offRoad.length === 0 && lost.length === 0) return null;
