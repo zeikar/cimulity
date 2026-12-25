@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { BuildingType } from '../../core/Building';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
+import { structureFootprintSize, type StructureType } from '../../core/StructureMap';
 import { createRng } from '../../core/prng';
+import { DayClock } from '../dayClock';
+import { tileToScreen } from '../IsoTransform';
 import { roadAutoTile } from '../roadAutoTile';
 import type { TilePoint } from '../roadSurface';
-import { NOT_TURNED } from '../turn';
+import { NOT_TURNED, Turn } from '../turn';
+import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
 import { CROSSING, hasCrossing, roadShapes } from '../visuals/polygon/roadDrawing';
 import { CarTraffic, carOpacity, type View } from './carTraffic';
 import { FootTraffic, WALK, pavementsOf, peopleOut, walkerOpacity, type Pavements, type Walker } from './footTraffic';
+import { facing } from './walkerShape';
 
 const FRAME = 1 / 60;
 const EVERYWHERE: View = { left: -10_000, top: -10_000, right: 10_000, bottom: 10_000, zoom: 1 };
@@ -272,21 +277,26 @@ describe('FootTraffic', () => {
     const roads = { width: 21, height: 21, isRoad: streets.isRoad, traffic: (x: number, y: number) => (streets.isRoad(x, y) ? 60 : 0), isAddress: (x: number, y: number) => rows[y]?.[x] === 'S' };
     const [people, cars] = [new FootTraffic(), new CarTraffic()];
     people.plan(streets);
-    let [crossing, waiting, hit, moving, all] = [0, 0, 0, 0, 0];
+    let [crossing, waiting, hit, moving, all, atDoors, hitAtDoors] = [0, 0, 0, 0, 0, 0, 0];
     for (let i = 0; i < 60 * 120; i++) {
-      cars.step(FRAME, roads, EVERYWHERE, NOT_TURNED, (x, y, side) => people.isCrossed(x, y, side));
+      cars.step(FRAME, roads, EVERYWHERE, NOT_TURNED, people);
       people.step(FRAME, EVERYWHERE, NOT_TURNED, 1, (x, y, side) => cars.isClear(x, y, side));
-      for (const { speed } of cars.cars) { all++; if (speed > 0.05) moving++; }
-      for (const { crossing: way, at } of people.walkers) {
-        if (!way) continue;
-        if (!way.isWalking) { waiting++; continue; }
-        crossing++;
+      for (const car of cars.cars) {
+        all++;
+        if (car.speed > 0.05) moving++;
+        if (car.arriving || car.departing) atDoors++;
+      }
+      for (const walker of people.walkers) {
+        const { crossing: way, at } = walker;
+        if (way?.isWalking) crossing++;
+        else if (way) waiting++;
         for (const car of cars.cars) {
           const { front, rear } = car;
+          if (Math.abs(at.x - front.x) > 0.5) continue;
           const [dx, dy] = [(front.x - rear.x) / 0.2, (front.y - rear.y) / 0.2];
           const [px, py] = [at.x - (front.x + rear.x) / 2, at.y - (front.y + rear.y) / 2];
-          // Those that turn into a building cross the pavement, faded.
-          if (carOpacity(car) === 1 && !car.arriving && !car.departing && Math.abs(px * dx + py * dy) < 0.19 && Math.abs(px * dy - py * dx) < 0.1) hit++;
+          if (carOpacity(car) < 0.5 || walkerOpacity(walker) < 0.5 || Math.abs(px * dx + py * dy) > 0.18 || Math.abs(px * dy - py * dx) > 0.09) continue;
+          if (car.arriving || car.departing) hitAtDoors++; else hit++;
         }
       }
     }
@@ -294,6 +304,96 @@ describe('FootTraffic', () => {
     expect(waiting).toBeGreaterThan(100);
     expect(hit).toBe(0);
     expect(moving / all).toBeGreaterThan(0.75);
+    // Somebody can still come round the corner while the car is on its way over the pavement.
+    expect(atDoors).toBeGreaterThan(1000);
+    expect(hitAtDoors / atDoors).toBeLessThan(0.002);
+  });
+
+  it('looks the same way all along a diagonal street, from all four sides', () => {
+    const turns = ([0, 1, 2, 3] as const).map((direction) => new Turn(direction, 24, 24));
+    const across = plan(24, (x, y) => (x === y || x === y + 1 ? '#' : 'H'));
+    for (const rows of [across, across.map((row) => [...row].reverse().join(''))]) {
+      const before = new Map<Walker, { dir: Walker['dir']; faces: string }>();
+      let [straight, turned] = [0, 0];
+      live(town(rows), 20, (people) => {
+        for (const walker of people) {
+          const { dir } = walker;
+          const faces = JSON.stringify(turns.map((turn) => facing(turn.way(dir))));
+          const last = before.get(walker);
+          before.set(walker, { dir, faces });
+          if (!last || dir.x * last.dir.x + dir.y * last.dir.y < 0.9999) continue;
+          straight++;
+          if (faces !== last.faces) turned++;
+        }
+      });
+      expect(straight).toBeGreaterThan(10_000);
+      expect(turned).toBe(0);
+    }
+  });
+
+  it('finds what is in view from every side', () => {
+    const view = { left: -100, right: 100, top: 150, bottom: 300, zoom: 1 };
+    for (const direction of [0, 1, 2, 3] as const) {
+      const turn = new Turn(direction, 40, 21);
+      const people = new FootTraffic();
+      people.plan(town(BLOCKS.map((row) => row.slice(0, 20) + row.slice(0, 20))));
+      people.step(FRAME, view, turn, 1);
+      expect(people.walkers.length).toBeGreaterThan(5);
+      for (const { at } of people.walkers) {
+        const { x, y } = tileToScreen(turn.point(at));
+        expect(Math.abs(x)).toBeLessThan(180);
+        expect(y).toBeGreaterThan(80);
+        expect(y).toBeLessThan(370 + MAX_TERRAIN_LIFT_PX);
+      }
+    }
+  });
+
+  it('nobody vanishes on the road', () => {
+    let ended = 0;
+    live(town(BLOCKS), 120, (people) => {
+      for (const { crossing, left, leaving } of people) {
+        if (!crossing?.isWalking) continue;
+        if (left <= 0) ended++;
+        expect(leaving).toBe(0);
+      }
+    });
+    expect(ended).toBeGreaterThan(10);
+  });
+});
+
+describe('pavementsOf', () => {
+  it('has most people beside stations and shops, few beside works, and none beside what is dark', () => {
+    const world = new World(24, 24, { regenerate: false });
+    const map = world.getMap();
+    const place = (x: number, type: BuildingType) => map.getBuildings().addBuilding({
+      type, anchor: { x, y: 1 }, footprint: [{ x, y: 1 }], level: 1, density: 0, age: 0, frontage: 'S', structureRect: { x, y: 1, w: 1, h: 1 }, abandoned: false,
+    });
+    const build = (type: StructureType, x: number, y: number) => {
+      const { w, h } = structureFootprintSize(type);
+      world.getStructureMap().addStructure({ type, anchor: { x, y }, footprint: Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) })) });
+    };
+    for (let x = 0; x < 20; x++) map.setTile(x, 2, createTile(x, 2, TileType.ROAD));
+    place(1, 'commercial');
+    place(2, 'residential');
+    place(3, 'industrial');
+    build('power_plant', 0, 3);
+    build('central_station', 5, 3);
+    build('school', 10, 3);
+    // No road leads there.
+    build('school', 10, 15);
+    build('park', 1, 15);
+    world.markPowerDirty();
+    world.recomputePowerIfDirty();
+    const { appeal } = pavementsOf(world);
+    const [station, shop, home, school, works] = [appeal(5, 3), appeal(1, 1), appeal(2, 1), appeal(10, 3), appeal(3, 1)].map(Number);
+    expect(station).toBeGreaterThan(shop);
+    expect(shop).toBeGreaterThan(home * 1.3);
+    expect(home).toBeGreaterThan(works * 2);
+    expect(school).toBeGreaterThan(works);
+    expect(works).toBeGreaterThan(0);
+    expect(appeal(10, 15)).toBeNull();
+    expect(appeal(1, 15)).toBeGreaterThan(works);
+    expect(appeal(20, 20)).toBe(0);
   });
 });
 
@@ -305,6 +405,10 @@ describe('peopleOut', () => {
     expect(evening).toBeLessThan(0.8);
     expect(night).toBeGreaterThan(0);
     expect(night).toBeLessThan(0.15);
+    // Where the clock stands for whoever wants it to be night always.
+    const clock = new DayClock();
+    clock.choose('night', true);
+    expect(peopleOut(clock.hour, 0)).toBeLessThan(0.15);
     expect(peopleOut(24, 0)).toBeCloseTo(peopleOut(0, 0));
     expect(peopleOut(12, 1)).toBeLessThan(peopleOut(12, 0.5));
     expect(live(town(BLOCKS), 60, undefined, 1, night).walkers.length).toBeLessThan(live(town(BLOCKS), 60).walkers.length / 3);

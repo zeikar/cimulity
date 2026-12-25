@@ -93,6 +93,9 @@ describe('drawDog', () => {
       expect(dog(color, 0.3, dir).every((quad) => quad.color !== undefined)).toBe(true);
       expect(top(dog(color, null, dir))).toBeLessThan(top(draw(CHILDREN[0])) * 0.7);
     }
+    // Straight down the screen, but for rounding.
+    const left = (nose: number) => Math.min(...dog(0, null, { x: Math.SQRT1_2 + nose, y: Math.SQRT1_2 }).flatMap(({ xs }) => xs));
+    expect(left(1e-12)).toBeCloseTo(left(-1e-12));
     expect(dog(0, 0.1)).not.toEqual(dog(0, 0.2));
     expect(dog(0, null)[4].color).not.toBe(dog(1, null)[8].color);
   });

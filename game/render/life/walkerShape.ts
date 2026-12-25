@@ -133,8 +133,8 @@ function limb(out: QuadWriter, x0: number, y0: number, half0: number, x1: number
   out.quad([{ x: x0 - half0, y: y0 }, { x: x0 + half0, y: y0 }, { x: x1 + half1, y: y1 }, { x: x1 - half1, y: y1 }], color, shade, opacity);
 }
 
-/** On the screen, for one tile along `dir` in the tiles of the picture. */
-const wayOf = (dir: ScreenCoord): ScreenCoord => ({ x: dir.x - dir.y, y: (dir.x + dir.y) / 2 });
+/** For a way in the tiles of the picture: to the right of the screen, towards the viewer. On a diagonal street one of the two is 0 but for rounding, which must not turn anybody round. */
+export const facing = ({ x, y }: ScreenCoord) => ({ right: x - y > 1e-3, near: x + y > 1e-3 });
 
 function shadow(out: QuadWriter, { x, y }: ScreenCoord, k: number, opacity: number): void {
   out.quad([{ x: x - 1.6 * k, y: y - 0.6 }, { x: x + 2.8 * k, y: y - 0.5 }, { x: x + 3.6 * k, y: y + 0.7 }, { x: x - k, y: y + 0.9 }], DARK_INK, 1, 0.3 * opacity);
@@ -186,6 +186,8 @@ const WEARS = { light: 0, usual: 1, warm: 2 } as const;
 const stamps = new Map<Look, (Stamp | undefined)[]>();
 /** The colours that the stamps are for. */
 let stampedIn: readonly number[] | null = null;
+/** Up to 18 MB, once a whole year was seen. */
+export const forgetStamps = (): void => stamps.clear();
 
 /** `ground`: where they stand on the screen. `dir`: the way they go in the tiles of the picture. `phase`: strides walked, or null for one who stands. */
 export function drawWalker(out: QuadWriter, ground: ScreenCoord, dir: ScreenCoord, phase: number | null, look: Look, wear: Wear, opacity: number): void {
@@ -194,7 +196,7 @@ export function drawWalker(out: QuadWriter, ground: ScreenCoord, dir: ScreenCoor
   let own = stamps.get(look);
   if (own === undefined) stamps.set(look, (own = []));
   const step = phase === null ? STEPS : Math.floor((phase - Math.floor(phase)) * STEPS);
-  const [right, near] = [dir.x > dir.y, dir.x + dir.y > 0];
+  const { right, near } = facing(dir);
   const key = ((WEARS[wear] * 2 + (right ? 1 : 0)) * 2 + (near ? 1 : 0)) * (STEPS + 1) + step;
   let stamp = own[key];
   if (stamp === undefined) {
@@ -207,11 +209,12 @@ export function drawWalker(out: QuadWriter, ground: ScreenCoord, dir: ScreenCoor
 
 /** `color`: a place in the list of its kinds. */
 export function drawDog(out: QuadWriter, ground: ScreenCoord, dir: ScreenCoord, phase: number | null, color: number, opacity: number): void {
-  const way = wayOf(dir);
-  const s = way.x > 0 ? 1 : -1;
+  const s = facing(dir).right ? 1 : -1;
+  // Down the screen, for a tile of the way.
+  const slope = (dir.x + dir.y) / 2;
   const coat = DOGS[color % DOGS.length];
   shadow(out, ground, 0.8, opacity);
-  const at = (x: number, z: number) => [ground.x + x * s, ground.y + x * way.y * 0.8 - z] as const;
+  const at = (x: number, z: number) => [ground.x + x * s, ground.y + x * slope * 0.8 - z] as const;
   const box = (x0: number, z0: number, x1: number, z1: number, paint: number, grow: number, alpha: number) => {
     const [[ax, ay], [bx, by]] = [at(x0 - grow, z0 - grow), at(x1 + grow, z0 - grow)];
     const h = z1 - z0 + 2 * grow;

@@ -33,6 +33,14 @@ export interface Streets {
   isAddress(x: number, y: number): boolean;
 }
 
+/** What the cars need to know about the people, each at one side of a tile. */
+export interface OnFoot {
+  isCrossed(x: number, y: number, side: number): boolean;
+  /** Is anybody on the pavement there, over which a car comes out of a building or goes into one? */
+  isOnPavement(x: number, y: number, side: number): boolean;
+}
+const NOBODY: OnFoot = { isCrossed: () => false, isOnPavement: () => false };
+
 /** The part of the map on the screen, in world px. */
 export interface View {
   left: number;
@@ -201,13 +209,15 @@ export class CarTraffic {
   /** 1 for every tile that was in view in the last step. */
   private inView = new Uint8Array(0);
   private wasInView = new Uint8Array(0);
+  private people = NOBODY;
 
   constructor(seed = 1) {
     this.random = createRng(seed);
   }
 
-  /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. `isCrossed`: are people on the crossing at this side of the tile? */
-  step(seconds: number, streets: Streets, view: View, turn: MapTurn, isCrossed: (x: number, y: number, side: number) => boolean = () => false): void {
+  /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. `people`: only those who walk on too, or the cars would wait for them for ever. */
+  step(seconds: number, streets: Streets, view: View, turn: MapTurn, people = NOBODY): void {
+    this.people = people;
     const busy = this.look(streets, view, turn);
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const { x, y } = this.cars[i];
@@ -226,7 +236,7 @@ export class CarTraffic {
     const target = wanted * scale;
     // Half of the missing cars per second, and rarely two at once.
     if (this.random() < ((target - this.cars.length) / 2) * seconds) this.depart(busy, wanted, streets);
-    this.drive(seconds, streets, this.cars.length > target * 1.2 + 1, isCrossed);
+    this.drive(seconds, streets, this.cars.length > target * 1.2 + 1);
   }
 
   /** Can people go over the crossing at `side` of this tile: is no car on it, and none too near to stop before it? */
@@ -275,8 +285,9 @@ export class CarTraffic {
     return this.roadsFrom(x, y, streets).filter((side) => streets.traffic(x + STEP[side].x, y + STEP[side].y) > 0);
   }
 
+  /** Without those that people walk past now. */
   private addressesAt(x: number, y: number, streets: Streets): Side[] {
-    return SIDES.filter((side) => streets.isAddress(x + STEP[side].x, y + STEP[side].y));
+    return SIDES.filter((side) => streets.isAddress(x + STEP[side].x, y + STEP[side].y) && !this.people.isOnPavement(x, y, side));
   }
 
   private pick<T>(items: readonly T[], weight: (item: T) => number = () => 1): T {
@@ -350,7 +361,7 @@ export class CarTraffic {
     }
   }
 
-  private drive(seconds: number, streets: Streets, crowded: boolean, isCrossed: (x: number, y: number, side: number) => boolean): void {
+  private drive(seconds: number, streets: Streets, crowded: boolean): void {
     const { width } = streets;
     const onTile = new Map<number, Car[]>();
     const at = (x: number, y: number) => onTile.get(y * width + x) ?? [];
@@ -366,7 +377,9 @@ export class CarTraffic {
         if (car.gaveUp > FADE_SECONDS) gone.add(car);
         continue;
       }
-      const room = Math.min(this.roomFor(car, at), roomForPeople(car, isCrossed), cut ? car.path.length - car.done - 0.05 : Infinity);
+      // To another building then: waiting on the road for a gap would hold up the cars behind.
+      if (car.next.arriving && isAtTileEnd(car) && this.people.isOnPavement(x, y, car.next.to)) car.next = this.nextTurn(car.x, car.y, car, car.tilesLeft, streets);
+      const room = Math.min(this.roomFor(car, at), roomForPeople(car, this.people), cut ? car.path.length - car.done - 0.05 : Infinity);
       const free = roadSpeed(streets.traffic(car.x, car.y)) * (car.path.bent ? TURN_SPEED : 1);
       const speed = Math.min(free, Math.max(0, room) * 3);
       car.speed += Math.max(-4 * seconds, Math.min(1.5 * seconds, speed - car.speed));
@@ -442,11 +455,11 @@ export class CarTraffic {
 }
 
 /** How far a car can go before it stands at a crossing with people on it. */
-function roomForPeople({ x, y, to, arriving, path, done }: Car, isCrossed: (x: number, y: number, side: number) => boolean): number {
+function roomForPeople({ x, y, to, arriving, path, done }: Car, people: OnFoot): number {
   const left = path.length - done;
   if (arriving) return Infinity;
-  if (left >= STOP_LINE && isCrossed(x, y, to)) return left - STOP_LINE;
-  return isCrossed(x + STEP[to].x, y + STEP[to].y, opposite(to)) ? left - 0.05 : Infinity;
+  if (left >= STOP_LINE && people.isCrossed(x, y, to)) return left - STOP_LINE;
+  return people.isCrossed(x + STEP[to].x, y + STEP[to].y, opposite(to)) ? left - 0.05 : Infinity;
 }
 
 /** 0..1: cars fade in and out at the building where they start and end, and where they give up. */

@@ -27,7 +27,7 @@ import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, ty
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
 import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from './footTraffic';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
-import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, type Wear } from './walkerShape';
+import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, facing, forgetStamps, type Wear } from './walkerShape';
 
 const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES, ...BOAT_SWATCHES];
 /** White smoke cannot be seen before snow. */
@@ -181,9 +181,9 @@ export class LifeRenderer {
 
     this.clock += this.waiting;
     const turn = turnOf(world);
-    this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, (x, y, side) => this.people.isCrossed(x, y, side));
-    this.boats.step(this.waiting);
     const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
+    this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, peopleOpacity > 0 ? this.people : undefined);
+    this.boats.step(this.waiting);
     if (peopleOpacity > 0) {
       if (this.plannedFor !== depth.revision) this.people.plan(pavementsOf(coreOf(world)));
       this.plannedFor = depth.revision;
@@ -249,7 +249,7 @@ export class LifeRenderer {
     const drawOwn = () => drawWalker(out, ground(at), dir, phase, walker.look, wear, opacity);
     if (led === null) return drawOwn();
     const ledAt = turn.point(walker.ledAt);
-    const isBehind = ledAt.x + ledAt.y < at.x + at.y;
+    const isBehind = !facing({ x: ledAt.x - at.x, y: ledAt.y - at.y }).near;
     if (!isBehind) drawOwn();
     if (typeof led === 'number') drawDog(out, ground(ledAt), dir, phase, led, opacity);
     // Not in step.
@@ -322,5 +322,6 @@ export class LifeRenderer {
   destroy(): void {
     this.hide();
     this.texture.destroy(true);
+    forgetStamps();
   }
 }

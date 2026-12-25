@@ -50,12 +50,13 @@ const PLACES: Partial<Record<StructureType, number>> = { park: 0.7, central_stat
 const OTHER_PLACE = 0.25;
 /** Of what lies round the tile, but not beside this pavement. */
 const ACROSS = 0.08;
-/** So many people in the window look lively. Where more should be, only the root of the surplus comes: most of a big city is behind its towers, and each of them costs time in every frame. */
+/** So many people in the window look lively. Above that, four times as many who should be there are only twice as many shown: most of a big city is behind its towers, and each of them costs time in every frame. */
 const LIVELY = 300;
 
 /** Of the people by day, how many are out at an hour and with this share of snow. */
 export function peopleOut(hour: number, snow: number): number {
-  const table = [[0, 0.06], [5, 0.06], [7.2, 1], [19.4, 1], [21.8, 0.7], [23.3, 0.12],[24, 0.06]];
+  // The clock can stand at 22.4, see dayClock.ts.
+  const table = [[0, 0.06], [5, 0.06], [7.2, 1], [19.4, 1], [21.2, 0.7], [22.4, 0.12], [24, 0.06]];
   const next = Math.max(1, table.findIndex(([at]) => at > hour));
   const [[h0, n0], [h1, n1]] = [table[next - 1], table[next]];
   return (n0 + ((n1 - n0) * (hour - h0)) / (h1 - h0)) * (1 - 0.35 * snow);
@@ -294,6 +295,11 @@ export class FootTraffic {
   /** Is anybody on the crossing at this side of the tile? */
   isCrossed(x: number, y: number, side: number): boolean {
     return this.crossed.has((y * this.width + x) * 4 + side);
+  }
+
+  /** Is anybody on the piece of pavement along this side of the tile, where no road is? */
+  isOnPavement(x: number, y: number, side: number): boolean {
+    return this.walkers.some(({ piece }) => piece.x === x && piece.y === y && (side - piece.from + 4) % 4 < ((piece.to - piece.from + 4) % 4 || 4));
   }
 
   /** What came into view with this step. */
