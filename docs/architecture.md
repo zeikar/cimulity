@@ -181,6 +181,8 @@ cimulity/
 │   │
 │   ├── render/                   # Rendering layer (draws from core)
 │   │   ├── PixiApp.ts            # PixiJS lifecycle + culling
+│   │   ├── preload.ts            # Fetches what a map needs while the menu stands
+│   │   ├── webglRenderer.ts      # Pixi's renderer, for it to import
 │   │   ├── Camera.ts             # Camera system
 │   │   ├── cameraConstraints.ts  # Keeping the view on the map + centering math
 │   │   ├── startTile.ts          # Where the camera opens
@@ -484,7 +486,9 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 
 #### Home picture
 
-The city beside the menu is an image, so nothing of the game runs or loads behind the menu. It lies next to the text, or above it in a narrow or upright window, and never under it. The page asks for it only once the menu stands: in the prerendered page it held the menu up by almost 3 seconds on a slow connection.
+The city beside the menu is an image, so nothing of the game runs behind the menu. Once it is there, or does not come, `preloadMap` (`game/render/preload.ts`) fetches what every map needs, one after the other: Pixi's renderer, the pictures of the ground, spring for a new city, and the season that Continue opens in. It fills the caches that `PixiApp.init` asks, so a city started meanwhile fetches nothing twice. On 1.6 Mbit/s with 150 ms the map stands 0.4 s after Start instead of 4.0. A picture that fails is asked for again at the start of a city, but not a script: the bundler remembers its failure until a reload, and `MapFailedScreen` says so.
+
+The picture lies next to the text, or above it in a narrow or upright window, and never under it. The page asks for it only once the menu stands: in the prerendered page it held the menu up by almost 3 seconds on a slow connection.
 
 `scripts/homePicture.mjs` makes it from the game's own drawing. Run it again when the look of the game changes, and look at the result:
 

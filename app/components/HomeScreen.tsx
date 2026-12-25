@@ -14,6 +14,7 @@ import { formatSeed, parseSeed, randomSeed } from '@/game/core/seed';
 import { MAX_CITIES, deleteCity, listCities, newCity, openCity } from '@/game/core/worldStore';
 import type { SavedCity } from '@/game/core/worldStore';
 import { cityPicture, seedPicture } from '@/game/render/mapPicture';
+import { preloadMap } from '@/game/render/preload';
 
 const CITY_IMAGE = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/home/city`;
 
@@ -24,10 +25,12 @@ const PRIMARY = `${MENU_BUTTON} ${ON}`;
 export function HomeScreen({ onPlay }: { onPlay: () => void }) {
   // Storage cannot be read while the page is prerendered, so the menu waits for the browser.
   const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
+  /** The picture of the city is there, or does not come: the line is free. */
+  const [idle, setIdle] = useState(false);
   return (
     <div className="fixed inset-0 flex flex-col bg-ground font-mono text-[14px] leading-normal text-white roomy-beside:text-[16px]">
       {/* Not in the prerendered page: on a slow connection the picture would hold up the scripts, and with them the menu. */}
-      <CityBackground load={inBrowser} />
+      <CityBackground load={inBrowser} onDone={() => setIdle(true)} />
       {/* In front of the picture over the whole window, so that its scroll bar is at the edge and the wheel works everywhere. */}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         {/* From the top, not centred: the heading must not move when the menu appears or the view changes. */}
@@ -36,7 +39,7 @@ export function HomeScreen({ onPlay }: { onPlay: () => void }) {
             <h1 className="text-[32px] font-bold roomy-beside:text-[56px] roomy-beside:leading-tight">Cimulity</h1>
             <p className="opacity-80 roomy-beside:text-[18px]">Draw roads, zone land, and watch people move in.</p>
           </div>
-          {inBrowser && <Menu onPlay={onPlay} />}
+          {inBrowser && <Menu idle={idle} onPlay={onPlay} />}
         </main>
       </div>
       <StatusBar className="relative flex" />
@@ -44,7 +47,7 @@ export function HomeScreen({ onPlay }: { onPlay: () => void }) {
   );
 }
 
-function Menu({ onPlay }: { onPlay: () => void }) {
+function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   const [cities, setCities] = useState(listCities);
   const [requested, setRequested] = useState<'menu' | 'new' | 'load'>('menu');
   const [seedText, setSeedText] = useState(() => formatSeed(randomSeed()));
@@ -58,6 +61,11 @@ function Menu({ onPlay }: { onPlay: () => void }) {
 
   const latest = cities?.find((city) => city.world !== null);
   const canContinue = latest !== undefined;
+  const month = latest?.world?.getDate().month ?? null;
+  useEffect(() => {
+    // Starting a city asks for what is missing again, and tells the player if it does not come.
+    if (idle) preloadMap(month).catch((error) => console.warn('[preload]', error));
+  }, [idle, month]);
   // The control that had focus is gone after every change of view, after leaving a city, and when Continue turns out to be damaged.
   useEffect(() => {
     (view === 'load' ? headingRef : primaryRef).current?.focus();
@@ -214,7 +222,7 @@ function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart,
  * A city drawn by the game (scripts/homePicture.mjs), so that a visitor sees at once what can be built. It fills what the
  * text leaves free, and shows the colour of its grass until it is loaded.
  */
-function CityBackground({ load }: { load: boolean }) {
+function CityBackground({ load, onDone }: { load: boolean; onDone: () => void }) {
   return (
     <div className="absolute top-0 right-0 h-[30vh] w-full bg-[#abcb5e] beside:h-full beside:w-[max(39%,calc(100%-664px))]">
       {load && (
@@ -225,7 +233,8 @@ function CityBackground({ load }: { load: boolean }) {
             src={`${CITY_IMAGE}-phone.avif`}
             alt=""
             className="size-full object-cover object-top beside:object-[82%_15%]"
-            onError={(e) => { e.currentTarget.hidden = true; }} // Leaves the plain colour instead of the browser's broken-image icon.
+            onLoad={onDone}
+            onError={(e) => { e.currentTarget.hidden = true; onDone(); }} // Leaves the plain colour instead of the browser's broken-image icon.
           />
         </picture>
       )}
