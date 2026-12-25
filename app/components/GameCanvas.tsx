@@ -34,7 +34,7 @@ export interface GameCanvasProps {
   onSkyscraper?: (tile: TileCoord) => void;
   /** What the held tool would do where the pointer is; null while no footprint shows. */
   onAction?: (plan: ActionPlan | null) => void;
-  /** A click or drag that changed nothing, or built what no road touches, and where to say so; null after any other. */
+  /** The last click or drag with a tool, also one that worked, and where to say what there is to say of it; null once the map turns. */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   currentTool?: Tool;
   onToolChange?: (tool: Tool) => void;

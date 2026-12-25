@@ -60,6 +60,7 @@ describe('the colours of the interface', () => {
       'white on green': () => [0xffffff, flat('on')],
       'white on green under the mouse': () => [0xffffff, flat('on-hover')],
       'ink on amber': () => [flat('ink'), flat('held')],
+      'amber on amber': () => [flat('warn'), flat('held')],
       'ink on a new tool': () => [flat('ink'), flat('fresh')],
       'red on a new tool': () => [flat('bad'), flat('fresh')],
       'dim on a new tool': () => [flat('dim'), flat('fresh')],

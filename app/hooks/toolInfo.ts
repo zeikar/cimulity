@@ -98,9 +98,9 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     description: () => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another, above roads, water and hills.`,
   },
   [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here.'),
-  [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Shops and jobs. Raises the land value of homes within ${WORKPLACE_RADIUS} tiles.`),
-  // Three lines with the touch hint on a phone 390 px wide, like the services; one more word makes it four.
-  [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Fine on cheap land. Homes within ${WORKPLACE_RADIUS} tiles lose land value.`),
+  // These two and Level fill two lines with the touch hint on a phone 390 px wide; one more word makes it three.
+  [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles gain land value.`),
+  [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles lose land value.`),
   [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => 'Powers buildings beside its roads.'),
   [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),
   [Tool.POLICE_STATION]: building(Tool.POLICE_STATION, 'Police', service),
@@ -111,7 +111,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`), short: 'Station' },
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
-  [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want, also from a road.'),
+  [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),
   [Tool.BULLDOZE]: {
     name: 'Bulldoze',
     group: 'Bulldoze',

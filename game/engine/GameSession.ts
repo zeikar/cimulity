@@ -259,7 +259,7 @@ export interface GameSessionCallbacks {
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** What the held tool would do where the pointer is, planned again after every tick; null while no footprint shows. */
   onAction?: (plan: ActionPlan | null) => void;
-  /** After a click or drag: the plan and where the pointer was, or the first tile that refuses a road or track, if it changed nothing. If it did, null, or the same for a building that no road touches yet (`offRoad`). */
+  /** After a click or drag: the plan it had and where the pointer was, or the first tile that refuses a road or track. Null once the map turns. */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   onToolChange?: (tool: Tool) => void;
   /** Escape while Select is already held: it has no tool to drop, so it closes a panel. */
@@ -482,7 +482,7 @@ export class GameSession {
         // A tower must not cover again what was just done behind it. The next hover or a lifted finger ends it.
         this.pixiApp?.setToolTile(end);
       }
-      this.callbacks.onRefused?.(plan.offRoad || (plan.tiles === 1 && plan.groundCost > 0) ? { plan, screen } : null);
+      this.callbacks.onRefused?.({ plan, screen });
     } else {
       this.showPlan(start, end);
       // A few red tiles refuse a whole road. A lifted finger clears them right after this event, just when the bubble appears.

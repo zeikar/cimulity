@@ -74,15 +74,15 @@ describe('TOOL_INFO', () => {
     [Tool.ROAD, '10 a tile, then 2 a month. Carries power, water and services.'],
     [Tool.RAIL, '500 a tile, then 15 a month. Drag from one Central Station to another, above roads, water and hills.'],
     [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Needs a road and power.'],
-    [Tool.ZONE_COMMERCIAL, '5 a tile. Shops and jobs. Raises the land value of homes within 4 tiles. Needs a road and power.'],
-    [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Fine on cheap land. Homes within 4 tiles lose land value. Needs a road and power.'],
+    [Tool.ZONE_COMMERCIAL, '5 a tile. Jobs. Homes within 4 tiles gain land value. Needs a road and power.'],
+    [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Homes within 4 tiles lose land value. Needs a road and power.'],
     [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along the road.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
     [Tool.CENTRAL_STATION, '4,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],
     [Tool.TERRAIN_UP, '20 a tile that changes. Lifts the ground one step.'],
     [Tool.TERRAIN_DOWN, '20 a tile that changes. Digs the ground one step; at sea level it becomes water.'],
-    [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want, also from a road.'],
+    [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want.'],
     [Tool.BULLDOZE, '2 a tile, or 2 for a whole placed building. Works without money too.'],
   ])('%s: %s', (tool, description) => {
     expect(TOOL_INFO[tool].description(NEW)).toBe(description);

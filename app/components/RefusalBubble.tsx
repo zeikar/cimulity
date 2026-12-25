@@ -19,7 +19,7 @@ export interface RefusalBubbleProps {
 
 /**
  * Says why the last click or drag changed nothing, above the pointer or the tile that refuses a road. On a touch screen it
- * also says that no road touches what was just built, and what the ground for one tile cost: with a mouse the strip did before the click, but a tap leaves no time to read it.
+ * also says that no road touches what was just built, what the ground under a tap cost and what the tap did to the shore: with a mouse the strip did before the click, but a tap leaves no time to read it.
  */
 export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProps) {
   useEffect(() => {
@@ -38,7 +38,7 @@ export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProp
         // A column from the top of the window to just above `screen`, with the bubble at its foot. Near the top, where it does not fit, it starts at the top instead.
         // `z-1`: in front of the label of ViewButtons, which has it too.
         <div className={`fixed top-2 z-1 w-[260px] -translate-x-1/2 flex-col [justify-content:safe_flex-end] ${refusal ? 'flex' : 'hidden pointer-coarse:flex'}`} style={{ left: `clamp(138px, ${refused.screen.x}px, 100vw - 138px)`, height: Math.max(0, refused.screen.y - 28) }}>
-          <p className={`sheet shrink-0 self-center rounded-xl px-3.5 py-2.5 text-[13px] ${refusal ? 'sheet-bad' : 'sheet-warn'}`}>{text}</p>
+          <p className={`sheet shrink-0 self-center rounded-xl px-3.5 py-2.5 text-[13px] ${refusal ? 'sheet-bad' : 'sheet-warn bg-held'}`}>{text}</p>
         </div>
       )}
     </div>

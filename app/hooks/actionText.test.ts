@@ -172,6 +172,24 @@ describe('stripText', () => {
     expect(afterText(plan(Tool.SCHOOL, { groundCost: 120, offRoad: true }))).toBe('No road touches it here. It does nothing until one does. 120 of the price was for the ground.');
   });
 
+  it('says after a tap of a terrain tool what it did to the shore', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMoney(100_000);
+    const at = { x: 3, y: 3 };
+    const tap = (tool: Tool) => {
+      const said = afterText(planAction(tool, at, at, world));
+      executeClick(tool, at, world);
+      return said;
+    };
+    expect(tap(Tool.TERRAIN_UP)).toBeNull();
+    expect(tap(Tool.TERRAIN_DOWN)).toBeNull();
+    expect(tap(Tool.TERRAIN_DOWN)).toBe('9 became water.');
+    expect(tap(Tool.TERRAIN_UP)).toBe('9 became land.');
+    const some = [{ x: 0, y: 0 }];
+    expect(afterText(plan(Tool.TERRAIN_LEVEL, { toWater: some, toLand: some }))).toBe('1 became water. 1 became land.');
+    expect(afterText(plan(Tool.TERRAIN_LEVEL, { toWater: some, tiles: 2 }))).toBeNull();
+  });
+
   it.each([
     [Tool.ROAD, { tiles: 14, changes: 14 }],
     [Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, sloped: 11 }],

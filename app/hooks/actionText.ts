@@ -67,11 +67,15 @@ export function refusalText({ tool, reason, yard, cost, groundCost, money, slope
 const OFF_ROAD = 'No road touches it here.';
 
 /** What to say after an action that worked, or null. */
-export function afterText({ reason, offRoad, tiles, groundCost }: ActionPlan): string | null {
+export function afterText({ reason, offRoad, tiles, groundCost, toWater, toLand }: ActionPlan): string | null {
   if (reason !== null) return null;
+  // A drag had its strip for longer.
+  const tap = tiles === 1;
   return [
     ...(offRoad ? [`${OFF_ROAD} It does nothing until one does.`] : []),
-    ...(tiles === 1 && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for the ground.`] : []),
+    ...(tap && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for the ground.`] : []),
+    ...(tap && toWater.length > 0 ? [`${toWater.length} became water.`] : []),
+    ...(tap && toLand.length > 0 ? [`${toLand.length} became land.`] : []),
   ].join(' ') || null;
 }
 
