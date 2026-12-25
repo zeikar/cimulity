@@ -18,6 +18,8 @@ import { times } from './visuals/style/daylight';
 const CLEARNESS = 0.7;
 
 export class GhostRenderer {
+  /** On all of them together: with an opacity of its own every wall would show the ones behind it. PixiApp sets its antialiasing. */
+  readonly filter = new AlphaFilter({ alpha: CLEARNESS, resolution: 'inherit' });
   private bodies: Graphics[] = [];
   private trees: Sprite[] = [];
   /** Everything that the drawing depends on. */
@@ -29,8 +31,7 @@ export class GhostRenderer {
     private readonly structures: StructureRenderer,
     private readonly decorations: DecorationRenderer,
   ) {
-    // On all of them together: with an opacity of its own every wall would show the ones behind it.
-    container.filters = [new AlphaFilter({ alpha: CLEARNESS, resolution: 'inherit', antialias: 'inherit' })];
+    container.filters = [this.filter];
   }
 
   /** `revision`: of the city, whose roads and parks the look depends on. `light`: that of the ground. */

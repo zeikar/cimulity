@@ -234,11 +234,7 @@ export class PixiApp {
     this.groundContainer = new Container({ isRenderGroup: true });
     // The whole stage, and not measured in every frame.
     this.groundContainer.filterArea = new Rectangle(-1e5, -1e5, 2e5, 2e5);
-    this.groundFilter = new ColorMatrixFilter({
-      resolution: 'inherit',
-      // Four samples of every pixel of a phone's screen are a lot of memory, and its pixels are small.
-      antialias: this.app.renderer.resolution < 2,
-    });
+    this.groundFilter = new ColorMatrixFilter({ resolution: 'inherit' });
     this.groundFilter.matrix = GROUND_MATRIX as ColorMatrix;
 
     this.terrainContainer = new Container();
@@ -304,6 +300,7 @@ export class PixiApp {
     if (this.abandoned) return;
     this.decorationRenderer = new DecorationRenderer(this.buildingContainer, this.app.renderer);
     this.ghostRenderer = new GhostRenderer(this.selectionRenderer.ghostLayer, this.structureRenderer, this.decorationRenderer);
+    this.smoothFilters(this.app.renderer.resolution);
     this.seasonPainter = new SeasonPainter(this.decorationRenderer, this.mapEdgeRenderer, this.gridRenderer);
 
     // Render initial frame
@@ -758,12 +755,17 @@ export class PixiApp {
     if (this.camera && this.app) {
       const { width: oldWidth, height: oldHeight } = this.app.screen;
       this.app.renderer.resize(width, height, window.devicePixelRatio || 1);
-      if (this.groundFilter) this.groundFilter.antialias = this.app.renderer.resolution < 2 ? 'on' : 'off'; // As in init().
+      this.smoothFilters(this.app.renderer.resolution);
       // Keep what was in the middle of the window there.
       this.camera.pan((width - oldWidth) / 2, (height - oldHeight) / 2);
       this.pivot = null;
       this.notifyCameraUpdate();
     }
+  }
+
+  /** Four samples of every pixel of a phone's screen are a lot of memory, and its pixels are small. */
+  private smoothFilters(resolution: number): void {
+    for (const filter of [this.groundFilter, this.ghostRenderer?.filter]) if (filter) filter.antialias = resolution < 2 ? 'on' : 'off';
   }
 
   /** The city was left while init() still runs, which then draws nothing: ground, light and season are in pictures that all maps share, and by then they can be those of the next city. */
