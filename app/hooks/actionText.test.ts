@@ -200,16 +200,24 @@ describe('refusalText', () => {
     expect(planAction(Tool.ROAD, start, end, world).reason).toBeNull();
   });
 
+  it('says where to begin Level when a drag along the whole street would spoil a part of it', () => {
+    const hold = { by: null, side: null, from: null } as const;
+    const text = (level: 'here' | 'nowhere') => refusalText(plan(Tool.ROAD, { reason: 'slope', tiles: 8, hold: { ...hold, level, at: { x: 1, y: 1 } } }), null);
+    expect(text('here')).toBe('Too steep for a road. Drag Level from a little further on to the end of the street first.');
+    expect(text('nowhere')).toBe('Too steep for a road. Try a shorter street, or another way.');
+  });
+
   it.each([[3, 5000], [0, 3010]])('does not send a road to a Level that cannot be paid: tier %i with %i', (tier, money) => {
     const world = city();
     world.setMilestone(tier);
     const [start, end] = [{ x: 3, y: 3 }, { x: 7, y: 3 }];
     const { cost } = planAction(Tool.TERRAIN_LEVEL, start, end, world);
     world.setMoney(tier === 0 ? money : cost - 1);
-    expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe(`Too steep for a road, and to level it costs ${cost}, more than you can spend now. Try a shorter street, or a straight one.`);
+    expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe(tier === 0 ? `Too steep for a road. To level it costs ${cost}, but until this is a Village, keep 3,000 for its first homes.` : `Too steep for a road, and to level it costs ${cost}, more than you have. Try a shorter street.`);
+    if (tier === 0) return;
     const one = planAction(Tool.TERRAIN_LEVEL, { x: 6, y: 3 }, { x: 6, y: 3 }, world);
     world.setMoney(one.cost - 1);
-    expect(refusalText(planAction(Tool.ROAD, { x: 6, y: 3 }, { x: 6, y: 3 }, world), null)).toBe(`Too steep for a road, and to level it costs ${one.cost}, more than you can spend now.`);
+    expect(refusalText(planAction(Tool.ROAD, { x: 6, y: 3 }, { x: 6, y: 3 }, world), null)).toBe(`Too steep for a road, and to level it costs ${one.cost}, more than you have.`);
     world.setMoney(cost + 3000);
     expect(planAction(Tool.ROAD, start, end, world).levelCost).toBeNull();
   });

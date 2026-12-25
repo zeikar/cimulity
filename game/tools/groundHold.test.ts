@@ -234,6 +234,39 @@ describe('ground that is held', () => {
     expect(seen.zone).toBeGreaterThan(10);
   });
 
+  it('sends nobody to a bulldozer for a tile that is not red: Level begins further on, or the street goes another way', () => {
+    const next = createRng(41);
+    const pick = (n: number) => Math.floor(next() * n);
+    const seen = { here: 0, nowhere: 0 };
+    for (let seed = 0; seed < 60; seed++) {
+      const world = plain(40);
+      world.reset({ regenerate: true, seed });
+      for (let i = 0; i < 12; i++) {
+        world.setMoney(1e9);
+        const start = { x: 8 + pick(24), y: 8 + pick(24) };
+        const [dx, dy] = [[1, 0], [0, 1], [1, 1], [-1, 1]][pick(4)];
+        // A short road on level ground, from which the street sets out.
+        executeDrag(ROAD, start, { x: start.x + 3 * dy, y: start.y + 3 * dx }, world);
+        const end = { x: start.x + 7 * dx, y: start.y + 7 * dy };
+        const { reason, hold, preview } = planAction(ROAD, start, end, world);
+        if (reason !== 'slope' || hold === null) continue;
+        const red = preview.rejected.some(({ x, y }) => x === hold.at!.x && y === hold.at!.y);
+        const label = `${seed} ${JSON.stringify({ start, end, hold })}`;
+        if (hold.by !== null || hold.from !== null) expect(red, label).toBe(true);
+        if (!hold.level) continue;
+        seen[hold.level]++;
+        expect(hold, label).toMatchObject({ by: null, from: null });
+        if (hold.level === 'nowhere') expect(red, label).toBe(true);
+        else {
+          executeDrag(LEVEL, hold.at!, end, world);
+          expect(planAction(ROAD, start, end, world).reason, label).not.toBe('slope');
+        }
+      }
+    }
+    expect(seen.here).toBeGreaterThan(3);
+    expect(seen.nowhere).toBeGreaterThan(0);
+  });
+
   it('is always a way out: on real hills with random roads, zones and towers, doing what it says makes every tile fit for a road', () => {
     const next = createRng(21);
     const pick = (n: number) => Math.floor(next() * n);

@@ -478,8 +478,8 @@ export interface ActionPlan {
   readonly sloped: number;
   /** What to do where Level alone does not help: only for Road with 'slope' and Level with 'ground', else null. */
   readonly hold: GroundHold | null;
-  /** The price of the one drag of Level that would make a road with 'slope' fit, where the treasury does not allow it; else null. */
-  readonly levelCost: number | null;
+  /** The price of the one drag of Level that would make a road with 'slope' fit, where the treasury does not allow it, and why not; else null. */
+  readonly levelCost: { readonly cost: number; readonly reason: 'money' | 'reserve' } | null;
 }
 
 /** Why a path gives no commands. */
@@ -583,12 +583,13 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   }
 
   let hold: GroundHold | null = null;
-  let levelCost: number | null = null;
+  let levelCost: ActionPlan['levelCost'] = null;
   if (tool === Tool.ROAD && reason === 'slope') {
     hold = roadHold(world, tiles);
     // The path of a road can end beside the pointer.
-    const level = hold === null ? planAction(Tool.TERRAIN_LEVEL, start, tiles[tiles.length - 1], world) : null;
-    if (level?.reason === 'money' || level?.reason === 'reserve') levelCost = level.cost;
+    const levelFrom = hold === null ? start : hold.level === 'here' ? hold.at! : null;
+    const level = levelFrom && planAction(Tool.TERRAIN_LEVEL, levelFrom, tiles[tiles.length - 1], world);
+    if (level?.reason === 'money' || level?.reason === 'reserve') levelCost = { cost: level.cost, reason: level.reason };
   } else if (tool === Tool.TERRAIN_LEVEL && reason === 'ground') hold = levelHold(world, tiles, start);
 
   return {

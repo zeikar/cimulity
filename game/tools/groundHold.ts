@@ -24,6 +24,8 @@ export interface GroundHold {
   readonly from: Holder | null;
   /** One click with this makes the tile fit for a road, so that `by` can stay. */
   readonly click?: Tool.TERRAIN_UP | Tool.TERRAIN_DOWN;
+  /** Nothing holds the red tiles of the street, but Level dragged along all of it would spoil one that fits now: begin it at `at`, or build elsewhere. */
+  readonly level?: 'here' | 'nowhere';
   /** The tile of a street that it is about, which need not be the first red one. */
   readonly at?: TileCoord;
 }
@@ -92,14 +94,25 @@ function holdOf(world: World, tile: TileCoord): GroundHold {
   };
 }
 
+/** How far along a street Level is tried from. Each try plans a whole drag. */
+const LATER_STARTS = 6;
+
 /** For a street too steep for a road; null when one drag with Level from its first tile to its last, or a click on its only one, is enough. */
 export function roadHold(world: World, tiles: readonly TileCoord[]): GroundHold | null {
-  const after = cornersAfter(world, Tool.TERRAIN_LEVEL, rectDragPath(tiles[0], tiles[tiles.length - 1]), tiles[0]);
-  const stuck = tiles.filter((tile) => !isEvenSlope(after(tile)));
+  const stuckFrom = (start: TileCoord) => {
+    const after = cornersAfter(world, Tool.TERRAIN_LEVEL, rectDragPath(start, tiles[tiles.length - 1]), start);
+    return tiles.filter((tile) => !isEvenSlope(after(tile)));
+  };
+  const stuck = stuckFrom(tiles[0]);
   if (stuck.length === 0) return null;
-  // Level can also spoil a tile that fits now, beside the road that the street begins on. That is no advice for the red ones.
-  const red = stuck.filter((tile) => !isEvenSlope(cornerHeights(world, tile)));
-  const holds = (red.length > 0 ? red : stuck).map((at) => ({ ...holdOf(world, at), at }));
+  const isRed = (tile: TileCoord) => !isEvenSlope(cornerHeights(world, tile));
+  const red = stuck.filter(isRed);
+  if (red.length === 0) {
+    // What holds a tile that fits now is not in the way of the street, so nobody is told to bulldoze it.
+    const later = tiles.slice(1, 1 + LATER_STARTS).find((start) => stuckFrom(start).length === 0);
+    return { by: null, side: null, from: null, level: later ? 'here' : 'nowhere', at: later ?? tiles.find(isRed) };
+  }
+  const holds = red.map((at) => ({ ...holdOf(world, at), at }));
   return holds.find(({ by, from }) => by !== null || from !== null) ?? holds[0];
 }
 

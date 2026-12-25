@@ -31,7 +31,8 @@ const YARD_IN_THE_WAY: Record<NonNullable<ActionPlan['yard']>, string> = {
 const HOLDERS: Record<Holder, string> = { road: 'road', zone: 'zoned land', building: 'building' };
 
 /** What holds ground that Level cannot even out, and what to do. Road says it too, or the two would send the player to each other. */
-function holdText({ by, side, from, click }: GroundHold): string {
+function holdText({ by, side, from, click, level }: GroundHold): string {
+  if (level) return level === 'here' ? 'Drag Level from a little further on to the end of the street first.' : 'Try a shorter street, or another way.';
   if (by === null) return from === null ? 'The ground around it is too steep. Level a larger area.' : `The ${HOLDERS[from]} beside it holds the ground. Drag Level from there.`;
   if (click) return `The ${HOLDERS[by]} beside it holds the ground. Click the slope with ${TOOL_INFO[click].name}, then a road fits.`;
   const remove = by === 'building' ? 'it' : 'that part';
@@ -61,7 +62,9 @@ export function refusalText({ tool, tiles, reason, yard, cost, money, hold, leve
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
       if (tool !== Tool.ROAD) return 'On a slope: Level it first.';
-      if (levelCost !== null) return `Too steep for a road, and to level it costs ${formatNumber(levelCost)}, more than you can spend now.${tiles === 1 ? '' : ' Try a shorter street, or a straight one.'}`;
+      // The bar can show more than the price, so the money kept back is named.
+      if (levelCost?.reason === 'reserve') return `Too steep for a road. To level it costs ${formatNumber(levelCost.cost)}, but until this is a ${MILESTONES[1].name}, keep ${formatNumber(SETTLEMENT_RESERVE)} for its first homes.`;
+      if (levelCost !== null) return `Too steep for a road, and to level it costs ${formatNumber(levelCost.cost)}, more than you have.${tiles === 1 ? '' : ' Try a shorter street.'}`;
       return `Too steep for a road. ${hold ? holdText(hold) : tiles === 1 ? 'Use Level first.' : 'Drag Level along the whole street first.'}`;
     case 'same':
       if (tool === Tool.RAIL) return 'There is track here already.';
