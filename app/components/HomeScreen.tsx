@@ -133,8 +133,8 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
           {cities?.some((city) => city.world === null) && <p className="font-medium text-bad">A saved city is damaged and cannot be loaded. See Load Game.</p>}
           {latest && (
             <button ref={primaryRef} className={`${PRIMARY} flex flex-wrap items-center gap-4`} onClick={() => load(latest.number)}>
-              {/* Small enough in a narrow column to keep the text at its side: below it, the text would push New Game out of a low window. */}
-              <span className="rounded-lg bg-panel p-2 ring-[1.5px] ring-on-edge"><CityPicture city={latest} className="w-[160px] beside:max-[45rem]:w-[100px] roomy-beside:w-[240px]" /></span>
+              {/* In a low window with a narrow column small enough to keep the text at its side: below it, the text would push the other buttons out of view. */}
+              <span className="rounded-lg bg-panel p-2 ring-[1.5px] ring-on-edge"><CityPicture city={latest} className="w-[160px] beside:max-[45rem]:[@media(height<31rem)]:w-[100px] roomy-beside:w-[240px]" /></span>
               <span className="min-w-0 flex-1 basis-[170px] text-[14px] font-normal">
                 <strong className="block text-[18px] roomy-beside:text-[24px]">Continue</strong>
                 <CityText city={latest} />

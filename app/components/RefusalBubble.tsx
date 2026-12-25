@@ -36,7 +36,8 @@ export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProp
     <div role="status">
       {refused && text && (
         // A column from the top of the window to just above `screen`, with the bubble at its foot. Near the top, where it does not fit, it starts at the top instead.
-        <div className={`fixed top-2 w-[260px] -translate-x-1/2 flex-col [justify-content:safe_flex-end] ${refusal ? 'flex' : 'hidden pointer-coarse:flex'}`} style={{ left: `clamp(138px, ${refused.screen.x}px, 100vw - 138px)`, height: Math.max(0, refused.screen.y - 28) }}>
+        // `z-1`: in front of the label of ViewButtons, which has it too.
+        <div className={`fixed top-2 z-1 w-[260px] -translate-x-1/2 flex-col [justify-content:safe_flex-end] ${refusal ? 'flex' : 'hidden pointer-coarse:flex'}`} style={{ left: `clamp(138px, ${refused.screen.x}px, 100vw - 138px)`, height: Math.max(0, refused.screen.y - 28) }}>
           <p className={`sheet shrink-0 self-center rounded-xl px-3.5 py-2.5 text-[13px] ${refusal ? 'sheet-bad' : 'sheet-warn'}`}>{text}</p>
         </div>
       )}

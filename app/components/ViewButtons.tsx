@@ -58,8 +58,8 @@ export function ViewButtons({ direction, low, always, daytime, phase, byDay, onT
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel role="group" aria-label="View" className="pointer-events-auto relative flex shrink-0 sheet gap-1 self-end rounded-xl p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end">
-      {/* Always there, or a screen reader would miss its first words. */}
-      <div role="status" className="pointer-events-none absolute right-0 bottom-full pb-3 text-[13px] whitespace-nowrap">
+      {/* Always there, or a screen reader would miss its first words. `z-1`: it lies over the foot of a panel, whose fade (`goes-on`) comes later in the page. */}
+      <div role="status" className="pointer-events-none absolute right-0 bottom-full z-1 pb-3 text-[13px] whitespace-nowrap">
         {label.shows && <div className="sheet rounded-xl px-3 py-1.5">{says}</div>}
       </div>
       {/* First, so that the others never move. */}
