@@ -30,7 +30,7 @@ export interface GoalCardProps {
   city: ToolCity;
   /** Must be stable: a new identity restarts the message's timer. */
   onDismiss: () => void;
-  /** Moves the map to the place of the notice. */
+  /** Moves the map to the place that a sentence speaks of. */
   onShow: (tile: TileCoord) => void;
   /** A panel is open, which on a phone is a sheet that needs the goal's room. */
   panelOpen: boolean;
@@ -46,9 +46,8 @@ export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city,
   }, [news, onDismiss]);
 
   const message = reached !== null ? milestoneMessage(reached, city.population) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
-  const { goal, notice, needs, advice } = message ? besideMessage(status) : status;
-  const place = notice?.at;
-  const newsAt = message?.at;
+  const { goal, notice, needs, advice, place } = message ? besideMessage(status) : status;
+  const show = (at: TileCoord | null | undefined) => at && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(at)}>Show</button>;
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel className="flex min-h-0 flex-col">
@@ -70,9 +69,10 @@ export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city,
           {/* The longest that fits in one line. */}
           {unsaved && <p className="font-medium text-bad not-first:mt-1.5">Not saved: storage full or blocked.</p>}
           {notice && <p className={`font-medium not-first:mt-1.5 ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
-          {place && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(place)}>Show</button>}
+          {show(notice?.at)}
           {needs && <p className="not-first:mt-1.5">{needs}</p>}
           {advice && <p className="text-dim not-first:mt-1.5">{advice}</p>}
+          {show(place)}
         </section>
       )}
       {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
@@ -98,7 +98,7 @@ export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city,
               <p className="mt-1">{message.gives}</p>
             )}
             <p className="mt-1 text-dim">{message.body}</p>
-            {newsAt && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(newsAt)}>Show</button>}
+            {show(message.at)}
           </div>
         )}
       </div>

@@ -252,8 +252,18 @@ describe('the advice to a Settlement with people', () => {
   ])('names the workplaces that stay empty %s', (_, zones, sentence) => {
     const city = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 14], ...zones).grow(1);
     expect(city.card.advice).toBe(sentence);
+    // Only what no road touches can lie anywhere. The others have marks, or a road that leads to them.
+    expect(city.card.place).toEqual(sentence.endsWith('needs a road beside it.') ? { x: 14, y: 20 } : undefined);
     const { population } = city;
     expect(city.grow(2).population).toBe(population);
+  });
+
+  it('shows no place while the card says something else than the step', () => {
+    const city = new City().build(STREET, PLANT, [HOMES, 14, 11, 16, 14], [SHOPS, 14, 20, 15, 22]).grow(1);
+    expect(city.card.place).toEqual({ x: 14, y: 20 });
+    city.build([BULLDOZE, 12, 10]);
+    expect(city.card.notice?.text).toContain(ALL_DARK);
+    expect(city.card.place).toBeUndefined();
   });
 
   it('does not ask for more land while the homes are cut off from the plant, nor for anything else without one', () => {
@@ -295,8 +305,9 @@ describe('the advice to a Settlement with people', () => {
   ])('keeps the true step in the warning about jobs when %s', (_, zones, sentence) => {
     // Four of these homes come together, in the first pass. After that no home comes to a city without jobs.
     const city = new City().build(STREET, PLANT, ...zones, [HOMES, 12, 8, 20, 9]).grow(6);
-    expect(city.card.notice).toEqual({ tone: 'warn', text: `100% of workers have no job. ${sentence}` });
-    expect(city.build([SHOPS, 18, 11]).card.notice?.text).toBe('100% of workers have no job. More buildings are on the way.');
+    expect(city.card.notice).toEqual({ tone: 'warn', text: `100% of workers have no job. ${sentence}`, at: sentence.endsWith('needs a road beside it.') ? { x: 14, y: 30 } : undefined });
+    expect(city.card.place).toBeUndefined(); // One button is enough.
+    expect(city.build([SHOPS, 18, 11]).card.notice).toEqual({ tone: 'warn', text: '100% of workers have no job. More buildings are on the way.', at: undefined });
   });
 
   it('names the workplaces zoned without a road when some stand and no job is open', () => {

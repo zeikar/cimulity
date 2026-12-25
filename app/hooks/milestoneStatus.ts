@@ -81,6 +81,8 @@ export type MilestoneInput = {
   jobsCapacity: number;
   budgetWarning: string | null;
   laborWarning: string | null;
+  /** The place it speaks of, if there is one. */
+  laborAt?: TileCoord;
   /** Happiness has slowed homes for a while; see slowedLately in migrationStatus.ts. */
   slowed: boolean;
   /** What costs the most happiness; see lackLately in cityStatus.ts. */
@@ -100,6 +102,8 @@ export type MilestoneStatus = {
   needs: string | null;
   /** What to do meanwhile: only without a notice, and with `needs` only until that can be built. */
   advice: string | null;
+  /** Where the land is, if `needs` or `advice` says that some needs a road. Its own notice has its own place. */
+  place?: TileCoord;
 };
 
 /** The sentence `lead` ends with `tier`, and `gives` names the `unlocks` too. `at` is the place to show, if there is one. */
@@ -172,12 +176,12 @@ function blackoutText({ dark, total, lostTax, cause }: Blackout, money: number):
  * Jobs come before services: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds.
  */
-function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, nextStep, budgetWarning, laborWarning }: MilestoneInput): MilestoneStatus['notice'] {
+function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, nextStep, budgetWarning, laborWarning, laborAt }: MilestoneInput): MilestoneStatus['notice'] {
   if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at };
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
-  if (laborWarning !== null) return { tone: 'warn', text: laborWarning };
+  if (laborWarning !== null) return { tone: 'warn', text: laborWarning, at: laborAt };
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
   if (offRoad.length === 0 && lost.length === 0) return null;
@@ -327,13 +331,11 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
   // These are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides.
   const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? nextWish(input);
-  return {
-    tier: MILESTONES[milestone].name,
-    goal: goalOf(input),
-    notice,
-    needs: first ?? building?.text ?? null,
-    advice: notice === null && first === null && !building?.canBuild ? adviceOf(input) : null,
-  };
+  const needs = first ?? building?.text ?? null;
+  const advice = notice === null && first === null && !building?.canBuild ? adviceOf(input) : null;
+  // The card often says something else than the next step.
+  const place = nextStep?.at && [needs, advice].includes(stepText(nextStep, false)) ? nextStep.at : undefined;
+  return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice, needs, advice, place };
 }
 
 /** Index of the tier from which `tool` can be used. */

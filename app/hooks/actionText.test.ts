@@ -98,8 +98,11 @@ describe('stripText', () => {
       expect(Math.max(...lengths)).toBeLessThanOrEqual(119);
     });
 
-    it('names the ground in the price', () => {
-      expect(says(Tool.SKY_TOWER, {}, plan(Tool.SKY_TOWER, { cost: 400_120, groundCost: 120, money: 1_000_000 }))).toEqual(['plain', 'Sky Tower 400,120 (120 for the ground).']);
+    it('names the ground in the price, and still what it gives', () => {
+      expect(says(Tool.SKY_TOWER, {}, plan(Tool.SKY_TOWER, { cost: 400_120, groundCost: 120, money: 1_000_000 }))).toEqual(['plain', `Sky Tower 400,120 (120 for the ground). ${TOWER}`]);
+      const [tone, text] = says(Tool.BOTANICAL_GARDEN, { landmarks: ['sky_tower'] }, plan(Tool.BOTANICAL_GARDEN, { cost: 810_800, groundCost: 10_800, money: 1_000_000 }));
+      expect([tone, text]).toEqual(['plain', 'Botanical Garden 810,800 (10,800 for the ground). Parks then reach 6 tiles instead of 4.']);
+      expect(text.length).toBeLessThanOrEqual(119);
     });
 
     it('that stands and changes the parks, says so of Park', () => {

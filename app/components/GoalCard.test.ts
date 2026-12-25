@@ -30,6 +30,14 @@ describe('GoalCard', () => {
     expect(next).toContain(bar);
   });
 
+  it('has a button to the land that its advice speaks of, but not beside a message, which hides the advice', () => {
+    const status = { ...NOTHING_LEFT, advice: 'Some Commercial land needs a road beside it.' };
+    const place = { x: 1, y: 1 };
+    expect(card({ status })).not.toContain('Show');
+    expect(card({ status: { ...status, place } })).toContain('Show');
+    expect(card({ status: { ...status, place }, landmark: Tool.SKY_TOWER })).not.toContain('Show');
+  });
+
   it('shows one message at a time: a new tier, then the first skyscraper, then a landmark just earned', () => {
     const titles = (props: Partial<GoalCardProps>) => ['Metropolis!', 'Skyscraper!', 'Botanical Garden'].filter((title) => card(props).includes(title));
     const landmark = Tool.BOTANICAL_GARDEN, skyscraper = { x: 1, y: 1 };

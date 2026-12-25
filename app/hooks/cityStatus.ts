@@ -97,11 +97,14 @@ export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { 
   const wanted = wantedLately(samples);
   const slowed = slowedLately(samples);
   const lack = lackLately(sim, samples);
+  const stepForJobs = stepOf(sim, wantedTypes(sim.demand)) ?? roadlessWorkplaces(sim);
   const milestone = milestoneStatus({
     ...sim,
     pastGoals: samples[samples.length - 1].pastGoals,
     budgetWarning: budget.warning,
-    laborWarning: laborWarning(labor, samples, stepOf(sim, wantedTypes(sim.demand)) ?? roadlessWorkplaces(sim)),
+    laborWarning: laborWarning(labor, samples, stepForJobs),
+    // While jobs are open, the warning speaks of them and not of the step.
+    laborAt: labor.openings === 0 ? stepForJobs?.at : undefined,
     slowed,
     lack,
     wanted,

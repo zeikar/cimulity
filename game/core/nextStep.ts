@@ -10,6 +10,7 @@ import type { DemandVector } from './Demand';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
 import type { Tile } from './Tile';
+import type { TileCoord } from '../types/coordinates';
 
 export interface NextStep {
   /** No home stands yet. */
@@ -24,6 +25,8 @@ export interface NextStep {
   readonly types: readonly BuildingType[];
   /** The step is about empty land while buildings of the same type stand. */
   readonly partly: boolean;
+  /** With 'road', a tile of the zone that lacks one: it can be anywhere on the map. Not for homes that stand, which blackout.ts shows. */
+  readonly at?: TileCoord;
 }
 
 export const BUILDING_TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -42,19 +45,19 @@ export function missingPower(world: World): 'plant' | 'plant-road' | 'join' {
 }
 
 /** What new buildings of this type need. `stands`: some do already. */
-function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['what'] {
+function stepFor(world: World, type: BuildingType, stands: boolean): Pick<NextStep, 'what' | 'at'> {
   const map = world.getMap();
   const zoneType = `zone_${type}`;
   const zoned = [...map.iterateTiles()].filter((tile) => tile.type === zoneType);
   const empty = zoned.filter(({ x, y }) => map.getBuildings().getBuildingAt(x, y) === null);
-  if (empty.length === 0) return 'zone';
+  if (empty.length === 0) return { what: 'zone' };
   const isFlat = ({ x, y }: Tile) => world.getTerrain().isFlatTile(x, y, (cx, cy) => world.isWater(cx, cy)); // Zones of old saves may lie on a slope, buildings not.
-  if (empty.some((tile) => world.getPowerMap().isPowered(tile.x, tile.y) && isFlat(tile))) return 'wait';
+  if (empty.some((tile) => world.getPowerMap().isPowered(tile.x, tile.y) && isFlat(tile))) return { what: 'wait' };
 
   // A building starts on a tile beside a road, so flat ground further back in the same zone does not help.
   const served = new Set(zoned.filter((tile) => touchesRoad(map, [tile])));
   const besideRoad = empty.filter((tile) => served.has(tile));
-  if (besideRoad.some(isFlat)) return missingPower(world);
+  if (besideRoad.some(isFlat)) return { what: missingPower(world) };
   // From here on `served` grows to the land behind it, which is only left over. Tiles that take no zone leave gaps in a
   // zoned area, so one tile between does not end it.
   for (const { x, y } of served) {
@@ -64,9 +67,10 @@ function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['w
     }
   }
   const roadless = empty.filter((tile) => !served.has(tile));
+  const far = roadless.find(isFlat);
   // With nothing standing, "the zone" would be taken for the one that has a road.
-  if ((stands || besideRoad.length === 0) && roadless.some(isFlat)) return 'road';
-  return besideRoad.length + roadless.length === 0 ? 'zone' : 'slope';
+  if ((stands || besideRoad.length === 0) && far) return { what: 'road', at: { x: far.x, y: far.y } };
+  return { what: besideRoad.length + roadless.length === 0 ? 'zone' : 'slope' };
 }
 
 /**
@@ -76,7 +80,7 @@ function stepFor(world: World, type: BuildingType, stands: boolean): NextStep['w
 export function nextSteps(world: World): readonly NextStep[] {
   const buildings = [...world.getMap().getBuildings().iterBuildings()];
   const homes = buildings.filter(({ type }) => type === 'residential');
-  if (homes.length === 0) return [{ firstHome: true, what: stepFor(world, 'residential', false), types: ['residential'], partly: false }];
+  if (homes.length === 0) return [{ firstHome: true, ...stepFor(world, 'residential', false), types: ['residential'], partly: false }];
   if (!homes.some((home) => isBuildingPowered(home, world.getPowerMap()))) {
     const haveRoad = homes.some(({ footprint }) => touchesRoad(world.getMap(), footprint));
     return [{ firstHome: false, what: haveRoad ? missingPower(world) : 'road', types: ['residential'], partly: false }];
@@ -87,7 +91,7 @@ export function nextSteps(world: World): readonly NextStep[] {
   const steps = BUILDING_TYPES.flatMap((type): NextStep[] => {
     if (settlement && !wanted.includes(type)) return [];
     const stands = buildings.some((b) => b.type === type);
-    return [{ firstHome: false, what: stepFor(world, type, stands), types: [type], partly: stands }];
+    return [{ firstHome: false, ...stepFor(world, type, stands), types: [type], partly: stands }];
   });
   const stuck = steps.filter(({ what }) => what !== 'wait' && what !== 'zone');
   if (!settlement) return stuck;
