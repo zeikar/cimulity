@@ -164,7 +164,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
       {view === 'load' && (
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="text-[20px] font-bold">Load Game</h2>
-          <p className="text-dim">{hasCities ? 'Cities are saved in this browser only.' : 'No saved cities.'}</p>
+          <p className="text-dim">{hasCities ? 'Cities are kept in this browser. Some browsers, Safari among them, delete them after a week without a visit.' : 'No saved cities.'}</p>
         </div>
       )}
       {/* Above the list, next to the heading that gets the focus: below it, a phone would not show it. The margin takes back the gap while it is empty. */}
