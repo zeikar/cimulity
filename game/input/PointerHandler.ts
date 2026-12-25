@@ -8,10 +8,13 @@ import type { TileCoord, ScreenCoord } from '../types/coordinates';
 export interface PointerCallbacks {
   /** Null also when a gesture ends without building: nothing is under the pointer any more, hover or footprint. */
   onTileHover: (tile: TileCoord | null) => void;
-  /** `screen` is the viewport-relative click position, for opening the inspector panel away from it. */
-  onTileClick: (tile: TileCoord, screen: ScreenCoord) => void;
-  /** `screen` is where the drag ended, like that of a click. */
-  onTileDrag?: (start: TileCoord, end: TileCoord, screen: ScreenCoord) => void;
+  /**
+   * `screen` is the viewport-relative click position, for opening the inspector panel away from it.
+   * True if something was built that no hover may cover until the pointer goes to another tile.
+   */
+  onTileClick: (tile: TileCoord, screen: ScreenCoord) => boolean | void;
+  /** `screen` is where the drag ended, like that of a click, and so is the result. */
+  onTileDrag?: (start: TileCoord, end: TileCoord, screen: ScreenCoord) => boolean | void;
   /** On every press (`start` equals `end`) and while drawing. */
   onDragPreview?: (start: TileCoord, end: TileCoord) => void;
   /** True while the tool in hand does not build by dragging, so that a drag moves the map. */
@@ -244,11 +247,15 @@ export class PointerHandler {
     const screen = { x: event.clientX, y: event.clientY };
     // The callbacks outline the end, so the next hover is the next other tile.
     this.lastHoverTile = end;
-    if (this.tilesEqual(start, end)) this.callbacks.onTileClick(start, screen);
-    else this.callbacks.onTileDrag?.(start, end, screen);
+    const restsOnEnd = this.restingAt !== null && this.tilesEqual(this.canvasToTile(this.restingAt.x, this.restingAt.y), end);
+    const built = this.tilesEqual(start, end) ? this.callbacks.onTileClick(start, screen) : this.callbacks.onTileDrag?.(start, end, screen);
     // A lifted finger rests nowhere. A mouse can rest on another tile than the one it clicked, and the next press acts there.
     if (event.pointerType === 'touch') this.clearHover();
-    else if (this.restingAt) this.hoverAt(this.restingAt);
+    else if (this.restingAt) {
+      // What was built can have moved the ground under a mouse that did not move: the tile it is on by now is no new one.
+      if (built === true && restsOnEnd) this.lastHoverTile = this.canvasToTile(this.restingAt.x, this.restingAt.y);
+      else this.hoverAt(this.restingAt);
+    }
   };
 
   /** An interrupted gesture (e.g. a system gesture) builds nothing. */

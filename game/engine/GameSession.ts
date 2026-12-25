@@ -463,16 +463,17 @@ export class GameSession {
     this.pointerHandler?.followMap();
   }
 
-  /** Do what `plan` says, for a click (`start` equals `end`) or a drag that ended at `screen`. */
-  private act(start: TileCoord, end: TileCoord, screen: ScreenCoord, execute: (tool: Tool) => ToolResult): void {
+  /** Do what the tool in hand does, for a click (`start` equals `end`) or a drag that ended at `screen`. True if it changed the city and the next plan has to wait for another tile. */
+  private act(start: TileCoord, end: TileCoord, screen: ScreenCoord, execute: (tool: Tool) => ToolResult): boolean {
     this.pixiApp?.getSelectionRenderer()?.setMarked([]);
     this.pixiApp?.setSelectedTile(this.selected);
     const tool = this.toolManager.getCurrentTool();
-    if (tool === Tool.SELECT) return;
+    if (tool === Tool.SELECT) return false;
     const plan = planAction(tool, start, end, this.world!);
     const result = execute(tool);
     this.markIfChanged(tool, result);
-    if (result.changedTiles.length > 0) {
+    const changed = result.changedTiles.length > 0;
+    if (changed) {
       // The next click on the same tile shapes the land again, so it needs its price.
       if (shapesLand(tool)) this.showPlan(end, end);
       // With any other tool the new plan would at once refuse to build over what now stands there.
@@ -488,6 +489,7 @@ export class GameSession {
       if (plan.preview.allOrNothingBlocked) queueMicrotask(() => this.showPlan(start, end));
       this.callbacks.onRefused?.({ plan, screen: this.refusingTile(plan) ?? screen });
     }
+    return changed && !shapesLand(tool);
   }
 
   /** Where the tile that the refusal of a whole road or track speaks of is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
@@ -836,7 +838,7 @@ export class GameSession {
       },
       onTileClick: (tile, screen) => {
         // Single-tile execution goes through the dispatcher, same as drags
-        this.act(tile, tile, screen, (held) => executeClick(held, tile, world));
+        const built = this.act(tile, tile, screen, (held) => executeClick(held, tile, world));
         pixiApp.setHoverTile(tile);
         this.callbacks.onTileClick(tile);
         // SELECT clicks emit an info snapshot and where the pointer was;
@@ -845,11 +847,13 @@ export class GameSession {
           this.toolManager.getCurrentTool() === Tool.SELECT ? inspectTile(world, tile) : null,
           screen
         );
+        return built;
       },
       onTileDrag: (start, end, screen) => {
         // Resolve path with the current tool at drag time
-        this.act(start, end, screen, (tool) => executeDrag(tool, start, end, world));
+        const built = this.act(start, end, screen, (tool) => executeDrag(tool, start, end, world));
         pixiApp.setHoverTile(end);
+        return built;
       },
       onDragPreview: (start, end) => this.showPlan(start, end),
       dragPans: () => {

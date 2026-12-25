@@ -318,6 +318,41 @@ describe('PointerHandler — gestures', () => {
     expect(calls.onTileHover.mock.lastCall).toEqual([null]);
   });
 
+  it('what is built moves the ground under a still mouse, and only another tile than the one it is on by then is hovered', () => {
+    for (const tool of ['draws', 'pans'] as const) {
+      let shift = 0;
+      const { calls, at, mouse } = setup(tool, ({ x }) => ({ x: (x < at(6, 5)[0] ? 5 : 8) + shift, y: 5 }));
+      const act = (built: boolean) => () => {
+        shift++;
+        return built;
+      };
+      calls.onTileClick.mockImplementation(act(true));
+      calls.onTileDrag.mockImplementation(act(true));
+      mouse('pointermove', at(5, 5), { buttons: 0 });
+      calls.onTileHover.mockClear();
+      mouse('pointerdown', at(5, 5));
+      mouse('pointerup', at(5, 5));
+      mouse('pointermove', at(5, 5), { buttons: 0 });
+      expect(calls.onTileHover).not.toHaveBeenCalled();
+      mouse('pointermove', at(8, 5), { buttons: 0 });
+      expect(calls.onTileHover.mock.calls).toEqual([[{ x: 9, y: 5 }]]);
+      if (tool === 'draws') {
+        mouse('pointerdown', at(5, 5));
+        mouse('pointermove', at(8, 5));
+        mouse('pointerup', at(8, 5));
+        expect(calls.onTileDrag).toHaveBeenCalledTimes(1);
+        expect(calls.onTileHover).toHaveBeenCalledTimes(1);
+      }
+
+      // The next click of a terrain tool acts on the tile that its first one brought under the mouse.
+      calls.onTileClick.mockImplementation(act(false));
+      mouse('pointerdown', at(5, 5));
+      const pressed = calls.onDragPreview.mock.lastCall![0];
+      mouse('pointerup', at(5, 5));
+      expect(calls.onTileHover.mock.lastCall).toEqual([{ ...pressed, x: pressed.x + 1 }]);
+    }
+  });
+
   it('a drag with a drawing tool previews, then builds on release and does not move the map', () => {
     const { handler, canvas, camera, calls, at, mouse } = setup('draws');
     mouse('pointerdown', at(5, 5));
