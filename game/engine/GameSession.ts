@@ -287,6 +287,8 @@ export interface GameSessionCallbacks {
   onDaytimeChange?: (daytime: Daytime) => void;
   /** Fires with the first picture, then whenever day, dusk, night or dawn begins. */
   onPhaseChange?: (phase: Phase) => void;
+  /** Fires with the first picture, then whenever the light on paper changes: signs on the map have it already, panels need it too. */
+  onPaperLight?: (light: number) => void;
   /** Fires with the first picture for the stored choice, then for every other one. */
   onSeasonChange?: (season: SeasonChoice) => void;
   /** The map could not be drawn, or no longer can, so there is no game: neither time nor shortcuts run. */
@@ -763,6 +765,7 @@ export class GameSession {
       },
       onLow: () => this.pointerHandler?.followMap(),
       onPhase: (phase) => this.callbacks.onPhaseChange?.(phase),
+      onPaperLight: (light) => this.callbacks.onPaperLight?.(light),
       onContextLost: () => {
         // The player must not come back to a city that went on unseen.
         this.gameLoop?.setPaused(true);

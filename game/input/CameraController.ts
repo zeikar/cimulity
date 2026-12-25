@@ -55,7 +55,7 @@ export class CameraController {
   }
 
   private attachListeners(): void {
-    // On the window, not the canvas: the bar and the footer lie along the edges, and a pinch over a panel would zoom the page.
+    // On the window, not the canvas: the bar and the toolbar lie along the edges, and a pinch over a panel would zoom the page.
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('keydown', this.handleKeyDown);

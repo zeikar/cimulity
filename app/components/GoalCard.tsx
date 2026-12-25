@@ -13,7 +13,7 @@ import { Glyph, ToolIcon } from './icons';
 import { BUTTON } from './ui';
 
 const MESSAGE_MS = 20_000;
-const CARD = 'pointer-events-auto min-h-0 touch-pan-y overflow-y-auto rounded-md bg-panel px-3 py-2.5 text-[13px]';
+const CARD = 'pointer-events-auto min-h-0 touch-pan-y overflow-y-auto sheet rounded-xl px-3 py-2.5 text-[13px]';
 
 export interface GoalCardProps {
   status: MilestoneStatus;
@@ -49,21 +49,21 @@ export function GoalCard({ status, unsaved, reached, skyscraper, population, onD
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel className="flex min-h-0 flex-col">
       {(goal || unsaved || notice || needs || advice) && (
-        <section aria-label={message ? 'Warning' : 'Goal'} className={`${CARD} ${message ? 'mb-2 shrink-0' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
+        <section aria-label={message ? 'Warning' : 'Goal'} className={`${CARD} ${unsaved || notice?.tone === 'bad' ? 'sheet-bad' : notice ? 'sheet-warn' : ''} ${message ? 'mb-3 shrink-0' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
           {goal && (
             <>
               <div className="flex justify-between gap-2 text-[14px]">
                 <strong>Next: {goal.name}</strong>
                 <span>{goal.count}</span>
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black">
-                <div className="h-full bg-warn" style={{ width: `${goal.progress * 100}%` }} />
+              <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border-[1.5px] border-edge bg-well">
+                <div className="box-content h-full border-r-[1.5px] border-edge bg-zone-r" style={{ width: `${goal.progress * 100}%` }} />
               </div>
             </>
           )}
           {/* The longest that fits in one line. */}
-          {unsaved && <p className="text-bad not-first:mt-1.5">Not saved: storage full or blocked.</p>}
-          {notice && <p className={`not-first:mt-1.5 ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
+          {unsaved && <p className="font-medium text-bad not-first:mt-1.5">Not saved: storage full or blocked.</p>}
+          {notice && <p className={`font-medium not-first:mt-1.5 ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
           {place && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(place)}>Show</button>}
           {needs && <p className="not-first:mt-1.5">{needs}</p>}
           {advice && <p className="text-dim not-first:mt-1.5">{advice}</p>}
@@ -74,7 +74,7 @@ export function GoalCard({ status, unsaved, reached, skyscraper, population, onD
       <div role="status" className="flex min-h-0 flex-col">
         {message && (
           // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
-          <div key={reached ?? 'skyscraper'} className={`${CARD} border-l-4 border-good motion-safe:animate-arrive`}>
+          <div key={reached ?? 'skyscraper'} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
             <div className="flex items-center justify-between gap-3">
               <p className="text-[12px]">{message.lead} <strong className="flex h-7 items-center gap-2 text-[22px]">{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>
               <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>

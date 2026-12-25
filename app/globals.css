@@ -1,51 +1,95 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-/* Green: chosen or fine. Amber: missing or locked. Red: losing money, or refused. A word or a sign always goes with the colour. */
+/*
+ * Paper, ink and earth: the panels are signs like those on the map (UtilityStatusOverlay), cut like its edge (EARTH).
+ * By night only `panel` changes (CityScreen sets it with the light of the map); buttons, wells and lines are washes over it, and every ink can be read on it at every hour (interfaceColors.test.ts).
+ * Green: chosen or fine. Amber: missing or locked. Red: losing money, or refused. A word or a sign always goes with the colour.
+ */
 @theme {
-  --color-ground: #1a1a1a;
-  --color-panel: rgb(26 26 26 / 0.93);
-  --color-well: rgb(0 0 0 / 0.4);
-  --color-button: #3c3c3c;
-  --color-button-hover: #505050;
-  --color-on: #326e2a;
-  --color-on-hover: #3c8232;
-  --color-held: #5c4300;
-  --color-line: rgb(255 255 255 / 0.14);
-  --color-dim: #bdbdbd;
-  --color-good: #8be07c;
-  --color-warn: #ffb300;
-  --color-bad: #ff8a80;
-  --color-zone-r: #3cc44b;
-  --color-zone-c: #4aa8ee;
-  --color-zone-i: #e8c531;
-  --color-focus: #ffd54a;
+  --color-panel: #fdf6e4;
+  --color-ink: #463024;
+  --color-dim: #644a3a;
+  --color-edge: #7a5238;
+  --color-rim: #af8259;
+  --color-line: rgb(122 82 56 / 0.24);
+  --color-well: rgb(122 82 56 / 0.16);
+  --color-button: rgb(255 255 255 / 0.35);
+  --color-button-hover: rgb(255 205 110 / 0.4);
+  --color-key: rgb(122 82 56 / 0.4);
+  --color-on: #3b7a2a;
+  --color-on-hover: #336b24;
+  --color-on-edge: #275419;
+  --color-held: #ffdf9a;
+  --color-good: #2a5f1e;
+  --color-warn: #824200;
+  --color-bad: #a02413;
+  --color-blue: #1b5a8a;
+  --color-violet: #6a4196;
+  /* As on the map (ZONES). */
+  --color-zone-r: #74d08e;
+  --color-zone-c: #74b8ea;
+  --color-zone-i: #f3a845;
+  /* Behind the map (BACKGROUND). */
+  --color-ground: #a9c3cc;
+
+  /* What has just arrived. */
+  --color-fresh: #d3ecb4;
 
   /* A message for a new tier arrives, and the buildings it unlocked call from the toolbar. Use them under `motion-safe:` only. */
   --animate-arrive: arrive 0.7s ease-out;
   --animate-fresh: fresh 1.2s ease-in-out infinite;
   @keyframes arrive {
-    from { opacity: 0; transform: translateX(-2rem); background-color: var(--color-on); }
-    45% { opacity: 1; transform: none; background-color: var(--color-on); }
+    from { opacity: 0; transform: translateX(-2rem); background-color: var(--color-fresh); }
+    45% { opacity: 1; transform: none; background-color: var(--color-fresh); }
   }
   @keyframes fresh {
-    50% { background-color: var(--color-button-hover); box-shadow: 0 0 6px 2px var(--color-good); }
+    50% { background-color: var(--color-fresh); box-shadow: 0 0 0 2px var(--color-on); }
   }
 }
 
-/* A window with room for the footer. In rem like Tailwind's own breakpoints: it puts px queries before those, so the wrong one would win. */
-@custom-variant roomy (@media (width >= 40rem) and (height >= 31.25rem));
+/* A piece of paper on the map: all panels, cards, bars and bubbles. Its line takes no room. */
+@utility sheet {
+  background-color: var(--color-panel);
+  box-shadow: 0 0 0 2px var(--color-edge), 0 3px 0 2px var(--color-rim), 0 6px 10px 2px rgb(71 58 62 / 0.22);
+}
+
+/* What a sheet says shows at its edge too: something is missing, or it is refused or costs the city money. */
+@utility sheet-warn {
+  --color-edge: var(--color-warn);
+  --color-rim: #f3a845;
+}
+@utility sheet-bad {
+  --color-edge: var(--color-bad);
+  --color-rim: #d9573f;
+}
+
+/* A button stands on the paper; what is chosen or held lies pressed into it, so the state shows without its colour. The main action is as green, but stands. */
+@utility key {
+  border: 1.5px solid var(--color-key);
+  background-color: var(--color-button);
+  box-shadow: 0 2px 0 var(--color-key);
+  @variant hover { background-color: var(--color-button-hover); }
+  &.on, &.go {
+    border-color: var(--color-on-edge);
+    background-color: var(--color-on);
+    color: white;
+    @variant hover { background-color: var(--color-on-hover); }
+  }
+  &.on {
+    box-shadow: inset 0 2px 0 var(--color-on-edge);
+    /* As heavy as bold and no wider, so that a choice does not push the buttons beside it. */
+    -webkit-text-stroke: 0.45px currentColor;
+  }
+  &.go {
+    box-shadow: 0 2px 0 var(--color-on-edge);
+    font-weight: 700;
+  }
+  &.held {
+    border-color: var(--color-warn);
+    background-color: var(--color-held);
+    box-shadow: inset 0 2px 0 rgb(130 66 0 / 0.35);
+  }
+}
 
 /* The home screen has its text beside the picture of the city, not below it. HomeScreen chooses the picture by the same query. */
 @custom-variant beside (@media (width >= 40rem) and (min-aspect-ratio: 1/1));
@@ -53,15 +97,26 @@
 /* The same with room to spare, which larger text and pictures fill. */
 @custom-variant roomy-beside (@media (width >= 75rem) and (height >= 48rem) and (min-aspect-ratio: 1/1));
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+  scrollbar-color: var(--color-rim) transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-panel);
+  color: var(--color-ink);
+  font-family: var(--font-geist-sans), sans-serif;
+  /* Numbers that change must not push their neighbours. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* The gap shows the paper, so that the ring can be seen on green too. */
+:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: var(--color-blue);
+  color: white;
 }

@@ -68,7 +68,9 @@ function block(k: BuildingKit, h: number): void {
 
 const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
   [Tool.SELECT](k) {
-    k.poly([at(-14, -27), at(-14, 17), at(-3, 7), at(4, 23), at(12, 19), at(5, 4), at(20, 4)], WHITE, true);
+    const arrow = [at(-14, -27), at(-14, 17), at(-3, 7), at(4, 23), at(12, 19), at(5, 4), at(20, 4)];
+    k.line([...arrow, arrow[0], arrow[1]], DARK_INK, 7);
+    k.poly(arrow, WHITE);
   },
   [Tool.ROAD](k) {
     ground(k, PAVING);

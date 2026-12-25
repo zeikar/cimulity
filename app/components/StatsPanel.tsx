@@ -42,9 +42,9 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
       <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
       {sim.railRiders > 0 && <Row label="Train fares">{formatNumber(sim.monthlyFares)} a month</Row>}
-      {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
+      {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="font-medium text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
       <Row label="Upkeep">{formatNumber(sim.monthlyUpkeep)} a month</Row>
-      <Row label="Upkeep paid last month"><span className={budget.underfunded ? 'text-bad' : ''}>{budget.fundedPercent}%</span></Row>
+      <Row label="Upkeep paid last month"><span className={budget.underfunded ? 'font-medium text-bad' : ''}>{budget.fundedPercent}%</span></Row>
       {tax && (
         <>
           <p className="mt-1.5 text-dim">Tax rate</p>
@@ -53,12 +53,12 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
               <button key={rate} aria-pressed={chosen} className={`${BUTTON} h-11 ${chosen ? ON : ''}`} onClick={() => onTax(rate)}>
                 <span className="block">{name}</span>
                 {/* Red is too dark to read on the green of the chosen button. */}
-                <span className={`block text-[12px] ${net < 0 && !chosen ? 'text-bad' : ''}`}>{net > 0 && '+'}{formatNumber(net)}</span>
+                <span className={`block text-[12px] ${net < 0 && !chosen ? 'font-medium text-bad' : ''}`}>{net > 0 && '+'}{formatNumber(net)}</span>
               </button>
             ))}
           </div>
           {/* Next to the buttons: on a phone the lines below them can lie under the edge of the sheet. */}
-          {tax.starts && <p className="pt-1 text-[12px]">{tax.starts}</p>}
+          {tax.starts && <p className="pt-1.5 text-[12px]">{tax.starts}</p>}
           {tax.lines.map((line) => <p key={line} className="pt-1 text-[12px] text-dim">{line}</p>)}
         </>
       )}
@@ -73,11 +73,11 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <p className="pt-0.5 text-[12px] text-dim">Population counts homes and workplaces.</p>
       <div className="mt-1.5 border-t border-line" />
       {/* Every chart has its own scale, so compare the time of two bumps, not their height. The dim numbers are its lowest and highest value. */}
-      <StatChart label="Population" color="var(--color-zone-r)" values={samples.map((s) => s.population)} kind="amount" format={formatNumber} formatRange={shortPrice} />
-      <StatChart label="Money" color="var(--color-zone-c)" values={samples.map((s) => s.money)} kind="amount" format={formatNumber} formatRange={shortPrice} />
+      <StatChart label="Population" color="var(--color-good)" values={samples.map((s) => s.population)} kind="amount" format={formatNumber} formatRange={shortPrice} />
+      <StatChart label="Money" color="var(--color-blue)" values={samples.map((s) => s.money)} kind="amount" format={formatNumber} formatRange={shortPrice} />
       <StatChart label="Happiness" color="var(--color-warn)" values={samples.map((s) => s.happiness)} kind="share" format={percentDown} />
       <StatChart label="Traffic" color="var(--color-bad)" values={samples.map((s) => s.congestion)} kind="share" format={percent} />
-      <StatChart label="Unemployment" color="#c792ea" values={samples.map((s) => s.unemploymentRate)} kind="share" format={percent} />
+      <StatChart label="Unemployment" color="var(--color-violet)" values={samples.map((s) => s.unemploymentRate)} kind="share" format={percent} />
     </Panel>
   );
 }

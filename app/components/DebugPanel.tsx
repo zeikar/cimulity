@@ -30,7 +30,7 @@ export function DebugPanel({ selectedTile, fps, tick, dirt, cameraX, cameraY, ca
   ];
   return (
     // Between the two side columns. Without room there it has no height, but its text can still be read from the page.
-    <div className="h-0 overflow-hidden rounded-md bg-panel text-[12px] text-dim lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-auto lg:self-end lg:justify-self-start lg:px-3 lg:py-2">
+    <div className="h-0 overflow-hidden rounded-xl bg-panel text-[12px] text-dim lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-auto lg:self-end lg:justify-self-start lg:px-3 lg:py-2">
       <div>DEBUG</div>
       {lines.map(([label, value]) => <div key={label}><strong>{label}:</strong> {value}</div>)}
     </div>

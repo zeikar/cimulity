@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { MapPicture } from './MapPicture';
 import { StatusBar } from './StatusBar';
-import { BUTTON, ON } from './ui';
+import { BUTTON, GO } from './ui';
 import { citySummary } from '@/app/hooks/citySummary';
 import { formatSeed, parseSeed, randomSeed } from '@/game/core/seed';
 import { MAX_CITIES, deleteCity, listCities, newCity, openCity } from '@/game/core/worldStore';
@@ -23,7 +23,7 @@ const GO_ON = 'cimulity:go-on';
 
 const LIST_BUTTON = `${BUTTON} px-4 py-2`;
 const MENU_BUTTON = `${LIST_BUTTON} text-left roomy-beside:py-3 disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50`;
-const PRIMARY = `${MENU_BUTTON} ${ON}`;
+const PRIMARY = `${MENU_BUTTON} ${GO}`;
 
 export function HomeScreen({ onPlay }: { onPlay: () => void }) {
   // Storage cannot be read while the page is prerendered, so the menu waits for the browser.
@@ -31,21 +31,21 @@ export function HomeScreen({ onPlay }: { onPlay: () => void }) {
   /** The picture of the city is there, or does not come: the line is free. */
   const [idle, setIdle] = useState(false);
   return (
-    <div className="fixed inset-0 flex flex-col bg-ground font-mono text-[14px] leading-normal text-white roomy-beside:text-[16px]">
+    <div className="fixed inset-0 flex flex-col bg-panel text-[14px] leading-normal roomy-beside:text-[16px]">
       {/* Not in the prerendered page: on a slow connection the picture would hold up the scripts, and with them the menu. */}
       <CityBackground load={inBrowser} onDone={() => setIdle(true)} />
       {/* In front of the picture over the whole window, so that its scroll bar is at the edge and the wheel works everywhere. */}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         {/* From the top, not centred: the heading must not move when the menu appears or the view changes. */}
-        <main className="flex min-h-full flex-col gap-4 bg-linear-to-b from-transparent from-[22vh] to-ground to-[28vh] px-[max(1rem,calc(50%-340px))] pt-[28vh] pb-6 beside:w-[61%] beside:max-w-[664px] beside:bg-ground beside:bg-none beside:px-4 beside:pt-[10vh] roomy-beside:gap-6 roomy-beside:pt-[14vh]">
+        <main className="flex min-h-full flex-col gap-4 bg-linear-to-b from-transparent from-[22vh] to-panel to-[28vh] px-[max(1rem,calc(50%-340px))] pt-[28vh] pb-6 beside:w-[61%] beside:max-w-[664px] beside:border-r-2 beside:border-edge beside:bg-panel beside:bg-none beside:shadow-[4px_0_0_var(--color-rim)] beside:px-4 beside:pt-[10vh] roomy-beside:gap-6 roomy-beside:pt-[14vh]">
           <div>
             <h1 className="text-[32px] font-bold roomy-beside:text-[56px] roomy-beside:leading-tight">Cimulity</h1>
-            <p className="opacity-80 roomy-beside:text-[18px]">Draw roads, zone land, and watch people move in.</p>
+            <p className="text-dim roomy-beside:text-[18px]">Draw roads, zone land, and watch people move in.</p>
           </div>
           {inBrowser && <Menu idle={idle} onPlay={onPlay} />}
         </main>
       </div>
-      <StatusBar className="relative flex" />
+      <StatusBar />
     </div>
   );
 }
@@ -130,10 +130,10 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
       {view === 'menu' && (
         <>
           {/* Above the buttons: below them a short phone would show it only after scrolling. */}
-          {cities?.some((city) => city.world === null) && <p className="text-bad">A saved city is damaged and cannot be loaded. See Load Game.</p>}
+          {cities?.some((city) => city.world === null) && <p className="font-medium text-bad">A saved city is damaged and cannot be loaded. See Load Game.</p>}
           {latest && (
             <button ref={primaryRef} className={`${PRIMARY} flex flex-wrap items-center gap-4`} onClick={() => load(latest.number)}>
-              <span className="rounded bg-well p-2"><CityPicture city={latest} className="w-[160px] roomy-beside:w-[240px]" /></span>
+              <span className="rounded-lg bg-panel p-2 ring-[1.5px] ring-on-edge"><CityPicture city={latest} className="w-[160px] roomy-beside:w-[240px]" /></span>
               <span className="min-w-0 flex-1 basis-[170px] text-[14px] font-normal">
                 <strong className="block text-[18px] roomy-beside:text-[24px]">Continue</strong>
                 <CityText city={latest} />
@@ -153,7 +153,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
           >
             New Game
           </button>
-          {full && <p id="full-note" className="text-balance opacity-80">All {MAX_CITIES} city places are in use. Delete a city under Load Game to start a new one.</p>}
+          {full && <p id="full-note" className="text-balance text-dim">All {MAX_CITIES} city places are in use. Delete a city under Load Game to start a new one.</p>}
           <button className={MENU_BUTTON} onClick={() => show('load')}>Load Game ({cities?.length})</button>
         </>
       )}
@@ -163,7 +163,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
       {view === 'load' && (
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="text-[20px] font-bold">Load Game</h2>
-          <p className="opacity-80">{hasCities ? 'Cities are saved in this browser only.' : 'No saved cities.'}</p>
+          <p className="text-dim">{hasCities ? 'Cities are saved in this browser only.' : 'No saved cities.'}</p>
         </div>
       )}
       {/* Above the list, next to the heading that gets the focus: below it, a phone would not show it. The margin takes back the gap while it is empty. */}
@@ -173,7 +173,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
           {hasCities && (
             <ul className="flex flex-col gap-2 text-[14px]">
               {cities.map((city) => (
-                <li key={city.number} className="flex flex-wrap items-center gap-3 rounded bg-well px-3 py-2">
+                <li key={city.number} className="flex flex-wrap items-center gap-3 rounded-xl bg-well px-3 py-2">
                   <CityPicture city={city} className="w-[112px]" />
                   <span className="min-w-0 flex-1 basis-[150px]"><CityText city={city} /></span>
                   <span className="flex gap-2">
@@ -208,10 +208,10 @@ function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart,
     <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (seed !== null) onStart(seed); }}>
       <h2 className="text-[20px] font-bold">New Game</h2>
       <div className="flex aspect-[2/1] w-full max-w-[400px] items-center justify-center self-center roomy-beside:max-w-[480px]">
-        {rgba ? <MapPicture rgba={rgba} /> : <span className="opacity-80">Type a seed, or press Random Map.</span>}
+        {rgba ? <MapPicture rgba={rgba} /> : <span className="text-dim">Type a seed, or press Random Map.</span>}
       </div>
       {/* Next to Start: the focus scrolls Start into view, and anything further away may be out of sight in a small window. */}
-      {blocked && <p className="text-bad">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
+      {blocked && <p className="font-medium text-bad">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
       <div className="flex flex-wrap gap-2">
         <button ref={startRef} type="submit" className={`${PRIMARY} px-8`} disabled={seed === null}>Start</button>
         <button type="button" className={MENU_BUTTON} onClick={() => onSeedText(formatSeed(randomSeed()))}>Random Map</button>
@@ -221,7 +221,7 @@ function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart,
         <label htmlFor="seed" className="block">Seed</label>
         <input
           id="seed"
-          className="w-full rounded border-2 border-[rgb(120,120,120)] bg-well px-3 py-2 text-[16px]"
+          className="w-full rounded-lg border-2 border-edge bg-button px-3 py-2 text-[16px]"
           value={seedText}
           maxLength={40}
           autoComplete="off"
@@ -230,7 +230,7 @@ function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart,
           aria-describedby="seed-help"
           onChange={(e) => onSeedText(e.target.value)}
         />
-        <p id="seed-help" className="mt-1 text-pretty opacity-80">The same seed always makes the same map. Type any word, or a code from a friend.</p>
+        <p id="seed-help" className="mt-1 text-pretty text-dim">The same seed always makes the same map. Type any word, or a code from a friend.</p>
       </div>
     </form>
   );
@@ -271,7 +271,7 @@ function CityText({ city }: { city: SavedCity }) {
     <>
       <strong className="block">{title}</strong>
       <span className="block">{stats}</span>
-      {origin && <span className="block opacity-80">{origin}</span>}
+      {origin && <span className="block">{origin}</span>}
     </>
   );
 }

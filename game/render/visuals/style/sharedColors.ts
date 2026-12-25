@@ -20,6 +20,9 @@ export const METAL = 0xaeb4bd;
 export const METAL_DARK = 0x6f7482;
 export const CONCRETE = 0xd9d0c8;
 
+/** Of the signs on the map and of all panels: `--color-panel` in app/globals.css. */
+export const PAPER = 0xfdf6e4;
+
 /** Trim, frames and stripes. */
 export const WHITE = 0xfdf5e2;
 export const CREAM = 0xfdedcb;

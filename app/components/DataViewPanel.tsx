@@ -26,8 +26,8 @@ const SEASON_LABELS: Record<SeasonChoice, string> = {
 // Convert a packed 0xRRGGBB integer to a CSS hex string.
 const css = (color: number) => '#' + color.toString(16).padStart(6, '0');
 
-/** With a light edge: to some eyes the darkest colours are as black as the panel. */
-const SWATCH = 'rounded-[3px] inset-ring inset-ring-white/50';
+/** With an edge: the palest colours are as light as the panel. */
+const SWATCH = 'rounded-[4px] inset-ring-[1.5px] inset-ring-edge';
 
 /** STEP_COLORS, each over its label. */
 function Steps({ labels }: { labels: readonly string[] }) {
@@ -56,7 +56,7 @@ function Ramp({ stops, from, to, ticks = [], children }: { stops: readonly numbe
       {ticks.map(({ at, label }) => (
         <span key={label} className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${at * 100}%` }}>
           {label}
-          <i className="h-5 w-0.5 bg-white outline outline-black/60" />
+          <i className="h-5 w-0.5 bg-ink outline outline-panel" />
         </span>
       ))}
       <div className="mt-1 flex justify-between"><span>{from}</span>{children}<span>{to}</span></div>

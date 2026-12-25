@@ -32,8 +32,8 @@ export function StatChart({ label, color, values, kind, format, formatRange = fo
         <strong>{scale && format(values[values.length - 1])}</strong>
       </div>
       {/* One unit of room above and below, so the line is not cut at its extremes. */}
-      <svg aria-hidden viewBox={`0 -1 ${W} ${H + 2}`} preserveAspectRatio="none" className="block h-7 w-full rounded-[2px] bg-well">
-        {points && <polyline points={points} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />}
+      <svg aria-hidden viewBox={`0 -1 ${W} ${H + 2}`} preserveAspectRatio="none" className="block h-7 w-full rounded-[4px] bg-well">
+        {points && <polyline points={points} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
       </svg>
     </div>
   );

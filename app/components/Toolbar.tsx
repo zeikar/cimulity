@@ -11,7 +11,7 @@ import { Glyph, ToolIcon } from './icons';
 import { BUTTON, ON } from './ui';
 
 /** Just unlocked and not yet used. The border says so without the motion. */
-const FRESH = 'border-good! motion-safe:animate-fresh';
+const FRESH = 'border-on! motion-safe:animate-fresh';
 
 export interface ToolbarProps {
   currentTool: Tool;
@@ -32,12 +32,12 @@ function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: To
   const lockedUntil = toolLockedUntil(tool, city.milestone);
   const locked = lockedUntil !== null;
   // Amber, not the usual green: a locked tool is held, but it cannot build.
-  const look = !held ? (fresh ? FRESH : '') : locked ? 'border-warn! bg-held!' : ON;
-  // On the green, amber and hover colours neither grey nor red text can be read; for the tool in hand the strip says that money is short.
-  const quiet = (color: string) => (held ? '' : `${color} group-hover:text-white`);
+  const look = !held ? (fresh ? FRESH : '') : locked ? 'held' : ON;
+  // On the green neither dim nor red text can be read; for the tool in hand the strip says that money is short.
+  const quiet = (look: string) => (held ? '' : look);
   return (
     <button
-      className={`${BUTTON} group relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:min-w-10 max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-[2px] ${look}`}
+      className={`${BUTTON} relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:min-w-10 max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-1.5 ${look}`}
       aria-label={toolLabel(tool, city, lockedUntil)}
       aria-pressed={held}
       aria-keyshortcuts={key}
@@ -48,7 +48,7 @@ function ToolButton({ tool, held, fresh, money, city, onToolChange }: { tool: To
       <span className={`absolute top-0 left-[3px] text-[11px] max-[56rem]:hidden ${quiet('text-dim')}`}>{key}</span>
       {locked && <span className="absolute top-px right-px text-warn"><Glyph name="lock" className="size-3.5" /></span>}
       <span className="tracking-[-0.02em] whitespace-nowrap max-xl:hidden">{short}</span>
-      {tool !== Tool.SELECT && <span className={quiet(tooDear(tool, city, money) ? 'text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
+      {tool !== Tool.SELECT && <span className={quiet(tooDear(tool, city, money) ? 'font-bold text-bad' : 'text-dim')}>{shortPrice(cost)}</span>}
     </button>
   );
 }
@@ -59,7 +59,7 @@ export function Toolbar({ currentTool, onToolChange, onGroup, money, city, fresh
   // Only the eight buildings need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
   const stacked = openGroup === 'Buildings' ? 'max-[50rem]:flex-col-reverse max-[50rem]:items-center' : 'max-sm:flex-col-reverse';
   return (
-    <div role="toolbar" aria-label="Tools" className={`pointer-events-auto flex max-w-full gap-1 bg-panel p-1 max-sm:w-full sm:rounded-md ${stacked}`}>
+    <div role="toolbar" aria-label="Tools" className={`pointer-events-auto flex max-w-full sheet gap-1 p-1 max-sm:w-full sm:rounded-xl ${stacked}`}>
       <div className="flex gap-0.5 max-sm:w-full min-[56rem]:hidden">
         {groups.map(({ name, tools }) => (
           <button

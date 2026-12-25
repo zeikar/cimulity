@@ -54,6 +54,8 @@ export interface GameCanvasProps {
   onDaytimeChange?: (daytime: Daytime) => void;
   /** Engine → React mirror callback for the part of the day over the city: a few calls in a whole day, none per frame. */
   onPhaseChange?: (phase: Phase) => void;
+  /** Engine → React mirror callback for the light on the paper of panels: none by day and by night, some dozens in a dusk. */
+  onPaperLight?: (light: number) => void;
   /** Engine → React mirror callback for the choice of the season. */
   onSeasonChange?: (season: SeasonChoice) => void;
   /** The map could not be drawn, so there is no game. */
@@ -107,6 +109,7 @@ export function GameCanvas({
   onLowChange,
   onDaytimeChange,
   onPhaseChange,
+  onPaperLight,
   onSeasonChange,
   onMapFailed,
   commandSpeedRef,
@@ -148,6 +151,7 @@ export function GameCanvas({
     onLowChange,
     onDaytimeChange,
     onPhaseChange,
+    onPaperLight,
     onSeasonChange,
     onMapFailed,
   });
@@ -175,6 +179,7 @@ export function GameCanvas({
     onLowChange: (low: boolean) => callbacksRef.current.onLowChange?.(low),
     onDaytimeChange: (daytime: Daytime) => callbacksRef.current.onDaytimeChange?.(daytime),
     onPhaseChange: (phase: Phase) => callbacksRef.current.onPhaseChange?.(phase),
+    onPaperLight: (light: number) => callbacksRef.current.onPaperLight?.(light),
     onSeasonChange: (season: SeasonChoice) => callbacksRef.current.onSeasonChange?.(season),
     onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
@@ -209,6 +214,7 @@ export function GameCanvas({
       onLowChange,
       onDaytimeChange,
       onPhaseChange,
+      onPaperLight,
       onSeasonChange,
       onMapFailed,
     };

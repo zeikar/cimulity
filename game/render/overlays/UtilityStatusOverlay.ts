@@ -49,6 +49,7 @@ import { isBuildingVisible, isTileVisible } from '../viewportCulling';
 import type { VisualRegistry } from '../visuals/visualRegistry';
 import { ISO_CONFIG, tileToScreenWithHeight } from '../IsoTransform';
 import { signPlaces } from './signPlaces';
+import { PAPER } from '../visuals/style/sharedColors';
 import { slopeMarkAt } from '../TileRenderer';
 import type { TileCoord } from '@/game/types/coordinates';
 import { isZoneType } from '@/game/core/Tile';
@@ -81,7 +82,7 @@ const DROP_POINTS: ReadonlyArray<{ x: number; y: number }> = [
 ];
 
 /** Under the signs on empty land: small and calm, because a large district has some. */
-const PLATE = { color: 0xfdf6e4, line: 0x7a5238, halfWidth: 7.5, halfHeight: 5.5, corner: 3.5 } as const;
+const PLATE = { color: PAPER, line: 0x7a5238, halfWidth: 7.5, halfHeight: 5.5, corner: 3.5 } as const;
 // Road: two kerbs with a dash between them. Means "no road frontage in reach → can't spawn".
 const ROAD_RECTS = [[-5, -3.2, 10, 1.5], [-5, 1.7, 10, 1.5], [-3.9, -0.6, 2.8, 1.2], [1.1, -0.6, 2.8, 1.2]] as const;
 /** Like the mark in the ground. */
@@ -166,11 +167,18 @@ export class UtilityStatusOverlay {
   private zoneSignsByTile: Map<number, { gfx: Graphics; kind: ZoneSignKind; tile: TileCoord }> = new Map();
   /** Of the city (DepthOrder) when they were placed. */
   private zoneRevision = -1;
+  private light = 0xffffff;
 
   constructor(container: Container, buildingContainer: Container, registry: VisualRegistry) {
     this.container = container;
     this.buildingContainer = buildingContainer;
     this.registry = registry;
+  }
+
+  /** Signs on the ground are paper like the panels. A badge on a roof is a warning light and keeps its colour. */
+  showLight(light: number): void {
+    this.light = light;
+    for (const { gfx } of this.zoneSignsByTile.values()) gfx.tint = light;
   }
 
   render(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, construction: Construction, zoom = 1): void {
@@ -276,6 +284,7 @@ export class UtilityStatusOverlay {
         if (sign === undefined) {
           sign = { gfx: (kind === 'slope' ? this.container : this.buildingContainer).addChild(new Graphics()), kind, tile };
           drawZoneSign(sign.gfx, kind);
+          sign.gfx.tint = this.light;
           this.zoneSignsByTile.set(idx, sign);
         }
         sign.tile = tile;

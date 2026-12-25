@@ -16,11 +16,12 @@ import { DebugPanel } from './DebugPanel';
 import { Toolbar } from './Toolbar';
 import { ToolStrip } from './ToolStrip';
 import { RefusalBubble } from './RefusalBubble';
-import { StatusBar } from './StatusBar';
 import { ViewButtons } from './ViewButtons';
 import { MapFailedScreen } from './MapFailedScreen';
 import { Tool } from '@/game/tools';
 import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
+import { times } from '@/game/render/visuals/style/daylight';
+import { PAPER } from '@/game/render/visuals/style/sharedColors';
 import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import { LOW_VIEWS, type DataView } from '@/game/render/dataView';
 import type { Phase } from '@/game/render/dayClock';
@@ -240,6 +241,10 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   /** Closes the one of the two messages that shows. */
   const dismissMessage = useCallback(() => (tierShown ? setReachedMilestone(null) : setSkyscraper(null)), [tierShown]);
 
+  const columnRef = useRef<HTMLDivElement>(null);
+  /** Straight to the style: at dusk it comes about once a second, and nothing else in React depends on it. */
+  const lightPaper = (light: number) => columnRef.current?.style.setProperty('--color-panel', `#${times(PAPER, light).toString(16)}`);
+
   const clearRefused = useCallback(() => setRefused(null), []);
 
   const handleMenu = () => {
@@ -255,7 +260,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const bottom = 'max-sm:max-h-1/2 max-sm:shrink-0';
   const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
   // The view buttons keep the foot of the right column.
-  const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-60px)]'}`;
+  const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-64px)]'}`;
   const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
@@ -292,6 +297,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onLowChange={setLow}
         onDaytimeChange={setDaytime}
         onPhaseChange={setPhase}
+        onPaperLight={lightPaper}
         onSeasonChange={setSeason}
         onMapFailed={(webGLOff) => setMapFailed({ webGLOff })}
         dataView={dataView}
@@ -299,7 +305,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
       />
       {/* One column, so its parts cannot overlap. Its empty parts let the pointer through to the map. */}
       <div
-        className="pointer-events-none fixed inset-0 flex h-dvh touch-none flex-col font-mono text-[14px] leading-[1.3] text-white select-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-focus"
+        ref={columnRef}
+        className="pointer-events-none fixed inset-0 flex h-dvh touch-none flex-col text-[14px] leading-[1.3] select-none"
         // A mouse click must not leave the focus on a button, or Space would press it again instead of pausing.
         onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
       >
@@ -319,9 +326,9 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           onMenu={handleMenu}
         />
         {/* Tile info below the goal card keeps about half of a low window. */}
-        <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2 p-1.5 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] sm:p-2 ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
+        <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
-          <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2 sm:contents' : 'contents'}>
+          <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
             <GoalCard status={milestone} unsaved={unsaved} reached={reachedMilestone} skyscraper={skyscraper} population={sim.population} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
@@ -345,11 +352,10 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             />
           )}
         </div>
-        <div className="flex shrink-0 flex-col items-center sm:gap-1.5 sm:px-2 sm:pb-2">
+        <div className="flex shrink-0 flex-col items-center sm:gap-2.5 sm:px-2 sm:pb-2">
           <ToolStrip tool={currentTool} city={sim} plan={plan} lockedText={lockedText} services={services} />
           <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
         </div>
-        <StatusBar className="pointer-events-auto hidden roomy:flex" />
         <RefusalBubble refused={refused} lockedText={lockedText} onDone={clearRefused} />
       </div>
     </div>

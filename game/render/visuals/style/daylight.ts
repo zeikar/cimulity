@@ -94,6 +94,15 @@ export function isLeafy(color: number): boolean {
 export const times = (color: number, light: number): number =>
   [16, 8, 0].reduce((sum, shift) => sum * 256 + Math.round((((color >> shift) & 255) * ((light >> shift) & 255)) / 255), 0);
 
+/**
+ * On the paper of signs and panels. It is read at every hour, so it takes less than a wall, and by night most of its light is that of a lamp.
+ * In steps of 3 of 255, which cannot be seen: each one paints all panels again, some dozens in a dusk.
+ */
+export function onPaper({ built, street }: Daylight): number {
+  const light = mixColor(0xffffff, mixColor(built, LAMPLIGHT, 0.6 * street), 0.8);
+  return [16, 8, 0].reduce((sum, shift) => sum * 256 + 255 - 3 * Math.round((255 - ((light >> shift) & 255)) / 3), 0);
+}
+
 /** The light that makes `to` out of `from`. It can only take away: a channel in which `to` has more stays as it is. */
 export const lightBetween = (from: number, to: number): number =>
   [16, 8, 0].reduce((sum, shift) => sum * 256 + Math.min(255, Math.round((255 * ((to >> shift) & 255)) / Math.max(1, (from >> shift) & 255))), 0);

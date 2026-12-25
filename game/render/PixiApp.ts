@@ -25,7 +25,7 @@ import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { BACKGROUND_COLOR } from './visuals/palette';
-import { NOON, daylightAt, mixColor, type Daylight } from './visuals/style/daylight';
+import { NOON, daylightAt, mixColor, onPaper, type Daylight } from './visuals/style/daylight';
 import { SUMMER, onSnow, shareOf, snowfallOf } from './visuals/style/seasons';
 import { showDaylight } from './visuals/polygon/lightPicture';
 import { loadSeason } from './visuals/polygon/seasonPictures';
@@ -83,6 +83,8 @@ export interface PixiAppCallbacks {
   onLow: () => void;
   /** Another part of the day begins; also once at the start. */
   onPhase: (phase: Phase) => void;
+  /** The light on the paper of signs and panels changes; also once at the start. */
+  onPaperLight: (light: number) => void;
   /** The browser took the graphics context away and does not give it back: the picture stands still for good. */
   onContextLost: () => void;
 }
@@ -142,6 +144,7 @@ export class PixiApp {
   private wasViewing = false;
   /** The light of the last frame. */
   private light: Daylight = NOON;
+  private paperLight: number | null = null;
   /** What it was, in words; empty if all of it has to be shown again. */
   private drawnLight = '';
   /** The city itself. Every tile that comes in or goes out of this class is one of its tiles. */
@@ -426,6 +429,12 @@ export class PixiApp {
     showOwnLights(light);
     this.mapEdgeRenderer!.showWaterLight(light.water);
     this.groundContainer!.tint = light.ground;
+    const paper = onPaper(light);
+    if (paper !== this.paperLight) {
+      this.paperLight = paper;
+      this.utilityOverlay!.showLight(paper);
+      this.callbacks.onPaperLight(paper);
+    }
     this.app!.renderer.background.color = viewing ? greyGround(BACKGROUND_COLOR) : light.sky;
   }
 

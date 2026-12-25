@@ -4,7 +4,7 @@ import { formatNumber, percentDown } from '@/app/hooks/toolInfo';
 import { DATA_VIEW_LABELS } from './DataViewPanel';
 import { Glyph } from './icons';
 import type { GlyphName } from './icons';
-import { BUTTON, ON } from './ui';
+import { BUTTON, GO, ON } from './ui';
 
 const BAR_BUTTON = `${BUTTON} flex h-11 min-w-11 items-center justify-center gap-1.5 sm:max-[48rem]:min-w-10 lg:h-9`;
 const SPEEDS = [1, 2, 3] as const;
@@ -25,7 +25,7 @@ function Figure({ label, glyph, value, below, className, button }: { label: stri
     </>
   );
   // The name of a button replaces its text for a screen reader, so it holds the value too.
-  if (button) return <button {...button} aria-label={`${label} ${value}`} className={`h-11 min-w-11 cursor-pointer rounded-[2px] text-left hover:bg-button ${look}`}>{content}</button>;
+  if (button) return <button {...button} aria-label={`${label} ${value}`} className={`-mx-1 h-11 min-w-11 cursor-pointer rounded-lg px-1 text-left hover:bg-button-hover ${look}`}>{content}</button>;
   return <div role="group" aria-label={label} className={look}>{content}</div>;
 }
 
@@ -33,8 +33,8 @@ function Meter({ letter, value, color }: { letter: string; value: number; color:
   return (
     <span className="flex items-end gap-1 text-[12px] leading-none">
       {letter}
-      <span className="flex h-6 w-3 items-end overflow-hidden rounded-[1px] bg-black">
-        <span className={`w-full ${color}`} style={{ height: `${value * 100}%` }} />
+      <span className="flex h-6 w-3 items-end overflow-hidden rounded-[3px] border-[1.5px] border-edge bg-well">
+        <span className={`box-content w-full border-t-[1.5px] border-edge ${color}`} style={{ height: `${value * 100}%` }} />
       </span>
     </span>
   );
@@ -69,13 +69,13 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
     </button>
   );
   return (
-    <header className="pointer-events-auto flex h-[92px] shrink-0 flex-wrap content-center items-center justify-between gap-x-2.5 bg-panel px-1.5 sm:h-12 sm:flex-nowrap sm:gap-x-1.5 min-[48rem]:gap-x-2.5 min-[48rem]:px-2 min-[55rem]:gap-x-5">
+    <header className="pointer-events-auto flex h-24 shrink-0 flex-wrap content-center items-center justify-between sheet gap-x-2.5 px-1.5 sm:h-12 sm:flex-nowrap sm:gap-x-1.5 min-[48rem]:gap-x-2.5 min-[48rem]:px-2 min-[55rem]:gap-x-5">
       <Figure label="Population" glyph="people" value={formatNumber(sim.population)} below={tier} className="order-1 flex" />
       <Figure
         label="Money"
         glyph="money"
         value={formatNumber(sim.money)}
-        below={<span className={netFlow < 0 ? 'text-bad' : ''}>{netFlow > 0 && '+'}{formatNumber(netFlow)}/mo</span>}
+        below={<span className={netFlow < 0 ? 'font-medium text-bad' : ''}>{netFlow > 0 && '+'}{formatNumber(netFlow)}/mo</span>}
         className="order-1 flex"
       />
       <div role="img" aria-label={`Demand: residential ${percent(residential)}, commercial ${percent(commercial)}, industrial ${percent(industrial)}`} className="order-3 flex gap-1.5 sm:order-1">
@@ -94,7 +94,7 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
       {/* On a phone it takes only what the others leave: if all of them asked for their width, a rich Metropolis would wrap the row out of the bar. */}
       <Figure label="Date" value={`Year ${sim.date.year}`} below={`Month ${sim.date.month}`} className="order-1 flex max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:overflow-hidden sm:ml-auto sm:hidden min-[45rem]:flex" />
       <div className="order-1 flex gap-1 sm:max-[45rem]:ml-auto">
-        <button className={`${BAR_BUTTON} ${paused ? ON : ''}`} title={paused ? 'Play (Space)' : 'Pause (Space)'} aria-label={paused ? 'Play' : 'Pause'} onClick={onPauseToggle}>
+        <button className={`${BAR_BUTTON} ${paused ? GO : ''}`} title={paused ? 'Play (Space)' : 'Pause (Space)'} aria-label={paused ? 'Play' : 'Pause'} onClick={onPauseToggle}>
           <Glyph name={paused ? 'play' : 'pause'} />
         </button>
         {/* While paused it starts time at the speed it shows; the next speed would be one that the player cannot see. */}
