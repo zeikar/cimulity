@@ -583,6 +583,14 @@ export class GameSession {
     if (this.saveTimer) this.saveNow();
   };
 
+  private handleVisibility = (): void => {
+    // A phone can close a page in the background without another event.
+    this.flushSave();
+    // Browsers slow a hidden page down or halt it, each in its own way, so nobody could foresee how far the city would get. Not the player's pause: the button and the speed stay.
+    if (document.hidden) this.gameLoop?.stop();
+    else this.gameLoop?.start();
+  };
+
   private performDestructiveReset(opts: { seed?: number; clearSaveAfter: boolean; regenerate?: boolean }): void {
     // Step 1: cancel pending save timer.
     if (this.saveTimer) {
@@ -761,8 +769,7 @@ export class GameSession {
     this.world = world;
     console.log('GameCanvas: World created');
     window.addEventListener('pagehide', this.flushSave);
-    // A phone can close a page in the background without another event.
-    document.addEventListener('visibilitychange', this.flushSave);
+    document.addEventListener('visibilitychange', this.handleVisibility);
 
     // Sync the HUD before Pixi loads: after a hot reload it can still show an earlier World.
     this.callbacks.onTickUpdate?.(tickUpdate(world));
@@ -911,7 +918,7 @@ export class GameSession {
         if (agg.changedBuildingIds.length > 0) {
           // On the next frame, because picking sees a building only once it is drawn. With a tool that builds, only
           // while the plan of one tile shows: a click has just cleared it, or a refused drag still shows why.
-          cancelAnimationFrame(this.hoverFrame); // They would pile up in a hidden tab.
+          cancelAnimationFrame(this.hoverFrame);
           this.hoverFrame = requestAnimationFrame(() => {
             if (this.isPointing() || this.toolManager.getCurrentTool() === Tool.SELECT) this.pointerHandler?.refreshHover();
           });
@@ -981,7 +988,7 @@ export class GameSession {
     this.callbacks.onSpeedChange?.(gameLoop.getSpeedMultiplier());
     this.callbacks.onPauseChange?.(gameLoop.isPaused());
     this.gameLoop = gameLoop;
-    gameLoop.start();
+    if (!document.hidden) gameLoop.start();
     } catch (err) {
       this.keyboardHandler?.detach();
       this.keyboardHandler = null;
@@ -1006,7 +1013,7 @@ export class GameSession {
 
     this.flushSave();
     window.removeEventListener('pagehide', this.flushSave);
-    document.removeEventListener('visibilitychange', this.flushSave);
+    document.removeEventListener('visibilitychange', this.handleVisibility);
     const started = this.gameLoop !== null;
     if (this.gameLoop && this.pixiApp) {
       leftAt = this.pixiApp.getClock().hour;

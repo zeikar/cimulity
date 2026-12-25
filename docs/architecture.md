@@ -375,7 +375,8 @@ Pointer → Camera.screenToWorld() → pick callback → PixiApp.pickDrawn() →
 - **Tick rate**: `DEFAULT_TICK_MS` (1000ms) wall time = 1 sim tick at 1x speed
 - **Speed tiers**: 1x / 2x / 3x discrete multipliers (`KeyboardHandler` keys `1`/`2`/`3`); wall-clock elapsed is multiplied before accumulating
 - **Pause**: `Space` toggles; the interval keeps pumping but elapsed wall-clock is discarded so resuming doesn't credit a phantom burst. Choosing a speed, also the one already set, ends a pause (`GameSession.setSpeedMultiplier`)
-- **Catch-up**: up to `MAX_CATCHUP_TICKS` (5) per advance to recover from tab-switch / GC pauses without spiraling
+- **Hidden tab**: `GameSession` stops the loop while the page is hidden and starts it again when it is seen (`handleVisibility`), which credits none of the time between. Browsers slow such a page down or halt it, each in its own way. `GameLoop` knows nothing of the page, and the player's pause and speed stay as they were
+- **Catch-up**: up to `MAX_CATCHUP_TICKS` (5) per advance to recover from GC pauses and slow frames without spiraling
 
 Each tick (`World.tick`, 1 tick = 1 day):
 
@@ -514,7 +515,7 @@ It needs Node 22 or later, Google Chrome (`CHROME=<path>` if it is not in the us
 `game/audio/` is a leaf layer: only `GameSession` calls it, and it imports nothing from the other layers. It knows sound names, not tools; `TOOL_SOUNDS` in `GameSession.ts` maps one to the other. The sounds are synthesized from the table in `sounds.ts`, so there are no audio files.
 
 - **Three trigger points, all in `GameSession`**: `markIfChanged`, once per click or drag that changed tiles, and in the game-loop callback the milestone branch, next to `onMilestone`, and the first skyscraper, next to `onSkyscraper`, which has the sound of a new tier, as placing a landmark does. Loading or starting a city, autosave, dev seeding, all other zone growth, and abandonment pass through none of them, so they are silent. A refused placement is silent too: the result cannot tell "refused" from "nothing to do".
-- **Drop rule**: a sound that cannot start now is dropped, never queued, because played late it would belong to nothing on screen. Browsers allow audio only after a user gesture, so gestures create or resume the `AudioContext` and `play` never does. A hidden tab suspends it.
+- **Drop rule**: a sound that cannot start now is dropped, never queued, because played late it would belong to nothing on screen. Browsers allow audio only after a user gesture, so gestures create or resume the `AudioContext` and `play` never does. A hidden tab suspends it, and as the city stands still there, no sound falls due.
 - **Muted means no `AudioContext`**: muting closes the context, which also cuts a playing sound, and none is created until sound is turned on again. The engine owns the flag and React mirrors it through `onMuteChange`, as with pause. It is stored in `localStorage['cimulity:muted']`, apart from the city saves (`game/storedChoice.ts`, as with the time of day and the season), so starting or deleting a city and new save versions leave it alone.
 
 ### Procedural terrain generation

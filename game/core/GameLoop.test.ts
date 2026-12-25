@@ -191,6 +191,27 @@ describe('GameLoop', () => {
     expect(onTick).toHaveBeenCalledOnce();
   });
 
+  it('credits no time between stop() and start(), and keeps pause and speed', () => {
+    loop.setSpeedMultiplier(3);
+    loop.start();
+    loop.stop();
+    fakeNow += TICK_MS * 100;
+    loop.start();
+    pump();
+    expect(world.getTick()).toBe(0);
+    fakeNow += TICK_MS;
+    pump();
+    expect(world.getTick()).toBe(3);
+
+    loop.setPaused(true);
+    loop.stop();
+    loop.start();
+    fakeNow += TICK_MS;
+    pump();
+    expect(loop.isPaused()).toBe(true);
+    expect(world.getTick()).toBe(3);
+  });
+
   // (i) reset() while running clears accumulator
   it('(i) reset() while running clears partial accumulator so no extra tick fires', () => {
     loop.start();
