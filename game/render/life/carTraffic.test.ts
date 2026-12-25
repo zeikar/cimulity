@@ -212,6 +212,21 @@ describe('CarTraffic', () => {
     expect(nearest).toBeGreaterThan(0.2);
   });
 
+  it('is not shut in at a dead end by a queue on the junction before it', () => {
+    // People leave each door free for four seconds in sixteen.
+    const streets = city(['BBBBBBBBB', '#########', 'BBBB#BBBB', 'BBBBBBBBB']);
+    const gaveUp = new Set<Car>();
+    for (let seed = 1; seed <= 10; seed++) {
+      const traffic = new CarTraffic(seed);
+      for (let t = 0; t < 120; t += FRAME) {
+        const isOnPavement = (x: number, y: number, side: number) => (x * 7 + y * 13 + side * 5 + Math.floor(t / 4)) % 4 !== 0;
+        traffic.step(FRAME, streets, EVERYWHERE, NOT_TURNED, { isCrossed: () => false, isOnPavement });
+        for (const car of traffic.cars) if (car.gaveUp > 0) gaveUp.add(car);
+      }
+    }
+    expect(gaveUp.size).toBe(0);
+  });
+
   it('drives home when its road loses its traffic', () => {
     const traffic = drive(city(['################', '...............B']), 2, () => {});
     expect(traffic.cars.length).toBeGreaterThan(0);

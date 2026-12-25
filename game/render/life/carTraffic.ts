@@ -379,7 +379,7 @@ export class CarTraffic {
       }
       // To another building then: waiting on the road for a gap would hold up the cars behind.
       if (car.next.arriving && isAtTileEnd(car) && this.people.isOnPavement(x, y, car.next.to)) car.next = this.nextTurn(car.x, car.y, car, car.tilesLeft, streets);
-      const room = Math.min(this.roomFor(car, at), roomForPeople(car, this.people), cut ? car.path.length - car.done - 0.05 : Infinity);
+      const room = Math.min(this.roomFor(car, at, streets), roomForPeople(car, this.people), cut ? car.path.length - car.done - 0.05 : Infinity);
       const free = roadSpeed(streets.traffic(car.x, car.y)) * (car.path.bent ? TURN_SPEED : 1);
       const speed = Math.min(free, Math.max(0, room) * 3);
       car.speed += Math.max(-4 * seconds, Math.min(1.5 * seconds, speed - car.speed));
@@ -427,7 +427,7 @@ export class CarTraffic {
   }
 
   /** How far a car can go before it is too close to another, or has to let one pass. */
-  private roomFor(car: Car, at: (x: number, y: number) => Car[]): number {
+  private roomFor(car: Car, at: (x: number, y: number) => Car[], streets: Streets): number {
     const left = car.path.length - car.done;
     let room = Infinity;
     for (const other of at(car.x, car.y)) {
@@ -438,12 +438,19 @@ export class CarTraffic {
     }
     if (car.arriving) return room;
     const ahead = { from: opposite(car.to), to: car.next.to };
-    for (const other of at(car.x + STEP[car.to].x, car.y + STEP[car.to].y)) {
+    const [x, y] = [car.x + STEP[car.to].x, car.y + STEP[car.to].y];
+    for (const other of at(x, y)) {
       // One that turns round comes back towards whoever follows it.
       if (other.from === ahead.from) room = Math.min(room, other.to === other.from ? left - 0.05 : left + other.done - HEADWAY);
       else if (inTheWay(ahead, other)) room = Math.min(room, left - 0.05);
     }
-    return room;
+    // Nor does it follow one that turns round, or soon will, on to a junction before that dead end: a queue there would shut
+    // it in. Two that turn round at both ends of a short road would wait for each other, so they go on.
+    const back = opposite(ahead.to);
+    const shutsIn = car.to !== car.from && this.roadsFrom(x, y, streets).length > 2
+      && (at(x, y).some(({ to, next }) => to === ahead.to && next.to === back)
+        || at(x + STEP[ahead.to].x, y + STEP[ahead.to].y).some(({ from, to }) => from === back && to === back));
+    return shutsIn ? Math.min(room, left - 0.05) : room;
   }
 
   private placeAxles(car: Car): void {
