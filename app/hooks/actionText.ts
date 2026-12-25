@@ -35,7 +35,7 @@ function earthText(groundCost: number): string {
 }
 
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, reason, yard, cost, groundCost, money, sloped }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money, sloped }: ActionPlan, lockedText: string | null): string | null {
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
@@ -54,6 +54,8 @@ export function refusalText({ tool, reason, yard, cost, groundCost, money, slope
     case 'one-station': return 'Drag from this station to another one.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
+      // Level is no help to a single tile: it could not make flat what the click itself could not.
+      if ((TOOL_INFO[tool].group === 'Zones' || tool === Tool.PARK) && tiles === 1) return 'What stands beside this slope holds it, so it stays empty.';
       if (TOOL_INFO[tool].group === 'Zones' || tool === Tool.PARK) return `${sloped === 1 ? 'This slope stays' : 'These slopes stay'} empty. Level can flatten open ground.`;
       // No reason, and no other way out for a road: ending it earlier is none for its first tile.
       return `The ground cannot be made flat here${tool === Tool.ROAD ? '' : ': what stands beside it holds it, or it is too steep'}. Try a tile or two further on.`;

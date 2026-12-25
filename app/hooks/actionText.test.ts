@@ -340,7 +340,7 @@ describe('touch hint', () => {
 
 describe('refusalText', () => {
   const EVEN = 'The ground cannot be made flat here. Try a tile or two further on.';
-  const EMPTY = 'This slope stays empty. Level can flatten open ground.';
+  const EMPTY = 'What stands beside this slope holds it, so it stays empty.';
   const FLAT = 'The ground cannot be made flat here: what stands beside it holds it, or it is too steep. Try a tile or two further on.';
 
   /** An 8x8 city with a road at y 0, homes land at y 1, a park at 0,3, water at 6,6, and a street at x 5 that climbs a step at 5,3 and holds the ground at 6,3 with the park at 7,4. */
@@ -400,6 +400,16 @@ describe('refusalText', () => {
     }
     executeDrag(Tool.TERRAIN_LEVEL, { x: 5, y: 5 }, start, world);
     expect(planAction(Tool.PARK, start, end, world)).toMatchObject({ reason: null, changes: 4, sloped: 0 });
+    // Of a drag also where a single slope is what it leaves; the sentence without Level is for a click.
+    expect(refusalText(plan(Tool.PARK, { reason: 'slope', tiles: 2, sloped: 1 }), null)).toBe('This slope stays empty. Level can flatten open ground.');
+  });
+
+  it('does not send a click on a slope to Level, which cannot flatten it either', () => {
+    const world = city();
+    const at = { x: 6, y: 3 };
+    expect(refusalText(planAction(Tool.ZONE_RESIDENTIAL, at, at, world), null)).toBe(EMPTY);
+    executeClick(Tool.TERRAIN_LEVEL, at, world);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, at, at, world).reason).toBe('slope');
   });
 
   it('says how much of a price that is too high is for the ground', () => {
