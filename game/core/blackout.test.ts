@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { executeDrag } from '../engine/CommandDispatcher';
+import { Tool } from '../tools/Tool';
 import type { BuildingType } from './Building';
 import { blackout } from './blackout';
 import { TileType, createTile } from './Tile';
@@ -83,13 +85,24 @@ describe('blackout', () => {
     ['parks', (town, x) => town.park(x, 6)],
     ['zoned land', (town, x) => town.tile(x, 6, TileType.ZONE_RESIDENTIAL)],
     ['water', (town, x) => town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 0)],
-    ['uneven slopes', (town, x) => town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 1 + (x % 2))],
   ])('shows a nearer road with power, but not across %s', (_, block) => {
     const town = new Town().plant(0, 6).building(11).cut(6, 7, 8).tile(3, 6, TileType.ROAD);
     for (let x = 3; x < 20; x++) town.tile(x, 7, TileType.ROAD);
     expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 11, y: 7 } });
     for (let x = 4; x < 20; x++) block(town, x);
     expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 5, y: 5 } });
+  });
+
+  it('shows the shortest repair also across uneven slopes, where a road shapes its own ground', () => {
+    const town = new Town().plant(0, 6).building(11).cut(6, 7, 8).tile(3, 6, TileType.ROAD);
+    for (let x = 3; x < 20; x++) town.tile(x, 8, TileType.ROAD);
+    town.tile(3, 7, TileType.ROAD);
+    for (let x = 4; x < 20; x++) town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 1 + (x % 2));
+    expect(town.world.canBuildRoadAt(11, 6)).toBe(false);
+    expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 11, y: 8 } });
+    // As it says: this road is accepted, and the power is back.
+    expect(executeDrag(Tool.ROAD, { x: 11, y: 8 }, { x: 11, y: 5 }, town.world).changedTiles.length).toBeGreaterThan(0);
+    expect(town.blackout).toBeNull();
   });
 
   it('counts only new road: one that stands is no way, however long, with or without buildings', () => {

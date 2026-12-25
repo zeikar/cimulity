@@ -21,7 +21,7 @@ describe('milestoneStatus', () => {
   it.each([
     [1, 150, 'Village', 'Town', 0.5, '150 / 300', 'Zone more blocks, and give them all four services.'],
     [2, 200, 'Town', 'City', 0.25, '200 / 800', 'Zone more blocks, and give them all four services.'],
-    [3, 1250, 'City', 'Metropolis', 0.5, '1,250 / 2,500', 'Out of flat land? Level hills and shores, then zone more blocks.'],
+    [3, 1250, 'City', 'Metropolis', 0.5, '1,250 / 2,500', 'Zone more blocks, on the hills too, and Raise the shores.'],
     [4, 2000, 'Metropolis', 'Megacity', 0.25, '2,000 / 8,000', 'Enough stations stand: now zone more blocks for more people.'],
   ])('tier %i at %i people with everything built', (milestone, population, tier, name, progress, count, advice) => {
     expect(status(population, milestone)).toEqual({ tier, goal: { name, progress, count }, notice: null, needs: null, advice });
@@ -266,7 +266,7 @@ describe('milestoneStatus', () => {
 
 describe('milestoneMessage', () => {
   it.each([
-    [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', /^Build all five near your homes\..*at least 25% of all four services reach them\. Need flat ground\? Level costs 20 a tile\.$/],
+    [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', /^Build all five near your homes\..*at least 25% of all four services reach them\.$/],
     [2, 'Your village is now a', 'Town!', [Tool.PARK], 'Unlocked: Park.', /^Bulldoze a tile in the middle of a built-up block and put a park there\..* Shops within 4 tiles help homes too, and industry that close holds them back\.$/],
     [3, 'Your town is now a', 'City!', [Tool.CENTRAL_STATION, Tool.RAIL], 'Unlocked: Central Station and Rail.', /^Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare\. Tall buildings cost more to serve\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
     [4, 'Your city is now a', 'Metropolis!', [], 'Services now reach 27 tiles along the road instead of 18.', /^A Megacity needs 8,000 people, 75% happiness and 6 Central Stations\. Put them by your busiest roads \(Data, Traffic\)\. Jobs, services and parks keep people happy\. Shaping land now costs 150 a tile\.$/],

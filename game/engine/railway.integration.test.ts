@@ -98,6 +98,48 @@ describe('a joined city', () => {
   });
 });
 
+describe('ground under a track', () => {
+  const at = (x: number, y: number) => ({ x, y });
+  /** The line that joins the stations, and a loose one from 6 to 11 at y 23. */
+  const LOOSE = Array.from({ length: 6 }, (_, i) => [6 + i, 23] as const);
+  const railway = (world: World) => ({
+    tracks: world.getRails().cells(),
+    lines: railLines(world.getRails(), [...world.getStructureMap().iterStructures()].filter((s) => s.type === 'central_station')),
+    riders: world.getRiders().riders,
+    fares: world.monthlyFares(),
+  });
+
+  // Every bump lies under the track and under what is built.
+  it.each([
+    ['a street across it', Tool.ROAD, at(8, 22), at(8, 25), [8, 23], 0],
+    ['a building beside it', Tool.POLICE_STATION, at(8, 24), at(8, 24), [9, 24], 0],
+    ['a building at its end', Tool.POLICE_STATION, at(12, 23), at(12, 23), [12, 24], 0],
+    ['a Central Station beside it', Tool.CENTRAL_STATION, at(8, 24), at(8, 24), [9, 24], 1],
+    ['a Central Station at its end', Tool.CENTRAL_STATION, at(12, 23), at(12, 23), [12, 24], 1],
+  ] as const)('moves for %s, and the trains run on as over flat ground', (_, tool, start, end, [vx, vy], stops) => {
+    const world = joinable();
+    lay(world, true);
+    lay(world, true, LOOSE);
+    world.setMoney(1_000_000);
+    const flat = reloaded(world);
+    world.getTerrain().unsafeSetVertexHeight(vx, vy, 3);
+    const before = railway(world);
+    expect(before.riders).toBeGreaterThan(0);
+
+    const plan = planAction(tool, start, end, world);
+    expect(plan).toMatchObject({ reason: null, ground: [{ vx, vy, height: 1 }] });
+    executeDrag(tool, start, end, world);
+    executeDrag(tool, start, end, flat);
+    const now = railway(world);
+    expect(now).toEqual(railway(flat));
+    expect(now.tracks).toEqual(before.tracks);
+    // A station joins the loose track and no other, which brings no one to it.
+    expect({ riders: now.riders, fares: now.fares }).toEqual({ riders: before.riders, fares: before.fares });
+    expect(now.lines.map((line) => line.stops.length).sort()).toEqual([stops, 2].sort());
+    expect(reloaded(world).getRails().cells()).toEqual(before.tracks);
+  });
+});
+
 describe('what the tools say beforehand', () => {
   const WEST = { x: 3, y: 17 };
   const EAST = { x: 17, y: 17 };

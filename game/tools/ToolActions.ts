@@ -8,24 +8,15 @@
 import { Tool } from './Tool';
 import { contains } from '../core/buildingFootprint';
 import { TileType, createTile, isZoneType } from '../core/Tile';
-import type { Tile } from '../core/Tile';
 import { SEA_LEVEL, MAX_ELEVATION, tileVertices, tilesTouchingVertex } from '../core/Terrain';
+import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
 import type { World } from '../core/World';
 import type { ToolCommand } from './ToolCommand';
 import type { StructureType } from '../core/StructureMap';
 import { isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { requiredMilestone } from '../core/milestones';
-
-/**
- * Terrain tools refuse to edit the vertices of these cells: roads, zones and placed
- * buildings. The tile type is enough for the last, because a structure tile always has its
- * StructureMap entry (save validation and the dispatcher see to it).
- */
-export function isStructuredCell(world: World, tile: Tile, x: number, y: number): boolean {
-  if (tile.type === TileType.ROAD || isZoneType(tile.type) || isStructureType(tile.type)) return true;
-  return world.getMap().getBuildings().getBuildingAt(x, y) !== null;
-}
+import { gradeBuilding, gradeRoad, gradeLand, isStructuredCell } from './grading';
 
 function wouldBreakStructuredTile(
   world: World,
@@ -61,10 +52,6 @@ function isRefusal(c: PlaceClassification): c is Refusal {
   return c !== 'emit' && c !== 'skip';
 }
 
-function groundRefusal(world: World, x: number, y: number): Refusal {
-  return world.isWater(x, y) ? 'water' : 'slope';
-}
-
 function classifyRoadTile(world: World, x: number, y: number): PlaceClassification {
   const map = world.getMap();
   const tile = map.getTile(x, y);
@@ -72,8 +59,7 @@ function classifyRoadTile(world: World, x: number, y: number): PlaceClassificati
   if (tile.type === TileType.ROAD) return 'skip';
   if (isZoneType(tile.type)) return map.getBuildings().getBuildingAt(x, y) ? 'building' : 'zone';
   if (isStructureType(tile.type)) return 'building';
-  if (!world.canBuildRoadAt(x, y)) return groundRefusal(world, x, y);
-  return 'emit';
+  return world.isWater(x, y) ? 'water' : 'emit';
 }
 
 function classifyZoneTile(
@@ -86,10 +72,7 @@ function classifyZoneTile(
   if (world.getRails().has(x, y)) return 'track';
   if (tile.type === TileType.ROAD) return 'road';
   if (tile.type === zoneType) return 'skip';
-  // Old saves have zones on slopes. Level cannot move the ground under them, so "Level it first" would be bad advice.
-  if (isZoneType(tile.type)) return 'emit';
-  if (!world.canBuildAt(x, y, 1, 1)) return groundRefusal(world, x, y);
-  return 'emit';
+  return world.isWater(x, y) ? 'water' : 'emit';
 }
 
 const ZONE_TILE: Partial<Record<Tool, ZoneTileType>> = {
@@ -107,13 +90,33 @@ function classifyTile(tool: Tool, world: World, x: number, y: number): PlaceClas
   return 'emit';
 }
 
-/** The first refusal along the path, or null. */
-export function firstRefusal(tool: Tool, tiles: readonly TileCoord[], world: World): Refusal | null {
-  for (const { x, y } of tiles) {
-    const c = classifyTile(tool, world, x, y);
-    if (isRefusal(c)) return c;
+/** What a tool finds on its tiles, and the ground it makes for them. */
+export interface Layout {
+  readonly refused: ReadonlyMap<TileCoord, Refusal>;
+  readonly ground: readonly VertexWrite[];
+}
+
+export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): Layout {
+  const refused = new Map<TileCoord, Refusal>();
+  const open: TileCoord[] = [];
+  for (const tile of tiles) {
+    const c = classifyTile(tool, world, tile.x, tile.y);
+    if (isRefusal(c)) refused.set(tile, c);
+    // Land zoned already stays as it is, also where an old save has it on a slope.
+    else if (c === 'emit' && !isZoneType(world.getMap().getTile(tile.x, tile.y)!.type)) open.push(tile);
   }
-  return null;
+  if (open.length === 0 || (tool === Tool.ROAD && refused.size > 0)) return { refused, ground: [] };
+  // Tools that neither pave, zone nor build shape no ground of their own here.
+  if (tool !== Tool.ROAD && !(tool in ZONE_TILE) && !isStructureType(tool)) return { refused, ground: [] };
+  if (tiles.length > 1 && tool !== Tool.ROAD) {
+    const { writes, misfits } = gradeLand(world, open);
+    for (const tile of misfits) refused.set(tile, 'slope');
+    return { refused, ground: writes };
+  }
+  // A whole that fits or does not: a street, or one building, zone tile or park.
+  const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? structureFootprint(open[0], tool) : open);
+  if (misfit) refused.set(tool === Tool.ROAD ? misfit : open[0], 'slope');
+  return { refused, ground: writes };
 }
 
 export interface ToolPreview {
@@ -126,6 +129,8 @@ export interface ToolPreview {
   readonly pathTiles: TileCoord[];
   /** Subset of pathTiles that the active tool refuses. */
   readonly rejected: TileCoord[];
+  /** Why, by tile of the path. */
+  readonly refused: ReadonlyMap<TileCoord, Refusal>;
   /** True iff the tool is transactional (ROAD, or RAIL, whose refusal planAction adds) AND `rejected.length > 0`. */
   readonly allOrNothingBlocked: boolean;
   /** Buildings the action would remove: under bulldoze, or under a zone of another type. The same
@@ -133,7 +138,7 @@ export interface ToolPreview {
   readonly affectedBuildingIds: ReadonlySet<number>;
 }
 
-export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World): ToolPreview {
+export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World, layout: Layout = layOut(tool, tiles, world)): ToolPreview {
   const affectedBuildingIds: Set<number> = new Set<number>();
 
   if (tool === Tool.BULLDOZE) {
@@ -173,19 +178,18 @@ export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World): 
         affectedBuildingIds.add(building.id);
       }
     }
-    return { pathTiles: expandedPathTiles, rejected: [], allOrNothingBlocked: false, affectedBuildingIds };
+    return { pathTiles: expandedPathTiles, rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds };
   }
 
   // For a placed building other than a park `tiles` is its NW anchor alone; planAction draws the footprint.
-  const rejected: TileCoord[] = [];
+  const { refused } = layout;
+  const rejected = tiles.filter((tile) => refused.has(tile));
   for (const tile of tiles) {
-    const c = classifyTile(tool, world, tile.x, tile.y);
-    if (isRefusal(c)) rejected.push(tile);
-    if (c !== 'emit' || !(tool in ZONE_TILE)) continue;
+    if (!(tool in ZONE_TILE) || refused.has(tile) || classifyTile(tool, world, tile.x, tile.y) !== 'emit') continue;
     const building = world.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
     if (building !== null && contains(building.structureRect, tile)) affectedBuildingIds.add(building.id);
   }
-  return { pathTiles: [...tiles], rejected, allOrNothingBlocked: tool === Tool.ROAD && rejected.length > 0, affectedBuildingIds };
+  return { pathTiles: [...tiles], rejected, refused, allOrNothingBlocked: tool === Tool.ROAD && rejected.length > 0, affectedBuildingIds };
 }
 
 /**
@@ -196,14 +200,11 @@ export function buildToolCommands(
   tool: Tool,
   tiles: TileCoord[],
   world: World,
-  dragStart: TileCoord
+  dragStart: TileCoord,
+  layout: Layout = layOut(tool, tiles, world),
 ): ToolCommand[] {
-  const zoneType = ZONE_TILE[tool];
-  if (zoneType) return buildZoneCommands(zoneType, tiles, world);
-  if (isStructureType(tool)) return tiles.flatMap((anchor) => buildStructureCommands(tool, anchor, world));
+  if (tool === Tool.ROAD || tool in ZONE_TILE || isStructureType(tool)) return buildConstructionCommands(tool, tiles, world, layout);
   switch (tool) {
-    case Tool.ROAD:
-      return buildRoadCommands(tiles, world);
     case Tool.RAIL:
       return tiles.map(({ x, y }) => ({ kind: 'track', x, y, on: true }));
     case Tool.BULLDOZE:
@@ -220,16 +221,14 @@ export function buildToolCommands(
   }
 }
 
-function buildRoadCommands(tiles: TileCoord[], world: World): ToolCommand[] {
-  const commands: ToolCommand[] = [];
-  let anyRejected = false;
-  for (const { x, y } of tiles) {
-    const c = classifyRoadTile(world, x, y);
-    if (isRefusal(c)) { anyRejected = true; continue; }
-    if (c === 'skip') continue;
-    commands.push({ kind: 'tile', x, y, tile: createTile(x, y, TileType.ROAD) });
-  }
-  return anyRejected ? [] : commands;
+/** Ground first, then what stands on it, in one batch: applyCommands does all of it or nothing. */
+function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], world: World, { refused, ground }: Layout): ToolCommand[] {
+  if (tool === Tool.ROAD && refused.size > 0) return [];
+  const type = tool === Tool.ROAD ? TileType.ROAD : ZONE_TILE[tool];
+  const builds = tiles
+    .filter((tile) => !refused.has(tile) && classifyTile(tool, world, tile.x, tile.y) === 'emit')
+    .map(({ x, y }): ToolCommand => (type ? { kind: 'tile', x, y, tile: createTile(x, y, type) } : { kind: 'place-structure', x, y, structureType: tool as StructureType }));
+  return ground.length === 0 ? builds : [{ kind: 'vertex-edit', direction: 'level', writes: ground }, ...builds];
 }
 
 /**
@@ -321,7 +320,6 @@ function classifyStructurePlacement(
 ): 'emit' | Refusal {
   if (requiredMilestone(type) > world.getMilestone()) return 'locked';
   const map = world.getMap();
-  const { w, h } = structureFootprintSize(type);
   const cells = structureFootprint({ x, y }, type);
   if (cells.some((c) => !map.getTile(c.x, c.y))) return 'off-map';
   for (const { x: cx, y: cy } of cells) {
@@ -334,23 +332,7 @@ function classifyStructurePlacement(
     if (ground !== TileType.GRASS && ground !== TileType.DIRT) return 'building';
   }
   if (cells.some((c) => world.isWater(c.x, c.y))) return 'water';
-  if (!world.canBuildAt(x, y, w, h)) return 'slope';
   return 'emit';
-}
-
-function buildStructureCommands(type: StructureType, { x, y }: TileCoord, world: World): ToolCommand[] {
-  if (classifyStructurePlacement(world, x, y, type) !== 'emit') return [];
-  return [{ kind: 'place-structure', x, y, structureType: type }];
-}
-
-function buildZoneCommands(zoneType: ZoneTileType, tiles: TileCoord[], world: World): ToolCommand[] {
-  const commands: ToolCommand[] = [];
-  for (const { x, y } of tiles) {
-    const c = classifyZoneTile(world, x, y, zoneType);
-    if (c !== 'emit') continue;
-    commands.push({ kind: 'tile', x, y, tile: createTile(x, y, zoneType) });
-  }
-  return commands;
 }
 
 function buildTerrainUpCommands(tiles: TileCoord[], world: World): ToolCommand[] {

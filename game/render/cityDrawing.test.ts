@@ -290,9 +290,9 @@ describe('what stands on the ground', () => {
     const town = new Town();
     town.tick(60);
     town.use(Tool.TERRAIN_UP, 16, 16);
-    town.use(Tool.ZONE_RESIDENTIAL, 14, 14, 19, 19);
     const { world } = town;
     zoneSlopes(world, Tool.ZONE_RESIDENTIAL, { x: 14, y: 14 }, { x: 19, y: 19 });
+    town.use(Tool.ZONE_RESIDENTIAL, 14, 14, 19, 19);
     const registry = buildPixiAppRegistry();
     const inputs: TileVisualInput[] = [];
     for (const type of [TileType.ROAD, TileType.ZONE_RESIDENTIAL]) {

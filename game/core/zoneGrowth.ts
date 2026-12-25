@@ -67,7 +67,7 @@ export function countRoadsOnFace(rect: Rect, frontage: Frontage, world: World): 
 }
 
 /** Tiles from the street to the end of the deepest lot. */
-const LOT_MAX_DEPTH = 4;
+export const LOT_MAX_DEPTH = 4;
 
 const DIRECTIONS = [
   { side: 'S', dx: 0, dy: 1 },

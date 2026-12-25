@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import { TileType, createTile } from '../core/Tile';
+import { World } from '../core/World';
+import type { TileCoord } from '../types/coordinates';
+import { gradeBuilding, gradeLand, gradeRoad } from './grading';
+import type { Grading } from './grading';
+import { snapRoadDragPath } from './RoadTool';
+
+/** Rows of corner heights, one digit each. */
+function worldOf(rows: string[]): World {
+  const world = new World(rows[0].length - 1, rows.length - 1, { regenerate: false });
+  rows.forEach((row, vy) => [...row].forEach((h, vx) => world.getTerrain().unsafeSetVertexHeight(vx, vy, Number(h))));
+  return world;
+}
+const pave = (world: World, x: number, y: number, type: TileType = TileType.ROAD) => world.getMap().setTile(x, y, createTile(x, y, type));
+const box = (x0: number, y0: number, x1: number, y1: number): TileCoord[] =>
+  Array.from({ length: (x1 - x0 + 1) * (y1 - y0 + 1) }, (_, i) => ({ x: x0 + (i % (x1 - x0 + 1)), y: y0 + Math.floor(i / (x1 - x0 + 1)) }));
+const names = (tiles: Iterable<TileCoord>) => [...tiles].map(({ x, y }) => `${x},${y}`).sort();
+/** The heights after the change, as rows. */
+function after(world: World, ground: Grading): string[] {
+  const terrain = world.getTerrain();
+  expect(terrain.setPlayerVertexHeights(ground.writes)).toBe(true);
+  return Array.from({ length: terrain.getHeight() + 1 }, (_, vy) => Array.from({ length: terrain.getWidth() + 1 }, (_, vx) => terrain.getVertexHeight(vx, vy)).join(''));
+}
+/** The heights under a new road, or the tile where nothing fits. */
+const drag = (world: World, a: TileCoord, b: TileCoord) => {
+  const ground = gradeRoad(world, snapRoadDragPath(a, b));
+  return ground.misfits.size > 0 ? [...ground.misfits][0] : after(world, ground);
+};
+
+describe('gradeRoad', () => {
+  it('moves nothing on level ground or up an even hill', () => {
+    const rows = ['1112345555', '1112345555'];
+    expect(drag(worldOf(rows), { x: 0, y: 0 }, { x: 8, y: 0 })).toEqual(rows);
+  });
+
+  it('moves one corner where one corner is wrong', () => {
+    expect(drag(worldOf(['1112111', '1111111']), { x: 0, y: 0 }, { x: 5, y: 0 })).toEqual(['1111111', '1111111']);
+  });
+
+  it('keeps a hill road a hill road and climbs a step a tile', () => {
+    expect(drag(worldOf(['11112233333', '11122333333']), { x: 0, y: 0 }, { x: 9, y: 0 })).toEqual(['11112233333', '11112233333']);
+  });
+
+  it('fills a hole that a corner makes, but goes through a dip as wide as the road', () => {
+    expect(drag(worldOf(['2222122222', '2222222222']), { x: 0, y: 0 }, { x: 8, y: 0 })).toEqual(['2222222222', '2222222222']);
+    const dip = ['2222112222', '2222112222'];
+    expect(drag(worldOf(dip), { x: 0, y: 0 }, { x: 8, y: 0 })).toEqual(dip);
+  });
+
+  it('ends level, so that the next street can join', () => {
+    expect(drag(worldOf(['1111112', '1111112']), { x: 0, y: 0 }, { x: 5, y: 0 })).toEqual(['1111111', '1111111']);
+  });
+
+  it('makes every tile of a diagonal even', () => {
+    const world = worldOf(['1112', '1122', '1222', '2223']);
+    drag(world, { x: 0, y: 0 }, { x: 2, y: 2 });
+    for (const { x, y } of snapRoadDragPath({ x: 0, y: 0 }, { x: 2, y: 2 })) expect(world.canBuildRoadAt(x, y)).toBe(true);
+  });
+
+  it('gives up where two roads hang to different sides', () => {
+    const world = worldOf(['11222', '22222']);
+    pave(world, 0, 0);
+    pave(world, 3, 0);
+    expect(drag(world, { x: 0, y: 0 }, { x: 3, y: 0 })).toEqual({ x: 2, y: 0 });
+  });
+
+  it('never moves the corners of zones and never leaves the shore', () => {
+    const world = worldOf(['2222', '1221', '1221', '0111']);
+    pave(world, 1, 0, TileType.ZONE_RESIDENTIAL);
+    const ground = gradeRoad(world, [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }]);
+    expect(after(world, ground)).toEqual(['2222', '2222', '2222', '0111']);
+  });
+
+  it('keeps a road that hangs to its side between two that hang alike', () => {
+    const world = worldOf(['222222', '111211']);
+    pave(world, 0, 0);
+    pave(world, 4, 0);
+    expect(drag(world, { x: 0, y: 0 }, { x: 4, y: 0 })).toEqual(['222222', '111111']);
+  });
+
+  it.each([1, 2, 3, 4, 5])('joins two streets %i steps apart over uneven ground', (steps) => {
+    const row = (climbsFrom: number) => Array.from({ length: 11 }, (_, i) => 1 + Math.min(steps, Math.max(0, i - climbsFrom))).join('');
+    const rows = [row(1), row(3)];
+    const world = worldOf(rows);
+    pave(world, 0, 0);
+    pave(world, 9, 0);
+    const joined = drag(world, { x: 0, y: 0 }, { x: 9, y: 0 });
+    for (const row of joined as string[]) expect(row).toMatch(new RegExp(`^11.*${1 + steps}${1 + steps}$`));
+    for (let x = 0; x < 10; x++) expect(world.canBuildRoadAt(x, 0), `${x}`).toBe(true);
+  });
+
+  it('crosses a street that climbs the hill, and leaves it as it is', () => {
+    const world = worldOf(['1111111', '1111111', '1111111', '2222232', '2222222', '2222222']);
+    for (let y = 0; y < 5; y++) pave(world, 3, y);
+    const path = snapRoadDragPath({ x: 0, y: 2 }, { x: 5, y: 2 });
+    const rows = after(world, gradeRoad(world, path));
+    expect(rows.map((row) => row.slice(3, 5))).toEqual(['11', '11', '11', '22', '22', '22']);
+    for (const { x, y } of path) expect(world.canBuildRoadAt(x, y), `${x}`).toBe(true);
+  });
+
+  it('makes one clicked tile even, but not level', () => {
+    const at = { x: 0, y: 0 };
+    expect(drag(worldOf(['12', '12']), at, at)).toEqual(['12', '12']);
+    expect(gradeRoad(worldOf(['11', '12']), [at]).writes).toHaveLength(1);
+  });
+
+  it('takes the ground under a track for open land', () => {
+    const tracked = (rows: string[]) => {
+      const world = worldOf(rows);
+      for (let y = 0; y < rows.length - 1; y++) world.getRails().set(3, y, true);
+      return world;
+    };
+    const rows = ['111111', '111211', '111111'];
+    expect(gradeRoad(tracked(rows), box(0, 1, 4, 1))).toEqual({ writes: [{ vx: 3, vy: 1, height: 1 }], misfits: new Set() });
+    expect(gradeBuilding(tracked(rows), [{ x: 2, y: 1 }])).toEqual({ writes: [{ vx: 3, vy: 1, height: 1 }], misfits: new Set() });
+  });
+
+  it('closes the four streets round a block on 25 generated maps, also along the edge, and gives the same twice', () => {
+    const world = new World(40, 40, { regenerate: false });
+    let blocks = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      for (let i = 0; i < 16; i++) {
+        world.reset({ regenerate: true, seed });
+        const [x, y, w, h] = [10 * (i % 4), 10 * Math.floor(i / 4), 5 + (i % 5), 5 + (i % 3)];
+        const [a, b, c, d] = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+        const streets = [[a, b], [a, d], [b, c], [d, c]].map(([from, to]) => snapRoadDragPath(from, to));
+        if (streets.flat().some((tile) => world.isWater(tile.x, tile.y))) continue;
+        for (const path of streets) {
+          const ground = gradeRoad(world, path);
+          expect(gradeRoad(world, path)).toEqual(ground);
+          expect(ground.misfits.size, `map ${seed}, block at ${x}, ${y}`).toBe(0);
+          expect(world.getTerrain().setPlayerVertexHeights(ground.writes)).toBe(true);
+          for (const tile of path) pave(world, tile.x, tile.y);
+        }
+        for (const tile of streets.flat()) expect(world.canBuildRoadAt(tile.x, tile.y)).toBe(true);
+        blocks++;
+      }
+    }
+    expect(blocks).toBeGreaterThanOrEqual(100);
+  });
+});
+
+describe('gradeLand', () => {
+  it('takes the height of the street and leaves a bank where the street climbs', () => {
+    const world = worldOf(['1111222', '1111222', '1121222', '1111322']);
+    for (let x = 0; x < 6; x++) pave(world, x, 0);
+    const ground = gradeLand(world, box(0, 1, 5, 2));
+    expect(names(ground.misfits)).toEqual(['3,1', '3,2']);
+    expect(after(world, ground)).toEqual(['1111222', '1111222', '1111222', '1111222']);
+  });
+
+  it('shapes four rows from the street, and beyond them and with no street zones only what is level', () => {
+    const rows = ['111', '111', '121', '121', '121', '121', '121', '111', '111'];
+    const world = worldOf(rows);
+    expect(names(gradeLand(world, box(0, 0, 1, 7)).misfits)).toEqual(names(box(0, 1, 1, 6)));
+    expect(gradeLand(world, box(0, 0, 1, 7)).writes).toEqual([]);
+    for (let x = 0; x < 2; x++) pave(world, x, 0);
+    const ground = gradeLand(world, box(0, 1, 1, 7));
+    expect(names(ground.misfits)).toEqual(names(box(0, 5, 1, 6)));
+    expect(after(world, ground)).toEqual(['111', '111', '111', '111', '111', '111', '121', '111', '111']);
+  });
+
+  it('follows the street behind land zoned before', () => {
+    const world = worldOf(['111', '111', '111', '121', '111']);
+    for (let x = 0; x < 2; x++) {
+      pave(world, x, 0);
+      pave(world, x, 1, TileType.ZONE_RESIDENTIAL);
+    }
+    expect(gradeLand(world, box(0, 2, 1, 2))).toEqual({ writes: [{ vx: 1, vy: 3, height: 1 }], misfits: new Set() });
+  });
+
+  it('digs nothing where a gap or a bank lies between the land and its street', () => {
+    const gap = worldOf(['111', '111', '111', '121', '111']);
+    for (let x = 0; x < 2; x++) pave(gap, x, 0);
+    expect(gradeLand(gap, box(0, 2, 1, 2)).writes).toEqual([]);
+    const bank = worldOf(['12', '12', '11', '12']);
+    pave(bank, 0, 0);
+    const ground = gradeLand(bank, box(0, 1, 0, 2));
+    expect(ground.writes).toEqual([]);
+    expect(ground.misfits.size).toBe(2);
+  });
+
+  // One bump at the end of a level plain once raised the whole plain, tile by tile, for 5,040.
+  it('never lifts a level plain from a bump at its end', () => {
+    const world = worldOf(['11', '11', '22', '22', '22', '22'].map((h) => h + '1'.repeat(19)));
+    for (let x = 0; x < 20; x++) pave(world, x, 0);
+    for (const from of [2, 3]) {
+      const { writes, misfits } = gradeLand(world, box(0, from, 19, 4));
+      expect(writes).toEqual([]);
+      expect([...misfits].every(({ x }) => x === 1)).toBe(true);
+    }
+  });
+
+  it('leaves a level tile its ground where a slope in the same row wants the corner between them', () => {
+    const world = worldOf(['1122', '1122', '2222', '2222']);
+    pave(world, 0, 0);
+    pave(world, 2, 2);
+    const [slope, level] = [{ x: 0, y: 1 }, { x: 1, y: 2 }];
+    expect(gradeLand(world, [slope, level])).toEqual({ writes: [], misfits: new Set([slope]) });
+  });
+});
+
+describe('gradeBuilding', () => {
+  it('takes the height of the road beside it', () => {
+    const world = worldOf(['2222', '2222', '1111', '1111']);
+    for (let x = 0; x < 3; x++) pave(world, x, 0);
+    expect(after(world, gradeBuilding(world, box(0, 1, 1, 2)))).toEqual(['2222', '2222', '2221', '2221']);
+  });
+
+  it('refuses a place between two heights that stand', () => {
+    const world = worldOf(['222', '222', '111', '111']);
+    pave(world, 0, 0);
+    pave(world, 0, 2);
+    expect(gradeBuilding(world, [{ x: 0, y: 1 }]).misfits.size).toBe(1);
+  });
+
+  it('makes one tile flat far from any road', () => {
+    expect(gradeBuilding(worldOf(['111', '121', '111']), [{ x: 0, y: 0 }])).toEqual({ writes: [{ vx: 1, vy: 1, height: 1 }], misfits: new Set() });
+  });
+});

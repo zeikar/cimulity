@@ -41,8 +41,8 @@ function lineEnd(world: World, dark: readonly Building[]): TileCoord | null {
   const map = world.getMap();
   const beside = ({ x, y }: TileCoord) => ORTHOGONAL.flatMap(({ dx, dy }) => map.getTile(x + dx, y + dy) ?? []);
   const isRoad = ({ type }: Tile) => type === TileType.ROAD;
-  // As the Road tool has it, which also refuses zoned land.
-  const isOpen = ({ x, y, type }: Tile) => (type === TileType.GRASS || type === TileType.DIRT) && world.canBuildRoadAt(x, y);
+  // As the Road tool has it, which also refuses zoned land. A slope is no matter: the road shapes its own ground.
+  const isOpen = ({ x, y, type }: Tile) => (type === TileType.GRASS || type === TileType.DIRT) && !world.isWater(x, y);
 
   let reached = dark.flatMap(({ footprint }) => footprint.flatMap(beside)).filter(isRoad);
   const seen = new Set(reached);

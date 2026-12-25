@@ -18,7 +18,7 @@ import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDo
 
 /** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
 const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
-const ZONE_BLOCKS_AT_CITY = 'Out of flat land? Level hills and shores, then zone more blocks.';
+const ZONE_BLOCKS_AT_CITY = 'Zone more blocks, on the hills too, and Raise the shores.';
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
@@ -37,7 +37,7 @@ const LOWER_TAX_ADVICE = 'High tax halves growth: lower it in Stats to grow fast
 const UNHAPPY_ADVICE_FROM = 2;
 
 const REWARD: readonly string[] = [
-  `Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them. Need flat ground? Level costs ${TERRAIN_COST[1]} a tile.`,
+  'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them.',
   `Bulldoze a tile in the middle of a built-up block and put a park there. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back.`,
   'Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare. Tall buildings cost more to serve. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
   'A Megacity needs 8,000 people, 75% happiness and 6 Central Stations. Put them by your busiest roads (Data, Traffic). Jobs, services and parks keep people happy.',
@@ -127,7 +127,7 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
   const zone = partly ? `Some ${ZONE_NAMES[types[0]]} land` : `The ${ZONE_NAMES[types[0]]} zone`;
   switch (what) {
     case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
-    // The way out must not depend on Level: roads that follow the slope hold it in place, and a Settlement can be too poor for it.
+    // Only old saves have zones on slopes. Zoned anew, land takes the height of its road where it can.
     // Partly, it can be one tile anywhere; the ground has a mark there (zoneMarks.ts).
     case 'slope': return `${partly ? `Marked ${ZONE_NAMES[types[0]]} land` : zone} is on a slope. Bulldoze it, zone flat land.`;
     case 'road': return `${zone} needs a road beside it.`;

@@ -29,10 +29,10 @@ function cardLines(text: string): number {
   return lines;
 }
 
-/** What a click or a drag does, but zones also take even slopes, as they did in the cities of old saves. */
+/** What a click or a drag does, but zones first take even slopes as they are, as they did in the cities of old saves. */
 function drag(world: World, tool: Tool, start: TileCoord, end: TileCoord): readonly TileCoord[] {
-  const { changedTiles } = executeDrag(tool, start, end, world);
-  return tool === HOMES || tool === SHOPS || tool === INDUSTRY ? [...changedTiles, ...zoneSlopes(world, tool, start, end)] : changedTiles;
+  const slopes = tool === HOMES || tool === SHOPS || tool === INDUSTRY ? zoneSlopes(world, tool, start, end) : [];
+  return [...slopes, ...executeDrag(tool, start, end, world).changedTiles];
 }
 
 /** A real city played with commands and ticks, and the card its player sees. */
@@ -128,7 +128,8 @@ describe('the card of a city without homes', () => {
   it('promises people exactly when the simulation brings them, on random maps', () => {
     const tools = [ROAD, ROAD, HOMES, HOMES, SHOPS, POWER_PLANT, BULLDOZE, TERRAIN_UP, TERRAIN_UP];
     const seen = new Set<string | null>();
-    for (let seed = 0; seed < 25; seed++) {
+    // These 25 meet a zone that lies on a slope from end to end, which few do.
+    for (let seed = 40; seed < 65; seed++) {
       const random = createRng(seed);
       const at = (size: number) => Math.floor(random() * size);
       const city = new City(1);
@@ -675,7 +676,7 @@ describe('the unhappy advice', () => {
 
   // From City on, zoned land left over on a slope changes nothing here.
   it.each([[1, false], [3, false], [1, true], [3, true]])('stays while the slowdown comes and goes, with a look every %i ticks, a zoned slope left over: %s', (step, leftover) => {
-    expect(adviceOver600Ticks(step, leftover)).toEqual([MORE_JOBS, MORE_HOMES, 'Out of flat land? Level hills and shores, then zone more blocks.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
+    expect(adviceOver600Ticks(step, leftover)).toEqual([MORE_JOBS, MORE_HOMES, 'Zone more blocks, on the hills too, and Raise the shores.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
   });
 
   it('keeps its part while others cost more for a moment, but drops the tax as soon as it can no longer be cut', () => {

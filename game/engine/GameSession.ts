@@ -32,7 +32,7 @@ import type { DemandVector } from '../core/Demand';
 import { STARTING_FUNDS, EMPTY_CITY_HAPPINESS } from '../core/World';
 import { EMPTY_CITY_DEMAND } from '../core/Demand';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
-import type { ToolResult, ToolPreview } from '../tools';
+import type { ToolResult } from '../tools';
 import type { GameLoopTickInfo, SpeedMultiplier } from '../core/GameLoop';
 import { TILE_COLORS } from '../render/visuals/palette';
 import { installDevApi, uninstallDevApi } from './devApi';
@@ -80,7 +80,7 @@ function findSkyscraper(world: World): TileCoord | null {
   return null;
 }
 
-/** The worst ground whose tiles the grid outlines with `tool` in hand. Roads also go on even slopes, where Bulldoze has to follow them, and a track on any ground. */
+/** The worst ground whose tiles the grid outlines with `tool` in hand: where it fits without work on the ground. Roads also go on even slopes, where Bulldoze has to follow them, and a track on any ground. */
 function gridFor(tool: Tool): GridGround | null {
   if (tool === Tool.SELECT || tool === Tool.RAIL) return null;
   if (tool === Tool.ROAD || tool === Tool.BULLDOZE) return 'slope';
@@ -480,7 +480,7 @@ export class GameSession {
         // A tower must not cover again what was just done behind it. The next hover or a lifted finger ends it.
         this.pixiApp?.setToolTile(end);
       }
-      this.callbacks.onRefused?.(plan.offRoad ? { plan, screen } : null);
+      this.callbacks.onRefused?.(plan.offRoad || (plan.tiles === 1 && plan.groundCost > 0) ? { plan, screen } : null);
     } else {
       this.showPlan(start, end);
       // A few red tiles refuse a whole road. A lifted finger clears them right after this event, just when the bubble appears.
@@ -490,8 +490,8 @@ export class GameSession {
   }
 
   /** Where the tile that the refusal of a whole road or track speaks of is in the window: at the pointer the bubble could hide it. Null for other plans, and out of view. */
-  private refusingTile({ preview, hold }: ActionPlan): ScreenCoord | null {
-    const at = preview.allOrNothingBlocked && this.pixiApp?.placeOf(hold?.at ?? preview.rejected[0]);
+  private refusingTile({ preview }: ActionPlan): ScreenCoord | null {
+    const at = preview.allOrNothingBlocked && this.pixiApp?.placeOf(preview.rejected[0]);
     if (!at) return null;
     return at.x > 0 && at.x < window.innerWidth && at.y > 0 && at.y < window.innerHeight ? at : null;
   }
@@ -647,7 +647,7 @@ export class GameSession {
     if (tool === Tool.SELECT) return;
     this.planned = { start, end };
     const plan = planAction(tool, start, end, this.world!);
-    this.applyToolPreview(plan.preview, tool);
+    this.applyToolPreview(plan);
     this.pixiApp?.setToolTile(end);
     this.pixiApp?.setReach(plannedReach(this.world!, plan));
     this.callbacks.onAction?.(plan);
@@ -673,8 +673,8 @@ export class GameSession {
     this.pixiApp?.setReach(selected && this.world && reachAt(this.world, selected));
   }
 
-  /** Translates a ToolPreview into a SelectionRenderer setDragPreview call. */
-  private applyToolPreview(preview: ToolPreview, tool: Tool): void {
+  /** Translates a plan into a SelectionRenderer setDragPreview call. */
+  private applyToolPreview({ preview, tool }: ActionPlan): void {
     const selectionRenderer = this.pixiApp?.getSelectionRenderer();
     if (!selectionRenderer) return;
     if (preview.pathTiles.length === 0) {

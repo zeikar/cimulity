@@ -12,7 +12,7 @@ import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
-import { buildToolCommands, buildToolPreview, firstRefusal, isStructuredCell, structureFootprint } from '../tools';
+import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint } from '../tools';
 import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, structureCost, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
@@ -24,11 +24,10 @@ import { isStructureType } from '../core/StructureMap';
 import type { StructureType } from '../core/StructureMap';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import { SEA_LEVEL, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
+import type { VertexWrite } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
-import { levelFlattens, levelHold, roadHold } from '../tools/groundHold';
-import type { GroundHold } from '../tools/groundHold';
 
 /**
  * Single place tool→path mapping lives. Each drag tool owns its own path
@@ -119,7 +118,8 @@ function whyNotPaid(commands: readonly ToolCommand[], cost: number, world: World
   if (commands.every(isRemovalCommand)) return null;
   const left = world.getMoney() - cost;
   if (left < 0) return 'money';
-  const keeps = world.getMilestone() === 0 && commands.some((c) => c.kind === 'vertex-edit');
+  // Ground under a road, zone or building belongs to it. Only digging for its own sake can empty the treasury for nothing.
+  const keeps = world.getMilestone() === 0 && commands.every((c) => c.kind === 'vertex-edit');
   return keeps && left < SETTLEMENT_RESERVE ? 'reserve' : null;
 }
 
@@ -129,7 +129,7 @@ function whyNotPaid(commands: readonly ToolCommand[], cost: number, world: World
  *
  * Cost is charged on the whole batch before any tile write (all-or-nothing).
  * Same-zone repaint emits no commands → zero total → free, no trySpend call.
- * Insufficient funds, or terrain work into a Settlement's reserve → silent no-op, empty changedTiles.
+ * Insufficient funds, or terrain work alone into a Settlement's reserve → silent no-op, empty changedTiles.
  *
  * Exception: a batch made entirely of removal commands (remove-structure, a track taken away, or
  * the DIRT tile writes bulldoze emits) is never rejected for cost — it charges
@@ -447,9 +447,13 @@ export interface ActionPlan {
   readonly preview: ToolPreview;
   /** Tiles on the path. */
   readonly tiles: number;
-  /** Commands, or changing tiles for a terrain tool, which can be more than `tiles`. */
+  /** What is built or taken away, or changing tiles for a terrain tool, which can be more than `tiles`. */
   readonly changes: number;
   readonly cost: number;
+  /** The corners that move, with their new heights: for a terrain tool, or under what is built. */
+  readonly ground: readonly VertexWrite[];
+  /** The part of `cost` for the ground under what is built. 0 for a terrain tool, where all of it is. */
+  readonly groundCost: number;
   /** Treasury when planned, so a sentence with both numbers is consistent. */
   readonly money: number;
   /** The kind of every zone building and placed building the action takes away. */
@@ -464,20 +468,14 @@ export interface ActionPlan {
   readonly yard: BuildingType | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
-  /** Tiles that a drag of zones or parks leaves out because they are not flat, while it changes others. */
+  /** Tiles that a drag of zones or parks leaves out as banks between two heights, while it changes others. */
   readonly sloped: number;
-  /** With 'slope' for anything but Road: Level helps. Where roads or zones hold the ground it does not, and "Level it first" would only cost money. */
-  readonly levels: boolean;
-  /** What to do where Level alone does not help: only for Road with 'slope' and Level with 'ground', else null. */
-  readonly hold: GroundHold | null;
-  /** The price of the one drag of Level that would make a road with 'slope' fit, where the treasury does not allow it, and why not; else null. */
-  readonly levelCost: { readonly cost: number; readonly reason: 'money' | 'reserve' } | null;
 }
 
 /** Why a path gives no commands. */
-function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): ActionPlan['reason'] {
+function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], refusals: readonly Refusal[], world: World): ActionPlan['reason'] {
   const map = world.getMap();
-  const refusal = firstRefusal(tool, tiles, world);
+  const refusal = refusals[0] ?? null;
   // Zones and parks go around these, so "bulldoze it first" would be bad advice where ground further along the path is hilly or wet,
   // or for a park zoned, and on a block that has them already.
   if (tool !== Tool.ROAD && (refusal === 'road' || refusal === 'building' || refusal === 'track')) {
@@ -485,7 +483,7 @@ function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], world: World): A
       const { type } = map.getTile(x, y)!;
       return (isZoneType(type) || type === TileType.PARK) && String(type) === tool;
     });
-    return tiles.map((t) => firstRefusal(tool, [t], world)).find((r) => r === 'slope' || r === 'water' || r === 'zone') ?? (has ? 'same' : refusal);
+    return refusals.find((r) => r === 'slope' || r === 'water' || r === 'zone') ?? (has ? 'same' : refusal);
   }
   if (refusal !== null) return refusal;
   if (tool === Tool.BULLDOZE) return 'nothing';
@@ -546,11 +544,12 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   const tiles = pathForTool(tool, start, end, world).filter((t) => world.getMap().getTile(t.x, t.y));
   const way = tool === Tool.RAIL && tiles.length === 0 ? trackWay(world, start, end) : null;
   const noTrack = way !== null && 'refusal' in way ? way : null;
-  const commands = tiles.length === 0 ? [] : buildToolCommands(tool, tiles, world, start);
+  const layout = layOut(tool, tiles, world);
+  const commands = tiles.length === 0 ? [] : buildToolCommands(tool, tiles, world, start, layout);
   const cost = commands.reduce((sum, c) => sum + commandCost(c, world), 0);
   const money = world.getMoney();
 
-  let preview = buildToolPreview(tool, tiles, world);
+  let preview = buildToolPreview(tool, tiles, world, layout);
   let offRoad = false;
   // A longer path is one of parks, which stand on one tile each.
   const footprint = isStructureType(tool) && tiles.length === 1 ? structureFootprint(tiles[0], tool) : null;
@@ -559,7 +558,11 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
     offRoad = NEEDED_TO_GROW.includes(tool) && !touchesRoad(world.getMap(), footprint);
   }
-  const reshaped = commands.flatMap((c) => (c.kind === 'vertex-edit' ? tilesTouching(c.writes, world.getTerrain().getWidth(), world.getTerrain().getHeight()) : []));
+  const groundwork = commands.filter((c) => c.kind === 'vertex-edit');
+  const ground = groundwork.flatMap((c) => c.writes);
+  const builds = commands.length - groundwork.length;
+  // Under a road, zone or building the preview stays that of what is built, and so does the reach of a shop or station (plannedReach).
+  const reshaped = builds > 0 ? [] : tilesTouching(ground, world.getTerrain().getWidth(), world.getTerrain().getHeight());
   if (reshaped.length > 0) preview = { ...preview, pathTiles: reshaped };
 
   let reason: ActionPlan['reason'];
@@ -569,28 +572,20 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     const refused = reason !== 'same' && reason !== 'one-station' && reason !== 'off-map';
     preview = { ...preview, pathTiles: reason === 'off-map' ? [] : [noTrack.at], rejected: refused ? [noTrack.at] : [], allOrNothingBlocked: refused };
   } else if (tiles.length === 0) reason = 'off-map';
-  else if (commands.length === 0) reason = whyNoCommands(tool, tiles, world);
+  else if (commands.length === 0) reason = whyNoCommands(tool, tiles, tiles.flatMap((tile) => preview.refused.get(tile) ?? []), world);
   else {
     reason = whyNotPaid(commands, cost, world);
     if (reason !== null) preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
   }
 
-  let hold: GroundHold | null = null;
-  let levelCost: ActionPlan['levelCost'] = null;
-  if (tool === Tool.ROAD && reason === 'slope') {
-    hold = roadHold(world, tiles);
-    // The path of a road can end beside the pointer.
-    const levelFrom = hold === null ? start : hold.level === 'here' ? hold.at! : null;
-    const level = levelFrom && planAction(Tool.TERRAIN_LEVEL, levelFrom, tiles[tiles.length - 1], world);
-    if (level?.reason === 'money' || level?.reason === 'reserve') levelCost = { cost: level.cost, reason: level.reason };
-  } else if (tool === Tool.TERRAIN_LEVEL && reason === 'ground') hold = levelHold(world, tiles, start);
-
   return {
     tool,
     preview,
     tiles: tiles.length,
-    changes: reshaped.length || commands.length,
+    changes: builds || reshaped.length,
     cost,
+    ground,
+    groundCost: builds === 0 ? 0 : groundwork.reduce((sum, c) => sum + commandCost(c, world), 0),
     money,
     removes: [
       ...[...preview.affectedBuildingIds].map((id) => world.getMap().getBuildings().getBuilding(id)!.type),
@@ -601,9 +596,6 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     offRoad,
-    sloped: reason === null ? preview.rejected.filter((tile) => firstRefusal(tool, [tile], world) === 'slope').length : 0,
-    levels: reason === 'slope' && tool !== Tool.ROAD && levelFlattens(world, footprint ?? tiles, footprint !== null),
-    hold,
-    levelCost,
+    sloped: reason === null ? [...preview.refused.values()].filter((refusal) => refusal === 'slope').length : 0,
   };
 }

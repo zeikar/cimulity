@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { buildToolCommands, buildToolPreview, structureFootprint, firstRefusal } from './ToolActions';
+import { buildToolCommands, buildToolPreview, layOut, structureFootprint } from './ToolActions';
+import type { Refusal } from './ToolActions';
 import { executeClick } from '../engine/CommandDispatcher';
 import { zoneSlopes } from '../engine/zonedSlopes';
 import { Tool } from './Tool';
@@ -7,6 +8,8 @@ import { World } from '../core/World';
 import { MILESTONES } from '../core/milestones';
 import { TileType, createTile } from '../core/Tile';
 import { MAX_ELEVATION, SEA_LEVEL } from '../core/Terrain';
+import type { VertexWrite } from '../core/Terrain';
+import type { TileCoord } from '../types/coordinates';
 
 let world: World;
 
@@ -15,6 +18,13 @@ beforeEach(() => {
   // Everything unlocked: these tests exercise placement rules, not the milestone locks.
   world.setMilestone(MILESTONES.length - 1);
 });
+
+/** Why the tool refuses each of `tiles`, null where it does not. */
+const refusals = (tool: Tool, tiles: TileCoord[]): (Refusal | null)[] => {
+  const { refused } = layOut(tool, tiles, world);
+  return tiles.map((tile) => refused.get(tile) ?? null);
+};
+const ground = (...writes: VertexWrite[]) => ({ kind: 'vertex-edit', direction: 'level', writes });
 
 describe('buildToolCommands - normal tile tools', () => {
   it('ROAD emits a tile write on flat dry terrain', () => {
@@ -81,10 +91,21 @@ describe('buildToolCommands - normal tile tools', () => {
     ]);
   });
 
-  it('ROAD rejects triangle wedge (not coplanar)', () => {
+  it('ROAD makes a triangle wedge (not coplanar) even, ground first', () => {
     // Tile (2,2): topH=(2,2)=1, rightH=(3,2)=1, bottomH=(3,3)=2, leftH=(2,3)=1
     // topH+bottomH=3 !== leftH+rightH=2 → NOT coplanar
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+    expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
+      ground({ vx: 3, vy: 3, height: 1 }),
+      { kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, TileType.ROAD) },
+    ]);
+  });
+
+  it('ROAD rejects a wedge whose corners zones hold', () => {
+    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+    // One zone at each of its four corners.
+    for (const [x, y] of [[1, 1], [3, 1], [3, 3], [1, 3]]) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
+    expect(refusals(Tool.ROAD, [{ x: 2, y: 2 }])).toEqual(['slope']);
     expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
@@ -93,21 +114,32 @@ describe('buildToolCommands - normal tile tools', () => {
     expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it.each([Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL] as const)('%s refuses every slope, but an old zone on one can change its use and go', (tool) => {
+  it.each([Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL] as const)('%s makes a clicked slope flat, but an old zone on one keeps its ground while it changes its use and goes', (tool) => {
     const at = { x: 2, y: 2 };
     const other = tool === Tool.ZONE_INDUSTRIAL ? Tool.ZONE_COMMERCIAL : Tool.ZONE_INDUSTRIAL;
+    const zoned = { kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, tool as string as TileType) };
     // One corner makes a wedge, two an even slope.
-    for (const vx of [3, 2]) {
-      world.getTerrain().unsafeSetVertexHeight(vx, 3, 2);
-      expect(buildToolCommands(tool, [at], world, at)).toEqual([]);
-      expect(firstRefusal(tool, [at], world)).toBe('slope');
-    }
+    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+    expect(buildToolCommands(tool, [at], world, at)).toEqual([ground({ vx: 3, vy: 3, height: 1 }), zoned]);
+    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
+    expect(buildToolCommands(tool, [at], world, at)).toEqual([ground({ vx: 2, vy: 3, height: 1 }, { vx: 3, vy: 3, height: 1 }), zoned]);
     expect(zoneSlopes(world, other, at)).toEqual([at]);
+    expect(buildToolCommands(tool, [at], world, at)).toEqual([zoned]);
     expect(executeClick(tool, at, world).changedTiles).toEqual([at]);
     expect(world.getMap().getTile(2, 2)!.type).toBe(tool);
-    expect(firstRefusal(tool, [at], world)).toBeNull();
+    expect(refusals(tool, [at])).toEqual([null]);
     expect(executeClick(Tool.BULLDOZE, at, world).changedTiles).toEqual([at]);
-    expect(firstRefusal(tool, [at], world)).toBe('slope');
+    expect(world.canBuildAt(2, 2, 1, 1)).toBe(false);
+  });
+
+  it('a drag over an old zone on a slope changes its use and moves none of its corners', () => {
+    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 3, 2);
+    zoneSlopes(world, Tool.ZONE_INDUSTRIAL, { x: 2, y: 2 });
+    for (const x of [1, 2, 3]) world.getMap().setTile(x, 1, createTile(x, 1, TileType.ROAD));
+    const tiles = [1, 2, 3].map((x) => ({ x, y: 2 }));
+    // Both neighbours are held at two heights.
+    expect(refusals(Tool.ZONE_RESIDENTIAL, tiles)).toEqual(['slope', null, 'slope']);
+    expect(buildToolCommands(Tool.ZONE_RESIDENTIAL, tiles, world, tiles[0])).toEqual([{ kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, TileType.ZONE_RESIDENTIAL) }]);
   });
 });
 
@@ -129,12 +161,15 @@ describe('buildToolCommands - ROAD drag transactional', () => {
     ]);
   });
 
-  it('Test C (triangle wedge in path): any-reject causes transactional empty result', () => {
+  it('Test C (triangle wedge in path): even where its ground can move, else a transactional empty result', () => {
     // Vertex (3,3)=2 → tile (2,2): topH=1, rightH=1, bottomH=2, leftH=1
-    // topH+bottomH=3 !== leftH+rightH=2 → NOT coplanar → classifyRoadTile returns reject
+    // topH+bottomH=3 !== leftH+rightH=2 → NOT coplanar
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-    const commands = buildToolCommands(Tool.ROAD, [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 2 }], world, { x: 0, y: 0 });
-    expect(commands).toEqual([]);
+    const path = [0, 1, 2].map((x) => ({ x, y: 2 }));
+    const commands = () => buildToolCommands(Tool.ROAD, path, world, path[0]);
+    expect(commands()).toEqual([ground({ vx: 3, vy: 3, height: 1 }), ...path.map(({ x, y }) => ({ kind: 'tile', x, y, tile: createTile(x, y, TileType.ROAD) }))]);
+    for (const [x, y] of [[3, 1], [3, 3], [1, 3], [1, 1]]) world.getMap().setTile(x, y, createTile(x, y, TileType.PARK));
+    expect(commands()).toEqual([]);
   });
 
   it('Test D (zoned tile in path): any-reject causes transactional empty result', () => {
@@ -634,9 +669,16 @@ describe('buildToolCommands - POWER_PLANT placement', () => {
     expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 3, y: 3 }], world, { x: 3, y: 3 })).toEqual([]);
   });
 
-  it('rejects when the 2×2 footprint is not flat', () => {
+  it('makes the 2×2 footprint flat, but rejects one that is held at two heights', () => {
     // Raise one corner inside the 2×2 footprint to break flatness.
     world.getTerrain().unsafeSetVertexHeight(3, 3, 3);
+    expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
+      ground({ vx: 3, vy: 3, height: 1 }),
+      { kind: 'place-structure', x: 2, y: 2, structureType: 'power_plant' },
+    ]);
+    for (const [vx, vy] of [[4, 4], [5, 4], [4, 5], [5, 5]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 3);
+    for (const at of [1, 4]) world.getMap().setTile(at, at, createTile(at, at, TileType.ROAD));
+    expect(refusals(Tool.POWER_PLANT, [{ x: 2, y: 2 }])).toEqual(['slope']);
     expect(buildToolCommands(Tool.POWER_PLANT, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 });
@@ -902,8 +944,13 @@ describe('buildToolCommands - WATER_TOWER placement', () => {
     expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('rejects when the 1×1 anchor cell is not flat', () => {
+  it('makes the 1×1 anchor cell flat, but rejects one that is held at two heights', () => {
     world.getTerrain().unsafeSetVertexHeight(3, 3, 3);
+    expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([
+      ground({ vx: 3, vy: 3, height: 1 }),
+      { kind: 'place-structure', x: 2, y: 2, structureType: 'water_tower' },
+    ]);
+    for (const at of [1, 3]) world.getMap().setTile(at, at, createTile(at, at, TileType.PARK));
     expect(buildToolCommands(Tool.WATER_TOWER, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 });
@@ -1499,25 +1546,23 @@ describe('buildToolPreview - PARK', () => {
   });
 });
 
-describe('firstRefusal', () => {
-  it('names the first refused tile of a path, and passes over tiles that are fine or already done', () => {
+describe('layOut', () => {
+  it('names each refused tile of a path, and passes over tiles that are fine or already done', () => {
     world.getMap().setTile(1, 0, createTile(1, 0, TileType.ROAD));
     world.getMap().setTile(2, 0, createTile(2, 0, TileType.ZONE_COMMERCIAL));
     world.getMap().setTile(3, 0, createTile(3, 0, TileType.PARK));
     const path = [0, 1, 2, 3].map((x) => ({ x, y: 0 }));
-    expect(firstRefusal(Tool.ROAD, path, world)).toBe('zone');
-    expect(firstRefusal(Tool.ROAD, path.slice(0, 2), world)).toBeNull();
-    expect(firstRefusal(Tool.ZONE_COMMERCIAL, path, world)).toBe('road');
-    expect(firstRefusal(Tool.ZONE_COMMERCIAL, path.slice(2), world)).toBe('building');
-    expect(firstRefusal(Tool.BULLDOZE, path, world)).toBeNull();
+    expect(refusals(Tool.ROAD, path)).toEqual([null, null, 'zone', 'building']);
+    expect(refusals(Tool.ZONE_COMMERCIAL, path)).toEqual([null, 'road', null, 'building']);
+    expect(refusals(Tool.BULLDOZE, path)).toEqual([null, null, null, null]);
   });
 
   it('names a track before the road below it, and only for what cannot go under it', () => {
     world.getMap().setTile(1, 0, createTile(1, 0, TileType.ROAD));
     const path = [1, 2].map((x) => ({ x, y: 0 }));
     for (const { x, y } of path) world.getRails().set(x, y, true);
-    for (const tool of [Tool.ZONE_RESIDENTIAL, Tool.PARK, Tool.SCHOOL]) expect(firstRefusal(tool, path, world), tool).toBe('track');
-    for (const tool of [Tool.ROAD, Tool.BULLDOZE]) expect(firstRefusal(tool, path, world), tool).toBeNull();
+    for (const tool of [Tool.ZONE_RESIDENTIAL, Tool.PARK, Tool.SCHOOL]) expect(refusals(tool, path), tool).toEqual(['track', 'track']);
+    for (const tool of [Tool.ROAD, Tool.BULLDOZE]) expect(refusals(tool, path), tool).toEqual([null, null]);
     expect(buildToolCommands(Tool.BULLDOZE, path, world, path[0])).toEqual(path.map(({ x, y }) => ({ kind: 'track', x, y, on: false })));
   });
 });

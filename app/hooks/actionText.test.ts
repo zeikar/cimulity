@@ -13,8 +13,8 @@ const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
-    preview: { pathTiles: [], rejected: [], allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0, levels: true, hold: null, levelCost: null,
+    preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, reason: null, yard: null, offRoad: false, sloped: 0,
     ...fields,
   };
 }
@@ -84,8 +84,18 @@ describe('stripText', () => {
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 640, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 640 more people would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 1, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 1 more person would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
+    [plan(Tool.ROAD, { tiles: 14, changes: 14, cost: 620, groundCost: 480 }), 'Road, 14 tiles, 620 (480 for the ground).'],
+    [plan(Tool.ROAD, { cost: 90, groundCost: 80 }), 'Road, 1 tile, 90 (80 for the ground).'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, sloped: 11 }), 'Residential, 28 of 39 tiles, 1,160 (1,020 for the ground). 11 on a slope stay empty.'],
+    [plan(Tool.PARK, { cost: 180, groundCost: 80 }), 'Park, 1 tile, 180 (80 for the ground).'],
+    [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120 }), 'Power Plant 1,120 (120 for the ground), then 200 a month.'],
+    [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
+  });
+
+  it('names the ground also in amber, over a building that no road touches', () => {
+    expect(strip(plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, offRoad: true }))).toEqual({ tone: 'warn', text: 'Power Plant 1,120 (120 for the ground), then 200 a month. No road touches it here.' });
   });
 
   it('keeps the description while there is nothing to add to it', () => {
@@ -136,6 +146,13 @@ describe('stripText', () => {
     expect(afterText(plan(Tool.SCHOOL, { offRoad: true, reason: 'money' }))).toBeNull();
   });
 
+  it('says after a tap what the ground cost, but not after a drag, whose price stood on the strip', () => {
+    expect(afterText(plan(Tool.PARK, { groundCost: 120 }))).toBe('120 of the price was for the ground.');
+    expect(afterText(plan(Tool.PARK, { groundCost: 120, tiles: 2 }))).toBeNull();
+    expect(afterText(plan(Tool.PARK, { groundCost: 120, reason: 'money' }))).toBeNull();
+    expect(afterText(plan(Tool.SCHOOL, { groundCost: 120, offRoad: true }))).toBe('No road touches it here. It does nothing until one does.');
+  });
+
   it('ignores the plan of the tool that was in hand before', () => {
     expect(stripText(Tool.PARK, NEW, plan(Tool.ROAD, { reason: 'water' }), null)).toEqual(stripText(Tool.PARK, NEW, null, null));
   });
@@ -157,14 +174,19 @@ describe('touch hint', () => {
 });
 
 describe('refusalText', () => {
-  /** An 8x8 city with a road at y 0, homes land at y 1, a park at 0,3, water at 6,6 and a step at 6,3. */
+  const EVEN = 'The red tile cannot be made even: what stands on or beside it holds the ground, or it is too steep. End the road before it, or try another way.';
+  const FLAT = 'The ground cannot be made flat here: what stands beside it holds it, or it is too steep. Try a tile or two further on.';
+
+  /** An 8x8 city with a road at y 0, homes land at y 1, a park at 0,3, water at 6,6, and a street at x 5 that climbs a step at 5,3 and holds the ground at 6,3 with the park at 7,4. */
   function city(): World {
     const world = new World(8, 8, { regenerate: false });
     world.setMilestone(3);
     executeDrag(Tool.ROAD, { x: 0, y: 0 }, { x: 4, y: 0 }, world);
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 1 }, { x: 4, y: 1 }, world);
     executeClick(Tool.PARK, { x: 0, y: 3 }, world);
-    world.getTerrain().unsafeSetVertexHeight(6, 3, 2);
+    for (const [vx, vy] of [[5, 4], [6, 4], [5, 5], [6, 5]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
+    executeDrag(Tool.ROAD, { x: 5, y: 2 }, { x: 5, y: 4 }, world);
+    executeClick(Tool.PARK, { x: 7, y: 4 }, world);
     for (const [vx, vy] of [[6, 6], [7, 6], [6, 7], [7, 7]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
     return world;
   }
@@ -174,57 +196,59 @@ describe('refusalText', () => {
     [Tool.PARK, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.PARK, 0, 3, 'There is a park here already.'],
     [Tool.PARK, 6, 6, 'There is water here. Use Raise first.'],
-    [Tool.PARK, 6, 3, 'On a slope: Level it first.'],
+    [Tool.PARK, 6, 3, FLAT],
+    [Tool.WATER_TOWER, 6, 3, FLAT],
     [Tool.POLICE_STATION, 7, 2, 'That goes past the edge of the map.'],
     [Tool.ROAD, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.ROAD, 0, 3, 'A building is in the way. Bulldoze it first.'],
     [Tool.ROAD, 6, 6, 'There is water here. Use Raise first.'],
-    [Tool.ROAD, 6, 3, 'Too steep for a road. Use Level first.'],
+    [Tool.ROAD, 6, 3, EVEN],
     [Tool.ROAD, 0, 0, 'There is a road here already.'],
     [Tool.ZONE_RESIDENTIAL, 0, 1, 'This land is already residential.'],
     [Tool.ZONE_COMMERCIAL, 0, 0, 'A road is in the way. Bulldoze it first.'],
-    [Tool.ZONE_COMMERCIAL, 6, 3, 'On a slope: Level it first.'],
-    [Tool.BULLDOZE, 5, 4, 'There is nothing to bulldoze here.'],
+    [Tool.ZONE_COMMERCIAL, 6, 3, FLAT],
+    [Tool.BULLDOZE, 3, 5,'There is nothing to bulldoze here.'],
     [Tool.TERRAIN_UP, 0, 3, 'Ground under roads, zones and buildings cannot be reshaped.'],
     [Tool.TERRAIN_DOWN, 6, 6, 'The ground cannot go lower here.'],
-    [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is already level.'],
+    [Tool.TERRAIN_LEVEL, 2, 6, 'The ground is level already, or what stands beside it holds it.'],
+    [Tool.TERRAIN_LEVEL, 6, 3, 'The ground is level already, or what stands beside it holds it.'],
   ])('%s at %i, %i: %s', (tool, x, y, text) => {
     expect(refusalText(planAction(tool, { x, y }, { x, y }, city()), null)).toBe(text);
   });
 
-  it('sends a longer road to one drag of Level along all of it, after which it fits', () => {
+  it('names the red tile of a longer road, and what it says helps', () => {
     const world = city();
-    const [start, end] = [{ x: 3, y: 3 }, { x: 7, y: 3 }];
-    expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe('Too steep for a road. Drag Level along the whole street first.');
-    executeDrag(Tool.TERRAIN_LEVEL, start, end, world);
-    expect(planAction(Tool.ROAD, start, end, world).reason).toBeNull();
+    const [start, end] = [{ x: 5, y: 3 }, { x: 7, y: 3 }];
+    const refused = planAction(Tool.ROAD, start, end, world);
+    expect(refusalText(refused, null)).toBe(EVEN);
+    expect(refused.preview.rejected).toHaveLength(1);
+    // End the road before it.
+    const [{ x }] = refused.preview.rejected;
+    expect(planAction(Tool.ROAD, end, { x: x + 1, y: 3 }, world).reason).toBeNull();
   });
 
-  it('sends zones and buildings to Level only where it helps', () => {
-    const text = (levels: boolean) => refusalText(plan(Tool.ZONE_RESIDENTIAL, { reason: 'slope', levels }), null);
-    expect([true, false].map(text)).toEqual(['On a slope: Level it first.', 'On a slope that Level cannot even out here.']);
+  it('tells a drag of zones or parks that fits nowhere from where land becomes flat', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(3);
+    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+    for (const tool of [Tool.ZONE_RESIDENTIAL, Tool.PARK]) {
+      const box = [{ x: 2, y: 2 }, { x: 3, y: 3 }] as const;
+      expect(refusalText(planAction(tool, ...box, world), null)).toBe('This slope stays. A drag from a road makes land flat up to 4 tiles deep, where the ground beside it allows it.');
+      const beside = new World(8, 8, { regenerate: false });
+      beside.setMilestone(3);
+      beside.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+      executeDrag(Tool.ROAD, { x: 2, y: 1 }, { x: 3, y: 1 }, beside);
+      expect(planAction(tool, ...box, beside)).toMatchObject({ reason: null, changes: 4, sloped: 0 });
+    }
   });
 
-  it('says where to begin Level when a drag along the whole street would spoil a part of it', () => {
-    const hold = { by: null, side: null, from: null } as const;
-    const text = (level: 'here' | 'nowhere') => refusalText(plan(Tool.ROAD, { reason: 'slope', tiles: 8, hold: { ...hold, level, at: { x: 1, y: 1 } } }), null);
-    expect(text('here')).toBe('Too steep for a road. Drag Level from a little further on to the end of the street first.');
-    expect(text('nowhere')).toBe('Too steep for a road. Try a shorter street, or another way.');
-  });
-
-  it.each([[3, 5000], [0, 3010]])('does not send a road to a Level that cannot be paid: tier %i with %i', (tier, money) => {
+  it('says how much of a price that is too high is for the ground', () => {
     const world = city();
-    world.setMilestone(tier);
-    const [start, end] = [{ x: 3, y: 3 }, { x: 7, y: 3 }];
-    const { cost } = planAction(Tool.TERRAIN_LEVEL, start, end, world);
-    world.setMoney(tier === 0 ? money : cost - 1);
-    expect(refusalText(planAction(Tool.ROAD, start, end, world), null)).toBe(tier === 0 ? `Too steep for a road. To level it costs ${cost}, but until this is a Village, keep 3,000 for its first homes.` : `Too steep for a road, and to level it costs ${cost}, more than you have. Try a shorter street.`);
-    if (tier === 0) return;
-    const one = planAction(Tool.TERRAIN_LEVEL, { x: 6, y: 3 }, { x: 6, y: 3 }, world);
-    world.setMoney(one.cost - 1);
-    expect(refusalText(planAction(Tool.ROAD, { x: 6, y: 3 }, { x: 6, y: 3 }, world), null)).toBe(`Too steep for a road, and to level it costs ${one.cost}, more than you have.`);
-    world.setMoney(cost + 3000);
-    expect(planAction(Tool.ROAD, start, end, world).levelCost).toBeNull();
+    world.setMoney(700);
+    world.getTerrain().unsafeSetVertexHeight(2, 6, 2);
+    const { cost, groundCost } = planAction(Tool.POWER_PLANT, { x: 1, y: 5 }, { x: 1, y: 5 }, world);
+    expect(groundCost).toBeGreaterThan(0);
+    expect(refusalText(planAction(Tool.POWER_PLANT, { x: 1, y: 5 }, { x: 1, y: 5 }, world), null)).toBe(`Not enough money: this costs 1,${cost - 1000} (${groundCost} for the ground), you have 700.`);
   });
 
   it('says that a yard can go without its building, unless something stands in the way too', () => {
@@ -267,19 +291,6 @@ describe('refusalText', () => {
     executeDrag(Tool.RAIL, { x: 5, y: 0 }, { x: 7, y: 0 }, world);
     expect(refusal(Tool.RAIL, [0, 0], [5, 5])).toBe('Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.');
     for (const tool of [Tool.ZONE_RESIDENTIAL, Tool.PARK, Tool.POLICE_STATION]) expect(refusal(tool, [5, 2])).toBe('A track is in the way. Bulldoze it first.');
-  });
-
-  it.each([
-    [{ by: 'road', side: 'lower', from: 'road' }, 'The lower road beside it holds the ground. Bulldoze that part, then drag Level from the other road.'],
-    [{ by: 'zone', side: 'higher', from: 'road' }, 'The zoned land beside it holds the ground. Bulldoze that part, then drag Level from the road.'],
-    [{ by: 'building', side: null, from: null }, 'The building beside it holds the ground. Bulldoze it, then use Level.'],
-    [{ by: 'building', side: 'higher', from: 'road', click: Tool.TERRAIN_UP }, 'The building beside it holds the ground. Click the slope with Raise, then a road fits.'],
-    [{ by: 'road', side: null, from: null, click: Tool.TERRAIN_DOWN }, 'The road beside it holds the ground. Click the slope with Lower, then a road fits.'],
-    [{ by: null, side: null, from: 'road' }, 'The road beside it holds the ground. Drag Level from there.'],
-    [{ by: null, side: null, from: null }, 'The ground around it is too steep. Level a larger area.'],
-  ] as const)('Road and Level say the same of held ground: $0', (hold, text) => {
-    expect(refusalText(plan(Tool.TERRAIN_LEVEL, { reason: 'ground', changes: 0, hold }), null)).toBe(text);
-    expect(refusalText(plan(Tool.ROAD, { reason: 'slope', changes: 0, hold }), null)).toBe(`Too steep for a road. ${text}`);
   });
 
   it('says what a tool costs and what the treasury holds', () => {

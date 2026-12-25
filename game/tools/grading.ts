@@ -1,0 +1,255 @@
+/**
+ * The ground that roads, zones, parks and buildings make for themselves. Pure: reads the world and returns corner heights.
+ *
+ * Corners of roads, zones and buildings that stand never move. A track holds no ground: it runs on a viaduct over any.
+ * Callers pass only dry tiles, whose corners are all above the sea and stay there, so no tile changes between land and water.
+ */
+
+import { MAX_ELEVATION, MAX_PLAYER_SLOPE_DELTA, MIN_LAND_ELEVATION, tileVertices, tilesTouchingVertex } from '../core/Terrain';
+import type { VertexWrite } from '../core/Terrain';
+import { TileType, isZoneType } from '../core/Tile';
+import type { Tile } from '../core/Tile';
+import { isStructureType } from '../core/StructureMap';
+import { LOT_MAX_DEPTH } from '../core/zoneGrowth';
+import type { World } from '../core/World';
+import type { TileCoord } from '../types/coordinates';
+
+export interface Grading {
+  /** Corners that move, row by row. */
+  readonly writes: readonly VertexWrite[];
+  /** Tiles whose ground cannot be made to fit. */
+  readonly misfits: ReadonlySet<TileCoord>;
+}
+
+/**
+ * Terrain work never moves the ground under these: roads, zones and placed buildings. The tile type is enough for the last,
+ * because a structure tile always has its StructureMap entry (save validation and the dispatcher see to it).
+ */
+export function isStructuredCell(world: World, tile: Tile, x: number, y: number): boolean {
+  if (tile.type === TileType.ROAD || isZoneType(tile.type) || isStructureType(tile.type)) return true;
+  return world.getMap().getBuildings().getBuildingAt(x, y) !== null;
+}
+
+/** What a corner costs that moves by `steps`. The price counts moved ground and not height, so the first step weighs most. */
+const moving = (steps: number) => (steps === 0 ? 0 : 1 + steps);
+/** What a road tile costs, in the same unit, that climbs by 0 to 3 steps. The least earth alone goes up and down twice as often, for 3 to 11% less money. */
+const CLIMB = [0, 2, 12, 30] as const;
+/** The same for a tile that hangs to its side. */
+const TILT = [0, 1, 12, 30] as const;
+/** For a first or last tile that is not level: the next street could join it only at the same slant for its whole length, and one block in nine did not close. */
+const SLOPED_END = 4;
+
+const HEIGHTS = MAX_ELEVATION - MIN_LAND_ELEVATION + 1;
+
+/** Corner heights as they will be: the terrain with what is planned on top. Corners are counted row by row. */
+class Draft {
+  private readonly planned = new Map<number, number>();
+  private readonly held = new Map<number, boolean>();
+  private readonly size: number;
+
+  constructor(private readonly world: World) {
+    this.size = world.getTerrain().getWidth() + 1;
+  }
+
+  /** The corners of a tile, in the order of tileVertices. */
+  corners({ x, y }: TileCoord): number[] {
+    return tileVertices(x, y).map(([vx, vy]) => vy * this.size + vx);
+  }
+
+  now(corner: number): number {
+    return this.world.getTerrain().getVertexHeight(corner % this.size, Math.floor(corner / this.size));
+  }
+
+  at(corner: number): number {
+    return this.planned.get(corner) ?? this.now(corner);
+  }
+
+  set(corner: number, height: number): void {
+    this.planned.set(corner, height);
+  }
+
+  /** Whether something that stands, or what was planned before, needs this corner as it is. */
+  isHeld(corner: number): boolean {
+    let held = this.held.get(corner);
+    if (held === undefined) {
+      const map = this.world.getMap();
+      held = tilesTouchingVertex(corner % this.size, Math.floor(corner / this.size), map.getWidth(), map.getHeight())
+        .some(([x, y]) => isStructuredCell(this.world, map.getTile(x, y)!, x, y));
+      this.held.set(corner, held);
+    }
+    return held;
+  }
+
+  hold(corner: number): void {
+    this.held.set(corner, true);
+  }
+
+  /** Whether a corner at `height` is within the step of its neighbours, those in `apart` left out. */
+  fits(corner: number, height: number, apart?: ReadonlySet<number>): boolean {
+    const map = this.world.getMap(), vx = corner % this.size, vy = Math.floor(corner / this.size);
+    for (let y = Math.max(0, vy - 1); y <= Math.min(map.getHeight(), vy + 1); y++) {
+      for (let x = Math.max(0, vx - 1); x <= Math.min(map.getWidth(), vx + 1); x++) {
+        const beside = y * this.size + x;
+        if (beside !== corner && !apart?.has(beside) && Math.abs(this.at(beside) - height) > MAX_PLAYER_SLOPE_DELTA) return false;
+      }
+    }
+    return true;
+  }
+
+  writes(): VertexWrite[] {
+    return [...this.planned].filter(([corner, height]) => this.now(corner) !== height).sort(([a], [b]) => a - b)
+      .map(([corner, height]) => ({ vx: corner % this.size, vy: Math.floor(corner / this.size), height }));
+  }
+}
+
+/**
+ * The best heights for a road along `path`, whose tiles share an edge with the next one: every tile even, for the least of what
+ * `moving`, CLIMB, TILT and SLOPED_END count. Only corners of the path move. The misfit is the tile at which no height is left.
+ *
+ * It walks the path and keeps, for each pair of heights of the edge through which it leaves a tile, the cheapest way there.
+ * From the edge before, one more height gives the tile: the fourth follows, because opposite corners of an even tile have equal sums.
+ */
+export function gradeRoad(world: World, path: readonly TileCoord[]): Grading {
+  const draft = new Draft(world);
+  const stuck = (tile: TileCoord): Grading => ({ writes: [], misfits: new Set([tile]) });
+  const tiles = path.map((tile) => draft.corners(tile));
+  const own = new Set(tiles.flat());
+  const costs = new Map([...own].map((corner) => {
+    const now = draft.now(corner);
+    return [corner, Array.from({ length: HEIGHTS }, (_, i) => {
+      const height = MIN_LAND_ELEVATION + i;
+      if (height === now) return 0;
+      return draft.isHeld(corner) || !draft.fits(corner, height, own) ? Infinity : moving(Math.abs(height - now));
+    })];
+  }));
+
+  /** The corners of the side of tile `i` that faces the next one on the path (`ahead` 1), or the one before (-1). */
+  const sideOf = (i: number, ahead: 1 | -1) => {
+    const [a, b] = i + ahead in path ? [path[i], path[i + ahead]] : i - ahead in path ? [path[i - ahead], path[i]] : [{ x: 0, y: 0 }, { x: ahead, y: 0 }];
+    const [top, right, bottom, left] = tiles[i];
+    return b.x > a.x ? [right, bottom] : b.x < a.x ? [top, left] : b.y > a.y ? [left, bottom] : [top, right];
+  };
+
+  let entry = sideOf(0, -1);
+  let best = Array.from({ length: HEIGHTS ** 2 }, (_, state) => costs.get(entry[0])![Math.floor(state / HEIGHTS)] + costs.get(entry[1])![state % HEIGHTS]);
+  const ways: { exit: number[]; back: number[] }[] = [];
+  for (let i = 0; i < path.length; i++) {
+    const exit = sideOf(i, 1);
+    // At a turn both edges have one corner, `inner`, and the one across from it is on neither.
+    const inner = entry.findIndex((corner) => exit.includes(corner));
+    const outer = tiles[i].find((corner) => !entry.includes(corner) && !exit.includes(corner));
+    // Not for a click: a street clicked tile by tile would cut a trench into the hill.
+    const isEnd = path.length > 2 && (i === 0 || i === path.length - 1);
+    const next = new Array<number>(HEIGHTS ** 2).fill(Infinity), back = new Array<number>(HEIGHTS ** 2).fill(-1);
+    for (let state = 0; state < best.length; state++) {
+      if (best[state] === Infinity) continue;
+      const a = Math.floor(state / HEIGHTS), b = state % HEIGHTS;
+      for (let c = 0; c < HEIGHTS; c++) {
+        // Straight on, c lies ahead of a and d of b. At a turn c is the new corner of the edge ahead, and d the outer one.
+        const d = inner === 0 ? b + c - a : inner === 1 ? a + c - b : b + c - a;
+        const [lowest, highest] = [Math.min(a, b, c, d), Math.max(a, b, c, d)];
+        if (d < 0 || d >= HEIGHTS || highest - lowest > MAX_PLAYER_SLOPE_DELTA) continue;
+        const cost = best[state] + (inner < 0
+          ? costs.get(exit[0])![c] + costs.get(exit[1])![d] + CLIMB[Math.abs(c - a)] + TILT[Math.abs(b - a)]
+          : costs.get(exit.find((corner) => corner !== entry[inner])!)![c] + costs.get(outer!)![d]
+            + CLIMB[Math.abs(b - a)] + CLIMB[Math.abs(c - (inner === 0 ? a : b))])
+          + (isEnd && highest > lowest ? SLOPED_END : 0);
+        const kept = inner === 0 ? a : b;
+        const to = inner < 0 ? c * HEIGHTS + d : exit[0] === entry[inner] ? kept * HEIGHTS + c : c * HEIGHTS + kept;
+        if (cost < next[to]) {
+          next[to] = cost;
+          back[to] = state;
+        }
+      }
+    }
+    if (next.every((cost) => cost === Infinity)) return stuck(path[i]);
+    ways.push({ exit, back });
+    best = next;
+    entry = exit;
+  }
+
+  let state = best.indexOf(Math.min(...best));
+  const set = (edge: readonly number[]) => {
+    draft.set(edge[0], MIN_LAND_ELEVATION + Math.floor(state / HEIGHTS));
+    draft.set(edge[1], MIN_LAND_ELEVATION + (state % HEIGHTS));
+  };
+  for (const { exit, back } of ways.reverse()) {
+    set(exit);
+    state = back[state];
+  }
+  set(sideOf(0, -1));
+  for (let i = 1; i < path.length; i++) {
+    const [entered, left] = [sideOf(i, -1), sideOf(i, 1)];
+    const outer = tiles[i].findIndex((corner) => !entered.includes(corner) && !left.includes(corner));
+    if (outer >= 0) draft.set(tiles[i][outer], draft.at(tiles[i][(outer + 1) % 4]) + draft.at(tiles[i][(outer + 3) % 4]) - draft.at(tiles[i][(outer + 2) % 4]));
+  }
+  // The outer corners of two turns lie beside each other without a tile of the road between them.
+  const cliff = path.find((_, i) => tiles[i].some((corner) => !draft.fits(corner, draft.at(corner))));
+  return cliff ? stuck(cliff) : { writes: draft.writes(), misfits: new Set() };
+}
+
+/** Bring all of `cells` to one height: that of their held corners, else the one that moves the least. False where none fits. */
+function layFlat(draft: Draft, cells: readonly TileCoord[]): boolean {
+  const corners = [...new Set(cells.flatMap((cell) => draft.corners(cell)))], own = new Set(corners);
+  let best = { height: 0, cost: Infinity };
+  for (const height of new Set(corners.map((corner) => draft.at(corner)).sort((a, b) => a - b))) {
+    const cost = corners.reduce((sum, corner) => {
+      const steps = Math.abs(draft.at(corner) - height);
+      return sum + (steps > 0 && (draft.isHeld(corner) || !draft.fits(corner, height, own)) ? Infinity : moving(steps));
+    }, 0);
+    if (cost < best.cost) best = { height, cost };
+  }
+  if (best.cost === Infinity) return false;
+  for (const corner of corners) {
+    draft.set(corner, best.height);
+    draft.hold(corner);
+  }
+  return true;
+}
+
+/** The ground for one building, or for one click of a zone or park, on all of `cells`. */
+export function gradeBuilding(world: World, cells: readonly TileCoord[]): Grading {
+  const draft = new Draft(world);
+  return layFlat(draft, cells) ? { writes: draft.writes(), misfits: new Set() } : { writes: [], misfits: new Set(cells) };
+}
+
+/**
+ * The ground for a drag of zones or parks over `tiles`. Only land that a lot can reach is shaped: a tile with a road straight ahead
+ * within LOT_MAX_DEPTH and nothing but level zoned land on the way, of this drag or from before. It is taken row by row from the
+ * street and so has the height of the street; where two heights meet a tile stays as it is, a bank between two terraces.
+ * Everywhere else only level tiles fit: nothing is built there, so neither hills nor plains are dug away for it.
+ */
+export function gradeLand(world: World, tiles: readonly TileCoord[]): Grading {
+  const map = world.getMap(), draft = new Draft(world);
+  const misfits = new Set<TileCoord>(), laid = new Set<number>();
+  const id = ({ x, y }: TileCoord) => y * map.getWidth() + x;
+  const isLevel = (tile: TileCoord) => new Set(draft.corners(tile).map((corner) => draft.at(corner))).size === 1;
+  const lay = (tile: TileCoord) => {
+    if (layFlat(draft, [tile])) laid.add(id(tile));
+    else misfits.add(tile);
+  };
+  /** Whether a lot from a road `row` tiles away can reach the tile. */
+  const isReached = ({ x, y }: TileCoord, row: number) => [[0, -1], [-1, 0], [1, 0], [0, 1]].some(([dx, dy]) => {
+    if (map.getTile(x + dx * row, y + dy * row)?.type !== TileType.ROAD) return false;
+    for (let i = 1; i < row; i++) {
+      const between = map.getTile(x + dx * i, y + dy * i)!;
+      if (!laid.has(id(between)) && !(isZoneType(between.type) && isLevel(between))) return false;
+    }
+    return true;
+  });
+  // Level tiles first: a slope in the same row must not take ground from one that needs no work.
+  let rest = [...tiles.filter(isLevel), ...tiles.filter((tile) => !isLevel(tile))];
+  for (let row = 1; row <= LOT_MAX_DEPTH; row++) {
+    // One tile after the other: none of a row lies on the way of another one, so `laid` may grow meanwhile.
+    rest = rest.filter((tile) => {
+      if (!isReached(tile, row)) return true;
+      lay(tile);
+      return false;
+    });
+  }
+  for (const tile of rest) {
+    if (isLevel(tile)) lay(tile);
+    else misfits.add(tile);
+  }
+  return { writes: draft.writes(), misfits };
+}
