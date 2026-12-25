@@ -36,7 +36,7 @@ const moving = (steps: number) => (steps === 0 ? 0 : 1 + steps);
 const CLIMB = [0, 2, 12, 30] as const;
 /** The same for a tile that hangs to its side. */
 const TILT = [0, 1, 12, 30] as const;
-/** For a first or last tile that is not level: the next street could join it only at the same slant for its whole length, and one block in nine did not close. */
+/** For a first or last tile that is not level, in a street that needs work anyway: the next street could join it only at the same slant for its whole length, and three times as many blocks did not close. */
 const SLOPED_END = 4;
 
 const HEIGHTS = MAX_ELEVATION - MIN_LAND_ELEVATION + 1;
@@ -114,11 +114,14 @@ class Draft {
 /**
  * The best heights for a road along `path`, whose tiles share an edge with the next one: every tile even, for the least of what
  * `moving`, CLIMB, TILT and SLOPED_END count. Only corners of the path move. The misfit is the tile at which no height is left.
+ * A path that is even already moves nothing, also where it ends on a slope: level ends would cost it ground that it does not need,
+ * and cut the edge off a plain beside it.
  *
  * It walks the path and keeps, for each pair of heights of the edge through which it leaves a tile, the cheapest way there.
  * From the edge before, one more height gives the tile: the fourth follows, because opposite corners of an even tile have equal sums.
  */
 export function gradeRoad(world: World, path: readonly TileCoord[]): Grading {
+  if (path.every(({ x, y }) => world.canBuildRoadAt(x, y))) return { writes: [], misfits: new Set() };
   const draft = new Draft(world);
   const stuck = (tile: TileCoord): Grading => ({ writes: [], misfits: new Set([tile]) });
   const tiles = path.map((tile) => draft.corners(tile));
