@@ -175,6 +175,24 @@ describe('DecorationRenderer', () => {
     renderer.destroy();
   });
 
+  it('places nothing again in the next frame for a picture that did not load', () => {
+    const missing = vi.spyOn(faceTexture, 'getGroundSprite').mockImplementation((name) => (name === 'tree-2' ? null : new Texture()));
+    const world = town();
+    const depth = new DepthOrder();
+    depth.update(world);
+    const container = new Container();
+    const renderer = new DecorationRenderer(container);
+    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
+    renderer.render(world, depth, { terrain: all, buildings: all }, false);
+    expect(missing).toHaveBeenCalledWith('tree-2');
+    expect(container.children.length).toBeGreaterThan(80);
+    missing.mockClear();
+    renderer.render(world, depth, { terrain: all, buildings: all }, false);
+    expect(missing).not.toHaveBeenCalled();
+    missing.mockRestore();
+    renderer.destroy();
+  });
+
   it('does not fade a tree that takes the place of a lamp', () => {
     // A junction between four empty zones, of which the one with the lamp becomes a meadow.
     const world = new World(SIZE, SIZE, { regenerate: false });

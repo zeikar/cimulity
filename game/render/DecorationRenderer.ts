@@ -149,13 +149,10 @@ export class DecorationRenderer {
     this.pictures?.show(light);
   }
 
-  /** Skips silently when the texture is not loaded, and tries again in the next frame. */
+  /** Skips silently when the texture did not load: all are asked for before the first frame, so it will not come later. */
   private mountOrUpdate(key: string, kind: DecoKind, at: ScreenCoord, zIndex: number, visibleKeys: Set<string>, scale = 1, mirrored = false, lit = false): void {
     const tex = resolveTexture(kind);
-    if (tex === null) {
-      this.drawnFor = '';
-      return;
-    }
+    if (tex === null) return;
     visibleKeys.add(key);
 
     let sprite = this.byKey.get(key);
