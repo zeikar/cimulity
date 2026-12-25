@@ -102,22 +102,31 @@ export function paintGround(file: Ground, from: Season, to: Season, t: number): 
     const { pixelWidth: width, pixelHeight: height } = source;
     let context = paints.get(file);
     if (!context) paints.set(file, (context = canvasOf(width, height)));
-    // The snow lies over the other one.
-    const [below, above, share] = from === 'winter' ? [b, a, 1 - t] : [a, b, t];
+    // What the one gains the other loses: laid over it, the old one would stay round bushes whose new outline is smaller, until the end.
     context.globalCompositeOperation = 'copy';
-    context.globalAlpha = 1;
-    context.drawImage(below, 0, 0);
-    context.globalCompositeOperation = 'source-over';
     if (from === 'winter' || to === 'winter') {
-      layer ??= canvasOf(768, 768);
+      const [snow, other, share] = from === 'winter' ? [a, b, 1 - t] : [b, a, t];
+      const lies = snowMask(share);
+      layer ??= canvasOf(width, height);
+      // It grows to the largest picture: what does not fit would turn all at once.
+      if (layer.canvas.width < width) layer.canvas.width = width;
+      if (layer.canvas.height < height) layer.canvas.height = height;
       layer.globalCompositeOperation = 'copy';
-      layer.drawImage(snowMask(share), 0, 0, width, height);
+      layer.drawImage(lies, 0, 0, width, height);
       layer.globalCompositeOperation = 'source-in';
-      layer.drawImage(above, 0, 0);
+      layer.drawImage(snow, 0, 0);
+      context.drawImage(other, 0, 0);
+      context.globalCompositeOperation = 'destination-out';
+      context.drawImage(lies, 0, 0, width, height);
+      context.globalCompositeOperation = 'lighter';
       context.drawImage(layer.canvas, 0, 0, width, height, 0, 0, width, height);
     } else {
-      context.globalAlpha = share;
-      context.drawImage(above, 0, 0);
+      context.globalAlpha = 1 - t;
+      context.drawImage(a, 0, 0);
+      context.globalCompositeOperation = 'lighter';
+      context.globalAlpha = t;
+      context.drawImage(b, 0, 0);
+      context.globalAlpha = 1;
     }
     show(context.canvas);
   }
