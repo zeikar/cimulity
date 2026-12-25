@@ -50,6 +50,9 @@ const RIGHT_PANEL_ZONE = 300;
 /** How long the toolbar points out a new tool. */
 const FRESH_MS = 10_000;
 
+/** How long messages leave the map free after `Show` on a phone. */
+const CLEAR_MS = 10_000;
+
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
   const [selectedTile, setSelectedTile] = useState<TileCoord | null>(null);
@@ -67,6 +70,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [skyscraper, setSkyscraper] = useState<TileCoord | null>(null);
   /** Those just earned, as long as their messages wait or show. */
   const [newLandmarks, setNewLandmarks] = useState<readonly Tool[]>([]);
+  /** The place that `Show` led to on a phone, as long as messages wait for it. A new object for every tap, whose time starts again. */
+  const [clearFor, setClearFor] = useState<TileCoord | null>(null);
   /** What a tier unlocked or the city earned and the player has not taken in hand yet. Not tied to the message, which can be dismissed. `round` counts up with every new tool, whose time starts again. */
   const [fresh, setFresh] = useState<{ round: number; tools: readonly Tool[] } | null>(null);
   /** The landmarks not to point out any more: a button can go and come back. */
@@ -216,15 +221,6 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   }, []);
 
   const handleMuteClick = useCallback(() => muteCommandRef.current?.(), []);
-  const handleShow = useCallback((tile: TileCoord) => {
-    // On a phone the message reaches down to the middle of the map, where the place then is.
-    if (window.matchMedia('(width < 40rem)').matches) {
-      setReachedMilestone(null);
-      setSkyscraper(null);
-      setNewLandmarks([]);
-    }
-    showCommandRef.current?.(tile);
-  }, []);
   const handleTurn = useCallback((quarters: number) => turnCommandRef.current?.(quarters), []);
   const handleTurnBack = useCallback(() => turnBackCommandRef.current?.(), []);
   const handleLow = useCallback(() => lowCommandRef.current?.(), []);
@@ -260,6 +256,21 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     else if (skyscraperShown) setSkyscraper(null);
     else setNewLandmarks((prev) => prev.slice(1));
   }, [tierShown, skyscraperShown]);
+
+  const handleShow = (tile: TileCoord) => {
+    // On a phone a message reaches down to the middle of the map, where the place then is.
+    if (window.matchMedia('(width < 40rem)').matches) {
+      // While messages are held back, none shows, and the next would go unread.
+      if (!clearFor) dismissMessage();
+      setClearFor({ ...tile });
+    }
+    showCommandRef.current?.(tile);
+  };
+  useEffect(() => {
+    if (!clearFor) return;
+    const timer = setTimeout(() => setClearFor(null), CLEAR_MS);
+    return () => clearTimeout(timer);
+  }, [clearFor]);
 
   const columnRef = useRef<HTMLDivElement>(null);
   /** Straight to the style: at dusk it comes about once a second, and nothing else in React depends on it. */
@@ -349,7 +360,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} unsaved={unsaved} reached={reachedMilestone} skyscraper={skyscraper} landmark={newLandmarks[0] ?? null} city={sim} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}
