@@ -26,7 +26,7 @@ const land: TileInfo = {
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, lotWidth: 1, maxDensity: 1, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, lotWidth: 1, maxDensity: 1, roomForShop: true, blockers, ...building },
   };
 }
 
@@ -136,6 +136,8 @@ describe('tileText on a building', () => {
     expect(hint({ landValue: 0.6, shopGain: 0.04 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56, parkRadius: 6 })).toMatch(/A park within 6 tiles raises it\.$/);
+    // Nor does anyone pull down a neighbour for it.
+    expect(hint({ landValue: 0.62 }, { roomForShop: false })).toMatch(/A park within 4 tiles raises it\.$/);
     // Workplaces gain nothing from a shop.
     expect(hint({ landValue: 0.62 }, { type: 'commercial' })).toMatch(/A park within 4 tiles raises it\.$/);
   });

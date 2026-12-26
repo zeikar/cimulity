@@ -31,7 +31,7 @@ import { hasPowerBeside, isBuildingPowered } from '../core/PowerMap';
 import { isBuildingWatered } from '../core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { buildingCapacity } from '../core/buildingCapacity';
-import { lotBboxOf } from '../core/buildingFootprint';
+import { contains, lotBboxOf } from '../core/buildingFootprint';
 import { touchesRoad } from '../core/roadGraph';
 import { classifyEmptyZoneSpawnBlock, lotWidthAlongFrontage, maxDensityForLot } from '../core/zoneGrowth';
 
@@ -51,6 +51,8 @@ export interface TileBuildingInfo {
   readonly lotWidth: number;
   /** Highest density tier this lot's width allows (1 unmerged, 2 once assembled >=2 wide). */
   readonly maxDensity: 1 | 2;
+  /** A shop fits right beside its street corner, on ground that at most the garden of a neighbour covers. */
+  readonly roomForShop: boolean;
   /** Why it does not take its next growth step, first reason first; empty when nothing is in the way. */
   readonly blockers: readonly GrowthBlocker[];
 }
@@ -144,6 +146,17 @@ function emptyZoneState(world: World, coord: TileCoord, type: BuildingType): Emp
   return world.getDemand()[type] <= GROWTH_DEMAND_THRESHOLD ? 'demand' : 'soon';
 }
 
+function hasRoomForShop(world: World, building: Building): boolean {
+  const map = world.getMap(), door = doorOf(building);
+  return [-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) => {
+    const at = { x: door.x + dx, y: door.y + dy };
+    if (!touchesRoad(map, [at]) || map.getTile(at.x, at.y)?.type === TileType.ROAD || !world.canBuildAt(at.x, at.y, 1, 1)) return false;
+    if (world.getRails().has(at.x, at.y) || world.getStructureMap().getStructureAt(at.x, at.y) !== null) return false;
+    const there = map.getBuildings().getBuildingAt(at.x, at.y);
+    return there === null || (there.id !== building.id && !contains(there.structureRect, at));
+  }));
+}
+
 /**
  * Building readout. Pulled out of the return-object ternary because `lot`
  * (lotBboxOf(building.footprint)) is shared by two fields (lotWidth,
@@ -163,6 +176,7 @@ function buildingInfo(world: World, building: Building, powered: boolean): TileB
     besideRoad: touchesRoad(world.getMap(), building.footprint),
     lotWidth: lotWidthAlongFrontage(lot, building.frontage),
     maxDensity: maxDensityForLot(lot, building.frontage),
+    roomForShop: hasRoomForShop(world, building),
     blockers: growthBlockers(world, building),
   };
 }

@@ -107,15 +107,15 @@ function workplaceLines(type: BuildingType): TileText['lines'] {
   return [{ tone: 'plain', text }];
 }
 
-function landValueHint(info: TileInfo, { type, lotWidth }: TileBuildingInfo, needed: number, milestone: number): string {
+function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuildingInfo, needed: number, milestone: number): string {
   if (info.landValue + info.congestionPenalty >= needed) return `Traffic takes ${trafficLoss(info)} of it: add a second road.`;
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
   if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${workplacePercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
-  // is measured: at the far end of a wide lot it gives next to nothing.
-  if (type === 'residential' && lotWidth === 1 && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
+  // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
+  if (type === 'residential' && lotWidth === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
   if (toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;
   return 'Better service cover raises it.';
 }
