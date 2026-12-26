@@ -26,7 +26,7 @@ const land: TileInfo = {
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, lotWidth: 1, maxDensity: 1, roomForShop: true, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, lotWidth: 1, maxDensity: 1, largest: false, roomForShop: true, blockers, ...building },
   };
 }
 
@@ -87,6 +87,7 @@ describe('tileText on a building', () => {
     expect(grown({})).toEqual({ tone: 'plain', text: joins });
     expect(grown({ type: 'commercial' })).toEqual({ tone: 'plain', text: `${joins} Two tiles wide, it can become a skyscraper.` });
     expect(grown({ type: 'commercial', lotWidth: 2, maxDensity: 2, density: 2 })).toEqual({ tone: 'plain', text: joins });
+    expect(grown({ lotWidth: 3, maxDensity: 2, density: 2, largest: true })).toEqual({ tone: 'plain', text: 'Fully grown. It is as large as buildings get.' });
   });
 
   it('says of shops and offices that they can become a skyscraper, and when one is', () => {

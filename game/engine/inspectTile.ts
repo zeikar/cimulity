@@ -27,6 +27,7 @@ import { centralStations } from '../core/downtown';
 import { railLines, railNetworks } from '../core/railway';
 import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
+import { JOINED_MAX_TILES } from '../core/growthConstants';
 import { hasPowerBeside, isBuildingPowered } from '../core/PowerMap';
 import { isBuildingWatered } from '../core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
@@ -51,6 +52,8 @@ export interface TileBuildingInfo {
   readonly lotWidth: number;
   /** Highest density tier this lot's width allows (1 unmerged, 2 once assembled >=2 wide). */
   readonly maxDensity: 1 | 2;
+  /** As wide and as deep as buildings get, so it joins no other. */
+  readonly largest: boolean;
   /** A shop fits right beside its street corner, on ground that at most the garden of a neighbour covers. */
   readonly roomForShop: boolean;
   /** Why it does not take its next growth step, first reason first; empty when nothing is in the way. */
@@ -176,6 +179,7 @@ function buildingInfo(world: World, building: Building, powered: boolean): TileB
     besideRoad: touchesRoad(world.getMap(), building.footprint),
     lotWidth: lotWidthAlongFrontage(lot, building.frontage),
     maxDensity: maxDensityForLot(lot, building.frontage),
+    largest: Math.min(building.structureRect.w, building.structureRect.h) >= JOINED_MAX_TILES,
     roomForShop: hasRoomForShop(world, building),
     blockers: growthBlockers(world, building),
   };

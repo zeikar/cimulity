@@ -351,10 +351,18 @@ describe('inspectTile', () => {
       besideRoad: true,
       lotWidth: 1,
       maxDensity: 1,
+      largest: false,
       roomForShop: true,
       blockers: ['full'],
     });
     expect(info!.structure).toBeNull();
+  });
+
+  it.each([[3, 3, true], [3, 2, false], [2, 3, false]])('reports whether a building of %i by %i is as large as buildings get', (w, h, largest) => {
+    const world = makeWorld();
+    const footprint = Array.from({ length: w * h }, (_, i) => ({ x: i % w, y: Math.floor(i / w) }));
+    world.getMap().getBuildings().addBuilding({ type: 'residential', footprint, anchor: { x: 0, y: 0 }, level: 5, density: 2, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 0, y: 0, w, h } });
+    expect(inspectTile(world, { x: 0, y: 0 })!.building!.largest).toBe(largest);
   });
 
   it('reports room for a shop right beside the street corner: free ground at a road, or the garden of a neighbour', () => {
