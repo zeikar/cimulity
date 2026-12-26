@@ -20,7 +20,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
 };
 
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
@@ -289,6 +289,7 @@ describe('tileText on everything else', () => {
     ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Roads and tracks cross it. For all else, raise the ground first.' }], facts: [] }],
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '2 a month' }] }],
     ['a bridge', { type: TileType.ROAD, ground: 'water' }, { title: 'Bridge', lines: [], facts: [{ label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '10 a month' }] }],
+    ['a long bridge', { type: TileType.ROAD, ground: 'water', bridge: 'cable-stayed' }, { title: 'Cable-stayed bridge', lines: [] }],
     ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }, { label: 'Upkeep', value: '2 a month' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] }],
     ['a quiet road under a track', { type: TileType.ROAD, rail: { trains: true } }, { title: 'Road', lines: [{ tone: 'plain', text: 'A track runs above it.' }] }],
     ['a busy road under a track', { type: TileType.ROAD, traffic: 0.5, rail: { trains: false } }, { lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }, { tone: 'plain', text: 'A track runs above it.' }] }],

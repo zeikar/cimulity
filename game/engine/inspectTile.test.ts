@@ -17,6 +17,16 @@ function powerRow(world: World): void {
 }
 
 describe('inspectTile', () => {
+  it('names the kind of a long bridge on each of its tiles, and nothing on the road before it', () => {
+    const world = new World(16, 16, { regenerate: false });
+    for (let y = 0; y <= 16; y++) for (let x = 3; x <= 9; x++) world.getTerrain().unsafeSetVertexHeight(x, y, 0);
+    for (let x = 0; x < 16; x++) world.getMap().setTile(x, 8, createTile(x, 8, TileType.ROAD));
+    expect([1, 2, 9, 10].map((x) => inspectTile(world, { x, y: 8 })!.bridge)).toEqual([null, 'cable-stayed', 'cable-stayed', null]);
+    expect(inspectTile(world, { x: 5, y: 3 })!.bridge).toBeNull();
+    world.getMap().setTile(5, 9, createTile(5, 9, TileType.ROAD));
+    expect(inspectTile(world, { x: 3, y: 8 })!.bridge).toBeNull();
+  });
+
   it('returns null for out-of-bounds coordinates', () => {
     const world = makeWorld();
     expect(inspectTile(world, { x: -1, y: 0 })).toBeNull();

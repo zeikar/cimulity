@@ -11,6 +11,8 @@ export const WATER = { base: 0x63b4d1, light: 0x9bd9e6, dark: 0x4fa3c4 } as cons
 export const FOAM = 0xfffaee;
 /** Of a bridge; `under` is the water below its arches. */
 export const BRIDGE = { wall: 0xd9bf9b, cap: 0xfff7e6, joint: 0xb99a74, under: 0x2f6f90 } as const;
+/** The same of a long bridge, whose slim deck lies on piers. */
+export const LONG_BRIDGE = { wall: 0xc9ccd0, cap: 0xf1ece2, joint: 0x9aa0aa, under: 0x3a7f9f } as const;
 /** On slopes: what lies over the ground in the shade and in the sun, and how strongly, per step of brightness. */
 export const SLOPE = {
   grass: { shade: 0x4a8a3c, sun: 0xe3f285, strength: [3, 5.5] },
