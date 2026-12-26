@@ -348,6 +348,10 @@ describe('a track', () => {
     expect(planAction(Tool.RAIL, WEST, { x: 5, y: 10 }, world).reason).toBe('building');
     expect(around(planned(world, Tool.RAIL, WEST, { x: 5, y: 10 }))).toEqual(near(world, WEST));
     expect(around(planned(world, Tool.RAIL, { x: 17, y: 6 }, { x: 5, y: 10 }))).toEqual(near(world, EAST));
+    expect(around(planned(world, Tool.RAIL, { x: 17, y: 6 }, { x: 99, y: 6 }))).toEqual(near(world, EAST));
+    // A loose end beside the station, wherever the new track leaves it.
+    world.getRails().set(17, 6, true);
+    for (const end of [{ x: 14, y: 6 }, { x: 17, y: 10 }, { x: 5, y: 10 }]) expect(around(planned(world, Tool.RAIL, { x: 17, y: 6 }, end))).toEqual(near(world, EAST));
     expect(planned(world, Tool.RAIL, open, { x: 12, y: 14 })).toBeNull();
     place(world, Tool.PARK, 4, 5);
     expect(planned(world, Tool.RAIL, { x: 4, y: 5 })).toBeNull();
