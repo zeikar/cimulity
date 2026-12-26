@@ -91,6 +91,7 @@ export default defineConfig({
         'game/render/life/waterFrames.ts',
         'game/render/railGeometry.ts',
         'game/render/bridgeGeometry.ts',
+        'game/render/jetties.ts',
         'game/render/startTile.ts',
         'game/render/mapPicture.ts',
         'game/render/visuals/visualRegistry.ts',
