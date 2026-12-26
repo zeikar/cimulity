@@ -1,5 +1,5 @@
 /**
- * Where the camera opens: on the busiest part of a city, or on flat land near the middle of an empty map.
+ * Where the camera opens: on the busiest part of a city, or on flat land by the water near the middle of an empty map.
  * Pure: reads the World, no Pixi.
  */
 
@@ -9,8 +9,15 @@ import type { TileCoord } from '../types/coordinates';
 
 /** The scored window reaches this many tiles to each side of its centre, so it is 17x17. */
 const REACH = 8;
-/** Flat tiles given up per tile of distance from the middle: land close to the map edge has less land around it. */
-const DISTANCE_COST = 2;
+/** Flat tiles given up from the middle of an empty map to its edge: land close to the edge has less land around it. */
+const EDGE_COST = 64;
+/** Water makes a better first view, above all where the player chose a coast or a river. Up to this many tiles of it count, and each as this many flat ones; more would only take land away. */
+const SHORE = 16;
+const WATER_WORTH = 6;
+/** Water this close to the centre counts against the place: the first town goes there. */
+const TOWN_REACH = 4;
+/** The window is a diamond on the screen, and a phone shows only its tiles up to this difference between x and y. */
+const PHONE_REACH = 5;
 
 export function startTile(world: World): TileCoord {
   const map = world.getMap();
@@ -21,27 +28,37 @@ export function startTile(world: World): TileCoord {
 
   const built: number[] = [];
   const flat: number[] = [];
+  const water: number[] = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const type = map.getTile(x, y)!.type;
       built.push(type === TileType.GRASS || type === TileType.DIRT ? 0 : 1);
       flat.push(terrain.isFlatTile(x, y, isWater) ? 1 : 0);
+      water.push(isWater(x, y) ? 1 : 0);
     }
   }
   const hasCity = built.includes(1);
   const counted = hasCity ? built : flat;
-  // In a city the distance only breaks ties, so it must stay below one tile over the whole map.
-  const distanceCost = hasCity ? 1 / (width + height) : DISTANCE_COST;
-
   const middle = { x: width >> 1, y: height >> 1 };
+  // In a city the distance only breaks ties, so it must stay below one tile over the whole map.
+  const distanceCost = hasCity ? 1 / (width + height) : EDGE_COST / middle.x;
+
   let best = middle;
   let bestScore = -Infinity;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
+      let shore = 0;
+      let inTown = 0;
       let score = -distanceCost * Math.max(Math.abs(x - middle.x), Math.abs(y - middle.y));
       for (let wy = Math.max(0, y - REACH); wy <= Math.min(height - 1, y + REACH); wy++) {
-        for (let wx = Math.max(0, x - REACH); wx <= Math.min(width - 1, x + REACH); wx++) score += counted[wy * width + wx];
+        for (let wx = Math.max(0, x - REACH); wx <= Math.min(width - 1, x + REACH); wx++) {
+          score += counted[wy * width + wx];
+          if (!water[wy * width + wx]) continue;
+          if (Math.max(Math.abs(wx - x), Math.abs(wy - y)) <= TOWN_REACH) inTown++;
+          else if (Math.abs(wx - x - (wy - y)) <= PHONE_REACH) shore++;
+        }
       }
+      if (!hasCity) score += WATER_WORTH * (Math.min(shore, SHORE) - inTown);
       if (score > bestScore) {
         bestScore = score;
         best = { x, y };

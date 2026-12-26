@@ -102,7 +102,7 @@ async (page) => {
                  capacity: lm.getJobsCapacity(), filled: lm.getJobsFilled() };
       },
     };
-    // The camera opens on the city or on flat land, not on the tile `cam` assumes.
+    // The camera opens on the city or on flat land by water, not on the tile `cam` assumes.
     window.__kit.recentre(32, 32);
     return true;
   });
