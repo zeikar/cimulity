@@ -40,7 +40,7 @@ import type { Daytime, SeasonChoice } from '../storedChoice';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { ISO_CONFIG, screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
-import { groundAt, seenFrom, type BuildingView, type CityView } from './cityView';
+import { groundAt, seenFrom, surfaceOf, type BuildingView, type CityView } from './cityView';
 import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
 import { frontmostAt, type DrawnDeck } from './buildingPick';
@@ -350,7 +350,7 @@ export class PixiApp {
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
-      if (this.camera) this.reachRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), 1 / Math.min(1, this.camera.getZoom()), this.turn, this.dataView);
+      if (this.camera) this.reachRenderer?.render(surfaceOf(this.city), this.city.getTerrainRevision() + depth.revision, 1 / Math.min(1, this.camera.getZoom()), this.turn, this.dataView);
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }
@@ -385,12 +385,12 @@ export class PixiApp {
         const lineScale = 1 / Math.min(1, this.camera.getZoom());
         this.renderMarks(this.selectionRenderer, lineScale);
         this.reachRenderer?.renderRims((id) => this.tileRenderer?.drawn(id) ?? null, lineScale, viewing);
-        const rev = this.city.getTerrainRevision();
-        const terrain = this.city.getTerrain();
+        const surface = surfaceOf(this.city);
         this.selectionRenderer.refreshIfDirty(
-          rev,
+          // Neither count goes back, and a turn changes the first by less than one, so their sum tells every change. A new bridge is one of the second.
+          this.city.getTerrainRevision() + depth.revision,
           this.camera.getZoom(),
-          (x, y) => tileCornerHeights(terrain, x, y),
+          (x, y) => tileCornerHeights(surface, x, y),
           this.turn,
         );
         this.ghostRenderer?.render(this.city, this.selectionRenderer.getDragPreview(), depth.revision, low, this.light.ground);
@@ -494,7 +494,7 @@ export class PixiApp {
   /** The middle of the ground from `selected` to `last`, or of what stands on `selected`, if it is inside the window, else the ground in the middle of the window. */
   private placeToKeep(selected: TileCoord | null, last?: TileCoord): PlaceToKeep {
     const { width, height } = this.app!.screen;
-    const terrain = this.world.getTerrain();
+    const surface = surfaceOf(this.world);
     if (selected !== null) {
       const structure = this.world.getStructureMap().getStructureAt(selected.x, selected.y);
       const { x, y, w, h } = this.world.getMap().getBuildings().getBuildingAt(selected.x, selected.y)?.structureRect
@@ -506,7 +506,7 @@ export class PixiApp {
     const at = { x: width / 2, y: height / 2 };
     const point = this.camera!.screenToWorld(at);
     const tile = this.pickGround(point);
-    const lift = tile === null ? 0 : terrain.getRenderHeight(tile.x, tile.y) * ELEVATION_HEIGHT;
+    const lift = tile === null ? 0 : surface.getRenderHeight(tile.x, tile.y) * ELEVATION_HEIGHT;
     return { place: this.turn.corePoint(screenToTileRaw(point.x, point.y + lift)), lift, at };
   }
 
@@ -557,8 +557,8 @@ export class PixiApp {
 
   /** The middle of the ground between two tiles of core, both included, and its height in px above the sea. */
   private middleOf(from: TileCoord, to: TileCoord): { place: ScreenCoord; lift: number } {
-    const terrain = this.world.getTerrain();
-    const lift = (terrain.getRenderHeight(from.x, from.y) + terrain.getRenderHeight(to.x, to.y)) / 2 * ELEVATION_HEIGHT;
+    const surface = surfaceOf(this.world);
+    const lift = (surface.getRenderHeight(from.x, from.y) + surface.getRenderHeight(to.x, to.y)) / 2 * ELEVATION_HEIGHT;
     return { place: { x: (from.x + to.x + 1) / 2, y: (from.y + to.y + 1) / 2 }, lift };
   }
 
@@ -637,7 +637,7 @@ export class PixiApp {
   placeOf(tile: TileCoord): ScreenCoord | null {
     if (!this.camera) return null;
     const { x, y } = this.turn.tile(tile);
-    return this.camera.worldToScreen(tileToScreenWithHeight({ x, y }, this.city.getTerrain().getRenderHeight(x, y)));
+    return this.camera.worldToScreen(tileToScreenWithHeight({ x, y }, surfaceOf(this.city).getRenderHeight(x, y)));
   }
 
   /** Redraw what a tick or a tool changed. */

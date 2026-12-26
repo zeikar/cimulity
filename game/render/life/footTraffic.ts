@@ -19,7 +19,7 @@ import { roadAutoTile } from '../roadAutoTile';
 import { endlessHeights } from '../terrain/tileCornerHeights';
 import type { Turn } from '../turn';
 import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
-import { CROSSING, hasCrossing, isDevelopedLand, isPaved, openWater } from '../visuals/polygon/roadDrawing';
+import { CROSSING, bridges, hasCrossing, isDevelopedLand, isPaved } from '../visuals/polygon/roadDrawing';
 import type { View } from './carTraffic';
 import { clamp01 } from './quadWriter';
 import { CHILDREN, GROWN_UPS, type Look } from './walkerShape';
@@ -81,7 +81,7 @@ export function pavementsOf(world: World): Pavements {
     isRoad,
     isPaved: (x, y) => {
       const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
-      return isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, openWater(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy)));
+      return isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, bridges(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy)));
     },
     appeal: (x, y) => {
       const building = buildings.getBuildingAt(x, y);

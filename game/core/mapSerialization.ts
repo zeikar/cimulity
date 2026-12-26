@@ -3,7 +3,7 @@
  *
  * v21 is native; v20 and earlier are rejected; `worldStore` falls back to a fresh
  * procedural world. `t[]` accepts only
- * the current `TileType` enum; coherence (water ⇒ GRASS && no building footprint) is checked after
+ * the current `TileType` enum; coherence (water ⇒ GRASS or ROAD && no building footprint) is checked after
  * staging validation and before commit. `serializeWorld` does NOT validate coherence —
  * it serializes the in-memory `World` as-is; `devApi.seedScene` is the only legitimate
  * producer of incoherent worlds and the load-side rejection is the safety net.
@@ -469,13 +469,12 @@ export function deserializeWorldInto(world: World, json: string): boolean {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       if (candidateTerrain.getTileMinCornerHeight(x, y) <= SEA_LEVEL) {
-        if (data.t[i] !== TileType.GRASS) return false;
+        // A road over water is a bridge.
+        if (data.t[i] !== TileType.GRASS && data.t[i] !== TileType.ROAD) return false;
         if (footprintIndices.has(i)) return false;
       }
-      const isRoadOrZone = data.t[i] === TileType.ROAD || isZoneType(data.t[i]);
-      if (isRoadOrZone && !candidateTerrain.isCoplanarTile(x, y, isWater)) {
-        return false;
-      }
+      if (data.t[i] === TileType.ROAD && !candidateTerrain.canBuildRoadAt(x, y)) return false;
+      if (isZoneType(data.t[i]) && !candidateTerrain.isCoplanarTile(x, y, isWater)) return false;
       if (footprintIndices.has(i) && !candidateTerrain.isFlatTile(x, y, isWater)) {
         return false;
       }

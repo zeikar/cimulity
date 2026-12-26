@@ -52,6 +52,16 @@ describe('gradeRoad', () => {
     expect(drag(worldOf(['1121112', '1111112']), { x: 0, y: 0 }, { x: 5, y: 0 })).toEqual(['1111111', '1111111']);
   });
 
+  it('goes over water one step above it and moves only the land beside it', () => {
+    const rows = ['2210001223', '2210001223'];
+    expect(drag(worldOf(rows), { x: 0, y: 0 }, { x: 8, y: 0 })).toEqual(rows);
+    // The bank rises unevenly, and the corner in the water stays there.
+    expect(drag(worldOf(['1100021111', '1100011111']), { x: 0, y: 0 }, { x: 8, y: 0 })).toEqual(['1100011111', '1100011111']);
+    // A turn over the water, whose outer corner is on land.
+    const bend = worldOf(['10021', '10001', '10001']);
+    expect(after(bend, gradeRoad(bend, [...box(0, 0, 2, 0), { x: 2, y: 1 }]))).toEqual(['10011', '10001', '10001']);
+  });
+
   // Level ends once cut the edge off a plain, 280 for a street that needed no work.
   it('moves nothing where every tile is even, on 20 generated maps', () => {
     const world = new World(64, 64, { regenerate: false });

@@ -143,6 +143,8 @@ export interface HappinessParts {
 }
 /** Cost to place one ROAD tile. */
 export const ROAD_COST = 10;
+/** The same over water, where it is a bridge: cheaper than a dam raised to lay a road on, and dearer to keep. */
+export const BRIDGE_COST = 100;
 /** Cost to lay a track on one tile, whatever is below it. */
 export const RAIL_COST = 500;
 /** Cost to place one zone (R/C/I) tile. */
@@ -198,7 +200,7 @@ export const SETTLEMENT_RESERVE = 3000;
  * FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP) runs 1020/month; at
  * the normal tax (taxes.ts) that breaks even at population 34 with power — already passed when Village
  * (60 residents) unlocks the first of them after the plant. This and every other *_UPKEEP
- * constant below (plus ROAD_UPKEEP per road tile, RAIL_UPKEEP per track tile and RAIL_FARE) must stay a whole integer: earn()/trySpend()
+ * constant below (plus ROAD_UPKEEP per road tile, BRIDGE_UPKEEP per bridge tile, RAIL_UPKEEP per track tile and RAIL_FARE) must stay a whole integer: earn()/trySpend()
  * silently ignore a non-integer amount. Below that break-even point, once the treasury is
  * drained a month's tax income no longer covers the loadout's upkeep, and the resulting funding
  * shortfall freezes structure-grow, level-up, density, and merge city-wide until a month settles
@@ -221,6 +223,8 @@ export const PARK_UPKEEP = 20;
 export const CENTRAL_STATION_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
+/** The same for a bridge. A dam costs no more than a road, which is what it is good for. */
+export const BRIDGE_UPKEEP = 10;
 /** Monthly upkeep per tile with a track. */
 export const RAIL_UPKEEP = 15;
 /** What every rider pays a month. Without a fare the railway only cost money, and no city was better off for building one. */
@@ -511,11 +515,15 @@ export class World {
   }
 
   /**
-   * True iff a road can be placed at (x,y).
-   * Delegates to Terrain, injecting this.isWater as the water predicate.
+   * True iff a road can be placed at (x,y) without work on the ground; over water it is a bridge.
    */
   canBuildRoadAt(x: number, y: number): boolean {
-    return this.terrain.canBuildRoadAt(x, y, (xx, yy) => this.isWater(xx, yy));
+    return this.terrain.canBuildRoadAt(x, y);
+  }
+
+  /** A road over water; see roadHeight. */
+  isBridge(x: number, y: number): boolean {
+    return this.map.getTile(x, y)?.type === TileType.ROAD && this.isWater(x, y);
   }
 
   getTick(): number {
@@ -1139,7 +1147,7 @@ export class World {
       sum += structureUpkeep(structure.type);
     }
     for (const tile of this.map.iterateTiles()) {
-      if (tile.type === TileType.ROAD) sum += ROAD_UPKEEP;
+      if (tile.type === TileType.ROAD) sum += this.isWater(tile.x, tile.y) ? BRIDGE_UPKEEP : ROAD_UPKEEP;
     }
     for (const building of this.map.getBuildings().iterBuildings()) sum += buildingUpkeep(building);
     return sum + this.rails.count() * RAIL_UPKEEP;

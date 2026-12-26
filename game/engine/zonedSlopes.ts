@@ -13,7 +13,7 @@ export function zoneSlopes(world: World, zone: ZoneTool, start: TileCoord, end =
   const map = world.getMap();
   const slopes = rectDragPath(start, end).filter(({ x, y }) => {
     const there = map.getTile(x, y)?.type;
-    return (there === TileType.GRASS || there === TileType.DIRT) && world.canBuildRoadAt(x, y) && !world.canBuildAt(x, y, 1, 1);
+    return (there === TileType.GRASS || there === TileType.DIRT) && !world.isWater(x, y) && world.canBuildRoadAt(x, y) && !world.canBuildAt(x, y, 1, 1);
   });
   for (const { x, y } of slopes) map.setTile(x, y, createTile(x, y, zone as string as TileType));
   world.markLandValueDirty();

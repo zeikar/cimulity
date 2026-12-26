@@ -10,7 +10,7 @@ import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from '
 import { TileType } from '../../core/Tile';
 import type { ScreenCoord } from '../../types/coordinates';
 import type { PickTarget } from '../buildingPick';
-import { coreOf, turnOf, type CityView } from '../cityView';
+import { coreOf, surfaceOf, turnOf, type CityView, type TerrainView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
 import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
 import { TRAIN } from '../visuals/style/buildingColors';
@@ -19,7 +19,7 @@ import { shareOf, type SeasonNow } from '../visuals/style/seasons';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { BOAT_SWATCHES, drawBoat } from './boatShape';
-import { BoatTrips, WIND, boatOpacity, boatPlace, watersOf } from './boatTrips';
+import { BoatTrips, WIND, boatOpacity, boatPlace, watersOf, watersRevision } from './boatTrips';
 import { CarTraffic, carOpacity, carPose, groundLift, isInFarLane, seenCar, streetsOf, type View } from './carTraffic';
 import { CAR_LAMPS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
@@ -100,7 +100,7 @@ export class LifeRenderer {
   /** The city that they know. */
   private plannedFor = -1;
   private readonly boats = new BoatTrips();
-  /** The ground and the tracks that they know. */
+  /** The ground, the tracks and the bridges that they know. */
   private boatsFor = '';
   /** By z-index. */
   private readonly layers = new Map<number, SwatchMesh>();
@@ -166,9 +166,11 @@ export class LifeRenderer {
     const buildings = () => (listed ??= listBuildings());
     const cityChanged = depth.revision !== this.lastRevision;
     const core = coreOf(world);
-    const waters = `${core.getTerrainRevision()} ${core.getRails().revision}`;
-    if (waters !== this.boatsFor) this.boats.plan(watersOf(core));
-    this.boatsFor = waters;
+    if (cityChanged || this.boatsFor === '') {
+      const waters = watersRevision(core);
+      if (waters !== this.boatsFor) this.boats.plan(watersOf(core));
+      this.boatsFor = waters;
+    }
     this.prepareLayers(world, depth, buildings, bounds, view, construction, trains.length > 0);
     this.since += seconds;
     this.waiting += seconds * PACE[speed];
@@ -203,6 +205,7 @@ export class LifeRenderer {
       };
       drawBoat(this.layer(BOATS).writer, place, turn.way(WIND), boat.number, opacity * boatOpacity(boat, shareOf('winter', now.season)));
     }
+    const surface = surfaceOf(world);
     // Those on one road can hide each other.
     const onRoad: { depth: number; draw: () => void }[] = [];
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
@@ -212,12 +215,12 @@ export class LifeRenderer {
       const own = depth.layerAt(car.x, car.y);
       const z = depth.roadZIndex(isRoad(rearX, rearY) ? Math.min(own, depth.layerAt(rearX, rearY)) : own);
       const layer = this.layer(world.getRails().has(car.x, car.y) && isInFarLane(car) ? z + BEHIND_PILLARS : z);
-      const pose = carPose(car, world.getTerrain());
+      const pose = carPose(car, surface);
       onRoad.push({ depth: pose.x + pose.y, draw: () => drawCar(layer.writer, car.kind, CAR_COLORS[car.color], pose, opacity * carOpacity(car)) });
     }
     if (peopleOpacity > 0) for (const walker of this.people.walkers) {
       const at = turn.point(walker.at);
-      onRoad.push({ depth: at.x + at.y, draw: () => this.drawPeople(walker, at, world, depth, now.season, peopleOpacity * walkerOpacity(walker)) });
+      onRoad.push({ depth: at.x + at.y, draw: () => this.drawPeople(walker, at, world, surface, depth, now.season, peopleOpacity * walkerOpacity(walker)) });
     }
     for (const { draw } of onRoad.sort((a, b) => a.depth - b.depth)) draw();
     for (const part of trains.flatMap((run) => trainParts(run, this.clock))) {
@@ -234,7 +237,7 @@ export class LifeRenderer {
     for (const layer of this.layers.values()) layer.upload();
   }
 
-  private drawPeople(walker: Walker, at: ScreenCoord, world: CityView, depth: DepthOrder, season: SeasonNow, opacity: number): void {
+  private drawPeople(walker: Walker, at: ScreenCoord, world: CityView, surface: TerrainView, depth: DepthOrder, season: SeasonNow, opacity: number): void {
     const turn = turnOf(world);
     const tile = turn.tile(walker.piece);
     const dir = turn.way(walker.dir);
@@ -244,7 +247,7 @@ export class LifeRenderer {
     // One after the other they put on a coat.
     const wear: Wear = shareOf('winter', season) > walker.lane ? 'warm' : shareOf('summer', season) > walker.lane ? 'light' : 'usual';
     const phase = walker.crossing?.isWalking === false ? null : walker.walked / STRIDE;
-    const ground = ({ x, y }: ScreenCoord) => fracToLocal(x, y, groundLift(world.getTerrain(), { x, y }));
+    const ground = ({ x, y }: ScreenCoord) => fracToLocal(x, y, groundLift(surface, { x, y }));
     const { led } = walker;
     const drawOwn = () => drawWalker(out, ground(at), dir, phase, walker.look, wear, opacity);
     if (led === null) return drawOwn();

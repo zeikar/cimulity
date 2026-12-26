@@ -1,8 +1,10 @@
+import { Container, type Mesh, type MeshGeometry } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
+import { ELEVATION_HEIGHT } from '../core/Terrain';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from './cityView';
-import { streetLight } from './StreetGlow';
+import { StreetGlow, streetLight } from './StreetGlow';
 import { Turn } from './turn';
 
 const [WIDTH, HEIGHT] = [16, 9];
@@ -37,6 +39,24 @@ describe('the light of the streets on the ground', () => {
     const light = streetLight(town());
     expect(town().getPowerMap().isPowered(8, STREET)).toBe(true);
     for (let y = 0; y < HEIGHT; y++) for (let x = 7; x < WIDTH; x++) expect(light[at(x, y)]).toBe(0);
+  });
+
+  it('lies on a new bridge, not on the water below it', () => {
+    const world = town();
+    world.getMap().setTile(8, STREET, createTile(8, STREET, TileType.GRASS));
+    world.getTerrain().unsafeSetVertexHeight(9, STREET, 0);
+    const container = new Container();
+    const glow = new StreetGlow(container);
+    const heightOf = (x: number, y: number, revision: number) => {
+      glow.render(world, revision, 1);
+      return (container.children[0] as Mesh<MeshGeometry>).geometry.positions[(y * (WIDTH + 1) + x) * 2 + 1];
+    };
+    const water = heightOf(9, STREET, 1);
+    world.getMap().setTile(9, STREET, createTile(9, STREET, TileType.ROAD));
+    expect(heightOf(9, STREET, 2)).toBe(water - ELEVATION_HEIGHT);
+    world.getMap().setTile(9, STREET, createTile(9, STREET, TileType.GRASS));
+    expect(heightOf(9, STREET, 3)).toBe(water);
+    glow.destroy();
   });
 
   it.each([1, 2, 3] as const)('is on the same tiles after %d quarter turns', (direction) => {

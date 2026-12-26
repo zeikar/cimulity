@@ -47,6 +47,12 @@ export const SEA_LEVEL = 0 as const;
 export const MIN_LAND_ELEVATION = 1 as const;
 
 /**
+ * Height of a road over ground of height `ground`: over water it is a bridge, as high as the lowest land. Bridges are
+ * roads like all others, on tiles that stay water, so everything that a road or track carries stands on this.
+ */
+export const roadHeight = (ground: number): number => Math.max(ground, MIN_LAND_ELEVATION);
+
+/**
  * Player-facing vertex slope cap. Player-driven terrain edits
  * (TERRAIN_UP / TERRAIN_DOWN) accept adjacent vertex deltas up to
  * MAX_PLAYER_SLOPE_DELTA (inclusive).
@@ -265,7 +271,7 @@ export class Terrain {
 
   /**
    * Strict-flat predicate: true iff all 4 corners are exactly equal, above sea level, and the
-   * water predicate rejects nothing. Buildings and zones need this; roads only isCoplanarTile.
+   * water predicate rejects nothing. Buildings and zones need this; roads only canBuildRoadAt.
    */
   isFlatTile(
     x: number,
@@ -324,13 +330,11 @@ export class Terrain {
     return true;
   }
 
-  /** True iff the tile is coplanar (single plane), all corners above sea level, and not water. */
-  canBuildRoadAt(
-    x: number,
-    y: number,
-    isWater: (x: number, y: number) => boolean
-  ): boolean {
-    return this.isCoplanarTile(x, y, isWater);
+  /** True iff a road would lie in a single plane, on the ground or on a bridge. */
+  canBuildRoadAt(x: number, y: number): boolean {
+    if (!this.inBounds(x, y)) return false;
+    const c = this.getTileCornerHeights(x, y);
+    return roadHeight(c.topH) + roadHeight(c.bottomH) === roadHeight(c.leftH) + roadHeight(c.rightH);
   }
 
   /** Emit a v8 serializable DTO. */

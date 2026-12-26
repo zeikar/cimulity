@@ -6,7 +6,7 @@
 
 import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
 import { TileType } from '../core/Tile';
-import type { CityView } from './cityView';
+import { surfaceOf, type CityView } from './cityView';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { destroyQuadMesh } from './quadMesh';
 
@@ -36,7 +36,6 @@ export class StreetGlow {
   private texture: Texture | null = null;
   private pixels = new Uint8Array(0);
   private drawnFor = '';
-  private terrain = -1;
 
   constructor(private readonly container: Container) {}
 
@@ -45,13 +44,11 @@ export class StreetGlow {
     if (this.mesh) this.mesh.alpha = strength;
     if (strength === 0) return;
     const [w, h] = [world.getMap().getWidth(), world.getMap().getHeight()];
-    if (this.mesh === null || this.terrain !== world.getTerrainRevision()) {
-      this.terrain = world.getTerrainRevision();
-      this.lay(world, w, h);
-    }
     const drawnFor = `${revision} ${world.getTerrainRevision()}`;
     if (drawnFor !== this.drawnFor) {
       this.drawnFor = drawnFor;
+      // Not only when the terrain changes: a new bridge lies above its water.
+      this.lay(world, w, h);
       streetLight(world).forEach((light, i) => {
         GLOW.color.forEach((c, k) => { this.pixels[i * 4 + k] = c * light; });
         this.pixels[i * 4 + 3] = 255 * GLOW.cover * light;
@@ -63,14 +60,15 @@ export class StreetGlow {
 
   /** The mesh over the land as it is now. */
   private lay(world: CityView, w: number, h: number): void {
-    const terrain = world.getTerrain();
+    const surface = surfaceOf(world);
+    /** The highest of what meets there: by a bridge, that and not the water. */
+    const heightAt = (x: number, y: number) => Math.max(...([[0, 0, 'topH'], [-1, 0, 'rightH'], [-1, -1, 'bottomH'], [0, -1, 'leftH']] as const)
+      .map(([dx, dy, corner]) => (x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h ? surface.getTileCornerHeights(x + dx, y + dy)[corner] : 0)));
     const positions = new Float32Array((w + 1) * (h + 1) * 2);
     const uvs = new Float32Array(positions.length);
     const indices = new Uint32Array(w * h * 6);
     for (let y = 0, i = 0; y <= h; y++) for (let x = 0; x <= w; x++, i += 2) {
-      const [cx, cy] = [Math.min(x, w - 1), Math.min(y, h - 1)];
-      const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(cx, cy);
-      const at = tileToScreenWithHeight({ x, y }, x === cx ? (y === cy ? topH : leftH) : y === cy ? rightH : bottomH);
+      const at = tileToScreenWithHeight({ x, y }, heightAt(x, y));
       positions.set([at.x, at.y], i);
       uvs.set([x / w, y / h], i);
     }

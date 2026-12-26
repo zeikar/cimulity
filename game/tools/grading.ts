@@ -2,10 +2,11 @@
  * The ground that roads, zones, parks and buildings make for themselves. Pure: reads the world and returns corner heights.
  *
  * Corners of roads, zones and buildings that stand never move. A track holds no ground: it runs on a viaduct over any.
- * Callers pass only dry tiles, whose corners are all above the sea and stay there, so no tile changes between land and water.
+ * No tile changes between land and water: no corner sinks into the sea, and those in it stay where a road crosses on a bridge.
+ * For all else callers pass only dry tiles.
  */
 
-import { MAX_ELEVATION, MAX_PLAYER_SLOPE_DELTA, MIN_LAND_ELEVATION, tileVertices, tilesTouchingVertex } from '../core/Terrain';
+import { MAX_ELEVATION, MAX_PLAYER_SLOPE_DELTA, MIN_LAND_ELEVATION, SEA_LEVEL, roadHeight, tileVertices, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import { TileType, isZoneType } from '../core/Tile';
 import type { Tile } from '../core/Tile';
@@ -115,7 +116,7 @@ class Draft {
  * The best heights for a road along `path`, whose tiles share an edge with the next one: every tile even, for the least of what
  * `moving`, CLIMB, TILT and SLOPED_END count. Only corners of the path move. The misfit is the tile at which no height is left.
  * A path that is even already moves nothing, also where it ends on a slope: level ends would cost it ground that it does not need,
- * and cut the edge off a plain beside it.
+ * and cut the edge off a plain beside it. Over a corner under water the road has the one height of bridges, see roadHeight.
  *
  * It walks the path and keeps, for each pair of heights of the edge through which it leaves a tile, the cheapest way there.
  * From the edge before, one more height gives the tile: the fourth follows, because opposite corners of an even tile have equal sums.
@@ -126,12 +127,14 @@ export function gradeRoad(world: World, path: readonly TileCoord[]): Grading {
   const stuck = (tile: TileCoord): Grading => ({ writes: [], misfits: new Set([tile]) });
   const tiles = path.map((tile) => draft.corners(tile));
   const own = new Set(tiles.flat());
+  const isWet = (corner: number) => draft.now(corner) <= SEA_LEVEL;
+  const dry = new Set([...own].filter((corner) => !isWet(corner)));
   const costs = new Map([...own].map((corner) => {
-    const now = draft.now(corner);
+    const now = roadHeight(draft.now(corner));
     return [corner, Array.from({ length: HEIGHTS }, (_, i) => {
       const height = MIN_LAND_ELEVATION + i;
       if (height === now) return 0;
-      return draft.isHeld(corner) || !draft.fits(corner, height, own) ? Infinity : moving(Math.abs(height - now));
+      return isWet(corner) || draft.isHeld(corner) || !draft.fits(corner, height, dry) ? Infinity : moving(Math.abs(height - now));
     })];
   }));
 
@@ -181,9 +184,12 @@ export function gradeRoad(world: World, path: readonly TileCoord[]): Grading {
   }
 
   let state = best.indexOf(Math.min(...best));
+  const lay = (corner: number, height: number) => {
+    if (!isWet(corner)) draft.set(corner, height);
+  };
   const set = (edge: readonly number[]) => {
-    draft.set(edge[0], MIN_LAND_ELEVATION + Math.floor(state / HEIGHTS));
-    draft.set(edge[1], MIN_LAND_ELEVATION + (state % HEIGHTS));
+    lay(edge[0], MIN_LAND_ELEVATION + Math.floor(state / HEIGHTS));
+    lay(edge[1], MIN_LAND_ELEVATION + (state % HEIGHTS));
   };
   for (const { exit, back } of ways.reverse()) {
     set(exit);
@@ -193,7 +199,8 @@ export function gradeRoad(world: World, path: readonly TileCoord[]): Grading {
   for (let i = 1; i < path.length; i++) {
     const [entered, left] = [sideOf(i, -1), sideOf(i, 1)];
     const outer = tiles[i].findIndex((corner) => !entered.includes(corner) && !left.includes(corner));
-    if (outer >= 0) draft.set(tiles[i][outer], draft.at(tiles[i][(outer + 1) % 4]) + draft.at(tiles[i][(outer + 3) % 4]) - draft.at(tiles[i][(outer + 2) % 4]));
+    const at = (n: number) => roadHeight(draft.at(tiles[i][(outer + n) % 4]));
+    if (outer >= 0) lay(tiles[i][outer], at(1) + at(3) - at(2));
   }
   // The corner outside a turn lies beside one of another tile of the road, and no tile of the road has both.
   const cliff = path.find((_, i) => tiles[i].some((corner) => !draft.fits(corner, draft.at(corner))));

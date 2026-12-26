@@ -109,9 +109,12 @@ describe('buildToolCommands - normal tile tools', () => {
     expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('ROAD still rejects any-corner water terrain', () => {
+  it('ROAD goes over water, and BULLDOZE leaves the water there and no dirt', () => {
+    const at = { x: 2, y: 2 };
     world.getTerrain().unsafeSetVertexHeight(2, 2, SEA_LEVEL);
-    expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
+    expect(buildToolCommands(Tool.ROAD, [at], world, at)).toEqual([{ kind: 'tile', ...at, tile: createTile(2, 2, TileType.ROAD) }]);
+    world.getMap().setTile(2, 2, createTile(2, 2, TileType.ROAD));
+    expect(buildToolCommands(Tool.BULLDOZE, [at], world, at)).toEqual([{ kind: 'tile', ...at, tile: createTile(2, 2, TileType.GRASS) }]);
   });
 
   it.each([Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL] as const)('%s makes a clicked slope flat, but an old zone on one keeps its ground while it changes its use and goes', (tool) => {
@@ -144,9 +147,8 @@ describe('buildToolCommands - normal tile tools', () => {
 });
 
 describe('buildToolCommands - ROAD drag transactional', () => {
-  it('Test A (water in path): any-reject causes transactional empty result', () => {
-    // Vertex (4,4)=0 → tile (3,3) has a water corner → classifyRoadTile returns reject
-    world.getTerrain().unsafeSetVertexHeight(4, 4, SEA_LEVEL);
+  it('Test A (zoned land in path): any-reject causes transactional empty result', () => {
+    world.getMap().setTile(3, 3, createTile(3, 3, TileType.ZONE_RESIDENTIAL));
     const commands = buildToolCommands(Tool.ROAD, [{ x: 1, y: 1 }, { x: 2, y: 2 }, { x: 3, y: 3 }], world, { x: 1, y: 1 });
     expect(commands).toEqual([]);
   });

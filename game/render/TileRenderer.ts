@@ -27,7 +27,7 @@ import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
-import { coreOf, turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
+import { coreOf, surfaceOf, turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
 import type { DataView } from './dataView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
@@ -419,8 +419,9 @@ export class TileRenderer {
     const existing = this.tiles.get(index);
     const visual = this.registry.getTerrain(type);
     const tileElevation = terrain.getTileElevation(x, y);
-    const renderHeight = terrain.getRenderHeight(x, y);
-    const cornerHeights = tileCornerHeights(terrain, x, y);
+    const surface = surfaceOf(world);
+    const renderHeight = surface.getRenderHeight(x, y);
+    const cornerHeights = tileCornerHeights(surface, x, y);
     // Road auto-tiling reads orthogonal/diagonal neighbour types to pick a band
     // shape; developedNeighbors drives the road-tile sidewalk apron. Both probes
     // are ROAD-tiles-only — avoid closure churn on grass/dirt/park/zone/service.

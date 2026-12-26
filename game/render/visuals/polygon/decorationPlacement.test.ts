@@ -171,10 +171,10 @@ describe('landTreesForCell', () => {
 
 describe('pavementObjects', () => {
   /** A road over tile (0, 0) that also covers `offsets`. */
-  const place = (x: number, y: number, offsets: [number, number][], canPlant = true, { shop = false, water = false } = {}) => {
+  const place = (x: number, y: number, offsets: [number, number][], canPlant = true, { shop = false, isBridge = false } = {}) => {
     const isRoad = (dx: number, dy: number) => offsets.some(([ox, oy]) => ox === dx && oy === dy);
     return pavementObjects(x, y, roadAutoTile(isRoad), {
-      isRoad, canPlant: () => canPlant, isShop: () => shop, isWater: (_, dy) => water && dy === 1,
+      isRoad, canPlant: () => canPlant, isShop: () => shop, isBridge,
     });
   };
   const STRAIGHT: [number, number][] = [[-1, 0], [1, 0]];
@@ -221,10 +221,11 @@ describe('pavementObjects', () => {
     expect(tubs).toEqual(Array.from({ length: 24 }, (_, x) => (x % 2 === 0 ? 4 : 0)));
   });
 
-  it('has a lamp on every third tile along the water, always on that side', () => {
-    const lamps = Array.from({ length: 24 }, (_, x) => place(x, 7, STRAIGHT, false, { water: true }));
-    expect(lamps.flat()).toHaveLength(8);
-    expect(lamps.flat().every(({ kind, v }) => kind === 'lamp' && v > 0.5)).toBe(true);
+  it('has a lamp on every third tile of a bridge, one side after the other, and no trees', () => {
+    const lamps = Array.from({ length: 24 }, (_, x) => place(x, 7, STRAIGHT, true, { isBridge: true })).flat();
+    expect(lamps.map(({ kind }) => kind)).toEqual(Array(8).fill('lamp'));
+    expect(lamps.filter(({ v }) => v > 0.5)).toHaveLength(4);
+    expect(place(3, 4, CROSS, true, { isBridge: true }).map(({ kind }) => kind)).toEqual(['lamp']);
   });
 
   it('repeats lamps along a street in one rhythm, and plants only where it may', () => {

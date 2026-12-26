@@ -8,7 +8,7 @@ import type { LandmarkProgress } from '@/game/core/landmarks';
 import { METROPOLIS } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { LandmarkType } from '@/game/core/StructureMap';
-import { BULLDOZE_COST, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
+import { BRIDGE_COST, BULLDOZE_COST, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
 /** How far a service covers enough for buildings beside a road to grow, in steps along it from its tile at the building; toolInfo.test.ts measures it. */
@@ -97,7 +97,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     group: 'Road',
     cost: () => ROAD_COST,
     upkeep: ROAD_UPKEEP,
-    description: () => `${ROAD_COST} a tile, then ${ROAD_UPKEEP} a month. Drag a street; it carries power, water and services.`,
+    description: () => `${ROAD_COST} a tile, ${BRIDGE_COST} over water. Drag a street; it carries power, water and services.`,
   },
   [Tool.RAIL]: {
     name: 'Rail',

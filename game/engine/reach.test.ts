@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { doorOf, type Building } from '../core/Building';
 import { isDowntown } from '../core/downtown';
 import * as landmarks from '../core/landmarks';
-import { reachAt } from '../core/reach';
+import { reachAt, stationLand } from '../core/reach';
 import type { Reach } from '../core/reach';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { TileType, createTile } from '../core/Tile';
@@ -174,6 +174,17 @@ describe('a power plant', () => {
     expect(planned(world, Tool.POWER_PLANT, { x: 10, y: 20 })).toMatchObject({ gains: [], shared: [], buildings: new Set(), served: new Set() });
   });
 
+  it('reaches the bridges of a street too', () => {
+    const world = homes();
+    for (const x of [12, 13]) world.getTerrain().unsafeSetVertexHeight(x, 12, 0);
+    layRoad(world);
+    expect(world.isBridge(12, 12)).toBe(true);
+    const { gains } = planned(world, Tool.POWER_PLANT, { x: 3, y: 13 })!;
+    expect(gains).toContainEqual({ x: 12, y: 12 });
+    // Open water beside it.
+    expect(gains).not.toContainEqual({ x: 12, y: 11 });
+  });
+
   it('gives nobody anything new where another one stands already', () => {
     const world = town();
     const second = planned(world, Tool.POWER_PLANT, NEAR)!;
@@ -298,6 +309,17 @@ describe('parks and stations', () => {
     // Land was left to this one, but only below the last street.
     expect(below).toEqual({ traffic: 'halved', fresh: 12 * 3, busy: 0 });
     expect(planAction(Tool.PARK, { x: 24, y: 9 }, { x: 24, y: 9 }, world).station).toBeNull();
+  });
+
+  it('a station halves the traffic on bridges', () => {
+    const world = town();
+    const busy = tilesWhere(world, (x, y) => world.getTrafficMap().getCongestion(x, y) > 0);
+    const [{ x, y }] = busy;
+    const own = { id: 99, type: 'central_station', anchor: { x, y: y + 1 }, footprint: [{ x, y: y + 1 }] } as const;
+    expect(stationLand(world, own).fresh).toContainEqual({ x, y });
+    world.getTerrain().unsafeSetVertexHeight(x, y, 0);
+    expect(world.isBridge(x, y)).toBe(true);
+    expect(stationLand(world, own).fresh).toContainEqual({ x, y });
   });
 
   it('a station promises nothing for traffic where there is none, and nothing for buildings where none gains', () => {

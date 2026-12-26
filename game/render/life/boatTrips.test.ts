@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../../core/World';
+import { TileType, createTile } from '../../core/Tile';
 import { SEA_LEVEL } from '../../core/Terrain';
 import { createRng } from '../../core/prng';
-import { APART, BoatTrips, CLEAR, MAX_BOATS, boatOpacity, boatPlace, watersOf, type Waters } from './boatTrips';
+import { APART, BoatTrips, CLEAR, MAX_BOATS, boatOpacity, boatPlace, watersOf, watersRevision, type Waters } from './boatTrips';
 
 const FRAME = 1 / 60;
 
@@ -69,6 +70,15 @@ describe('BoatTrips', () => {
     for (const { x, y } of open) expect(world.getTerrain().getVertexHeight(x + 1, y + 1)).toBeLessThanOrEqual(SEA_LEVEL);
     world.getRails().set(open[0].x, open[0].y, true);
     expect(on.isOpen(open[0].x, open[0].y)).toBe(false);
+
+    // A new bridge changes neither the ground nor the tracks, and closes its water all the same.
+    const before = watersRevision(world);
+    const [{ x, y }] = open.slice(-1);
+    world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
+    expect(on.isOpen(x, y)).toBe(false);
+    expect(watersRevision(world)).not.toBe(before);
+    world.getMap().setTile(x, y, createTile(x, y, TileType.GRASS));
+    expect(watersRevision(world)).toBe(before);
   });
 
   it('needs a lake with room to turn, and has at most two boats on one', () => {

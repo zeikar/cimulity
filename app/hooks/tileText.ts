@@ -9,7 +9,7 @@ import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RAD
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
-import { structureUpkeep } from '@/game/core/World';
+import { BRIDGE_UPKEEP, ROAD_UPKEEP, structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { StripText } from './actionText';
@@ -223,8 +223,9 @@ function structureText({ type, connected, rail }: NonNullable<TileInfo['structur
 
 function groundText(info: TileInfo): Omit<TileText, 'note'> {
   if (info.type === TileType.ROAD) {
+    const isBridge = info.ground === 'water';
     return {
-      title: TOOL_INFO[Tool.ROAD].name,
+      title: isBridge ? 'Bridge' : TOOL_INFO[Tool.ROAD].name,
       lines: [
         ...(info.traffic >= 0.5 ? [{ tone: 'plain' as const, text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] : []),
         ...(info.rail === null ? [] : [{ tone: 'plain' as const, text: 'A track runs above it.' }]),
@@ -234,6 +235,7 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
         { label: 'Traffic', value: percentDown(info.traffic) },
         { label: 'Power', value: info.powered ? 'yes' : 'no' },
         { label: 'Water', value: info.watered ? 'yes' : 'no' },
+        { label: 'Upkeep', value: `${isBridge ? BRIDGE_UPKEEP : ROAD_UPKEEP} a month` },
       ],
     };
   }
@@ -246,7 +248,7 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
       facts: [{ label: 'Upkeep', value: `${upkeep} a month` }],
     };
   }
-  if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: 'Raise the ground to build here.' }], checks: null, facts: [] };
+  if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: 'Roads and tracks cross it. For all else, raise the ground first.' }], checks: null, facts: [] };
   // Workplaces nearby change nothing on land zoned for them, so its value is not what a home there would get.
   const forWork = info.type === TileType.ZONE_COMMERCIAL || info.type === TileType.ZONE_INDUSTRIAL;
   const facts = [{ label: forWork ? 'Land value' : 'Land value for homes', value: percentDown(info.landValue) }, ...workplaceFacts(info)];

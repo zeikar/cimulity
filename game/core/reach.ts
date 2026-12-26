@@ -18,6 +18,9 @@ import type { World } from './World';
 
 type Cell = { readonly x: number; readonly y: number };
 
+/** Nothing on open water has a use for what a building gives. */
+const isOpenWater = (world: World, x: number, y: number) => world.isWater(x, y) && !world.isBridge(x, y);
+
 export interface Reach {
   /** Industry takes land value from the homes it reaches; everything else does good. */
   readonly harms: boolean;
@@ -37,7 +40,7 @@ export interface Reach {
 
 /** From where people walk to one of these central stations. A track changes no land value, so nothing gains. */
 export function walkTo(world: World, stations: readonly Structure[]): Reach {
-  const around = [...world.getMap().iterateTiles()].filter(({ x, y }) => isDowntown({ iterStructures: () => stations }, x, y) && !world.isWater(x, y));
+  const around = [...world.getMap().iterateTiles()].filter(({ x, y }) => isDowntown({ iterStructures: () => stations }, x, y) && !isOpenWater(world, x, y));
   return { harms: false, gains: [], shared: [], buildings: new Set(), served: new Set(), around };
 }
 
@@ -46,7 +49,7 @@ export function stationLand(world: World, own: Structure): { fresh: Cell[]; shar
   const others = centralStations(world.getStructureMap().iterStructures()).filter(({ id }) => id !== own.id);
   const land = { fresh: [] as Cell[], shared: [] as Cell[] };
   for (const { x, y } of world.getMap().iterateTiles()) {
-    if (!isDowntown({ iterStructures: () => [own] }, x, y) || world.isWater(x, y)) continue;
+    if (!isDowntown({ iterStructures: () => [own] }, x, y) || isOpenWater(world, x, y)) continue;
     land[isDowntown({ iterStructures: () => others }, x, y) ? 'shared' : 'fresh'].push({ x, y });
   }
   return land;
@@ -66,8 +69,7 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
   for (let y = 0; y < map.getHeight(); y++) {
     for (let x = 0; x < map.getWidth(); x++) {
       const strength = mine(x, y);
-      // Nothing on water has a use for it.
-      if (strength === 0 || world.isWater(x, y)) continue;
+      if (strength === 0 || isOpenWater(world, x, y)) continue;
       (strength > others(x, y) ? gains : shared).push({ x, y });
     }
   }

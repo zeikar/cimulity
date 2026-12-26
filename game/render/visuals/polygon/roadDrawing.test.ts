@@ -3,9 +3,10 @@ import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { Turn, type Direction } from '../../turn';
 import { PAVEMENT, ROAD } from '../style/groundColors';
-import { isPaved, openWater, pavementShapes, quaySides, roadShapes, streetGreen, type Front } from './roadDrawing';
+import { bridgeSides, bridges, isPaved, pavementShapes, roadShapes, streetGreen, type Front } from './roadDrawing';
 
 type Offset = [number, number];
+type Probe = (dx: number, dy: number) => boolean;
 const N: Offset = [0, -1], E: Offset = [1, 0], S: Offset = [0, 1], W: Offset = [-1, 0];
 const PLACES: [string, Offset[]][] = [
   ['alone', []], ['an end', [E]], ['straight', [N, S]], ['straight, the other way', [E, W]],
@@ -44,26 +45,46 @@ describe('pavementShapes', () => {
   });
 });
 
-describe('a road by the water', () => {
-  /** Water in the north, up to the row before the road. */
-  const height = (_: number, dy: number) => (dy <= 1 ? 0 : 1);
+describe('a bridge', () => {
+  /** Water in the north, up to the row of corners between this tile and the next. */
+  const height = (_: number, dy: number) => (dy <= 0 ? 0 : 1);
 
-  it('has a wall towards the water and none towards land or road', () => {
-    const isRoad = (dx: number, dy: number) => dx === 1 && dy === 0;
-    // Water to the north and west, the road to the east, a slope to the south.
-    const sides = quaySides(isRoad, openWater(isRoad, height));
-    expect(sides.map(({ towards, ends }) => [towards, ends])).toEqual([[N, [[0, 0], [1, 0]]], [W, [[0, 1], [0, 0]]]]);
-    // To the south of the one to the west there is land.
-    expect(sides.map(({ goesOn }) => goesOn)).toEqual([[true, true], [false, true]]);
+  it('is a road with a corner in the water', () => {
+    const isBridge = bridges((dx) => dx === 0, height);
+    expect([isBridge(0, -1), isBridge(0, 0), isBridge(0, 1), isBridge(1, -1)]).toEqual([true, true, false, false]);
   });
 
-  it('has a pavement up to the wall, also out of town and where a pier has a junction', () => {
+  it('has a wall wherever no road goes on over the water, down to the water or to the bank', () => {
+    const isRoad = (dx: number, dy: number) => dx === 1 && dy === 0;
+    // The road goes on in the east, and there is land in the south.
+    const sides = (isRoad: Probe, height: (dx: number, dy: number) => number) => bridgeSides(roadAutoTile(isRoad), isRoad, height).map(({ towards, wet }) => [towards, wet]);
+    expect(sides(isRoad, height)).toEqual([[N, [true, true]], [W, [false, true]]]);
+    expect(sides(isRoad, () => 0).map(([towards]) => towards)).toEqual([N, S, W]);
+    expect(sides(() => true, height)).toEqual([]);
+    expect(sides(isRoad, () => 1)).toEqual([]);
+  });
+
+  it('covers half of each tile below a street that runs diagonally, with one wall across', () => {
+    const stairs = (dx: number, dy: number) => dx === dy || dx === dy + 1;
+    const isBridge = bridges(stairs, () => 0);
+    for (const [at, points, towards] of [[[0, 0], [[1, 0], [1, 1], [0, 0]], [-1, 1]], [[1, 0], [[1, 1], [0, 1], [0, 0]], [1, -1]]] as const) {
+      const here: Probe = (dx, dy) => stairs(at[0] + dx, at[1] + dy);
+      const road = roadAutoTile(here);
+      expect(road.kind).toBe('diagonal');
+      expect(pavementShapes(road, here, () => false, (dx, dy) => isBridge(at[0] + dx, at[1] + dy)).map((shape) => shape.points)).toEqual([points]);
+      const [wall, ...others] = bridgeSides(road, here, () => 0);
+      expect(others).toEqual([]);
+      expect(wall.towards).toEqual(towards);
+      expect(wall.ends.map(([u, v]) => u - v)).toEqual([0, 0]);
+    }
+  });
+
+  it('has a pavement from wall to wall, also out of town and at a junction', () => {
     const cross = (dx: number, dy: number) => dx === 0 || dy === 0;
-    const sea = openWater(cross, () => 0);
     expect(isPaved(cross, () => false)).toBe(false);
-    expect(isPaved(cross, () => false, 0, 0, sea)).toBe(true);
+    expect(isPaved(cross, () => false, 0, 0, bridges(cross, height))).toBe(true);
     const end = (dx: number, dy: number) => dx >= 0 && dy === 0;
-    const [ground] = pavementShapes(roadAutoTile(end), end, () => false, openWater(end, () => 0));
+    const [ground] = pavementShapes(roadAutoTile(end), end, () => false, bridges(end, () => 0));
     expect(ground.points).toEqual([[1, 0], [1, 1], [0, 1], [0, 0]]);
   });
 });

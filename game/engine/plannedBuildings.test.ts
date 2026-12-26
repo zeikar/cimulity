@@ -26,7 +26,7 @@ vi.mock('pixi.js', async (load) => ({ ...(await load<typeof import('pixi.js')>()
 
 const SIZE = 24;
 const TOOLS = [Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.PARK, Tool.CENTRAL_STATION, Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER] as const;
-const NO_TILES = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: [], muted: false, standardColor: 0 };
+const NO_TILES = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: [], isRoad: false, muted: false, standardColor: 0 };
 
 function rich(size = SIZE): World {
   const world = new World(size, size, { regenerate: false });

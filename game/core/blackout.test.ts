@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { executeDrag } from '../engine/CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import type { BuildingType } from './Building';
-import { blackout } from './blackout';
+import { BRIDGE_PRICE, blackout } from './blackout';
 import { TileType, createTile } from './Tile';
-import { World } from './World';
+import { BRIDGE_COST, ROAD_COST, World } from './World';
 
 /** A flat map built by hand, with a road along row 5 from x = 0 to 19. */
 class Town {
@@ -98,7 +98,6 @@ describe('blackout', () => {
   it.each<[string, (town: Town, x: number) => unknown]>([
     ['parks', (town, x) => town.park(x, 6)],
     ['zoned land', (town, x) => town.tile(x, 6, TileType.ZONE_RESIDENTIAL)],
-    ['water', (town, x) => town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 0)],
   ])('shows a nearer road with power, but not across %s', (_, block) => {
     const town = new Town().plant(0, 6).building(11).cut(6, 7, 8).tile(3, 6, TileType.ROAD);
     for (let x = 3; x < 20; x++) town.tile(x, 7, TileType.ROAD);
@@ -112,10 +111,23 @@ describe('blackout', () => {
     for (let x = 3; x < 20; x++) town.tile(x, 8, TileType.ROAD);
     town.tile(3, 7, TileType.ROAD);
     for (let x = 4; x < 20; x++) town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 1 + (x % 2));
-    expect(town.world.canBuildRoadAt(11, 6)).toBe(false);
     expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 11, y: 8 } });
     // As it says: this road is accepted, and the power is back.
     expect(executeDrag(Tool.ROAD, { x: 11, y: 8 }, { x: 11, y: 5 }, town.world).changedTiles.length).toBeGreaterThan(0);
+    expect(town.blackout).toBeNull();
+  });
+
+  it('shows a bridge only where no road on land is cheaper', () => {
+    expect(BRIDGE_PRICE).toBe(BRIDGE_COST / ROAD_COST);
+    const town = new Town().plant(0, 6).building(11).cut(6, 7, 8).tile(3, 6, TileType.ROAD);
+    for (let x = 3; x < 20; x++) town.tile(x, 8, TileType.ROAD);
+    town.tile(3, 7, TileType.ROAD);
+    for (let x = 4; x < 20; x++) town.world.getTerrain().unsafeSetVertexHeight(x + 1, 7, 0);
+    // Two tiles of water below the street, three of land along it.
+    expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 5, y: 5 }, to: { x: 9, y: 5 } });
+    for (let y = 0; y <= 5; y++) town.park(7, y);
+    expect(town.blackout).toMatchObject({ dark: 1, cause: 'join', at: { x: 11, y: 8 }, to: { x: 11, y: 5 } });
+    expect(executeDrag(Tool.ROAD, { x: 11, y: 8 }, { x: 11, y: 5 }, town.world).changedTiles).toHaveLength(2);
     expect(town.blackout).toBeNull();
   });
 

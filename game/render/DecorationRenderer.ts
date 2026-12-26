@@ -21,7 +21,7 @@ import { TileType, isZoneType } from '@/game/core/Tile';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 import { contains } from '@/game/core/buildingFootprint';
 import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
-import { coreOf, turnOf, type CityView } from './cityView';
+import { coreOf, surfaceOf, turnOf, type CityView } from './cityView';
 import type { Turn } from './turn';
 import { tileToScreen, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
 import { boundsKey, isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
@@ -29,7 +29,7 @@ import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
 import { frontAt } from './TileRenderer';
 import { endlessHeights } from './terrain/tileCornerHeights';
-import { isDevelopedLand, isPaved, openWater } from './visuals/polygon/roadDrawing';
+import { bridges, isDevelopedLand, isPaved } from './visuals/polygon/roadDrawing';
 import { roadAutoTile } from './roadAutoTile';
 import { clamp01 } from './life/quadWriter';
 import {
@@ -263,7 +263,7 @@ export class DecorationRenderer {
 
     this.grey = grey;
     this.lamps = [];
-    const terrain = world.getTerrain();
+    const terrain = surfaceOf(world);
     const visibleKeys = new Set<string>();
 
     /** `dx`, `dy`: px from the middle of a tile of the picture in a city that is not turned. */
@@ -322,13 +322,13 @@ export class DecorationRenderer {
         // The views colour the roads.
         if (grey || rails.has(x, y)) continue;
         const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
-        const isWater = openWater(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy));
-        if (!isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, isWater)) continue;
+        const isBridge = bridges(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy));
+        if (!isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, isBridge)) continue;
         const objects = pavementObjects(x, y, roadAutoTile(isRoadAt), {
           isRoad: isRoadAt,
           canPlant: (dx, dy) => isOpen(x + dx, y + dy),
           isShop: (dx, dy) => frontAt(map, { x: x + dx, y: y + dy }) === 'shop',
-          isWater,
+          isBridge: isBridge(0, 0),
         });
         for (const { key, kind, u, v, scale } of objects) {
           if (kind !== 'street-tree' && lampAlpha === 0) continue;
