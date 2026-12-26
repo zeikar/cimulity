@@ -26,7 +26,7 @@ describe('milestoneStatus', () => {
   it.each([
     [1, 150, 'Village', 'Town', 0.5, '150 / 300', 'Zone more blocks, and give them all four services.'],
     [2, 200, 'Town', 'City', 0.25, '200 / 800', 'Zone more blocks, and give them all four services.'],
-    [3, 1250, 'City', 'Metropolis', 0.5, '1,250 / 2,500', 'Zone more blocks, on the hills too, and Raise the shores.'],
+    [3, 1250, 'City', 'Metropolis', 0.5, '1,250 / 2,500', 'Zone more blocks, on the hills and at the water too.'],
     [4, 2000, 'Metropolis', 'Megacity', 0.25, '2,000 / 8,000', 'Enough stations stand: now zone more blocks for more people.'],
   ])('tier %i at %i people with everything built', (milestone, population, tier, name, progress, count, advice) => {
     expect(status(population, milestone)).toEqual({ tier, goal: { name, progress, count }, notice: null, needs: null, advice });

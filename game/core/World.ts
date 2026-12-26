@@ -676,7 +676,7 @@ export class World {
       fire: this.getFireCoverageMap(),
       hospital: this.getHospitalCoverageMap(),
       school: this.getSchoolCoverageMap(),
-    }, this.getTrafficMap());
+    }, this.getTrafficMap(), (x, y) => this.isWater(x, y));
     this.landValueDirty = false;
     // Happiness reads land value; refreshing land value invalidates the derived happiness cache.
     this.happinessDirty = true;
@@ -1457,7 +1457,7 @@ export class World {
       // 67 flips in 134 consecutive samples, and reproduced in World.abandonment.test.ts;
       // the TRAFFIC_CAPACITY JSDoc in trafficAssignment.ts records an earlier occurrence
       // that was closed by retuning a scalar. The remaining inputs — road, diversity,
-      // service, park or central station, shops (abandoned ones count too) — are all things the
+      // service, park, water or central station, shops (abandoned ones count too) — are all things the
       // flag cannot change, so reading only those makes the verdict unable to alter its own next
       // input, whatever the margins happen to be.
       // The flag cannot change the INDUSTRY loss either. It is left out so that a factory built

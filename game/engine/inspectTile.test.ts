@@ -252,6 +252,26 @@ describe('inspectTile', () => {
     expect(inspectTile(world, behind)).toMatchObject({ shopGain: 0, industryLoss: 0 });
   });
 
+  it('says what water nearby adds, at once when the player makes a lake or fills it up', () => {
+    const world = new World(20, 6, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 19, y: 5 }, world);
+    const at = () => inspectTile(world, { x: 9, y: 2 })!;
+    const gain = () => at().waterGain;
+    expect(gain()).toBe(0);
+    executeClick(Tool.TERRAIN_DOWN, { x: 6, y: 2 }, world);
+    const [wet] = [5, 6, 7, 8].filter((x) => world.isWater(x, 2)).slice(-1);
+    const byWater = 0.25 * (1 - (9 - wet) / 5);
+    expect([gain(), at().amenityGain]).toEqual([expect.closeTo(byWater, 6), expect.closeTo(byWater, 6)]);
+    // A park farther off takes some of the credit, but not of what the strongest gives.
+    const park = { x: 13, y: 2 };
+    world.getStructureMap().addStructure({ type: 'park', anchor: park, footprint: [park] });
+    world.markLandValueDirty();
+    expect([gain(), at().amenityGain]).toEqual([expect.closeTo(byWater - 0.05, 6), expect.closeTo(byWater, 6)]);
+    world.getStructureMap().removeStructure(world.getStructureMap().getStructureAt(13, 2)!.id);
+    executeClick(Tool.TERRAIN_UP, { x: 6, y: 2 }, world);
+    expect(gain()).toBe(0);
+  });
+
   it('reports the service coverage at the STREET CORNER when another footprint cell is clicked', () => {
     // World.tick: "Graded fields (land value, coverage) gate at the STREET CORNER; binary fields
     // (power, water) scan the FOOTPRINT." All four coverage gates read that cell,

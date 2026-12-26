@@ -9,8 +9,9 @@
  *   - service coverage   (weight 0.50, the AVERAGE of the four services' normalized
  *                         coverage — police, fire, hospital, school).
  *   - amenity proximity  (additive +PARK_BOOST_MAX = 0.25, Chebyshev distance to a park
- *                         within radius 4 (6 with a Botanical Garden) or a central station within
- *                         CENTRAL_STATION_RADIUS = 8; the strongest one wins, never a sum).
+ *                         within radius 4 (6 with a Botanical Garden), to water within radius 4 or to
+ *                         a central station within CENTRAL_STATION_RADIUS = 8; the strongest one
+ *                         wins, never a sum).
  *   - road congestion    (subtractive −CONGESTION_PENALTY_MAX = 0.20, the strongest
  *                         distance-weighted congestion among ROAD tiles within radius 6).
  *   - shop proximity     (additive +WORKPLACE_EFFECT_MAX = 0.10) and industry proximity
@@ -42,6 +43,8 @@ const ROAD_RADIUS = 6;
 export const PARK_RADIUS = 4; // tunable
 /** The same in a city with a Botanical Garden. */
 export const GARDEN_PARK_RADIUS = 6;
+/** How far water raises land value, as a park does: a river costs bridges, so its banks must be worth something. */
+export const WATER_RADIUS = PARK_RADIUS;
 const PARK_BOOST_MAX = 0.25; // tunable
 const ROAD_WEIGHT = 0.40;      // tunable
 const DIVERSITY_WEIGHT = 0.10; // tunable
@@ -69,6 +72,8 @@ const WORKPLACE_EFFECT_MAX = 0.10; // tunable
 export const ZONE_KIND_GAIN = DIVERSITY_WEIGHT / 3;
 /** What a shop right beside a home gives it, and industry there takes. */
 export const WORKPLACE_EFFECT_BESIDE =WORKPLACE_EFFECT_MAX * (1 - 1 / (WORKPLACE_RADIUS + 1));
+/** What a park right beside a building gives it, where parks reach `radius` tiles. */
+export const parkEffectBeside = (radius: number): number => PARK_BOOST_MAX * (1 - 1 / (radius + 1));
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
@@ -117,6 +122,13 @@ export function amenityScores(structures: Iterable<Structure>, w: number, h: num
   return scores;
 }
 
+/** The same of water, a tile of which counts as a park does. */
+export function waterScores(isWater: (x: number, y: number) => boolean, w: number, h: number): Float64Array {
+  const scores = new Float64Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (isWater(x, y)) spread(scores, { x, y, w: 1, h: 1 }, WATER_RADIUS, w, h);
+  return scores;
+}
+
 export class LandValueMap {
   private readonly width: number;
   private readonly height: number;
@@ -124,6 +136,8 @@ export class LandValueMap {
   private readonly congestionPenalties: Float32Array;
   private readonly industryLosses: Float32Array;
   private readonly shopGains: Float32Array;
+  private readonly amenityGains: Float32Array;
+  private readonly waterGains: Float32Array;
   private readonly valuesBeforeLosses: Float32Array;
 
   constructor(width: number, height: number) {
@@ -133,6 +147,8 @@ export class LandValueMap {
     this.congestionPenalties = new Float32Array(width * height);
     this.industryLosses = new Float32Array(width * height);
     this.shopGains = new Float32Array(width * height);
+    this.amenityGains = new Float32Array(width * height);
+    this.waterGains = new Float32Array(width * height);
     this.valuesBeforeLosses = new Float32Array(width * height);
   }
 
@@ -152,6 +168,7 @@ export class LandValueMap {
       school: SchoolCoverageMap;
     },
     traffic: TrafficMap,
+    isWater: (x: number, y: number) => boolean = () => false,
   ): void {
     const w = this.width;
     const h = this.height;
@@ -203,8 +220,10 @@ export class LandValueMap {
       }
     }
 
-    // Stage 3: proximity to amenities, shops and industry.
+    // Stage 3: proximity to amenities, water, shops and industry.
     const amenities = amenityScores(structures.iterStructures(), w, h, parkRadius(structures.iterStructures()));
+
+    const shores = waterScores(isWater, w, h);
 
     const shopScores = workplaceScores(workplaceLots(map, 'commercial'), w, h);
     const industryScores = workplaceScores(workplaceLots(map, 'industrial'), w, h);
@@ -241,7 +260,9 @@ export class LandValueMap {
         const shop = forHomes ? WORKPLACE_EFFECT_MAX * shopScores[ty * w + tx] : 0;
         const industry = forHomes ? WORKPLACE_EFFECT_MAX * industryScores[ty * w + tx] : 0;
 
-        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * amenities[ty * w + tx] + shop;
+        const amenity = PARK_BOOST_MAX * Math.max(amenities[ty * w + tx], shores[ty * w + tx]);
+        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + amenity + shop;
+        const byWater = amenity - PARK_BOOST_MAX * amenities[ty * w + tx];
         const congested = base - CONGESTION_PENALTY_MAX * congestionScore;
         // All clamps run over the SAME base so the reported gain and losses can never disagree
         // with the stored value: on a tile whose base already exceeds 1 the upper clamp
@@ -253,6 +274,8 @@ export class LandValueMap {
         this.congestionPenalties[ty * w + tx] = beforeLosses - afterTraffic;
         this.industryLosses[ty * w + tx] = afterTraffic - combined;
         this.shopGains[ty * w + tx] = beforeLosses - clamp01(base - shop);
+        this.amenityGains[ty * w + tx] = amenity;
+        this.waterGains[ty * w + tx] = beforeLosses - clamp01(base - byWater);
         this.valuesBeforeLosses[ty * w + tx] = beforeLosses;
       }
     }
@@ -296,6 +319,18 @@ export class LandValueMap {
   getShopGain(x: number, y: number): number {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
     return this.shopGains[y * this.width + x];
+  }
+
+  /** The points of the strongest park, water or station at (x, y), before the clamp: a new park only helps where it gives more. 0 out of bounds. */
+  getAmenityGain(x: number, y: number): number {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
+    return this.amenityGains[y * this.width + x];
+  }
+
+  /** The land-value points that water actually adds at (x, y) to what parks and stations give, before any loss. 0 out of bounds. */
+  getWaterGain(x: number, y: number): number {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
+    return this.waterGains[y * this.width + x];
   }
 
   /**

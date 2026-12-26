@@ -7,14 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { doorOf, type Building } from '../core/Building';
 import { isDowntown } from '../core/downtown';
 import * as landmarks from '../core/landmarks';
-import { reachAt, stationLand } from '../core/reach';
+import { reachAt, reachOfStructure, stationLand } from '../core/reach';
 import type { Reach } from '../core/reach';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { TileType, createTile } from '../core/Tile';
 import { isBuildingPowered } from '../core/PowerMap';
 import { isBuildingWatered } from '../core/WaterMap';
 import { METROPOLIS } from '../core/milestones';
-import type { World } from '../core/World';
+import { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import type { TileCoord } from '../types/coordinates';
 import { executeDrag, planAction } from './CommandDispatcher';
@@ -245,10 +245,17 @@ describe('parks and stations', () => {
     const world = flatWorld();
     world.setMilestone(CITY);
     place(world, Tool.TERRAIN_DOWN, 12, 7);
-    const { gains } = planned(world, Tool.PARK, { x: 12, y: 10 })!;
+    const { gains, shared } = planned(world, Tool.PARK, { x: 12, y: 10 })!;
     const dry = tilesWhere(world, (x, y) => Math.max(Math.abs(x - 12), Math.abs(y - 10)) <= 4 && !world.isWater(x, y));
     expect(dry.length).toBeLessThan(9 * 9);
-    expect(keys(gains)).toEqual(keys(dry));
+    expect(keys([...gains, ...shared])).toEqual(keys(dry));
+  });
+
+  it('a park gives nothing to land that is as near to water', () => {
+    const world = new World(20, 20, { regenerate: false });
+    for (let y = 0; y <= 20; y++) world.getTerrain().unsafeSetVertexHeight(0, y, 0); // Column 0 is water.
+    const { gains, shared } = reachOfStructure(world, { id: -1, type: 'park', anchor: { x: 6, y: 10 }, footprint: [{ x: 6, y: 10 }] })!;
+    expect([gains, shared].map((cells) => cells.filter(({ y }) => y === 10).map(({ x }) => x))).toEqual([[4, 5, 6, 7, 8, 9, 10], [2, 3]]);
   });
 
   it('a row of parks reaches as one', () => {

@@ -20,7 +20,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
 };
 
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
@@ -137,6 +137,10 @@ describe('tileText on a building', () => {
     expect(hint({ landValue: 0.6, shopGain: 0.04 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56, parkRadius: 6 })).toMatch(/A park within 6 tiles raises it\.$/);
+    // Right at the water or another park one more would add nothing; with a Botanical Garden, beside water, hardly anything.
+    expect(hint({ landValue: 0.56, amenityGain: 0.2 })).toMatch(/Better service cover raises it\.$/);
+    expect(hint({ landValue: 0.56, amenityGain: 0.2, parkRadius: 6 })).toMatch(/Better service cover raises it\.$/);
+    expect(hint({ landValue: 0.56, amenityGain: 0.15 })).toMatch(/A park within 4 tiles raises it\.$/);
     // Nor does anyone pull down a neighbour for it.
     expect(hint({ landValue: 0.62 }, { roomForShop: false })).toMatch(/A park within 4 tiles raises it\.$/);
     // Workplaces gain nothing from a shop.
@@ -285,8 +289,9 @@ describe('tileText on everything else', () => {
   const LOWERS = { tone: 'plain' as const, text: 'Lowers the land value of homes within 4 tiles. It needs less land value than they do.' };
   it.each<[string, Partial<TileInfo>, Partial<TileText>]>([
     ['open land', {}, { title: 'Open land', lines: [], facts: [{ label: 'Land value for homes', value: '31%' }] }],
+    ['open land by the water', { waterGain: 0.2 }, { facts: [{ label: 'Land value for homes', value: '31%' }, { label: 'Gained from the shore', value: '20%' }] }],
     ['cleared ground on a slope', { type: TileType.DIRT, ground: 'slope' }, { title: 'Cleared ground', lines: [{ tone: 'plain', text: 'A slope. Roads, zones and buildings flatten it where the ground beside it allows, for a price.' }] }],
-    ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Roads and tracks cross it. For all else, raise the ground first.' }], facts: [] }],
+    ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Raises land value within 4 tiles, like a park. Roads and tracks cross it; for all else, raise the ground first.' }], facts: [] }],
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '2 a month' }] }],
     ['a bridge', { type: TileType.ROAD, ground: 'water' }, { title: 'Bridge', lines: [], facts: [{ label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '10 a month' }] }],
     ['a long bridge', { type: TileType.ROAD, ground: 'water', bridge: 'cable-stayed' }, { title: 'Cable-stayed bridge', lines: [] }],
