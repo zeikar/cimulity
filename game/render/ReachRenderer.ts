@@ -60,7 +60,8 @@ export class ReachRenderer {
   /**
    * `lineScale` widens the line on a map zoomed out. The reach is in tiles of core. A tint would change the colours of a data
    * view, so there nothing shows but in Traffic a line round the land where a station would be the first to halve it. It lies
-   * over the buildings: they are low there, and behind them it would be in pieces.
+   * over the buildings: they are low there, and behind them it would be in pieces. So does the line of `around`, which has no tint
+   * to hold its pieces together.
    */
   render(terrain: TerrainView, rev: number, lineScale: number, turn: Turn, view: DataView): void {
     const { reach } = this;
@@ -94,7 +95,7 @@ export class ReachRenderer {
     for (const style of [EDGE, { color, width: LINE_WIDTH, alpha: 1 }]) {
       for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });
     }
-    if (isTraffic) this.above.addChildAt(this.line, 0);
+    if (isTraffic || around.length > 0) this.above.addChildAt(this.line, 0);
     else this.container.addChild(...this.meshes, this.line);
   }
 
