@@ -115,9 +115,10 @@ interface DataViewPanelProps {
 export function DataViewPanel({ active, season, onSelect, onSeason, className, onClose }: DataViewPanelProps) {
   return (
     <Panel title="Data" className={className} onClose={onClose}>
-      <div className="grid grid-cols-2 gap-1 sm:grid-cols-1">
+      {/* In a low window beside the map one column would push the legend and the seasons out of sight. */}
+      <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 tall-beside:grid-cols-1">
         {(Object.keys(DATA_VIEW_LABELS) as DataView[]).map((view) => (
-          <button key={view} aria-pressed={active === view} onClick={() => onSelect(view)} className={`${BUTTON} h-11 px-3 text-left text-[14px] lg:h-9 ${active === view ? ON : ''}`}>
+          <button key={view} aria-pressed={active === view} onClick={() => onSelect(view)} className={`${BUTTON} h-11 px-3 text-left text-[14px] sm:px-1 sm:text-center lg:h-9 tall-beside:px-3 tall-beside:text-left ${active === view ? ON : ''}`}>
             {DATA_VIEW_LABELS[view]}
           </button>
         ))}
