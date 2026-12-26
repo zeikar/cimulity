@@ -16,7 +16,7 @@ import type { ToolCity } from './toolInfo';
 type Reason = NonNullable<ActionPlan['reason']>;
 
 /** Reasons that do not turn the footprint red: moving along an existing road must not fill the strip with red. */
-const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'nothing', 'occupied', 'ground', 'one-station']);
+const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'nothing', 'occupied', 'ground', 'one-station', 'lone']);
 
 const GROUND: Partial<Record<Tool, string>> = {
   [Tool.TERRAIN_UP]: 'The ground cannot go higher here.',
@@ -67,6 +67,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
     case 'branch': return 'Tracks cannot branch. Start at a station or at the end of a track.';
     case 'no-way': return 'Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.';
     case 'one-station': return 'Drag from this station to another one.';
+    case 'lone': return 'Drag from one Central Station to another.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
       // Level is no help to a single tile: it could not make flat what the click itself could not.

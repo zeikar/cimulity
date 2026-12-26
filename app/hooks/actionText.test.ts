@@ -256,6 +256,7 @@ describe('stripText', () => {
       plan(Tool.RAIL, { cost: 500, rail: { more: 0, joins: true } }),
       plan(Tool.RAIL, { reason: 'same', changes: 0 }),
       plan(Tool.RAIL, { reason: 'one-station', changes: 0 }),
+      plan(Tool.RAIL, { reason: 'lone', changes: 0 }),
       plan(Tool.PARK, { cost: 100 }),
       plan(Tool.BULLDOZE, { tiles: 4, changes: 4, cost: 8 }),
       plan(Tool.ROAD, { reason: 'same', changes: 0 }),
@@ -547,6 +548,7 @@ describe('refusalText', () => {
     expect(refusal(Tool.RAIL, [5, 5], [0, 1])).toBe('A track cannot start or end on zoned land. Drag between stations, roads or open land.');
     expect(refusal(Tool.RAIL, [6, 2], [6, 5])).toBe('Tracks cannot branch. Start at a station or at the end of a track.');
     expect(refusal(Tool.RAIL, [2, 5])).toBe('Drag from this station to another one.');
+    expect(refusal(Tool.RAIL, [7, 5])).toBe('Drag from one Central Station to another.');
     expect(refusal(Tool.RAIL, [6, 2])).toBe('There is track here already.');
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 2 }, { x: 4, y: 2 }, world);
     executeDrag(Tool.RAIL, { x: 5, y: 0 }, { x: 7, y: 0 }, world);

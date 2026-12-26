@@ -630,8 +630,8 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   let reason: ActionPlan['reason'];
   if (noTrack !== null) {
     reason = noTrack.refusal;
-    // A click on a track or a station is only the wrong place to end a drag, so nothing turns red.
-    const refused = reason !== 'same' && reason !== 'one-station' && reason !== 'off-map';
+    // There a click is only a drag that has not left yet, so nothing turns red.
+    const refused = !['same', 'one-station', 'lone', 'off-map'].includes(noTrack.refusal);
     preview = { ...preview, pathTiles: reason === 'off-map' ? [] : [noTrack.at], rejected: refused ? [noTrack.at] : [], allOrNothingBlocked: refused };
   } else if (tiles.length === 0) reason = 'off-map';
   else if (commands.length === 0) reason = whyNoCommands(tool, tiles, tiles.flatMap((tile) => preview.refused.get(tile) ?? []), world);

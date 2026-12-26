@@ -45,7 +45,7 @@ type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileT
 /** Why a tile cannot take what the tool would put there. */
 export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | TrackRefusal;
 /** Only trackWay (RailTool.ts) gives these: no way for a track, and not one tile, is refused. */
-type TrackRefusal = 'branch' | 'no-way' | 'one-station';
+type TrackRefusal = 'branch' | 'no-way' | 'one-station' | 'lone';
 
 type PlaceClassification = 'emit' | 'skip' | Refusal;
 

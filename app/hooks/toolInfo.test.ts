@@ -24,6 +24,8 @@ describe('TOOL_INFO', () => {
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
       const world = new World(8, 8, { regenerate: false });
       world.setMilestone(3);
+      // One tile of track is built only where it adds to a line.
+      if (tool === Tool.RAIL) world.getRails().set(1, 2, true);
       const { cost, changes } = planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world);
       // Level changes nothing on this flat map.
       if (tool !== Tool.TERRAIN_LEVEL) expect(cost / changes, tool).toBe(TOOL_INFO[tool].cost({ ...NEW, milestone: 3 }));

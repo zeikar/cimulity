@@ -79,6 +79,8 @@ export function trackWay(world: World, start: TileCoord, end: TileCoord): TrackW
   const last = endsAt(end);
   if (typeof last === 'string') return { refusal: last, at: end };
   if (stationAt(start) !== null && stationAt(start) === stationAt(end)) return { refusal: 'one-station', at: start };
+  // One tile must add to a line. A longer track may begin and end on open land, because the next drag goes on from it.
+  if (same && beside[cellOf(start)] === 0 && !around(cellOf(start)).some((n) => stationAt(tileOf(n)) !== null)) return { refusal: 'lone', at: start };
 
   /** Search step by step over cell and direction (`4 * cell + step`), without the ends that touch the tracks to avoid. */
   const shortest = (avoidFirst: readonly number[], avoidLast: readonly number[]): Way | null => {

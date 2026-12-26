@@ -2250,12 +2250,20 @@ describe('Rail', () => {
 
   it('a click is a drag of one tile', () => {
     const [clicked, dragged] = [railWorld(), railWorld()];
-    // Beside the middle of a track a click must be refused like a drag.
-    for (const tile of [at, { x: 5, y: 4 }, { x: 6, y: 4 }, { x: 5, y: 3 }, { x: 0, y: 4 }]) {
+    // Beside the middle of a track, and on open land beside nothing, a click must be refused like a drag.
+    for (const tile of [{ x: 5, y: 9 }, { x: 2, y: 4 }, { x: 3, y: 4 }, { x: 4, y: 4 }, { x: 3, y: 3 }, { x: 0, y: 4 }]) {
       expect(executeClick(Tool.RAIL, tile, clicked)).toEqual(executeDrag(Tool.RAIL, tile, tile, dragged));
       expect(serializeWorld(clicked)).toBe(serializeWorld(dragged));
     }
     expect(clicked.getRails().count()).toBe(3);
+  });
+
+  it('a click on open land beside nothing buys no track, and a drag from there does', () => {
+    const world = railWorld();
+    expect(planAction(Tool.RAIL, at, at, world)).toMatchObject({ reason: 'lone', changes: 0, cost: 0, rail: null });
+    expect(executeClick(Tool.RAIL, at, world).changedTiles).toEqual([]);
+    expect([world.getMoney(), world.getRails().count()]).toEqual([RICH, 0]);
+    expect(executeDrag(Tool.RAIL, at, { x: 5, y: 4 }, world).changedTiles).toHaveLength(2);
   });
 
   it('is all or nothing: one coin short builds no tile', () => {
@@ -2266,7 +2274,9 @@ describe('Rail', () => {
     expect(plan.preview.rejected).toHaveLength(6);
     expect(executeDrag(Tool.RAIL, from, to, world).changedTiles).toEqual([]);
     world.setMoney(RAIL_COST - 1);
-    expect(executeClick(Tool.RAIL, at, world).changedTiles).toEqual([]);
+    const beside = { x: 2, y: 4 };
+    expect(planAction(Tool.RAIL, beside, beside, world).reason).toBe('money');
+    expect(executeClick(Tool.RAIL, beside, world).changedTiles).toEqual([]);
     expect(world.getRails().count()).toBe(0);
   });
 
@@ -2279,7 +2289,8 @@ describe('Rail', () => {
     };
     expect(refused({ x: 4, y: 9 }, at)).toEqual(['zone', [{ x: 4, y: 9 }], [{ x: 4, y: 9 }], true]);
     expect(refused(from)).toEqual(['one-station', [from], [], false]);
-    executeClick(Tool.RAIL, at, world);
+    expect(refused(at)).toEqual(['lone', [at], [], false]);
+    world.getRails().set(at.x, at.y, true);
     expect(refused(at)).toEqual(['same', [at], [], false]);
     expect(refused({ x: 12, y: 4 })).toEqual(['off-map', [], [], false]);
   });
@@ -2390,7 +2401,7 @@ describe('planAction agrees with what then happens', () => {
     expect(removed).toBeGreaterThan(20);
     expect(Math.min(drowned, drained)).toBeGreaterThan(100);
     expect([...landPrices].sort((a, b) => a - b)).toEqual([...new Set(TERRAIN_COST)]);
-    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'no-way'].sort());
+    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'lone', 'no-way'].sort());
   });
 
   it('says which land a terrain tool drowns and which water it fills, and nothing when it is refused', () => {

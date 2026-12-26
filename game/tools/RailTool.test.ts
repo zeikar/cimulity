@@ -88,6 +88,15 @@ describe('trackWay between two ends', () => {
 });
 
 describe('trackWay refusals', () => {
+  it('one tile on open land that touches neither a station nor a track, but not one that adds to a line, nor a drag', () => {
+    station(0, 0);
+    lay(...row(6, 2, 4), ...row(6, 6, 8));
+    for (const tile of [[8, 2], [2, 2], [9, 7]] as const) expect(way(tile, tile)).toEqual({ refusal: 'lone', at: at(tile) });
+    // Beside the station, beside a loose end, and in the gap between two.
+    for (const tile of [[2, 1], [9, 6], [5, 6]] as const) expect(cells(tile, tile)).toEqual([tile]);
+    expect(cells([8, 2], [9, 2])).toEqual([[8, 2], [9, 2]]);
+  });
+
   it('before City, whatever lies there', () => {
     lay([3, 3]);
     world.setMilestone(RAIL_FROM - 1);
@@ -131,6 +140,9 @@ describe('trackWay refusals', () => {
     expect(way([3, 3], [9, 3])).toEqual({ refusal: 'no-way', at: { x: 9, y: 3 } });
   });
 });
+
+const isAlone = (w: World, { x, y }: TileCoord) => tracksBeside(w.getRails(), x, y).length === 0
+  && [[0, -1], [1, 0], [0, 1], [-1, 0]].every(([dx, dy]) => w.getStructureMap().getStructureAt(x + dx, y + dy) === null);
 
 /** Every way that keeps the rules, tried one by one: how long and how bent the best one is. */
 function bestByHand(w: World, start: TileCoord, end: TileCoord): { length: number; bends: number } | null {
@@ -189,9 +201,11 @@ describe('trackWay on random maps', () => {
         if ('refusal' in found) {
           seen[found.refusal] = (seen[found.refusal] ?? 0) + 1;
           if (found.refusal === 'no-way') expect(bestByHand(w, start, end), `${round}`).toBeNull();
+          if (found.refusal === 'lone') expect([start, isAlone(w, start)], `${round}`).toEqual([end, true]);
           continue;
         }
         const { tiles } = found;
+        if (tiles.length === 1) expect(isAlone(w, tiles[0]), `${round}`).toBe(false);
         const bends = tiles.filter((_, i) => i > 1 && tiles[i - 2].x !== tiles[i].x && tiles[i - 2].y !== tiles[i].y).length;
         expect({ length: tiles.length, bends }, `${round}`).toEqual(bestByHand(w, start, end));
         seen.way = (seen.way ?? 0) + 1;
@@ -199,6 +213,6 @@ describe('trackWay on random maps', () => {
         for (const cell of w.getRails().cells()) expect(tracksBeside(w.getRails(), cell % size, Math.floor(cell / size)).length).toBeLessThanOrEqual(2);
       }
     }
-    for (const kind of ['way', 'no-way', 'branch', 'zone', 'same', 'one-station']) expect(seen[kind], kind).toBeGreaterThan(20);
+    for (const kind of ['way', 'no-way', 'branch', 'zone', 'same', 'one-station', 'lone']) expect(seen[kind], kind).toBeGreaterThan(20);
   });
 });
