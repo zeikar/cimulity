@@ -9,10 +9,16 @@ import { isCanonicalFootprintRect } from './buildingFootprint';
 
 /** A city can have one of each; see landmarks.ts. */
 export type LandmarkType = 'botanical_garden' | 'sky_tower';
-export type StructureType = 'power_plant' | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | LandmarkType;
+/** `power_plant` is the one that burns coal. */
+export type PlantType = 'power_plant';
+export type StructureType = PlantType | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | LandmarkType;
 
 export function isStructureType(s: string): s is StructureType {
-  return s === 'power_plant' || s === 'water_tower' || s === 'police_station' || s === 'fire_station' || s === 'hospital' || s === 'school' || s === 'park' || s === 'central_station' || isLandmark(s);
+  return isPowerPlant(s) || s === 'water_tower' || s === 'police_station' || s === 'fire_station' || s === 'hospital' || s === 'school' || s === 'park' || s === 'central_station' || isLandmark(s);
+}
+
+export function isPowerPlant(s: string): s is PlantType {
+  return s === 'power_plant';
 }
 
 export function isLandmark(s: string): s is LandmarkType {

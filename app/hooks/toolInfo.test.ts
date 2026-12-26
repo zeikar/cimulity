@@ -81,7 +81,7 @@ describe('TOOL_INFO', () => {
     [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Drag to fill a block. Needs a road and power.'],
     [Tool.ZONE_COMMERCIAL, '5 a tile. Jobs. Homes within 4 tiles gain land value. Needs a road and power.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Homes within 4 tiles lose land value. Needs a road and power.'],
-    [Tool.POWER_PLANT, '1,000, then 200 a month. Powers buildings beside its roads.'],
+    [Tool.POWER_PLANT, '1,000, then 200 a month. Makes 400 MW, enough for 4,000 people.'],
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along the road.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
     [Tool.CENTRAL_STATION, '4,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],

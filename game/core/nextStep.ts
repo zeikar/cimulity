@@ -9,6 +9,7 @@ import { GROWTH_DEMAND_THRESHOLD } from './Demand';
 import type { DemandVector } from './Demand';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
+import { isPowerPlant } from './StructureMap';
 import { TileType } from './Tile';
 import type { Tile } from './Tile';
 import type { TileCoord } from '../types/coordinates';
@@ -40,7 +41,7 @@ export function wantedTypes(demand: DemandVector): BuildingType[] {
 }
 
 export function missingPower(world: World): 'plant' | 'plant-road' | 'join' {
-  const plants = world.getStructureMap().getAllStructures().filter(({ type }) => type === 'power_plant');
+  const plants = world.getStructureMap().getAllStructures().filter(({ type }) => isPowerPlant(type));
   if (plants.length === 0) return 'plant';
   return plants.some(({ footprint }) => touchesRoad(world.getMap(), footprint)) ? 'join' : 'plant-road';
 }

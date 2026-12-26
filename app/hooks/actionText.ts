@@ -10,7 +10,7 @@ import type { StructureType } from '@/game/core/StructureMap';
 import { BRIDGE_COST, BRIDGE_UPKEEP, RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
-import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, priceText, standsAlready, tooDear } from './toolInfo';
+import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, powerText, priceText, standsAlready, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
 type Reason = NonNullable<ActionPlan['reason']>;
@@ -168,7 +168,7 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 }
 
 /** Tools that give a building all or nothing, so that a further one can be of no use to those in reach. */
-const ALL_OR_NOTHING: ReadonlySet<Tool> = new Set([Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
+const ALL_OR_NOTHING: ReadonlySet<Tool> = new Set([Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
 
 /** Which buildings gain from one of ALL_OR_NOTHING. It never says that one does nothing: a nearer service can still raise land value. */
 function gainText({ buildings: { size }, served }: Reach): string {
@@ -177,7 +177,7 @@ function gainText({ buildings: { size }, served }: Reach): string {
 }
 
 /** What the action will cost and take away, where that is more than the price in the description. */
-function effectText(plan: ActionPlan, city: ToolCity, view: DataView, reach: Reach | null): string | null {
+function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Reach | null): string | null {
   const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, bridges, rail, station, sloped, offRoad, leaves } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
@@ -205,9 +205,14 @@ function effectText(plan: ActionPlan, city: ToolCity, view: DataView, reach: Rea
     return removed + tracks === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tracks}`;
   }
   if (plan.takes !== null) return `${name} ${formatNumber(cost)}${earth}. ${PARK_TAKES[plan.takes]}${left}`;
-  // Buildings need power to appear, so a plant with none in reach is in the right place all the same.
-  const isFirst = tool === Tool.POWER_PLANT && reach !== null && reach.buildings.size + reach.served.size === 0;
-  const gain = reach !== null && !offRoad && !isFirst && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
+  if (plan.output !== null) {
+    // Buildings that have power already gain by a further plant too: it is what they all use that counts.
+    const lit = reach !== null && !offRoad && reach.buildings.size > 0 ? ` ${gainText(reach)}` : '';
+    // Two lines at 390 px have no room for all of it. What stops the plant from working at all counts most.
+    const makes = offRoad ? ` ${OFF_ROAD}` : ` Makes ${formatNumber(plan.output)} MW${city.power.supply === 0 ? '' : `; the city uses ${powerText(city.power)}`}.${lit}`;
+    return `${name} ${priceText(cost, upkeep, earth)}.${left}${makes}`;
+  }
+  const gain = reach !== null && !offRoad && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
   if (gain !== '' && groundCost === 0 && left === '') {
     // Where all have it, what it is good for is no news.
     const isKnown = reach!.buildings.size === 0 && reach!.served.size > 0;
@@ -241,7 +246,7 @@ export interface StripText {
 }
 
 /** What the strip reads of a TickUpdate. */
-export type StripCity = ToolCity & Pick<TickUpdate, 'money' | 'missingForNext'>;
+export type StripCity = ToolCity & Pick<TickUpdate, 'money' | 'missingForNext' | 'power'>;
 
 /** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map, and `reach` what that would reach. */
 export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null, view: DataView = 'none', reach: Reach | null = null): StripText | null {

@@ -18,10 +18,11 @@ import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
 import { NEEDED_TO_GROW } from '../core/milestones';
+import { plantOutput } from '../core/powerPlants';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
-import { isLandmark, isStructureType, landmarksIn } from '../core/StructureMap';
+import { isLandmark, isPowerPlant, isStructureType, landmarksIn } from '../core/StructureMap';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
@@ -480,6 +481,8 @@ export interface ActionPlan {
   readonly takes: BuildingType | 'empty' | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
+  /** Of a power plant: what it makes here, in MW. Null for all else. */
+  readonly output: number | null;
   /** What a placed building or a road would leave in the treasury, if that is too little to go on; see tooLittleLeft. Else null. */
   readonly leaves: number | null;
   /** Tiles refused as slopes: with zones and parks all that a drag leaves out, also where it changes nothing else. */
@@ -593,7 +596,7 @@ function stationForecast(footprint: readonly TileCoord[], world: World): Station
 function tooLittleLeft(tool: Tool, cost: number, upkeep: number, world: World): number | null {
   const left = world.getMoney() - cost;
   const balance = world.monthlyTaxIncome() + world.monthlyFares() - world.monthlyUpkeep() - upkeep;
-  const plantStands = tool === Tool.POWER_PLANT || world.getStructureMap().getAllStructures().some((s) => s.type === 'power_plant');
+  const plantStands = isPowerPlant(tool) || world.getStructureMap().getAllStructures().some((s) => isPowerPlant(s.type));
   return balance <= 0 && left + balance < leastToStart(plantStands) ? left : null;
 }
 
@@ -667,6 +670,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
     offRoad,
+    output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool) : null,
     leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep, world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),

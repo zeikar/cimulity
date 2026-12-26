@@ -5,6 +5,8 @@ import type { BuildingType } from '@/game/core/Building';
 import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import type { LandmarkProgress } from '@/game/core/landmarks';
+import { PEOPLE_PER_MW, plantOutput } from '@/game/core/powerPlants';
+import type { PowerUse } from '@/game/core/powerPlants';
 import { METROPOLIS } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { LandmarkType } from '@/game/core/StructureMap';
@@ -49,6 +51,11 @@ export interface ToolInfo {
 
 export function formatNumber(n: number): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
+/** "372 of 400 MW". */
+export function powerText({ need, supply }: PowerUse): string {
+  return `${formatNumber(need)} of ${formatNumber(supply)} MW`;
 }
 
 /** Rounded down, never to nearest: a number must not read as passing a threshold that it misses. */
@@ -110,7 +117,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   // Road, all three zones and Level fill two lines with the touch hint on a phone 390 px wide; one more word makes it three.
   [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles gain land value.`),
   [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles lose land value.`),
-  [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => 'Powers buildings beside its roads.'),
+  [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => `Makes ${plantOutput('power_plant')} MW, enough for ${formatNumber(plantOutput('power_plant') * PEOPLE_PER_MW)} people.`),
   [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),
   [Tool.POLICE_STATION]: service(Tool.POLICE_STATION, 'Police'),
   [Tool.FIRE_STATION]: service(Tool.FIRE_STATION, 'Fire'),

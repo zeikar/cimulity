@@ -8,6 +8,7 @@ import type { Building, BuildingType } from './Building';
 import type { World } from './World';
 import { DENSITY_DEMAND_BAR, GROWTH_DEMAND_THRESHOLD } from './Demand';
 import { isBuildingPowered } from './PowerMap';
+import { isShort, powerUse } from './powerPlants';
 import { isBuildingWatered } from './WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { FUNDING_FULL_PER_MILLE } from './serviceFunding';
@@ -17,7 +18,7 @@ import { canExtendStructure, hasFrontageRoadAccess, maxDensityForLot } from './z
 import { isDowntown } from './downtown';
 
 export type GrowthBlocker =
-  | 'abandoned' | 'full' | 'road' | 'power' | 'unpaid' | 'water'
+  | 'abandoned' | 'full' | 'road' | 'power' | 'shortage' | 'unpaid' | 'water'
   | 'police' | 'fire' | 'hospital' | 'school' | 'land-value' | 'demand' | 'density-demand';
 
 /** Land value the next step of an occupied building needs. */
@@ -51,6 +52,7 @@ export function growthBlockers(world: World, building: Building): GrowthBlocker[
   if (building.abandoned) blockers.push('abandoned');
   if (!hasFrontageRoadAccess(building, world)) blockers.push('road');
   if (!isBuildingPowered(building, world.getPowerMap())) blockers.push('power');
+  if (isShort(powerUse(world))) blockers.push('shortage');
   if (world.getServiceFundingPerMille() !== FUNDING_FULL_PER_MILLE) blockers.push('unpaid');
   if (!isBuildingWatered(building, world.getWaterMap())) blockers.push('water');
   blockers.push(...missingServices(world, building));

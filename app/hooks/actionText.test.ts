@@ -10,14 +10,14 @@ import { Tool } from '@/game/tools';
 import { lockedToolMessage } from './milestoneStatus';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
-const NEW = { centralStations: 0, milestone: 0, population: 0, money: 1_000_000, missingForNext: [], landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
+const NEW = { power: { need: 120, supply: 400 }, centralStations: 0, milestone: 0, population: 0, money: 1_000_000, missingForNext: [], landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, bridges: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, bridges: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, output: null, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -154,7 +154,7 @@ describe('stripText', () => {
     [plan(Tool.ROAD, { cost: 90, groundCost: 80, money: 20_000 }), 'Road, 1 tile, 90 (80 for the ground), then 2 a month.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 tiles, 1,160 (1,020 for the ground). 11 slopes stay empty.'],
     [plan(Tool.PARK, { cost: 180, groundCost: 80, money: 20_000 }), 'Park, 1 tile, 180 (80 for the ground).'],
-    [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000 }), 'Power Plant 1,120 (120 for the ground), then 200 a month.'],
+    [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000, output: 400 }), 'Power Plant 1,120 (120 for the ground), then 200 a month. Makes 400 MW; the city uses 120 of 400 MW.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, money: 20_000, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
@@ -287,7 +287,7 @@ describe('stripText', () => {
     };
     const throughRoads = TOOLS.filter((tool) => look(tool, 7)?.text.endsWith('No road touches it here.'));
     expect(throughRoads).toEqual([Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
-    for (const tool of throughRoads) expect(look(tool, 6), tool).toEqual(stripText(tool, NEW, null, null));
+    for (const tool of throughRoads) expect(look(tool, 6)?.tone, tool).toBe('plain');
     // Its south edge touches the road from here, although the tile under the pointer does not.
     expect(look(Tool.POLICE_STATION, 3)?.tone).toBe('plain');
     expect(look(Tool.WATER_TOWER, 3)).toEqual({ tone: 'warn', text: 'Water Tower 800, then 160 a month. No road touches it here.' });
@@ -298,8 +298,8 @@ describe('stripText', () => {
   });
 
   it.each([
-    [Tool.POWER_PLANT, { cost: 1000 }, 'Power Plant 1,000, then 200 a month. This leaves 200.'],
-    [Tool.POWER_PLANT, { cost: 1120, groundCost: 120 }, 'Power Plant 1,120 (120 for the ground), then 200 a month. This leaves 200.'],
+    [Tool.POWER_PLANT, { cost: 1000, output: 400 }, 'Power Plant 1,000, then 200 a month. This leaves 200. Makes 400 MW; the city uses 120 of 400 MW.'],
+    [Tool.POWER_PLANT, { cost: 1120, groundCost: 120, output: 400, offRoad: true }, 'Power Plant 1,120 (120 for the ground), then 200 a month. This leaves 200. No road touches it here.'],
     [Tool.WATER_TOWER, { cost: 800, offRoad: true }, 'Water Tower 800, then 160 a month. This leaves 200. No road touches it here.'],
     [Tool.PARK, { cost: 100 }, 'Park, 1 tile, 100. This leaves 200.'],
     [Tool.ROAD, { cost: 10 }, 'Road, 1 tile, 10, then 2 a month. This leaves 200.'],
@@ -319,15 +319,20 @@ describe('stripText', () => {
     it.each<[Tool, number, number, string, string?]>([
       [Tool.POLICE_STATION, 12, 30, 'Police 800, then 160 a month. Buildings need it to grow past level 1. 12 buildings gain.'],
       [Tool.WATER_TOWER, 1, 0, 'Water Tower 800, then 160 a month. Buildings need water to grow past level 1. 1 building gains.'],
-      [Tool.POWER_PLANT, 0, 30, 'Power Plant 1,000, then 200 a month. All buildings in reach have it already.'],
-      [Tool.POWER_PLANT, 0, 0, 'Power Plant 1,000, then 200 a month. Powers buildings beside its roads.', 'Hold to look, slide away to cancel.'],
       [Tool.SCHOOL, 0, 30, 'School 800, then 160 a month. All buildings in reach have it already.'],
       [Tool.HOSPITAL, 0, 0, 'Hospital 800, then 160 a month. Buildings need it to grow past level 1. No building in reach yet.'],
     ])('says of %s how many of those in reach gain: %i, and %i have it', (tool, gain, have, text, touchHint) => {
       expect(over(tool, reach(gain, have), { cost: TOOL_INFO[tool].cost(NEW) })).toEqual({ tone: 'plain', text, touchHint });
     });
 
-    it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
+    it('says of a plant what it makes and whether the city needs it, and which buildings it would be the first to reach', () => {
+    const over = (gain: number, have: number, city = NEW) => stripText(Tool.POWER_PLANT, city, plan(Tool.POWER_PLANT, { cost: 1000, output: 400 }), null, 'none', reach(gain, have))?.text;
+    expect(over(0, 30)).toBe('Power Plant 1,000, then 200 a month. Makes 400 MW; the city uses 120 of 400 MW.');
+    expect(over(12, 30)).toBe('Power Plant 1,000, then 200 a month. Makes 400 MW; the city uses 120 of 400 MW. 12 buildings gain.');
+    expect(over(0, 0, { ...NEW, power: { need: 0, supply: 0 } })).toBe('Power Plant 1,000, then 200 a month. Makes 400 MW.');
+  });
+
+  it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
       expect(over(Tool.FIRE_STATION, reach(0, 9), { cost: 920, groundCost: 120 })?.text).toBe('Fire 920 (120 for the ground), then 160 a month. All buildings in reach have it already.');
       const longest = over(Tool.WATER_TOWER, reach(0, 9), { cost: 5600, groundCost: 4800, leaves: 1234 });
       expect(longest).toEqual({ tone: 'warn', text: 'Water Tower 5,600 (4,800 for the ground), then 160 a month. This leaves 1,234. All buildings in reach have it already.' });

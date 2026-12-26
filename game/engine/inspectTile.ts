@@ -21,7 +21,7 @@ import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import { doorOf } from '../core/Building';
 import type { Building, BuildingType } from '../core/Building';
-import { isLandmark } from '../core/StructureMap';
+import { isLandmark, isPowerPlant } from '../core/StructureMap';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { parkRadius } from '../core/LandValueMap';
 import { centralStations } from '../core/downtown';
@@ -30,6 +30,8 @@ import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
 import { JOINED_MAX_TILES } from '../core/growthConstants';
 import { hasPowerBeside, isBuildingPowered } from '../core/PowerMap';
+import { isShort, plantOutput, powerUse } from '../core/powerPlants';
+import type { PowerUse } from '../core/powerPlants';
 import { isBuildingWatered } from '../core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { buildingCapacity } from '../core/buildingCapacity';
@@ -62,7 +64,7 @@ export interface TileBuildingInfo {
 }
 
 /** Why no building stands on an empty zone; 'soon' when nothing is in the way. */
-export type EmptyZoneState = 'road' | 'power' | 'slope' | 'demand' | 'soon';
+export type EmptyZoneState = 'road' | 'power' | 'slope' | 'shortage' | 'demand' | 'soon';
 
 /**
  * Readout for the SELECT-tool panel.
@@ -132,6 +134,8 @@ export interface TileInfo {
       /** Another station stands. */
       readonly others: boolean;
     } | null;
+    /** Null for everything but a power plant: what it makes beside a road, in MW, and what the whole city uses and has. */
+    readonly plant: { readonly output: number; readonly city: PowerUse } | null;
   } | null;
   /** Null without a track over this tile. */
   readonly rail: {
@@ -153,6 +157,7 @@ function emptyZoneState(world: World, coord: TileCoord, type: BuildingType): Emp
   if (block !== null) return block;
   // A lot starts at a road and stops at the first slope, so one in between keeps this tile empty as well.
   if (classifyEmptyZoneSpawnBlock(coord, world, (x, y) => power.isPowered(x, y) && isFlat(world, coord, { x, y })) !== null) return 'slope';
+  if (isShort(powerUse(world))) return 'shortage';
   return world.getDemand()[type] <= GROWTH_DEMAND_THRESHOLD ? 'demand' : 'soon';
 }
 
@@ -274,7 +279,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure) } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: plantOutput(structure.type), city: powerUse(world) } : null } : null,
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

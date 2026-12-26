@@ -5,15 +5,16 @@
  * orthogonally adjacent to that road cell AND the road cell is connected to such
  * a seed road cell via a chain of orthogonal road-to-road steps. A non-road cell
  * is powered iff it is orthogonally adjacent to some powered road cell AND it is
- * not inside any structure footprint. Numeric capacity is a planned follow-up; the
- * public API `isPowered(x, y): boolean` keeps room for internal repr to swap later.
+ * not inside any structure footprint. Whether the plants make enough for all they reach is
+ * another question, which powerPlants.ts answers for the whole city.
  * Not persisted — recomputed on demand.
  *
- * The BFS now lives in `roadNetworkPropagation.ts`. Power seeds only `power_plant`
- * structures; placing a water tower will NOT affect the power grid.
+ * The BFS now lives in `roadNetworkPropagation.ts`. Power seeds only power
+ * plants; placing a water tower will NOT affect the power grid.
  */
 
 import type { GameMap } from './Map';
+import { isPowerPlant } from './StructureMap';
 import type { StructureMap } from './StructureMap';
 import type { Rect } from './buildingFootprint';
 import { TileType } from './Tile';
@@ -35,7 +36,7 @@ export class PowerMap {
       map,
       structures,
       (t) => t === TileType.ROAD,
-      (s) => s.type === 'power_plant',
+      (s) => isPowerPlant(s.type),
     );
     this.powered.set(reachable);
   }

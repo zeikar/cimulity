@@ -49,6 +49,7 @@ import type { Unserved } from '../core/growthBlockers';
 import { reachAt } from '../core/reach';
 import { CityNotes } from './cityNotes';
 import { blackout } from '../core/blackout';
+import { powerUse, type PowerUse } from '../core/powerPlants';
 import type { Blackout } from '../core/blackout';
 import type { MapKind } from '../core/mapKinds';
 import { MAP_SIZES } from '../core/mapSizes';
@@ -225,6 +226,8 @@ export interface TickUpdate {
   offRoad: readonly StructureType[];
   /** Null while every building has power. */
   blackout: Blackout | null;
+  /** What the city uses and what its plants make; see powerPlants.ts. */
+  power: PowerUse;
   /** The rate `monthlyIncome` is at, and the one that comes into force at the month's end. */
   taxRate: TaxRate;
   nextTaxRate: TaxRate;
@@ -245,7 +248,7 @@ export interface TickUpdate {
 }
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'nextSteps' | 'littleLand' | 'unserved'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'nextSteps' | 'littleLand' | 'unserved'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   return {
@@ -255,6 +258,7 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     missingForGrowth: missingForGrowth(structures),
     offRoad: world ? offRoad(world.getMap(), structures) : [],
     blackout: world && blackout(world),
+    power: world ? powerUse(world) : { need: 0, supply: 0 },
     taxRate: world?.getTaxRate() ?? 'normal',
     nextTaxRate: world?.getNextTaxRate() ?? 'normal',
     centralStations: centralStationCount(structures),

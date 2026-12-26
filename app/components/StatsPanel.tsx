@@ -1,5 +1,6 @@
 // StatsPanel: the city's exact numbers, the choice of the tax rate and five sparkline charts.
 
+import { isShort } from '@/game/core/powerPlants';
 import type { TaxRate } from '@/game/core/taxes';
 import { BUILDING_UPKEEP_PER_LEVEL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
@@ -9,7 +10,7 @@ import type { LaborStatus } from '@/app/hooks/laborStatus';
 import type { MigrationStatus } from '@/app/hooks/migrationStatus';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { taxText } from '@/app/hooks/taxText';
-import { formatNumber, percentDown, shortPrice } from '@/app/hooks/toolInfo';
+import { formatNumber, percentDown, powerText, shortPrice } from '@/app/hooks/toolInfo';
 import { StatChart } from './StatChart';
 import { BUTTON, ON, Panel, Row } from './ui';
 
@@ -44,6 +45,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
       {sim.railRiders > 0 && <Row label="Train fares">{formatNumber(sim.monthlyFares)} a month</Row>}
       {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="font-medium text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
+      {sim.power.supply > 0 && <Row label="Power in use"><span className={isShort(sim.power) ? 'font-medium text-bad' : ''}>{powerText(sim.power)}</span></Row>}
       <Row label="Upkeep">{formatNumber(sim.monthlyUpkeep)} a month</Row>
       <Row label="Upkeep paid last month"><span className={budget.underfunded ? 'font-medium text-bad' : ''}>{budget.fundedPercent}%</span></Row>
       {tax && (

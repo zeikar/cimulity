@@ -12,6 +12,9 @@ import { inspectTile } from '../engine/inspectTile';
 import { Tool } from '../tools/Tool';
 import { deserializeWorldInto, serializeWorld } from './mapSerialization';
 
+// `serve` gives power without a plant that makes it.
+vi.mock('./powerPlants', async (load) => ({ ...(await load<typeof import('./powerPlants')>()), isShort: () => false }));
+
 const TILES: Record<string, TileType> = {
   '#': TileType.ROAD, r: TileType.ZONE_RESIDENTIAL, c: TileType.ZONE_COMMERCIAL, i: TileType.ZONE_INDUSTRIAL,
 };

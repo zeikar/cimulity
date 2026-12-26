@@ -12,13 +12,15 @@ import type { BuildingType } from '@/game/core/Building';
 import type { Unserved } from '@/game/core/growthBlockers';
 import type { NextStep } from '@/game/core/nextStep';
 import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
+import { isNearlyShort, isShort } from '@/game/core/powerPlants';
+import type { PowerUse } from '@/game/core/powerPlants';
 import { TAX } from '@/game/core/taxes';
 import type { TaxRate } from '@/game/core/taxes';
 import { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import type { HappinessLack } from './happinessText';
 import type { ToolCity } from './toolInfo';
-import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
+import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, powerText, serviceReach } from './toolInfo';
 
 /** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
 const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
@@ -75,6 +77,7 @@ export type MilestoneInput = {
   missingForGrowth: readonly StructureType[];
   offRoad: readonly StructureType[];
   blackout: Blackout | null;
+  power: PowerUse;
   /** In force, and chosen for next month. */
   taxRate: TaxRate;
   nextTaxRate: TaxRate;
@@ -187,17 +190,18 @@ function blackoutText({ dark, total, lostTax, cause }: Blackout, money: number):
  * A blackout comes first: cut roads often cause the other problems, which can also stay true for months.
  * Jobs come before a lost service: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds. But a building that stands only waits for a road, which costs next to
- * nothing, while its price is paid and its upkeep goes on.
+ * nothing, while its price is paid and its upkeep goes on. That power runs low can wait for all of these.
  */
-function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, nextStep, budgetWarning, laborWarning, laborAt }: MilestoneInput): MilestoneStatus['notice'] {
+function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, power, nextStep, budgetWarning, laborWarning, laborAt }: MilestoneInput): MilestoneStatus['notice'] {
   if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at, to: blackout.to };
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
+  if (isShort(power)) return { tone: 'bad', text: `Short of power: the city needs ${formatNumber(power.need)} MW and makes ${formatNumber(power.supply)}. Nothing grows until you build another plant.` };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
   if (laborWarning !== null && offRoad.length === 0) return { tone: 'warn', text: laborWarning, at: laborAt };
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
-  if (offRoad.length === 0 && lost.length === 0) return null;
+  if (offRoad.length === 0 && lost.length === 0) return isNearlyShort(power) ? { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. Build another plant soon.` } : null;
   if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
   const text = `No road touches: ${buildingList(offRoad)}.`;
   if (lost.length === 0) return { tone: 'bad', text: `${text} ${offRoad.length === 1 ? 'It does' : 'They do'} nothing yet.` };

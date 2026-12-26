@@ -74,5 +74,8 @@ describe('CityNotes', () => {
     expect([paid, unpaid, unpaid, paid, unpaid].map((state) => notes.next(state))).toEqual([null, 'warning', null, null, 'warning']);
     const dark = new CityNotes(paid);
     expect([{ ...paid, blackout }, { ...unpaid, blackout }, unpaid].map((state) => dark.next(state))).toEqual(['warning', null, 'warning']);
+    const power = { need: 401, supply: 400 };
+    const short = new CityNotes(paid);
+    expect([{ ...paid, power }, { ...paid, power }, { ...unpaid, power }].map((state) => short.next(state))).toEqual(['warning', null, 'warning']);
   });
 });

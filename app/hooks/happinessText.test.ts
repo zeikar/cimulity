@@ -15,7 +15,7 @@ const rows = (change: Partial<HappinessParts>) => Object.fromEntries(happinessRo
 describe('happinessRows', () => {
   it('says how much of the most each part gives, and what else takes or adds', () => {
     expect(rows({ land: 0.28, jobs: 0.05, traffic: -0.02 })).toEqual({ 'Land value': '28/50', Jobs: '5/30', Budget: '20/20', Traffic: '-2' });
-    expect(rows({ power: -0.12, tax: -0.15 })).toEqual({ 'Land value': '50/50', Jobs: '30/30', Budget: '20/20', 'No power': '-12', Tax: '-15' });
+    expect(rows({ power: -0.12, tax: -0.15 })).toEqual({ 'Land value': '50/50', Jobs: '30/30', Budget: '20/20', Power: '-12', Tax: '-15' });
     expect(rows({ land: 0.3, tax: 0.1 })).toMatchObject({ Tax: '+10' });
   });
 

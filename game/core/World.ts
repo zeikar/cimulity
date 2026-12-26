@@ -13,6 +13,7 @@ import type { DemandVector } from './Demand';
 import { Terrain, SEA_LEVEL, projectTileHeightsToVertexHeights } from './Terrain';
 import * as terrainGenerator from './terrainGenerator';
 import { PowerMap, isBuildingPowered } from './PowerMap';
+import { isShort, powerUse } from './powerPlants';
 import { WaterMap, isBuildingWatered } from './WaterMap';
 import { ServiceCoverageMap, isAnchorCovered } from './ServiceCoverageMap';
 import { FireCoverageMap, isFireAnchorCovered } from './FireCoverageMap';
@@ -137,7 +138,7 @@ export interface HappinessParts {
   readonly jobs: number;
   readonly budget: number;
   readonly traffic: number;
-  /** People in buildings without power. */
+  /** People in buildings without power, and all the others in proportion to what the plants make too little. */
   readonly power: number;
   readonly tax: number;
 }
@@ -1089,8 +1090,12 @@ export class World {
     // was dirty (markTrafficDirty dirties land value too), so this is a plain read in practice.
     const congestionIndex = this.getTrafficMap().getCongestionIndex();
 
+    // In a city that is short of power everybody else is dark for a part of the day.
+    const population = this.getPopulation();
+    const use = powerUse(this);
+    if (isShort(use)) darkPeople += (population - darkPeople) * (1 - use.supply / use.need);
     // With only abandoned homes left there are no people, and so nobody in the dark.
-    const blackout = darkPeople === 0 ? 0 : BLACKOUT_HAPPINESS * darkPeople / this.getPopulation();
+    const blackout = darkPeople === 0 ? 0 : BLACKOUT_HAPPINESS * darkPeople / population;
 
     const parts = {
       land: HAPPINESS_W_LAND * landScore,
@@ -1284,6 +1289,8 @@ export class World {
    *      paid upkeep in full, no building structure-grows, levels up, gains density, or
    *      merges. Spawn is exempt — new buildings widen the tax base the city recovers
    *      through — and aging and the abandonment sweep run as usual.
+   *      A city short of power (powerPlants.ts) has the same freeze, and there no building
+   *      spawns either: one more would need power too.
    *      Homes wait longer or shorter between structure-grow and level-up steps depending on
    *      happiness (migrationPace.ts). Happiness never decides whether a home may grow, and no
    *      other building, spawn, density, merge or abandonment rule reads it.
@@ -1434,6 +1441,10 @@ export class World {
       // and abandoning shrinks the tax base that pays upkeep — see its comment).
       const upkeepFunded = this.serviceFunding === FUNDING_FULL_PER_MILLE;
 
+      // The same for power: a city that is short of it stays as large as it is, so this one stops the spawn too.
+      const hasPower = !isShort(powerUse(this));
+      const canGrow = upkeepFunded && hasPower;
+
       // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
       // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
       this.recomputeHappiness();
@@ -1527,7 +1538,7 @@ export class World {
           // empty until pressure returns.
           if (demandVec[bType] <= GROWTH_DEMAND_THRESHOLD) continue;
           // Spawn uses the seed tile directly — lot/footprint do not exist yet.
-          if (!pw.isPowered(x, y)) continue;
+          if (!hasPower || !pw.isPowered(x, y)) continue;
           // Jobs come first: homes that all came at once would wait for work.
           if (bType === 'residential' && !isHomeTurn(x, y, this.tickCount / ZONE_GROWTH_INTERVAL)) continue;
           const frontage = pickSeedFrontage({ x, y }, this);
@@ -1583,7 +1594,7 @@ export class World {
         const landValue = lv.getValue(door.x, door.y);
         const lot = lotBboxOf(existing.footprint);
 
-        // Shared growth gate: upkeep funding, demand, land value threshold, age cooldown, water, and
+        // Shared growth gate: upkeep funding, enough power in the city, demand, land value threshold, age cooldown, water, and
         // the four service coverages — feeds BOTH structure-grow and level-up below, at any level.
         // At GROWTH_DEMAND_THRESHOLD there is no imbalance beyond the deadband and no
         // in-migration for this type → no structure-grow, no level-up.
@@ -1605,7 +1616,7 @@ export class World {
         // scan the FOOTPRINT — any powered/watered cell satisfies the gate. This is the intended split.
         // Upkeep funding is city-wide, not per-building: any upkeep left unpaid at the latest
         // settlement freezes both mutations for every building (see `upkeepFunded`).
-        const growthGate = upkeepFunded && demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD && landValue >= threshold && existing.age >= cooldown && isBuildingWatered(existing, wm) && isAnchorCovered(door, svc) && isFireAnchorCovered(door, fireSvc) && isHospitalAnchorCovered(door, hospitalSvc) && isSchoolAnchorCovered(door, schoolSvc);
+        const growthGate = canGrow && demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD && landValue >= threshold && existing.age >= cooldown && isBuildingWatered(existing, wm) && isAnchorCovered(door, svc) && isFireAnchorCovered(door, fireSvc) && isHospitalAnchorCovered(door, hospitalSvc) && isSchoolAnchorCovered(door, schoolSvc);
 
         if (canExtendStructure(existing.structureRect, lot, existing.frontage)) {
           // Branch B' — structure-grow, at ANY level: two that join are at the last level already,
@@ -1658,12 +1669,12 @@ export class World {
           // density-vs-lot-width check in mapSerialization.ts. The dev-only devApi seeding path can
           // still construct an over-cap building directly in memory, as it can construct any other
           // otherwise-unreachable state; this gate does not and cannot guard against that.
-          // Density is a growth rung too, so it shares the upkeep-funding freeze (`upkeepFunded`).
+          // Density is a growth rung too, so it shares the freeze for want of money or power (`canGrow`).
           // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
           // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
           // enough, which is what they are for; they relax this one condition and no other.
           if (
-            upkeepFunded &&
+            canGrow &&
             (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
               (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
                 isDowntown(this.structures, door.x, door.y))) &&
@@ -1690,8 +1701,8 @@ export class World {
       // Multiple disjoint pairs may merge in a single growth tick — `usedThisTick`
       // ensures each building participates in at most one merge.
       // A merge is densification — only an assembled lot reaches the top density tier
-      // (`maxDensityForLot`) — so it shares the upkeep-funding freeze with the other rungs.
-      if (upkeepFunded) {
+      // (`maxDensityForLot`) — so it shares that freeze with the other rungs.
+      if (canGrow) {
         // Checked once per building, not once per pair: no merge below changes any of these.
         const candidates = [...buildings.iterBuildings()].filter((b) =>
           !frozenThisTick.has(b.id) && // derelict / just-re-occupied — no merge this tick

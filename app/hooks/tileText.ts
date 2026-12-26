@@ -14,7 +14,7 @@ import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { StripText } from './actionText';
 import { toolLockedUntil } from './milestoneStatus';
-import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, serviceReach } from './toolInfo';
+import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, powerText, serviceReach } from './toolInfo';
 
 export interface TileCheck {
   label: string;
@@ -136,6 +136,7 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     case 'full': return plain(largest ? 'Fully grown. It is as large as buildings get.' : `Fully grown. Two fully grown neighbours of the same zone can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if the buildings make a rectangle and their lots do too.${type === 'commercial' && lotWidth === 1 ? ' Two tiles wide, it can become a skyscraper.' : ''}`);
     case 'road': return warn('Not growing. It has no road in front.');
     case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
+    case 'shortage': return warn('Not growing. The city is short of power: build another plant.');
     case 'unpaid': return warn("Not growing. Last month's upkeep was not fully paid.");
     case 'water': {
       const tier = toolLockedUntil(Tool.WATER_TOWER, milestone);
@@ -195,6 +196,7 @@ function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: Building
     case 'road': return { tone: 'warn', text: 'No road reaches this zone.' };
     case 'power': return { tone: 'warn', text: 'No power. Join the road to a power plant.' };
     case 'slope': return { tone: 'warn', text: 'Buildings need flat ground, so this tile stays empty. Bulldoze it, zone flat land.' };
+    case 'shortage': return { tone: 'warn', text: 'The city is short of power. Build another plant first.' };
     case 'demand': return { tone: 'plain', text: `There is no demand for more ${DEMAND_NOUNS[type]} now.` };
     case 'soon': return { tone: 'plain', text: 'A building will start here soon.' };
   }
@@ -207,7 +209,7 @@ function stationLines(rail: NonNullable<TileInfo['structure']>['rail']): TileTex
   return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
 }
 
-function structureText({ type, connected, rail }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
+function structureText({ type, connected, rail, plant }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
   return {
     title: TOOL_INFO[type].name,
     lines: [
@@ -219,6 +221,7 @@ function structureText({ type, connected, rail }: NonNullable<TileInfo['structur
     checks: null,
     facts: [
       ...(rail?.joined ? [{ label: 'Take the train here', value: formatNumber(rail.riders) }] : []),
+      ...(plant ? [{ label: 'Makes', value: `${formatNumber(plant.output)} MW` }, { label: 'City uses', value: powerText(plant.city) }] : []),
       { label: 'Upkeep', value: isLandmark(type) ? 'none' : `${formatNumber(structureUpkeep(type))} a month` },
     ],
   };

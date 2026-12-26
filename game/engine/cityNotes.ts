@@ -1,13 +1,15 @@
 import type { SoundName } from '../audio/sounds';
+import { isShort } from '../core/powerPlants';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import type { TickUpdate } from './GameSession';
 
-type CityState = Pick<TickUpdate, 'blackout' | 'serviceFundingPerMille' | 'milestone' | 'unserved'>;
+type CityState = Pick<TickUpdate, 'blackout' | 'power' | 'serviceFundingPerMille' | 'milestone' | 'unserved'>;
 
 /** The red notice of the goal card, by its order. A mere forecast of an unpaid month is none: it can come and go with every purchase. */
-function noticeOf({ blackout, serviceFundingPerMille }: CityState): 'blackout' | 'unpaid' | null {
+function noticeOf({ blackout, power, serviceFundingPerMille }: CityState): 'blackout' | 'unpaid' | 'shortage' | null {
   if (blackout !== null) return 'blackout';
-  return serviceFundingPerMille < FUNDING_FULL_PER_MILLE ? 'unpaid' : null;
+  if (serviceFundingPerMille < FUNDING_FULL_PER_MILLE) return 'unpaid';
+  return isShort(power) ? 'shortage' : null;
 }
 
 /** Tells when the city itself makes a sound: for its very first building, and once for each red notice that appears. */

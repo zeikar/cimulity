@@ -5,7 +5,7 @@ import { HAPPINESS_W_BUDGET, HAPPINESS_W_JOBS, HAPPINESS_W_LAND } from '@/game/c
 import type { HappinessParts } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 
-const LABELS: Record<keyof HappinessParts, string> = { land: 'Land value', jobs: 'Jobs', budget: 'Budget', traffic: 'Traffic', power: 'No power', tax: 'Tax' };
+const LABELS: Record<keyof HappinessParts, string> = { land: 'Land value', jobs: 'Jobs', budget: 'Budget', traffic: 'Traffic', power: 'Power', tax: 'Tax' };
 /** The most that a part can add; the others only take away, or are a choice. */
 const MOST: Partial<Record<keyof HappinessParts, number>> = { land: HAPPINESS_W_LAND, jobs: HAPPINESS_W_JOBS, budget: HAPPINESS_W_BUDGET };
 
@@ -37,7 +37,7 @@ function signed(n: number): string {
   return `${n > 0 ? '+' : ''}${n}`;
 }
 
-/** People without power are left out: while there are any, the card speaks of nothing else. */
+/** Power is left out: while it is missing anywhere, the card speaks of nothing else. */
 export type HappinessLack = Exclude<keyof HappinessParts, 'power'>;
 
 /** The part that costs the most happiness; the tax only if it can be lowered. */

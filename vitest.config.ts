@@ -21,6 +21,7 @@ export default defineConfig({
       include: [
         'game/core/buildingFootprint.ts',
         'game/core/PowerMap.ts',
+        'game/core/powerPlants.ts',
         'game/core/StructureMap.ts',
         'game/core/zoneGrowth.ts',
         'game/core/Building.ts',

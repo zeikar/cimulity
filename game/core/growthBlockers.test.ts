@@ -12,6 +12,7 @@ import { executeClick, executeDrag } from '../engine/CommandDispatcher';
 afterEach(() => vi.restoreAllMocks());
 
 const SIZE = 12;
+const PLANT = { x: 9, y: 9 };
 
 /** A home at (5, 5) beside a road, with everything it needs written straight into the maps. */
 function readyHome(over: Partial<Building> = {}): { world: World; home: Building } {
@@ -22,6 +23,9 @@ function readyHome(over: Partial<Building> = {}): { world: World; home: Building
   world.getPowerMap().getRaw()[at] = 1;
   world.getWaterMap().getRaw()[at] = 1;
   for (const cover of [world.getServiceCoverageMap(), world.getFireCoverageMap(), world.getHospitalCoverageMap(), world.getSchoolCoverageMap()]) cover.getRaw()[at] = 64;
+  // Far away on a road of its own: what the maps above say decides whether power gets here.
+  world.getMap().setTile(9, 11, createTile(9, 11, TileType.ROAD));
+  world.getStructureMap().addStructure({ type: 'power_plant', anchor: PLANT, footprint: footprintCells({ ...PLANT, w: 2, h: 2 }) });
   vi.spyOn(world.getLandValue(), 'getValue').mockReturnValue(0.85);
   vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 1, commercial: 1, industrial: 1 });
   const home = world.getMap().getBuildings().addBuilding({
@@ -42,6 +46,7 @@ describe('growthBlockers', () => {
     ['abandoned', (_, home) => { home.abandoned = true; }],
     ['road', (world) => world.getMap().setTile(5, 6, createTile(5, 6, TileType.GRASS))],
     ['power', (world) => { world.getPowerMap().getRaw()[at] = 0; }],
+    ['shortage', (world) => { world.getStructureMap().removeStructure(world.getStructureMap().getStructureAt(PLANT.x, PLANT.y)!.id); }],
     ['unpaid', (world) => { vi.spyOn(world, 'getServiceFundingPerMille').mockReturnValue(999); }],
     ['water', (world) => { world.getWaterMap().getRaw()[at] = 0; }],
     ['police', (world) => { world.getServiceCoverageMap().getRaw()[at] = 63; }],

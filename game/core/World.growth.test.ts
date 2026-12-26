@@ -966,6 +966,7 @@ describe('World.tick() — central station density', () => {
     run(Tool.POWER_PLANT, 16, 11);
     run(Tool.WATER_TOWER, 19, 11);
     run(Tool.CENTRAL_STATION, 16, 13);
+    run(Tool.POWER_PLANT, 18, 13); // This town needs more power than one plant makes.
     const zones = [Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_RESIDENTIAL, Tool.ZONE_INDUSTRIAL];
     let n = 0;
     for (let j = 0; j < 5; j++) {

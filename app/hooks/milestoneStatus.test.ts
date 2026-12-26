@@ -20,7 +20,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.largeMap ?? false, false), largeMap: false, fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.largeMap ?? false, false), largeMap: false, fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -65,6 +65,15 @@ describe('milestoneStatus', () => {
     const offRoad = ['police_station'] as const;
     expect(status(130, 1, { laborWarning: 'jobs', offRoad }).notice).toEqual({ tone: 'bad', text: 'No road touches: Police. It does nothing yet.' });
     expect(status(130, 1, { ...all, offRoad }).notice?.text).toBe('money');
+  });
+
+  it('says early that power runs low, after everything else, and at once when it runs short', () => {
+    const low = { need: 372, supply: 400 }, short = { need: 1480, supply: 1200 };
+    expect(status(900, CITY, { power: { need: 360, supply: 400 } }).notice).toBeNull();
+    expect(status(900, CITY, { power: low }).notice).toEqual({ tone: 'warn', text: 'Power is running low: 372 of 400 MW in use. Build another plant soon.' });
+    expect(status(900, CITY, { power: low, laborWarning: 'jobs' }).notice?.text).toBe('jobs');
+    expect(status(900, CITY, { power: short, laborWarning: 'jobs' }).notice).toEqual({ tone: 'bad', text: 'Short of power: the city needs 1,480 MW and makes 1,200. Nothing grows until you build another plant.' });
+    expect(status(900, CITY, { power: short, budgetWarning: 'money' }).notice?.text).toBe('money');
   });
 
   describe('a blackout', () => {

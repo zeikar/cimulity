@@ -9,6 +9,7 @@ import { missingPower } from './nextStep';
 import { isBuildingPowered } from './PowerMap';
 import { ORTHOGONAL, touchesRoad } from './roadGraph';
 import { buildingTax } from './taxes';
+import { isPowerPlant } from './StructureMap';
 import { TileType } from './Tile';
 import type { Tile } from './Tile';
 import type { World } from './World';
@@ -77,7 +78,7 @@ export function blackout(world: World): Blackout | null {
   const dark = buildings.filter((building) => !isBuildingPowered(building, power));
   if (dark.length === 0) return null;
 
-  const plants = world.getStructureMap().getAllStructures().filter(({ type }) => type === 'power_plant');
+  const plants = world.getStructureMap().getAllStructures().filter(({ type }) => isPowerPlant(type));
   const toPlant = ({ x, y }: TileCoord) => Math.min(...plants.map(({ anchor }) => Math.hypot(anchor.x - x, anchor.y - y)));
   // A cut often takes the only road of one building and the power of many: joining the road of the many comes first.
   const besideRoad = dark.filter(({ footprint }) => touchesRoad(world.getMap(), footprint));
