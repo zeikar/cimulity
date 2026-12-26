@@ -172,8 +172,8 @@ function effectText(plan: ActionPlan, city: ToolCity, view: DataView): string | 
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
   // Two lines at 390 px have no room for both, and the trains can wait.
   if (rail !== null && left === '') {
-    // Two lines at 390 px have no room for the part of the price for the ground. The bubble after a tap names it.
-    if (station !== null && view === 'traffic') return `${name} ${priceText(cost, upkeep)}. ${STATION_TRAFFIC[station.traffic]}${stationGain(rail.more, station)}`;
+    // Two lines at 390 px have no room for both the monthly cost and the price of the ground, which counts where it turns the strip amber.
+    if (station !== null && view === 'traffic') return `${name} ${isDearGround(groundCost, money) ? priceText(cost, 0, earth) : priceText(cost, upkeep)}. ${STATION_TRAFFIC[station.traffic]}${stationGain(rail.more, station)}`;
     if (tool !== Tool.RAIL) return `${name} ${priceText(cost, upkeep, earth)}. Joined by rail, ${rail.more === 0 ? 'no more people' : morePeople(rail.more)} would take the train.`;
     return tiles === 1 && rail.more === 0 ? null : `${name}, ${count(tiles, 'tile')}, ${priceText(cost, upkeep * tiles)}. ${trackEffect(rail)}`;
   }

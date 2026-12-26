@@ -174,6 +174,19 @@ describe('stripText', () => {
     expect(strip(further)?.text).not.toContain('raffic');
   });
 
+  it.each<[number, Partial<ActionPlan>, string]>([
+    [15_000, { rail: { more: 0, joins: true }, station: { traffic: 'none', buildingsGain: false }, cost: 13_500, groundCost: 1500 }, 'Central Station 13,500 (1,500 for the ground). No traffic within 8 tiles. Only open land gains.'],
+    // The dearest there is: 16 tiles of 300 are a tenth of the money only at the first prices. Fills 329 and 340 of the 366 px.
+    [48_000, { rail: { more: 1565, joins: true }, station: { traffic: 'halved', buildingsGain: true }, cost: 40_800, groundCost: 4800 }, 'Central Station 40,800 (4,800 for the ground). Stations already halve this traffic. Joined by rail, 1,565 more riders.'],
+  ])('names in Traffic the ground that turns the strip amber, with %i in the treasury', (money, fields, text) => {
+    const dear = plan(Tool.CENTRAL_STATION, { money, ...fields });
+    expect(stripText(Tool.CENTRAL_STATION, NEW, dear, null, 'traffic')).toEqual({ tone: 'warn', text });
+    expect(text.length).toBeLessThanOrEqual(119);
+    // A coin more than ten times the ground, and it is no longer dear.
+    const cheap = stripText(Tool.CENTRAL_STATION, NEW, { ...dear, money: dear.groundCost * 10 + 1 }, null, 'traffic');
+    expect(cheap).toEqual({ tone: 'plain', text: text.replace(/ \(.*?\)/, ', then 600 a month') });
+  });
+
   it('says the same of a track in every view', () => {
     const track = plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } });
     expect(stripText(Tool.RAIL, NEW, track, null, 'traffic')).toEqual(strip(track));
