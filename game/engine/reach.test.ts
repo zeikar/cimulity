@@ -347,6 +347,7 @@ describe('a track', () => {
     expect(around(planned(world, Tool.RAIL, { x: 17, y: 6 }, open))).toEqual(near(world, EAST));
     expect(planAction(Tool.RAIL, WEST, { x: 5, y: 10 }, world).reason).toBe('building');
     expect(around(planned(world, Tool.RAIL, WEST, { x: 5, y: 10 }))).toEqual(near(world, WEST));
+    expect(around(planned(world, Tool.RAIL, { x: 17, y: 6 }, { x: 5, y: 10 }))).toEqual(near(world, EAST));
     expect(planned(world, Tool.RAIL, open, { x: 12, y: 14 })).toBeNull();
     place(world, Tool.PARK, 4, 5);
     expect(planned(world, Tool.RAIL, { x: 4, y: 5 })).toBeNull();

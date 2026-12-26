@@ -40,9 +40,12 @@ export function plannedReach(world: World, plan: ActionPlan, ends: readonly Tile
 
 /** Round the stations that the track begins or ends at, or that the drag does while no track can be laid. */
 function reachOfTrack(world: World, { tiles, preview: { pathTiles } }: ActionPlan, ends: readonly TileCoord[]): Reach | null {
-  // Without a way, `pathTiles` is the tile to blame, and a station beside it has nothing to do with it.
-  const beside = tiles === 0 ? [] : [pathTiles[0], pathTiles[pathTiles.length - 1]].flatMap(({ x, y }) => [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }]);
-  const met = [...ends, ...beside].map(({ x, y }) => world.getStructureMap().getStructureAt(x, y));
+  const structureAt = ({ x, y }: TileCoord) => world.getStructureMap().getStructureAt(x, y);
+  // Without a way, `pathTiles` is the tile to blame, and a station beside it has nothing to do with it. The start still has, or the line would come and go while a drag passes over houses.
+  const [blamed] = pathTiles;
+  const open = tiles > 0 ? [blamed, pathTiles[pathTiles.length - 1]] : ends.slice(0, 1).filter((start) => blamed && (start.x !== blamed.x || start.y !== blamed.y) && structureAt(start) === null);
+  const beside = open.flatMap(({ x, y }) => [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }]);
+  const met = [...ends, ...beside].map(structureAt);
   const stations = [...new Set(met.filter((structure) => structure?.type === 'central_station'))] as Structure[];
   return stations.length === 0 ? null : walkTo(world, stations);
 }
