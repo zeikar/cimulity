@@ -23,6 +23,8 @@ const VIEW_IS_BY_DAY = 'This view is always by day';
 const LABEL_MS = 2000;
 
 export interface ViewButtonsProps {
+  /** A panel has the right column. */
+  besidePanel: boolean;
   direction: Direction;
   low: boolean;
   /** The data view draws all buildings low by itself. */
@@ -39,7 +41,7 @@ export interface ViewButtonsProps {
   onDaytimeNext: () => void;
 }
 
-export function ViewButtons({ direction, low, always, daytime, phase, byDay, onTurn, onTurnBack, onLowToggle, onDaytimeNext }: ViewButtonsProps) {
+export function ViewButtons({ besidePanel, direction, low, always, daytime, phase, byDay, onTurn, onTurnBack, onLowToggle, onDaytimeNext }: ViewButtonsProps) {
   const [cx, cy] = FIRST_CORNER[direction];
   const pressed = low || always;
   const says = DAYTIME_LABELS[daytime];
@@ -67,7 +69,7 @@ export function ViewButtons({ direction, low, always, daytime, phase, byDay, onT
   const isOver = (label?.text === VIEW_IS_LOW && !always) || (label?.text === VIEW_IS_BY_DAY && !byDay);
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
-    <div data-panel role="group" aria-label="View" className="pointer-events-auto relative flex shrink-0 sheet gap-1 self-end rounded-xl p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end">
+    <div data-panel role="group" aria-label="View" className={`pointer-events-auto relative flex shrink-0 sheet gap-1 self-end rounded-xl p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end ${besidePanel ? 'low-beside:col-span-2 low-beside:col-start-1' : ''}`}>
       {/* Always there, or a screen reader would miss its first words. `z-1`: it lies over the foot of a panel, whose fade (`goes-on`) comes later in the page. */}
       <div role="status" className="pointer-events-none absolute right-0 bottom-full z-1 pb-3 text-[13px] whitespace-nowrap">
         {label && !isOver && <div className="sheet rounded-xl px-3 py-1.5">{label.text}</div>}
