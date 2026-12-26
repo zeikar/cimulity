@@ -19,7 +19,7 @@ export interface RefusalBubbleProps {
 
 /**
  * Says why the last click or drag changed nothing, above the pointer or the tile that refuses a road. On a touch screen it
- * also says how little money is left, that no road touches what was just built, what the ground under a tap cost and what the tap did to the shore: with a mouse the strip did before the click, but a tap leaves no time to read it.
+ * also says how little money is left, that no road touches what was just built, what the ground under a tap cost, that it built a bridge and what it did to the shore: with a mouse the strip did before the click, but a tap leaves no time to read it.
  */
 export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProps) {
   useEffect(() => {

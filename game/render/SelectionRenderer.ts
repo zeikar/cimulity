@@ -47,7 +47,7 @@ const REJECT_OUTLINE = [
 ] as const;
 /** Bare earth: a tile beside the action that tilts with it, and land that comes out of the water. `relief`: power of the light on its slope, stronger than on ground, because it shows through. */
 const EARTH = { color: 0xd9a55b, alpha: 0.7, relief: 1.5 } as const;
-/** Of tiles that change between land and water: nearly opaque, or blue over grass would look like the tint of the tool. */
+/** Of toWater and toLand: nearly opaque, or blue over grass would look like the tint of the tool. */
 const SHORE_ALPHA = 0.9;
 /** A corner that moves, from its old to its new height: a flat colour cannot show height. White goes up, amber down. */
 export const ARROW = { edge: 0x24323a, up: 0xffffff, down: 0xffc861, stem: 2.5, head: 5, rim: 1.25 } as const;
@@ -60,7 +60,7 @@ export interface DragPreviewInput {
   /** Cells belonging to buildings whose entire footprint will be removed by
    *  this action (bulldoze, or a zone of another type): red like rejectedTiles, but without their stripes. */
   affectedFootprintTiles: TileCoord[];
-  /** Those of the standard tiles that turn from land to water, and from water to land: in the colour of what comes. */
+  /** Those of the standard tiles that turn from land to water, or that a road would cross on a bridge, and from water to land: in the colour of water and of earth. */
   toWater: readonly TileCoord[];
   toLand: readonly TileCoord[];
   /** The tiles become a road, which lies on a bridge where there is water. */
@@ -277,6 +277,8 @@ export class SelectionRenderer {
     const shoreKeys = new Set([...toWater, ...toLand].map((t) => `${t.x},${t.y}`));
     this.drawDragTiles(filteredStandard.filter((t) => !shoreKeys.has(`${t.x},${t.y}`)), stdColor, stdAlpha);
     this.drawDragTiles(toWater, WATER_COLOR, SHORE_ALPHA);
+    // On open water the blue alone would not show.
+    if (this.onRoad) this.drawDragTiles(toWater, stdColor, stdAlpha);
     this.drawDragTiles(toLand, EARTH.color, SHORE_ALPHA);
 
     // Pass 2: reject union drawn exactly once.

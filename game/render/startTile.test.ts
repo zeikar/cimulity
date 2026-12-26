@@ -37,6 +37,21 @@ describe('startTile', () => {
     }
   });
 
+  it.each([64, 96])('shows the river or the sea at once, also on a phone, with land for a first town in the middle, on a map of %i tiles a side', (size) => {
+    for (const kind of ['river', 'coast'] as const) {
+      for (let seed = 0; seed < 12; seed++) {
+        const world = new World(size, size, { regenerate: false });
+        world.regenerateTerrain(seed, kind);
+        const at = startTile(world);
+        const water = [...world.getMap().iterateTiles()].filter(({ x, y }) => world.isWater(x, y)).map(({ x, y }) => [x - at.x, y - at.y]);
+        // 390 by 844 at zoom 1, less the bars at the top and bottom.
+        expect(water.filter(([dx, dy]) => Math.abs(dx - dy) * 32 < 195 && Math.abs(dx + dy) * 16 < 280).length).toBeGreaterThanOrEqual(8);
+        expect(water.filter(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy)) <= 4).length).toBeLessThanOrEqual(1);
+        expect(flatTilesAround(world, at)).toBeGreaterThan(180); // of 289
+      }
+    }
+  });
+
   it('opens on the middle of a small city, also at the edge of the map', () => {
     for (const [left, top] of [[30, 30], [11, 25], [59, 0]]) {
       const world = generated(7);
