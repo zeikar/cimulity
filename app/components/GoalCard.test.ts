@@ -2,13 +2,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
-import type { ToolCity } from '@/app/hooks/toolInfo';
 import { Tool } from '@/game/tools';
 import { GoalCard } from './GoalCard';
 import type { GoalCardProps } from './GoalCard';
 
 const NOTHING_LEFT: MilestoneStatus = { tier: 'Megacity', goal: { name: null, progress: null, count: '41,230 people' }, notice: null, needs: null, advice: null };
-const CITY: ToolCity = { centralStations: 5, milestone: 5, population: 41_230, landmarks: [], landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 } };
+const CITY: GoalCardProps['city'] = { largeMap: false, centralStations: 5, milestone: 5, population: 41_230, landmarks: [], landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 } };
 const card = (props: Partial<GoalCardProps> = {}) => renderToStaticMarkup(createElement(GoalCard, {
   status: NOTHING_LEFT, unsaved: false, reached: null, skyscraper: null, landmark: null, city: CITY, paused: false, onDismiss: () => {}, onShow: () => {}, panelOpen: false, ...props,
 }));

@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { MAP_KINDS, isMapKind, type MapKind } from './mapKinds';
+import { MAP_SIZES } from './mapSizes';
 import { World } from './World';
 import { MAX_PLAYER_SLOPE_DELTA } from './Terrain';
 import { serializeWorld } from './mapSerialization';
 
-const SIZE = 64;
+let SIZE: number;
 const SEEDS = Array.from({ length: 12 }, (_, i) => Math.imul(i + 1, 0x9e3779b1) >>> 0);
 
 function generated(seed: number, kind: MapKind): World {
@@ -46,7 +47,9 @@ function landPieces(world: World): number[] {
 const waterOf = (world: World) => count((x, y) => world.isWater(x, y));
 const highOf = (world: World) => count((x, y) => world.getTerrain().getRenderHeight(x, y) >= 5);
 
-describe('mapKinds', () => {
+describe.each(Object.values(MAP_SIZES))('mapKinds on a map of %i tiles a side', (size) => {
+  beforeAll(() => { SIZE = size; });
+
   it('knows its own names only', () => {
     expect(MAP_KINDS.every(isMapKind)).toBe(true);
     for (const other of ['island', '', undefined, 3]) expect(isMapKind(other)).toBe(false);
@@ -78,7 +81,7 @@ describe('mapKinds', () => {
   });
 
   it('a river parts the map into two banks that each hold a city', () => {
-    for (const seed of SEEDS) expect(landPieces(generated(seed, 'river'))[1]).toBeGreaterThan(800);
+    for (const seed of SEEDS) expect(landPieces(generated(seed, 'river'))[1]).toBeGreaterThan(SIZE * SIZE * 0.195);
   });
 
   it('a coast has the sea along one whole side and the land in one piece', () => {

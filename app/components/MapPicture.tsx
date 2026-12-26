@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { MAP_PICTURE_SIZE } from '@/game/render/mapPicture';
 
 /**
  * The map as the diamond the game shows, cut like it at its lower edge: a square canvas turned 45 degrees and halved in height.
@@ -10,15 +9,17 @@ import { MAP_PICTURE_SIZE } from '@/game/render/mapPicture';
  */
 export function MapPicture({ rgba }: { rgba: Uint8ClampedArray<ArrayBuffer> }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  /** Tiles along each side of the map: one pixel each. */
+  const size = Math.sqrt(rgba.length / 4);
   useEffect(() => {
-    ref.current?.getContext('2d')?.putImageData(new ImageData(rgba, MAP_PICTURE_SIZE, MAP_PICTURE_SIZE), 0, 0);
-  }, [rgba]);
+    ref.current?.getContext('2d')?.putImageData(new ImageData(rgba, size, size), 0, 0);
+  }, [rgba, size]);
   return (
     <div aria-hidden className="relative aspect-[2/1] w-full overflow-hidden drop-shadow-[0_3px_0_var(--color-rim)]">
       <canvas
         ref={ref}
-        width={MAP_PICTURE_SIZE}
-        height={MAP_PICTURE_SIZE}
+        width={size}
+        height={size}
         className="absolute"
         style={{
           left: '14.645%',

@@ -19,17 +19,16 @@
 import { World } from './World';
 import { serializeWorld, deserializeWorldInto } from './mapSerialization';
 import { isMapKind, type MapKind } from './mapKinds';
+import { MAP_SIZES, type MapSize } from './mapSizes';
 import type { SpeedMultiplier } from './GameLoop';
 
-const MAP_WIDTH = 64;
-const MAP_HEIGHT = 64;
 // Storage key bumped to 'cimulity:save:v21' to match WORLD_SAVE_VERSION = 21.
 // Legacy saves at ':v20 and earlier' remain in localStorage untouched but are never read.
 // First save under this key always creates fresh data (no silent overwrite of stale data).
 const STORAGE_KEY = 'cimulity:save:v21';
 // What the list shows but no save holds. Cosmetic: a missing or damaged index never hides a city.
 const INDEX_KEY = 'cimulity:cities:v21';
-/** Keeps the worst measured case (6 x 341 KiB) under half of the 5 MiB the whole origin shares. */
+/** Six normal maps built full (up to 400 KiB each) take half of the 5 MiB the whole origin shares. Of large ones (up to 900 KiB) the sixth may not fit; see saveWorld. */
 export const MAX_CITIES = 6;
 
 // Bumped to service-v27: World.tick gives buildings other lots, for which BuildingMap got `setLot`.
@@ -322,27 +321,8 @@ export function getWorld(): World {
     !hasCurrentWorldApi(store.__cimulityWorld) ||
     store.__cimulityWorldGuard !== WORLD_SINGLETON_GUARD
   ) {
-    const save = readSave();
-    let world: World;
-    if (save) {
-      // Save present: construct without procedural generation, then hydrate.
-      world = new World(MAP_WIDTH, MAP_HEIGHT, { regenerate: false });
-      const ok = deserializeWorldInto(world, save);
-      if (!ok) {
-        // Bad/corrupt save — fall back to procedural generation.
-        world.reset({ regenerate: true });
-        world.recomputePowerIfDirty();
-        world.recomputeWaterIfDirty();
-        world.recomputeServiceIfDirty();
-        world.recomputeFireIfDirty();
-        world.recomputeHospitalIfDirty();
-        world.recomputeSchoolIfDirty();
-      }
-    } else {
-      // No save — fresh procedural world.
-      world = new World(MAP_WIDTH, MAP_HEIGHT, { regenerate: true });
-    }
-    store.__cimulityWorld = world;
+    // Without a save that can be loaded, a fresh procedural world.
+    store.__cimulityWorld = loadCity(store.__cimulityCity ?? 1) ?? new World(MAP_SIZES.normal, MAP_SIZES.normal, { regenerate: true });
     store.__cimulityWorldGuard = WORLD_SINGLETON_GUARD;
   }
   return store.__cimulityWorld;
@@ -501,8 +481,12 @@ function cityNumbers(): number[] {
 function loadCity(city: number): World | null {
   const save = readSave(city);
   if (save === null) return null;
-  const world = new World(MAP_WIDTH, MAP_HEIGHT, { regenerate: false });
-  return deserializeWorldInto(world, save) ? world : null;
+  // A save loads only into a map of its own size.
+  for (const side of Object.values(MAP_SIZES)) {
+    const world = new World(side, side, { regenerate: false });
+    if (deserializeWorldInto(world, save)) return world;
+  }
+  return null;
 }
 
 function install(world: World, city: number): void {
@@ -563,8 +547,8 @@ export function reopenCity(): boolean {
 }
 
 /** Generate a city, make it the current one, and save it at once. Returns whether it could be saved. */
-export function newCity(seed: number, kind: MapKind = 'lakes'): boolean {
-  const world = new World(MAP_WIDTH, MAP_HEIGHT, { regenerate: false });
+export function newCity(seed: number, kind: MapKind = 'lakes', size: MapSize = 'normal'): boolean {
+  const world = new World(MAP_SIZES[size], MAP_SIZES[size], { regenerate: false });
   world.regenerateTerrain(seed, kind);
   // The first save that works picks the number: one held by an unsaved city could be given out again.
   install(world, 0);

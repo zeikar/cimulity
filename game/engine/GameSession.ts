@@ -51,6 +51,7 @@ import { CityNotes } from './cityNotes';
 import { blackout } from '../core/blackout';
 import type { Blackout } from '../core/blackout';
 import type { MapKind } from '../core/mapKinds';
+import { MAP_SIZES } from '../core/mapSizes';
 import type { TaxRate } from '../core/taxes';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
@@ -194,6 +195,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 export interface TickUpdate {
   tick: number;
   dirt: number;
+  largeMap: boolean;
   population: number;
   money: number;
   date: WorldDate;
@@ -274,6 +276,7 @@ export function tickUpdate(world: World): TickUpdate {
   return {
     tick: world.getTick(),
     dirt: world.countDirt(),
+    largeMap: world.getMap().getWidth() === MAP_SIZES.large,
     population: world.getPopulation(),
     money: world.getMoney(),
     date: world.getDate(),
@@ -659,6 +662,7 @@ export class GameSession {
     this.callbacks.onTickUpdate?.({
       tick: 0,
       dirt: 0,
+      largeMap: this.world?.getMap().getWidth() === MAP_SIZES.large,
       population: 0,
       money: m,
       date: this.world ? this.world.getDate() : { year: 1, month: 1, day: 1 },

@@ -9,20 +9,20 @@ import { SEA_LEVEL, projectTileHeightsToVertexHeights } from '../core/Terrain';
 import { generateTerrain } from '../core/terrainGenerator';
 import { TileType } from '../core/Tile';
 import type { MapKind } from '../core/mapKinds';
+import { MAP_SIZES, type MapSize } from '../core/mapSizes';
 import type { World } from '../core/World';
 
-/** Matches the 64x64 map worldStore builds. */
-export const MAP_PICTURE_SIZE = 64;
 const ROCK_COLOR = ROCK.base;
 
 function draw(
+  size: number,
   heightAt: (vx: number, vy: number) => number,
   typeAt: (x: number, y: number) => TileType,
 ): Uint8ClampedArray<ArrayBuffer> {
-  const rgba = new Uint8ClampedArray(MAP_PICTURE_SIZE * MAP_PICTURE_SIZE * 4);
+  const rgba = new Uint8ClampedArray(size * size * 4);
   let i = 0;
-  for (let y = 0; y < MAP_PICTURE_SIZE; y++) {
-    for (let x = 0; x < MAP_PICTURE_SIZE; x++) {
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
       const type = typeAt(x, y);
       const corners = [heightAt(x, y), heightAt(x + 1, y), heightAt(x, y + 1), heightAt(x + 1, y + 1)];
       let color = TILE_COLORS[type];
@@ -50,11 +50,11 @@ function draw(
 export function cityPicture(world: World): Uint8ClampedArray<ArrayBuffer> {
   const map = world.getMap();
   const terrain = world.getTerrain();
-  return draw((vx, vy) => terrain.getVertexHeight(vx, vy), (x, y) => map.getTile(x, y)!.type);
+  return draw(map.getWidth(), (vx, vy) => terrain.getVertexHeight(vx, vy), (x, y) => map.getTile(x, y)!.type);
 }
 
 /** The untouched map a seed makes, without building a World. */
-export function seedPicture(seed: number, kind: MapKind): Uint8ClampedArray<ArrayBuffer> {
-  const heights = projectTileHeightsToVertexHeights(generateTerrain(MAP_PICTURE_SIZE, MAP_PICTURE_SIZE, seed, kind).elevations);
-  return draw((vx, vy) => heights[vy][vx], () => TileType.GRASS);
+export function seedPicture(seed: number, kind: MapKind, size: MapSize): Uint8ClampedArray<ArrayBuffer> {
+  const heights = projectTileHeightsToVertexHeights(generateTerrain(MAP_SIZES[size], MAP_SIZES[size], seed, kind).elevations);
+  return draw(MAP_SIZES[size], (vx, vy) => heights[vy][vx], () => TileType.GRASS);
 }

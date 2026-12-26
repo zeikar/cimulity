@@ -436,6 +436,22 @@ describe('cities', () => {
     expect(listCities()![0]).toMatchObject({ seed: 7, kind: 'river' });
   });
 
+  it('starts, lists and opens a large map beside a normal one', () => {
+    newCity(7, 'river', 'large');
+    const expected = new World(96, 96, { regenerate: false });
+    expected.regenerateTerrain(7, 'river');
+    expect(heights(getWorld())).toBe(heights(expected));
+    getWorld().setMoney(1234);
+    saveWorld(getWorld());
+    newCity(8);
+    expect(listCities()!.map((c) => [c.number, c.world?.getMap().getWidth()]).sort()).toEqual([[1, 96], [2, 64]]);
+    expect(openCity(1)).toBe(true);
+    // As after a reload of the code, when the World is built from the save again.
+    delete (globalThis as { __cimulityWorldGuard?: string }).__cimulityWorldGuard;
+    expect(getWorld().getMap().getWidth()).toBe(96);
+    expect(getWorld().getMoney()).toBe(1234);
+  });
+
   it('takes a city from before there were kinds for one with lakes, and any other gap for unknown', () => {
     newCity(7);
     newCity(8);
