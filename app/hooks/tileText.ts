@@ -5,7 +5,7 @@ import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
-import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN } from '@/game/core/LandValueMap';
+import { GARDEN_PARK_RADIUS, PARK_EFFECT_BESIDE, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN } from '@/game/core/LandValueMap';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
@@ -88,13 +88,14 @@ function trafficLoss({ congestionPenalty }: TileInfo): string | null {
   return congestionPenalty > 0 ? percentDown(Math.max(0.01, congestionPenalty)) : null;
 }
 
-/** What workplaces nearby do to this land, rounded to nearest: stored as 32-bit floats, a full step can be just below its percent. */
-const workplacePercent = (share: number): string => neededPercent(Math.max(0.01, share));
+/** What workplaces and water nearby do to this land, rounded to nearest: stored as 32-bit floats, a full step can be just below its percent. */
+const nearbyPercent = (share: number): string => neededPercent(Math.max(0.01, share));
 
-function workplaceFacts({ shopGain, industryLoss }: TileInfo): TileText['facts'] {
+function nearbyFacts({ waterGain, shopGain, industryLoss }: TileInfo): TileText['facts'] {
   return [
-    ...(shopGain > 0 ? [{ label: 'Gained from shops', value: workplacePercent(shopGain) }] : []),
-    ...(industryLoss > 0 ? [{ label: 'Lost to industry', value: workplacePercent(industryLoss) }] : []),
+    ...(waterGain > 0 ? [{ label: 'Gained from the shore', value: nearbyPercent(waterGain) }] : []),
+    ...(shopGain > 0 ? [{ label: 'Gained from shops', value: nearbyPercent(shopGain) }] : []),
+    ...(industryLoss > 0 ? [{ label: 'Lost to industry', value: nearbyPercent(industryLoss) }] : []),
   ];
 }
 
@@ -112,11 +113,13 @@ function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuil
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
-  if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${workplacePercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
+  if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${nearbyPercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
   if (type === 'residential' && lotWidth === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
-  if (toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;
+  // Right at the water it would add next to nothing.
+  const helps = info.waterGain < PARK_EFFECT_BESIDE - 0.01;
+  if (helps && toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;
   return 'Better service cover raises it.';
 }
 
@@ -177,7 +180,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
       landValue: graded(full ? 'Land value' : `Land value, ${neededPercent(needed)} needed`, info.landValue, info.landValue >= needed),
     },
     facts: [
-      ...workplaceFacts(info),
+      ...nearbyFacts(info),
       ...(loss === null ? [] : [{ label: 'Lost to traffic', value: loss }]),
       { label: 'Density', value: density < maxDensity ? `${densityName}, up to ${DENSITY_NAMES[maxDensity]}` : densityName },
       { label: 'Lot width', value: `${lotWidth} tile${lotWidth === 1 ? '' : 's'}` },
@@ -250,10 +253,10 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
       facts: [{ label: 'Upkeep', value: `${upkeep} a month` }],
     };
   }
-  if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: 'Roads and tracks cross it. For all else, raise the ground first.' }], checks: null, facts: [] };
+  if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: `Raises land value within ${WATER_RADIUS} tiles, like a park. Roads and tracks cross it; for all else, raise the ground first.` }], checks: null, facts: [] };
   // Workplaces nearby change nothing on land zoned for them, so its value is not what a home there would get.
   const forWork = info.type === TileType.ZONE_COMMERCIAL || info.type === TileType.ZONE_INDUSTRIAL;
-  const facts = [{ label: forWork ? 'Land value' : 'Land value for homes', value: percentDown(info.landValue) }, ...workplaceFacts(info)];
+  const facts = [{ label: forWork ? 'Land value' : 'Land value for homes', value: percentDown(info.landValue) }, ...nearbyFacts(info)];
   if (info.emptyZone !== null) {
     const type = info.type.replace('zone_', '') as BuildingType;
     return { title: `${ZONE_NAMES[type]} zone`, lines: [emptyZoneLine(info.emptyZone, type), ...workplaceLines(type)], checks: null, facts };

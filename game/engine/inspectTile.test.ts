@@ -252,6 +252,18 @@ describe('inspectTile', () => {
     expect(inspectTile(world, behind)).toMatchObject({ shopGain: 0, industryLoss: 0 });
   });
 
+  it('says what water nearby adds, at once when the player makes a lake or fills it up', () => {
+    const world = new World(20, 6, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 19, y: 5 }, world);
+    const gain = () => inspectTile(world, { x: 9, y: 2 })!.waterGain;
+    expect(gain()).toBe(0);
+    executeClick(Tool.TERRAIN_DOWN, { x: 6, y: 2 }, world);
+    const [wet] = [5, 6, 7, 8].filter((x) => world.isWater(x, 2)).slice(-1);
+    expect(gain()).toBeCloseTo(0.25 * (1 - (9 - wet) / 5), 6);
+    executeClick(Tool.TERRAIN_UP, { x: 6, y: 2 }, world);
+    expect(gain()).toBe(0);
+  });
+
   it('reports the service coverage at the STREET CORNER when another footprint cell is clicked', () => {
     // World.tick: "Graded fields (land value, coverage) gate at the STREET CORNER; binary fields
     // (power, water) scan the FOOTPRINT." All four coverage gates read that cell,

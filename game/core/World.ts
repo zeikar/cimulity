@@ -676,7 +676,7 @@ export class World {
       fire: this.getFireCoverageMap(),
       hospital: this.getHospitalCoverageMap(),
       school: this.getSchoolCoverageMap(),
-    }, this.getTrafficMap());
+    }, this.getTrafficMap(), (x, y) => this.isWater(x, y));
     this.landValueDirty = false;
     // Happiness reads land value; refreshing land value invalidates the derived happiness cache.
     this.happinessDirty = true;

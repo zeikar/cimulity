@@ -271,6 +271,26 @@ describe('LandValueMap', () => {
       expect(valueAt(15, ['park'])).toBeGreaterThan(valueAt(15, ['central_station']));
     });
 
+    it('water gives what a park in its place would, reaches 4 tiles whatever the parks do, and the strongest one wins', () => {
+      const map = makeMap(30, 5, []);
+      const lake = (x: number) => x < 3;
+      const values = (parks: number[], garden: boolean, isWater?: (x: number, y: number) => boolean) => {
+        const structures = new StructureMap(30, 5);
+        for (const x of parks) for (let y = 0; y < 5; y++) structures.addStructure({ type: 'park', anchor: { x, y }, footprint: [{ x, y }] });
+        if (garden) structures.addStructure({ type: 'botanical_garden', anchor: { x: 26, y: 1 }, footprint: [{ x: 26, y: 1 }] });
+        const lv = new LandValueMap(30, 5);
+        lv.recompute(map, structures, zeroCoverage(30, 5), noTraffic(30, 5), isWater);
+        return { value: (x: number) => lv.getValue(x, 2), gain: (x: number) => lv.getWaterGain(x, 2) };
+      };
+      const [water, parks] = [values([], false, lake), values([0, 1, 2], false)];
+      for (let x = 0; x < 12; x++) expect(water.value(x)).toBe(parks.value(x));
+      expect([3, 6, 7].map(water.gain)).toEqual([0.2, 0.05, 0].map((gain) => expect.closeTo(gain, 6)));
+      expect(values([], true, lake).value(7)).toBe(0);
+      const both = values([7], false, lake);
+      // x = 3 is beside the water and 4 from the park, x = 6 the other way round.
+      expect([both.value(3), both.gain(3), both.value(6), both.gain(6)]).toEqual([0.2, 0.15, 0.2, 0].map((value) => expect.closeTo(value, 6)));
+    });
+
     it('(d) clamp at 1.0: full coverage already maxes the base, adding a park stays at 1.0', () => {
       // With fullCoverage serviceScore=1.0 everywhere, the base is
       // 0.40*road + 0.10*diversity + 0.50*1.0. At a road tile with 3 zone types nearby

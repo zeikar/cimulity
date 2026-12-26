@@ -220,6 +220,7 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       const convertedDirt = new Set<string>();
       const before = cmd.writes.map(({ vx, vy }) => terrain.getVertexHeight(vx, vy));
       terrain.setPlayerVertexHeights(cmd.writes);
+      landValueInvalidated = true; // It may make a shore, or take one away.
       for (const [i, write] of cmd.writes.entries()) {
         const prevHeight = before[i];
         for (const [tx, ty] of tilesTouchingVertex(write.vx, write.vy, terrain.getWidth(), terrain.getHeight())) {

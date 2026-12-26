@@ -8,7 +8,7 @@ import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { centralStations, isDowntown } from './downtown';
-import { amenityScores, parkRadius, workplaceLots, workplaceScores } from './LandValueMap';
+import { amenityScores, parkRadius, waterScores, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { propagateServiceCoverage } from './serviceCoveragePropagation';
@@ -109,12 +109,12 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
     }
     case 'park':
     case 'central_station': {
-      const [mine, theirs] = groups.map((group) => {
-        const scores = amenityScores(group, width, map.getHeight(), parkRadius(others));
-        return (x: number, y: number) => scores[y * width + x];
-      });
+      const [planned, standing] = groups.map((group) => amenityScores(group, width, map.getHeight(), parkRadius(others)));
+      const shores = waterScores((x, y) => world.isWater(x, y), width, map.getHeight());
+      const mine: Strength = (x, y) => planned[y * width + x];
+      const theirs: Strength = (x, y) => Math.max(standing[y * width + x], shores[y * width + x]);
       if (type === 'park') return compare(world, mine, theirs);
-      // Land that becomes downtown gains even where a park gives it as much land value.
+      // Land that becomes downtown gains even where a park or water gives it as much land value.
       return { ...compare(world, mine, (x, y) => (isDowntown({ iterStructures: () => others }, x, y) ? theirs(x, y) : 0)), fresh: stationLand(world, own).fresh };
     }
     default: {
