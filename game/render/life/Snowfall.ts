@@ -10,8 +10,8 @@ import type { View } from './carTraffic';
 /** Flakes on a million px of the window, and most of all. */
 const MANY = 300;
 const MOST = 900;
-/** Px of the window: in a second down and sideways, the sway, and half the width of a flake. */
-const [DOWN, SIDE, SWAY, HALF] = [46, 10, 7, 2.9];
+/** Px of the window: in a second down and sideways, the sway, and half the width of the picture of a flake. */
+const [DOWN, SIDE, SWAY, HALF] = [46, 10, 7, 4.35];
 const MARGIN = 20;
 
 const share = (i: number, salt: number): number => (decoHash(i, salt, 53) % 10007) / 10007;
@@ -19,11 +19,19 @@ const share = (i: number, salt: number): number => (decoHash(i, salt, 53) % 1000
 const FLAKES = Array.from({ length: MOST }, (_, i) => ({ near: 0.55 + 0.75 * share(i, 1) ** 2, x: share(i, 2), y: share(i, 3), swing: 0.7 + share(i, 4) }));
 const wrap = (n: number, size: number): number => ((n % size) + size) % size;
 
+/** Round a flake, so that it shows before snow and pale pavement as well. */
+const SHADE = [0x5c, 0x74, 0xa0].map((c) => c / 255);
+const SHADE_ALPHA = 0.4;
+
+/** A white dot 7 px in radius, and its shade up to 11 px from the middle. */
 function flakePicture(): Texture {
-  const size = 16;
+  const size = 24;
   const resource = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    resource.fill(255 * Math.min(1, Math.max(0, (size / 2 - 1 - Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2)) / 3.5)), (y * size + x) * 4, (y * size + x + 1) * 4);
+    const away = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2);
+    const white = Math.min(1, Math.max(0, (7 - away) / 3.5));
+    const shade = (1 - white) * SHADE_ALPHA * Math.min(1, Math.max(0, (11 - away) / 5));
+    resource.set([...SHADE.map((c) => 255 * (white + shade * c)), 255 * (white + shade)], (y * size + x) * 4);
   }
   return new Texture({ source: new BufferImageSource({ resource, width: size, height: size, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }) });
 }
