@@ -6,12 +6,16 @@
 import type { GraphicsContext } from 'pixi.js';
 import type { Street } from '@/game/render/streetSides';
 import {
+  POLE_PX,
   STATION_HALL_WALL_PX,
   STATION_TOWER_WALL_PX,
   centralStationFaces,
   onWall,
   wallArch,
   wallBand,
+  type RoundFaces,
+  type StationTower,
+  type TowerTop,
 } from './centralStationGeometry';
 import type { Point } from './massingGeometry';
 import { hash01 } from './buildingKit';
@@ -22,7 +26,7 @@ import { byLamp, inDaylight, inSnow } from './lightPicture';
 import { snowIn } from '../style/seasons';
 import { inShade, ink, LIGHT, OUTLINE_ALPHA } from '../style/tone';
 
-const { wall: WALL, roof: ROOF, trim: TRIM, clock: CLOCK, hand: CLOCK_HAND, glassLit: GLASS_LIT, glassDark: GLASS_DARK } = STATION;
+const { wall: WALL, roof: ROOF, trim: TRIM, clock: CLOCK, hand: CLOCK_HAND, glassLit: GLASS_LIT, glassDark: GLASS_DARK, flag: FLAG } = STATION;
 /** Stone at the foot of the walls, and the glass part of the roof. */
 const PLINTH = inShade(WALL, 0.66);
 const ROOF_GLASS = STATION.roofGlass;
@@ -83,10 +87,53 @@ function platformRoof(ctx: GraphicsContext, wall: ReadonlyArray<Point>): void {
   drawPoly(ctx, [at(0, 5, 0), at(1, 5, 0), at(1, 10, out), at(0, 10, out)], inShade(ROOF, LIGHT.slopeSW));
 }
 
+function drawRound(ctx: GraphicsContext, { all, shade }: RoundFaces, color: number): void {
+  drawPoly(ctx, all, color);
+  fill(ctx, shade, inShade(color, SHADE_LEFT));
+}
+
+function drawLine(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number, width: number): void {
+  ctx.poly(points.flatMap(({ x, y }) => [x, y]), false).stroke({ ...inDaylight(color), width });
+}
+
+function drawTowerTop(ctx: GraphicsContext, top: TowerTop): void {
+  if (top.kind === 'roof') {
+    if (top.spire !== null) {
+      drawLine(ctx, top.spire.pole, ink(TRIM), POLE_PX);
+      drawPoly(ctx, top.spire.cloth, FLAG);
+    }
+    drawPoly(ctx, top.left, inShade(ROOF, SHADE_LEFT));
+    drawPoly(ctx, top.right, ROOF);
+    snow(ctx, top.left, SHADE_LEFT);
+    snow(ctx, top.right, 1);
+    if (top.spire === null) return;
+    const [[, , west], [, east, south]] = [top.left, top.right];
+    drawLine(ctx, [west, south, east], TRIM, 1.5);
+    top.spire.dormers.forEach(({ front, pane }, i) => {
+      const shade = [SHADE_LEFT, SHADE_RIGHT][i];
+      drawPoly(ctx, front, inShade(WALL, shade));
+      // Lit, both pairs would look like four clocks from far away.
+      fill(ctx, pane, inShade(GLASS_DARK, shade));
+    });
+    return;
+  }
+  drawPoly(ctx, top.terrace, TRIM);
+  snow(ctx, top.terrace, 1);
+  drawRound(ctx, top.storey, WALL);
+  for (const { points, inLight } of top.windows) fill(ctx, points, inLight ? GLASS_LIT : PORTAL_GLASS);
+  drawRound(ctx, top.cornice, TRIM);
+  drawRound(ctx, top.dome, ROOF);
+  for (const [points, light] of [[top.snow.all, 1], [top.snow.shade, SHADE_LEFT]] as const) ctx.poly(points.flatMap(({ x, y }) => [x, y])).fill(inSnow(snowIn(light), 0));
+  for (const rib of top.ribs) drawLine(ctx, rib, inShade(ROOF, 0.76), 1);
+  drawRound(ctx, top.lantern, TRIM);
+  drawLine(ctx, top.tip, ink(ROOF), POLE_PX);
+  drawRound(ctx, top.lanternRoof, ROOF);
+}
+
 /** The way in, a tall arch, is in every wall at a street. With the street behind it, one sees the side of the platforms. */
-export function drawCentralStation(ctx: GraphicsContext, structureId: number, street: Street): void {
+export function drawCentralStation(ctx: GraphicsContext, structureId: number, street: Street, kind: StationTower): void {
   ctx.batchMode = 'batch';
-  const { tower, hall } = centralStationFaces();
+  const { tower, hall } = centralStationFaces(kind);
   const windowGlass = (col: number, row: number, shade: number) =>
     hash01(structureId, col, row) < 0.6 ? GLASS_LIT : inShade(GLASS_DARK, shade);
 
@@ -95,13 +142,10 @@ export function drawCentralStation(ctx: GraphicsContext, structureId: number, st
     drawPoly(ctx, wall, inShade(WALL, shade));
     fill(ctx, wallBand(wall, 0, 3), inShade(TRIM, shade));
     fill(ctx, wallBand(wall, 25, 28), inShade(TRIM, shade));
-    fill(ctx, wallBand(wall, STATION_TOWER_WALL_PX - 3, STATION_TOWER_WALL_PX), inShade(PLINTH, shade));
+    fill(ctx, wallBand(wall, STATION_TOWER_WALL_PX[kind] - 3, STATION_TOWER_WALL_PX[kind]), inShade(PLINTH, shade));
     drawOpening(ctx, wall, [0.3, 0.7], [34, 50], 3, inShade(GLASS_DARK, shade), shade);
   }
-  drawPoly(ctx, tower.capLeft, inShade(ROOF, SHADE_LEFT));
-  drawPoly(ctx, tower.capRight, ROOF);
-  snow(ctx, tower.capLeft, SHADE_LEFT);
-  snow(ctx, tower.capRight, 1);
+  drawTowerTop(ctx, tower.top);
   for (const { center, outline, hands } of tower.clocks) {
     drawPoly(ctx, outline, CLOCK);
     for (const tip of hands) {

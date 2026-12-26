@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Mass } from '../visuals/polygon/buildingKit';
-import { STATION_MASSES } from '../visuals/polygon/centralStationGeometry';
+import { STATION_TOWERS, stationMasses } from '../visuals/polygon/centralStationGeometry';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
 import { drawZoneBuilding, type ZoneLook } from '../visuals/polygon/zoneBuildings';
 import { LIFT_PX, SCAFFOLD_DOWN, SCAFFOLD_UP, liftShapes, liftStands, liftsRound, type Lift } from './scaffold';
@@ -64,8 +64,8 @@ describe('liftStands', () => {
     for (let t = 0; t <= 1; t += 0.01) at(t).forEach((stands, i, all) => { if (i > 0 && stands > 0) expect(all[i - 1]).toBeCloseTo(1); });
   });
 
-  it.each([
-    ['Central Station', STATION_MASSES],
+  it.each<[string, readonly Mass[]]>([
+    ...STATION_TOWERS.map((tower) => [`a Central Station with the tower of kind ${tower}`, stationMasses(tower)] as [string, Mass[]]),
     ['the fire station', drawCivicBuilding('fire_station', 1, 'away').masses],
     ['a tower on a tower on a base', [box(0, 0, 3, 3, 18), box(0.5, 0.5, 2.5, 2.5, 45), box(1, 1, 2, 2, 90)]],
   ])('reaches down to the ground also where %s steps in', (_, masses) => {

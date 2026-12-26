@@ -66,6 +66,7 @@ export default defineConfig({
         'game/render/cityView.ts',
         'game/render/streetSides.ts',
         'game/render/structureLook.ts',
+        'game/render/stationTowers.ts',
         'game/render/depthOrder.ts',
         'game/render/buildingPick.ts',
         'game/render/seeThrough.ts',

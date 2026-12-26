@@ -14,7 +14,7 @@ import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import type { Mass } from './visuals/polygon/buildingKit';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
 import { drawLandmark } from './visuals/polygon/landmarks';
-import { STATION_MASSES, centralStationShapes } from './visuals/polygon/centralStationGeometry';
+import { centralStationShapes, stationMasses } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { REJECT_COLOR } from './SelectionRenderer';
 import { drawingKey, lookOf, placeOf, variantOf, type Ghost, type Place, type Placed } from './structureLook';
@@ -70,11 +70,12 @@ function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: 
   return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette, isLandmark: isLandmark(type) };
 }
 
-function draw(type: StructureType, variant: number, { street, ground, landmark }: Place): Drawing {
+function draw(type: StructureType, variant: number, { street, ground, landmark, tower = 'clock' }: Place): Drawing {
   if (type === 'central_station') {
     const faces = new GraphicsContext();
-    drawCentralStation(faces, variant, street);
-    return { faces, shadow: paintShadow(STATION_MASSES), silhouette: silhouetteOf(centralStationShapes()), masses: STATION_MASSES };
+    drawCentralStation(faces, variant, street, tower);
+    const masses = stationMasses(tower);
+    return { faces, shadow: paintShadow(masses), silhouette: silhouetteOf(centralStationShapes(tower)), masses };
   }
   const kit = isLandmark(type) ? drawLandmark(type, landmark) : drawCivicBuilding(type, variant, street, ground);
   // A landmark draws its shadows on its own ground. Of this one only the far end would be seen, as a strip beside that ground.

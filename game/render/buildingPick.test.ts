@@ -111,7 +111,7 @@ describe('picking what the renderers have drawn', () => {
     addStructure('central_station', 6, 6);
     render();
     const origin = above(6, 6, 0);
-    for (const { center } of centralStationFaces().tower.clocks) {
+    for (const { center } of centralStationFaces('clock').tower.clocks) {
       expect(pick({ x: origin.x + center.x, y: origin.y + center.y })).toEqual({ x: 6, y: 6 });
     }
     expect(pick(above(7.6, 6.35, 80))).toBeNull();
