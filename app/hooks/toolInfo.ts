@@ -43,7 +43,7 @@ export interface ToolInfo {
   description: (city: ToolCity) => string;
   /** Of a building: what it does, as the description says it after the price. */
   effect?: (city: ToolCity) => string;
-  /** The last sentence of the description, which gives way to what the place under the pointer has to say. */
+  /** The last sentence of the description, which gives way to what the place under the pointer has to say, and to the hint on a touch screen. */
   more?: (city: ToolCity) => string;
 }
 
@@ -117,7 +117,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.HOSPITAL]: service(Tool.HOSPITAL, 'Hospital'),
   [Tool.SCHOOL]: service(Tool.SCHOOL, 'School'),
   [Tool.PARK]: building(Tool.PARK, 'Park', ({ landmarks }) => `Raises land value within ${landmarks.includes('botanical_garden') ? GARDEN_PARK_RADIUS : PARK_RADIUS} tiles.`),
-  [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`), short: 'Station' },
+  [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles.`, () => 'Fully grown buildings there can grow denser.'), short: 'Station' },
   [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => `Parks then reach ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`), short: 'Garden' },
   [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),

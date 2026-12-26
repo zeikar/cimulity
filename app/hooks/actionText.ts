@@ -227,6 +227,8 @@ export interface StripText {
   tone: 'plain' | 'warn' | 'bad';
   /** Begins with the name of the tool, which the strip sets in bold. */
   text: string;
+  /** The end of the description where there is a mouse. On a touch screen two lines have no room for it and `touchHint`. */
+  mouseText?: string;
   /** Follows the description on a touch screen. */
   touchHint?: string;
 }
@@ -237,7 +239,7 @@ export type StripCity = ToolCity & Pick<TickUpdate, 'money' | 'missingForNext'>;
 /** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map, and `reach` what that would reach. */
 export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null, view: DataView = 'none', reach: Reach | null = null): StripText | null {
   if (tool === Tool.SELECT) return null;
-  const { name, cost, upkeep, description } = TOOL_INFO[tool];
+  const { name, cost, upkeep, description, effect, more } = TOOL_INFO[tool];
   if (lockedText !== null && isLandmark(tool)) {
     // What a landmark gives is worth knowing before it is earned and paid for. But a sentence that names missing buildings, as in a City, already takes both lines of a phone.
     const full = city.milestone === METROPOLIS - 1 && city.missingForNext.length > 0;
@@ -255,14 +257,19 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
     if (refusal !== null) return { tone: idle ? 'warn' : 'bad', text: `${name} ${refusal}` };
     if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };
   }
-  if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${isLandmark(tool) ? description(city) : `${priceText(cost(city), upkeep)}.`} You have ${formatNumber(city.money)}.`, touchHint: touchHint(tool) };
+  if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${isLandmark(tool) ? description(city) : `${priceText(cost(city), upkeep)}.`} You have ${formatNumber(city.money)}.`, touchHint: isPlaced(tool) ? undefined : touchHint(tool) };
+  if (more) return { tone: 'plain', text: `${name} ${priceText(cost(city), upkeep)}. ${effect!(city)}`, mouseText: more(city), touchHint: touchHint(tool) };
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };
 }
 
-/** One finger builds with some tools and moves the map with the others, which need no hint. */
-function touchHint(tool: Tool): string | undefined {
+/** A building that a tap places, and not a drag. */
+const isPlaced = (tool: Tool) => TOOL_INFO[tool].group === 'Buildings' && tool !== Tool.PARK;
+
+/** Two fingers move the map with every tool, but only where one finger builds is it hard to guess. */
+function touchHint(tool: Tool): string {
   const { group } = TOOL_INFO[tool];
-  if (group === 'Select' || (group === 'Buildings' && tool !== Tool.PARK)) return undefined;
+  // A lifted finger builds, so the look at what the place would give must come before.
+  if (isPlaced(tool)) return 'Hold to look, slide away to cancel.';
   // With no pointer over the map, nothing else says before a tap that it changes the neighbours too.
   return `${group === 'Bulldoze' ? 'Drag clears a box. ' : group === 'Terrain' ? 'A tap changes up to 9 tiles. ' : ''}Two fingers move the map.`;
 }

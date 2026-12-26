@@ -16,6 +16,7 @@ export function ToolStrip({ tool, city, action, lockedText, view, services }: { 
     <p className={`sheet pointer-events-auto px-3 py-1.5 text-[13px] max-sm:w-full max-sm:rounded-t-xl max-sm:pb-1.5 sm:rounded-xl ${TONES[strip.tone]}`}>
       <strong className="text-ink">{name}</strong>
       {strip.text.slice(name.length)}
+      {strip.mouseText && <span className="pointer-coarse:hidden"> {strip.mouseText}</span>}
       {strip.touchHint && <span className="hidden pointer-coarse:inline"> {strip.touchHint}</span>}
     </p>
   );

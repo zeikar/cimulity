@@ -30,12 +30,14 @@ describe('stripText', () => {
   });
 
   it('names and describes every other tool', () => {
-    for (const tool of TOOLS) expect(stripText(tool, NEW, null, null)).toMatchObject({ tone: 'plain', text: `${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description(NEW)}` });
+    for (const tool of TOOLS) expect(stripText(tool, NEW, null, null)).toMatchObject({ tone: 'plain' });
+    const full = (tool: Tool) => { const { text, mouseText } = stripText(tool, NEW, null, null)!; return mouseText ? `${text} ${mouseText}` : text; };
+    for (const tool of TOOLS) expect(full(tool)).toBe(`${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description(NEW)}`);
     expect(stripText(Tool.ROAD, NEW, null, null)?.text).toBe('Road 10 a tile, then 2 a month. Drag a street; it carries power, water and services.');
   });
 
   it('quotes the price the next Central Station has now', () => {
-    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 1, money: 12_000 }, null, null)?.text).toBe('Central Station 12,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.');
+    expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 1, money: 12_000 }, null, null)).toMatchObject({ text: 'Central Station 12,000, then 600 a month. Halves traffic within 8 tiles.', mouseText: 'Fully grown buildings there can grow denser.' });
     expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 36,000, then 600 a month.');
   });
 
@@ -318,7 +320,7 @@ describe('stripText', () => {
       [Tool.SCHOOL, 0, 30, 'School 800, then 160 a month. All buildings in reach have it already.'],
       [Tool.HOSPITAL, 0, 0, 'Hospital 800, then 160 a month. Buildings need it to grow past level 1. No building in reach yet.'],
     ])('says of %s how many of those in reach gain: %i, and %i have it', (tool, gain, have, text) => {
-      expect(over(tool, reach(gain, have), { cost: TOOL_INFO[tool].cost(NEW) })).toEqual({ tone: 'plain', text });
+      expect(over(tool, reach(gain, have), { cost: TOOL_INFO[tool].cost(NEW) })).toMatchObject({ tone: 'plain', text });
     });
 
     it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
@@ -396,11 +398,24 @@ describe('stripText', () => {
 describe('touch hint', () => {
   const hint = (tool: Tool) => stripText(tool, NEW, null, null)?.touchHint;
 
-  it('names the two-finger move for the tools that build by dragging', () => {
-    for (const tool of TOOLS) expect(hint(tool) === undefined, tool).toBe(TOOL_INFO[tool].group === 'Buildings' && tool !== Tool.PARK);
+  it('names the two-finger move for the tools that build by dragging, and for the others how to look before the finger builds', () => {
+    for (const tool of TOOLS) expect(hint(tool), tool).toMatch(TOOL_INFO[tool].group === 'Buildings' && tool !== Tool.PARK ? /^Hold to look, slide away to cancel\.$/ : /Two fingers move the map\.$/);
     expect(hint(Tool.ROAD)).toBe('Two fingers move the map.');
     expect(hint(Tool.TERRAIN_UP)).toBe('A tap changes up to 9 tiles. Two fingers move the map.');
     expect(hint(Tool.BULLDOZE)).toBe('Drag clears a box. Two fingers move the map.');
+  });
+
+  it('of a building fits two lines of a phone, because it takes the place of the last sentence', () => {
+    const rich = { ...NEW, centralStations: 4, milestone: 4, money: 10_000_000 };
+    for (const tool of TOOLS.filter((tool) => TOOL_INFO[tool].group === 'Buildings')) {
+      const { text, touchHint } = stripText(tool, rich, null, null)!;
+      expect(`${text} ${touchHint}`.length, tool).toBeLessThanOrEqual(119);
+    }
+    expect(stripText(Tool.POLICE_STATION, NEW, null, null)).toEqual({
+      tone: 'plain', text: 'Police 800, then 160 a month. Buildings need it to grow past level 1.', mouseText: 'Reaches 18 tiles along the road.', touchHint: 'Hold to look, slide away to cancel.',
+    });
+    // Too dear to be placed, so a lifted finger builds nothing.
+    expect(stripText(Tool.POLICE_STATION, { ...NEW, money: 500 }, null, null)?.touchHint).toBeUndefined();
   });
 
   it('gives way to what a drag will cost', () => {
