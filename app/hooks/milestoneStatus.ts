@@ -46,7 +46,7 @@ const PROBLEM_ADVICE_FROM = 2;
 const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them.',
   `Put a park on a garden in the middle of a built-up block. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back.`,
-  'Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare. Tall buildings cost more to serve. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
+  'Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further station costs three times as much. Join two with Rail, one near homes and one near jobs: people leave the roads for the train and pay a fare. Tall buildings cost more to serve. Stats now lets you choose the tax: Low grows the city faster, High saves money faster.',
   `Earn a landmark and its button appears. The Garden asks for parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents, and then every park reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}. The Sky Tower asks for ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers, and buildings near it grow denser. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations. Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`,
 ];
 

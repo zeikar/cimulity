@@ -115,7 +115,7 @@ function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
   if (!joins) return 'It joins no two stations yet.';
   if (more === 0) return 'No more people would take the train.';
   const one = more === 1;
-  return `${morePeople(more)} ${one ? 'takes' : 'take'} the train and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
+  return `${morePeople(more)} ${one ? 'leaves' : 'leave'} the roads and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
 }
 
 /** What the line on the map means in Traffic (ReachRenderer), or why it does not help. */
