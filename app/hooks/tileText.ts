@@ -112,7 +112,7 @@ function landValueHint(info: TileInfo, { type, lotWidth }: TileBuildingInfo, nee
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
-  if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${workplacePercent(info.industryLoss)} of it: build industry further away.`;
+  if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${workplacePercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing.
   if (type === 'residential' && lotWidth === 1 && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';

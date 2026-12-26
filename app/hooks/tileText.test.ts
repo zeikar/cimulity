@@ -129,7 +129,7 @@ describe('tileText on a building', () => {
   it('names what is missing by itself: traffic, then industry, then a shop, before a park', () => {
     const hint = (tile: Partial<TileInfo>, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], building, tile)).text;
     expect(hint({ landValue: 0.58, congestionPenalty: 0.08, industryLoss: 0.08 })).toMatch(/Traffic takes 8% of it: add a second road\.$/);
-    expect(hint({ landValue: 0.61, congestionPenalty: 0.03, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: build industry further away.');
+    expect(hint({ landValue: 0.61, congestionPenalty: 0.03, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: zone that land for homes, or drag Bulldoze over all of it.');
     expect(hint({ landValue: 0.58, industryLoss: 0.06 })).toBe('Not growing. Level 4 needs 65% land value. A shop right beside it raises it.');
     expect(hint({ landValue: 0.62, shopGain: 0.04 })).toMatch(/A shop right beside it raises it\.$/);
     // The four points that a nearer shop would add, or all eight, are not enough here.
@@ -151,7 +151,7 @@ describe('tileText on a building', () => {
   it.each([[230, false], [250, true]])('names industry right beside the home only if moving it is enough, although the mix of zones goes with it (cover %i)', (cover, enough) => {
     expect(servedHome(cover, ['residential', 8, 3]).landValue >= 0.85).toBe(enough);
     const { text } = line(servedHome(cover, ['residential', 8, 3], ['industrial', 7, 3]));
-    expect(text).toContain(enough ? 'Industry within 4 tiles takes 8% of it: build industry further away.' : 'A shop right beside it');
+    expect(text).toContain(enough ? 'Industry within 4 tiles takes 8% of it: zone that land for homes, or drag Bulldoze over all of it.' : 'A shop right beside it');
   });
 
   it('asks less land value of industry', () => {
