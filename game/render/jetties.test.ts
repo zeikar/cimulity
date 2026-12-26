@@ -69,6 +69,21 @@ describe('jettiesOf', () => {
     expect(jettiesIn(world)).toEqual(all);
   });
 
+  it('has one at most on each tile of open water, also in the corners and narrows of a lake', () => {
+    const targets = (jetties: readonly Jetty[]) => jetties.map(({ x, y, way }) => `${x + way.x},${y + way.y}`);
+    let shared = 0;
+    for (let size = 1; size <= 12; size++) for (let from = 8; from < 14; from++) {
+      const world = new World(SIZE, SIZE, { regenerate: false });
+      for (let y = from; y <= from + size; y++) for (let x = from; x <= from + size; x++) world.getTerrain().unsafeSetVertexHeight(x, y, 0);
+      for (let i = from; i < from + size; i++) for (const [x, y] of [[i, from - 2], [i, from + size + 1], [from - 2, i], [from + size + 1, i]]) build(world, x, y);
+      const landings = targets(landingsOf(world));
+      const all = targets(jettiesIn(world));
+      shared += landings.length - new Set(landings).size;
+      expect([...new Set(landings)].sort()).toEqual([...all].sort());
+    }
+    expect(shared).toBeGreaterThan(0);
+  });
+
   it('has none on a stream without open water', () => {
     const world = new World(SIZE, SIZE, { regenerate: false });
     for (let x = 0; x <= SIZE; x++) world.getTerrain().unsafeSetVertexHeight(x, 20, 0);

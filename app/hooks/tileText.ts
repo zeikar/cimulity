@@ -5,7 +5,7 @@ import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
-import { GARDEN_PARK_RADIUS, PARK_EFFECT_BESIDE, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN } from '@/game/core/LandValueMap';
+import { GARDEN_PARK_RADIUS, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN, parkEffectBeside } from '@/game/core/LandValueMap';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
@@ -117,8 +117,8 @@ function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuil
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
   if (type === 'residential' && lotWidth === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
-  // Right at the water it would add next to nothing.
-  const helps = info.waterGain < PARK_EFFECT_BESIDE - 0.01;
+  // Right beside water or another park it would add next to nothing.
+  const helps = info.amenityGain < parkEffectBeside(info.parkRadius) - 0.02;
   if (helps && toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;
   return 'Better service cover raises it.';
 }

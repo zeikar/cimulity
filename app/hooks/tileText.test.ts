@@ -20,7 +20,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, waterGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
 };
 
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
@@ -137,9 +137,10 @@ describe('tileText on a building', () => {
     expect(hint({ landValue: 0.6, shopGain: 0.04 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56 })).toMatch(/A park within 4 tiles raises it\.$/);
     expect(hint({ landValue: 0.56, parkRadius: 6 })).toMatch(/A park within 6 tiles raises it\.$/);
-    // Right at the water a park beside it would add nothing.
-    expect(hint({ landValue: 0.56, waterGain: 0.2 })).toMatch(/Better service cover raises it\.$/);
-    expect(hint({ landValue: 0.56, waterGain: 0.15 })).toMatch(/A park within 4 tiles raises it\.$/);
+    // Right at the water or another park one more would add nothing; with a Botanical Garden, beside water, hardly anything.
+    expect(hint({ landValue: 0.56, amenityGain: 0.2 })).toMatch(/Better service cover raises it\.$/);
+    expect(hint({ landValue: 0.56, amenityGain: 0.2, parkRadius: 6 })).toMatch(/Better service cover raises it\.$/);
+    expect(hint({ landValue: 0.56, amenityGain: 0.15 })).toMatch(/A park within 4 tiles raises it\.$/);
     // Nor does anyone pull down a neighbour for it.
     expect(hint({ landValue: 0.62 }, { roomForShop: false })).toMatch(/A park within 4 tiles raises it\.$/);
     // Workplaces gain nothing from a shop.

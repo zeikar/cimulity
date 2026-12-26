@@ -49,13 +49,14 @@ export function landingsOf(world: World): Jetty[] {
   return landings;
 }
 
-/** Those of the landings where people live and nothing is in the way. */
+/** Those of the landings where people live and nothing is in the way, not even another jetty: in a corner or a narrow channel two can lead to the same tile. */
 export function jettiesOf(world: World, landings: readonly Jetty[]): Jetty[] {
   const { isOpen } = watersOf(world);
   const map = world.getMap();
   const isFree = (x: number, y: number) => !world.isBridge(x, y) && !world.getRails().has(x, y);
 
-  return landings.filter(({ x, y, way }) => {
+  const taken = new Set<string>();
+  const isWanted = ({ x, y, way }: Jetty): boolean => {
     // Beside a bridge there is no room for the boat.
     if (!isOpen(x + way.x, y + way.y) || ![-1, 0, 1].every((side) => {
       const [bx, by] = [x - side * way.y, y + side * way.x];
@@ -68,6 +69,12 @@ export function jettiesOf(world: World, landings: readonly Jetty[]): Jetty[] {
       if (world.isWater(hx, hy) || world.getStructureMap().getStructureAt(hx, hy) !== null) return false;
     }
     return false;
+  };
+  return landings.filter((landing) => {
+    const ahead = `${landing.x + landing.way.x},${landing.y + landing.way.y}`;
+    if (taken.has(ahead) || !isWanted(landing)) return false;
+    taken.add(ahead);
+    return true;
   });
 }
 

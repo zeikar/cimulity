@@ -72,8 +72,8 @@ const WORKPLACE_EFFECT_MAX = 0.10; // tunable
 export const ZONE_KIND_GAIN = DIVERSITY_WEIGHT / 3;
 /** What a shop right beside a home gives it, and industry there takes. */
 export const WORKPLACE_EFFECT_BESIDE =WORKPLACE_EFFECT_MAX * (1 - 1 / (WORKPLACE_RADIUS + 1));
-/** What a park or water right beside a building gives it. */
-export const PARK_EFFECT_BESIDE = PARK_BOOST_MAX * (1 - 1 / (PARK_RADIUS + 1));
+/** What a park right beside a building gives it, where parks reach `radius` tiles. */
+export const parkEffectBeside = (radius: number): number => PARK_BOOST_MAX * (1 - 1 / (radius + 1));
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
@@ -136,6 +136,7 @@ export class LandValueMap {
   private readonly congestionPenalties: Float32Array;
   private readonly industryLosses: Float32Array;
   private readonly shopGains: Float32Array;
+  private readonly amenityGains: Float32Array;
   private readonly waterGains: Float32Array;
   private readonly valuesBeforeLosses: Float32Array;
 
@@ -146,6 +147,7 @@ export class LandValueMap {
     this.congestionPenalties = new Float32Array(width * height);
     this.industryLosses = new Float32Array(width * height);
     this.shopGains = new Float32Array(width * height);
+    this.amenityGains = new Float32Array(width * height);
     this.waterGains = new Float32Array(width * height);
     this.valuesBeforeLosses = new Float32Array(width * height);
   }
@@ -258,8 +260,9 @@ export class LandValueMap {
         const shop = forHomes ? WORKPLACE_EFFECT_MAX * shopScores[ty * w + tx] : 0;
         const industry = forHomes ? WORKPLACE_EFFECT_MAX * industryScores[ty * w + tx] : 0;
 
-        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + PARK_BOOST_MAX * Math.max(amenities[ty * w + tx], shores[ty * w + tx]) + shop;
-        const byWater = PARK_BOOST_MAX * Math.max(0, shores[ty * w + tx] - amenities[ty * w + tx]);
+        const amenity = PARK_BOOST_MAX * Math.max(amenities[ty * w + tx], shores[ty * w + tx]);
+        const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + amenity + shop;
+        const byWater = amenity - PARK_BOOST_MAX * amenities[ty * w + tx];
         const congested = base - CONGESTION_PENALTY_MAX * congestionScore;
         // All clamps run over the SAME base so the reported gain and losses can never disagree
         // with the stored value: on a tile whose base already exceeds 1 the upper clamp
@@ -271,6 +274,7 @@ export class LandValueMap {
         this.congestionPenalties[ty * w + tx] = beforeLosses - afterTraffic;
         this.industryLosses[ty * w + tx] = afterTraffic - combined;
         this.shopGains[ty * w + tx] = beforeLosses - clamp01(base - shop);
+        this.amenityGains[ty * w + tx] = amenity;
         this.waterGains[ty * w + tx] = beforeLosses - clamp01(base - byWater);
         this.valuesBeforeLosses[ty * w + tx] = beforeLosses;
       }
@@ -315,6 +319,12 @@ export class LandValueMap {
   getShopGain(x: number, y: number): number {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
     return this.shopGains[y * this.width + x];
+  }
+
+  /** The points of the strongest park, water or station at (x, y), before the clamp: a new park only helps where it gives more. 0 out of bounds. */
+  getAmenityGain(x: number, y: number): number {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
+    return this.amenityGains[y * this.width + x];
   }
 
   /** The land-value points that water actually adds at (x, y) to what parks and stations give, before any loss. 0 out of bounds. */

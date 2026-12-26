@@ -22,7 +22,7 @@ import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDo
 
 /** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
 const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
-const ZONE_BLOCKS_AT_CITY = 'Zone more blocks, on the hills too, and Raise the shores.';
+const ZONE_BLOCKS_AT_CITY = 'Zone more blocks, on the hills and at the water too.';
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
 /** Where no block fits any more. */
 const FILL_GAPS = 'Little land is left: zone the gaps, and put parks near homes with none.';

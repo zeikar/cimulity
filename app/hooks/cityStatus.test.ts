@@ -755,7 +755,7 @@ describe('the unhappy advice', () => {
 
   // From City on, zoned land left over on a slope changes nothing here.
   it.each([[1, false], [3, false], [1, true], [3, true]])('stays while the slowdown comes and goes, with a look every %i ticks, a zoned slope left over: %s', (step, leftover) => {
-    expect(adviceOver600Ticks(step, leftover)).toEqual([MORE_JOBS, MORE_HOMES, 'Zone more blocks, on the hills too, and Raise the shores.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
+    expect(adviceOver600Ticks(step, leftover)).toEqual([MORE_JOBS, MORE_HOMES, 'Zone more blocks, on the hills and at the water too.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
   });
 
   it('keeps its part while others cost more for a moment, but drops the tax as soon as it can no longer be cut', () => {
