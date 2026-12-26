@@ -277,6 +277,9 @@ export function deckShapes(tile: TrackTile): Shape[] {
   return shapes;
 }
 
+/** The middle of the deck as it is drawn, from end to end. */
+export const middleLine = ({ points }: TrackTile): Point[] => points.map((point) => beside(point, 0));
+
 /** Snow on both sides of the track, clear but in winter. */
 export function snowShapes({ points }: TrackTile): Shape[] {
   return [-1, 1].map((side) => {

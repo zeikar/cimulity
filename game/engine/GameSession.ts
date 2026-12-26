@@ -8,6 +8,7 @@
 
 import { PixiApp, isWebGLSupported } from '../render/PixiApp';
 import { LOW_VIEWS, type DataView } from '../render/dataView';
+import { distanceToDeck, type DrawnDeck } from '../render/buildingPick';
 import type { GridGround } from '../render/gridLines';
 import type { Direction } from '../render/turn';
 import { DAYTIME, SEASON, type Daytime, type SeasonChoice } from '../storedChoice';
@@ -108,31 +109,52 @@ export function meantByDrawn(tool: Tool, drawn: TileCoord | null, world: World):
   return tool === Tool.RAIL && world.getMap().getTile(drawn.x, drawn.y)?.type === TileType.CENTRAL_STATION ? drawn : null;
 }
 
-/** A second click or tap this near to the first, in screen px, is meant for the same thing; two taps of a finger are easily this far apart. */
+/** A second click or tap this near to a deck that went, in screen px, is meant for the same thing; two taps of a finger are easily this far apart. */
 const SAME_PLACE_PX = 24;
 
 /**
- * Remembers the deck that Bulldoze pointed at. Once its track is gone, the same place on the map still means that tile
- * until the pointer has been elsewhere: a double click would otherwise also take the building drawn behind the track.
+ * Remembers the decks that Bulldoze took. Where one was drawn still means its tile until the pointer has been away from
+ * all of them: a double click, or the same drag again, would otherwise also take what is drawn behind the track.
  */
 export class DeckHold {
-  private last: { point: ScreenCoord; tile: TileCoord } | null = null;
+  private decks: DrawnDeck[] = [];
+  /** The last place that Bulldoze was asked about and the one that was last pressed, with what it meant there. */
+  private last: { point: ScreenCoord; tile: TileCoord | null } | null = null;
+  private pressed: typeof this.last = null;
+  /** Where clicks and drags began and ended on one of the decks: the rim of a platform is far from the middle of its deck. */
+  private ends: ScreenCoord[] = [];
 
-  pick(tool: Tool, meant: TileCoord | null, point: ScreenCoord, zoom: number, world: World): TileCoord | null {
-    if (tool !== Tool.BULLDOZE) return meant;
-    if (meant !== null) this.last = { point, tile: meant };
-    else if (this.last) {
-      const { point: before, tile } = this.last;
-      const near = Math.hypot(point.x - before.x, point.y - before.y) * zoom < SAME_PLACE_PX;
-      if (near && !world.getRails().has(tile.x, tile.y)) return tile;
-      this.last = null;
+  /** The place that was asked about just now is where a click or drag begins. */
+  press(): void {
+    this.pressed = this.last;
+  }
+
+  /** Call it after each action of Bulldoze, before the next frame. */
+  keep(gone: ReadonlyArray<DrawnDeck>): void {
+    this.decks.push(...gone);
+    for (const end of [this.pressed, this.last]) {
+      if (gone.some(({ tile }) => tile.x === end?.tile?.x && tile.y === end.tile.y)) this.ends.push(end!.point);
     }
+  }
+
+  /** What `tool` means at `point`: for Bulldoze a deck that was drawn there, unless another one still is. */
+  pick(tool: Tool, meant: TileCoord | null, point: ScreenCoord, zoom: number): TileCoord | null {
+    if (tool !== Tool.BULLDOZE) return meant;
+    this.last = { point, tile: meant };
+    if (this.decks.length === 0) return meant;
+    const near = this.decks
+      .map((deck) => ({ tile: deck.tile, distance: distanceToDeck(deck, point) }))
+      .reduce((best, deck) => (deck.distance < best.distance ? deck : best));
+    const fromEnd = Math.min(...this.ends.map(({ x, y }) => Math.hypot(point.x - x, point.y - y)));
+    if (Math.min(near.distance, fromEnd) * zoom < SAME_PLACE_PX) return meant ?? near.tile;
+    this.forget();
     return meant;
   }
 
-  /** The map was turned, so the place is a point of the old picture. */
+  /** Another tool is in hand, or the map was turned, so the places are those of the old picture. */
   forget(): void {
-    this.last = null;
+    this.decks = [];
+    this.ends = [];
   }
 }
 
@@ -378,6 +400,7 @@ export class GameSession {
     // React hands back a tool chosen by keyboard, and by then a drag with it may have begun.
     if (tool === this.toolManager.getCurrentTool()) return;
     this.toolManager.setTool(tool);
+    this.deckHold.forget();
     this.pixiApp?.setGrid(gridFor(tool));
     this.pointerHandler?.dropAction();
     this.clearPlan();
@@ -508,6 +531,7 @@ export class GameSession {
     const result = execute(tool);
     this.markIfChanged(tool, result);
     const changed = result.changedTiles.length > 0;
+    if (tool === Tool.BULLDOZE) this.deckHold.keep(this.pixiApp?.goneDecks() ?? []);
     if (changed) {
       // The next click on the same tile shapes the land again, so it needs its price.
       if (shapesLand(tool)) this.showPlan(end, end);
@@ -890,6 +914,7 @@ export class GameSession {
         pixiApp.setHoverTile(end);
         return built;
       },
+      onPress: () => this.deckHold.press(),
       onDragPreview: (start, end) => this.showPlan(start, end),
       dragPans: () => {
         const tool = this.toolManager.getCurrentTool();
@@ -897,7 +922,7 @@ export class GameSession {
       },
       pick: (point) => {
         const tool = this.toolManager.getCurrentTool();
-        return this.deckHold.pick(tool, meantByDrawn(tool, pixiApp.pickDrawn(point), world), point, camera.getZoom(), world) ?? pixiApp.pickGround(point);
+        return this.deckHold.pick(tool, meantByDrawn(tool, pixiApp.pickDrawn(point), world), point, camera.getZoom()) ?? pixiApp.pickGround(point);
       },
       onCameraMove: () => pixiApp.notifyCameraUpdate(),
     });

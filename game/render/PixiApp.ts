@@ -43,7 +43,7 @@ import { ISO_CONFIG, screenToTileRaw, tileToScreen, tileToScreenWithHeight } fro
 import { groundAt, seenFrom, type BuildingView, type CityView } from './cityView';
 import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
-import { frontmostAt } from './buildingPick';
+import { frontmostAt, type DrawnDeck } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, repaintPictures, showOwnLights, showWaterFrame } from './visuals/polygon/faceTexture';
@@ -606,6 +606,11 @@ export class PixiApp {
     const { x, y } = this.turn.coreTile(tile);
     const { x: ownX, y: ownY } = this.world.getMap().getBuildings().getBuildingAt(x, y)?.structureRect ?? this.world.getStructureMap().getStructureAt(x, y)?.anchor ?? { x, y };
     return { x: ownX, y: ownY };
+  }
+
+  /** Decks that the action before this frame took, by their tiles of core; see RailRenderer. */
+  goneDecks(): DrawnDeck[] {
+    return (this.railRenderer?.goneDecks(this.city) ?? []).map((deck) => ({ ...deck, tile: this.turn.coreTile(deck.tile) }));
   }
 
   /** Tile of the ground at `point` in world px, whatever stands in front of it, or null beyond the edge of the map. */

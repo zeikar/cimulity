@@ -11,13 +11,13 @@ import { railLines } from '../core/railway';
 import { TileType } from '../core/Tile';
 import { coreOf, turnOf, type CityView } from './cityView';
 import type { TileCoord } from '../types/coordinates';
-import { silhouetteOf, type PickTarget, type Silhouette } from './buildingPick';
+import { silhouetteOf, type DrawnDeck, type PickTarget, type Silhouette } from './buildingPick';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { NO_DATA_COLOR } from './dataViewColors';
 import type { DepthOrder } from './depthOrder';
 import { trainRun, type TrainRun } from './life/trainRun';
 import {
-  deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, snowShapes, trackShadow, turnedTrack, type Gate,
+  deckShapes, gateShapes, hasPillar, layTrack, middleLine, pillarShapes, plainDeckShapes, pierShapes, platformShapes, snowShapes, trackShadow, turnedTrack, type Gate,
 } from './railGeometry';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/style/tone';
@@ -34,6 +34,7 @@ export class RailRenderer {
   private gates: { gate: Gate; body: Graphics }[] = [];
   /** The decks and gatehouses for picking, back to front. */
   private picks: { silhouette: Silhouette; tile: TileCoord; body: Graphics }[] = [];
+  private decks: DrawnDeck[] = [];
   private runs: TrainRun[] = [];
   private depthRevision = -1;
   private railRevision = -1;
@@ -57,6 +58,11 @@ export class RailRenderer {
       const stands = world.getRails().has(tile.x, tile.y) || world.getStructureMap().getStructureAt(tile.x, tile.y) !== null;
       if (stands) yield { silhouette, at: body.position, z: body.zIndex, tile };
     }
+  }
+
+  /** The decks that are still drawn although their track is gone: until the next frame, those that an action just took. */
+  goneDecks(world: CityView): DrawnDeck[] {
+    return this.decks.filter(({ tile }) => !world.getRails().has(tile.x, tile.y));
   }
 
   /** Call it once the draw order of the frame is known. */
@@ -103,7 +109,9 @@ export class RailRenderer {
         if (viewing) pillars.alpha = decks.alpha = VIEW_ALPHA;
         for (const { tile, platforms } of inLayer) {
           const shapes = [...deckShapes(tile), ...platforms.flatMap((platform) => platformShapes(platform, true))];
-          this.picks.push({ silhouette: silhouetteOf(shapes), tile: { x: tile.x, y: tile.y }, body: decks });
+          const drawn = { silhouette: silhouetteOf(shapes), tile: { x: tile.x, y: tile.y } };
+          this.picks.push({ ...drawn, body: decks });
+          this.decks.push({ ...drawn, line: middleLine(tile) });
         }
       }
       for (const gate of tracks.flatMap((track) => track.gates)) {
@@ -149,6 +157,7 @@ export class RailRenderer {
     this.drawn = [];
     this.gates = [];
     this.picks = [];
+    this.decks = [];
   }
 
   destroy(): void {
