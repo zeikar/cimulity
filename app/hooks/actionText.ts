@@ -239,7 +239,7 @@ export type StripCity = ToolCity & Pick<TickUpdate, 'money' | 'missingForNext'>;
 /** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map, and `reach` what that would reach. */
 export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null, view: DataView = 'none', reach: Reach | null = null): StripText | null {
   if (tool === Tool.SELECT) return null;
-  const { name, cost, upkeep, description, effect, more } = TOOL_INFO[tool];
+  const { name, cost, upkeep, description, effect: gives, more } = TOOL_INFO[tool];
   if (lockedText !== null && isLandmark(tool)) {
     // What a landmark gives is worth knowing before it is earned and paid for. But a sentence that names missing buildings, as in a City, already takes both lines of a phone.
     const full = city.milestone === METROPOLIS - 1 && city.missingForNext.length > 0;
@@ -258,7 +258,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
     if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };
   }
   if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${isLandmark(tool) ? description(city) : `${priceText(cost(city), upkeep)}.`} You have ${formatNumber(city.money)}.`, touchHint: isPlaced(tool) ? undefined : touchHint(tool) };
-  if (more) return { tone: 'plain', text: `${name} ${priceText(cost(city), upkeep)}. ${effect!(city)}`, mouseText: more(city), touchHint: touchHint(tool) };
+  if (more) return { tone: 'plain', text: `${name} ${priceText(cost(city), upkeep)}. ${gives!(city)}`, mouseText: more(city), touchHint: touchHint(tool) };
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };
 }
 

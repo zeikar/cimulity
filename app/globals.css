@@ -123,7 +123,7 @@
 /* The home screen has its text beside the picture of the city, not below it. HomeScreen chooses the picture by the same query. */
 @custom-variant beside (@media (width >= 40rem) and (min-aspect-ratio: 1/1));
 
-/* Side panels with room for a button above the other. */
+/* Side panels with room for one button above the other. */
 @custom-variant tall-beside (@media (width >= 40rem) and (height >= 31rem));
 
 /* The same as `beside` with room to spare, which larger text and pictures fill. */

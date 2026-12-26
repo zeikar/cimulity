@@ -312,15 +312,15 @@ describe('stripText', () => {
     const reach = (gain: number, have: number): Reach => ({ harms: false, gains: [], shared: [], buildings: new Set(Array(gain).keys()), served: new Set([...Array(have).keys()].map((id) => gain + id)) });
     const over = (tool: Tool, r: Reach, fields: Partial<ActionPlan> = {}) => stripText(tool, NEW, plan(tool, { cost: 800, money: 20_000, ...fields }), null, 'none', r);
 
-    it.each([
+    it.each<[Tool, number, number, string, string?]>([
       [Tool.POLICE_STATION, 12, 30, 'Police 800, then 160 a month. Buildings need it to grow past level 1. 12 buildings gain.'],
       [Tool.WATER_TOWER, 1, 0, 'Water Tower 800, then 160 a month. Buildings need water to grow past level 1. 1 building gains.'],
       [Tool.POWER_PLANT, 0, 30, 'Power Plant 1,000, then 200 a month. All buildings in reach have it already.'],
-      [Tool.POWER_PLANT, 0, 0, 'Power Plant 1,000, then 200 a month. Powers buildings beside its roads.'],
+      [Tool.POWER_PLANT, 0, 0, 'Power Plant 1,000, then 200 a month. Powers buildings beside its roads.', 'Hold to look, slide away to cancel.'],
       [Tool.SCHOOL, 0, 30, 'School 800, then 160 a month. All buildings in reach have it already.'],
       [Tool.HOSPITAL, 0, 0, 'Hospital 800, then 160 a month. Buildings need it to grow past level 1. No building in reach yet.'],
-    ])('says of %s how many of those in reach gain: %i, and %i have it', (tool, gain, have, text) => {
-      expect(over(tool, reach(gain, have), { cost: TOOL_INFO[tool].cost(NEW) })).toMatchObject({ tone: 'plain', text });
+    ])('says of %s how many of those in reach gain: %i, and %i have it', (tool, gain, have, text, touchHint) => {
+      expect(over(tool, reach(gain, have), { cost: TOOL_INFO[tool].cost(NEW) })).toEqual({ tone: 'plain', text, touchHint });
     });
 
     it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
