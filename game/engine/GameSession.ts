@@ -12,7 +12,7 @@ import { distanceToDeck, type DrawnDeck } from '../render/buildingPick';
 import type { GridGround } from '../render/gridLines';
 import type { Direction } from '../render/turn';
 import { DAYTIME, SEASON, type Daytime, type SeasonChoice } from '../storedChoice';
-import { START_HOUR, type Phase } from '../render/dayClock';
+import { DayClock, START_HOUR, type Phase } from '../render/dayClock';
 import { SeasonClock } from '../render/seasonClock';
 import { topRange } from '../render/visuals/polygon/zoneLooks';
 import { SoundPlayer } from '../audio/SoundPlayer';
@@ -350,6 +350,15 @@ export interface GameSessionCallbacks {
 
 /** The time of day when the player left the last city. A city this tab has shown goes on from there; any other begins in the morning. */
 let leftAt = START_HOUR;
+
+/** The hour that the first picture of the city worldStore holds will show. */
+export function openingHour(): number {
+  const clock = new DayClock();
+  clock.hour = lastVisit() ? leftAt : START_HOUR;
+  clock.choose(DAYTIME.load(), true);
+  return clock.hour;
+}
+
 /** The time of the year each city was left at: here, as core knows no seasons. One for all cities would open one in the season of another. */
 const years = new WeakMap<CityVisit, number>();
 
@@ -842,7 +851,7 @@ export class GameSession {
       },
     });
     this.pixiApp = pixiApp;
-    pixiApp.startDay(this.daytime, this.visit ? leftAt : START_HOUR);
+    pixiApp.startDay(this.daytime, openingHour());
     pixiApp.startSeason(SEASON.load(), (this.visit && years.get(this.visit)) ?? SeasonClock.ofMonth(world.getDate().month));
 
     // Keyboard listener was attached above for race-safety; if Pixi init fails or returns

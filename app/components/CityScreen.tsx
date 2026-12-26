@@ -5,7 +5,7 @@
  * Mounted once per visit to a city, so every piece of state below starts fresh; GameSession brings back pause, speed and view, the side included.
  */
 
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { GameCanvas } from './GameCanvas';
 import { TopBar } from './TopBar';
 import { GoalCard } from './GoalCard';
@@ -22,15 +22,14 @@ import { useBack } from './cityEntry';
 import { useReadingTime } from './useReadingTime';
 import { Tool } from '@/game/tools';
 import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
-import { times } from '@/game/render/visuals/style/daylight';
+import { backdropAt, daylightAt, onPaper, times } from '@/game/render/visuals/style/daylight';
 import { PAPER } from '@/game/render/visuals/style/sharedColors';
-import { BACKGROUND_COLOR } from '@/game/render/visuals/palette';
 import { LOW_VIEWS, type DataView } from '@/game/render/dataView';
 import type { Phase } from '@/game/render/dayClock';
 import type { Direction } from '@/game/render/turn';
 import type { Daytime, SeasonChoice } from '@/game/storedChoice';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
-import { inspectTile, tickUpdate } from '@/game/engine';
+import { inspectTile, openingHour, tickUpdate } from '@/game/engine';
 import type { ActionPlan, PlannedAction, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
@@ -54,6 +53,9 @@ const FRESH_MS = 10_000;
 
 /** How long messages leave the map free after `Show` on a phone. */
 const CLEAR_MS = 10_000;
+
+const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+const paperIn = (light: number): string => hex(times(PAPER, light));
 
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
@@ -267,7 +269,12 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const columnRef = useRef<HTMLDivElement>(null);
   /** Straight to the style: at dusk it comes about once a second, and nothing else in React depends on it. */
-  const lightPaper = (light: number) => columnRef.current?.style.setProperty('--color-panel', `#${times(PAPER, light).toString(16)}`);
+  const lightPaper = (light: number) => columnRef.current?.style.setProperty('--color-panel', paperIn(light));
+  // Until the first picture is there, which can take a second: a day would flash before the night.
+  const [opening] = useState(() => {
+    const light = daylightAt(openingHour());
+    return { sky: hex(backdropAt(light).middle), paper: paperIn(onPaper(light)) };
+  });
 
   const clearRefused = useCallback(() => setRefused(null), []);
 
@@ -292,7 +299,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
-    <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: `#${BACKGROUND_COLOR.toString(16)}` }}>
+    <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: opening.sky }}>
       <GameCanvas
         onTileHover={dataView === 'services' ? setHovered : undefined}
         onTileClick={setSelectedTile}
@@ -334,6 +341,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
       {/* One column, so its parts cannot overlap. Its empty parts let the pointer through to the map. */}
       <div
         ref={columnRef}
+        style={{ '--color-panel': opening.paper } as CSSProperties}
         className="pointer-events-none fixed inset-0 flex h-dvh touch-none flex-col text-[14px] leading-[1.3] select-none"
         // A mouse click must not leave the focus on a button, or Space would press it again instead of pausing.
         onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
