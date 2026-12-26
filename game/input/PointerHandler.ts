@@ -17,6 +17,8 @@ export interface PointerCallbacks {
   onTileDrag?: (start: TileCoord, end: TileCoord, screen: ScreenCoord) => boolean | void;
   /** On every press (`start` equals `end`) and while drawing. */
   onDragPreview?: (start: TileCoord, end: TileCoord) => void;
+  /** Fired once a click or drag of a tool begins, right after `pick` was asked for its place. */
+  onPress?: () => void;
   /** True while the tool in hand does not build by dragging, so that a drag moves the map. */
   dragPans?: () => boolean;
   /** The tile that a pointer at `point` in world px means, or null beyond the edge of the map. */
@@ -157,6 +159,7 @@ export class PointerHandler {
       this.gesture = { kind: 'pan', last: point, moved: false, tile };
     } else if (tile) {
       this.gesture = { kind: 'draw', start: tile, end: tile, from: point, moved: false, mapMoved: false };
+      this.callbacks.onPress?.();
     }
     // Touch has no hover, so this is its only look at the footprint before paying.
     if (tile) this.callbacks.onDragPreview?.(tile, tile);

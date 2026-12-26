@@ -31,6 +31,15 @@ export interface PickTarget {
   readonly tile: TileCoord;
 }
 
+/** The deck over one tile of a track. */
+export interface DrawnDeck {
+  readonly tile: TileCoord;
+  /** With its platforms, in world px. */
+  readonly silhouette: Silhouette;
+  /** Its middle line there. */
+  readonly line: ReadonlyArray<ScreenCoord>;
+}
+
 /** Half the width of what is stroked along the points. */
 function strokeHalf({ line, outline }: DrawnShape): number {
   return (line ?? (outline ? OUTLINE_PX : 0)) / 2;
@@ -48,6 +57,12 @@ export function silhouetteOf(shapes: ReadonlyArray<DrawnShape>): Silhouette {
     }
   }
   return { shapes, ...box };
+}
+
+/** From a point to the middle of a deck, in world px; 0 on all of it. */
+export function distanceToDeck({ silhouette, line }: DrawnDeck, p: ScreenCoord): number {
+  if (covers({ silhouette, at: { x: 0, y: 0 } }, p)) return 0;
+  return Math.min(...line.slice(1).map((b, i) => distanceToSegment(p, line[i], b)));
 }
 
 function distanceToSegment(p: ScreenCoord, a: ScreenCoord, b: ScreenCoord): number {
@@ -87,7 +102,7 @@ function shapeCovers(shape: DrawnShape, p: ScreenCoord): boolean {
 }
 
 /** Does the building cover a point of the screen, in world px? */
-export function covers({ silhouette: s, at }: PickTarget, point: ScreenCoord): boolean {
+export function covers({ silhouette: s, at }: Pick<PickTarget, 'silhouette' | 'at'>, point: ScreenCoord): boolean {
   const p = { x: point.x - at.x, y: point.y - at.y };
   if (p.x < s.minX || p.x > s.maxX || p.y < s.minY || p.y > s.maxY) return false;
   return s.shapes.some((shape) => shapeCovers(shape, p));

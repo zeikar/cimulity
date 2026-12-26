@@ -103,8 +103,8 @@ export type MilestoneStatus = {
   tier: string;
   /** Null only beside a message; see besideMessage. */
   goal: Goal | null;
-  /** The most pressing problem, and its place on the map if there is one to show. */
-  notice: { tone: 'bad' | 'warn'; text: string; at?: TileCoord | null } | null;
+  /** The most pressing problem, and its place on the map if there is one to show: with `to` the other end of a road that is missing. */
+  notice: { tone: 'bad' | 'warn'; text: string; at?: TileCoord | null; to?: TileCoord | null } | null;
   /** What the first home or else the next tier still waits for, which also explains a full bar that does not advance. At the last tier, what to build next. */
   needs: string | null;
   /** What to do meanwhile: only without a notice, and with `needs` only until that can be built. */
@@ -186,7 +186,7 @@ function blackoutText({ dark, total, lostTax, cause }: Blackout, money: number):
  * nothing, while its price is paid and its upkeep goes on.
  */
 function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, nextStep, budgetWarning, laborWarning, laborAt }: MilestoneInput): MilestoneStatus['notice'] {
-  if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at };
+  if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at, to: blackout.to };
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;

@@ -44,7 +44,17 @@ function setup(direction: Direction = 0) {
     const solid = [...tiles.pickTargets(city), ...structures.pickTargets(city)].filter((building) => !see.isFaded(building));
     const drawn = frontmostAt(point, [...solid, ...rails.pickTargets(city)]);
     const meant = meantByDrawn(tool, drawn && turn.coreTile(drawn), world);
-    return hold.pick(tool, meant, point, zoom, world) ?? groundAt(point, city)!;
+    return hold.pick(tool, meant, point, zoom) ?? groundAt(point, city)!;
+  };
+  /** One click or drag of Bulldoze from where it is pointed to, as GameSession does it, and the next frame. */
+  const bulldoze = (from: ScreenCoord, to: ScreenCoord, hold: DeckHold, zoom = 1) => {
+    const start = target(Tool.BULLDOZE, from, hold, zoom);
+    hold.press();
+    const end = target(Tool.BULLDOZE, to, hold, zoom);
+    const result = from === to ? executeClick(Tool.BULLDOZE, start, world) : executeDrag(Tool.BULLDOZE, start, end, world);
+    hold.keep(rails.goneDecks(city).map((deck) => ({ ...deck, tile: turn.coreTile(deck.tile) })));
+    render();
+    return result.changedTiles.length;
   };
   /** The same once the pointer has rested there for some frames, each of which picks again and then fades what hides that tile. */
   const settled = (tool: Tool, point: ScreenCoord) => {
@@ -61,7 +71,7 @@ function setup(direction: Direction = 0) {
   };
   /** Point `lift` px above ground point (x, y), which is in tiles. */
   const above = (x: number, y: number, lift: number) => fracToLocal(x, y, lift + world.getTerrain().getRenderHeight(0, 0) * ELEVATION_HEIGHT);
-  return { world, turn, rails, render, target, settled, above };
+  return { world, turn, rails, render, target, bulldoze, settled, above };
 }
 
 const DECK = 26;
@@ -118,15 +128,14 @@ describe('pointing at a drawn track', () => {
   });
 
   it('takes nothing behind the track when the same place is clicked again', () => {
-    const { world, render, target, above } = setup();
+    const { world, render, target, bulldoze, above } = setup();
     place(world, Tool.CENTRAL_STATION, 5, 6);
     executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
     render();
     const hold = new DeckHold();
     const point = above(6.5, 8.5, DECK);
     const near = (dx: number) => ({ x: point.x + dx, y: point.y });
-    executeClick(Tool.BULLDOZE, target(Tool.BULLDOZE, point, hold), world);
-    render();
+    bulldoze(point, point, hold);
     // A second click, or a second tap a little beside the first.
     expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(6, 8));
     expect(target(Tool.BULLDOZE, near(12), hold)).toEqual(at(6, 8));
@@ -140,14 +149,75 @@ describe('pointing at a drawn track', () => {
     expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(5, 7));
   });
 
+  it('takes nothing behind a platform when its far rim is clicked again, however large it is shown', () => {
+    const { world, render, target, bulldoze, above } = setup();
+    place(world, Tool.CENTRAL_STATION, 5, 6);
+    executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+    render();
+    const rim = Array.from({ length: 41 }, (_, i) => above(5.5, 7.6 + i * 0.02, DECK)).find((point) => target(Tool.BULLDOZE, point).y === 8)!;
+    const hold = new DeckHold();
+    expect(bulldoze(rim, rim, hold, 2)).toBe(1);
+    // Two taps are up to 24 px of the screen apart, which are 12 px of the map here.
+    for (const [dx, dy] of [[0, 0], [8, 0], [0, -8]]) expect(target(Tool.BULLDOZE, at(rim.x + dx, rim.y + dy), hold, 2).y).toBe(8);
+  });
+
+  it('takes nothing behind a platform when a drag from its far rim is done again a little beside it', () => {
+    const { world, render, target, bulldoze, above } = setup();
+    place(world, Tool.CENTRAL_STATION, 5, 6);
+    executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+    render();
+    const rim = Array.from({ length: 41 }, (_, i) => above(5.5, 7.6 + i * 0.02, DECK)).find((point) => target(Tool.BULLDOZE, point).y === 8)!;
+    const hold = new DeckHold();
+    expect(bulldoze(rim, above(8.5, 8.5, DECK), hold, 2)).toBe(4);
+    expect(bulldoze(at(rim.x, rim.y - 2), above(8.5, 8.5, DECK), hold, 2)).toBe(0);
+    // Nor when the button was let go beside it: the pointer is there now.
+    target(Tool.BULLDOZE, at(rim.x, rim.y - 4), hold, 2);
+    expect(target(Tool.BULLDOZE, rim, hold, 2).y).toBe(8);
+  });
+
+  it('takes no building behind a cleared track when the same drag is done again, from any side and zoom', () => {
+    for (const direction of [0, 1, 2, 3] as const) for (const zoom of [0.5, 1, 2]) {
+      const { world, turn, render, target, bulldoze, above } = setup(direction);
+      for (const x of [3, 5, 7]) place(world, Tool.POLICE_STATION, x, 6);
+      executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+      render();
+      const hold = new DeckHold();
+      const over = (x: number) => {
+        const seen = turn.tile(at(x, 8));
+        return above(seen.x + 0.5, seen.y + 0.5, DECK);
+      };
+      expect(bulldoze(over(4), over(8), hold, zoom)).toBe(5);
+      for (const x of [4, 6, 8]) expect(target(Tool.BULLDOZE, over(x), hold, zoom), `${x}, side ${direction}, zoom ${zoom}`).toEqual(at(x, 8));
+      expect(bulldoze(over(4), over(8), hold, zoom)).toBe(0);
+      // Half way, and back from the other end.
+      expect(bulldoze(over(8), over(6), hold, zoom)).toBe(0);
+      expect([...world.getStructureMap().iterStructures()]).toHaveLength(3);
+      // Once the pointer has been elsewhere the place means the ground behind.
+      target(Tool.BULLDOZE, above(1, 1, 0), hold, zoom);
+      const seen = turn.tile(at(6, 8));
+      expect(target(Tool.BULLDOZE, over(6), hold, zoom)).toEqual(turn.coreTile(at(seen.x - 1, seen.y - 1)));
+    }
+  });
+
+  it('goes on along the rest of a track while a part of it is held', () => {
+    const { world, render, target, bulldoze, above } = setup();
+    executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
+    render();
+    const hold = new DeckHold();
+    bulldoze(above(6.5, 8.5, DECK), above(8.5, 8.5, DECK), hold);
+    // The rest of the track stands, and its deck is what one points at.
+    expect(target(Tool.BULLDOZE, above(5.5, 8.5, DECK), hold)).toEqual(at(5, 8));
+    expect(bulldoze(above(4.5, 8.5, DECK), above(5.5, 8.5, DECK), hold)).toBe(2);
+    expect(target(Tool.BULLDOZE, above(4.5, 8.5, DECK), hold)).toEqual(at(4, 8));
+  });
+
   it('means the ground at that place again once the map was turned', () => {
-    const { world, render, target, above } = setup();
+    const { world, render, target, bulldoze, above } = setup();
     executeDrag(Tool.RAIL, at(4, 8), at(8, 8), world);
     render();
     const hold = new DeckHold();
     const point = above(6.5, 8.5, DECK);
-    executeClick(Tool.BULLDOZE, target(Tool.BULLDOZE, point, hold), world);
-    render();
+    bulldoze(point, point, hold);
     expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(6, 8));
     hold.forget();
     expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(5, 7));

@@ -43,7 +43,7 @@ import { ISO_CONFIG, screenToTileRaw, tileToScreen, tileToScreenWithHeight } fro
 import { groundAt, seenFrom, type BuildingView, type CityView } from './cityView';
 import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
-import { frontmostAt } from './buildingPick';
+import { frontmostAt, type DrawnDeck } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, repaintPictures, showOwnLights, showWaterFrame } from './visuals/polygon/faceTexture';
@@ -477,11 +477,12 @@ export class PixiApp {
     if (direction === this.turn.direction) return false;
     const now = this.getView();
     // The marks of `Show` are the newer of the two: a click on the map clears them.
-    const selected = this.selectionRenderer?.getMarked()[0] ?? this.selectedTile;
+    const marked = this.selectionRenderer?.getMarked() ?? [];
+    const selected = marked[0] ?? this.selectedTile;
     const old = this.pivot;
     const same = old !== null && old.view.x === now.x && old.view.y === now.y && old.view.zoom === now.zoom
       && old.selected?.x === selected?.x && old.selected?.y === selected?.y;
-    const { place, lift, at } = same ? old : this.placeToKeep(selected);
+    const { place, lift, at } = same ? old : this.placeToKeep(selected, marked.at(-1));
     this.seeFrom(direction);
     const there = this.inWindow(place, lift);
     this.camera!.pan(at.x - there.x, at.y - there.y);
@@ -490,16 +491,15 @@ export class PixiApp {
     return true;
   }
 
-  /** The middle of the ground of what stands on `selected`, if it is inside the window, else the ground in the middle of the window. */
-  private placeToKeep(selected: TileCoord | null): PlaceToKeep {
+  /** The middle of the ground from `selected` to `last`, or of what stands on `selected`, if it is inside the window, else the ground in the middle of the window. */
+  private placeToKeep(selected: TileCoord | null, last?: TileCoord): PlaceToKeep {
     const { width, height } = this.app!.screen;
     const terrain = this.world.getTerrain();
     if (selected !== null) {
       const structure = this.world.getStructureMap().getStructureAt(selected.x, selected.y);
       const { x, y, w, h } = this.world.getMap().getBuildings().getBuildingAt(selected.x, selected.y)?.structureRect
         ?? (structure ? { ...structure.anchor, ...structureFootprintSize(structure.type) } : { ...selected, w: 1, h: 1 });
-      const place = { x: x + w / 2, y: y + h / 2 };
-      const lift = terrain.getRenderHeight(x, y) * ELEVATION_HEIGHT;
+      const { place, lift } = last ? this.middleOf(selected, last) : this.middleOf({ x, y }, { x: x + w - 1, y: y + h - 1 });
       const at = this.inWindow(place, lift);
       if (at.x >= 0 && at.x <= width && at.y >= 0 && at.y <= height) return { place, lift, at };
     }
@@ -538,13 +538,28 @@ export class PixiApp {
 
   /** The same for the middle between the ground of two tiles, or with `topPx` the middle of the tower that rises so high from there. */
   showPlace(from: TileCoord, to: TileCoord, topPx = 0): void {
-    const terrain = this.world.getTerrain();
-    const lift = (terrain.getRenderHeight(from.x, from.y) + terrain.getRenderHeight(to.x, to.y)) / 2 * ELEVATION_HEIGHT;
-    const { x, y } = tileToScreen(this.turn.point({ x: (from.x + to.x + 1) / 2, y: (from.y + to.y + 1) / 2 }));
+    const { place, lift } = this.middleOf(from, to);
+    const { x, y } = tileToScreen(this.turn.point(place));
     const middle = { x, y: y - lift - (this.isLow() ? 0 : topPx / 2) };
     // Near the back of the map that can lie beyond its edge, where the camera would slip to the side (keepOnMap): straight down again.
     const tile = screenToTileRaw(middle.x, middle.y);
     this.centerOnPoint({ x, y: middle.y + Math.max(0, -tile.x, -tile.y) * ISO_CONFIG.TILE_HEIGHT });
+  }
+
+  /** Show both ends of a gap, or only `at` in the middle where they are too far apart for the window: at most so high that no panel at the top covers one. */
+  showGap(at: TileCoord, to: TileCoord): void {
+    const [a, b] = [this.placeOf(at), this.placeOf(to)];
+    if (!a || !b || !this.app) return;
+    const { width, height } = this.app.screen;
+    const fits = Math.abs(a.x - b.x) <= width * 0.8 && Math.abs(a.y - b.y) <= height * 0.35;
+    this.showPlace(at, fits ? to : at);
+  }
+
+  /** The middle of the ground between two tiles of core, both included, and its height in px above the sea. */
+  private middleOf(from: TileCoord, to: TileCoord): { place: ScreenCoord; lift: number } {
+    const terrain = this.world.getTerrain();
+    const lift = (terrain.getRenderHeight(from.x, from.y) + terrain.getRenderHeight(to.x, to.y)) / 2 * ELEVATION_HEIGHT;
+    return { place: { x: (from.x + to.x + 1) / 2, y: (from.y + to.y + 1) / 2 }, lift };
   }
 
   private centerOnPoint(point: ScreenCoord): void {
@@ -606,6 +621,11 @@ export class PixiApp {
     const { x, y } = this.turn.coreTile(tile);
     const { x: ownX, y: ownY } = this.world.getMap().getBuildings().getBuildingAt(x, y)?.structureRect ?? this.world.getStructureMap().getStructureAt(x, y)?.anchor ?? { x, y };
     return { x: ownX, y: ownY };
+  }
+
+  /** Decks that the action before this frame took, by their tiles of core; see RailRenderer. */
+  goneDecks(): DrawnDeck[] {
+    return (this.railRenderer?.goneDecks(this.city) ?? []).map((deck) => ({ ...deck, tile: this.turn.coreTile(deck.tile) }));
   }
 
   /** Tile of the ground at `point` in world px, whatever stands in front of it, or null beyond the edge of the map. */

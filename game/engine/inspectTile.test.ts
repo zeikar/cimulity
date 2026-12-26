@@ -351,9 +351,51 @@ describe('inspectTile', () => {
       besideRoad: true,
       lotWidth: 1,
       maxDensity: 1,
+      largest: false,
+      roomForShop: true,
       blockers: ['full'],
     });
     expect(info!.structure).toBeNull();
+  });
+
+  it.each([[3, 3, true], [3, 2, false], [2, 3, false]])('reports whether a building of %i by %i is as large as buildings get', (w, h, largest) => {
+    const world = makeWorld();
+    const footprint = Array.from({ length: w * h }, (_, i) => ({ x: i % w, y: Math.floor(i / w) }));
+    world.getMap().getBuildings().addBuilding({ type: 'residential', footprint, anchor: { x: 0, y: 0 }, level: 5, density: 2, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 0, y: 0, w, h } });
+    expect(inspectTile(world, { x: 0, y: 0 })!.building!.largest).toBe(largest);
+  });
+
+  it('reports room for a shop right beside the street corner: free ground at a road, or the garden of a neighbour', () => {
+    const world = new World(12, 8, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 11, y: 5 }, world);
+    world.setMilestone(2);
+    /** Homes on lots two tiles deep, each with a garden behind it. */
+    const home = (x: number) => {
+      const footprint = [{ x, y: 3 }, { x, y: 4 }];
+      for (const c of footprint) world.getMap().setTile(c.x, c.y, createTile(c.x, c.y, TileType.ZONE_RESIDENTIAL));
+      world.getMap().getBuildings().addBuilding({ type: 'residential', footprint, anchor: footprint[0], level: 3, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 4, w: 1, h: 1 } });
+    };
+    const hasRoom = (x: number) => inspectTile(world, { x, y: 4 })!.building!.roomForShop;
+    for (const x of [4, 5, 6]) home(x);
+    expect([4, 5, 6].map(hasRoom)).toEqual([true, false, true]);
+
+    // A garden with a road behind it is enough, but not the own one.
+    executeClick(Tool.ROAD, { x: 5, y: 2 }, world);
+    expect(hasRoom(5)).toBe(false);
+    executeClick(Tool.ROAD, { x: 4, y: 2 }, world);
+    expect(hasRoom(5)).toBe(true);
+
+    // What takes no zone is no room: a park, a track, a slope, water, and the road itself.
+    executeDrag(Tool.BULLDOZE, { x: 4, y: 2 }, { x: 5, y: 2 }, world);
+    executeClick(Tool.PARK, { x: 7, y: 4 }, world);
+    expect(hasRoom(6)).toBe(false);
+    executeClick(Tool.BULLDOZE, { x: 7, y: 4 }, world);
+    expect(hasRoom(6)).toBe(true);
+    world.getRails().set(7, 4, true);
+    expect(hasRoom(6)).toBe(false);
+    world.getRails().set(7, 4, false);
+    world.getTerrain().unsafeSetVertexHeight(8, 4, 2);
+    expect(hasRoom(6)).toBe(false);
   });
 
   it('reports capacity 200, lotWidth 2, maxDensity 2 for a built-out 2x2 lot at density tier 2', () => {

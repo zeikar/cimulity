@@ -58,7 +58,7 @@ describe('blackout', () => {
   });
 
   it('names a missing plant, and no place', () => {
-    expect(new Town().building(3).building(9, 'commercial').blackout).toEqual({ dark: 2, total: 2, homesDark: true, lostTax: 150, cause: 'plant', at: null });
+    expect(new Town().building(3).building(9, 'commercial').blackout).toEqual({ dark: 2, total: 2, homesDark: true, lostTax: 150, cause: 'plant', at: null, to: null });
   });
 
   it('counts the lost tax at the rate in force, not at the one chosen', () => {
@@ -70,15 +70,29 @@ describe('blackout', () => {
   });
 
   it('names a plant that no road touches, and shows it', () => {
-    expect(new Town().plant(4, 8).building(3).blackout).toMatchObject({ dark: 1, cause: 'plant-road', at: { x: 4, y: 8 } });
+    expect(new Town().plant(4, 8).building(3).blackout).toMatchObject({ dark: 1, cause: 'plant-road', at: { x: 4, y: 8 }, to: null });
   });
 
   it('names roads that do not meet, and shows the end of the power line', () => {
     const town = new Town().plant(0, 6).building(3).building(15).building(11).building(18, 'commercial');
-    expect(town.cut(8).blackout).toEqual({ dark: 3, total: 4, homesDark: false, lostTax: 225, cause: 'join', at: { x: 7, y: 5 } });
-    expect(town.cut(6, 7, 9).blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 5, y: 5 } });
+    expect(town.cut(8).blackout).toEqual({ dark: 3, total: 4, homesDark: false, lostTax: 225, cause: 'join', at: { x: 7, y: 5 }, to: { x: 9, y: 5 } });
+    expect(town.cut(6, 7, 9).blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 5, y: 5 }, to: { x: 10, y: 5 } });
     // Dark roads without buildings need no power, and a second cut further away waits for the first.
     expect(town.cut(13).tile(5, 7, TileType.ROAD).blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 5, y: 5 } });
+  });
+
+  it('shows both ends of the way round where the cut was zoned over', () => {
+    const town = new Town().plant(0, 6).building(11).building(13).building(15).cut(8);
+    for (let y = 6; y < 12; y++) town.tile(2, y, TileType.ROAD);
+    expect(town.blackout).toMatchObject({ at: { x: 7, y: 5 }, to: { x: 9, y: 5 } });
+    town.tile(8, 5, TileType.ZONE_RESIDENTIAL);
+    for (let x = 3; x <= 10; x++) for (const y of [2, 3, 4, 6, 7, 8]) town.tile(x, y, TileType.ZONE_RESIDENTIAL);
+    const { at, to } = town.blackout!;
+    expect([at, to]).toEqual([{ x: 2, y: 9 }, { x: 11, y: 5 }]);
+    // Built as shown, it brings the power back.
+    executeDrag(Tool.ROAD, to!, { x: 11, y: 9 }, town.world);
+    executeDrag(Tool.ROAD, { x: 11, y: 9 }, at!, town.world);
+    expect(town.blackout).toBeNull();
   });
 
   it.each<[string, (town: Town, x: number) => unknown]>([
@@ -115,7 +129,7 @@ describe('blackout', () => {
   it('shows the building nearest to the plant whose road is dark when no road can close the gap', () => {
     const town = new Town().plant(0, 6).building(3).building(9).building(15).building(11).cut(8, 9);
     for (let y = 0; y < 12; y++) town.park(8, y);
-    expect(town.blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 11, y: 4 } });
+    expect(town.blackout).toMatchObject({ dark: 3, cause: 'join', at: { x: 11, y: 4 }, to: null });
   });
 
   it('names the road in front of a building that lost it', () => {

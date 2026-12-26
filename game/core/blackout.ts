@@ -27,37 +27,43 @@ export interface Blackout {
   /** 'plant': none stands. 'plant-road': no road touches one. 'road': none touches a dark building. 'join': the roads do not meet. */
   readonly cause: 'plant' | 'plant-road' | 'road' | 'join';
   /**
-   * Where to repair, null without a plant. 'join': the end of the power line, see lineEnd, or else the dark building
+   * Where to repair, null without a plant. 'join': the end of the power line, see lineEnds, or else the dark building
    * beside a road that is nearest to a plant. 'road': the dark building nearest to a plant. 'plant-road': the plant.
    */
   readonly at: TileCoord | null;
+  /** The other end of the road that is missing, without power; null where `at` is not the end of one. */
+  readonly to: TileCoord | null;
 }
 
 /**
- * The road tile with power that is the shortest new road away from a road beside the `dark` buildings. Null when only
+ * The ends of the shortest new road between a road with power (`at`) and one beside the `dark` buildings (`to`). Null when only
  * land that takes no road lies between: a straight distance would point at the other side of a block.
  */
-function lineEnd(world: World, dark: readonly Building[]): TileCoord | null {
+function lineEnds(world: World, dark: readonly Building[]): { at: TileCoord; to: TileCoord } | null {
   const map = world.getMap();
   const beside = ({ x, y }: TileCoord) => ORTHOGONAL.flatMap(({ dx, dy }) => map.getTile(x + dx, y + dy) ?? []);
+  const placeOf = ({ x, y }: Tile): TileCoord => ({ x, y });
   const isRoad = ({ type }: Tile) => type === TileType.ROAD;
   // As the Road tool has it, which also refuses zoned land. A slope is no matter: the road shapes its own ground.
   const isOpen = ({ x, y, type }: Tile) => (type === TileType.GRASS || type === TileType.DIRT) && !world.isWater(x, y);
 
   let reached = dark.flatMap(({ footprint }) => footprint.flatMap(beside)).filter(isRoad);
-  const seen = new Set(reached);
+  /** Every tile that was reached, with the road tile that its new road began at: for a road, itself. */
+  const startOf = new Map(reached.map((tile) => [tile, tile]));
   while (reached.length > 0) {
     const oneFurther: Tile[] = [];
     // Also visits what it adds: a road that stands costs nothing, so all its length is as near as its first tile.
     for (const tile of reached) {
       for (const next of beside(tile)) {
-        if (seen.has(next)) continue;
+        if (startOf.has(next)) continue;
         if (isRoad(next)) {
-          if (world.getPowerMap().isPowered(next.x, next.y)) return { x: next.x, y: next.y };
+          if (world.getPowerMap().isPowered(next.x, next.y)) return { at: placeOf(next), to: placeOf(startOf.get(tile)!) };
           reached.push(next);
-        } else if (isOpen(next)) oneFurther.push(next);
-        else continue;
-        seen.add(next);
+          startOf.set(next, next);
+        } else if (isOpen(next)) {
+          oneFurther.push(next);
+          startOf.set(next, startOf.get(tile)!);
+        }
       }
     }
     reached = oneFurther;
@@ -81,12 +87,14 @@ export function blackout(world: World): Blackout | null {
   const missing = missingPower(world);
   const cause = missing === 'join' && besideRoad.length === 0 ? 'road' : missing;
   const rate = world.getTaxRate();
+  const ends = cause === 'join' ? lineEnds(world, besideRoad) : null;
   return {
     dark: dark.length,
     total: buildings.length,
     homesDark: !buildings.some((building) => building.type === 'residential' && isBuildingPowered(building, power)),
     lostTax: dark.reduce((sum, building) => sum + buildingTax(building, rate, true) - buildingTax(building, rate, false), 0),
     cause,
-    at: cause === 'plant' ? null : cause === 'plant-road' ? plants[0].anchor : lineEnd(world, besideRoad) ?? nearest.anchor,
+    at: cause === 'plant' ? null : cause === 'plant-road' ? plants[0].anchor : ends?.at ?? nearest.anchor,
+    to: ends?.to ?? null,
   };
 }
