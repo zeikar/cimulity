@@ -20,7 +20,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, false), fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, false), fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -30,6 +30,15 @@ describe('milestoneStatus', () => {
     [4, 2000, 'Metropolis', 'Megacity', 0.25, '2,000 / 8,000', 'Enough stations stand: now zone more blocks for more people.'],
   ])('tier %i at %i people with everything built', (milestone, population, tier, name, progress, count, advice) => {
     expect(status(population, milestone)).toEqual({ tier, goal: { name, progress, count }, notice: null, needs: null, advice });
+  });
+
+  it('asks for gaps and parks instead of more blocks where little land is left, but still names what demand asks for', () => {
+    const littleLand = true;
+    for (const [milestone, population] of [[1, 150], [3, 1250], [4, 2000], [5, 41_230]]) {
+      expect(status(population, milestone, { littleLand }).advice).toBe('Little land is left: zone the gaps, and put parks near homes with none.');
+    }
+    expect(status(41_230, 5, { littleLand, wanted: ['residential'] }).advice).toBe('Shops and industry need workers: zone homes by a road near services.');
+    expect(status(41_230, 5, { littleLand, slowed: true }).advice).toMatch(/^Unhappy/);
   });
 
   it('lists only what is missing, in place of the advice, and that explains a full bar', () => {

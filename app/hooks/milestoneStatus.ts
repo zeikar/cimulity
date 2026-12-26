@@ -24,6 +24,8 @@ import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDo
 const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
 const ZONE_BLOCKS_AT_CITY = 'Zone more blocks, on the hills too, and Raise the shores.';
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
+/** Where no block fits any more. */
+const FILL_GAPS = 'Little land is left: zone the gaps, and put parks near homes with none.';
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000, 32_000, 40_000];
@@ -78,6 +80,8 @@ export type MilestoneInput = {
   monthlyUpkeep: number;
   /** See stepOf in cityStatus.ts. */
   nextStep: NextStep | null;
+  /** See nextStep.ts. */
+  littleLand: boolean;
   employed: number;
   unemployed: number;
   /** 0 means that no shop or industry stands. */
@@ -135,8 +139,9 @@ function zoneMore(types: readonly BuildingType[], jobsStand: boolean, nearServic
 }
 
 /** The next step from Village on: what the city asks for most. */
-function growMore({ population, milestone, wanted, centralStations }: MilestoneInput): string {
+function growMore({ population, milestone, wanted, centralStations, littleLand }: MilestoneInput): string {
   if (wanted.length < 3) return zoneMore(wanted, true, true);
+  if (littleLand) return FILL_GAPS;
   if (milestone === METROPOLIS - 1) return ZONE_BLOCKS_AT_CITY;
   const { population: people, centralStations: stations } = MILESTONES[METROPOLIS + 1];
   return milestone === METROPOLIS && population < people && centralStations >= stations! ? ENOUGH_STATIONS : ZONE_BLOCKS;

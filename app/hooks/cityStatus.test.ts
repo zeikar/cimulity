@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cityStatus, sampleOf } from './cityStatus';
+import { milestoneStatus } from './milestoneStatus';
 import type { MilestoneStatus } from './milestoneStatus';
 import { STATS_HISTORY_CAPACITY, nextHistory } from './sampleStats';
 import type { StatsSample } from './sampleStats';
 import { HOME_TURNS } from '@/game/core/growthConstants';
+import { LANDMARKS } from '@/game/core/landmarks';
 import { CITY, missingForGrowth } from '@/game/core/milestones';
 import { createRng } from '@/game/core/prng';
 import { World, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
@@ -382,6 +384,40 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.card.advice).toBe('9 of 17 buildings lack a service: see Services in Data.');
     const sim = tickUpdate(city.world);
     expect(cityStatus(sim, [sampleOf(sim)]).milestone.advice).not.toMatch(/lack a service/);
+  });
+
+  it('asks for the gaps once no field of 2 by 2 tiles is left beside a road, and for more blocks again with the next one', () => {
+    const LITTLE = 'Little land is left: zone the gaps, and put parks near homes with none.';
+    const { world } = new City(5);
+    const littleLand = () => tickUpdate(world).littleLand;
+    // A comb of streets with rows one tile deep between them covers the map.
+    for (let y = 0; y < 40; y += 2) executeDrag(ROAD, { x: 0, y }, { x: 39, y }, world);
+    expect(littleLand()).toBe(true);
+    const sim = tickUpdate(world);
+    const wanted = ['residential', 'commercial', 'industrial'] as const;
+    const advice = (little: boolean) => milestoneStatus({ ...sim, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, nextStep: null, centralStations: 7, landmarks: LANDMARKS, littleLand: little, pastGoals: false, fewServices: false, budgetWarning: null, laborWarning: null, slowed: false, lack: null, wanted }).advice;
+    expect(advice(true)).toBe(LITTLE);
+    expect(cardLines(LITTLE)).toBe(2);
+    expect(advice(false)).toBe(BLOCKS);
+    executeDrag(BULLDOZE, { x: 10, y: 10 }, { x: 11, y: 10 }, world);
+    expect(littleLand()).toBe(false);
+    // A track, a slope and water take it away again.
+    world.getRails().set(10, 9, true);
+    world.getRails().set(11, 11, true);
+    expect(littleLand()).toBe(true);
+    world.getRails().set(10, 9, false);
+    world.getRails().set(11, 11, false);
+    world.getTerrain().unsafeSetVertexHeight(11, 10, 2);
+    world.getTerrain().unsafeSetVertexHeight(11, 11, 2);
+    expect(littleLand()).toBe(true);
+  });
+
+  it('does not take a town that has used all its roads for a full map', () => {
+    const { world } = new City(5);
+    // One street with a row on both sides, and the open map behind them.
+    executeDrag(ROAD, { x: 5, y: 5 }, { x: 15, y: 5 }, world);
+    executeDrag(HOMES, { x: 3, y: 3 }, { x: 17, y: 7 }, world);
+    expect(tickUpdate(world).littleLand).toBe(false);
   });
 
   it('leads to flat land without a road, not to the slope before it, where a road would not help', () => {

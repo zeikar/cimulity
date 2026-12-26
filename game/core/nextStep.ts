@@ -9,6 +9,7 @@ import { GROWTH_DEMAND_THRESHOLD } from './Demand';
 import type { DemandVector } from './Demand';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
+import { TileType } from './Tile';
 import type { Tile } from './Tile';
 import type { TileCoord } from '../types/coordinates';
 
@@ -42,6 +43,25 @@ export function missingPower(world: World): 'plant' | 'plant-road' | 'join' {
   const plants = world.getStructureMap().getAllStructures().filter(({ type }) => type === 'power_plant');
   if (plants.length === 0) return 'plant';
   return plants.some(({ footprint }) => touchesRoad(world.getMap(), footprint)) ? 'join' : 'plant-road';
+}
+
+/** With up to so many places for a field of 2 by 2 tiles far from the roads a map is nearly full: 60 played cities had at most 78, or 530 and more. */
+const FEW_FIELDS = 200;
+
+/** Whether only gaps are left to zone: no free, flat field of 2 by 2 tiles lies beside a road, and few anywhere else. */
+export function littleLand(world: World): boolean {
+  const map = world.getMap(), rails = world.getRails();
+  const isFree = ({ x, y }: TileCoord) => {
+    const type = map.getTile(x, y)?.type;
+    return (type === TileType.GRASS || type === TileType.DIRT) && !rails.has(x, y);
+  };
+  let fields = 0;
+  for (const { x, y } of map.iterateTiles()) {
+    const field = [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];
+    if (!field.every(isFree) || !world.canBuildAt(x, y, 2, 2)) continue;
+    if (touchesRoad(map, field) || ++fields > FEW_FIELDS) return false;
+  }
+  return true;
 }
 
 /** What new buildings of this type need. `stands`: some do already. */
