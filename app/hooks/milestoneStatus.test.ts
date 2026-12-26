@@ -68,7 +68,7 @@ describe('milestoneStatus', () => {
   });
 
   describe('a blackout', () => {
-    const DARK: Blackout = { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at: { x: 3, y: 4 } };
+    const DARK: Blackout = { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at: { x: 3, y: 4 }, to: { x: 9, y: 5 } };
     const text = (dark: Partial<Blackout>, money = 1000) => status(900, CITY, { blackout: { ...DARK, ...dark }, money }).notice!.text;
 
     it.each<[Partial<Blackout>, string]>([
@@ -414,9 +414,9 @@ describe('milestoneMessage', () => {
 
   it('leaves only a warning in red beside it', () => {
     const at = { x: 3, y: 4 };
-    const dark = status(130, 1, { missingForNext: ALL_SERVICES, blackout: { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at } });
+    const dark = status(130, 1, { missingForNext: ALL_SERVICES, blackout: { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at, to: { x: 9, y: 5 } } });
     expect(besideMessage(dark)).toEqual({ tier: 'Village', goal: null, notice: dark.notice, needs: null, advice: null });
-    expect(dark.notice).toMatchObject({ tone: 'bad', at });
+    expect(dark.notice).toMatchObject({ tone: 'bad', at, to: { x: 9, y: 5 } });
     expect(besideMessage(status(130, 1, { budgetWarning: 'money' })).notice).toEqual({ tone: 'bad', text: 'money' });
     expect(besideMessage(status(130, 1, { laborWarning: 'jobs' })).notice).toBeNull();
     expect(besideMessage(status(130, 1)).notice).toBeNull();

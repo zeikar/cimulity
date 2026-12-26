@@ -323,7 +323,7 @@ describe('the advice to a Settlement with people', () => {
 
   it('asks for the lost road to the plant, not for workplaces, when nothing is joined any more', () => {
     const city = new City().build(STREET, PLANT, [HOMES, 12, 11, 16, 12]).grow(6).build([BULLDOZE, 10, 10, 30, 10]);
-    expect(city.card.notice).toEqual({ tone: 'bad', text: `${ALL_DARK} No road touches the Power Plant.`, at: { x: 10, y: 8 } });
+    expect(city.card.notice).toEqual({ tone: 'bad', text: `${ALL_DARK} No road touches the Power Plant.`, at: { x: 10, y: 8 }, to: null });
   });
 });
 
@@ -495,7 +495,7 @@ describe('the advice from Village on, with every building in place', () => {
     const { population } = city;
     city.build([BULLDOZE, 10, 8]).world.setMoney(0);
     const promise = `${ALL_DARK} Build a Power Plant for 1,000. Until the power is back, every month ends with at least 1,000 for repairs.`;
-    city.run(13, () => expect(city.card.notice).toEqual({ tone: 'bad', text: promise, at: null }));
+    city.run(13, () => expect(city.card.notice).toEqual({ tone: 'bad', text: promise, at: null, to: null }));
     // The notice stays true, but the money for a plant is there now.
     expect(city.run(1).world.getMoney()).toBe(1000);
     expect(city.card.notice?.text).toBe(`${ALL_DARK} Build a Power Plant for 1,000.`);
@@ -703,7 +703,7 @@ describe('buildings that no road touches', () => {
 
   it('name the plant of a Settlement whose only road to it is gone', () => {
     const city = new City().build([POWER_PLANT, 7, 10], [ROAD, 9, 10, 30, 10], [HOMES, 14, 11, 16, 14], [SHOPS, 17, 11, 19, 11]).grow(3).build([BULLDOZE, 9, 10]);
-    expect(city.card.notice).toEqual({ ...bad(`${ALL_DARK} No road touches the Power Plant.`), at: { x: 7, y: 10 } });
+    expect(city.card.notice).toEqual({ ...bad(`${ALL_DARK} No road touches the Power Plant.`), at: { x: 7, y: 10 }, to: null });
   });
 
   it('fit into three lines however many are lost or off the road', () => {

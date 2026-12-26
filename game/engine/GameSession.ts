@@ -505,18 +505,19 @@ export class GameSession {
     this.callbacks.onTickUpdate?.(tickUpdate(this.world));
   }
 
-  /** Move the map to `tile` and mark what stands there until the next click on the map; every repair starts with one. */
-  showTile(tile: TileCoord): void {
+  /** Move the map to `tile`, or to the gap between it and `to`, and mark what stands there until the next click on the map; every repair starts with one. */
+  showTile(tile: TileCoord, to: TileCoord | null = null): void {
     const building = this.world?.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
     const tower = building != null && isSkyscraper(building);
     if (tower) {
       // Its foot in the middle would leave its top behind the goal card of a phone.
       const { x, y, w, h } = building.structureRect;
       this.pixiApp?.showPlace({ x, y }, { x: x + w - 1, y: y + h - 1 }, topRange({ ...building, w, h })[1]);
-    } else this.pixiApp?.showPlace(tile, tile);
+    } else if (to) this.pixiApp?.showGap(tile, to);
+    else this.pixiApp?.showPlace(tile, tile);
     // The mark lies on the ground, but above everything built: for a tower behind other buildings it would seem to mean the one in front.
     this.pixiApp?.setSelectedTile(tower ? tile : this.selected);
-    this.pixiApp?.getSelectionRenderer()?.setMarked(tower ? [] : this.footprintAt(tile) ?? [tile]);
+    this.pixiApp?.getSelectionRenderer()?.setMarked(tower ? [] : to ? [tile, to] : this.footprintAt(tile) ?? [tile]);
     // Chosen by keyboard, the pointer can rest on the map.
     this.pointerHandler?.followMap();
   }

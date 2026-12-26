@@ -112,7 +112,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const lowCommandRef = useRef<(() => void) | null>(null);
   const daytimeCommandRef = useRef<(() => void) | null>(null);
   const seasonCommandRef = useRef<((season: SeasonChoice) => void) | null>(null);
-  const showCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
+  const showCommandRef = useRef<((tile: TileCoord, to: TileCoord | null) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
   /**
    * Toolbar clicks that arrive before GameCanvas populates the command refs
@@ -254,14 +254,14 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     else setNewLandmarks((prev) => prev.slice(1));
   };
 
-  const handleShow = (tile: TileCoord) => {
+  const handleShow = (tile: TileCoord, to: TileCoord | null) => {
     // On a phone a message reaches down to the middle of the map, where the place then is.
     if (window.matchMedia('(width < 40rem)').matches) {
       // While messages are held back, none shows, and the next would go unread.
       if (!clearFor) dismissMessage();
       setClearFor({ ...tile });
     }
-    showCommandRef.current?.(tile);
+    showCommandRef.current?.(tile, to);
   };
   useReadingTime(clearFor, CLEAR_MS, paused, () => setClearFor(null));
 

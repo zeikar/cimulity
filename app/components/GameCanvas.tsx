@@ -77,7 +77,7 @@ export interface GameCanvasProps {
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the season after mount. */
   commandSeasonRef?: React.RefObject<((season: SeasonChoice) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
-  commandShowRef?: React.RefObject<((tile: TileCoord) => void) | null>;
+  commandShowRef?: React.RefObject<((tile: TileCoord, to: TileCoord | null) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
   commandTaxRef?: React.RefObject<((rate: TaxRate) => void) | null>;
   /** Fires AFTER commandSpeedRef/commandPauseRef are populated, so the page can drain any pre-mount Toolbar clicks. */
@@ -279,7 +279,7 @@ export function GameCanvas({
       commandSeasonRef.current = (season) => sessionRef.current?.chooseSeason(season);
     }
     if (commandShowRef) {
-      commandShowRef.current = (tile) => sessionRef.current?.showTile(tile);
+      commandShowRef.current = (tile, to) => sessionRef.current?.showTile(tile, to);
     }
     if (commandTaxRef) {
       commandTaxRef.current = (rate) => sessionRef.current?.chooseTaxRate(rate);
