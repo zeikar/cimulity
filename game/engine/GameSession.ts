@@ -13,6 +13,7 @@ import type { Direction } from '../render/turn';
 import { DAYTIME, SEASON, type Daytime, type SeasonChoice } from '../storedChoice';
 import { START_HOUR, type Phase } from '../render/dayClock';
 import { SeasonClock } from '../render/seasonClock';
+import { topRange } from '../render/visuals/polygon/zoneLooks';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
 import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit, type CityVisit } from '../core/worldStore';
@@ -483,9 +484,13 @@ export class GameSession {
 
   /** Move the map to `tile` and mark what stands there until the next click on the map; every repair starts with one. */
   showTile(tile: TileCoord): void {
-    this.pixiApp?.centerOn(tile);
     const building = this.world?.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
     const tower = building != null && isSkyscraper(building);
+    if (tower) {
+      // Its foot in the middle would leave its top behind the goal card of a phone.
+      const { x, y, w, h } = building.structureRect;
+      this.pixiApp?.showPlace({ x, y }, { x: x + w - 1, y: y + h - 1 }, topRange({ ...building, w, h })[1]);
+    } else this.pixiApp?.showPlace(tile, tile);
     // The mark lies on the ground, but above everything built: for a tower behind other buildings it would seem to mean the one in front.
     this.pixiApp?.setSelectedTile(tower ? tile : this.selected);
     this.pixiApp?.getSelectionRenderer()?.setMarked(tower ? [] : this.footprintAt(tile) ?? [tile]);

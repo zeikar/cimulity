@@ -527,11 +527,26 @@ export class PixiApp {
     this.tileRenderer?.turned(before, this.turn);
   }
 
-  /** Put `tile` in the middle of the window and keep the zoom. */
+  /** Put `tile`, as if it lay at sea level, in the middle of the window and keep the zoom. */
   centerOn(tile: TileCoord): void {
+    this.centerOnPoint(tileToScreen(this.turn.tile(tile)));
+  }
+
+  /** The same for the middle between the ground of two tiles, or with `topPx` the middle of the tower that rises so high from there. */
+  showPlace(from: TileCoord, to: TileCoord, topPx = 0): void {
+    const terrain = this.city.getTerrain();
+    const [a, b] = [from, to].map((tile) => {
+      const { x, y } = this.turn.tile(tile);
+      return tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
+    });
+    const rise = this.low || LOW_VIEWS.has(this.dataView) ? 0 : topPx / 2;
+    this.centerOnPoint({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - rise });
+  }
+
+  private centerOnPoint(point: ScreenCoord): void {
     if (!this.camera || !this.app) return;
 
-    const offset = centerOffset(tileToScreen(this.turn.tile(tile)), this.app.screen.width, this.app.screen.height, this.camera.getZoom());
+    const offset = centerOffset(point, this.app.screen.width, this.app.screen.height, this.camera.getZoom());
     // pan-delta from current pos because Camera has no setPosition; clamping is centralized in pan.
     const cur = this.camera.getPosition();
     this.camera.pan(offset.x - cur.x, offset.y - cur.y);
