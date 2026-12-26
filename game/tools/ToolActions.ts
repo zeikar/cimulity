@@ -82,12 +82,12 @@ const ZONE_TILE: Partial<Record<Tool, ZoneTileType>> = {
   [Tool.ZONE_INDUSTRIAL]: TileType.ZONE_INDUSTRIAL,
 };
 
-/** The one mapping from a tool to its placement rule. Bulldoze and terrain tools refuse no tile, and trackWay finds only tiles that are fine for Rail. */
-function classifyTile(tool: Tool, world: World, x: number, y: number): PlaceClassification {
+/** The one mapping from a tool to its placement rule. Bulldoze and terrain tools refuse no tile, and trackWay finds only tiles that are fine for Rail. `alone`: the action is about this tile only. */
+function classifyTile(tool: Tool, world: World, x: number, y: number, alone: boolean): PlaceClassification {
   if (tool === Tool.ROAD) return classifyRoadTile(world, x, y);
   const zoneType = ZONE_TILE[tool];
   if (zoneType) return classifyZoneTile(world, x, y, zoneType);
-  if (isStructureType(tool)) return classifyStructurePlacement(world, x, y, tool);
+  if (isStructureType(tool)) return classifyStructurePlacement(world, x, y, tool, alone);
   return 'emit';
 }
 
@@ -101,10 +101,10 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
   const refused = new Map<TileCoord, Refusal>();
   const open: TileCoord[] = [];
   for (const tile of tiles) {
-    const c = classifyTile(tool, world, tile.x, tile.y);
+    const c = classifyTile(tool, world, tile.x, tile.y, tiles.length === 1);
     if (isRefusal(c)) refused.set(tile, c);
-    // Land zoned already stays as it is, also where an old save has it on a slope.
-    else if (c === 'emit' && !isZoneType(world.getMap().getTile(tile.x, tile.y)!.type)) open.push(tile);
+    // Land zoned already stays as it is for another zone, also where an old save has it on a slope.
+    else if (c === 'emit' && !(tool in ZONE_TILE && isZoneType(world.getMap().getTile(tile.x, tile.y)!.type))) open.push(tile);
   }
   if (open.length === 0 || (tool === Tool.ROAD && refused.size > 0)) return { refused, ground: [] };
   // Tools that neither pave, zone nor build shape no ground of their own here.
@@ -188,7 +188,7 @@ export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World, l
   const { refused } = layout;
   const rejected = tiles.filter((tile) => refused.has(tile));
   for (const tile of tiles) {
-    if (!(tool in ZONE_TILE) || refused.has(tile) || classifyTile(tool, world, tile.x, tile.y) !== 'emit') continue;
+    if (!(tool in ZONE_TILE) || refused.has(tile) || classifyTile(tool, world, tile.x, tile.y, tiles.length === 1) !== 'emit') continue;
     const building = world.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
     if (building !== null && contains(building.structureRect, tile)) affectedBuildingIds.add(building.id);
   }
@@ -229,7 +229,7 @@ function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], worl
   if (tool === Tool.ROAD && refused.size > 0) return [];
   const type = tool === Tool.ROAD ? TileType.ROAD : ZONE_TILE[tool];
   const builds = tiles
-    .filter((tile) => !refused.has(tile) && classifyTile(tool, world, tile.x, tile.y) === 'emit')
+    .filter((tile) => !refused.has(tile) && classifyTile(tool, world, tile.x, tile.y, tiles.length === 1) === 'emit')
     .map(({ x, y }): ToolCommand => (type ? { kind: 'tile', x, y, tile: createTile(x, y, type) } : { kind: 'place-structure', x, y, structureType: tool as StructureType }));
   return ground.length === 0 ? builds : [{ kind: 'vertex-edit', direction: 'level', writes: ground }, ...builds];
 }
@@ -313,13 +313,15 @@ export function powerPlantFootprint(anchor: TileCoord): TileCoord[] {
  * Shared placement validator for any service structure (power plant, water
  * tower, police station). Identical rules for every structure type — only the
  * footprint size, the unlocking milestone (via the type) and what a city must have earned for a landmark
- * differ — so all structure tools share one body to prevent drift.
+ * differ — so all structure tools share one body to prevent drift. Only a park, and only one placed `alone`, takes zoned
+ * land that no building stands on: a drag over a block must not eat its gardens by accident.
  */
 function classifyStructurePlacement(
   world: World,
   x: number,
   y: number,
   type: StructureType,
+  alone: boolean,
 ): 'emit' | Refusal {
   if (requiredMilestone(type) > world.getMilestone()) return 'locked';
   const map = world.getMap();
@@ -328,14 +330,17 @@ function classifyStructurePlacement(
   if (isLandmark(type) && (landmarksIn(structures.iterStructures()).includes(type) || !landmarkReady(type, landmarkProgress(map, structures)))) return 'locked';
   const cells = structureFootprint({ x, y }, type);
   if (cells.some((c) => !map.getTile(c.x, c.y))) return 'off-map';
+  const takesZones = alone && type === 'park';
   for (const { x: cx, y: cy } of cells) {
-    if (map.getBuildings().getBuildingAt(cx, cy) !== null) return 'building';
+    const building = map.getBuildings().getBuildingAt(cx, cy);
+    if (building !== null && !(takesZones && !contains(building.structureRect, { x: cx, y: cy }))) return 'building';
     if (structures.getStructureAt(cx, cy) !== null) return 'building';
     if (world.getRails().has(cx, cy)) return 'track';
     const { type: ground } = map.getTile(cx, cy)!;
     if (ground === TileType.ROAD) return 'road';
-    if (isZoneType(ground)) return 'zone';
-    if (ground !== TileType.GRASS && ground !== TileType.DIRT) return 'building';
+    if (isZoneType(ground)) {
+      if (!takesZones) return 'zone';
+    } else if (ground !== TileType.GRASS && ground !== TileType.DIRT) return 'building';
   }
   if (cells.some((c) => world.isWater(c.x, c.y))) return 'water';
   return 'emit';

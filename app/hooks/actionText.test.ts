@@ -16,7 +16,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, eased: false, reason: null, yard: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, eased: false, reason: null, yard: null, takes: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -377,7 +377,7 @@ describe('refusalText', () => {
 
   it.each([
     [Tool.PARK, 0, 0, 'A road is in the way. Bulldoze it first.'],
-    [Tool.PARK, 0, 1, 'This land is zoned. Bulldoze it first.'],
+    [Tool.WATER_TOWER, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.PARK, 0, 3, 'There is a park here already.'],
     [Tool.PARK, 6, 6, 'There is water here. Use Raise first.'],
     [Tool.PARK, 6, 3, EMPTY],
@@ -450,7 +450,7 @@ describe('refusalText', () => {
     }
     const says = (tool: Tool, x: number, y: number, toY = y) => refusalText(planAction(tool, { x, y }, { x, y: toY }, world), null);
     const garden = 'A garden is in the way. Bulldoze it first, the house stays.';
-    for (const tool of [Tool.ROAD, Tool.PARK, Tool.POLICE_STATION]) expect(says(tool, 1, 3), tool).toBe(garden);
+    for (const tool of [Tool.ROAD, Tool.POLICE_STATION]) expect(says(tool, 1, 3), tool).toBe(garden);
     expect(says(Tool.ROAD, 2, 2)).toBe('A car park is in the way. Bulldoze it first, the building stays.');
     expect(says(Tool.ROAD, 3, 2)).toBe('A yard is in the way. Bulldoze it first, the building stays.');
     expect(says(Tool.ROAD, 1, 1)).toBe('A building is in the way. Bulldoze it first.');
@@ -461,6 +461,30 @@ describe('refusalText', () => {
     expect(world.getMap().getBuildings().getBuildingAt(1, 1)).not.toBeNull();
     executeClick(Tool.PARK, { x: 1, y: 3 }, world);
     expect(says(Tool.ROAD, 1, 2, 4)).toBe('A building is in the way. Bulldoze it first.');
+  });
+
+  it('says what a park on zoned land takes, and that a drag of parks takes none', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(3);
+    for (const [x, tool, type] of [[1, Tool.ZONE_RESIDENTIAL, 'residential'], [2, Tool.ZONE_COMMERCIAL, 'commercial'], [3, Tool.ZONE_INDUSTRIAL, 'industrial']] as const) {
+      executeDrag(tool, { x, y: 1 }, { x, y: 4 }, world);
+      world.getMap().getBuildings().addBuilding({
+        type, footprint: [1, 2, 3].map((y) => ({ x, y })), anchor: { x, y: 1 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { x, y: 1, w: 1, h: 1 },
+      });
+    }
+    const plan = (x: number, y: number, toY = y) => planAction(Tool.PARK, { x, y }, { x, y: toY }, world);
+    const says = (x: number, y: number) => [strip(plan(x, y))!.text, afterText(plan(x, y))];
+    const grows = 'stays, but may grow less.';
+    expect(says(1, 3)).toEqual([`Park 102. Takes a garden: the house ${grows}`, `Takes a garden: the house ${grows}`]);
+    expect(says(2, 2)).toEqual([`Park 102. Takes a car park: the building ${grows}`, `Takes a car park: the building ${grows}`]);
+    expect(says(3, 3)).toEqual([`Park 102. Takes a yard: the building ${grows}`, `Takes a yard: the building ${grows}`]);
+    expect(says(1, 4)).toEqual(['Park 102. Takes zoned land.', 'Takes zoned land.']);
+    expect(says(1, 5)[0]).toMatch(/^Park 100, then/);
+    expect(refusalText(plan(1, 1), null)).toBe('A building is in the way. Bulldoze it first.');
+    const oneByOne = 'This land is zoned. A click on a single tile puts a park there.';
+    expect(refusalText(plan(1, 2, 3), null)).toBe(oneByOne);
+    expect(refusalText(plan(1, 4, 3), null)).toBe(oneByOne);
+    expect(refusalText(plan(1, 1, 3), null)).toBe('A building is in the way. Bulldoze it first.');
   });
 
   it('says where a track can go, and what one is in the way of', () => {

@@ -84,7 +84,7 @@ function pathForTool(
  *
  * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. The price of a central
  * station or landmark counts those standing before the batch, and no batch places two: only parks
- * are placed by dragging.
+ * are placed by dragging. A park on zoned land pays for the clearing too, as with Bulldoze before it.
  * A remove-structure pays BULLDOZE_COST once per plant — drag-rect dedup
  * happens at the tool layer, so one plant cannot be billed twice.
  */
@@ -92,7 +92,8 @@ function commandCost(cmd: ToolCommand, world: World): number {
   if (cmd.kind === 'vertex-edit') return tilesTouching(cmd.writes, world.getTerrain().getWidth(), world.getTerrain().getHeight()).length * terrainPrice(world.getMilestone(), world.getPopulation());
   if (cmd.kind === 'place-structure') {
     const standing = world.getStructureMap().getAllStructures();
-    return structureCost(cmd.structureType, centralStationCount(standing), landmarksIn(standing).length);
+    const clearing = isZoneType(world.getMap().getTile(cmd.x, cmd.y)!.type) ? BULLDOZE_COST : 0;
+    return structureCost(cmd.structureType, centralStationCount(standing), landmarksIn(standing).length) + clearing;
   }
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
@@ -267,6 +268,8 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
             affectedTiles.push(coord);
           }
         }
+        // A park took its garden.
+        if (rec.cutBuilding !== null) cutBuildingIds.push(rec.cutBuilding.id);
       }
       // Any structure placement invalidates both maps — the shared ownership-exclusion
       // set in propagateThroughRoadNetwork covers all structure footprints, so even a
@@ -472,6 +475,8 @@ export interface ActionPlan {
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
   /** With 'building': only yards are in the way, which can go without their buildings. The use of the first one, else null. */
   readonly yard: BuildingType | null;
+  /** The zoned land that a park takes: the yard of a building of this use, or 'empty' land without one. Null for all else. */
+  readonly takes: BuildingType | 'empty' | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
   /** What a placed building would leave in the treasury, if that is too little to go on; see tooLittleLeft. Else null. */
@@ -522,6 +527,13 @@ function yardInTheWay(refused: readonly TileCoord[], world: World): BuildingType
     use ??= building.type;
   }
   return use;
+}
+
+/** See ActionPlan.takes. */
+function takenZone(tool: Tool, tiles: readonly TileCoord[], world: World): ActionPlan['takes'] {
+  if (tool !== Tool.PARK || tiles.length !== 1) return null;
+  const [{ x, y }] = tiles, map = world.getMap();
+  return isZoneType(map.getTile(x, y)!.type) ? map.getBuildings().getBuildingAt(x, y)?.type ?? 'empty' : null;
 }
 
 /** What the action would do for the trains, by the rules of the simulation. */
@@ -635,6 +647,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     eased: reason === null && tool === Tool.CENTRAL_STATION && isEased(preview.pathTiles, world),
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
+    takes: reason === null ? takenZone(tool, tiles, world) : null,
     offRoad,
     leaves: reason === null && isStructureType(tool) ? tooLittleLeft(tool, builds, cost, world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,

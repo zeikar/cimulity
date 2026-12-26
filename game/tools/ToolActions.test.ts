@@ -1514,9 +1514,11 @@ describe('buildToolCommands - PARK placement', () => {
     expect(buildToolCommands(Tool.PARK, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('rejects when the cell is non-grass (zone)', () => {
+  it('takes a zoned cell alone, but not as one of several', () => {
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
-    expect(buildToolCommands(Tool.PARK, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
+    const park = (x: number) => ({ kind: 'place-structure', x, y: 2, structureType: 'park' });
+    expect(buildToolCommands(Tool.PARK, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([park(2)]);
+    expect(buildToolCommands(Tool.PARK, [{ x: 2, y: 2 }, { x: 3, y: 2 }], world, { x: 2, y: 2 })).toEqual([park(3)]);
   });
 
   it('rejects when the footprint overlaps an existing structure', () => {

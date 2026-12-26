@@ -1925,7 +1925,7 @@ describe('planAction reasons', () => {
     ['building', Tool.POLICE_STATION, home],
     ['building', Tool.PARK, home],
     ['same', Tool.PARK, park],
-    ['zone', Tool.PARK, zone],
+    ['zone', Tool.WATER_TOWER, zone],
     ['road', Tool.PARK, road],
     ['water', Tool.PARK, flood],
     ['slope', Tool.PARK, held(ramp)],
@@ -2052,6 +2052,81 @@ describe('planAction reasons', () => {
     expect(planAction(Tool.PARK, { x: 4, y: 4 }, at, world).reason).toBe('same');
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 5, y: 2 }, { x: 5, y: 4 }, world);
     expect(planAction(Tool.PARK, at, { x: 5, y: 4 }, world).reason).toBe('zone');
+  });
+
+  describe('a park on zoned land', () => {
+    /** A street along y 1 and two homes on 2x4 tiles of zone below it, both one deep. */
+    const block = () => {
+      const world = makeWorld(8);
+      executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 7, y: 1 }, world);
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 2 }, { x: 3, y: 5 }, world);
+      const [home, beside] = [2, 3].map((x) => world.getMap().getBuildings().addBuilding({
+        type: 'residential', footprint: [2, 3, 4].map((y) => ({ x, y })), anchor: { x, y: 2 }, level: 3, density: 1, age: 0, abandoned: false, frontage: 'N', structureRect: { x, y: 2, w: 1, h: 1 },
+      })!);
+      return { world, home, beside };
+    };
+    const garden = { x: 2, y: 3 };
+
+    it('takes the garden and the land behind it for the price of the park and of Bulldoze, and leaves the house as it was', () => {
+      const { world, home } = block();
+      const people = world.getPopulation(), money = world.getMoney();
+      expect(planAction(Tool.PARK, garden, garden, world)).toMatchObject({ reason: null, takes: 'residential', cost: PARK_COST + BULLDOZE_COST, changes: 1, removes: [] });
+      expect(executeClick(Tool.PARK, garden, world)).toEqual({ changedTiles: [garden], affectedTiles: [], removedBuildingIds: [], cutBuildingIds: [home.id] });
+      expect(money - world.getMoney()).toBe(PARK_COST + BULLDOZE_COST);
+      expect(world.getMap().getTile(2, 3)?.type).toBe(TileType.PARK);
+      expect(world.getStructureMap().getStructureAt(2, 3)?.type).toBe('park');
+      expect(world.getMap().getBuildings().getBuilding(home.id)).toMatchObject({ footprint: [{ x: 2, y: 2 }], level: 3, density: 1 });
+      expect(world.getPopulation()).toBe(people);
+      expect(deserializeWorldInto(new World(8, 8), serializeWorld(world))).toBe(true);
+    });
+
+    it('is the same city as after Bulldoze and Park', () => {
+      const [once, twice] = [block().world, block().world];
+      executeClick(Tool.PARK, garden, once);
+      executeClick(Tool.BULLDOZE, garden, twice);
+      executeClick(Tool.PARK, garden, twice);
+      for (let day = 0; day < 60; day++) [once, twice].forEach((world) => world.tick());
+      expect(serializeWorld(once)).toEqual(serializeWorld(twice));
+    });
+
+    it('also takes land with a zone alone, but no tile that a building stands on or a track runs over', () => {
+      const { world } = block();
+      const free = { x: 2, y: 5 };
+      expect(planAction(Tool.PARK, free, free, world)).toMatchObject({ reason: null, takes: 'empty', cost: PARK_COST + BULLDOZE_COST });
+      const house = { x: 2, y: 2 };
+      expect(planAction(Tool.PARK, house, house, world)).toMatchObject({ reason: 'building', takes: null, yard: null });
+      world.getRails().set(garden.x, garden.y, true);
+      expect(planAction(Tool.PARK, garden, garden, world).reason).toBe('track');
+      expect(executeClick(Tool.PARK, garden, world).changedTiles).toEqual([]);
+    });
+
+    it('never comes with a drag, which goes round zoned land as before', () => {
+      const { world } = block();
+      expect(planAction(Tool.PARK, garden, { x: 2, y: 4 }, world)).toMatchObject({ reason: 'building', yard: 'residential', takes: null });
+      expect(planAction(Tool.PARK, { x: 2, y: 5 }, { x: 3, y: 5 }, world).reason).toBe('zone');
+      const before = world.getMoney();
+      const row = planAction(Tool.PARK, { x: 0, y: 3 }, { x: 5, y: 3 }, world);
+      expect(row).toMatchObject({ reason: null, tiles: 6, changes: 4, cost: 4 * PARK_COST, takes: null });
+      expect(executeDrag(Tool.PARK, { x: 0, y: 3 }, { x: 5, y: 3 }, world)).toMatchObject({ cutBuildingIds: [] });
+      expect(before - world.getMoney()).toBe(4 * PARK_COST);
+      expect([2, 3].map((x) => world.getMap().getTile(x, 3)?.type)).toEqual([TileType.ZONE_RESIDENTIAL, TileType.ZONE_RESIDENTIAL]);
+    });
+
+    it('needs the money for both, and no other building does it', () => {
+      const { world } = block();
+      world.setMoney(PARK_COST + BULLDOZE_COST - 1);
+      expect(planAction(Tool.PARK, garden, garden, world)).toMatchObject({ reason: 'money', takes: null });
+      expect(executeClick(Tool.PARK, garden, world).changedTiles).toEqual([]);
+      world.setMoney(1_000_000);
+      expect(planAction(Tool.WATER_TOWER, garden, garden, world).reason).toBe('building');
+    });
+
+    it('keeps off a zoned slope of an old save that what stands beside it holds', () => {
+      const world = makeWorld(8);
+      held(wedge)(world);
+      world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
+      expect(plan(Tool.PARK, world).reason).toBe('slope');
+    });
   });
 
   it('off-map for a footprint that sticks out', () => {
