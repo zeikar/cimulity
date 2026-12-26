@@ -18,6 +18,7 @@
 
 import { World } from './World';
 import { serializeWorld, deserializeWorldInto } from './mapSerialization';
+import { isMapKind, type MapKind } from './mapKinds';
 import type { SpeedMultiplier } from './GameLoop';
 
 const MAP_WIDTH = 64;
@@ -39,8 +40,9 @@ const store = globalThis as unknown as {
   __cimulityWorldGuard?: string;
   /** Number of the city the World belongs to; stashed with it so HMR cannot save it under another key. 0 until its first save works. */
   __cimulityCity?: number;
-  /** Seed of the city that has no number yet. */
+  /** Seed and kind of land of the city that has no number yet. */
   __cimulitySeed?: number;
+  __cimulityKind?: MapKind;
   /** The save text this tab last read or wrote. */
   __cimulitySaved?: string;
   /** When this tab opened the city, as it wrote it to the index. */
@@ -393,11 +395,13 @@ function setUnsaved(unsaved: boolean): void {
 
 /** Go on with this tab's copy of a city that another tab has or deleted. It gets a number of its own once it can be saved. */
 export function keepAsNewCity(): void {
-  const seed = readIndex().cities[store.__cimulityCity ?? 1]?.seed;
+  const { seed, kind } = readIndex().cities[store.__cimulityCity ?? 1] ?? {};
   const world = getWorld();
   const visit = lastVisit();
   install(world, 0);
-  store.__cimulitySeed = seed as number | undefined; // listCities checks it.
+  // listCities checks both.
+  store.__cimulitySeed = seed as number | undefined;
+  store.__cimulityKind = kind as MapKind | undefined;
   saveWorld(world);
   if (visit) rememberVisit(visit);
 }
@@ -424,7 +428,7 @@ export function saveWorld(world: World): boolean {
       const opened = store.__cimulityOpened = Date.now();
       updateIndex((index) => {
         index.next = city + 1;
-        index.cities[city] = { seed: store.__cimulitySeed, opened };
+        index.cities[city] = { seed: store.__cimulitySeed, kind: store.__cimulityKind, opened };
       });
     }
     return true;
@@ -451,6 +455,8 @@ export interface SavedCity {
   /** The city itself, for the list to read; null when the save cannot be loaded. */
   world: World | null;
   seed: number | null;
+  /** What the seed was made into; null like the seed where the index does not know the city. */
+  kind: MapKind | null;
   /** When it was last opened, in ms since 1970. */
   opened: number | null;
 }
@@ -458,7 +464,7 @@ export interface SavedCity {
 interface CityIndex {
   /** Numbers are never reused, or a forgotten tab could save a deleted city over a new one. */
   next: number;
-  cities: Record<string, { seed?: unknown; opened?: unknown; deleted?: unknown }>;
+  cities: Record<string, { seed?: unknown; kind?: unknown; opened?: unknown; deleted?: unknown }>;
 }
 
 function readIndex(): CityIndex {
@@ -515,11 +521,14 @@ export function listCities(): SavedCity[] | null {
     const { cities } = readIndex();
     return cityNumbers()
       .map((number): SavedCity => {
-        const { seed, opened } = cities[number] ?? {};
+        const { seed, kind, opened } = cities[number] ?? {};
+        const known = Number.isSafeInteger(seed);
         return {
           number,
           world: loadCity(number),
-          seed: Number.isSafeInteger(seed) ? (seed as number) : null,
+          seed: known ? (seed as number) : null,
+          // Before there were kinds, every map was one of lakes.
+          kind: !known ? null : kind === undefined ? 'lakes' : isMapKind(kind) ? kind : null,
           opened: Number.isSafeInteger(opened) ? (opened as number) : null,
         };
       })
@@ -553,12 +562,13 @@ export function reopenCity(): boolean {
 }
 
 /** Generate a city, make it the current one, and save it at once. Returns whether it could be saved. */
-export function newCity(seed: number): boolean {
+export function newCity(seed: number, kind: MapKind = 'lakes'): boolean {
   const world = new World(MAP_WIDTH, MAP_HEIGHT, { regenerate: false });
-  world.regenerateTerrain(seed);
+  world.regenerateTerrain(seed, kind);
   // The first save that works picks the number: one held by an unsaved city could be given out again.
   install(world, 0);
   store.__cimulitySeed = seed;
+  store.__cimulityKind = kind;
   const saved = saveWorld(world);
   // Every city that could not be saved has the number 0, and a lost index can give a number again.
   delete store.__cimulityVisits?.[store.__cimulityCity ?? 1];

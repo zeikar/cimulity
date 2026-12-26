@@ -102,6 +102,7 @@ export default defineConfig({
         'game/core/valueNoise.ts',
         'game/core/heightShaping.ts',
         'game/core/waterMask.ts',
+        'game/core/mapKinds.ts',
         'game/core/terrainGenerator.ts',
         'game/render/terrain/tileCornerHeights.ts',
         'game/render/terrain/terrainZIndex.ts',

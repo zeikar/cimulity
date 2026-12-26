@@ -8,8 +8,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { MapPicture } from './MapPicture';
 import { StatusBar } from './StatusBar';
-import { BUTTON, GO } from './ui';
-import { citySummary } from '@/app/hooks/citySummary';
+import { BUTTON, GO, ON } from './ui';
+import { MAP_KIND_NAMES, citySummary } from '@/app/hooks/citySummary';
+import { MAP_KINDS, type MapKind } from '@/game/core/mapKinds';
 import { formatSeed, parseSeed, randomSeed } from '@/game/core/seed';
 import { MAX_CITIES, deleteCity, listCities, newCity, openCity } from '@/game/core/worldStore';
 import type { SavedCity } from '@/game/core/worldStore';
@@ -54,6 +55,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   const [cities, setCities] = useState(listCities);
   const [requested, setRequested] = useState<'menu' | 'new' | 'load'>('menu');
   const [seedText, setSeedText] = useState(() => formatSeed(randomSeed()));
+  const [kind, setKind] = useState<MapKind>('lakes');
   const [message, setMessage] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
@@ -110,7 +112,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   };
 
   const start = (seed: number) => {
-    if (newCity(seed)) return enter();
+    if (newCity(seed, kind)) return enter();
     // With storage blocked the notice above the button already says it.
     if (cities === null || window.confirm("This city cannot be saved: the browser's storage is full or blocked. Play anyway?")) {
       onPlay();
@@ -118,7 +120,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   };
 
   const seed = parseSeed(seedText);
-  const seedMap = useMemo(() => (seed === null ? null : seedPicture(seed)), [seed]);
+  const seedMap = useMemo(() => (seed === null ? null : seedPicture(seed, kind)), [seed, kind]);
   const full = cities !== null && cities.length >= MAX_CITIES;
 
   return (
@@ -159,7 +161,7 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
         </>
       )}
       {view === 'new' && (
-        <NewGame blocked={cities === null} startRef={primaryRef} seedText={seedText} onSeedText={setSeedText} seed={seed} rgba={seedMap} onStart={start} onBack={hasCities ? () => show('menu') : undefined} />
+        <NewGame blocked={cities === null} startRef={primaryRef} seedText={seedText} onSeedText={setSeedText} kind={kind} onKind={setKind} seed={seed} rgba={seedMap} onStart={start} onBack={hasCities ? () => show('menu') : undefined} />
       )}
       {view === 'load' && (
         <div>
@@ -192,13 +194,15 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   );
 }
 
-function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart, onBack }: {
+function NewGame({ blocked, startRef, seedText, onSeedText, kind, onKind, seed, rgba, onStart, onBack }: {
   /** The browser gives no storage, so the city cannot be saved. */
   blocked: boolean;
   startRef: React.RefObject<HTMLButtonElement | null>;
   seedText: string;
   onSeedText: (text: string) => void;
-  /** What `seedText` stands for, and its map; null while the field is empty. */
+  kind: MapKind;
+  onKind: (kind: MapKind) => void;
+  /** What `seedText` stands for, and its map with that kind of land; null while the field is empty. */
   seed: number | null;
   rgba: Uint8ClampedArray<ArrayBuffer> | null;
   onStart: (seed: number) => void;
@@ -208,8 +212,14 @@ function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart,
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (seed !== null) onStart(seed); }}>
       <h2 className="text-[20px] font-bold">New Game</h2>
-      <div className="flex aspect-[2/1] w-full max-w-[400px] items-center justify-center self-center roomy-beside:max-w-[480px]">
+      {/* Smaller in a low window, or the scroll to Start would hide what a choice of land changes. */}
+      <div className="flex aspect-[2/1] w-full max-w-[400px] [@media(height<31rem)]:max-w-[260px] items-center justify-center self-center roomy-beside:max-w-[480px]">
         {rgba ? <MapPicture rgba={rgba} /> : <span className="text-dim">Type a seed, or press Random Map.</span>}
+      </div>
+      <div role="group" aria-label="Land" className="grid grid-cols-5 gap-1 self-center max-w-[400px] w-full roomy-beside:max-w-[480px]">
+        {MAP_KINDS.map((choice) => (
+          <button key={choice} type="button" aria-pressed={kind === choice} className={`${BUTTON} h-11 ${kind === choice ? ON : ''}`} onClick={() => onKind(choice)}>{MAP_KIND_NAMES[choice]}</button>
+        ))}
       </div>
       {/* Next to Start: the focus scrolls Start into view, and anything further away may be out of sight in a small window. */}
       {blocked && <p className="font-medium text-bad">This browser is blocking storage for this site, so a city lasts only until you leave it.</p>}
@@ -231,7 +241,7 @@ function NewGame({ blocked, startRef, seedText, onSeedText, seed, rgba, onStart,
           aria-describedby="seed-help"
           onChange={(e) => onSeedText(e.target.value)}
         />
-        <p id="seed-help" className="mt-1 text-pretty text-dim">The same seed always makes the same map. Type any word, or a code from a friend.</p>
+        <p id="seed-help" className="mt-1 text-pretty text-dim">The same seed and land always make the same map. Type any word, or a code from a friend.</p>
       </div>
     </form>
   );

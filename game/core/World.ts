@@ -47,6 +47,7 @@ import { CITY, METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from '.
 import { METROPOLIS_SERVICE_RANGE_TILES, SERVICE_RANGE_TILES } from './serviceCoveragePropagation';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
 import { TAX, ageStep, buildingTax } from './taxes';
+import type { MapKind } from './mapKinds';
 import type { TaxRate } from './taxes';
 import { BLACKOUT_HAPPINESS } from './blackout';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
@@ -1160,8 +1161,9 @@ export class World {
    *   Power and water maps are both cleared and their dirty flags reset.
    * @param opts.seed - Seed for procedural generation (only used when regenerate is true).
    *   Defaults to DEFAULT_NEWCITY_SEED.
+   * @param opts.kind - Kind of land that generation makes of the seed; defaults to lakes.
    */
-  reset(opts?: { regenerate?: boolean; seed?: number }): void {
+  reset(opts?: { regenerate?: boolean; seed?: number; kind?: MapKind }): void {
     const regenerate = opts?.regenerate ?? true;
     const seed = opts?.seed ?? terrainGenerator.DEFAULT_NEWCITY_SEED;
 
@@ -1214,7 +1216,7 @@ export class World {
     // Procedural terrain generation.
     const W = this.map.getWidth();
     const H = this.map.getHeight();
-    const { elevations } = terrainGenerator.generateTerrain(W, H, seed);
+    const { elevations } = terrainGenerator.generateTerrain(W, H, seed, opts?.kind);
     const terrain = new Terrain(W, H);
     const vertexHeights = projectTileHeightsToVertexHeights(elevations);
     for (let vy = 0; vy <= H; vy++) {
@@ -1241,9 +1243,10 @@ export class World {
    *
    * @remarks This RESETS the entire world (map, buildings, treasury, calendar).
    * @param seed - RNG seed; defaults to DEFAULT_NEWCITY_SEED.
+   * @param kind - Kind of land; defaults to lakes.
    */
-  regenerateTerrain(seed?: number): void {
-    this.reset({ regenerate: true, seed: seed ?? terrainGenerator.DEFAULT_NEWCITY_SEED });
+  regenerateTerrain(seed?: number, kind?: MapKind): void {
+    this.reset({ regenerate: true, seed: seed ?? terrainGenerator.DEFAULT_NEWCITY_SEED, kind });
   }
 
   /**

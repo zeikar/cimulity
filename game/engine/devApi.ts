@@ -22,6 +22,7 @@
  */
 
 import type { World } from '../core/World';
+import type { MapKind } from '../core/mapKinds';
 import type { PixiApp } from '../render/PixiApp';
 import { TileType, createTile } from '../core/Tile';
 import type { Building, BuildingType } from '../core/Building';
@@ -74,10 +75,10 @@ export interface DevApi {
     /** Forces an immediate save (bypasses the save delay). Use after seedScene(...) so a hard-reload sees the seeded state in localStorage. */
     saveNow(): void;
     /**
-     * Destructive reset — clears world state and regenerates terrain with the given seed (or default).
+     * Destructive reset — clears world state and regenerates terrain with the given seed (or default) and kind of land (or lakes).
      * Used by QA / manual smoke.
      */
-    regenerateTerrain(seed?: number): void;
+    regenerateTerrain(seed?: number, kind?: MapKind): void;
     /**
      * Reset to an all-MIN_LAND_ELEVATION, all-grass canvas. TEST/DEBUG only —
      * players start cities from the home screen (worldStore.newCity).
@@ -98,7 +99,7 @@ export interface DevApiHooks {
   /** Bypasses the save delay and writes the world to localStorage immediately. */
   saveNow: () => void;
   /** Triggers the full `GameSession.regenerateTerrain()` flow. */
-  regenerateTerrain: (seed?: number) => void;
+  regenerateTerrain: (seed?: number, kind?: MapKind) => void;
   /** Triggers the full `GameSession.resetFlat()` flow. */
   resetFlat: () => void;
 }
@@ -235,8 +236,8 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
       saveNow(): void {
         hooks.saveNow();
       },
-      regenerateTerrain(seed?: number): void {
-        hooks.regenerateTerrain(seed);
+      regenerateTerrain(seed?: number, kind?: MapKind): void {
+        hooks.regenerateTerrain(seed, kind);
       },
       resetFlat(): void {
         hooks.resetFlat();
