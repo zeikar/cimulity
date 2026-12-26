@@ -50,6 +50,7 @@ import { reachAt } from '../core/reach';
 import { CityNotes } from './cityNotes';
 import { blackout } from '../core/blackout';
 import type { Blackout } from '../core/blackout';
+import type { MapKind } from '../core/mapKinds';
 import type { TaxRate } from '../core/taxes';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
@@ -628,7 +629,7 @@ export class GameSession {
     else this.gameLoop?.start();
   };
 
-  private performDestructiveReset(opts: { seed?: number; clearSaveAfter: boolean; regenerate?: boolean }): void {
+  private performDestructiveReset(opts: { seed?: number; kind?: MapKind; clearSaveAfter: boolean; regenerate?: boolean }): void {
     // Step 1: cancel pending save timer.
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -636,7 +637,7 @@ export class GameSession {
     }
     // Step 2: reset world (regenerate defaults to true for existing callers).
     const regenerate = opts.regenerate ?? true;
-    this.world?.reset({ regenerate, seed: regenerate ? opts.seed : undefined });
+    this.world?.reset({ regenerate, seed: regenerate ? opts.seed : undefined, kind: opts.kind });
     // Step 3: conditionally clear the persisted save.
     if (opts.clearSaveAfter) {
       clearSave();
@@ -707,8 +708,8 @@ export class GameSession {
    * Destructive reset — terrain is foundational; shares cleanup with resetWorld().
    * Policy diff: regenerated state is saved immediately, not cleared.
    */
-  regenerateTerrain(seed?: number): void {
-    this.performDestructiveReset({ seed, clearSaveAfter: false });
+  regenerateTerrain(seed?: number, kind?: MapKind): void {
+    this.performDestructiveReset({ seed, kind, clearSaveAfter: false });
     this.saveNow();
   }
 
@@ -891,7 +892,7 @@ export class GameSession {
     // Installed AFTER pixiApp.init() succeeds and camera/canvas are confirmed
     // present — otherwise `setCameraTile` / `markDirty` would silently no-op.
     // No-op in production builds (see devApi.ts).
-    installDevApi(world, pixiApp, { resetWorld: () => this.resetWorld(), saveNow: () => this.saveNow(), regenerateTerrain: (seed?: number) => this.regenerateTerrain(seed), resetFlat: () => this.resetFlat() });
+    installDevApi(world, pixiApp, { resetWorld: () => this.resetWorld(), saveNow: () => this.saveNow(), regenerateTerrain: (seed, kind) => this.regenerateTerrain(seed, kind), resetFlat: () => this.resetFlat() });
 
     // Flush data-view selection buffered before start() (e.g. mount effect ran
     // before PixiApp was constructed). Mirrors the pending speed/pause flush below.

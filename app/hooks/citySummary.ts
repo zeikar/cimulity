@@ -2,12 +2,21 @@
 
 import { MILESTONES } from '@/game/core/milestones';
 import { formatSeed } from '@/game/core/seed';
+import type { MapKind } from '@/game/core/mapKinds';
 import type { SavedCity } from '@/game/core/worldStore';
+
+export const MAP_KIND_NAMES: Record<MapKind, string> = {
+  lakes: 'Lakes',
+  river: 'River',
+  coast: 'Coast',
+  plains: 'Plains',
+  hills: 'Hills',
+};
 
 export interface CitySummary {
   title: string;
   stats: string;
-  /** Seed and last opened, as far as they are known; may be empty. */
+  /** Kind of land, seed and last opened, as far as they are known; may be empty. */
   origin: string;
   deleteQuestion: string;
 }
@@ -17,7 +26,7 @@ function joined(parts: readonly string[]): string {
   return parts.map((part) => part.replaceAll(' ', '\u00a0')).join('\u00a0· ');
 }
 
-export function citySummary({ number, world, seed, opened }: SavedCity): CitySummary {
+export function citySummary({ number, world, seed, kind, opened }: SavedCity): CitySummary {
   if (world === null) {
     return {
       title: `City ${number}`,
@@ -33,6 +42,7 @@ export function citySummary({ number, world, seed, opened }: SavedCity): CitySum
     title: `City ${number}`,
     stats: joined([`${tier}, population ${population}`, `Year ${year}, Month ${month}`]),
     origin: joined([
+      kind === null ? '' : MAP_KIND_NAMES[kind],
       seed === null ? '' : `Seed ${formatSeed(seed)}`,
       opened === null ? '' : `Opened ${new Date(opened).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`,
     ].filter(Boolean)),

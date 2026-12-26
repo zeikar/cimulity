@@ -77,7 +77,7 @@ describe('installDevApi hook-dispatch', () => {
     globalThis.__cimulity!.dev.regenerateTerrain(1);
 
     expect(mocks.regenerateTerrain).toHaveBeenCalledTimes(1);
-    expect(mocks.regenerateTerrain).toHaveBeenCalledWith(1);
+    expect(mocks.regenerateTerrain).toHaveBeenCalledWith(1, undefined);
   });
 
   it('(b) dev.regenerateTerrain() invokes hooks.regenerateTerrain with arg undefined', () => {
@@ -87,7 +87,7 @@ describe('installDevApi hook-dispatch', () => {
     globalThis.__cimulity!.dev.regenerateTerrain();
 
     expect(mocks.regenerateTerrain).toHaveBeenCalledTimes(1);
-    expect(mocks.regenerateTerrain).toHaveBeenCalledWith(undefined);
+    expect(mocks.regenerateTerrain).toHaveBeenCalledWith(undefined, undefined);
   });
 
   it('(c) dev.resetWorld() invokes hooks.resetWorld', () => {

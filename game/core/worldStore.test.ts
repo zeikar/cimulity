@@ -59,6 +59,8 @@ function resetSingleton(): void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulitySeed;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete (globalThis as any).__cimulityKind;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulitySaved;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).__cimulityOpened;
@@ -422,7 +424,28 @@ describe('cities', () => {
     const expected = new World(64, 64, { regenerate: false });
     expected.regenerateTerrain(7);
     expect(heights(getWorld())).toBe(heights(expected));
-    expect(listCities()![0]).toMatchObject({ number: 1, seed: 7 });
+    expect(listCities()![0]).toMatchObject({ number: 1, seed: 7, kind: 'lakes' });
+  });
+
+  it('starts the kind of land that was chosen and remembers it', () => {
+    newCity(7, 'river');
+    const expected = new World(64, 64, { regenerate: false });
+    expected.regenerateTerrain(7, 'river');
+    expect(heights(getWorld())).toBe(heights(expected));
+    openCity(1);
+    expect(listCities()![0]).toMatchObject({ seed: 7, kind: 'river' });
+  });
+
+  it('takes a city from before there were kinds for one with lakes, and any other gap for unknown', () => {
+    newCity(7);
+    newCity(8);
+    newCity(9);
+    const index = JSON.parse(fakeStorage._data['cimulity:cities:v21']);
+    delete index.cities[1].kind;
+    delete index.cities[2].seed;
+    index.cities[3].kind = 'moon';
+    fakeStorage._data['cimulity:cities:v21'] = JSON.stringify(index);
+    expect(listCities()!.map((c) => [c.number, c.kind]).sort()).toEqual([[1, 'lakes'], [2, null], [3, null]]);
   });
 
   it('saves each city under its own key and lists the last opened first', () => {
@@ -563,14 +586,14 @@ describe('cities', () => {
     newCity(1);
     const setItem = fakeStorage.setItem;
     fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
-    expect(newCity(77)).toBe(false);
+    expect(newCity(77, 'coast')).toBe(false);
     fakeStorage.setItem = setItem;
     const other = serializeWorld(new World(64, 64, { regenerate: false }));
     fakeStorage._data[`${STORAGE_KEY}:2`] = other; // Another tab took the next number meanwhile.
 
     expect(saveWorld(getWorld())).toBe(true);
     expect(fakeStorage._data[`${STORAGE_KEY}:2`]).toBe(other);
-    expect(listCities()!.find((c) => c.number === 3)).toMatchObject({ seed: 77 });
+    expect(listCities()!.find((c) => c.number === 3)).toMatchObject({ seed: 77, kind: 'coast' });
   });
 });
 

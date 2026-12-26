@@ -8,6 +8,7 @@ import { ROCK_MIN_HEIGHT } from './visuals/polygon/shoreLine';
 import { SEA_LEVEL, projectTileHeightsToVertexHeights } from '../core/Terrain';
 import { generateTerrain } from '../core/terrainGenerator';
 import { TileType } from '../core/Tile';
+import type { MapKind } from '../core/mapKinds';
 import type { World } from '../core/World';
 
 /** Matches the 64x64 map worldStore builds. */
@@ -53,7 +54,7 @@ export function cityPicture(world: World): Uint8ClampedArray<ArrayBuffer> {
 }
 
 /** The untouched map a seed makes, without building a World. */
-export function seedPicture(seed: number): Uint8ClampedArray<ArrayBuffer> {
-  const heights = projectTileHeightsToVertexHeights(generateTerrain(MAP_PICTURE_SIZE, MAP_PICTURE_SIZE, seed).elevations);
+export function seedPicture(seed: number, kind: MapKind): Uint8ClampedArray<ArrayBuffer> {
+  const heights = projectTileHeightsToVertexHeights(generateTerrain(MAP_PICTURE_SIZE, MAP_PICTURE_SIZE, seed, kind).elevations);
   return draw((vx, vy) => heights[vy][vx], () => TileType.GRASS);
 }

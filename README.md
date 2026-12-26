@@ -27,7 +27,7 @@ Seasons take turns too, with blossom in spring and snow in winter, and the Data 
 
 ![The same city in winter, with snow on the ground, roofs and trees](docs/screenshots/city-winter.png)
 
-Every map comes from a seed you can share. Up to six cities are saved in your browser.
+Start on lakes, a river, a coast, plains or hills. Share the land and the seed, and a friend starts on the same map. Up to six cities are saved in your browser.
 
 ## Controls
 
@@ -51,10 +51,6 @@ npm test
 ```
 
 Built with Next.js, React, TypeScript, PixiJS and Tailwind CSS. All buildings are drawn in code. [docs/architecture.md](docs/architecture.md) explains how it fits together.
-
-## Roadmap
-
-- [ ] More kinds of terrain
 
 Ideas and bug reports are welcome in the [issues](https://github.com/zeikar/cimulity/issues).
 

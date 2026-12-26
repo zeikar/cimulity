@@ -40,7 +40,7 @@ Verify the page title is `Cimulity` after navigating — a 200 on :3000 may be a
 
 The page opens on the home screen, and `window.__cimulity` exists only in a city. Its buttons are ordinary DOM, so `browser_click` works there:
 
-- **A persona starts a new city:** `Menu` if a city is open, `New Game`, then `Start`. With no saved city the page is already on New Game. Put the seed in your report. The previous persona's city stays saved. If `New Game` is dimmed, all 6 city places are in use: ask the dispatcher which city to delete.
+- **A persona starts a new city:** `Menu` if a city is open, `New Game`, then `Start`. With no saved city the page is already on New Game. Put the seed and the kind of land in your report (Lakes, unless the dispatcher names another). The previous persona's city stays saved. If `New Game` is dimmed, all 6 city places are in use: ask the dispatcher which city to delete.
 - **After a page reload,** press `Continue` to go on with the same city.
 
 Then wait for the dev API and inject the helpers, once per visit to a city:

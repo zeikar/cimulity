@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../core/World';
 import { TileType } from '../core/Tile';
+import { MAP_KINDS } from '../core/mapKinds';
 import { MAP_PICTURE_SIZE, cityPicture, seedPicture } from './mapPicture';
 import { TILE_COLORS, WATER_COLOR } from './visuals/palette';
 
@@ -10,11 +11,11 @@ const pixel = (rgba: Uint8ClampedArray, x: number, y: number) => {
 };
 
 describe('mapPicture', () => {
-  it('previews exactly the map the seed starts', () => {
+  it.each(MAP_KINDS)('previews exactly the map the seed starts: %s', (kind) => {
     const world = new World(64, 64, { regenerate: false });
-    world.regenerateTerrain(7);
-    expect(seedPicture(7)).toEqual(cityPicture(world));
-    expect(seedPicture(8)).not.toEqual(seedPicture(7));
+    world.regenerateTerrain(7, kind);
+    expect(seedPicture(7, kind)).toEqual(cityPicture(world));
+    expect(seedPicture(8, kind)).not.toEqual(seedPicture(7, kind));
   });
 
   it('paints water where the game has water, and built tiles in their palette colour', () => {

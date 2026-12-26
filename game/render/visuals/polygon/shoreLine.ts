@@ -125,7 +125,7 @@ function regionBelow(value: (i: number, j: number) => number): TilePoint[][] {
   return loops;
 }
 
-/** Land above this is rock. Most land lies at 1 to 3 steps and few maps reach 6, so this is the caps of the highest hills. */
+/** Land above this is rock. Most land lies at 1 to 3 steps, so this is the caps of the highest hills, and on a map of hills also whole ridges. */
 export const ROCK_MIN_HEIGHT = 4.5;
 
 /** The rock on this tile, with round corners like the beaches. */

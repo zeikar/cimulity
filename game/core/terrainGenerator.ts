@@ -13,6 +13,7 @@ import { createRng } from "./prng";
 import { fbm2d } from "./valueNoise";
 import { shapeHeightmap } from "./heightShaping";
 import { buildWaterMask } from "./waterMask";
+import { shapeLand, type MapKind } from "./mapKinds";
 import { MAX_ELEVATION, SEA_LEVEL, MIN_LAND_ELEVATION } from "./Terrain";
 
 export const DEFAULT_NEWCITY_SEED = 0xc15a1e11;
@@ -21,6 +22,7 @@ export function generateTerrain(
   width: number,
   height: number,
   seed?: number,
+  kind: MapKind = 'lakes',
 ): { elevations: number[][]; waterMask: boolean[][] } {
   if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1) {
     throw new RangeError(
@@ -30,9 +32,11 @@ export function generateTerrain(
   const effectiveSeed = seed ?? DEFAULT_NEWCITY_SEED;
   const rng = createRng(effectiveSeed);
   const noise = fbm2d(width, height, rng);
-  // Both paths consume the same unshaped noise field independently.
-  const elevations = shapeHeightmap(noise, MAX_ELEVATION);
-  const waterMask = buildWaterMask(noise);
+  const land = shapeLand(kind, noise, rng);
+  // Lakes lie where the noise itself is low, or all of them would line a river.
+  const elevations = shapeHeightmap(land.noise, MAX_ELEVATION);
+  const waterMask = buildWaterMask(noise, { waterFraction: land.lakes })
+    .map((row, y) => row.map((wet, x) => wet || land.isWet(x, y)));
 
   // Post-process: enforce elevation invariant.
   for (let y = 0; y < height; y++) {
