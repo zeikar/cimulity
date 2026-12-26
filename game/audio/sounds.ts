@@ -3,7 +3,7 @@
  * levels and lengths can be tested without a browser. SoundPlayer turns these into nodes.
  */
 
-export type SoundName = 'place' | 'structure' | 'demolish' | 'milestone';
+export type SoundName = 'place' | 'structure' | 'demolish' | 'milestone' | 'firstBuilding' | 'warning';
 
 /** One tone or one burst of noise. Times are in seconds, frequencies in Hz. */
 export interface Voice {
@@ -45,6 +45,18 @@ const SOUNDS: Record<SoundName, readonly Voice[]> = {
     { kind: 'tone', at: 0.11, attack: 0.01, duration: 0.45, gain: 0.09, from: 659, to: 659 },
     { kind: 'tone', at: 0.22, attack: 0.01, duration: 0.5, gain: 0.09, from: 784, to: 784 },
     { kind: 'tone', at: 0.33, attack: 0.01, duration: 0.8, gain: 0.1, from: 1047, to: 1047 },
+  ],
+  // Knuckles on wood, twice. Once per city.
+  firstBuilding: [
+    { kind: 'tone', at: 0, attack: 0.003, duration: 0.1, gain: 0.13, from: 330, to: 200 },
+    { kind: 'noise', at: 0, attack: 0.002, duration: 0.03, gain: 0.16, from: 1200, to: 600 },
+    { kind: 'tone', at: 0.15, attack: 0.003, duration: 0.12, gain: 0.14, from: 300, to: 180 },
+    { kind: 'noise', at: 0.15, attack: 0.002, duration: 0.03, gain: 0.16, from: 1200, to: 600 },
+  ],
+  // Two notes down, D and A. They wait for the rubble of the road whose loss put out the lights.
+  warning: [
+    { kind: 'tone', at: 0.12, attack: 0.015, duration: 0.35, gain: 0.08, from: 587, to: 587 },
+    { kind: 'tone', at: 0.34, attack: 0.015, duration: 0.5, gain: 0.08, from: 440, to: 440 },
   ],
 };
 

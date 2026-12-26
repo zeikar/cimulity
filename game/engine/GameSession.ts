@@ -44,6 +44,7 @@ import { littleLand, nextSteps } from '../core/nextStep';
 import { unserved } from '../core/growthBlockers';
 import type { Unserved } from '../core/growthBlockers';
 import { reachAt } from '../core/reach';
+import { CityNotes } from './cityNotes';
 import { blackout } from '../core/blackout';
 import type { Blackout } from '../core/blackout';
 import type { TaxRate } from '../core/taxes';
@@ -251,6 +252,8 @@ export function tickUpdate(world: World): TickUpdate {
     population: world.getPopulation(),
     money: world.getMoney(),
     date: world.getDate(),
+    // Force-refreshes labor when demandDirty (which markLaborDirty always sets
+    // alongside laborDirty), so employed/unemployed/jobsCapacity here are always plain reads.
     demand: world.getDemand(),
     happiness,
     congestion: world.getTrafficMap().getCongestionIndex(),
@@ -357,6 +360,7 @@ export class GameSession {
   private lastSyncedMilestone: number | null = null;
   /** Not saved: a city that is loaded with one has it, and says nothing. */
   private hasSkyscraper = false;
+  private cityNotes: CityNotes | null = null;
 
   constructor(callbacks: GameSessionCallbacks) {
     this.callbacks = callbacks;
@@ -533,32 +537,17 @@ export class GameSession {
     const sound = TOOL_SOUNDS[tool];
     if (sound) this.soundPlayer.play(sound);
     // Sync HUD immediately so Dirt: jumps on bulldoze without waiting for next tick.
-    const money = this.world!.getMoney();
-    // Read happiness before congestion: getHappiness() drains traffic dirtiness via its
-    // land-value cascade, so the getTrafficMap() read below never forces its own recompute.
-    const happiness = this.world!.getHappiness();
-    // demand: below force-refreshes labor when demandDirty (which markLaborDirty always sets
-    // alongside laborDirty), so employed/unemployed/jobsCapacity here are always plain reads.
-    this.callbacks.onTickUpdate?.({
-      tick: this.world!.getTick(),
-      dirt: this.world!.countDirt(),
-      population: this.world!.getPopulation(),
-      money,
-      date: this.world!.getDate(),
-      demand: this.world!.getDemand(),
-      happiness,
-      congestion: this.world!.getTrafficMap().getCongestionIndex(),
-      employed: this.world!.getEmployed(),
-      unemployed: this.world!.getUnemployed(),
-      jobsCapacity: this.world!.getJobsCapacity(),
-      monthlyIncome: this.world!.monthlyTaxIncome(),
-      monthlyUpkeep: this.world!.monthlyUpkeep(),
-      serviceFundingPerMille: this.world!.getServiceFundingPerMille(),
-      ...milestoneFields(this.world),
-    });
+    const update = tickUpdate(this.world!);
+    this.callbacks.onTickUpdate?.(update);
+    this.playCityNote(update);
     // Keep tracker in sync; tool mutation already scheduled a save via scheduleSave above.
-    this.lastSyncedMoney = money;
+    this.lastSyncedMoney = update.money;
     this.lastSyncedElapsedDays = this.world!.getElapsedDays();
+  }
+
+  private playCityNote(update: TickUpdate): void {
+    const note = this.cityNotes?.next(update);
+    if (note) this.soundPlayer.play(note);
   }
 
   private scheduleSave(): void {
@@ -642,6 +631,7 @@ export class GameSession {
     this.lastSyncedElapsedDays = this.world ? this.world.getElapsedDays() : 0;
     this.lastSyncedMilestone = this.world ? this.world.getMilestone() : 0;
     this.hasSkyscraper = false;
+    this.cityNotes = this.world && new CityNotes(tickUpdate(this.world));
     // Step 6: clear selected/hover and the footprint.
     this.clearPlan();
     this.setSelectedTile(null);
@@ -774,7 +764,9 @@ export class GameSession {
     document.addEventListener('visibilitychange', this.handleVisibility);
 
     // Sync the HUD before Pixi loads: after a hot reload it can still show an earlier World.
-    this.callbacks.onTickUpdate?.(tickUpdate(world));
+    const opened = tickUpdate(world);
+    this.callbacks.onTickUpdate?.(opened);
+    this.cityNotes = new CityNotes(opened);
     this.lastSyncedMoney = world.getMoney();
     this.lastSyncedElapsedDays = world.getElapsedDays();
     this.lastSyncedMilestone = world.getMilestone();
@@ -932,42 +924,29 @@ export class GameSession {
       if (agg.changedTiles.length === 0 && (economyDirty || calendarDirty)) {
         this.scheduleSave();
       }
-      // Read happiness before congestion: getHappiness() drains traffic dirtiness via its
-      // land-value cascade, so the getTrafficMap() read below never forces its own recompute.
-      const happiness = world.getHappiness();
-      this.callbacks.onTickUpdate?.({
-        tick: agg.tick,
-        dirt: world.countDirt(),
-        population: world.getPopulation(),
-        money,
-        date: world.getDate(),
-        demand: world.getDemand(),
-        happiness,
-        congestion: world.getTrafficMap().getCongestionIndex(),
-        employed: world.getEmployed(),
-        unemployed: world.getUnemployed(),
-        jobsCapacity: world.getJobsCapacity(),
-        monthlyIncome: world.monthlyTaxIncome(),
-        monthlyUpkeep: world.monthlyUpkeep(),
-        serviceFundingPerMille: world.getServiceFundingPerMille(),
-        ...milestoneFields(world),
-      });
+      const update = tickUpdate(world);
+      this.callbacks.onTickUpdate?.(update);
       this.lastSyncedMoney = money;
       this.lastSyncedElapsedDays = elapsedDays;
       const milestone = world.getMilestone();
+      let celebrates = false;
       if (this.lastSyncedMilestone !== null && milestone > this.lastSyncedMilestone) {
+        celebrates = true;
         this.callbacks.onMilestone?.(milestone);
         this.soundPlayer.play('milestone');
       } else if (agg.changedBuildingIds.length > 0) {
         // With a new tier in the same tick it waits for the next change: one sound and one message at a time.
         const tile = findSkyscraper(world);
         if (tile !== null && !this.hasSkyscraper) {
+          celebrates = true;
           this.callbacks.onSkyscraper?.(tile);
           this.soundPlayer.play('milestone');
         }
         this.hasSkyscraper = tile !== null;
       }
       this.lastSyncedMilestone = milestone;
+      // One sound at a time: what is not told now is still news at the next tick.
+      if (!celebrates) this.playCityNote(update);
       // Hover only fires when the pointer changes tile, and a tick can bring in the money or
       // unlock the tool under a still mouse.
       if (this.planned) this.showPlan(this.planned.start, this.planned.end);

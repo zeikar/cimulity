@@ -55,6 +55,7 @@ export default defineConfig({
         'game/engine/inspectTile.ts',
         'game/engine/reach.ts',
         'game/engine/plannedBuildings.ts',
+        'game/engine/cityNotes.ts',
         'game/audio/sounds.ts',
         'game/storedChoice.ts',
         'game/render/IsoTransform.ts',

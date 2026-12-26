@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { soundVoices } from './sounds';
 import type { SoundName } from './sounds';
 
-const NAMES: SoundName[] = ['place', 'structure', 'demolish', 'milestone'];
+const NAMES: SoundName[] = ['place', 'structure', 'demolish', 'milestone', 'firstBuilding', 'warning'];
 const lengthOf = (name: SoundName) => Math.max(...soundVoices(name, 0).map((v) => v.at + v.duration));
 
 describe('soundVoices', () => {
@@ -22,17 +22,25 @@ describe('soundVoices', () => {
     }
   });
 
-  it('stays short: tool sounds under 0.4 s, the milestone under 1.2 s', () => {
+  it('stays short: tool sounds and the knock under 0.4 s, the warning under 1 s, the milestone under 1.2 s', () => {
     expect(lengthOf('place')).toBeLessThan(0.1);
     expect(lengthOf('structure')).toBeLessThan(0.4);
     expect(lengthOf('demolish')).toBeLessThan(0.4);
+    expect(lengthOf('firstBuilding')).toBeLessThan(0.4);
+    expect(lengthOf('warning')).toBeLessThan(1);
     expect(lengthOf('milestone')).toBeLessThan(1.2);
   });
 
-  it('leaves headroom: the tones of all four sounds together stay below full scale', () => {
-    // Noise is left out: its filter removes most of it, so its gain says little about its level.
-    const tones = NAMES.flatMap((name) => soundVoices(name, 0)).filter((v) => v.kind === 'tone');
+  it.each(['milestone', 'firstBuilding', 'warning'] as const)('leaves headroom: the tones of all three tool sounds and of %s together stay below full scale', (city) => {
+    // Noise is left out: its filter removes most of it, so its gain says little about its level. The city makes one sound at a time.
+    const tones = (['place', 'structure', 'demolish', city] as const).flatMap((name) => soundVoices(name, 0)).filter((v) => v.kind === 'tone');
     expect(tones.reduce((sum, v) => sum + v.gain, 0)).toBeLessThan(1);
+  });
+
+  it('warns more softly than it celebrates, with notes that go down', () => {
+    const [first, second] = soundVoices('warning', 0);
+    expect(second.from).toBeLessThan(first.from);
+    for (const { gain } of [first, second]) expect(gain).toBeLessThan(Math.min(...soundVoices('milestone', 0).map((v) => v.gain)));
   });
 
   it('varies the pitch of repeated tool sounds by at most 5%, never twice the same in a row', () => {
