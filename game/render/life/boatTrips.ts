@@ -135,12 +135,15 @@ function lakesOf(open: Uint8Array, width: number, height: number): { tiles: Set<
 export class BoatTrips {
   boats: Boat[] = [];
   private isNew = true;
+  private waters: Waters | null = null;
   private launched = 0;
 
   constructor(private readonly seed = 1) {}
 
   /** The land or a track has changed. A boat keeps its course as long as that is clear; the others fade away. */
-  plan({ width, height, isOpen }: Waters): void {
+  plan(waters: Waters): void {
+    this.waters = waters;
+    const { width, height, isOpen } = waters;
     const random = createRng(this.seed);
     // Asked once for each tile, because the courses that are tried ask some hundred thousand times.
     const open = Uint8Array.from({ length: width * height }, (_, i) => (isOpen(i % width, Math.floor(i / width)) ? 1 : 0));
@@ -176,7 +179,11 @@ export class BoatTrips {
       boat.age += seconds;
       if (boat.leaving > 0) boat.leaving += seconds;
     }
-    this.boats = this.boats.filter(({ leaving }) => leaving === 0 || (seconds > 0 && leaving < FADE_SECONDS));
+    const left = this.boats.filter(({ leaving }) => leaving === 0 || (seconds > 0 && leaving < FADE_SECONDS));
+    const isAnyGone = left.length < this.boats.length;
+    this.boats = left;
+    // New courses had to keep clear of the boats that were fading, which can leave no room on a lake.
+    if (isAnyGone && this.waters !== null) this.plan(this.waters);
   }
 }
 

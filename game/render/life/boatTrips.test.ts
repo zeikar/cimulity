@@ -137,6 +137,20 @@ describe('BoatTrips', () => {
     expect(trips.boats).toEqual(left);
   });
 
+  it('gives a lake a new boat once the one whose water was taken is gone, if that one was in the way', () => {
+    const lake = (from: number) => map(16, 9, (x, y) => x >= from && x < 15 && y > 0 && y < 8);
+    const trips = launch(lake(1));
+    const [first] = trips.boats;
+    trips.plan(lake(7));
+    expect(trips.boats).toEqual([first]);
+    trips.step(0.5);
+    expect(trips.boats).toEqual([first]);
+    trips.step(0.6);
+    expect(trips.boats).toHaveLength(1);
+    expect(trips.boats).not.toContain(first);
+    expectClear(trips, lake(7));
+  });
+
   it('leaves half of them ashore in winter', () => {
     const { boats } = launch(map(60, 30, (x) => x !== 30));
     expect(boats).toHaveLength(4);
