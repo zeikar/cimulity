@@ -27,7 +27,7 @@ Seasons take turns too, with blossom in spring and snow in winter, and the Data 
 
 ![The same city in winter, with snow on the ground, roofs and trees](docs/screenshots/city-winter.png)
 
-Start on lakes, a river, a coast, plains or hills. Share the land and the seed, and a friend starts on the same map. Up to six cities are saved in your browser.
+Start on lakes, a river, a coast, plains or hills, on a normal or a large map. Share the seed and both choices, and a friend starts on the same map. Up to six cities are saved in your browser.
 
 ## Controls
 

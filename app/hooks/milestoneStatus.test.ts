@@ -20,7 +20,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, false), fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.largeMap ?? false, false), largeMap: false, fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFares: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -126,10 +126,15 @@ describe('milestoneStatus', () => {
     expect(status(9000, MEGACITY, { happiness: 0.2, centralStations: 0, landmarks: [], money: 0 }).needs).toBe('Save 4,000 for one more Central Station.');
   });
 
+  it('on a large map there is more to aim for', () => {
+    const goal = (population: number) => status(population, MEGACITY, { largeMap: true }).goal?.name;
+    expect([39_999, 40_000, 60_000, 74_999, 75_000].map(goal)).toEqual(['40,000 people', '60,000 people', '75,000 people', '75,000 people', null]);
+  });
+
   it('a city that swings about the last goal keeps the card without a bar until it is well below', () => {
     let before = false;
     const bars = [39_500, 40_000, 39_999, 39_000, 40_100, 38_999, 39_500, 39_999, 40_000].map((population) => {
-      before = pastLastGoal(population, before);
+      before = pastLastGoal(population, false, before);
       return status(population, MEGACITY, { pastGoals: before }).goal?.name;
     });
     expect(bars).toEqual(['40,000 people', null, null, null, null, '40,000 people', '40,000 people', '40,000 people', null]);
@@ -399,17 +404,18 @@ describe('milestoneMessage', () => {
     [4, 'Your city is now a', 'Metropolis!', LANDMARKS, 'Unlocked: Botanical Garden and Sky Tower.', /^Earn a landmark and its button appears\. The Garden asks for parks near 2,000 residents, and then every park reaches 6 tiles instead of 4\. The Sky Tower asks for 400 jobs in skyscrapers, and buildings near it grow denser\. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations\. Services now reach 27 tiles along the road instead of 18\. Shaping land now costs 150 a tile\.$/],
     [5, 'Your metropolis is now a', 'Megacity!', [], 'This is the highest tier.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
   ])('tier %i', (to, lead, tier, unlocks, gives, body) => {
-    expect(milestoneMessage(to, MILESTONES[to].population)).toEqual({ lead, tier, unlocks, gives, body: expect.stringMatching(body) });
+    expect(milestoneMessage(to, MILESTONES[to].population, false)).toEqual({ lead, tier, unlocks, gives, body: expect.stringMatching(body) });
   });
 
   it('quotes the land price of a city that already has the people of a later tier', () => {
-    expect(milestoneMessage(3, 2500).body).toMatch(/ Shaping land now costs 150 a tile\.$/);
+    expect(milestoneMessage(3, 2500, false).body).toMatch(/ Shaping land now costs 150 a tile\.$/);
   });
 
   it('a Megacity aims at the first target of at least 1.25 times its people', () => {
-    const body = (population: number) => milestoneMessage(MEGACITY, population).body;
+    const body = (population: number, largeMap = false) => milestoneMessage(MEGACITY, population, largeMap).body;
     expect([8000, 12_800, 14_000, 30_000, 32_000].map((population) => body(population).match(/hold ([\d,]+) people/)?.[1])).toEqual(['16,000', '16,000', '24,000', '40,000', '40,000']);
     expect(body(33_000)).toMatch(/^Few cities get this far\. Start another city on a new map from the Menu\. Shaping/);
+    expect(body(33_000, true)).toMatch(/hold 60,000 people\?/);
   });
 
   it('leaves only a warning in red beside it', () => {
@@ -538,6 +544,6 @@ describe('messageMs', () => {
   });
 
   it('gives every tier a time that fits its message', () => {
-    for (let tier = 1; tier < MILESTONES.length; tier++) expect(messageMs(milestoneMessage(tier, 100))).toBeLessThan(40_000);
+    for (let tier = 1; tier < MILESTONES.length; tier++) expect(messageMs(milestoneMessage(tier, 100, false))).toBeLessThan(40_000);
   });
 });

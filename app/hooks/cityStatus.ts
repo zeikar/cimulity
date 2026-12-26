@@ -79,7 +79,7 @@ export function sampleOf(sim: TickUpdate, last?: StatsSample): StatsSample {
   const { tick, population, money, happiness, congestion } = sim;
   const { slowed } = migrationOf(sim);
   const labor = laborStatus(sim);
-  return { tick, population, pastGoals: pastLastGoal(population, last?.pastGoals ?? false), fewServices: fewServices(sim.unserved, last?.fewServices ?? false), money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
+  return { tick, population, pastGoals: pastLastGoal(population, sim.largeMap, last?.pastGoals ?? false), fewServices: fewServices(sim.unserved, last?.fewServices ?? false), money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
 }
 
 /** What cost the most happiness while homes were slowed; a part that is the largest only for a moment does not change the advice. */

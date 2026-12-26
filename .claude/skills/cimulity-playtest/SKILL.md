@@ -40,7 +40,7 @@ Verify the page title is `Cimulity` after navigating — a 200 on :3000 may be a
 
 The page opens on the home screen, and `window.__cimulity` exists only in a city. Its buttons are ordinary DOM, so `browser_click` works there:
 
-- **A persona starts a new city:** `Menu` if a city is open, `New Game`, then `Start`. With no saved city the page is already on New Game. Put the seed and the kind of land in your report (Lakes, unless the dispatcher names another). The previous persona's city stays saved. If `New Game` is dimmed, all 6 city places are in use: ask the dispatcher which city to delete.
+- **A persona starts a new city:** `Menu` if a city is open, `New Game`, then `Start`. With no saved city the page is already on New Game. Put the seed, the kind of land and the map size in your report (Lakes and Normal, unless the dispatcher names others). The previous persona's city stays saved. If `New Game` is dimmed, all 6 city places are in use: ask the dispatcher which city to delete.
 - **After a page reload,** press `Continue` to go on with the same city.
 
 Then wait for the dev API and inject the helpers, once per visit to a city:
@@ -88,7 +88,8 @@ async (page) => {
       traffic() {
         const tm = api.world.getTrafficMap();
         let hot = 0, sum = 0, n = 0, peak = 0;
-        for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+        const size = api.world.getMap().getWidth(); // 64, or 96 on a large map
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
           const c = tm.getCongestion(x, y);
           if (c > 0) { n++; sum += c; peak = Math.max(peak, c); if (c > 128) hot++; }
         }
@@ -196,7 +197,7 @@ You are blind to the visual channel the game teaches through (utility badges, ov
 | Town | 300 | one each of those five | park |
 | City | 800 | one park | central station, rail, tax choice in Stats |
 | Metropolis | 2,500 | one central station | services reach 36 road tiles instead of 24; landmarks can be earned |
-| Megacity | 8,000 | happiness 75%, 5 central stations and 1 landmark | the last tier; the goal card then shows 16,000, 24,000, 32,000 and 40,000 people |
+| Megacity | 8,000 | happiness 75%, 5 central stations and 1 landmark | the last tier; the goal card then shows 16,000, 24,000, 32,000 and 40,000 people, on a large map then 60,000 and 75,000 |
 
 **Landmarks**, one of each per city, from Metropolis on. The Botanical Garden asks for 2,000 residents within 4 tiles of a park and makes every park reach 6 tiles instead of 4; the Sky Tower asks for 400 jobs in skyscrapers and lets buildings within 12 tiles grow denser, as round a station. A button is on the toolbar only from when the landmark is earned until it stands; the keys work at any time, and the line above the toolbar then says how far the city is (`Botanical Garden needs parks near 2,000 residents (1,240 now).`). Placing one plays the sound of a new tier and puts Select in hand. It needs no road or power, and what it gives ends when it is bulldozed.
 

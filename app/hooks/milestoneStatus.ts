@@ -29,6 +29,9 @@ const FILL_GAPS = 'Little land is left: zone the gaps, and put parks near homes 
 
 /** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000, 32_000, 40_000];
+/** A large map holds about twice as many. */
+const PEOPLE_ON_A_LARGE_MAP: readonly number[] = [...PEOPLE_AFTER_THE_LAST_TIER, 60_000, 75_000];
+const peopleToAimFor = (largeMap: boolean) => (largeMap ? PEOPLE_ON_A_LARGE_MAP : PEOPLE_AFTER_THE_LAST_TIER);
 
 /** Replaces the tier advice from Town on, where every building it names is unlocked, and names only what costs the most happiness. */
 const UNHAPPY_ADVICE: Record<HappinessLack, string> = {
@@ -54,6 +57,7 @@ export type MilestoneInput = {
   population: number;
   /** See StatsSample. */
   pastGoals: boolean;
+  largeMap: boolean;
   fewServices: boolean;
   unserved: Unserved;
   milestone: number;
@@ -201,8 +205,8 @@ function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad,
 }
 
 /** Whether the city is past the last number of people to aim for. `before`: it was a moment ago. A city that swings about that number must not get a bar and lose it again every few days. */
-export function pastLastGoal(population: number, before: boolean): boolean {
-  return population >= PEOPLE_AFTER_THE_LAST_TIER.at(-1)! - (before ? 1000 : 0);
+export function pastLastGoal(population: number, largeMap: boolean, before: boolean): boolean {
+  return population >= peopleToAimFor(largeMap).at(-1)! - (before ? 1000 : 0);
 }
 
 /** Whether so many buildings lack a service that it holds the city back. `before`: they did a moment ago; a building more or less must not turn the advice about. */
@@ -210,9 +214,9 @@ export function fewServices({ lacking, total }: Unserved, before: boolean): bool
   return before ? lacking > 8 && lacking > 0.15 * total : lacking >= 10 && lacking >= 0.2 * total;
 }
 
-function goalOf({ population, milestone, pastGoals }: MilestoneInput): Goal {
+function goalOf({ population, largeMap, milestone, pastGoals }: MilestoneInput): Goal {
   const next = MILESTONES[milestone + 1];
-  const people = next?.population ?? (pastGoals ? undefined : PEOPLE_AFTER_THE_LAST_TIER.find((target) => population < target));
+  const people = next?.population ?? (pastGoals ? undefined : peopleToAimFor(largeMap).find((target) => population < target));
   if (people === undefined) return { name: null, progress: null, count: `${formatNumber(population)} people` };
   return {
     name: next?.name ?? `${formatNumber(people)} people`,
@@ -390,13 +394,13 @@ export function besideMessage({ tier, notice }: MilestoneStatus): MilestoneStatu
 }
 
 /** The first target that is not nearly reached already. */
-function farCity(population: number): string {
-  const target = PEOPLE_AFTER_THE_LAST_TIER.find((people) => people >= 1.25 * population);
+function farCity(population: number, largeMap: boolean): string {
+  const target = peopleToAimFor(largeMap).find((people) => people >= 1.25 * population);
   return `Few cities get this far. ${target === undefined ? 'Start' : `Can yours hold ${formatNumber(target)} people? Or start`} another city on a new map from the Menu.`;
 }
 
 /** The message for reaching tier `to` (1 or higher). `population` can already set the land price of a later one. */
-export function milestoneMessage(to: number, population: number): MilestoneMessage {
+export function milestoneMessage(to: number, population: number, largeMap: boolean): MilestoneMessage {
   const { name } = MILESTONES[to];
   const unlocks = toolsUnlockedAt(to);
   const land = TERRAIN_COST[to] > TERRAIN_COST[to - 1] ? ` Shaping land now costs ${terrainPrice(to, population)} a tile.` : '';
@@ -406,7 +410,7 @@ export function milestoneMessage(to: number, population: number): MilestoneMessa
     unlocks,
     // Every other tier unlocks something.
     gives: unlocks.length === 0 ? 'This is the highest tier.' : `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
-    body: (REWARD[to - 1] ?? farCity(population)) + land,
+    body: (REWARD[to - 1] ?? farCity(population, largeMap)) + land,
   };
 }
 

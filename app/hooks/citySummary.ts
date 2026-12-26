@@ -3,6 +3,7 @@
 import { MILESTONES } from '@/game/core/milestones';
 import { formatSeed } from '@/game/core/seed';
 import type { MapKind } from '@/game/core/mapKinds';
+import { MAP_SIZES, type MapSize } from '@/game/core/mapSizes';
 import type { SavedCity } from '@/game/core/worldStore';
 
 export const MAP_KIND_NAMES: Record<MapKind, string> = {
@@ -13,10 +14,12 @@ export const MAP_KIND_NAMES: Record<MapKind, string> = {
   hills: 'Hills',
 };
 
+export const MAP_SIZE_NAMES: Record<MapSize, string> = { normal: 'Normal', large: 'Large' };
+
 export interface CitySummary {
   title: string;
   stats: string;
-  /** Kind of land, seed and last opened, as far as they are known; may be empty. */
+  /** Whether the map is large, kind of land, seed and last opened, as far as they are known; may be empty. */
   origin: string;
   deleteQuestion: string;
 }
@@ -42,6 +45,7 @@ export function citySummary({ number, world, seed, kind, opened }: SavedCity): C
     title: `City ${number}`,
     stats: joined([`${tier}, population ${population}`, `Year ${year}, Month ${month}`]),
     origin: joined([
+      world.getMap().getWidth() === MAP_SIZES.large ? MAP_SIZE_NAMES.large : '',
       kind === null ? '' : MAP_KIND_NAMES[kind],
       seed === null ? '' : `Seed ${formatSeed(seed)}`,
       opened === null ? '' : `Opened ${new Date(opened).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`,

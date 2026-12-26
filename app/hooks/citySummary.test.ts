@@ -15,6 +15,11 @@ describe('citySummary', () => {
     expect(s.deleteQuestion).toBe('Delete City 2 (Town, population 0)? This cannot be undone.');
   });
 
+  it('says so when the map is large', () => {
+    const world = new World(96, 96, { regenerate: false });
+    expect(citySummary({ number: 1, world, seed: null, kind: 'coast', opened: null }).origin.replaceAll('\u00a0', ' ')).toBe('Large · Coast');
+  });
+
   it('leaves out what is not known', () => {
     const world = new World(64, 64, { regenerate: false });
     expect(citySummary({ number: 1, world, seed: null, kind: null, opened: null }).origin).toBe('');
