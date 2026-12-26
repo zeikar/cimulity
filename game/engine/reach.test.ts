@@ -240,23 +240,26 @@ describe('parks and stations', () => {
       expect(reachAt(world, at)!.fresh).toEqual(fresh);
       const isFresh = new Set(keys(fresh));
       for (const [key, was] of before) expect(after.get(key)).toBe(isFresh.has(key) ? Math.round(was / 2) : was);
-      return { eased: plan.eased, fresh: fresh.length, busy: keys(fresh).filter((key) => before.get(key)! > 0).length };
+      return { traffic: plan.station!.traffic, fresh: fresh.length, busy: keys(fresh).filter((key) => before.get(key)! > 0).length };
     };
     const [first, second, third, inside, below] = [{ x: 22, y: 5 }, { x: 7, y: 7 }, { x: 22, y: 13 }, { x: 24, y: 5 }, { x: 22, y: 16 }].map(halvedBy);
-    for (const { eased, busy } of [first, second, third]) expect([eased, busy > 0]).toEqual([false, true]);
-    expect(inside).toEqual({ eased: true, fresh: 0, busy: 0 });
+    for (const { traffic: said, busy } of [first, second, third]) expect([said, busy > 0]).toEqual(['halves', true]);
+    expect(inside).toEqual({ traffic: 'halved', fresh: 0, busy: 0 });
     // Land was left to this one, but only below the last street.
-    expect(below).toEqual({ eased: true, fresh: 12 * 3, busy: 0 });
-    expect(planAction(Tool.PARK, { x: 24, y: 9 }, { x: 24, y: 9 }, world).eased).toBe(false);
+    expect(below).toEqual({ traffic: 'halved', fresh: 12 * 3, busy: 0 });
+    expect(planAction(Tool.PARK, { x: 24, y: 9 }, { x: 24, y: 9 }, world).station).toBeNull();
   });
 
-  it('out in the open, no other station has eased anything', () => {
-    const world = flatWorld();
+  it('a station promises nothing for traffic where there is none, and nothing for buildings where none gains', () => {
+    const world = homes();
     world.setMilestone(CITY);
     world.setMoney(1_000_000);
-    expect(planAction(Tool.CENTRAL_STATION, NEAR, NEAR, world).eased).toBe(false);
-    place(world, Tool.CENTRAL_STATION, NEAR.x, NEAR.y);
-    expect(planAction(Tool.CENTRAL_STATION, FAR, FAR, world).eased).toBe(false);
+    const forecast = (x: number, y: number) => planAction(Tool.CENTRAL_STATION, { x, y }, { x, y }, world).station;
+    expect(forecast(FAR.x, FAR.y)).toEqual({ traffic: 'none', buildingsGain: false });
+    expect(forecast(6, 5)).toEqual({ traffic: 'none', buildingsGain: true });
+    place(world, Tool.CENTRAL_STATION, 6, 5);
+    // It reaches the homes too, but the first one is nearer to them.
+    expect(forecast(6, 1)).toEqual({ traffic: 'none', buildingsGain: false });
   });
 });
 

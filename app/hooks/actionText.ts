@@ -1,6 +1,7 @@
 // actionText: every sentence about the tool in hand and what it would do. Pure, so the wording stays under test.
 
 import type { ActionPlan, TickUpdate } from '@/game/engine';
+import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { LANDMARKS } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
@@ -115,6 +116,20 @@ function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
   return `${morePeople(more)} ${one ? 'takes' : 'take'} the train and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
 }
 
+/** What the line on the map means in Traffic (ReachRenderer), or why it does not help. */
+const STATION_TRAFFIC: Record<NonNullable<ActionPlan['station']>['traffic'], string> = {
+  halves: 'Halves traffic inside the line.',
+  halved: 'Stations already halve this traffic.',
+  none: `No traffic within ${CENTRAL_STATION_RADIUS} tiles.`,
+};
+
+/** What a further station is good for besides the traffic. Its riders come only once there are tracks. */
+function stationGain(more: number, { traffic, buildingsGain }: NonNullable<ActionPlan['station']>): string {
+  if (more > 0) return ` Joined by rail, ${count(more, 'more rider')}.`;
+  if (traffic === 'halves') return '';
+  return buildingsGain ? ' Buildings here still gain.' : ' Only open land gains.';
+}
+
 /** What can cost a fortune to build again, and there is no undo. */
 const DEAR: readonly StructureType[] = [...LANDMARKS, 'central_station'];
 
@@ -151,17 +166,14 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: ToolCity, view: DataView): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, eased, sloped, offRoad, leaves } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, station, sloped, offRoad, leaves } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
   // Two lines at 390 px have no room for both, and the trains can wait.
   if (rail !== null && left === '') {
-    // What the line on the map means (ReachRenderer). Where it halves nothing, a station still does what it does elsewhere for riders and land value.
-    if (tool !== Tool.RAIL && view === 'traffic') {
-      const riders = rail.more > 0 ? ` By rail, ${count(rail.more, 'more rider')}.` : eased ? ' It still raises land value.' : '';
-      return `${name} ${priceText(cost, upkeep, earth)}. ${eased ? 'Other stations already halve this traffic.' : 'Halves traffic inside the line.'}${earth === '' ? riders : ''}`;
-    }
+    // Two lines at 390 px have no room for the part of the price for the ground. The bubble after a tap names it.
+    if (station !== null && view === 'traffic') return `${name} ${priceText(cost, upkeep)}. ${STATION_TRAFFIC[station.traffic]}${stationGain(rail.more, station)}`;
     if (tool !== Tool.RAIL) return `${name} ${priceText(cost, upkeep, earth)}. Joined by rail, ${rail.more === 0 ? 'no more people' : morePeople(rail.more)} would take the train.`;
     return tiles === 1 && rail.more === 0 ? null : `${name}, ${count(tiles, 'tile')}, ${priceText(cost, upkeep * tiles)}. ${trackEffect(rail)}`;
   }

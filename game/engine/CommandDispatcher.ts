@@ -16,13 +16,13 @@ import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structur
 import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
-import { stationLand } from '../core/reach';
+import { reachOfStructure, stationLand } from '../core/reach';
 import { NEEDED_TO_GROW } from '../core/milestones';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
 import { isLandmark, isStructureType, landmarksIn } from '../core/StructureMap';
-import type { StructureType } from '../core/StructureMap';
+import type { Structure, StructureType } from '../core/StructureMap';
 import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import { SEA_LEVEL, tileVertices, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
@@ -469,8 +469,8 @@ export interface ActionPlan {
   readonly tracksRemoved: number;
   /** For Rail and Central Station, see railForecast. Null for every other tool and where the action changes nothing. */
   readonly rail: RailForecast | null;
-  /** A Central Station that would halve no traffic: other stations reach every busy road that it reaches. */
-  readonly eased: boolean;
+  /** For Central Station, see stationForecast. Null like `rail`. */
+  readonly station: StationForecast | null;
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
   /** With 'building': only yards are in the way, which can go without their buildings. The use of the first one, else null. */
@@ -567,11 +567,22 @@ function railForecast(tool: Tool, tiles: readonly TileCoord[], world: World): Ra
   };
 }
 
-/** See ActionPlan.eased. */
-function isEased(footprint: readonly TileCoord[], world: World): boolean {
-  const { fresh, shared } = stationLand(world, { id: -1, type: 'central_station', footprint, anchor: footprint[0] });
+/** What a new Central Station would do besides the trains. */
+export interface StationForecast {
+  /** 'halved': other stations reach every road with traffic that it reaches. 'none': it reaches no such road. */
+  readonly traffic: 'halves' | 'halved' | 'none';
+  /** Some building would gain land value or become downtown. */
+  readonly buildingsGain: boolean;
+}
+
+function stationForecast(footprint: readonly TileCoord[], world: World): StationForecast {
+  const own: Structure = { id: -1, type: 'central_station', footprint, anchor: footprint[0] };
+  const { fresh, shared } = stationLand(world, own);
   const isBusy = ({ x, y }: TileCoord) => world.getTrafficMap().getCongestion(x, y) > 0;
-  return !fresh.some(isBusy) && (fresh.length === 0 || shared.some(isBusy));
+  return {
+    traffic: fresh.some(isBusy) ? 'halves' : shared.some(isBusy) ? 'halved' : 'none',
+    buildingsGain: reachOfStructure(world, own)!.buildings.size > 0,
+  };
 }
 
 /**
@@ -644,7 +655,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     ],
     tracksRemoved: commands.filter((c) => c.kind === 'track' && !c.on).length,
     rail: reason === null ? railForecast(tool, tiles, world) : null,
-    eased: reason === null && tool === Tool.CENTRAL_STATION && isEased(preview.pathTiles, world),
+    station: reason === null && tool === Tool.CENTRAL_STATION ? stationForecast(preview.pathTiles, world) : null,
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,

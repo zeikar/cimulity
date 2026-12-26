@@ -16,7 +16,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, eased: false, reason: null, yard: null, takes: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -156,14 +156,20 @@ describe('stripText', () => {
   });
 
   it.each<[Partial<ActionPlan>, string]>([
-    [{ rail: { more: 640, joins: true } }, '9,000, then 600 a month. Halves traffic inside the line. By rail, 640 more riders.'],
-    [{ rail: { more: 0, joins: true } }, '9,000, then 600 a month. Halves traffic inside the line.'],
-    [{ rail: { more: 1, joins: true }, eased: true }, '9,000, then 600 a month. Other stations already halve this traffic. By rail, 1 more rider.'],
-    [{ rail: { more: 0, joins: true }, eased: true }, '9,000, then 600 a month. Other stations already halve this traffic. It still raises land value.'],
-    [{ rail: { more: 640, joins: true }, eased: true, groundCost: 120, money: 20_000 }, '9,000 (120 for the ground), then 600 a month. Other stations already halve this traffic.'],
+    // No track may stand yet, so the riders are no promise.
+    [{ rail: { more: 640, joins: true }, station: { traffic: 'halves', buildingsGain: true } }, '9,000, then 600 a month. Halves traffic inside the line. Joined by rail, 640 more riders.'],
+    [{ rail: { more: 0, joins: true }, station: { traffic: 'halves', buildingsGain: true } }, '9,000, then 600 a month. Halves traffic inside the line.'],
+    [{ rail: { more: 1, joins: true }, station: { traffic: 'halved', buildingsGain: true } }, '9,000, then 600 a month. Stations already halve this traffic. Joined by rail, 1 more rider.'],
+    [{ rail: { more: 0, joins: true }, station: { traffic: 'halved', buildingsGain: true } }, '9,000, then 600 a month. Stations already halve this traffic. Buildings here still gain.'],
+    [{ rail: { more: 0, joins: true }, station: { traffic: 'halved', buildingsGain: false } }, '9,000, then 600 a month. Stations already halve this traffic. Only open land gains.'],
+    [{ rail: { more: 0, joins: true }, station: { traffic: 'none', buildingsGain: false } }, '9,000, then 600 a month. No traffic within 8 tiles. Only open land gains.'],
+    // Shaped ground is in the price and takes no word away.
+    [{ rail: { more: 1565, joins: true }, station: { traffic: 'halved', buildingsGain: true }, cost: 78_732_900, groundCost: 900, money: 100_000_000 }, '78,732,900, then 600 a month. Stations already halve this traffic. Joined by rail, 1,565 more riders.'],
   ])('says in Traffic alone what a further station does to it: %j', (fields, text) => {
     const further = plan(Tool.CENTRAL_STATION, { cost: 9000, ...fields });
     expect(stripText(Tool.CENTRAL_STATION, NEW, further, null, 'traffic')).toEqual({ tone: 'plain', text: `Central Station ${text}` });
+    // The last fills 334 and 340 of the 366 px at a width of 390 px.
+    expect(`Central Station ${text}`.length).toBeLessThanOrEqual(119);
     for (const view of ['none', 'land'] as const) expect(stripText(Tool.CENTRAL_STATION, NEW, further, null, view)).toEqual(strip(further));
     expect(strip(further)?.text).not.toContain('raffic');
   });
