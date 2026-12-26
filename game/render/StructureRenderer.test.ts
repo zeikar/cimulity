@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Container, type Graphics, type GraphicsContext, type Matrix } from 'pixi.js';
+import { Container, GraphicsContext, type Graphics, type Matrix } from 'pixi.js';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from './cityView';
@@ -9,8 +9,11 @@ import { NO_DATA_COLOR } from './dataViewColors';
 import { DepthOrder } from './depthOrder';
 import { Construction } from './life/construction';
 import { StructureRenderer } from './StructureRenderer';
+import { silhouetteOf } from './buildingPick';
 import { ghostsOf } from './structureLook';
-import { SHADOW_Z } from './visuals/polygon/paintKit';
+import { centralStationShapes, stationMasses, type StationTower } from './visuals/polygon/centralStationGeometry';
+import { drawCentralStation } from './visuals/polygon/drawCentralStation';
+import { SHADOW_Z, paintShadow } from './visuals/polygon/paintKit';
 import { byLamp, isOverlay, inDaylight, summerFill } from './visuals/polygon/lightPicture';
 import { LAMP_GROUPS } from './visuals/style/daylight';
 
@@ -60,6 +63,39 @@ describe('StructureRenderer', () => {
     expect(shared.destroyed).toBe(false);
     renderer.destroy();
     expect(shared.destroyed).toBe(true);
+  });
+
+  it('gives stations with the same windows and street each their own tower, in the picture, the outline and the shadow, also when it changes', () => {
+    const world = new World(12, 12, { regenerate: false });
+    const map = world.getStructureMap();
+    // Every fourth id has the same windows, so only the tower tells these apart.
+    const ids = [4, 8, 12];
+    ids.forEach((id, i) => {
+      const x = 1 + 4 * i;
+      map.addExistingStructure({ id, type: 'central_station', footprint: [{ x, y: 4 }, { x: x + 1, y: 4 }, { x, y: 5 }, { x: x + 1, y: 5 }], anchor: { x, y: 4 } });
+    });
+    const container = new Container();
+    const renderer = new StructureRenderer(container);
+    const depth = new DepthOrder();
+    // Not the bounds: the shadow of the hall reaches beyond that of the tower.
+    const pathsOf = ({ instructions }: GraphicsContext) => instructions.flatMap(({ action, data }) => (action === 'texture' ? [] : data.path.instructions));
+    const expectTowers = (towers: readonly StationTower[]) => {
+      depth.update(world);
+      renderer.render(world, depth);
+      const shadows = container.children.filter(({ zIndex }) => zIndex === SHADOW_Z) as Graphics[];
+      towers.forEach((tower, i) => {
+        const { body, silhouette } = renderer.drawn(ids[i])!;
+        const faces = new GraphicsContext();
+        drawCentralStation(faces, 0, 'SW', tower);
+        expect(pathsOf((body as Graphics).context), tower).toEqual(pathsOf(faces));
+        expect(silhouette, tower).toEqual(silhouetteOf(centralStationShapes(tower)));
+        expect(pathsOf(shadows[i].context), tower).toEqual(pathsOf(paintShadow(stationMasses(tower))));
+      });
+    };
+    expectTowers(['clock', 'dome', 'spire']);
+    map.removeStructure(ids.shift()!);
+    expectTowers(['clock', 'dome']);
+    renderer.destroy();
   });
 
   it('shows another drawing when a turn or a road brings the street to another wall, and goes on with the same building', () => {
