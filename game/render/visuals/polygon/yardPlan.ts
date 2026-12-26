@@ -33,8 +33,8 @@ type Way = 0 | 1 | 2 | 3;
 
 /** All in tiles of the map. */
 export interface YardFlat { points: [x: number, y: number][]; color: number; alpha: number }
-/** `cell`: which tile of the yard it belongs to. A hedge can stand on its edge. */
-export interface YardThing { prop: Upright | Lying | Driven; x: number; y: number; way: Way; cell: number }
+/** `cell`: which tile of the yard it belongs to. `side`: of a hedge or fence, the side of that tile it closes; it can stand on the edge itself. */
+export interface YardThing { prop: Upright | Lying | Driven; x: number; y: number; way: Way; cell: number; side?: { x: number; y: number } }
 export interface YardPlan { flats: YardFlat[]; things: YardThing[] }
 
 /** Screen px that a thing may rise above the ground behind it: about where the walls there begin. */
@@ -245,7 +245,7 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
         for (const half of [0.25, 0.75]) {
           if (own.abandoned && hash01(x, y, half * 4, 301) < 0.35) continue;
           const from = (d: number) => (d < 0 ? inset : 1 - inset);
-          things.push({ prop, ...(way === 0 ? { x: cell.x + half, y: cell.y + from(dy) } : { x: cell.x + from(dx), y: cell.y + half }), way, cell: index });
+          things.push({ prop, ...(way === 0 ? { x: cell.x + half, y: cell.y + from(dy) } : { x: cell.x + from(dx), y: cell.y + half }), way, cell: index, side: { x: dx, y: dy } });
         }
       }
     }
@@ -268,7 +268,17 @@ const CLOSED: Record<BuildingType, number> = { commercial: 0, industrial: 1, res
 export interface SeenYard { flats: YardFlat[]; things: { prop: Prop; x: number; y: number; cell: number }[] }
 
 export function yardSeen({ flats, things }: YardPlan, turn: Turn): SeenYard {
-  const seen = things.map(({ prop, x, y, way, cell }) => ({ prop: frameOf(prop, way, turn.direction), ...turn.point({ x, y }), cell })).sort((a, b) => a.x + a.y - b.x - b.y);
+  const placed = things.map(({ prop, x, y, way, cell, side }) => {
+    const [at, out] = [turn.point({ x, y }), side && turn.way(side)];
+    return { thing: { prop: frameOf(prop, way, turn.direction), ...at, cell }, depth: at.x + at.y, edge: out ? out.x + out.y : 0 };
+  });
+  // The middles of long things do not tell which is nearer: a hedge or fence goes behind or before all that stands on its tile.
+  const order = placed.map((one) => {
+    if (one.edge === 0) return { ...one, from: one.depth };
+    const depths = placed.filter(({ thing, edge }) => edge === 0 && thing.cell === one.thing.cell).map(({ depth }) => depth);
+    return { ...one, from: one.edge < 0 ? Math.min(one.depth, ...depths) : Math.max(one.depth, ...depths) };
+  }).sort((a, b) => a.from - b.from || a.edge - b.edge || a.depth - b.depth);
+  const seen = order.map(({ thing }) => thing);
   return {
     flats: flats.map(({ points, ...paint }) => ({ ...paint, points: points.map(([x, y]) => { const p = turn.point({ x, y }); return [p.x, p.y]; }) })),
     // The pictures of a hedge and a fence begin at their first end, whatever side that is.

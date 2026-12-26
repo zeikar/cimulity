@@ -38,6 +38,26 @@ function doorsOf(look: ZoneLook, side: 'SW' | 'SE'): [number, number][] {
   });
 }
 
+describe('the windows of all buildings', () => {
+  it('stay on their wall', () => {
+    const over = new Set<string>();
+    let name = '';
+    const draws = vi.spyOn(BuildingKit.prototype, 'windows').mockImplementation(function (this: BuildingKit, w, z0, z1, row, { pitch = 11, fill = 0.56, u0 = 0, u1 = 1 }) {
+      // The first and the last pane, as `windows` places them.
+      const du = (u1 - u0) / Math.max(1, Math.round((w.tiles * (u1 - u0) * 32) / pitch));
+      const aside = (du * (1 - fill)) / 2;
+      if (u0 + aside < 0 || u1 - aside > 1) over.add(`${name}: ${(u0 + aside).toFixed(2)} to ${(u1 - aside).toFixed(2)}`);
+    });
+    for (const type of TYPES) for (const { level, density } of STATES) for (const w of [1, 2, 3]) for (const h of [1, 2, 3]) for (let form = 0; form < FORMS; form++) {
+      name = `${type} L${level}D${density} ${w}x${h} form ${form}`;
+      draw({ type, level, density, w, h, form });
+    }
+    expect(draws).toHaveBeenCalled();
+    draws.mockRestore();
+    expect([...over]).toEqual([]);
+  });
+});
+
 describe('the doors of homes', () => {
   // A hedge may cover one pixel.
   const [from, to] = [WAY[0] - 1 / 32 - 1e-6, WAY[1] + 1 / 32 + 1e-6];

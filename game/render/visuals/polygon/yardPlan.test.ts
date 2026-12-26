@@ -203,6 +203,25 @@ describe('yardSeen', () => {
     }
   });
 
+  it('draws a hedge or fence before all else on its tile where it stands behind it, and after it where it stands in front', () => {
+    const wrong = new Set<string>();
+    for (const { own, cells, beyondAt, label } of everyYard()) for (const turn of TURNS) {
+      const { things } = yardSeen(planYard(own, cells, beyondAt), turn);
+      for (const [i, cell] of cells.entries()) {
+        const tile = turn.tile(cell);
+        const places = things.filter((thing) => thing.cell === i).map(({ prop, x, y }) => {
+          if (!isBorder(prop)) return 'inside';
+          // Across its edge a border keeps its place, and along it begins at an end.
+          const across = prop.endsWith('-x') ? y - tile.y : x - tile.x;
+          return across < 0.5 ? 'behind' : 'before';
+        });
+        const isRight = places.every((place, at) => at === 0 || ['behind', 'inside', 'before'].indexOf(place) >= ['behind', 'inside', 'before'].indexOf(places[at - 1]));
+        if (!isRight) wrong.add(`${label}, side ${turn.direction}: ${places.join()}`);
+      }
+    }
+    expect([...wrong]).toEqual([]);
+  });
+
   it('turns the ground too', () => {
     const plan = planYard(lotOf('commercial'), [{ x: 8, y: 9 }], () => 'built');
     for (const turn of TURNS) for (const [x, y] of yardSeen(plan, turn).flats.flatMap(({ points }) => points)) {

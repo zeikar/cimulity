@@ -17,7 +17,8 @@ import {
   rampColor,
 } from './dataViewColors';
 import type { DataView } from './dataView';
-import { channels, contrast, GROUND } from './groundTestColors';
+import { channels, contrast, GROUND, over } from './groundTestColors';
+import { LOT_ALPHA } from './overlays/DataViewOverlay';
 import type { StructureType } from '@/game/core/StructureMap';
 import { World } from '@/game/core/World';
 import { GameMap } from '@/game/core/Map';
@@ -107,8 +108,13 @@ describe('the ramps', () => {
   it.each(Object.keys(SIGHT) as Sight[])('the four colours of Utilities stand far apart, and land apart from grey ground and roads, with %s', (sight) => {
     const colors = Object.values(UTILITY_COLORS);
     colors.forEach((color, i) => {
-      for (const other of [...colors.slice(i + 1), NO_DATA_COLOR]) expect(apart(color, other, sight)).toBeGreaterThan(20);
+      for (const other of colors.slice(i + 1)) expect(apart(color, other, sight)).toBeGreaterThan(40);
+      expect(apart(color, NO_DATA_COLOR, sight)).toBeGreaterThan(20);
     });
+    // A lot is much paler than its building.
+    for (const color of colors) for (const yard of [GROUND.yardResidential, GROUND.yardCommercial, GROUND.yardIndustrial]) {
+      expect(apart(over(color, LOT_ALPHA, greyGround(yard)), greyGround(GROUND.grass), sight)).toBeGreaterThan(15);
+    }
     for (const color of along(LAND_RAMP)) for (const ground of [GROUND.grass, GROUND.road]) expect(apart(color, greyGround(ground), sight)).toBeGreaterThan(20);
   });
 

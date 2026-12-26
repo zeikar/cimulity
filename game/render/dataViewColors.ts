@@ -23,8 +23,8 @@ import type { DataView } from './dataView';
 
 /** Free to jammed. The jam is darkest, because it is what the player looks for. */
 export const TRAFFIC_RAMP: readonly number[] = [0xffe9a8, 0xf28c28, 0x9c1230];
-/** Who has power and water. */
-export const UTILITY_COLORS = { both: 0x5fcf8a, power: 0xf5b82e, water: 0x2f6fde, neither: 0x7a1238 } as const;
+/** Who has power and water. Not green for both, see `STEP_COLORS`. */
+export const UTILITY_COLORS = { both: 0x98dcff, power: 0xf5b82e, water: 0x2f6fde, neither: 0x7a1238 } as const;
 /**
  * By how many of police, fire, hospital and school reach a building, or how many quarters of its jobs
  * are filled. Steps and no ramp: from yellow to blue it would pass through the grey of "no data". Not

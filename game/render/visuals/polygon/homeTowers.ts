@@ -194,8 +194,8 @@ const TOWERS: readonly Tower[] = [
           row(k, w, at, id, from + 0.03, until - 0.03, true);
           balcony(k, w, from, until, at, { color, seed: s.variant * 80 + id });
         } else {
-          // At the end that every step has.
-          const px = wallPx(w, 20);
+          // At the end that every step has. The wall of the last one is shorter than two windows.
+          const px = Math.min(wallPx(w, 20), 0.9);
           row(k, w, at, id + 200, w.side === 'SW' ? 0.05 : 0.95 - px, w.side === 'SW' ? 0.05 + px : 0.95);
         }
       }, i === 0 ? 1 : 0);
