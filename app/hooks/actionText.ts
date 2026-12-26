@@ -167,7 +167,7 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 }
 
 /** Tools that give a building all or nothing, so that a further one can be of no use to those in reach. */
-const ALL_OR_NOTHING: ReadonlySet<Tool> = new Set([Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
+const ALL_OR_NOTHING: ReadonlySet<Tool> = new Set([Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
 
 /** Which buildings gain from one of ALL_OR_NOTHING. It never says that one does nothing: a nearer service can still raise land value. */
 function gainText({ buildings: { size }, served }: Reach): string {
@@ -204,7 +204,9 @@ function effectText(plan: ActionPlan, city: ToolCity, view: DataView, reach: Rea
     return removed + tracks === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tracks}`;
   }
   if (plan.takes !== null) return `${name} ${formatNumber(cost)}${earth}. ${PARK_TAKES[plan.takes]}${left}`;
-  const gain = reach !== null && !offRoad && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
+  // Buildings need power to appear, so a plant with none in reach is in the right place all the same.
+  const isFirst = tool === Tool.POWER_PLANT && reach !== null && reach.buildings.size + reach.served.size === 0;
+  const gain = reach !== null && !offRoad && !isFirst && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
   if (gain !== '' && groundCost === 0 && left === '') {
     // Where all have it, what it is good for is no news.
     const isKnown = reach!.buildings.size === 0 && reach!.served.size > 0;

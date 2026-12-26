@@ -11,6 +11,7 @@ import { reachAt } from '../core/reach';
 import type { Reach } from '../core/reach';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { TileType, createTile } from '../core/Tile';
+import { isBuildingPowered } from '../core/PowerMap';
 import { isBuildingWatered } from '../core/WaterMap';
 import { METROPOLIS } from '../core/milestones';
 import type { World } from '../core/World';
@@ -150,6 +151,37 @@ describe('services', () => {
     expect(planned(world, Tool.SCHOOL, { x: 5, y: 6 })!.gains.length).toBeGreaterThan(0);
     expect(() => planned(world, Tool.SCHOOL, { x: 25, y: 25 })).not.toThrow();
     expect(planned(world, Tool.SCHOOL, { x: 99, y: 99 })).toBeNull();
+  });
+});
+
+describe('a power plant', () => {
+  const powered = (world: World) => (x: number, y: number) => world.getPowerMap().isPowered(x, y);
+  const lit = (world: World) => (b: Building) => isBuildingPowered(b, world.getPowerMap());
+
+  it('reaches what then has power on the network it touches, and nothing off the road', () => {
+    const world = homes();
+    layRoad(world);
+    // A second street with a home of its own.
+    addBuilding(world, 'residential', 20, 20);
+    for (let x = 17; x < 24; x++) world.getMap().setTile(x, 22, createTile(x, 22, TileType.ROAD));
+    world.markTrafficDirty();
+    const [south, east] = [{ x: 3, y: 13 }, { x: 17, y: 23 }];
+    const first = planned(world, Tool.POWER_PLANT, south);
+    expectSame(first, sinceClick(world, Tool.POWER_PLANT, south, powered(world), lit(world)));
+    expect(first).toMatchObject({ harms: false, shared: [] });
+    expect(first!.buildings.size).toBe(4);
+    expectSame(planned(world, Tool.POWER_PLANT, east), sinceClick(world, Tool.POWER_PLANT, east, powered(world), lit(world)));
+    expect(planned(world, Tool.POWER_PLANT, { x: 10, y: 20 })).toMatchObject({ gains: [], shared: [], buildings: new Set(), served: new Set() });
+  });
+
+  it('gives nobody anything new where another one stands already', () => {
+    const world = town();
+    const second = planned(world, Tool.POWER_PLANT, NEAR)!;
+    expect(second.gains).toEqual([]);
+    expect(second.buildings.size).toBe(0);
+    expect(second.served.size).toBe(buildings(world).length);
+    expect(second.shared.length).toBeGreaterThan(100);
+    expect(reachAt(world, { x: 22, y: 10 })!.buildings.size).toBe(buildings(world).length);
   });
 });
 
@@ -429,15 +461,14 @@ describe('what stands already', () => {
     expect(reachAt(world, { x: 5, y: 14 })!.shared).toHaveLength(6);
   });
 
-  it('shops and industry reach homes; homes, power plants and open ground reach nothing', () => {
+  it('shops and industry reach homes; homes and open ground reach nothing', () => {
     const world = town();
     for (const { type, anchor } of buildings(world)) {
       const reach = reachAt(world, anchor);
       if (type === 'residential') expect(reach).toBeNull();
       else expect(reach).toMatchObject({ harms: type === 'industrial' });
     }
-    expect(reachAt(world, { x: 22, y: 10 })).toBeNull();
     expect(reachAt(world, { x: 25, y: 25 })).toBeNull();
-    for (const tool of [Tool.POWER_PLANT, Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.BULLDOZE, Tool.TERRAIN_UP]) expect(planned(world, tool, FAR)).toBeNull();
+    for (const tool of [Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.BULLDOZE, Tool.TERRAIN_UP]) expect(planned(world, tool, FAR)).toBeNull();
   });
 });

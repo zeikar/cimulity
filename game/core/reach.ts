@@ -81,7 +81,7 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
   return { harms, gains, shared, buildings, served };
 }
 
-/** What `own`, standing or planned, reaches; null for power plants, and for the Botanical Garden, which changes every park wherever it stands. */
+/** What `own`, standing or planned, reaches; null for the Botanical Garden, which changes every park wherever it stands. */
 export function reachOfStructure(world: World, own: Structure): Reach | null {
   const map = world.getMap();
   const width = map.getWidth();
@@ -91,17 +91,17 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
   const all = { iterStructures: () => [...others, own] };
   const sources = [(s: Structure) => s === own, (s: Structure) => s !== own && s.type === type];
   switch (type) {
-    case 'power_plant':
     case 'botanical_garden':
       return null;
     case 'sky_tower': {
       const [mine, theirs] = groups.map((group): Strength => (x, y) => Number(isDowntown({ iterStructures: () => group }, x, y)));
       return { ...compare(world, mine, theirs), fresh: stationLand(world, own).fresh };
     }
+    case 'power_plant':
     case 'water_tower': {
       const [mine, theirs] = sources.map((isSource) => {
-        const watered = propagateThroughRoadNetwork(map, all, isRoad, isSource);
-        return (x: number, y: number) => watered[y * width + x];
+        const supplied = propagateThroughRoadNetwork(map, all, isRoad, isSource);
+        return (x: number, y: number) => supplied[y * width + x];
       });
       return compare(world, mine, theirs, false, ({ footprint }) => footprint);
     }
@@ -141,7 +141,7 @@ export function reachOfWorkplaces(world: World, type: 'commercial' | 'industrial
   return compare(world, mine, theirs, type === 'industrial');
 }
 
-/** The reach of what stands on this tile; null for homes, power plants and open ground. */
+/** The reach of what stands on this tile; null for homes, the Botanical Garden and open ground. */
 export function reachAt(world: World, { x, y }: Cell): Reach | null {
   const structure = world.getStructureMap().getStructureAt(x, y);
   if (structure !== null) return reachOfStructure(world, structure);
