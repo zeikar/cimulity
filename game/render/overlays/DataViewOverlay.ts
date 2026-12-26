@@ -8,7 +8,7 @@
  */
 
 import { Graphics, GraphicsContext, type Container } from 'pixi.js';
-import type { BuildingView, CityView, TerrainView } from '../cityView';
+import { surfaceOf, type BuildingView, type CityView, type TerrainView } from '../cityView';
 import { TileType } from '@/game/core/Tile';
 import { ISO_CONFIG, projectTileCornerScreen } from '../IsoTransform';
 import { tileCornerHeights } from '../terrain/tileCornerHeights';
@@ -90,7 +90,7 @@ export class DataViewOverlay {
         let patch = this.patches.get(key);
         if (patch?.variant !== neighbors) {
           const shape = roadSurface(roadAutoTile((dx, dy) => isRoad(x + dx, y + dy)));
-          patch = this.add(key, neighbors, x, y, world.getTerrain(), shape, 1);
+          patch = this.add(key, neighbors, x, y, surfaceOf(world), shape, 1);
         }
         this.paint(patch, TRAFFIC_STEPS[congestion]);
       }

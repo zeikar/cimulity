@@ -6,7 +6,7 @@ import type { TerrainView } from './cityView';
 import type { ScreenCoord } from '../types/coordinates';
 import { projectTileCornerScreen } from './IsoTransform';
 
-/** What fits without work on the ground: on level ground everything, on an even slope only roads, on the rest (uneven ground, water) only landscaping. */
+/** What fits without work on the ground: on level ground everything, on an even slope only roads, on the rest (uneven ground, water) only landscaping and bridges. */
 export const GRID_GROUNDS = ['flat', 'slope', 'rest'] as const;
 export type GridGround = (typeof GRID_GROUNDS)[number];
 export type GridLine = readonly [ScreenCoord, ScreenCoord];

@@ -23,14 +23,14 @@ describe('buildToolPreview - ROAD', () => {
     expect(preview.allOrNothingBlocked).toBe(false);
   });
 
-  it('road drag where last tile has water corner → rejected=[last tile], allOrNothingBlocked=true', () => {
+  it('road drag where last tile has water corner → nothing rejected, it is a bridge', () => {
     // Vertex (4,1)=0 gives tile (3,1) a water corner
     world.getTerrain().unsafeSetVertexHeight(4, 1, SEA_LEVEL);
     const tiles = [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }];
     const preview = buildToolPreview(Tool.ROAD, tiles, world);
     expect(preview.pathTiles).toEqual(tiles);
-    expect(preview.rejected).toEqual([{ x: 3, y: 1 }]);
-    expect(preview.allOrNothingBlocked).toBe(true);
+    expect(preview.rejected).toEqual([]);
+    expect(preview.allOrNothingBlocked).toBe(false);
   });
 
   it('road drag over one uneven tile that zones hold → only that tile rejected', () => {

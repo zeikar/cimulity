@@ -3,7 +3,7 @@ import { createRng } from '../core/prng';
 import { RailMap, railLines, tracksBeside } from '../core/railway';
 import { ORTHOGONAL } from '../core/roadGraph';
 import type { Structure } from '../core/StructureMap';
-import { ELEVATION_HEIGHT, Terrain } from '../core/Terrain';
+import { ELEVATION_HEIGHT, roadHeight, Terrain } from '../core/Terrain';
 import {
   DECK_HALF, deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, trackShadow, type Track, type TrackPoint, type TrackTile,
 } from './railGeometry';
@@ -56,7 +56,7 @@ const colors = (shapes: Shape[]) => new Set(shapes.map(({ color }) => color));
 const RED = RAIL.buffer;
 
 describe('layTrack', () => {
-  it('lets neighbouring decks meet edge to edge on every slope, 26 px above the middle of their common edge', () => {
+  it('lets neighbouring decks meet edge to edge on every slope and over water, 26 px above the middle of their common edge, or of that of a bridge', () => {
     const random = createRng(3);
     let bends = 0;
     for (let i = 0; i < 200; i++) {
@@ -73,7 +73,7 @@ describe('layTrack', () => {
           ? [terrain.getVertexHeight(x, y), terrain.getVertexHeight(x, y + 1)]
           : [terrain.getVertexHeight(x, y), terrain.getVertexHeight(x + 1, y)];
         expect([end.x, end.y]).toEqual(tile.y === next.y ? [x, y + 0.5] : [x + 0.5, y]);
-        expect(end.z).toBe(((corners[0] + corners[1]) / 2) * ELEVATION_HEIGHT + 26);
+        expect(end.z).toBe(((roadHeight(corners[0]) + roadHeight(corners[1])) / 2) * ELEVATION_HEIGHT + 26);
       });
     }
     expect(bends).toBeGreaterThan(100);

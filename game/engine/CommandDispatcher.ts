@@ -13,7 +13,7 @@ import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
 import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint } from '../tools';
-import { ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
+import { BRIDGE_COST, ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
@@ -76,9 +76,8 @@ function pathForTool(
 
 /**
  * Cost for a single command, keyed on the tile type being written.
- * DIRT is the tile bulldoze writes for both ROAD→DIRT and ZONE→DIRT clears,
- * so BULLDOZE_COST is charged for any bulldoze command regardless of the
- * source tile type. Zone types share ZONE_COST when being placed.
+ * Only bulldoze writes DIRT, and GRASS where it takes away a bridge, so BULLDOZE_COST is charged
+ * for any bulldoze command regardless of the source tile type. Zone types share ZONE_COST when being placed.
  * A vertex edit pays for every tile it reshapes, neighbours outside the drag included: with free
  * neighbours, clicking every second tile would cost a quarter.
  *
@@ -98,10 +97,9 @@ function commandCost(cmd: ToolCommand, world: World): number {
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
   const t = cmd.tile.type;
-  if (t === TileType.ROAD) return ROAD_COST;
+  if (t === TileType.ROAD) return world.isWater(cmd.x, cmd.y) ? BRIDGE_COST : ROAD_COST;
   if (isZoneType(t)) return ZONE_COST;
-  if (t === TileType.DIRT) return BULLDOZE_COST;
-  return 0;
+  return BULLDOZE_COST;
 }
 
 /** Parks and stations raise land value themselves, the Botanical Garden through every park. */
@@ -115,14 +113,14 @@ function tileKey(x: number, y: number): string {
 
 /**
  * True when a command only tears something down: a structure or track removal, or the
- * DIRT tile write that buildBulldozeCommands (game/tools/ToolActions.ts) emits
- * for a ROAD/ZONE clear — the only tool that ever writes DIRT. Drives the
+ * DIRT or, over water, GRASS tile write that buildBulldozeCommands (game/tools/ToolActions.ts)
+ * emits for a ROAD/ZONE clear — the only tool that ever writes these. Drives the
  * zero-treasury escape hatch in applyCommands below.
  */
 function isRemovalCommand(cmd: ToolCommand): boolean {
   if (cmd.kind === 'remove-structure') return true;
   if (cmd.kind === 'track') return !cmd.on;
-  if (cmd.kind === 'tile') return cmd.tile.type === TileType.DIRT;
+  if (cmd.kind === 'tile') return cmd.tile.type === TileType.DIRT || cmd.tile.type === TileType.GRASS;
   return false;
 }
 
@@ -467,6 +465,8 @@ export interface ActionPlan {
   readonly removes: readonly (BuildingType | StructureType)[];
   /** Tiles that lose their track and keep what is under it. */
   readonly tracksRemoved: number;
+  /** Tiles of new road over water. */
+  readonly bridges: number;
   /** For Rail and Central Station, see railForecast. Null for every other tool and where the action changes nothing. */
   readonly rail: RailForecast | null;
   /** For Central Station, see stationForecast. Null like `rail`. */
@@ -654,6 +654,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
       ...commands.flatMap((c) => (c.kind === 'remove-structure' ? [world.getStructureMap().getStructure(c.structureId)!.type] : [])),
     ],
     tracksRemoved: commands.filter((c) => c.kind === 'track' && !c.on).length,
+    bridges: commands.filter((c) => c.kind === 'tile' && c.tile.type === TileType.ROAD && world.isWater(c.x, c.y)).length,
     rail: reason === null ? railForecast(tool, tiles, world) : null,
     station: reason === null && tool === Tool.CENTRAL_STATION ? stationForecast(preview.pathTiles, world) : null,
     reason,

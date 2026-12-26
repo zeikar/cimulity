@@ -6,7 +6,7 @@
 
 import { Container, Graphics } from 'pixi.js';
 import { projectTileCornerScreen, tileToScreenWithHeight } from './IsoTransform';
-import { ELEVATION_HEIGHT, tilesTouching, tileVertices } from '../core/Terrain';
+import { ELEVATION_HEIGHT, roadHeight, tilesTouching, tileVertices } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { PlannedBuildings } from './structureLook';
@@ -63,6 +63,8 @@ export interface DragPreviewInput {
   /** Those of the standard tiles that turn from land to water, and from water to land: in the colour of what comes. */
   toWater: readonly TileCoord[];
   toLand: readonly TileCoord[];
+  /** The tiles become a road, which lies on a bridge where there is water. */
+  isRoad: boolean;
   muted: boolean;
   standardColor: number;
   /** What GhostRenderer draws on the tiles; null for a tool that builds none. */
@@ -70,7 +72,7 @@ export interface DragPreviewInput {
 }
 
 const NO_PREVIEW: DragPreviewInput = {
-  ground: [], standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], muted: false, standardColor: 0x4a4a4a, buildings: null,
+  ground: [], standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], isRoad: false, muted: false, standardColor: 0x4a4a4a, buildings: null,
 };
 
 export class SelectionRenderer {
@@ -90,6 +92,8 @@ export class SelectionRenderer {
   private getCorners: (x: number, y: number) => CornerHeights = () => ({ topH: 0, rightH: 0, bottomH: 0, leftH: 0 });
   /** New heights of the corners of the picture (see cornerKey), only while the preview is drawn: hover and selection lie on the real ground. */
   private planned: ReadonlyMap<number, number> = new Map();
+  /** What is drawn lies on a road that does not stand yet. */
+  private onRoad = false;
   /** Last terrain revision seen; -1 means never synced. */
   private lastRev: number = -1;
   private turn: Turn = NOT_TURNED;
@@ -205,7 +209,8 @@ export class SelectionRenderer {
   private cornersFor(tile: TileCoord): CornerHeights {
     const { topH, rightH, bottomH, leftH } = this.getCorners(tile.x, tile.y);
     const [top, right, bottom, left] = tileVertices(tile.x, tile.y).map(([x, y]) => this.planned.get(this.cornerKey(x, y)));
-    return { topH: top ?? topH, rightH: right ?? rightH, bottomH: bottom ?? bottomH, leftH: left ?? leftH };
+    const lies = this.onRoad ? roadHeight : (height: number) => height;
+    return { topH: lies(top ?? topH), rightH: lies(right ?? rightH), bottomH: lies(bottom ?? bottomH), leftH: lies(left ?? leftH) };
   }
 
   private cornerKey(x: number, y: number): number {
@@ -256,6 +261,7 @@ export class SelectionRenderer {
     });
     this.planned = new Map(ground.map(({ vx, vy, height }) => [this.cornerKey(vx, vy), height]));
     this.drawEarth(ground, [...standardTiles, ...rejectedTiles]);
+    this.onRoad = this.currentDragPreview.isRoad;
 
     // Pass 2: build deduped reject union (rejectedTiles ∪ affectedFootprintTiles).
     const rejectUnionMap = new Map<string, TileCoord>();
@@ -285,6 +291,7 @@ export class SelectionRenderer {
     this.drawOutline(this.dragPreviewGraphics, [...filteredStandard, ...rejectUnionMap.values()], PREVIEW_OUTLINE);
     this.drawOutline(this.dragPreviewGraphics, [...rejectUnionMap.values()], REJECT_OUTLINE);
     this.planned = new Map();
+    this.onRoad = false;
     this.drawArrows(ground);
   }
 

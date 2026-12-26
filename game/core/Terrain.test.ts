@@ -216,7 +216,24 @@ describe("coplanar vs strict-flat asymmetry (regression guard)", () => {
     t.unsafeSetVertexHeight(1, 1, 2);
     expect(t.isFlatTile(0, 0, noWater)).toBe(false);
     expect(t.isCoplanarTile(0, 0, noWater)).toBe(true);
-    expect(t.canBuildRoadAt(0, 0, noWater)).toBe(true);
+    expect(t.canBuildRoadAt(0, 0)).toBe(true);
+  });
+
+  it("over water: neither, but a road can cross where its bridge is even", () => {
+    const row = (...heights: number[]) => {
+      const t = new Terrain(4, 1);
+      heights.forEach((h, x) => [0, 1].forEach((y) => t.unsafeSetVertexHeight(x, y, h)));
+      return t;
+    };
+    // Sea, a shore, a beach that climbs two steps, land. The bridge is one step up all the way to the beach.
+    const t = row(0, 0, 1, 3, 3);
+    expect([0, 1, 2, 3].map((x) => t.canBuildRoadAt(x, 0))).toEqual([true, true, true, true]);
+    expect([0, 1, 2, 3].map((x) => t.isCoplanarTile(x, 0, noWater))).toEqual([false, false, true, true]);
+    t.unsafeSetVertexHeight(1, 0, 1);
+    expect(t.canBuildRoadAt(0, 0)).toBe(true);
+    t.unsafeSetVertexHeight(1, 0, 2);
+    expect(t.canBuildRoadAt(0, 0)).toBe(false);
+    expect(t.canBuildRoadAt(-1, 0)).toBe(false);
   });
 });
 

@@ -233,8 +233,8 @@ export interface PavementObject {
 const OUT = 0.415;
 /** Tiles from one lamp of a street to the next. The trees stand halfway. */
 const RHYTHM = 4;
-/** The same along the water. */
-const QUAY_RHYTHM = 3;
+/** The same on a bridge. */
+const BRIDGE_RHYTHM = 3;
 /** Out of 100 streets, how many have trees. */
 const PLANTED = 85;
 /** Of a tree at a junction, 15 px high: it may cover pavement and kerb, but not the middle of the crossing. */
@@ -251,14 +251,15 @@ export interface PavementSurroundings {
   canPlant(dx: number, dy: number): boolean;
   /** Does a shop stand right there? */
   isShop(dx: number, dy: number): boolean;
-  isWater(dx: number, dy: number): boolean;
+  /** Is the road itself one? It has no trees. */
+  isBridge: boolean;
 }
 
 /**
  * One lamp at a junction and others in an even rhythm along streets, never two close together; trees halfway between them and at
  * one corner of a junction; and tubs with clipped bushes in front of every second shop. Only for a road that has pavements.
  */
-export function pavementObjects(x: number, y: number, { kind, arms }: RoadDescriptor, { isRoad, canPlant, isShop, isWater }: PavementSurroundings): PavementObject[] {
+export function pavementObjects(x: number, y: number, { kind, arms }: RoadDescriptor, { isRoad, canPlant, isShop, isBridge }: PavementSurroundings): PavementObject[] {
   /** `along` in tiles from the middle of the side. */
   const object = (of: PavementObject['kind'], dx: number, dy: number, along = 0, scale = 1): PavementObject =>
     ({ key: `pave:${x}:${y}:${dx}:${dy}:${along}`, kind: of, u: 0.5 + dx * OUT + (dx === 0 ? along : 0), v: 0.5 + dy * OUT + (dy === 0 ? along : 0), scale });
@@ -268,7 +269,7 @@ export function pavementObjects(x: number, y: number, { kind, arms }: RoadDescri
   if (kind === 'cross' || kind === 'tee') {
     const free = CORNERS.filter(([dx, dy]) => !isRoad(dx, dy));
     const pick = decoHash(x, y, PAVEMENT_SALT);
-    const open = free.filter(([dx, dy]) => canPlant(dx, dy) && !isWater(dx, dy));
+    const open = free.filter(([dx, dy]) => !isBridge && canPlant(dx, dy));
     const planted = open[(pick >>> 4) % open.length];
     const others = free.filter((corner) => corner !== planted);
     // The next junction to the north or west has one already.
@@ -286,14 +287,14 @@ export function pavementObjects(x: number, y: number, { kind, arms }: RoadDescri
   const place = along + (look % RHYTHM);
   const sides = ([-1, 1] as const).map((side) => (alongY ? [side, 0] : [0, side]) as readonly [number, number]).filter(([dx, dy]) => !isRoad(dx, dy));
   const besideJunction = alongY ? isJunction(0, -1) || isJunction(0, 1) : isJunction(-1, 0) || isJunction(1, 0);
-  const wet = sides.find(([dx, dy]) => isWater(dx, dy));
   const tubs = (x + y) % 2 === 0 ? [] : sides.filter(([dx, dy]) => isShop(dx, dy)).flatMap(([dx, dy]) => [-0.25, 0.25].map((at) => object('planter', dx, dy, at)));
-  if (place % (wet ? QUAY_RHYTHM : RHYTHM) === 0) {
-    const lamp = wet ?? sides[Math.floor(place / RHYTHM) % 2];
+  const rhythm = isBridge ? BRIDGE_RHYTHM : RHYTHM;
+  if (place % rhythm === 0) {
+    const lamp = sides[Math.floor(place / rhythm) % 2];
     return [...tubs, ...(lamp === undefined || besideJunction ? [] : [object('lamp', ...lamp)])];
   }
-  if (place % RHYTHM !== RHYTHM / 2 || (look >>> 4) % 100 >= PLANTED) return tubs;
-  return [...tubs, ...sides.filter(([dx, dy]) => !isWater(dx, dy) && canPlant(dx, dy)).map(([dx, dy]) => object('street-tree', dx, dy))];
+  if (isBridge || place % RHYTHM !== RHYTHM / 2 || (look >>> 4) % 100 >= PLANTED) return tubs;
+  return [...tubs, ...sides.filter(([dx, dy]) => canPlant(dx, dy)).map(([dx, dy]) => object('street-tree', dx, dy))];
 }
 
 // ── Parks ────────────────────────────────────────────────────────────────────

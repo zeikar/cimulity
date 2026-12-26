@@ -17,7 +17,7 @@ describe('SelectionRenderer', () => {
     const renderer = new SelectionRenderer(container);
     /** Of all that is drawn, how many fills and strokes have that colour. */
     const dark = (rejectedTiles: { x: number; y: number }[], affectedFootprintTiles: { x: number; y: number }[] = []) => {
-      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, ground: [], toWater: [], toLand: [], muted: false, standardColor: 0x00ff00, buildings: null });
+      renderer.setDragPreview({ standardTiles: [{ x: 1, y: 1 }], rejectedTiles, affectedFootprintTiles, ground: [], toWater: [], toLand: [], isRoad: false, muted: false, standardColor: 0x00ff00, buildings: null });
       const drawn = (container.children as Graphics[]).flatMap(({ context }) => context?.instructions ?? [])
         .filter(({ action, data }) => action !== 'texture' && data.style.color === 0x8c1d18);
       return ['fill', 'stroke'].map((action) => drawn.filter((instruction) => instruction.action === action).length);
@@ -58,7 +58,7 @@ describe('the ground as it will be', () => {
     return { renderer, turn, drawn, points, at };
   };
   const preview = (ground: VertexWrite[], standardTiles = [{ x: 1, y: 1 }]) =>
-    ({ standardTiles, rejectedTiles: [], affectedFootprintTiles: [], ground, toWater: [], toLand: [], muted: false, standardColor: TOOL, buildings: null });
+    ({ standardTiles, rejectedTiles: [], affectedFootprintTiles: [], ground, toWater: [], toLand: [], isRoad: false, muted: false, standardColor: TOOL, buildings: null });
   const UP = { vx: 2, vy: 1, height: 4 };
   const DOWN = { vx: 1, vy: 2, height: 1 };
 

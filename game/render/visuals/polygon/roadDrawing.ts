@@ -136,9 +136,35 @@ function markings(coreAt: CoreAt, { kind, arms }: RoadDescriptor, paved: boolean
   return [];
 }
 
-/** Is all of the tile below the water, and not under a causeway? `height`: of the corners of the ground, from the top corner of the tile. */
-export const openWater = (isRoad: Probe, height: (dx: number, dy: number) => number): Probe =>
-  (dx, dy) => !isRoad(dx, dy) && [[0, 0], [1, 0], [1, 1], [0, 1]].every(([cx, cy]) => height(dx + cx, dy + cy) <= SEA_LEVEL);
+/** The ends of a side, clockwise round the tile. */
+const endsOf = (side: number): [TilePoint, TilePoint] => [turned([0, 0], side), turned([1, 0], side)];
+
+/** Which road tiles are bridges, for `height` of the corners of the ground from the top corner of the tile: those with a corner in the water. */
+export const bridges = (isRoad: Probe, height: (dx: number, dy: number) => number): Probe =>
+  (dx, dy) => isRoad(dx, dy) && [[0, 0], [1, 0], [1, 1], [0, 1]].some(([cx, cy]) => height(dx + cx, dy + cy) <= SEA_LEVEL);
+
+/** A side of a bridge under which the water, or the bank down to it, shows. */
+export interface BridgeSide {
+  /** Both are set for one across the tile. */
+  towards: readonly [number, number];
+  ends: [TilePoint, TilePoint];
+  /** Which ends stand in the water. The bank meets the other one. */
+  wet: [boolean, boolean];
+}
+
+export function bridgeSides(road: RoadDescriptor, isRoad: Probe, height: (dx: number, dy: number) => number): BridgeSide[] {
+  const open = [0, 1, 2, 3].filter((side) => !isRoad(STEP[side][0], STEP[side][1]));
+  const sides: Omit<BridgeSide, 'wet'>[] = open.map((side) => ({ towards: STEP[side], ends: endsOf(side) }));
+  if (road.kind === 'diagonal') {
+    const first = open.includes((open[0] + 1) % 4) ? open[0] : open[1];
+    const [a, b] = [first, (first + 1) % 4];
+    sides.splice(0, 2, { towards: [STEP[a][0] + STEP[b][0], STEP[a][1] + STEP[b][1]], ends: [endsOf(a)[0], endsOf(b)[1]] });
+  }
+  return sides.flatMap(({ towards, ends }) => {
+    const [a, b] = ends.map(([u, v]) => height(u, v) <= SEA_LEVEL);
+    return a || b ? [{ towards, ends, wet: [a, b] }] : [];
+  });
+}
 
 const PLACED: ReadonlySet<TileType> = new Set([
   TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION,
@@ -158,56 +184,40 @@ function touchesDevelopedLand(isDeveloped: Probe): boolean {
 }
 
 /**
- * Has the road tile `dx`, `dy` tiles from here a pavement? Where a street ends, its last tile keeps that of the one before. Beside
- * the water it is a promenade up to the wall, in town or out of it.
+ * Has the road tile `dx`, `dy` tiles from here a pavement? Where a street ends, its last tile keeps that of the one before. A
+ * bridge has one from wall to wall, in town or out of it.
  */
-export function isPaved(isRoad: Probe, isDeveloped: Probe, dx = 0, dy = 0, isWater = none): boolean {
+export function isPaved(isRoad: Probe, isDeveloped: Probe, dx = 0, dy = 0, isBridge = none): boolean {
   const touches = (x: number, y: number) => touchesDevelopedLand((ox, oy) => isDeveloped(x + ox, y + oy));
   if (!isRoad(dx, dy)) return false;
-  // A junction on a pier has water only beyond its corners.
-  const wet = STEP.some(([sx, sy], side) => isWater(dx + sx, dy + sy) || isWater(dx + sx + STEP[(side + 1) % 4][0], dy + sy + STEP[(side + 1) % 4][1]));
-  if (touches(dx, dy) || wet) return true;
+  if (touches(dx, dy) || isBridge(dx, dy)) return true;
   const next = STEP.filter(([sx, sy]) => isRoad(dx + sx, dy + sy));
   return next.length === 1 && touches(dx + next[0][0], dy + next[0][1]);
 }
 
-/** The ground of a paved road from edge to edge, with joints, and round where the pavement ends. Nothing out of town. */
-export function pavementShapes({ kind }: RoadDescriptor, isRoad: Probe, isDeveloped: Probe | undefined, isWater = none): RoadShape[] {
-  if (!isDeveloped || !isPaved(isRoad, isDeveloped, 0, 0, isWater)) return [];
-  const goesOn = STEP.map(([dx, dy]) => isPaved(isRoad, isDeveloped, dx, dy, isWater));
-  const wall = STEP.map(([dx, dy]) => isWater(dx, dy));
+/**
+ * The ground of a paved road from edge to edge, with joints, and round where the pavement ends. Nothing out of town. Where a street
+ * runs diagonally over the map, that of a bridge is only the half of the tile between its two arms, or its walls would be a row of steps.
+ */
+export function pavementShapes(road: RoadDescriptor, isRoad: Probe, isDeveloped: Probe | undefined, isBridge = none): RoadShape[] {
+  if (!isDeveloped || !isPaved(isRoad, isDeveloped, 0, 0, isBridge)) return [];
+  const { kind } = road;
+  if (kind === 'diagonal' && isBridge(0, 0)) {
+    const leads = STEP.map(([dx, dy]) => isRoad(dx, dy));
+    return [{ points: [0, 1, 2, 3].filter((side) => leads[side] || leads[(side + 1) % 4]).map((side) => turned([1, 0], side)), color: PAVEMENT.base }];
+  }
+  const goesOn = STEP.map(([dx, dy]) => isPaved(isRoad, isDeveloped, dx, dy, isBridge));
   const open = STEP.map(([dx, dy], side) => !goesOn[side] && !isDeveloped(dx, dy));
   const r = PAVEMENT_CORNER;
   const ground = [0, 1, 2, 3].flatMap((side) => {
     const next = (side + 1) % 4;
-    // Between a street that goes on and a lot, a round corner would be a hole in the pavement. So it would be over a wall.
-    const isRound = !goesOn[side] && !goesOn[next] && !wall[side] && !wall[next] && (open[side] || open[next]);
+    // Between a street that goes on and a lot, a round corner would be a hole in the pavement. So it would be on a bridge.
+    const isRound = !isBridge(0, 0) && !goesOn[side] && !goesOn[next] && (open[side] || open[next]);
     return (isRound ? arc(1 - r, r, r, -Math.PI / 2, 0, 4) : [[1, 0]] as TilePoint[]).map((point) => turned(point, side));
   });
   const joints = kind !== 'straight' && kind !== 'tee' && kind !== 'end' ? [] : STEP.flatMap(([dx, dy], side) => (isRoad(dx, dy) ? []
     : [0.25, 0.75].map((at) => ({ points: block(at - JOINT, 0, at + JOINT, 0.5 - HALF - KERB).map((point) => turned(point, side)), color: PAVEMENT.joint }))));
   return [{ points: ground, color: PAVEMENT.base }, ...joints];
-}
-
-/** A side of a road tile that borders the water. */
-export interface QuaySide {
-  /** The next tile across the wall. */
-  towards: readonly [number, number];
-  /** Its ends, clockwise round the tile, and whether the wall goes on there, along the next tile or round the corner. If not, it meets the land. */
-  ends: [TilePoint, TilePoint];
-  goesOn: [boolean, boolean];
-}
-
-export function quaySides(isRoad: Probe, isWater: Probe): QuaySide[] {
-  return STEP.flatMap(([dx, dy], side): QuaySide[] => {
-    if (!isWater(dx, dy)) return [];
-    const goesOn = [side + 3, side + 1].map((next): boolean => {
-      const [ax, ay] = STEP[next % 4];
-      // In front of the corner the wall of another arm of the road; or nothing but water, and beside it the same wall or, round the corner, more water.
-      return isRoad(dx + ax, dy + ay) || (isWater(dx + ax, dy + ay) && (isRoad(ax, ay) || isWater(ax, ay)));
-    });
-    return [{ towards: [dx, dy], ends: [turned([0, 0], side), turned([1, 0], side)], goesOn: [goesOn[0], goesOn[1]] }];
-  });
 }
 
 /** What stands beside a street: a garden of a home, a home with its door in the middle of the tile, a building with its doors anywhere, or a shop. */

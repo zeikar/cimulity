@@ -14,16 +14,18 @@ import type { TilePoint } from '../../roadSurface';
 import { TileType } from '@/game/core/Tile';
 import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
 import { planDiamondShading } from './diamondShading';
+import { ELEVATION_HEIGHT, SEA_LEVEL, roadHeight } from '@/game/core/Terrain';
+import { LIGHT, inShade } from '../style/tone';
 import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
 import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
-import { FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
+import { BRIDGE, FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
 import { NOT_TURNED } from '../../turn';
 import { groundPaint } from './lightPicture';
-import { openWater, pavementShapes, roadShapes, streetGreen, type CoreAt } from './roadDrawing';
+import { bridgeSides, bridges, pavementShapes, roadShapes, streetGreen, type BridgeSide, type CoreAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
 import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
 
@@ -94,8 +96,9 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isRoad = input.type === TileType.ROAD;
   const fillColor = isRoad ? TILE_COLORS.grass : color;
   // Without the land round it a tile looks as if that went on level from its corners.
-  const heightAt = heightsAround(input.vertexHeight
-    ?? ((dx, dy) => (dy < 1 ? (dx < 1 ? c.topH : c.rightH) : dx < 1 ? c.leftH : c.bottomH)));
+  const landAt = input.vertexHeight ?? ((dx: number, dy: number) => (dy < 1 ? (dx < 1 ? c.topH : c.rightH) : dx < 1 ? c.leftH : c.bottomH));
+  // A bridge hides all of the water below it but what shows under its arches.
+  const heightAt = heightsAround(isRoad ? (dx, dy) => roadHeight(landAt(dx, dy)) : landAt);
 
   // Geometry from tileCornerHeights via projectTileCornerScreen. In-bounds
   // adjacencies are continuous — no wall renderer. Light and shade flow from corner to
@@ -133,9 +136,16 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const around = [top.p, right.p, bottom.p, left.p];
   const isRoadAt = input.roadNeighbors ?? (() => false);
   const road = isRoad ? roadAutoTile(isRoadAt) : null;
-  const pavement = road ? pavementShapes(road, isRoadAt, input.developedNeighbors, openWater(isRoadAt, heightAt)) : [];
+  const isBridgeAt = bridges(isRoadAt, landAt);
+  const isBridge = isRoad && isBridgeAt(0, 0);
+  const pavement = road ? pavementShapes(road, isRoadAt, input.developedNeighbors, isBridgeAt) : [];
   // Without a round corner it covers the tile, and nobody sees the grass below.
-  const isCovered = pavement[0]?.points.length === 4;
+  const isCovered = isBridge || pavement[0]?.points.length === 4;
+  // Beside a half of a tile one sees down to the water.
+  if (isBridge && road?.kind === 'diagonal') {
+    const [topH, rightH, bottomH, leftH] = [landAt(0, 0), landAt(1, 0), landAt(1, 1), landAt(0, 1)];
+    drawDiamond(gfx, { ...input, type: TileType.GRASS, cornerHeights: { topH, rightH, bottomH, leftH } });
+  }
   // A water tile at the shore can have some of the beach.
   const groundTexture = isWater && !shore ? getWaterTexture() : landFill;
   // One texture lies on level ground without halves, and so without a colour below their seam.
@@ -169,11 +179,8 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   if (shore) {
     const { sand, foam, water } = shoreParts(x, y, heightAt, turn);
     fill(sand, getSandTexture(), SAND.base, slopeTint(0xffffff, meanLight, SAND_SHADE));
-    // The road of a causeway lies at the height of the water.
-    if (!isRoad) {
-      for (const loop of foam) fillPoly(gfx, loop.map(onTile), FOAM);
-      fill(water, getWaterTexture(), WATER_COLOR);
-    }
+    for (const loop of foam) fillPoly(gfx, loop.map(onTile), FOAM);
+    fill(water, getWaterTexture(), WATER_COLOR);
   }
 
   if (zone && input.sameZone) {
@@ -200,8 +207,9 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       ]);
       for (const { prop, u, v } of things) drawYardProp(on, prop, onTile([u, v]));
     };
-    if (!isCovered || light !== null) {
+    if (!isCovered || light !== null || isBridge) {
       draw(gfx.context);
+      if (isBridge) drawBridgeSides(gfx, bridgeSides(road, isRoadAt, landAt), landAt(0, 0) <= SEA_LEVEL && isRoadAt(-1, 0) && isRoadAt(0, -1) && !isRoadAt(-1, -1), onTile);
       return;
     }
     // The number of marks and the ends of their row tell where there are crossings.
@@ -216,6 +224,65 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     }
     gfx.context = street;
     gfx.position.set(top.p.x, top.p.y);
+  }
+}
+
+/** Px of a wall above the road. */
+const PARAPET = 3;
+/** Tiles from the outer edge of the light stones on it to the inner one. */
+const CAP = 0.07;
+/** Px between a wall and the shadow on the water below it. */
+const WET = 1.6;
+/** From where to where along a tile an arch opens, how high in px above the water, and the px of the stones round it. */
+const ARCH = { from: 0.2, to: 0.8, height: 8, stones: 1.3 } as const;
+
+/** The walls of a bridge of stone. Where a side faces the viewer one sees its arches, and else only the parapet from within. */
+function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: boolean, onTile: (point: TilePoint) => ScreenCoord): void {
+  for (const { towards: [dx, dy], ends: [a, b], wet } of sides) {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    /** `t` from 0 to 1 along the side, px above the road, and tiles from the edge. */
+    const at = (t: number, up: number, inwards = 0): ScreenCoord => {
+      const { x, y } = onTile([a[0] + (b[0] - a[0]) * t - (dx / long) * inwards, a[1] + (b[1] - a[1]) * t - (dy / long) * inwards]);
+      return { x, y: y - up };
+    };
+    // Of the wall down to the ground, which at a dry end is as high as the road.
+    const deep = wet.map((isWet) => (isWet ? ELEVATION_HEIGHT * roadHeight(0) : 0));
+    /** Of the wall one sees, from -1 where it faces left to 1 where it faces right. */
+    const facing = dx + dy > 0 ? dx - dy : dy - dx;
+    const light = facing === 0 ? (LIGHT.left + LIGHT.right) / 2 : facing < 0 ? LIGHT.left : LIGHT.right;
+    const [wall, joint] = [inShade(BRIDGE.wall, light), inShade(BRIDGE.joint, light)];
+    if (dx + dy > 0) {
+      if (wet[0] && wet[1]) {
+        const shadow = [at(0, -deep[0]), at(1, -deep[1]), at(1, -deep[1] - WET), at(0, -deep[0] - WET)];
+        gfx.poly(shadow.flatMap(({ x, y }) => [x, y])).fill({ color: BRIDGE.under, alpha: 0.35 });
+      }
+      fillPoly(gfx, [at(0, PARAPET), at(1, PARAPET), at(1, -deep[1]), at(0, -deep[0])], wall);
+      fillPoly(gfx, [at(0, 0.4), at(1, 0.4), at(1, -0.4), at(0, -0.4)], joint);
+      // Across the tile there is room for two.
+      const arches = long > 1 ? 2 : 1;
+      if (wet[0] && wet[1]) for (let i = 0; i < arches; i++) {
+        const [from, to] = [(i + ARCH.from) / arches, (i + ARCH.to) / arches];
+        const arch = (grow: number): ScreenCoord[] => Array.from({ length: 13 }, (_, k) => {
+          const angle = (Math.PI * k) / 12;
+          return at((from + to) / 2 - ((to - from) / 2 + grow / 32 / arches) * Math.cos(angle), -deep[0] + (ARCH.height + grow) * Math.sin(angle));
+        });
+        fillPoly(gfx, arch(ARCH.stones), joint);
+        fillPoly(gfx, arch(0), BRIDGE.under);
+      }
+    }
+    // One across the tile stands beside the road and not on it, where the corners of the next tiles would show before it.
+    const isBeside = long > 1 && dx + dy < 0;
+    const [outer, inner] = isBeside ? [-CAP, 0] : [0, CAP];
+    // It reaches the end of the next one there too.
+    const [from, to] = isBeside ? [-CAP / 2, 1 + CAP / 2] : [0, 1];
+    if (dx + dy <= 0) fillPoly(gfx, [at(from, PARAPET, inner), at(to, PARAPET, inner), at(to, 0, inner), at(from, 0, inner)], wall);
+    fillPoly(gfx, [at(from, PARAPET, outer), at(to, PARAPET, outer), at(to, PARAPET, inner), at(from, PARAPET, inner)], BRIDGE.cap);
+  }
+  // Where two parapets meet at the far corner of this tile, one would see the water between their ends.
+  if (hasPost) {
+    const up = ([u, v]: TilePoint): ScreenCoord => { const { x, y } = onTile([u, v]); return { x, y: y - PARAPET }; };
+    fillPoly(gfx, [up([0, 0]), up([CAP, 0]), onTile([CAP, 0]), onTile([CAP, CAP]), onTile([0, CAP]), up([0, CAP])], BRIDGE.wall);
+    fillPoly(gfx, ([[0, 0], [CAP, 0], [CAP, CAP], [0, CAP]] as TilePoint[]).map(up), BRIDGE.cap);
   }
 }
 

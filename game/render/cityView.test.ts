@@ -11,7 +11,7 @@ import { structureFootprintSize, type StructureType } from '../core/StructureMap
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
-import { coreOf, groundAt, seenFrom, turnOf, type CityView } from './cityView';
+import { coreOf, groundAt, seenFrom, surfaceOf, turnOf, type CityView } from './cityView';
 import { ISO_CONFIG, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
 import { landColor } from './dataViewColors';
 import { DepthOrder } from './depthOrder';
@@ -359,5 +359,32 @@ describe('Turn', () => {
     expect(coreOf(seenFrom(world, turn))).toBe(world);
     expect(turnOf(seenFrom(world, turn))).toBe(turn);
     expect(turnOf(world).direction).toBe(0);
+  });
+});
+
+describe('surfaceOf', () => {
+  /** Water in the rows 4 to 6 and a street over it, from a bank that is one step higher. */
+  const world = new World(12, 12, { regenerate: false });
+  for (let vx = 0; vx <= 12; vx++) for (let vy = 0; vy <= 12; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, vy < 4 ? 2 : vy < 7 ? 0 : 1);
+  for (let y = 2; y < 9; y++) world.getMap().setTile(5, y, createTile(5, y, TileType.ROAD));
+
+  it('is the bridge where a road crosses water, and the ground everywhere else', () => {
+    const surface = surfaceOf(world);
+    expect(surface.getTileCornerHeights(5, 3)).toEqual({ topH: 2, rightH: 2, bottomH: 1, leftH: 1 });
+    expect(surface.getTileCornerHeights(5, 5)).toEqual({ topH: 1, rightH: 1, bottomH: 1, leftH: 1 });
+    expect(surface.getRenderHeight(5, 5)).toBe(1);
+    expect(surface.getTileCornerHeights(6, 5)).toEqual({ topH: 0, rightH: 0, bottomH: 0, leftH: 0 });
+    expect(surface.getVertexHeight(5, 5)).toBe(0);
+  });
+
+  it.each(DIRECTIONS)('is what one points at, seen from side %i', (direction) => {
+    const turn = new Turn(direction, 12, 12);
+    const city = seenFrom(world, turn);
+    for (let y = 2; y < 9; y++) {
+      const tile = turn.tile({ x: 5, y });
+      const { topH, rightH, bottomH, leftH } = surfaceOf(city).getTileCornerHeights(tile.x, tile.y);
+      const middle = tileToScreenWithHeight({ x: tile.x + 0.5, y: tile.y + 0.5 }, (topH + rightH + bottomH + leftH) / 4);
+      expect(groundAt(middle, city)).toEqual({ x: 5, y });
+    }
   });
 });

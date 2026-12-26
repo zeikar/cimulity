@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { World, DEFAULT_NEWCITY_SEED } from './World';
+import { BRIDGE_UPKEEP, ROAD_UPKEEP, World, DEFAULT_NEWCITY_SEED } from './World';
 import { TileType, createTile } from './Tile';
 import { Terrain, MIN_LAND_ELEVATION, SEA_LEVEL } from './Terrain';
 
@@ -154,10 +154,14 @@ describe('World.canBuildAt()', () => {
 });
 
 describe('World.canBuildRoadAt()', () => {
-  it('returns false for a water cell (elevation <= SEA_LEVEL)', () => {
+  it('returns true for a water cell, where the road is a bridge', () => {
     const world = new World(8, 8, { regenerate: false });
     setTileCorners(world, 3, 3, SEA_LEVEL);
-    expect(world.canBuildRoadAt(3, 3)).toBe(false);
+    expect(world.canBuildRoadAt(3, 3)).toBe(true);
+    expect(world.isBridge(3, 3)).toBe(false);
+    for (const x of [0, 3]) world.getMap().setTile(x, 3, createTile(x, 3, TileType.ROAD));
+    expect([world.isBridge(0, 3), world.isBridge(3, 3)]).toEqual([false, true]);
+    expect(world.monthlyUpkeep()).toBe(ROAD_UPKEEP + BRIDGE_UPKEEP);
   });
 
   it('returns false for a non-coplanar vertex tile (triangle wedge)', () => {

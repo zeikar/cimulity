@@ -4,7 +4,7 @@ import { earnLandmarks } from './happinessTestTown';
 import { plannedReach } from './reach';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
-import { POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, ZONE_COST, terrainPrice } from '../core/World';
+import { BRIDGE_COST, ROAD_COST, POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, ZONE_COST, terrainPrice } from '../core/World';
 import { TAX } from '../core/taxes';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import type { BuildingType } from '../core/Building';
@@ -36,11 +36,45 @@ describe('CommandDispatcher tile tools', () => {
     expect(world.getMoney()).toBeLessThan(before);
   });
 
-  it('rejects building tools on any-corner water', () => {
+  it('rejects zones on any-corner water', () => {
     const world = makeWorld();
     world.getTerrain().unsafeSetVertexHeight(1, 1, SEA_LEVEL);
-    expect(executeClick(Tool.ROAD, { x: 1, y: 1 }, world).changedTiles).toEqual([]);
     expect(executeClick(Tool.ZONE_RESIDENTIAL, { x: 1, y: 1 }, world).changedTiles).toEqual([]);
+  });
+
+  it('bridges a river with a road, which carries power, and bulldozes the bridge back to water', () => {
+    const world = makeWorld(12);
+    // Water in columns 4 to 7, one of its banks a corner higher.
+    for (let y = 0; y <= 12; y++) for (const x of [5, 6, 7]) world.getTerrain().unsafeSetVertexHeight(x, y, SEA_LEVEL);
+    executeClick(Tool.POWER_PLANT, { x: 0, y: 4 }, world);
+    world.setMoney(1000);
+    const [start, end] = [{ x: 2, y: 5 }, { x: 10, y: 5 }];
+    const plan = planAction(Tool.ROAD, start, end, world);
+    expect(plan).toMatchObject({ reason: null, tiles: 9, changes: 9, bridges: 4, cost: 5 * ROAD_COST + 4 * BRIDGE_COST, ground: [], toLand: [] });
+    executeDrag(Tool.ROAD, start, end, world);
+    expect(world.getMoney()).toBe(1000 - plan.cost);
+    expect(world.getPowerMap().isPowered(10, 5)).toBe(true);
+    expect([4, 5, 6, 7, 8].map((x) => world.isBridge(x, 5))).toEqual([true, true, true, true, false]);
+
+    // The water under a bridge stays, whatever is done beside it.
+    executeDrag(Tool.TERRAIN_UP, { x: 5, y: 3 }, { x: 6, y: 7 }, world);
+    expect(world.isBridge(5, 5) && world.canBuildRoadAt(5, 5)).toBe(true);
+    // Also at its end, where a single corner is in the water.
+    const pond = makeWorld(12);
+    pond.getTerrain().unsafeSetVertexHeight(5, 5, SEA_LEVEL);
+    executeDrag(Tool.ROAD, { x: 2, y: 5 }, { x: 8, y: 5 }, pond);
+    expect([4, 5].map((x) => pond.isBridge(x, 5))).toEqual([true, true]);
+    executeClick(Tool.TERRAIN_UP, { x: 4, y: 4 }, pond);
+    expect([4, 5].map((x) => pond.isBridge(x, 5))).toEqual([true, true]);
+
+    // Bulldozing takes what is left, also when that is nothing.
+    world.setMoney(0);
+    expect(planAction(Tool.BULLDOZE, { x: 5, y: 5 }, { x: 6, y: 5 }, world)).toMatchObject({ reason: null, cost: 2 * BULLDOZE_COST, bridges: 0 });
+    executeDrag(Tool.BULLDOZE, { x: 5, y: 5 }, { x: 6, y: 5 }, world);
+    expect([5, 6].map((x) => world.getMap().getTile(x, 5)!.type)).toEqual([TileType.GRASS, TileType.GRASS]);
+    expect(world.isWater(5, 5)).toBe(true);
+    expect(world.getPowerMap().isPowered(10, 5)).toBe(false);
+    expect(deserializeWorldInto(new World(12, 12, { regenerate: false }), serializeWorld(world))).toBe(true);
   });
 
   it('planAction preview, returns ToolPreview struct for terrain tools without mutating', () => {
@@ -54,17 +88,15 @@ describe('CommandDispatcher tile tools', () => {
     expect(world.getTerrain().getVertexHeight(0, 0)).toBe(1);
   });
 
-  it('planAction(ROAD) on a 3-tile path with one water tile flags allOrNothingBlocked and reports rejection without mutation', () => {
+  it('planAction(ROAD) on a 3-tile path with one zoned tile flags allOrNothingBlocked and reports rejection without mutation', () => {
     const world = makeWorld(8);
-    // Sink one corner of tile (1,0) to SEA_LEVEL so it becomes water; (0,0) and (2,0) remain dry.
-    world.getTerrain().unsafeSetVertexHeight(1, 0, SEA_LEVEL);
-    const heightBefore = world.getTerrain().getVertexHeight(1, 0);
+    executeClick(Tool.ZONE_RESIDENTIAL, { x: 1, y: 0 }, world);
     const preview = planAction(Tool.ROAD, { x: 0, y: 0 }, { x: 2, y: 0 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]);
     expect(preview.rejected).toContainEqual({ x: 1, y: 0 });
     expect(preview.allOrNothingBlocked).toBe(true);
-    // No mutation: vertex height unchanged.
-    expect(world.getTerrain().getVertexHeight(1, 0)).toBe(heightBefore);
+    // No mutation.
+    expect(world.getMap().getTile(0, 0)?.type).toBe(TileType.GRASS);
   });
 
   it('planAction(ZONE_RESIDENTIAL) on a 2x2 rect with one water tile reports rejection without all-or-nothing block', () => {
@@ -829,10 +861,9 @@ describe('planAction preview of a click', () => {
     expect(preview.rejected).toEqual([]);
   });
 
-  it('ROAD over water (classifier rejects) → pathTiles [tile], rejected [tile]', () => {
+  it('ROAD over zoned land (classifier rejects) → pathTiles [tile], rejected [tile]', () => {
     const world = makeWorld8();
-    // Sink one corner of tile (3,3) to SEA_LEVEL so canBuildRoadAt rejects.
-    world.getTerrain().unsafeSetVertexHeight(3, 3, SEA_LEVEL);
+    executeClick(Tool.ZONE_RESIDENTIAL, { x: 3, y: 3 }, world);
     const preview = planAction(Tool.ROAD, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 3, y: 3 }]);
     expect(preview.rejected).toEqual([{ x: 3, y: 3 }]);
@@ -1933,7 +1964,6 @@ describe('planAction reasons', () => {
     ['building', Tool.ROAD, home],
     ['building', Tool.ROAD, park],
     ['zone', Tool.ROAD, zone],
-    ['water', Tool.ROAD, flood],
     ['slope', Tool.ROAD, held(wedge)],
     ['same', Tool.ROAD, road],
     ['building', Tool.ZONE_COMMERCIAL, park],
@@ -2341,7 +2371,7 @@ describe('planAction agrees with what then happens', () => {
   it('over 3,000 random clicks and drags with random money', () => {
     const size = 24;
     const world = unlocked(new World(size, size));
-    const next = createRng(7);
+    const next = createRng(6);
     const pick = (n: number) => Math.floor(next() * n);
     // This city earns no landmark; landmarks.test.ts places them.
     const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));

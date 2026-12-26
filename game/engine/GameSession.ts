@@ -772,6 +772,7 @@ export class GameSession {
       ground,
       toWater,
       toLand,
+      isRoad: tool === Tool.ROAD,
       muted: preview.allOrNothingBlocked,
       standardColor: DRAG_PREVIEW_COLORS[tool] ?? 0x4a4a4a,
       buildings: plannedBuildings(plan),

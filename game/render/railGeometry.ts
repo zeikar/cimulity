@@ -6,7 +6,7 @@
  */
 
 import { ORTHOGONAL } from '../core/roadGraph';
-import { ELEVATION_HEIGHT, type Terrain } from '../core/Terrain';
+import { ELEVATION_HEIGHT, roadHeight, type Terrain } from '../core/Terrain';
 import type { RailLine } from '../core/railway';
 import type { TileCoord } from '../types/coordinates';
 import type { Turn } from './turn';
@@ -109,7 +109,8 @@ export function layTrack({ tiles: cells, ring, stops }: RailLine, width: number,
     const [a, b] = ring ? [into[(i + at.length) % at.length], out[(i + at.length) % at.length]] : [into[i], out[i]];
     return a && b ? a.dy * b.dx - a.dx * b.dy : 0;
   };
-  const height = (x: number, y: number) => terrain.getVertexHeight(x, y) * ELEVATION_HEIGHT;
+  // Over water it runs as high as over a road, which there is a bridge.
+  const height = (x: number, y: number) => roadHeight(terrain.getVertexHeight(x, y)) * ELEVATION_HEIGHT;
   /** Where the track crosses a side of a tile. */
   const crossing = ({ x, y }: TileCoord, { dx, dy }: Side) => {
     const [ex, ey] = [x + (dx === 1 ? 1 : 0), y + (dy === 1 ? 1 : 0)];

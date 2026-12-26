@@ -30,6 +30,8 @@ function wouldBreakStructuredTile(
   for (const [tx, ty] of tilesTouchingVertex(vx, vy, terrain.getWidth(), terrain.getHeight())) {
     const tile = map.getTile(tx, ty);
     if (!tile || !isStructuredCell(world, tile, tx, ty)) continue;
+    // One corner more could lift a bridge out of the water.
+    if (world.isBridge(tx, ty)) return true;
     const heights = tileVertices(tx, ty).map(([cx, cy]) =>
       cx === vx && cy === vy ? newHeight : terrain.getVertexHeight(cx, cy)
     );
@@ -59,8 +61,7 @@ function classifyRoadTile(world: World, x: number, y: number): PlaceClassificati
   if (!tile) return 'off-map';
   if (tile.type === TileType.ROAD) return 'skip';
   if (isZoneType(tile.type)) return map.getBuildings().getBuildingAt(x, y) ? 'building' : 'zone';
-  if (isStructureType(tile.type)) return 'building';
-  return world.isWater(x, y) ? 'water' : 'emit';
+  return isStructureType(tile.type) ? 'building' : 'emit';
 }
 
 function classifyZoneTile(
@@ -237,7 +238,7 @@ function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], worl
 /**
  * Build bulldoze commands.
  * Clears roads and zone tiles to a dirt scar that the simulation regrows to
- * grass on the next tick. Natural terrain (water, grass, dirt) is left
+ * grass on the next tick, and bridges to the water below them, which is grass. Natural terrain (water, grass, dirt) is left
  * untouched. A bulldoze on any cell of a power plant or water tower emits one
  * `remove-structure` per structure in the batch — cost is charged once per
  * structure regardless of how many of its cells the bulldoze path overlaps.
@@ -279,7 +280,7 @@ function buildBulldozeCommands(tiles: TileCoord[], world: World): ToolCommand[] 
       kind: 'tile',
       x,
       y,
-      tile: createTile(x, y, TileType.DIRT),
+      tile: createTile(x, y, world.isWater(x, y) ? TileType.GRASS : TileType.DIRT),
     });
   }
 

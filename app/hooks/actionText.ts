@@ -7,7 +7,7 @@ import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import type { Reach } from '@/game/core/reach';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { StructureType } from '@/game/core/StructureMap';
-import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
+import { BRIDGE_UPKEEP, RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, priceText, standsAlready, tooDear } from './toolInfo';
@@ -177,7 +177,7 @@ function gainText({ buildings: { size }, served }: Reach): string {
 
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: ToolCity, view: DataView, reach: Reach | null): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, station, sloped, offRoad, leaves } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, bridges, rail, station, sloped, offRoad, leaves } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
@@ -212,8 +212,13 @@ function effectText(plan: ActionPlan, city: ToolCity, view: DataView, reach: Rea
     const isKnown = reach!.buildings.size === 0 && reach!.served.size > 0;
     return `${name} ${priceText(cost, upkeep)}.${isKnown ? '' : ` ${TOOL_INFO[tool].effect!(city)}`}${gain}`;
   }
+  // The description has the price of one tile on land.
+  if (group === 'Road' && (tiles > 1 || bridges > 0 || groundCost > 0)) {
+    const over = bridges === 0 ? '' : tiles === 1 ? ' A bridge.' : ` ${formatNumber(bridges)} over water.`;
+    return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}`;
+  }
   // The description has the price of a building or of one tile, but not that of the ground.
-  if (groundCost === 0 && left === '' && ((group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
+  if (groundCost === 0 && left === '' && ((group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
   if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${left}${gain}${offRoad ? ` ${OFF_ROAD}` : ''}${isLandmark(tool) ? ` ${TOOL_INFO[tool].effect!(city)}` : ''}`;
   if (sloped > 0) {
     // Two lines at 390 px have no room for the size of the box. The red on the map says where the slopes are.

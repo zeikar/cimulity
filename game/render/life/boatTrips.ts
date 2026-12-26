@@ -68,8 +68,14 @@ export function watersOf(world: World): Waters {
   return {
     width: world.getMap().getWidth(),
     height: world.getMap().getHeight(),
-    isOpen: (x, y) => world.isWater(x, y) && !rails.has(x, y) && Math.max(...Object.values(terrain.getTileCornerHeights(x, y))) <= SEA_LEVEL,
+    isOpen: (x, y) => world.isWater(x, y) && !world.isBridge(x, y) && !rails.has(x, y) && Math.max(...Object.values(terrain.getTileCornerHeights(x, y))) <= SEA_LEVEL,
   };
+}
+
+/** Changes when `watersOf` does; to be asked after a change of the city. */
+export function watersRevision(world: World): string {
+  const bridges = [...world.getMap().iterateTiles()].filter(({ x, y }) => world.isBridge(x, y)).map(({ x, y }) => `${x},${y}`);
+  return [world.getTerrainRevision(), world.getRails().revision, ...bridges].join(' ');
 }
 
 /** An oval with a few soft waves in it. */

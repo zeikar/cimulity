@@ -17,7 +17,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, bridges: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -33,7 +33,7 @@ describe('stripText', () => {
     for (const tool of TOOLS) expect(stripText(tool, NEW, null, null)).toMatchObject({ tone: 'plain' });
     const full = (tool: Tool) => { const { text, mouseText } = stripText(tool, NEW, null, null)!; return mouseText ? `${text} ${mouseText}` : text; };
     for (const tool of TOOLS) expect(full(tool)).toBe(`${TOOL_INFO[tool].name} ${TOOL_INFO[tool].description(NEW)}`);
-    expect(stripText(Tool.ROAD, NEW, null, null)?.text).toBe('Road 10 a tile, then 2 a month. Drag a street; it carries power, water and services.');
+    expect(stripText(Tool.ROAD, NEW, null, null)?.text).toBe('Road 10 a tile, 100 over water. Drag a street; it carries power, water and services.');
   });
 
   it('quotes the price the next Central Station has now', () => {
@@ -126,7 +126,9 @@ describe('stripText', () => {
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 tiles, 45. 1 slope stays.'],
     [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 tiles, 40. Removes 1 residential building. 3 slopes stay.'],
-    [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200.'],
+    [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200, then 240 a month.'],
+    [plan(Tool.ROAD, { tiles: 12, changes: 10, cost: 460, bridges: 4 }), 'Road, 10 of 12 tiles, 460, then 52 a month. 4 over water.'],
+    [plan(Tool.ROAD, { cost: 100, bridges: 1 }), 'Road, 1 tile, 100, then 10 a month. A bridge.'],
     [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500 }), 'Park, 5 of 6 tiles, 500.'],
     [plan(Tool.TERRAIN_UP, { changes: 9, cost: 180 }), 'Raise 20 a tile that changes. Lifts the ground one step. Here: 9 tiles, 180.'],
     [plan(Tool.TERRAIN_DOWN, { changes: 1, cost: 20 }), 'Lower 20 a tile that changes. Digs the ground one step; at sea level it becomes water. Here: 1 tile, 20.'],
@@ -148,8 +150,8 @@ describe('stripText', () => {
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 640, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 640 more people would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 1, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 1 more person would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
-    [plan(Tool.ROAD, { tiles: 14, changes: 14, cost: 620, groundCost: 480, money: 20_000 }), 'Road, 14 tiles, 620 (480 for the ground).'],
-    [plan(Tool.ROAD, { cost: 90, groundCost: 80, money: 20_000 }), 'Road, 1 tile, 90 (80 for the ground).'],
+    [plan(Tool.ROAD, { tiles: 14, changes: 14, cost: 620, groundCost: 480, money: 20_000 }), 'Road, 14 tiles, 620 (480 for the ground), then 28 a month.'],
+    [plan(Tool.ROAD, { cost: 90, groundCost: 80, money: 20_000 }), 'Road, 1 tile, 90 (80 for the ground), then 2 a month.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 tiles, 1,160 (1,020 for the ground). 11 slopes stay.'],
     [plan(Tool.PARK, { cost: 180, groundCost: 80, money: 20_000 }), 'Park, 1 tile, 180 (80 for the ground).'],
     [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000 }), 'Power Plant 1,120 (120 for the ground), then 200 a month.'],
@@ -452,7 +454,6 @@ describe('refusalText', () => {
     [Tool.POLICE_STATION, 7, 2, 'That goes past the edge of the map.'],
     [Tool.ROAD, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.ROAD, 0, 3, 'A building is in the way. Bulldoze it first.'],
-    [Tool.ROAD, 6, 6, 'There is water here. Use Raise first.'],
     [Tool.ROAD, 6, 3, EVEN],
     [Tool.ROAD, 0, 0, 'There is a road here already.'],
     [Tool.ZONE_RESIDENTIAL, 0, 1, 'This land is already residential.'],

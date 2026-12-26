@@ -1,7 +1,7 @@
 /** Towers one can see through, because they hide the tile that a tool is about to change. Pure but for the function that sets the opacity. */
 
 import { TileType } from '../core/Tile';
-import type { CityView } from './cityView';
+import { surfaceOf, type CityView } from './cityView';
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { covers, type PickTarget } from './buildingPick';
 import { tileToScreenWithHeight } from './IsoTransform';
@@ -21,7 +21,7 @@ export type FadeTarget = PickTarget & { resize: Resize | null };
  */
 export function pointsToSee(tile: TileCoord, pointer: ScreenCoord | null, world: CityView): ScreenCoord[] {
   const { x, y } = tile;
-  const middle = tileToScreenWithHeight({ x: x + 0.5, y: y + 0.5 }, world.getTerrain().getRenderHeight(x, y));
+  const middle = tileToScreenWithHeight({ x: x + 0.5, y: y + 0.5 }, surfaceOf(world).getRenderHeight(x, y));
   const byDrawing = world.getRails().has(x, y) || world.getMap().getTile(x, y)?.type === TileType.CENTRAL_STATION;
   return pointer && byDrawing ? [middle, pointer] : [middle];
 }

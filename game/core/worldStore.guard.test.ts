@@ -126,6 +126,7 @@ function makeFullApiStub() {
     installTerrain: () => {},
     getTerrainRevision: () => 0,
     isWater: () => false,
+    isBridge: () => false,
     canBuildAt: () => true,
     canBuildRoadAt: () => true,
     regenerateTerrain: () => {},
