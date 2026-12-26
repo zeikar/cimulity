@@ -30,5 +30,6 @@ export function plannedReach(world: World, { tool, preview }: ActionPlan): Reach
   const zoned = new Set(allowed.map(index));
   const stays = (id: number | undefined) => id === undefined || !preview.affectedBuildingIds.has(id);
   const kept = (tile: TileCoord) => !zoned.has(index(tile)) && stays(map.getBuildings().getBuildingAt(tile.x, tile.y)?.id);
-  return { ...reach, gains: reach.gains.filter(kept), shared: reach.shared.filter(kept), buildings: new Set([...reach.buildings].filter(stays)) };
+  const standing = (ids: ReadonlySet<number>) => new Set([...ids].filter(stays));
+  return { ...reach, gains: reach.gains.filter(kept), shared: reach.shared.filter(kept), buildings: standing(reach.buildings), served: standing(reach.served) };
 }

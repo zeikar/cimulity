@@ -11,7 +11,7 @@
 
 import { useEffect, useRef } from 'react';
 import { GameSession } from '@/game/engine';
-import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
+import type { ActionPlan, PlannedAction, TileInfo, TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { TaxRate } from '@/game/core/taxes';
 import type { DataView } from '@/game/render/dataView';
@@ -33,7 +33,7 @@ export interface GameCanvasProps {
   /** Fires when a running city without a skyscraper gets one. */
   onSkyscraper?: (tile: TileCoord) => void;
   /** What the held tool would do where the pointer is; null while no footprint shows. */
-  onAction?: (plan: ActionPlan | null) => void;
+  onAction?: (action: PlannedAction | null) => void;
   /** The last click or drag with a tool, also one that worked, and where to say what there is to say of it; null once the map turns. */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   currentTool?: Tool;
@@ -168,7 +168,7 @@ export function GameCanvas({
     onTickUpdate: (update: TickUpdate) => callbacksRef.current.onTickUpdate?.(update),
     onMilestone: (to: number) => callbacksRef.current.onMilestone?.(to),
     onSkyscraper: (tile: TileCoord) => callbacksRef.current.onSkyscraper?.(tile),
-    onAction: (plan: ActionPlan | null) => callbacksRef.current.onAction?.(plan),
+    onAction: (action: PlannedAction | null) => callbacksRef.current.onAction?.(action),
     onRefused: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => callbacksRef.current.onRefused?.(refused),
     onToolChange: (tool: Tool) => callbacksRef.current.onToolChange?.(tool),
     onEscape: () => callbacksRef.current.onEscape?.(),

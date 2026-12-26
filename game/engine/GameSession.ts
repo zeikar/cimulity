@@ -24,6 +24,7 @@ import { KeyboardHandler } from '../input/KeyboardHandler';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import type { ActionPlan } from './CommandDispatcher';
 import { plannedReach } from './reach';
+import type { Reach } from '../core/reach';
 import { plannedBuildings } from './plannedBuildings';
 import { inspectTile } from './inspectTile';
 import type { TileInfo } from './inspectTile';
@@ -267,6 +268,12 @@ export function tickUpdate(world: World): TickUpdate {
   };
 }
 
+/** What the held tool would do where the pointer is, and what it would reach from there (see plannedReach). */
+export interface PlannedAction {
+  plan: ActionPlan;
+  reach: Reach | null;
+}
+
 export interface GameSessionCallbacks {
   onTileHover?: (tile: TileCoord | null) => void;
   onTileClick: (tile: TileCoord) => void;
@@ -280,7 +287,7 @@ export interface GameSessionCallbacks {
   onFpsUpdate: (fps: number) => void;
   onCameraUpdate: (x: number, y: number, zoom: number) => void;
   /** What the held tool would do where the pointer is, planned again after every tick; null while no footprint shows. */
-  onAction?: (plan: ActionPlan | null) => void;
+  onAction?: (action: PlannedAction | null) => void;
   /** After a click or drag: the plan it had and where the pointer was, or the first tile that refuses a road or track. Null once the map turns. */
   onRefused?: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => void;
   onToolChange?: (tool: Tool) => void;
@@ -674,8 +681,9 @@ export class GameSession {
     const plan = planAction(tool, start, end, this.world!);
     this.applyToolPreview(plan);
     this.pixiApp?.setToolTile(end);
-    this.pixiApp?.setReach(plannedReach(this.world!, plan));
-    this.callbacks.onAction?.(plan);
+    const reach = plannedReach(this.world!, plan);
+    this.pixiApp?.setReach(reach);
+    this.callbacks.onAction?.({ plan, reach });
   }
 
   /** Whether the plan of the one tile under the pointer shows, and not that of a drag. */

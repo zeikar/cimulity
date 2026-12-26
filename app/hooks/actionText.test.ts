@@ -5,6 +5,7 @@ import { World } from '@/game/core/World';
 import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
 import { executeClick, executeDrag, planAction } from '@/game/engine';
 import type { ActionPlan } from '@/game/engine';
+import type { Reach } from '@/game/core/reach';
 import { Tool } from '@/game/tools';
 import { lockedToolMessage } from './milestoneStatus';
 
@@ -302,6 +303,35 @@ describe('stripText', () => {
     const last = plan(tool, { ...fields, leaves: 200, money: 1_000_000 });
     expect(strip(last)).toEqual({ tone: 'warn', text });
     expect(strip({ ...last, leaves: null })?.text).not.toContain('This leaves');
+  });
+
+  describe('over a place for a water tower or service', () => {
+    const reach = (gain: number, have: number): Reach => ({ harms: false, gains: [], shared: [], buildings: new Set(Array(gain).keys()), served: new Set([...Array(have).keys()].map((id) => gain + id)) });
+    const over = (tool: Tool, r: Reach, fields: Partial<ActionPlan> = {}) => stripText(tool, NEW, plan(tool, { cost: 800, money: 20_000, ...fields }), null, 'none', r);
+
+    it.each([
+      [Tool.POLICE_STATION, 12, 30, 'Police 800, then 160 a month. Buildings need it to grow past level 1. 12 buildings gain.'],
+      [Tool.WATER_TOWER, 1, 0, 'Water Tower 800, then 160 a month. Buildings need water to grow past level 1. 1 building gains.'],
+      [Tool.SCHOOL, 0, 30, 'School 800, then 160 a month. All buildings in reach have it already.'],
+      [Tool.HOSPITAL, 0, 0, 'Hospital 800, then 160 a month. Buildings need it to grow past level 1. No building in reach yet.'],
+    ])('says of %s how many of those in reach gain: %i, and %i have it', (tool, gain, have, text) => {
+      expect(over(tool, reach(gain, have))).toEqual({ tone: 'plain', text });
+    });
+
+    it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
+      expect(over(Tool.FIRE_STATION, reach(0, 9), { cost: 920, groundCost: 120 })?.text).toBe('Fire 920 (120 for the ground), then 160 a month. All buildings in reach have it already.');
+      const longest = over(Tool.WATER_TOWER, reach(0, 9), { cost: 5600, groundCost: 4800, leaves: 1234 });
+      expect(longest).toEqual({ tone: 'warn', text: 'Water Tower 5,600 (4,800 for the ground), then 160 a month. This leaves 1,234. All buildings in reach have it already.' });
+      expect(longest!.text.length).toBeLessThanOrEqual(119);
+      expect(over(Tool.WATER_TOWER, reach(1000, 0))!.text.length).toBeLessThanOrEqual(119);
+    });
+
+    it('leaves what is wrong with the place alone, and tools whose gain is no yes or no', () => {
+      const nobody = reach(0, 0);
+      expect(over(Tool.POLICE_STATION, nobody, { offRoad: true })?.text).toBe('Police 800, then 160 a month. No road touches it here.');
+      expect(over(Tool.POLICE_STATION, nobody, { reason: 'money', money: 640 })).toEqual(strip(plan(Tool.POLICE_STATION, { cost: 800, reason: 'money' })));
+      for (const tool of [Tool.PARK, Tool.SKY_TOWER]) expect(over(tool, nobody), tool).toEqual(stripText(tool, NEW, null, null));
+    });
   });
 
   it('says it after a tap, but not after a drag, and never of what was refused', () => {

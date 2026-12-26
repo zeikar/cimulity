@@ -117,13 +117,30 @@ describe('services', () => {
     const second = planned(world, tool, FAR)!;
     expect(second.shared.length).toBeGreaterThan(0);
     expect(keys(second.shared).every((key) => before.has(key))).toBe(true);
+    const others = buildings(world).filter((b) => second.served.has(b.id));
+    expect(others.length).toBe(second.served.size);
+    expect(others.every(atDoor(covered))).toBe(true);
     const real = sinceClick(world, tool, FAR, covered, atDoor(covered));
     expect(keys(second.gains)).toEqual(real.gains);
     expect([...second.buildings]).toEqual(real.buildings);
   });
 
   it('reach nothing without a road beside them', () => {
-    expect(planned(town(), Tool.POLICE_STATION, { x: 24, y: 24 })).toEqual({ harms: false, gains: [], shared: [], buildings: new Set() });
+    expect(planned(town(), Tool.POLICE_STATION, { x: 24, y: 24 })).toEqual({ harms: false, gains: [], shared: [], buildings: new Set(), served: new Set() });
+  });
+
+  it('give nobody anything new where one in the middle covers the town, and reach nobody on streets without buildings', () => {
+    const world = town(METROPOLIS);
+    place(world, Tool.POLICE_STATION, 9, 9);
+    const again = planned(world, Tool.POLICE_STATION, NEAR)!;
+    expect(again.buildings.size).toBe(0);
+    expect(again.served.size).toBeGreaterThan(0);
+    const empty = flatWorld();
+    empty.setMilestone(CITY);
+    streets(empty);
+    const early = planned(empty, Tool.POLICE_STATION, NEAR)!;
+    expect(early.gains.length).toBeGreaterThan(0);
+    expect([early.buildings.size, early.served.size]).toEqual([0, 0]);
   });
 
   it('have a reach also where they are refused, but not beyond the map', () => {
@@ -144,6 +161,7 @@ describe('a water tower', () => {
     const second = planned(world, Tool.WATER_TOWER, FAR)!;
     expect(second.gains).toEqual([]);
     expect(second.buildings.size).toBe(0);
+    expect(second.served.size).toBe(buildings(world).length);
     expect(second.shared.length).toBeGreaterThan(100);
   });
 

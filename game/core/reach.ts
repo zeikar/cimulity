@@ -27,6 +27,8 @@ export interface Reach {
   readonly shared: readonly Cell[];
   /** Ids of the zone buildings that gain. */
   readonly buildings: ReadonlySet<number>;
+  /** Ids of the other ones it reaches: they have as much already. */
+  readonly served: ReadonlySet<number>;
   /** Only of a central station and the Sky Tower; see stationLand. */
   readonly fresh?: readonly Cell[];
 }
@@ -62,11 +64,13 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
     }
   }
   const buildings = new Set<number>();
+  const served = new Set<number>();
   for (const building of map.getBuildings().iterBuildings()) {
     const best = (strength: Strength) => Math.max(...decides(building).map(({ x, y }) => strength(x, y)));
     if (best(mine) > best(others)) buildings.add(building.id);
+    else if (best(mine) > 0) served.add(building.id);
   }
-  return { harms, gains, shared, buildings };
+  return { harms, gains, shared, buildings, served };
 }
 
 /** What `own`, standing or planned, reaches; null for power plants, and for the Botanical Garden, which changes every park wherever it stands. */

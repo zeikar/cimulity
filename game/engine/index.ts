@@ -5,6 +5,6 @@
 export { executeClick, executeDrag, planAction } from './CommandDispatcher';
 export type { ActionPlan } from './CommandDispatcher';
 export { GameSession, tickUpdate } from './GameSession';
-export type { GameSessionCallbacks, TickUpdate } from './GameSession';
+export type { GameSessionCallbacks, PlannedAction, TickUpdate } from './GameSession';
 export { inspectTile } from './inspectTile';
 export type { TileInfo, TileBuildingInfo } from './inspectTile';

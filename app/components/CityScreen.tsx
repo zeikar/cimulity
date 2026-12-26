@@ -31,7 +31,7 @@ import type { Direction } from '@/game/render/turn';
 import type { Daytime, SeasonChoice } from '@/game/storedChoice';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
 import { inspectTile, tickUpdate } from '@/game/engine';
-import type { ActionPlan, TileInfo, TickUpdate } from '@/game/engine';
+import type { ActionPlan, PlannedAction, TileInfo, TickUpdate } from '@/game/engine';
 import { nextHistory } from '@/app/hooks/sampleStats';
 import type { StatsSample } from '@/app/hooks/sampleStats';
 import { cityStatus, sampleOf } from '@/app/hooks/cityStatus';
@@ -79,7 +79,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   /** The landmarks not to point out any more: a button can go and come back. */
   const knownLandmarksRef = useRef<readonly Tool[]>(earnedLandmarks(sim));
   const [currentTool, setCurrentTool] = useState<Tool>(Tool.SELECT);
-  const [plan, setPlan] = useState<ActionPlan | null>(null);
+  const [action, setAction] = useState<PlannedAction | null>(null);
   const [refused, setRefused] = useState<{ plan: ActionPlan; screen: ScreenCoord } | null>(null);
   /** The tool last used in each toolbar group. */
   const lastToolsRef = useRef<Partial<Record<ToolGroup, Tool>>>({});
@@ -301,7 +301,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onTickUpdate={handleSimUpdate}
         onMilestone={handleMilestone}
         onSkyscraper={setSkyscraper}
-        onAction={setPlan}
+        onAction={setAction}
         onRefused={setRefused}
         currentTool={currentTool}
         onToolChange={handleToolChange}
@@ -380,7 +380,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           )}
         </div>
         <div className="flex shrink-0 flex-col items-center sm:gap-2.5 sm:px-2 sm:pb-2">
-          <ToolStrip tool={currentTool} city={sim} plan={plan} lockedText={lockedText} view={dataView} services={services} />
+          <ToolStrip tool={currentTool} city={sim} action={action} lockedText={lockedText} view={dataView} services={services} />
           <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
         </div>
         <RefusalBubble refused={refused} lockedText={lockedText} onDone={clearRefused} />
