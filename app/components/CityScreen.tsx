@@ -286,8 +286,9 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // On a phone a sheet at the bottom, from 640px a column at the right.
   const bottom = 'max-sm:max-h-1/2 max-sm:shrink-0';
   const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
-  // The view buttons keep the foot of the right column.
-  const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-64px)]'}`;
+  // The view buttons keep the foot of the right column. In a low window they stand to the left of a panel there, which needs all the height.
+  const besidePanel = showing !== null && !inspect?.right;
+  const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-64px)] low-beside:max-h-full'}`;
   const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
@@ -353,14 +354,14 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
           onMenu={handleMenu}
         />
         {/* Tile info below the goal card keeps about half of a low window. */}
-        <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'}`}>
+        <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'} ${besidePanel ? 'low-beside:grid-rows-[fit-content(calc(100%-66px))_minmax(0,1fr)]' : ''}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
             <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} paused={paused} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}
-          <ViewButtons direction={direction} low={low} always={LOW_VIEWS.has(dataView)} daytime={daytime} phase={phase} byDay={dataView !== 'none'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} />
+          <ViewButtons besidePanel={besidePanel} direction={direction} low={low} always={LOW_VIEWS.has(dataView)} daytime={daytime} phase={phase} byDay={dataView !== 'none'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} />
           {!inspect?.low && tileInfo}
           {showing === 'data' && <DataViewPanel active={dataView} season={season} onSelect={handleDataView} onSeason={handleSeason} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}

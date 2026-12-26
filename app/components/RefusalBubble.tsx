@@ -26,7 +26,14 @@ export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProp
     if (refused === null) return;
     const { reason } = refused.plan;
     const timer = setTimeout(onDone, reason === 'slope' || reason === null ? LONG_SHOWN_MS : SHOWN_MS);
-    return () => clearTimeout(timer);
+    // Whoever goes on has read it, and it can lie over other red tiles. The press that made it is over by now.
+    window.addEventListener('pointerdown', onDone, { capture: true, passive: true });
+    window.addEventListener('wheel', onDone, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointerdown', onDone, { capture: true });
+      window.removeEventListener('wheel', onDone, { capture: true });
+    };
   }, [refused, onDone]);
 
   const refusal = refused && refusalText(refused.plan, lockedText);

@@ -39,7 +39,7 @@ import { StreetGlow } from './StreetGlow';
 import type { Daytime, SeasonChoice } from '../storedChoice';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
-import { screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
+import { ISO_CONFIG, screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
 import { groundAt, seenFrom, type BuildingView, type CityView } from './cityView';
 import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
@@ -325,7 +325,7 @@ export class PixiApp {
       const turned = this.takeTurn();
       const visibleBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
-      const low = this.low || LOW_VIEWS.has(this.dataView);
+      const low = this.isLow();
       const lowChanged = low !== this.drawnLow;
       this.drawnLow = low;
       const changed = this.changedTiles.map((tile) => this.turn.tile(tile));
@@ -527,11 +527,30 @@ export class PixiApp {
     this.tileRenderer?.turned(before, this.turn);
   }
 
-  /** Put `tile` in the middle of the window and keep the zoom. */
+  private isLow(): boolean {
+    return this.low || LOW_VIEWS.has(this.dataView);
+  }
+
+  /** Put `tile`, as if it lay at sea level, in the middle of the window and keep the zoom. */
   centerOn(tile: TileCoord): void {
+    this.centerOnPoint(tileToScreen(this.turn.tile(tile)));
+  }
+
+  /** The same for the middle between the ground of two tiles, or with `topPx` the middle of the tower that rises so high from there. */
+  showPlace(from: TileCoord, to: TileCoord, topPx = 0): void {
+    const terrain = this.world.getTerrain();
+    const lift = (terrain.getRenderHeight(from.x, from.y) + terrain.getRenderHeight(to.x, to.y)) / 2 * ELEVATION_HEIGHT;
+    const { x, y } = tileToScreen(this.turn.point({ x: (from.x + to.x + 1) / 2, y: (from.y + to.y + 1) / 2 }));
+    const middle = { x, y: y - lift - (this.isLow() ? 0 : topPx / 2) };
+    // Near the back of the map that can lie beyond its edge, where the camera would slip to the side (keepOnMap): straight down again.
+    const tile = screenToTileRaw(middle.x, middle.y);
+    this.centerOnPoint({ x, y: middle.y + Math.max(0, -tile.x, -tile.y) * ISO_CONFIG.TILE_HEIGHT });
+  }
+
+  private centerOnPoint(point: ScreenCoord): void {
     if (!this.camera || !this.app) return;
 
-    const offset = centerOffset(tileToScreen(this.turn.tile(tile)), this.app.screen.width, this.app.screen.height, this.camera.getZoom());
+    const offset = centerOffset(point, this.app.screen.width, this.app.screen.height, this.camera.getZoom());
     // pan-delta from current pos because Camera has no setPosition; clamping is centralized in pan.
     const cur = this.camera.getPosition();
     this.camera.pan(offset.x - cur.x, offset.y - cur.y);

@@ -123,7 +123,10 @@
 /* The home screen has its text beside the picture of the city, not below it. HomeScreen chooses the picture by the same query. */
 @custom-variant beside (@media (width >= 40rem) and (min-aspect-ratio: 1/1));
 
-/* The same with room to spare, which larger text and pictures fill. */
+/* Side panels in a window too low for six buttons one above the other: a phone on its side. Not `height < 31rem`: the build turns that into a query that no browser takes. */
+@custom-variant low-beside (@media (width >= 40rem) and (height <= 30.99rem));
+
+/* The same as `beside` with room to spare, which larger text and pictures fill. */
 @custom-variant roomy-beside (@media (width >= 75rem) and (height >= 48rem) and (min-aspect-ratio: 1/1));
 
 :root {
