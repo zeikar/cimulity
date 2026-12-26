@@ -348,11 +348,14 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const dead = cannotStart(input);
   if (dead !== null) return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice: { tone: 'bad', text: dead }, needs: null, advice: null };
   const notice = noticeOf(input);
-  const first = nextStep?.firstHome ? stepText(nextStep, false) : missingLine(milestone, missingForNext) ?? missingHappiness(input);
+  const missing = nextStep?.firstHome ? null : missingLine(milestone, missingForNext);
+  const first = nextStep?.firstHome ? stepText(nextStep, false) : missing ?? missingHappiness(input);
   // These are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides.
   const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? nextWish(input);
   const needs = first ?? building?.text ?? null;
-  const advice = notice === null && first === null && !building?.canBuild ? adviceOf(input) : null;
+  // The missing buildings are a goal for hours too. Beside them, land that waits for power or a road would seem to need them.
+  const waiting = missing !== null && (nextStep?.what === 'join' || nextStep?.what === 'road') && !(nextStep.partly && isUnhappy(input)) ? stepText(nextStep, false) : null;
+  const advice = notice !== null || building?.canBuild ? null : first === null ? adviceOf(input) : waiting;
   // The card often says something else than the next step.
   const place = nextStep?.at && [needs, advice].includes(stepText(nextStep, false)) ? nextStep.at : undefined;
   return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice, needs, advice, place };

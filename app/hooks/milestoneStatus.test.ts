@@ -106,6 +106,18 @@ describe('milestoneStatus', () => {
     });
   });
 
+  it('says beside the missing buildings that zoned land has no power or no road, as on the far bank of a river', () => {
+    const at = { x: 3, y: 4 };
+    const card = (what: 'join' | 'road' | 'slope') => status(130, 1, { missingForNext: ['school'], nextStep: { firstHome: false, what, types: ['residential'], partly: true, at } });
+    expect(card('join')).toMatchObject({ needs: 'Town also needs: School.', advice: "Some Residential land has no power: join its road to the Power Plant's." });
+    expect(card('road')).toMatchObject({ needs: 'Town also needs: School.', advice: 'Some Residential land needs a road beside it.', place: at });
+    expect(card('slope').advice).toBeNull();
+    // Land left over holds a city back less than happiness does.
+    const left = { nextStep: { firstHome: false, what: 'road', types: ['industrial'], partly: true, at } } as const;
+    expect(status(600, 2, { ...left, missingForNext: ['park'], slowed: true }).advice).toBeNull();
+    expect(status(9000, 4, { ...left, happiness: 0.4 })).toMatchObject({ needs: expect.stringContaining('75% happiness'), advice: null });
+  });
+
   it('a Settlement is not told about buildings it cannot place', () => {
     expect(status(40, 0, { missingForNext: missingForNext(0, []), missingForGrowth: missingForGrowth([]) }).notice).toBeNull();
   });
