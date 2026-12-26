@@ -43,7 +43,7 @@ function reachOfTrack(world: World, { tiles, preview: { pathTiles } }: ActionPla
   const structureAt = ({ x, y }: TileCoord) => world.getStructureMap().getStructureAt(x, y);
   // Without a way, `pathTiles` is the tile to blame, and a station beside that one has nothing to do with it.
   const open = tiles > 0 ? [pathTiles[0], pathTiles[pathTiles.length - 1]] : [];
-  // The start counts in any case, or the line would come and go while a drag passes over houses.
+  // The start counts unless it is the one to blame, or the line would come and go while a drag passes over houses.
   const [start] = ends;
   const isBlamed = tiles === 0 && pathTiles.some(({ x, y }) => x === start.x && y === start.y);
   if (!isBlamed && structureAt(start) === null) open.push(start);
