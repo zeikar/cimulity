@@ -69,7 +69,7 @@ function layRoad(world: World): void {
 const NEAR = { x: 22, y: 1 };
 const FAR = { x: 2, y: 22 };
 
-const planned = (world: World, tool: Tool, start: TileCoord, end = start) => plannedReach(world, planAction(tool, start, end, world));
+const planned = (world: World, tool: Tool, start: TileCoord, end = start) => plannedReach(world, planAction(tool, start, end, world), [start, end]);
 /** `rule` for a building, which counts at its street corner. */
 const atDoor = (rule: (x: number, y: number) => boolean) => (b: Building) => rule(doorOf(b).x, doorOf(b).y);
 const keys = (cells: Iterable<TileCoord>) => [...cells].map(({ x, y }) => `${x},${y}`).sort();
@@ -147,7 +147,7 @@ describe('services', () => {
     const world = town();
     const onRoad = planAction(Tool.SCHOOL, { x: 5, y: 6 }, { x: 5, y: 6 }, world);
     expect(onRoad.reason).toBe('road');
-    expect(plannedReach(world, onRoad)!.gains.length).toBeGreaterThan(0);
+    expect(planned(world, Tool.SCHOOL, { x: 5, y: 6 })!.gains.length).toBeGreaterThan(0);
     expect(() => planned(world, Tool.SCHOOL, { x: 25, y: 25 })).not.toThrow();
     expect(planned(world, Tool.SCHOOL, { x: 99, y: 99 })).toBeNull();
   });
@@ -251,7 +251,7 @@ describe('parks and stations', () => {
     const traffic = () => new Map(tilesWhere(world, () => true).map(({ x, y }) => [`${x},${y}`, world.getTrafficMap().getCongestion(x, y)]));
     const halvedBy = (at: TileCoord) => {
       const plan = planAction(Tool.CENTRAL_STATION, at, at, world);
-      const fresh = plannedReach(world, plan)!.fresh!;
+      const fresh = plannedReach(world, plan, [at])!.fresh!;
       const before = traffic();
       place(world, Tool.CENTRAL_STATION, at.x, at.y);
       const after = traffic();
@@ -278,6 +278,46 @@ describe('parks and stations', () => {
     place(world, Tool.CENTRAL_STATION, 6, 5);
     // It reaches the homes too, but the first one is nearer to them.
     expect(forecast(6, 1)).toEqual({ traffic: 'none', buildingsGain: false });
+  });
+});
+
+describe('a track', () => {
+  const [WEST, EAST] = [{ x: 2, y: 5 }, { x: 18, y: 5 }];
+  /** Two stations 14 tiles apart, a home and a lake of one tile between them. */
+  function joinable(): World {
+    const world = homes();
+    world.setMilestone(CITY);
+    world.setMoney(1_000_000);
+    for (const [vx, vy] of [[6, 2], [7, 2], [6, 3], [7, 3]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
+    for (const { x, y } of [WEST, EAST]) place(world, Tool.CENTRAL_STATION, x, y);
+    return world;
+  }
+  /** Within walking distance of one of these stations. */
+  const near = (world: World, ...stations: TileCoord[]) => {
+    const all = stations.map(({ x, y }) => world.getStructureMap().getStructureAt(x, y)!);
+    return keys(tilesWhere(world, (x, y) => isDowntown({ iterStructures: () => all }, x, y) && !world.isWater(x, y)));
+  };
+  const around = (reach: Reach | null) => reach && keys(reach.around!);
+
+  it('has a line round the land of the stations it joins, and tints nothing', () => {
+    const world = joinable();
+    const both = planned(world, Tool.RAIL, WEST, EAST)!;
+    expect(around(both)).toEqual(near(world, WEST, EAST));
+    expect(both).toEqual({ harms: false, gains: [], shared: [], buildings: new Set(), served: new Set(), around: both.around });
+    expect(planAction(Tool.RAIL, WEST, WEST, world).reason).toBe('one-station');
+    expect(around(planned(world, Tool.RAIL, WEST))).toEqual(near(world, WEST));
+  });
+
+  it('counts a station that only one end is at or beside, also while no track can be laid, but none that a refused tile lies beside', () => {
+    const world = joinable();
+    const open = { x: 10, y: 6 };
+    expect(around(planned(world, Tool.RAIL, WEST, open))).toEqual(near(world, WEST));
+    expect(around(planned(world, Tool.RAIL, { x: 17, y: 6 }, open))).toEqual(near(world, EAST));
+    expect(planAction(Tool.RAIL, WEST, { x: 5, y: 10 }, world).reason).toBe('building');
+    expect(around(planned(world, Tool.RAIL, WEST, { x: 5, y: 10 }))).toEqual(near(world, WEST));
+    expect(planned(world, Tool.RAIL, open, { x: 12, y: 14 })).toBeNull();
+    place(world, Tool.PARK, 4, 5);
+    expect(planned(world, Tool.RAIL, { x: 4, y: 5 })).toBeNull();
   });
 });
 

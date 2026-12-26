@@ -31,6 +31,14 @@ export interface Reach {
   readonly served: ReadonlySet<number>;
   /** Only of a central station and the Sky Tower; see stationLand. */
   readonly fresh?: readonly Cell[];
+  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone. */
+  readonly around?: readonly Cell[];
+}
+
+/** From where people walk to one of these central stations. A track changes no land value, so nothing gains. */
+export function walkTo(world: World, stations: readonly Structure[]): Reach {
+  const around = [...world.getMap().iterateTiles()].filter(({ x, y }) => isDowntown({ iterStructures: () => stations }, x, y) && !world.isWater(x, y));
+  return { harms: false, gains: [], shared: [], buildings: new Set(), served: new Set(), around };
 }
 
 /** The land that `own`, a central station or the Sky Tower, reaches: `fresh` where no other station does, so where traffic is not halved yet. */

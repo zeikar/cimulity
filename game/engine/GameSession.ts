@@ -681,7 +681,7 @@ export class GameSession {
     const plan = planAction(tool, start, end, this.world!);
     this.applyToolPreview(plan);
     this.pixiApp?.setToolTile(end);
-    const reach = plannedReach(this.world!, plan);
+    const reach = plannedReach(this.world!, plan, [start, end]);
     this.pixiApp?.setReach(reach);
     this.callbacks.onAction?.({ plan, reach });
   }

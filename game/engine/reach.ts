@@ -1,8 +1,9 @@
 import type { ActionPlan } from './CommandDispatcher';
 import { workplaceLots } from '../core/LandValueMap';
-import { reachOfStructure, reachOfWorkplaces } from '../core/reach';
+import { reachOfStructure, reachOfWorkplaces, walkTo } from '../core/reach';
 import type { Reach } from '../core/reach';
 import { isStructureType } from '../core/StructureMap';
+import type { Structure } from '../core/StructureMap';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import type { TileCoord } from '../types/coordinates';
@@ -10,9 +11,12 @@ import type { TileCoord } from '../types/coordinates';
 /**
  * What the building or zone of `plan` would reach, null for a tool that reaches nothing. Refused tiles
  * do not count, but a building that can stand nowhere here has a reach too: the player still looks for its place.
+ * `ends` are the tiles where the drag began and where it is now; only for a track they say more than the plan.
  */
-export function plannedReach(world: World, { tool, preview }: ActionPlan): Reach | null {
+export function plannedReach(world: World, plan: ActionPlan, ends: readonly TileCoord[]): Reach | null {
+  const { tool, preview } = plan;
   const map = world.getMap();
+  if (tool === Tool.RAIL) return reachOfTrack(world, plan, ends);
   const cells = preview.pathTiles.filter(({ x, y }) => map.getTile(x, y));
   if (cells.length === 0) return null;
   const refused = new Set(preview.rejected);
@@ -32,4 +36,13 @@ export function plannedReach(world: World, { tool, preview }: ActionPlan): Reach
   const kept = (tile: TileCoord) => !zoned.has(index(tile)) && stays(map.getBuildings().getBuildingAt(tile.x, tile.y)?.id);
   const standing = (ids: ReadonlySet<number>) => new Set([...ids].filter(stays));
   return { ...reach, gains: reach.gains.filter(kept), shared: reach.shared.filter(kept), buildings: standing(reach.buildings), served: standing(reach.served) };
+}
+
+/** Round the stations that the track begins or ends at, or that the drag does while no track can be laid. */
+function reachOfTrack(world: World, { tiles, preview: { pathTiles } }: ActionPlan, ends: readonly TileCoord[]): Reach | null {
+  // Without a way, `pathTiles` is the tile to blame, and a station beside it has nothing to do with it.
+  const beside = tiles === 0 ? [] : [pathTiles[0], pathTiles[pathTiles.length - 1]].flatMap(({ x, y }) => [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }]);
+  const met = [...ends, ...beside].map(({ x, y }) => world.getStructureMap().getStructureAt(x, y));
+  const stations = [...new Set(met.filter((structure) => structure?.type === 'central_station'))] as Structure[];
+  return stations.length === 0 ? null : walkTo(world, stations);
 }

@@ -1988,7 +1988,7 @@ describe('planAction reasons', () => {
     expect(planned.preview.pathTiles).toHaveLength(14);
     const flat = makeWorld(8);
     executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 6, y: 1 }, flat);
-    expect(plannedReach(world, planned)).toEqual(plannedReach(flat, planAction(Tool.ZONE_COMMERCIAL, { x: 0, y: 1 }, { x: 6, y: 2 }, flat)));
+    expect(plannedReach(world, planned, [])).toEqual(plannedReach(flat, planAction(Tool.ZONE_COMMERCIAL, { x: 0, y: 1 }, { x: 6, y: 2 }, flat), []));
     // Digging alone shows and counts the tiles that change.
     const level = planAction(Tool.TERRAIN_LEVEL, { x: 0, y: 2 }, { x: 6, y: 2 }, world);
     expect(level).toMatchObject({ tiles: 7, changes: 6, cost: 6 * landPrice, groundCost: 0 });

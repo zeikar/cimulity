@@ -83,14 +83,14 @@ export class ReachRenderer {
       ];
     };
     const isTraffic = view === 'traffic';
-    const [gains, shared] = (isTraffic ? [reach.fresh ?? [], []] : [reach.gains, reach.shared]).map((tiles) => tiles.map((tile) => turn.tile(tile)));
+    const [gains, shared, around] = (isTraffic ? [reach.fresh ?? [], [], []] : [reach.gains, reach.shared, reach.around ?? []]).map((tiles) => tiles.map((tile) => turn.tile(tile)));
     for (const [tiles, alpha] of [[gains, GAINS_ALPHA], [shared, SHARED_ALPHA]] as const) {
       if (isTraffic || tiles.length === 0) continue;
       const mesh = quadMesh(tiles.map(corners), color);
       mesh.alpha = alpha;
       this.meshes.push(mesh);
     }
-    const loops = outlineLoops([...gains, ...shared]).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
+    const loops = outlineLoops([...gains, ...shared, ...around]).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
     for (const style of [EDGE, { color, width: LINE_WIDTH, alpha: 1 }]) {
       for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });
     }
