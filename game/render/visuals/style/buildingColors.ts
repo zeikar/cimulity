@@ -86,6 +86,8 @@ export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, 
 /** The Central Station and the gatehouses of the railway. */
 export const STATION = { wall: 0xeebf8b, roof: 0x7fb9ba, roofGlass: 0xb4dfe6, trim: 0xfdf3dd, clock: 0xfffaee, hand: 0x4a4250, glassLit: 0xffdc8e, glassDark: 0x6d8aa4, flag: 0xe8604c } as const;
 export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail: 0xf0eeee, buffer: 0xe25a45, post: 0x5a4f58 } as const;
+/** Long bridges: the green of old iron, white concrete, and the red that is seen in fog. */
+export const BRIDGE_STEEL = { truss: 0x6f9f8e, pylon: 0xf6f0e4, stay: 0xfdf8ee, tower: 0xe0674c, cable: 0xe57f62, pier: 0xd9d0c2 } as const;
 export const TRAIN = { body: 0xfcf8f1, roof: 0xdde0e2, band: 0xe8604c, window: 0x54708f } as const;
 
 // ---- conditions ----

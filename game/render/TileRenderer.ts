@@ -33,6 +33,7 @@ import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import type { FadeTarget } from './seeThrough';
 import { Construction, groundMiddle, type Resize, type Site } from './life/construction';
+import { bridgeSpans, type BridgeSpan } from '../core/bridgeSpans';
 import { isBuildingPowered } from '../core/PowerMap';
 import { TileType, isZoneType } from '../core/Tile';
 import type { BuildingType } from '../core/Building';
@@ -163,6 +164,10 @@ export class TileRenderer {
   /** Last observed terrain revision; everything in view is redrawn when it changes. */
   private lastTerrainRev: number = -1;
   private readonly depth = new DepthOrder();
+  /** In core. */
+  private spans: BridgeSpan[] = [];
+  /** Index of every tile of them in the picture. */
+  private slimDecks: ReadonlySet<number> = new Set();
   private readonly groundDetails: GroundDetails;
   private readonly yardFurniture: YardFurniture;
   /** Some building has a tint. */
@@ -208,6 +213,7 @@ export class TileRenderer {
     this.view = view;
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
     if (cityChanged) this.depth.update(world);
+    const recut = redrawAll || this.pendingTileChanges.length > 0 ? this.updateSpans(world) : [];
 
     // Changes first, in the view of the last frame: what is built or pulled down there must be seen, also if the view moves now.
     if (redrawAll) {
@@ -218,7 +224,8 @@ export class TileRenderer {
     } else {
       // ---- Incremental tile pass ----
       if (this.pendingTileChanges.length > 0) {
-        const stale = new Set<number>();
+        // One tile more makes another kind of a bridge, from end to end.
+        const stale = new Set<number>(recut);
         for (const { x, y } of this.pendingTileChanges) {
           const index = y * mapWidth + x;
           // Growth changes the level of its tiles, on which nothing beside them depends. Out of view nobody knows what was there.
@@ -345,6 +352,19 @@ export class TileRenderer {
     return this.depth;
   }
 
+  /** The long bridges, in core. Valid after render(). */
+  getSpans(): readonly BridgeSpan[] {
+    return this.spans;
+  }
+
+  /** Returns the tiles that are part of a long bridge now and were not before, or the other way. */
+  private updateSpans(world: CityView): number[] {
+    this.spans = bridgeSpans(coreOf(world));
+    const [turn, before] = [turnOf(world), this.slimDecks];
+    this.slimDecks = new Set(this.spans.flatMap(({ tiles }) => tiles.map((tile) => { const { x, y } = turn.tile(tile); return y * world.getMap().getWidth() + x; })));
+    return [...before, ...this.slimDecks].filter((index) => before.has(index) !== this.slimDecks.has(index));
+  }
+
   /** The zone buildings as they are drawn now, for picking and for seeing through. */
   *pickTargets(world: CityView): Generator<FadeTarget> {
     const buildings = world.getMap().getBuildings();
@@ -441,7 +461,7 @@ export class TileRenderer {
       ? (dx: number, dy: number) => map.getTile(x + dx, y + dy)?.type === type
       : undefined;
     const slopeMark = slopeMarkAt(coreOf(world), turn.coreTile({ x, y }));
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, fronts, sameZone, slopeMark };
+    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, fronts, sameZone, slopeMark, slimDeck: this.slimDecks.has(index) };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.terrainContainer);

@@ -278,6 +278,34 @@ describe('TileRenderer — streets', () => {
   });
 });
 
+describe('TileRenderer — long bridges', () => {
+  it.each([0, 1, 2, 3] as const)('get their slim deck from end to end with the tile that makes them long, seen from side %i', (direction) => {
+    const world = new World(16, 16, { regenerate: false });
+    for (let y = 0; y <= 16; y++) for (let x = 3; x <= 12; x++) world.getTerrain().unsafeSetVertexHeight(x, y, 0);
+    const road = (x: number) => world.getMap().setTile(x, 8, createTile(x, 8, TileType.ROAD));
+    for (let x = 0; x <= 5; x++) road(x);
+    const turn = new Turn(direction, 16, 16);
+    const city = seenFrom(world, turn);
+    const terrain = makeStubTerrainVisual();
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), makeStubRegistry(terrain));
+    renderer.render(city);
+    const slim = () => vi.mocked(terrain.update).mock.calls.splice(0).filter(([input]) => input.slimDeck).map(([{ x, y }]) => turn.coreTile({ x, y }).x).sort((a, b) => a - b);
+    expect(renderer.getSpans()).toEqual([]);
+    road(6);
+    renderer.markTilesChanged([turn.tile({ x: 6, y: 8 })]);
+    renderer.render(city);
+    expect(renderer.getSpans()).toMatchObject([{ kind: 'truss', tiles: [{ x: 2 }, { x: 3 }, { x: 4 }, { x: 5 }] }]);
+    expect(slim()).toEqual([2, 3, 4, 5]);
+    world.getMap().setTile(6, 8, createTile(6, 8, TileType.GRASS));
+    renderer.markTilesChanged([turn.tile({ x: 6, y: 8 })]);
+    renderer.render(city);
+    expect(renderer.getSpans()).toEqual([]);
+    // Also 2, which lies beyond the reach of the change.
+    const arches = vi.mocked(terrain.update).mock.calls.filter(([input]) => !input.slimDeck).map(([{ x, y }]) => turn.coreTile({ x, y }).x);
+    expect(arches).toEqual(expect.arrayContaining([2, 3, 4, 5]));
+  });
+});
+
 describe('TileRenderer — empty zones', () => {
   it.each([0, 1, 2, 3] as const)('show line and sign only while no building has the tile, seen from side %i', (direction) => {
     const world = new World(6, 6, { regenerate: false });

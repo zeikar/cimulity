@@ -15,6 +15,7 @@ import { DataViewOverlay } from './overlays/DataViewOverlay';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { BuildingColors, GROUND_MATRIX, NO_DATA_COLOR, greyGround } from './dataViewColors';
 import { StructureRenderer } from './StructureRenderer';
+import { BridgeRenderer } from './BridgeRenderer';
 import { RailRenderer } from './RailRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { FADE_ZOOM, LifeRenderer, PACE } from './life/LifeRenderer';
@@ -110,6 +111,7 @@ export class PixiApp {
   private readonly seeThrough = new SeeThrough();
   private utilityOverlay: UtilityStatusOverlay | null = null;
   private structureRenderer: StructureRenderer | null = null;
+  private bridgeRenderer: BridgeRenderer | null = null;
   private railRenderer: RailRenderer | null = null;
   private decorationRenderer: DecorationRenderer | null = null;
   private lifeRenderer: LifeRenderer | null = null;
@@ -285,6 +287,7 @@ export class PixiApp {
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
     this.reachRenderer = new ReachRenderer(this.reachContainer, this.buildingContainer, this.selectionContainer);
     this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
+    this.bridgeRenderer = new BridgeRenderer(this.buildingContainer);
     this.railRenderer = new RailRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
     this.scaffoldRenderer = new ScaffoldRenderer(this.buildingContainer);
@@ -354,6 +357,7 @@ export class PixiApp {
       if (this.structureRenderer && this.world) {
         this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }
+      this.bridgeRenderer?.render(this.tileRenderer?.getSpans() ?? [], this.turn, depth, viewing);
       this.railRenderer?.render(this.city, depth, this.dataView, low);
       // onTurn and onLow have the pointer picked again, and a press must not mean what is at its place now.
       if (this.renderSeeThrough() && !turned && !lowChanged) this.callbacks.onSeeThrough();
@@ -826,6 +830,7 @@ export class PixiApp {
     this.mapEdgeRenderer?.destroy();
     this.reachRenderer?.destroy();
     this.structureRenderer?.destroy();
+    this.bridgeRenderer?.destroy();
     this.railRenderer?.destroy();
     this.decorationRenderer?.destroy();
     this.lifeRenderer?.destroy();
@@ -878,6 +883,7 @@ export class PixiApp {
     this.mapEdgeRenderer = null;
     this.reachRenderer = null;
     this.structureRenderer = null;
+    this.bridgeRenderer = null;
     this.railRenderer = null;
     this.decorationRenderer = null;
     this.lifeRenderer = null;

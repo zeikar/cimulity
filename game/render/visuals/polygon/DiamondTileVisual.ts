@@ -20,7 +20,7 @@ import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
 import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
-import { BRIDGE, FOAM, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
+import { BRIDGE, FOAM, LONG_BRIDGE, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
 import { NOT_TURNED } from '../../turn';
@@ -209,7 +209,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     };
     if (!isCovered || light !== null || isBridge) {
       draw(gfx.context);
-      if (isBridge) drawBridgeSides(gfx, bridgeSides(road, isRoadAt, landAt), landAt(0, 0) <= SEA_LEVEL && isRoadAt(-1, 0) && isRoadAt(0, -1) && !isRoadAt(-1, -1), onTile);
+      if (isBridge) drawBridgeSides(gfx, bridgeSides(road, isRoadAt, landAt), landAt(0, 0) <= SEA_LEVEL && isRoadAt(-1, 0) && isRoadAt(0, -1) && !isRoadAt(-1, -1), onTile, input.slimDeck);
       return;
     }
     // The number of marks and the ends of their row tell where there are crossings.
@@ -236,8 +236,12 @@ const WET = 1.6;
 /** From where to where along a tile an arch opens, how high in px above the water, and the px of the stones round it. */
 const ARCH = { from: 0.2, to: 0.8, height: 8, stones: 1.3 } as const;
 
-/** The walls of a bridge of stone. Where a side faces the viewer one sees its arches, and else only the parapet from within. */
-function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: boolean, onTile: (point: TilePoint) => ScreenCoord): void {
+/** Px of the deck of a long bridge, below the road. */
+const SLIM = 4;
+
+/** The walls of a bridge of stone, or the edges of a slim deck. Where a side faces the viewer one sees its arches or the water below, and else only the parapet from within. */
+function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: boolean, onTile: (point: TilePoint) => ScreenCoord, slim = false): void {
+  const colors = slim ? LONG_BRIDGE : BRIDGE;
   for (const { towards: [dx, dy], ends: [a, b], wet } of sides) {
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
     /** `t` from 0 to 1 along the side, px above the road, and tiles from the edge. */
@@ -250,17 +254,20 @@ function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: b
     /** Of the wall one sees, from -1 where it faces left to 1 where it faces right. */
     const facing = dx + dy > 0 ? dx - dy : dy - dx;
     const light = facing === 0 ? (LIGHT.left + LIGHT.right) / 2 : facing < 0 ? LIGHT.left : LIGHT.right;
-    const [wall, joint] = [inShade(BRIDGE.wall, light), inShade(BRIDGE.joint, light)];
+    const [wall, joint] = [inShade(colors.wall, light), inShade(colors.joint, light)];
     if (dx + dy > 0) {
       if (wet[0] && wet[1]) {
         const shadow = [at(0, -deep[0]), at(1, -deep[1]), at(1, -deep[1] - WET), at(0, -deep[0] - WET)];
         gfx.poly(shadow.flatMap(({ x, y }) => [x, y])).fill({ color: BRIDGE.under, alpha: 0.35 });
       }
-      fillPoly(gfx, [at(0, PARAPET), at(1, PARAPET), at(1, -deep[1]), at(0, -deep[0])], wall);
+      // On the bank the deck lies on stone.
+      if (slim) fillPoly(gfx, [at(0, 0), at(1, 0), at(1, -deep[1]), at(0, -deep[0])], wet[0] && wet[1] ? colors.under : inShade(BRIDGE.wall, light));
+      const foot = (end: 0 | 1) => (slim ? -Math.min(SLIM, deep[end]) : -deep[end]);
+      fillPoly(gfx, [at(0, PARAPET), at(1, PARAPET), at(1, foot(1)), at(0, foot(0))], wall);
       fillPoly(gfx, [at(0, 0.4), at(1, 0.4), at(1, -0.4), at(0, -0.4)], joint);
       // Across the tile there is room for two.
       const arches = long > 1 ? 2 : 1;
-      if (wet[0] && wet[1]) for (let i = 0; i < arches; i++) {
+      if (wet[0] && wet[1] && !slim) for (let i = 0; i < arches; i++) {
         const [from, to] = [(i + ARCH.from) / arches, (i + ARCH.to) / arches];
         const arch = (grow: number): ScreenCoord[] => Array.from({ length: 13 }, (_, k) => {
           const angle = (Math.PI * k) / 12;
@@ -276,13 +283,13 @@ function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: b
     // It reaches the end of the next one there too.
     const [from, to] = isBeside ? [-CAP / 2, 1 + CAP / 2] : [0, 1];
     if (dx + dy <= 0) fillPoly(gfx, [at(from, PARAPET, inner), at(to, PARAPET, inner), at(to, 0, inner), at(from, 0, inner)], wall);
-    fillPoly(gfx, [at(from, PARAPET, outer), at(to, PARAPET, outer), at(to, PARAPET, inner), at(from, PARAPET, inner)], BRIDGE.cap);
+    fillPoly(gfx, [at(from, PARAPET, outer), at(to, PARAPET, outer), at(to, PARAPET, inner), at(from, PARAPET, inner)], colors.cap);
   }
   // Where two parapets meet at the far corner of this tile, one would see the water between their ends.
   if (hasPost) {
     const up = ([u, v]: TilePoint): ScreenCoord => { const { x, y } = onTile([u, v]); return { x, y: y - PARAPET }; };
-    fillPoly(gfx, [up([0, 0]), up([CAP, 0]), onTile([CAP, 0]), onTile([CAP, CAP]), onTile([0, CAP]), up([0, CAP])], BRIDGE.wall);
-    fillPoly(gfx, ([[0, 0], [CAP, 0], [CAP, CAP], [0, CAP]] as TilePoint[]).map(up), BRIDGE.cap);
+    fillPoly(gfx, [up([0, 0]), up([CAP, 0]), onTile([CAP, 0]), onTile([CAP, CAP]), onTile([0, CAP]), up([0, CAP])], colors.wall);
+    fillPoly(gfx, ([[0, 0], [CAP, 0], [CAP, CAP], [0, CAP]] as TilePoint[]).map(up), colors.cap);
   }
 }
 

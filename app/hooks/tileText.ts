@@ -221,11 +221,13 @@ function structureText({ type, connected, rail }: NonNullable<TileInfo['structur
   };
 }
 
+const BRIDGE_NAMES = { stone: 'Bridge', truss: 'Truss bridge', 'cable-stayed': 'Cable-stayed bridge', suspension: 'Suspension bridge' } as const;
+
 function groundText(info: TileInfo): Omit<TileText, 'note'> {
   if (info.type === TileType.ROAD) {
     const isBridge = info.ground === 'water';
     return {
-      title: isBridge ? 'Bridge' : TOOL_INFO[Tool.ROAD].name,
+      title: isBridge ? BRIDGE_NAMES[info.bridge ?? 'stone'] : TOOL_INFO[Tool.ROAD].name,
       lines: [
         ...(info.traffic >= 0.5 ? [{ tone: 'plain' as const, text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] : []),
         ...(info.rail === null ? [] : [{ tone: 'plain' as const, text: 'A track runs above it.' }]),

@@ -14,6 +14,7 @@
  * eagerly by the dispatcher.
  */
 
+import { bridgeSpans, type LongBridge } from '../core/bridgeSpans';
 import { buildingUpkeep, type World } from '../core/World';
 import { buildingTax } from '../core/taxes';
 import type { TileCoord } from '../types/coordinates';
@@ -107,6 +108,8 @@ export interface TileInfo {
   /** Congestion of this road tile in [0, 1]; 0 off the road. */
   readonly traffic: number;
   readonly ground: 'flat' | 'slope' | 'water';
+  /** The kind of long bridge that this tile is part of. */
+  readonly bridge: LongBridge | null;
   /** Null when this is not a zone, or a building stands on it. */
   readonly emptyZone: EmptyZoneState | null;
   /** Grown building occupying this tile, if any. */
@@ -262,6 +265,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     parkRadius: parkRadius(world.getStructureMap().iterStructures()),
     traffic: world.getTrafficMap().getCongestionNormalized(coord.x, coord.y),
     ground: world.isWater(coord.x, coord.y) ? 'water' : isFlat(world, coord, coord) ? 'flat' : 'slope',
+    bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
     structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure) } : null,
