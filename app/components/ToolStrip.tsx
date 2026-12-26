@@ -1,4 +1,4 @@
-import type { ActionPlan } from '@/game/engine';
+import type { PlannedAction } from '@/game/engine';
 import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO } from '@/app/hooks/toolInfo';
@@ -8,8 +8,8 @@ import type { StripCity, StripText } from '@/app/hooks/actionText';
 const TONES = { plain: '', warn: 'sheet-warn bg-held font-medium text-warn', bad: 'sheet-bad font-medium text-bad' };
 
 /** One line above the toolbar about the tool in hand and, over the map, what it would do there. `services` takes its place while Select is held in the Services view. */
-export function ToolStrip({ tool, city, plan, lockedText, view, services }: { tool: Tool; city: StripCity; plan: ActionPlan | null; lockedText: string | null; view: DataView; services: StripText | null }) {
-  const strip = services ?? stripText(tool, city, plan, lockedText, view);
+export function ToolStrip({ tool, city, action, lockedText, view, services }: { tool: Tool; city: StripCity; action: PlannedAction | null; lockedText: string | null; view: DataView; services: StripText | null }) {
+  const strip = services ?? stripText(tool, city, action?.plan ?? null, lockedText, view, action?.reach);
   if (!strip) return null;
   const name = services ? 'Services' : TOOL_INFO[tool].name;
   return (

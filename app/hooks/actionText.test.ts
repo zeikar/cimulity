@@ -5,6 +5,7 @@ import { World } from '@/game/core/World';
 import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
 import { executeClick, executeDrag, planAction } from '@/game/engine';
 import type { ActionPlan } from '@/game/engine';
+import type { Reach } from '@/game/core/reach';
 import { Tool } from '@/game/tools';
 import { lockedToolMessage } from './milestoneStatus';
 
@@ -137,11 +138,11 @@ describe('stripText', () => {
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
     [plan(Tool.BULLDOZE, { cost: 2, tracksRemoved: 1 }), 'Bulldoze costs 2. Removes 1 tile of track. What is under it stays.'],
     [plan(Tool.BULLDOZE, { tiles: 40, changes: 15, cost: 30, removes: ['police_station'], tracksRemoved: 13 }), 'Bulldoze costs 30. Removes Police. Removes 13 tiles of track. What is under it stays.'],
-    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 620 more people take the train and pay 1,860.'],
-    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 1, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 1 more person takes the train and pays 3.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 620 more people leave the roads and pay 1,860.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 1, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 1 more person leaves the roads and pays 3.'],
     [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 0, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. No more people would take the train.'],
     [plan(Tool.RAIL, { tiles: 5, changes: 5, cost: 2500, rail: { more: 0, joins: false } }), 'Rail, 5 tiles, 2,500, then 75 a month. It joins no two stations yet.'],
-    [plan(Tool.RAIL, { cost: 500, rail: { more: 40, joins: true } }), 'Rail, 1 tile, 500, then 15 a month. 40 more people take the train and pay 120.'],
+    [plan(Tool.RAIL, { cost: 500, rail: { more: 40, joins: true } }), 'Rail, 1 tile, 500, then 15 a month. 40 more people leave the roads and pay 120.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 640, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 640 more people would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 1, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 1 more person would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
@@ -255,6 +256,7 @@ describe('stripText', () => {
       plan(Tool.RAIL, { cost: 500, rail: { more: 0, joins: true } }),
       plan(Tool.RAIL, { reason: 'same', changes: 0 }),
       plan(Tool.RAIL, { reason: 'one-station', changes: 0 }),
+      plan(Tool.RAIL, { reason: 'lone', changes: 0 }),
       plan(Tool.PARK, { cost: 100 }),
       plan(Tool.BULLDOZE, { tiles: 4, changes: 4, cost: 8 }),
       plan(Tool.ROAD, { reason: 'same', changes: 0 }),
@@ -302,6 +304,37 @@ describe('stripText', () => {
     const last = plan(tool, { ...fields, leaves: 200, money: 1_000_000 });
     expect(strip(last)).toEqual({ tone: 'warn', text });
     expect(strip({ ...last, leaves: null })?.text).not.toContain('This leaves');
+  });
+
+  describe('over a place for a power plant, water tower or service', () => {
+    const reach = (gain: number, have: number): Reach => ({ harms: false, gains: [], shared: [], buildings: new Set(Array(gain).keys()), served: new Set([...Array(have).keys()].map((id) => gain + id)) });
+    const over = (tool: Tool, r: Reach, fields: Partial<ActionPlan> = {}) => stripText(tool, NEW, plan(tool, { cost: 800, money: 20_000, ...fields }), null, 'none', r);
+
+    it.each([
+      [Tool.POLICE_STATION, 12, 30, 'Police 800, then 160 a month. Buildings need it to grow past level 1. 12 buildings gain.'],
+      [Tool.WATER_TOWER, 1, 0, 'Water Tower 800, then 160 a month. Buildings need water to grow past level 1. 1 building gains.'],
+      [Tool.POWER_PLANT, 0, 30, 'Power Plant 1,000, then 200 a month. All buildings in reach have it already.'],
+      [Tool.POWER_PLANT, 0, 0, 'Power Plant 1,000, then 200 a month. Powers buildings beside its roads.'],
+      [Tool.SCHOOL, 0, 30, 'School 800, then 160 a month. All buildings in reach have it already.'],
+      [Tool.HOSPITAL, 0, 0, 'Hospital 800, then 160 a month. Buildings need it to grow past level 1. No building in reach yet.'],
+    ])('says of %s how many of those in reach gain: %i, and %i have it', (tool, gain, have, text) => {
+      expect(over(tool, reach(gain, have), { cost: TOOL_INFO[tool].cost(NEW) })).toEqual({ tone: 'plain', text });
+    });
+
+    it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
+      expect(over(Tool.FIRE_STATION, reach(0, 9), { cost: 920, groundCost: 120 })?.text).toBe('Fire 920 (120 for the ground), then 160 a month. All buildings in reach have it already.');
+      const longest = over(Tool.WATER_TOWER, reach(0, 9), { cost: 5600, groundCost: 4800, leaves: 1234 });
+      expect(longest).toEqual({ tone: 'warn', text: 'Water Tower 5,600 (4,800 for the ground), then 160 a month. This leaves 1,234. All buildings in reach have it already.' });
+      expect(longest!.text.length).toBeLessThanOrEqual(119);
+      expect(over(Tool.WATER_TOWER, reach(1000, 0))!.text.length).toBeLessThanOrEqual(119);
+    });
+
+    it('leaves what is wrong with the place alone, and tools whose gain is no yes or no', () => {
+      const nobody = reach(0, 0);
+      expect(over(Tool.POLICE_STATION, nobody, { offRoad: true })?.text).toBe('Police 800, then 160 a month. No road touches it here.');
+      expect(over(Tool.POLICE_STATION, nobody, { reason: 'money', money: 640 })).toEqual(strip(plan(Tool.POLICE_STATION, { cost: 800, reason: 'money' })));
+      for (const tool of [Tool.PARK, Tool.SKY_TOWER]) expect(over(tool, nobody), tool).toEqual(stripText(tool, NEW, null, null));
+    });
   });
 
   it('says it after a tap, but not after a drag, and never of what was refused', () => {
@@ -517,6 +550,7 @@ describe('refusalText', () => {
     expect(refusal(Tool.RAIL, [5, 5], [0, 1])).toBe('A track cannot start or end on zoned land. Drag between stations, roads or open land.');
     expect(refusal(Tool.RAIL, [6, 2], [6, 5])).toBe('Tracks cannot branch. Start at a station or at the end of a track.');
     expect(refusal(Tool.RAIL, [2, 5])).toBe('Drag from this station to another one.');
+    expect(refusal(Tool.RAIL, [7, 5])).toBe('Drag from one Central Station to another.');
     expect(refusal(Tool.RAIL, [6, 2])).toBe('There is track here already.');
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 2 }, { x: 4, y: 2 }, world);
     executeDrag(Tool.RAIL, { x: 5, y: 0 }, { x: 7, y: 0 }, world);

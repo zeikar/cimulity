@@ -41,8 +41,10 @@ export interface ToolInfo {
   upkeep: number;
   /** Price and effect, as the strip above the toolbar says them; empty for Select, which has no strip. */
   description: (city: ToolCity) => string;
-  /** Of a building: what it does, the end of the description. */
+  /** Of a building: what it does, as the description says it after the price. */
   effect?: (city: ToolCity) => string;
+  /** The last sentence of the description, which gives way to what the place under the pointer has to say. */
+  more?: (city: ToolCity) => string;
 }
 
 export function formatNumber(n: number): string {
@@ -73,11 +75,11 @@ function zone(name: string, use: string): ToolInfo {
   return { name, group: 'Zones', cost: () => ZONE_COST, upkeep: 0, description: () => `${ZONE_COST} a tile. ${use} Needs a road and power.` };
 }
 
-function building(tool: Tool, name: string, effect: (city: ToolCity) => string): ToolInfo {
+function building(tool: Tool, name: string, effect: (city: ToolCity) => string, more?: (city: ToolCity) => string): ToolInfo {
   if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
   const cost = ({ centralStations, landmarks }: ToolCity) => structureCost(tool, centralStations, landmarks.length);
   const upkeep = structureUpkeep(tool);
-  return { name, group: 'Buildings', cost, upkeep, effect, description: (city) => `${priceText(cost(city), upkeep)}. ${effect(city)}` };
+  return { name, group: 'Buildings', cost, upkeep, effect, more, description: (city) => `${priceText(cost(city), upkeep)}. ${effect(city)}${more ? ` ${more(city)}` : ''}` };
 }
 
 function terrain(name: string, effect: string): ToolInfo {
@@ -85,7 +87,7 @@ function terrain(name: string, effect: string): ToolInfo {
   return { name, group: 'Terrain', cost, upkeep: 0, description: (city) => `${cost(city)} a tile that changes. ${effect}` };
 }
 
-const service = ({ milestone }: ToolCity) => `Buildings need it to grow past level 1. Reaches ${serviceReach(milestone)} tiles along the road.`;
+const service = (tool: Tool, name: string) => building(tool, name, () => 'Buildings need it to grow past level 1.', ({ milestone }) => `Reaches ${serviceReach(milestone)} tiles along the road.`);
 
 /** In the order of the toolbar. */
 export const TOOL_INFO: Record<Tool, ToolInfo> = {
@@ -110,10 +112,10 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.ZONE_INDUSTRIAL]: zone('Industrial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles lose land value.`),
   [Tool.POWER_PLANT]: building(Tool.POWER_PLANT, 'Power Plant', () => 'Powers buildings beside its roads.'),
   [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),
-  [Tool.POLICE_STATION]: building(Tool.POLICE_STATION, 'Police', service),
-  [Tool.FIRE_STATION]: building(Tool.FIRE_STATION, 'Fire', service),
-  [Tool.HOSPITAL]: building(Tool.HOSPITAL, 'Hospital', service),
-  [Tool.SCHOOL]: building(Tool.SCHOOL, 'School', service),
+  [Tool.POLICE_STATION]: service(Tool.POLICE_STATION, 'Police'),
+  [Tool.FIRE_STATION]: service(Tool.FIRE_STATION, 'Fire'),
+  [Tool.HOSPITAL]: service(Tool.HOSPITAL, 'Hospital'),
+  [Tool.SCHOOL]: service(Tool.SCHOOL, 'School'),
   [Tool.PARK]: building(Tool.PARK, 'Park', ({ landmarks }) => `Raises land value within ${landmarks.includes('botanical_garden') ? GARDEN_PARK_RADIUS : PARK_RADIUS} tiles.`),
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles. Fully grown buildings there can grow denser.`), short: 'Station' },
   [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => `Parks then reach ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`), short: 'Garden' },

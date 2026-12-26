@@ -27,8 +27,18 @@ export interface Reach {
   readonly shared: readonly Cell[];
   /** Ids of the zone buildings that gain. */
   readonly buildings: ReadonlySet<number>;
+  /** Ids of the other ones it reaches: they have as much already. */
+  readonly served: ReadonlySet<number>;
   /** Only of a central station and the Sky Tower; see stationLand. */
   readonly fresh?: readonly Cell[];
+  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone. */
+  readonly around?: readonly Cell[];
+}
+
+/** From where people walk to one of these central stations. A track changes no land value, so nothing gains. */
+export function walkTo(world: World, stations: readonly Structure[]): Reach {
+  const around = [...world.getMap().iterateTiles()].filter(({ x, y }) => isDowntown({ iterStructures: () => stations }, x, y) && !world.isWater(x, y));
+  return { harms: false, gains: [], shared: [], buildings: new Set(), served: new Set(), around };
 }
 
 /** The land that `own`, a central station or the Sky Tower, reaches: `fresh` where no other station does, so where traffic is not halved yet. */
@@ -62,14 +72,16 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
     }
   }
   const buildings = new Set<number>();
+  const served = new Set<number>();
   for (const building of map.getBuildings().iterBuildings()) {
     const best = (strength: Strength) => Math.max(...decides(building).map(({ x, y }) => strength(x, y)));
     if (best(mine) > best(others)) buildings.add(building.id);
+    else if (best(mine) > 0) served.add(building.id);
   }
-  return { harms, gains, shared, buildings };
+  return { harms, gains, shared, buildings, served };
 }
 
-/** What `own`, standing or planned, reaches; null for power plants, and for the Botanical Garden, which changes every park wherever it stands. */
+/** What `own`, standing or planned, reaches; null for the Botanical Garden, which changes every park wherever it stands. */
 export function reachOfStructure(world: World, own: Structure): Reach | null {
   const map = world.getMap();
   const width = map.getWidth();
@@ -79,17 +91,17 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
   const all = { iterStructures: () => [...others, own] };
   const sources = [(s: Structure) => s === own, (s: Structure) => s !== own && s.type === type];
   switch (type) {
-    case 'power_plant':
     case 'botanical_garden':
       return null;
     case 'sky_tower': {
       const [mine, theirs] = groups.map((group): Strength => (x, y) => Number(isDowntown({ iterStructures: () => group }, x, y)));
       return { ...compare(world, mine, theirs), fresh: stationLand(world, own).fresh };
     }
+    case 'power_plant':
     case 'water_tower': {
       const [mine, theirs] = sources.map((isSource) => {
-        const watered = propagateThroughRoadNetwork(map, all, isRoad, isSource);
-        return (x: number, y: number) => watered[y * width + x];
+        const supplied = propagateThroughRoadNetwork(map, all, isRoad, isSource);
+        return (x: number, y: number) => supplied[y * width + x];
       });
       return compare(world, mine, theirs, false, ({ footprint }) => footprint);
     }
@@ -129,7 +141,7 @@ export function reachOfWorkplaces(world: World, type: 'commercial' | 'industrial
   return compare(world, mine, theirs, type === 'industrial');
 }
 
-/** The reach of what stands on this tile; null for homes, power plants and open ground. */
+/** The reach of what stands on this tile; null for homes, the Botanical Garden and open ground. */
 export function reachAt(world: World, { x, y }: Cell): Reach | null {
   const structure = world.getStructureMap().getStructureAt(x, y);
   if (structure !== null) return reachOfStructure(world, structure);

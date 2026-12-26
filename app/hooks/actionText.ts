@@ -4,6 +4,7 @@ import type { ActionPlan, TickUpdate } from '@/game/engine';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { LANDMARKS } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
+import type { Reach } from '@/game/core/reach';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { StructureType } from '@/game/core/StructureMap';
 import { RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
@@ -15,7 +16,7 @@ import type { ToolCity } from './toolInfo';
 type Reason = NonNullable<ActionPlan['reason']>;
 
 /** Reasons that do not turn the footprint red: moving along an existing road must not fill the strip with red. */
-const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'nothing', 'occupied', 'ground', 'one-station']);
+const ONLY_AFTER_THE_CLICK: ReadonlySet<Reason> = new Set<Reason>(['same', 'nothing', 'occupied', 'ground', 'one-station', 'lone']);
 
 const GROUND: Partial<Record<Tool, string>> = {
   [Tool.TERRAIN_UP]: 'The ground cannot go higher here.',
@@ -66,6 +67,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
     case 'branch': return 'Tracks cannot branch. Start at a station or at the end of a track.';
     case 'no-way': return 'Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.';
     case 'one-station': return 'Drag from this station to another one.';
+    case 'lone': return 'Drag from one Central Station to another.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
       // Level is no help to a single tile: it could not make flat what the click itself could not.
@@ -113,7 +115,7 @@ function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
   if (!joins) return 'It joins no two stations yet.';
   if (more === 0) return 'No more people would take the train.';
   const one = more === 1;
-  return `${morePeople(more)} ${one ? 'takes' : 'take'} the train and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
+  return `${morePeople(more)} ${one ? 'leaves' : 'leave'} the roads and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
 }
 
 /** What the line on the map means in Traffic (ReachRenderer), or why it does not help. */
@@ -164,8 +166,17 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
     .map(([n, what]) => (n === 0 ? '' : ` ${formatNumber(n)} ${n === 1 ? 'becomes' : 'become'} ${what}.`)).join('');
 }
 
+/** Tools that give a building all or nothing, so that a further one can be of no use to those in reach. */
+const ALL_OR_NOTHING: ReadonlySet<Tool> = new Set([Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
+
+/** Which buildings gain from one of ALL_OR_NOTHING. It never says that one does nothing: a nearer service can still raise land value. */
+function gainText({ buildings: { size }, served }: Reach): string {
+  if (size > 0) return `${count(size, 'building')} ${size === 1 ? 'gains' : 'gain'}.`;
+  return served.size > 0 ? 'All buildings in reach have it already.' : 'No building in reach yet.';
+}
+
 /** What the action will cost and take away, where that is more than the price in the description. */
-function effectText(plan: ActionPlan, city: ToolCity, view: DataView): string | null {
+function effectText(plan: ActionPlan, city: ToolCity, view: DataView, reach: Reach | null): string | null {
   const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, rail, station, sloped, offRoad, leaves } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
@@ -193,9 +204,17 @@ function effectText(plan: ActionPlan, city: ToolCity, view: DataView): string | 
     return removed + tracks === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tracks}`;
   }
   if (plan.takes !== null) return `${name} ${formatNumber(cost)}${earth}. ${PARK_TAKES[plan.takes]}${left}`;
+  // Buildings need power to appear, so a plant with none in reach is in the right place all the same.
+  const isFirst = tool === Tool.POWER_PLANT && reach !== null && reach.buildings.size + reach.served.size === 0;
+  const gain = reach !== null && !offRoad && !isFirst && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
+  if (gain !== '' && groundCost === 0 && left === '') {
+    // Where all have it, what it is good for is no news.
+    const isKnown = reach!.buildings.size === 0 && reach!.served.size > 0;
+    return `${name} ${priceText(cost, upkeep)}.${isKnown ? '' : ` ${TOOL_INFO[tool].effect!(city)}`}${gain}`;
+  }
   // The description has the price of a building or of one tile, but not that of the ground.
   if (groundCost === 0 && left === '' && ((group !== 'Road' && group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
-  if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${left}${offRoad ? ` ${OFF_ROAD}` : ''}${isLandmark(tool) ? ` ${TOOL_INFO[tool].effect!(city)}` : ''}`;
+  if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${left}${gain}${offRoad ? ` ${OFF_ROAD}` : ''}${isLandmark(tool) ? ` ${TOOL_INFO[tool].effect!(city)}` : ''}`;
   if (sloped > 0) {
     // Two lines at 390 px have no room for the size of the box. The red on the map says where the slopes are.
     return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}.`;
@@ -215,8 +234,8 @@ export interface StripText {
 /** What the strip reads of a TickUpdate. */
 export type StripCity = ToolCity & Pick<TickUpdate, 'money' | 'missingForNext'>;
 
-/** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map. */
-export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null, view: DataView = 'none'): StripText | null {
+/** The strip above the toolbar, or null for Select, which has none. `plan` is what a click or the drag would do now, if the pointer is on the map, and `reach` what that would reach. */
+export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, lockedText: string | null, view: DataView = 'none', reach: Reach | null = null): StripText | null {
   if (tool === Tool.SELECT) return null;
   const { name, cost, upkeep, description } = TOOL_INFO[tool];
   if (lockedText !== null && isLandmark(tool)) {
@@ -227,7 +246,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
   if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, tool === Tool.RAIL ? ' a tile' : '')}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
-    const effect = plan.reason === null ? effectText(plan, city, view) : null;
+    const effect = plan.reason === null ? effectText(plan, city, view, reach) : null;
     const warns = plan.offRoad || plan.leaves !== null || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0;
     if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
     // Holding a drag of Level over land that stays as it is, one asks why nothing shows. Amber, because its footprint is not red.
