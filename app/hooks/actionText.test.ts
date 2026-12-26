@@ -124,8 +124,8 @@ describe('stripText', () => {
   it.each([
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 12, cost: 60 }), 'Residential, 12 tiles, 60.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
-    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 tiles, 45. 1 slope stays.'],
-    [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 tiles, 40. Removes 1 residential building. 3 slopes stay.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 tiles, 45. 1 slope stays empty.'],
+    [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 tiles, 40. Removes 1 residential building. 3 slopes stay empty.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200, then 240 a month.'],
     [plan(Tool.ROAD, { tiles: 12, changes: 10, cost: 460, bridges: 4 }), 'Road, 10 of 12 tiles, 460, then 52 a month. 4 over water.'],
     [plan(Tool.ROAD, { cost: 100, bridges: 1 }), 'Road, 1 tile, 100, then 10 a month. A bridge.'],
@@ -152,7 +152,7 @@ describe('stripText', () => {
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
     [plan(Tool.ROAD, { tiles: 14, changes: 14, cost: 620, groundCost: 480, money: 20_000 }), 'Road, 14 tiles, 620 (480 for the ground), then 28 a month.'],
     [plan(Tool.ROAD, { cost: 90, groundCost: 80, money: 20_000 }), 'Road, 1 tile, 90 (80 for the ground), then 2 a month.'],
-    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 tiles, 1,160 (1,020 for the ground). 11 slopes stay.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 tiles, 1,160 (1,020 for the ground). 11 slopes stay empty.'],
     [plan(Tool.PARK, { cost: 180, groundCost: 80, money: 20_000 }), 'Park, 1 tile, 180 (80 for the ground).'],
     [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000 }), 'Power Plant 1,120 (120 for the ground), then 200 a month.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, money: 20_000, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
@@ -302,7 +302,9 @@ describe('stripText', () => {
     [Tool.POWER_PLANT, { cost: 1120, groundCost: 120 }, 'Power Plant 1,120 (120 for the ground), then 200 a month. This leaves 200.'],
     [Tool.WATER_TOWER, { cost: 800, offRoad: true }, 'Water Tower 800, then 160 a month. This leaves 200. No road touches it here.'],
     [Tool.PARK, { cost: 100 }, 'Park, 1 tile, 100. This leaves 200.'],
-    [Tool.PARK, { cost: 420, groundCost: 120, tiles: 6, changes: 3, sloped: 3 }, 'Park, 3 tiles, 420 (120 for the ground). This leaves 200. 3 slopes stay.'],
+    [Tool.ROAD, { cost: 10 }, 'Road, 1 tile, 10, then 2 a month. This leaves 200.'],
+    [Tool.ROAD, { cost: 1100, tiles: 23, changes: 11, bridges: 11 }, 'Road, 11 of 23 tiles, 1,100, then 110 a month. 11 over water. This leaves 200.'],
+    [Tool.PARK, { cost: 420, groundCost: 120, tiles: 6, changes: 3, sloped: 3 }, 'Park, 3 tiles, 420 (120 for the ground). This leaves 200. 3 slopes stay empty.'],
     [Tool.CENTRAL_STATION, { cost: 12_000, rail: { more: 640, joins: true } }, 'Central Station 12,000, then 600 a month. This leaves 200.'],
   ])('says in amber what the last money leaves: %s %j', (tool, fields, text) => {
     const last = plan(tool, { ...fields, leaves: 200, money: 1_000_000 });
@@ -351,6 +353,18 @@ describe('stripText', () => {
     expect(afterText(plan(Tool.SCHOOL, { offRoad: true }))).toBe('No road touches it here. It does nothing until one does.');
     expect(afterText(plan(Tool.SCHOOL))).toBeNull();
     expect(afterText(plan(Tool.SCHOOL, { offRoad: true, reason: 'money' }))).toBeNull();
+  });
+
+  it('says after a tap that the road became a bridge', () => {
+    expect(afterText(plan(Tool.ROAD, { cost: 100, bridges: 1 }))).toBe('A road over water is a bridge, for 100 a tile.');
+    expect(afterText(plan(Tool.ROAD, { cost: 200, bridges: 2, tiles: 2 }))).toBeNull();
+  });
+
+  it('explains the colour of homes only where the zone reaches land for homes', () => {
+    const zoned = plan(Tool.ZONE_INDUSTRIAL, { tiles: 28, changes: 28, cost: 140 });
+    const none: Reach = { harms: true, gains: [], shared: [], buildings: new Set(), served: new Set() };
+    expect(stripText(Tool.ZONE_INDUSTRIAL, NEW, zoned, null, 'none', none)?.text).toBe('Industrial, 28 tiles, 140.');
+    expect(stripText(Tool.ZONE_INDUSTRIAL, NEW, zoned, null, 'none', { ...none, buildings: new Set([1]) })?.text).toBe('Industrial, 28 tiles, 140. Violet: homes lose land value.');
   });
 
   it('says after a tap what the ground cost, but not after a drag, whose price stood on the strip', () => {

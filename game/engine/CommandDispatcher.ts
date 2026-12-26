@@ -13,7 +13,7 @@ import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
 import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint } from '../tools';
-import { BRIDGE_COST, ROAD_COST, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
+import { BRIDGE_COST, BRIDGE_UPKEEP, ROAD_COST, ROAD_UPKEEP, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
@@ -479,7 +479,7 @@ export interface ActionPlan {
   readonly takes: BuildingType | 'empty' | null;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
-  /** What a placed building would leave in the treasury, if that is too little to go on; see tooLittleLeft. Else null. */
+  /** What a placed building or a road would leave in the treasury, if that is too little to go on; see tooLittleLeft. Else null. */
   readonly leaves: number | null;
   /** Tiles refused as slopes: with zones and parks all that a drag leaves out, also where it changes nothing else. */
   readonly sloped: number;
@@ -586,14 +586,13 @@ function stationForecast(footprint: readonly TileCoord[], world: World): Station
 }
 
 /**
- * What is left after `count` buildings of `type` for `cost`, if the city could not go on with it: no month adds to it, and once
- * the next one is paid it is less than leastToStart. A landmark comes too late for that: its city has long earned a living.
+ * What is left after building `tool` for `cost` and a further `upkeep` a month, if the city could not go on with it: no month
+ * adds to it, and once the next one is paid it is less than leastToStart.
  */
-function tooLittleLeft(type: StructureType, count: number, cost: number, world: World): number | null {
-  if (isLandmark(type)) return null;
+function tooLittleLeft(tool: Tool, cost: number, upkeep: number, world: World): number | null {
   const left = world.getMoney() - cost;
-  const balance = world.monthlyTaxIncome() + world.monthlyFares() - world.monthlyUpkeep() - count * structureUpkeep(type);
-  const plantStands = type === 'power_plant' || world.getStructureMap().getAllStructures().some((s) => s.type === 'power_plant');
+  const balance = world.monthlyTaxIncome() + world.monthlyFares() - world.monthlyUpkeep() - upkeep;
+  const plantStands = tool === Tool.POWER_PLANT || world.getStructureMap().getAllStructures().some((s) => s.type === 'power_plant');
   return balance <= 0 && left + balance < leastToStart(plantStands) ? left : null;
 }
 
@@ -640,6 +639,12 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     if (reason !== null) preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
   }
 
+  const bridges = commands.filter((c) => c.kind === 'tile' && c.tile.type === TileType.ROAD && world.isWater(c.x, c.y)).length;
+  // A landmark comes too late to need the warning: its city has long earned a living.
+  let addedUpkeep: number | null = null;
+  if (isStructureType(tool)) addedUpkeep = isLandmark(tool) ? null : builds * structureUpkeep(tool);
+  else if (tool === Tool.ROAD) addedUpkeep = bridges * BRIDGE_UPKEEP + (builds - bridges) * ROAD_UPKEEP;
+
   return {
     tool,
     preview,
@@ -654,14 +659,14 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
       ...commands.flatMap((c) => (c.kind === 'remove-structure' ? [world.getStructureMap().getStructure(c.structureId)!.type] : [])),
     ],
     tracksRemoved: commands.filter((c) => c.kind === 'track' && !c.on).length,
-    bridges: commands.filter((c) => c.kind === 'tile' && c.tile.type === TileType.ROAD && world.isWater(c.x, c.y)).length,
+    bridges,
     rail: reason === null ? railForecast(tool, tiles, world) : null,
     station: reason === null && tool === Tool.CENTRAL_STATION ? stationForecast(preview.pathTiles, world) : null,
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
     offRoad,
-    leaves: reason === null && isStructureType(tool) ? tooLittleLeft(tool, builds, cost, world) : null,
+    leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep, world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),
   };

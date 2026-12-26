@@ -7,7 +7,7 @@ import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import type { Reach } from '@/game/core/reach';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { StructureType } from '@/game/core/StructureMap';
-import { BRIDGE_UPKEEP, RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
+import { BRIDGE_COST, BRIDGE_UPKEEP, RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, priceText, standsAlready, tooDear } from './toolInfo';
@@ -87,7 +87,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
 const OFF_ROAD = 'No road touches it here.';
 
 /** What to say after an action that worked, or null. */
-export function afterText({ reason, takes, offRoad, tiles, groundCost, leaves, toWater, toLand }: ActionPlan): string | null {
+export function afterText({ reason, takes, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand }: ActionPlan): string | null {
   if (reason !== null) return null;
   // A drag had its strip for longer.
   const tap = tiles === 1;
@@ -97,6 +97,7 @@ export function afterText({ reason, takes, offRoad, tiles, groundCost, leaves, t
     ...(takes !== null ? [PARK_TAKES[takes]] : []),
     ...(offRoad ? [`${OFF_ROAD} It does nothing until one does.`] : []),
     ...(tap && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for the ground.`] : []),
+    ...(tap && bridges > 0 ? [`A road over water is a bridge, for ${formatNumber(BRIDGE_COST)} a tile.`] : []),
     ...(tap && toWater.length > 0 ? [`${toWater.length} became water.`] : []),
     ...(tap && toLand.length > 0 ? [`${toLand.length} became land.`] : []),
   ].join(' ') || null;
@@ -213,18 +214,19 @@ function effectText(plan: ActionPlan, city: ToolCity, view: DataView, reach: Rea
     return `${name} ${priceText(cost, upkeep)}.${isKnown ? '' : ` ${TOOL_INFO[tool].effect!(city)}`}${gain}`;
   }
   // The description has the price of one tile on land.
-  if (group === 'Road' && (tiles > 1 || bridges > 0 || groundCost > 0)) {
+  if (group === 'Road' && (tiles > 1 || bridges > 0 || groundCost > 0 || left !== '')) {
     const over = bridges === 0 ? '' : tiles === 1 ? ' A bridge.' : ` ${formatNumber(bridges)} over water.`;
-    return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}`;
+    return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}${left}`;
   }
   // The description has the price of a building or of one tile, but not that of the ground.
   if (groundCost === 0 && left === '' && ((group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
   if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${left}${gain}${offRoad ? ` ${OFF_ROAD}` : ''}${isLandmark(tool) ? ` ${TOOL_INFO[tool].effect!(city)}` : ''}`;
   if (sloped > 0) {
     // Two lines at 390 px have no room for the size of the box. The red on the map says where the slopes are.
-    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'}.`;
+    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'} empty.`;
   }
-  const colors = removed !== '' && groundCost > 0 ? '' : HOME_COLORS[tool] ?? '';
+  const tintsNothing = reach !== null && reach.buildings.size + reach.served.size + reach.gains.length + reach.shared.length === 0;
+  const colors = tintsNothing || (removed !== '' && groundCost > 0) ? '' : HOME_COLORS[tool] ?? '';
   return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left}${colors}`;
 }
 

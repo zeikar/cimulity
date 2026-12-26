@@ -763,6 +763,7 @@ export class GameSession {
     const standardTiles = preview.pathTiles.filter(
       (t) => !rejectedKeys.has(`${t.x},${t.y}`)
     );
+    const isRoad = tool === Tool.ROAD;
     const buildings = this.world!.getMap().getBuildings();
     const affectedFootprintTiles: TileCoord[] = [];
     for (const id of preview.affectedBuildingIds) {
@@ -774,9 +775,10 @@ export class GameSession {
       rejectedTiles: [...preview.rejected],
       affectedFootprintTiles,
       ground,
-      toWater,
+      // A beach is drawn on the edge of a water tile, so without the blue no one could tell which tiles cost a bridge.
+      toWater: isRoad ? standardTiles.filter(({ x, y }) => !preview.allOrNothingBlocked && this.world!.isWater(x, y) && !this.world!.isBridge(x, y)) : toWater,
       toLand,
-      isRoad: tool === Tool.ROAD,
+      isRoad,
       muted: preview.allOrNothingBlocked,
       standardColor: DRAG_PREVIEW_COLORS[tool] ?? 0x4a4a4a,
       buildings: plannedBuildings(plan),

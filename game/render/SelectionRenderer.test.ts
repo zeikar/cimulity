@@ -89,6 +89,15 @@ describe('the ground as it will be', () => {
     renderer.destroy();
   });
 
+  it('has the tint of the road on top of the blue where a road will cross water', () => {
+    const { renderer, points } = onGround(0);
+    const [water, land] = [{ x: 1, y: 1 }, { x: 2, y: 1 }];
+    renderer.setDragPreview({ ...preview([], [water, land]), toWater: [water], isRoad: true });
+    expect(points(WATER_COLOR)).toHaveLength(4);
+    expect(points(TOOL)).toHaveLength(8);
+    renderer.destroy();
+  });
+
   it('is not that of the hovered and the selected tile', () => {
     const { renderer, points, at } = onGround(0);
     renderer.setDragPreview(preview([UP, DOWN]));

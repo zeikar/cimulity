@@ -1916,14 +1916,25 @@ describe('planAction, what a placed building leaves', () => {
     expect(leaves(Tool.WATER_TOWER, 800, world)).toBeNull();
   });
 
-  it('is never named for a landmark, for anything but a building, or for what is refused', () => {
+  it('is named for a road, which can cost as much as a building over water', () => {
+    const world = makeWorld(12);
+    for (let y = 0; y <= 12; y++) for (const x of [5, 6, 7]) world.getTerrain().unsafeSetVertexHeight(x, y, SEA_LEVEL);
+    // Three tiles of land and four over water: 430, then 46 for the month, then a plant.
+    const end = { x: 8, y: 2 };
+    expect(planAction(Tool.ROAD, at, end, world)).toMatchObject({ cost: 430, bridges: 4 });
+    expect([1475, 1476].map((money) => leaves(Tool.ROAD, money, world, end))).toEqual([1045, null]);
+    // One tile of land: 10, then 2.
+    expect([1011, 1012].map((money) => leaves(Tool.ROAD, money))).toEqual([1001, null]);
+  });
+
+  it('is never named for a landmark, for a zone, or for what is refused', () => {
     const world = makeWorld(20);
     earnLandmarks(world, 0, 0);
     vi.spyOn(world, 'monthlyTaxIncome').mockReturnValue(0);
     world.setMoney(400_000);
     const free = { x: 0, y: 17 };
     expect(planAction(Tool.SKY_TOWER, free, free, world)).toMatchObject({ reason: null, leaves: null });
-    expect([Tool.ROAD, Tool.ZONE_RESIDENTIAL].map((tool) => leaves(tool, 10))).toEqual([null, null]);
+    expect(leaves(Tool.ZONE_RESIDENTIAL, 10)).toBeNull();
     expect(leaves(Tool.POWER_PLANT, 999)).toBeNull();
   });
 });
