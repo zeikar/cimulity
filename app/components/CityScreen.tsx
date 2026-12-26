@@ -287,7 +287,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const bottom = 'max-sm:max-h-1/2 max-sm:shrink-0';
   const right = 'sm:col-start-3 sm:row-span-2 sm:row-start-1';
   // The view buttons keep the foot of the right column. In a low window they stand to the left of a panel there, which needs all the height.
-  const besidePanel = !inspect?.right && (inspect !== null || showing !== null);
+  const besidePanel = showing !== null && !inspect?.right;
   const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-64px)] low-beside:max-h-full'}`;
   const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
