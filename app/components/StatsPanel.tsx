@@ -1,6 +1,7 @@
 // StatsPanel: the city's exact numbers, the choice of the tax rate and five sparkline charts.
 
 import type { TaxRate } from '@/game/core/taxes';
+import { BUILDING_UPKEEP_PER_LEVEL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import type { BudgetStatus } from '@/app/hooks/budgetStatus';
 import { happinessRows } from '@/app/hooks/happinessText';
@@ -62,6 +63,8 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
           {tax.lines.map((line) => <p key={line} className="pt-1 text-[12px] text-dim">{line}</p>)}
         </>
       )}
+      {/* Below the tax: above it, the line would push the buttons out of the sheet of a phone. */}
+      {sim.milestone > 0 && <p className="pt-1 text-[12px] text-dim">Upkeep of taller buildings: {BUILDING_UPKEEP_PER_LEVEL} a person for each level above 1.</p>}
       <div className="my-1.5 border-t border-line" />
       <Row label="Workers">{formatNumber(labor.workforce)}</Row>
       <Row label="Without a job">{formatNumber(labor.withoutJobs)} ({labor.ratePercent}%)</Row>
