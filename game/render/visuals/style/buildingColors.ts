@@ -31,6 +31,13 @@ export const HOME_SLATE = 0x6f7b98;
 export const HOME_WINDOWS = { lit: 0xffd988, dark: 0x86a6c0, share: 0.18 } as const;
 /** On a tower, where many dark panes and lamps would look like confetti: near the wall in lightness. */
 export const HOME_TOWER_WINDOWS = { lit: 0xffe0a0, dark: 0x90afb9, share: 0.07 } as const;
+/** Of towers: brick, white with a breath of colour, apricot and ochre, and the paints of the harbour. A greener mint would, behind the balconies, take the colour of a season. */
+export const HOME_TOWER_WALLS = [
+  [0xd0694c, 0xe08a5e, 0xcb6f5a, 0xd27a56, 0xe39a70],
+  [0xf6f1e6, 0xf8e8d0, 0xfbe4da, 0xe6ede6, 0xfbf0cc],
+  [0xf5b47c, 0xeaa650, 0xf0a070, 0xf6c178, 0xe89a62],
+  [0x82badf, 0xf08c78, 0xf7d07a, 0x92d0c9, 0xa9b6ea],
+] as const;
 /** Balconies and roof edges of flats: cream, and peach on brick, where cream would flash. */
 export const BALCONY = { onPale: 0xfdedcb, onBrick: 0xf5d2b0 } as const;
 export const HOME_DOORS = [0xa8674a, 0x5c9a86, 0xcf5f52, 0x5f7fae] as const;

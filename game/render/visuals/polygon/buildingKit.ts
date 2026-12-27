@@ -252,7 +252,12 @@ export class BuildingKit {
 
   /** Only needed by itself over lines on a roof that has its snow already. */
   snow(points: Point[], light: number): void {
-    if (areaOf(points) >= LEAST_SNOW) this.shapes.push({ points: this.snowOn(points, light === LIGHT.slopeBack), color: snowIn(light), snow: Math.floor(hash01(this.seed, 41) * SNOW_GROUPS) });
+    if (areaOf(points) >= LEAST_SNOW) this.snowCap(this.snowOn(points, light === LIGHT.slopeBack), light);
+  }
+
+  /** Exactly these points, for something long and thin that has the shape of the snow already. */
+  snowCap(points: Point[], light: number): void {
+    this.shapes.push({ points, color: snowIn(light), snow: Math.floor(hash01(this.seed, 41) * SNOW_GROUPS) });
   }
 
   /** A plant that is too brown to take the colour of the season, as on an abandoned building: snow lies on it as on a roof. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_PAINT, HOME_WALLS } from './buildingColors';
+import { HOME_PAINT, HOME_TOWER_WALLS, HOME_WALLS } from './buildingColors';
 import { NOON, backdropAt, daylightAt, isLeafy, lightBetween, times } from './daylight';
 import { LAWN, LEAF, LEAF_2 } from './sharedColors';
 import { LIGHT, inShade } from './tone';
@@ -61,7 +61,7 @@ describe('the backdrop', () => {
 
 it('takes a plant on a building for a part of the ground, but no wall', () => {
   for (const plant of [LAWN, LEAF.light, LEAF.shade, LEAF_2.light]) expect(isLeafy(plant)).toBe(true);
-  for (const wall of [...HOME_WALLS.flat(), ...HOME_PAINT.map(({ wall }) => wall)]) for (const light of [LIGHT.left, LIGHT.right]) expect(isLeafy(inShade(wall, light)), wall.toString(16)).toBe(false);
+  for (const wall of [...HOME_WALLS.flat(), ...HOME_PAINT.map(({ wall }) => wall), ...HOME_TOWER_WALLS.flat()]) for (const light of [LIGHT.left, LIGHT.right]) expect(isLeafy(inShade(wall, light)), wall.toString(16)).toBe(false);
 });
 
 it('finds the light that takes another back, and none that would add to it', () => {

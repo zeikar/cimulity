@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
+  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
 import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
@@ -42,13 +42,13 @@ const light = (color: number) => { const [r, g, b] = linear(color); return 0.212
 const glass = GLASSES.map(([pane]) => pane);
 /** Both panes of every family, and those that mirror the sky. */
 const allGlass = GLASSES.flatMap(([pane, dark, lit]) => [pane, dark, lit]);
-const walls = [HOME_WALLS, HOME_PAINT.map(({ wall }) => wall), SHOP_WALLS, PLANT_WALLS].flat(2);
+const walls = [HOME_WALLS, HOME_PAINT.map(({ wall }) => wall), HOME_TOWER_WALLS, SHOP_WALLS, PLANT_WALLS].flat(2);
 const homeRoofs = [...HOME_ROOFS.flat(), HOME_SLATE];
 const shopGlass = [SHOP_WINDOWS.dark, ...GLASSES.flatMap(([pane, dark]) => [pane, dark])];
 /** The lamps of public buildings with all panes and walls, and those of each use with its own. */
 const lamps: [readonly number[], readonly number[], readonly number[]][] = [
   [[LAMPLIGHT], [...shopGlass, HOME_WINDOWS.dark, CIVIC_WINDOWS.dark], walls],
-  [LAMPLIGHTS.residential, [HOME_WINDOWS.dark, HOME_TOWER_WINDOWS.dark], [...HOME_WALLS.flat(), ...HOME_PAINT.map(({ wall }) => wall)]],
+  [LAMPLIGHTS.residential, [HOME_WINDOWS.dark, HOME_TOWER_WINDOWS.dark], [...HOME_WALLS.flat(), ...HOME_PAINT.map(({ wall }) => wall), ...HOME_TOWER_WALLS.flat()]],
   [LAMPLIGHTS.commercial, shopGlass, SHOP_WALLS.flat()],
   [LAMPLIGHTS.industrial, [PLANT_WINDOWS.dark, SKYLIGHT], PLANT_WALLS.flat()],
 ];

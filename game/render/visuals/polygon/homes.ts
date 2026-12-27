@@ -51,7 +51,7 @@ export function homes(k: BuildingKit, look: ZoneLook): void {
     street: look.street,
   };
   if (level < 5) house(k, look, style);
-  else if (isHomeTower(look)) homeTowers(k, w, h, style);
+  else if (isHomeTower(look)) homeTowers(k, w, h, { ...style, quarter });
   else if (density === 2) smallTower(k, style);
   else if (density === 1 && Math.min(w, h) >= 2) courtyardFlats(k, w, h, style);
   else if (density === 0 && form === 0 && !special) terrace(k, w, h, style);
