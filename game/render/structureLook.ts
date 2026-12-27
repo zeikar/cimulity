@@ -1,28 +1,29 @@
 /** Which of its drawings a structure gets, for those that stand and for those that a tool would build. Pure. */
 
 import { TileType } from '../core/Tile';
+import { harbourWay, seaLanes, wayOf } from '../core/harbour';
 import { hasPowerBeside } from '../core/PowerMap';
 import { isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
 import { towerOf } from './stationTowers';
-import { frontOf, streetOf, type Street } from './streetSides';
+import { frontOf, sideOf, streetOf, type PictureSide, type Street } from './streetSides';
 import type { StationTower } from './visuals/polygon/centralStationGeometry';
 import type { ParkGround } from './visuals/polygon/civicBuildings';
 import type { LandmarkLook } from './visuals/polygon/landmarks';
 import { parkJoins, parkPlan, type ParkPlan } from './visuals/polygon/decorationPlacement';
 
 /** What of a structure its look depends on. The anchor is in the picture. */
-export type Placed = Pick<Structure, 'id' | 'type' | 'anchor'>;
+export type Placed = Pick<Structure, 'id' | 'type' | 'anchor' | 'way'>;
 
 /** What the look depends on beside the type and the variant. */
-export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower }
+export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower; /** Where a harbour has its quay. */ water?: PictureSide }
 
 /** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
 const VARIANTS = 4;
 
-export const lookOf = ({ street, ground, landmark, tower }: Place): string =>
-  (ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : street);
+export const lookOf = ({ street, ground, landmark, tower, water }: Place): string =>
+  (water ? water : ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : street);
 
 /** A landmark has the lamps of the first one, which stay on until the morning. */
 export const variantOf = ({ id }: Placed, { ground, landmark }: Place): number => (ground || landmark ? 0 : id % VARIANTS);
@@ -42,6 +43,7 @@ export function placeOf(world: CityView, structure: Placed, isPark = standingPar
   const rect = { ...structure.anchor, ...structureFootprintSize(structure.type) };
   if (isLandmark(structure.type)) return { street: 'away', landmark: { front: frontOf(world, rect), dark: !hasPowerBeside(world.getPowerMap(), rect) } };
   if (structure.type === 'central_station') return { street: streetOf(world, rect), tower: towerOf(structure, world.getStructureMap().iterStructures()) };
+  if (structure.type === 'harbour') return { street: 'away', water: sideOf(turnOf(world).way(wayOf(structure))) };
   return { street: SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect) };
 }
 
@@ -80,7 +82,8 @@ export function ghostsOf(world: CityView, { type, anchors }: PlannedBuildings): 
   const isPark: IsPark = (x, y) => stands(x, y) || planned.has(`${x},${y}`);
   return anchors.map((tile, i) => {
     const { x, y } = turn.rect({ ...tile, ...structureFootprintSize(type) });
-    const structure = { id: nextId + i, type, anchor: { x, y } };
+    const way = (type === 'harbour' && harbourWay(coreOf(world), tile, seaLanes(coreOf(world)))) || undefined;
+    const structure = { id: nextId + i, type, anchor: { x, y }, way };
     return { ...structure, place: placeOf(world, structure, isPark), park: type === 'park' ? parkPlan(tile.x, tile.y, structure.id, isPark) : undefined };
   });
 }

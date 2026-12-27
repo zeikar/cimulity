@@ -51,6 +51,10 @@ describe('stripText', () => {
     expect(stripText(Tool.CENTRAL_STATION, short, plan(Tool.CENTRAL_STATION, { reason: 'zone', changes: 0 }), null)?.tone).toBe('bad');
   });
 
+  it('says what a place for a harbour needs', () => {
+    expect(stripText(Tool.HARBOUR, { ...NEW, milestone: 3, money: 64_000 }, plan(Tool.HARBOUR, { reason: 'shore', changes: 0 }), null)).toMatchObject({ tone: 'bad', text: expect.stringContaining('A harbour needs a straight shore, and open water from there to the edge of the map for its ships.') });
+  });
+
   it('with an empty treasury, only what still works stays plain', () => {
     const plain = TOOLS.filter((tool) => stripText(tool, { ...NEW, money: 0 }, null, null)?.tone === 'plain');
     expect(plain).toEqual([Tool.BULLDOZE]);

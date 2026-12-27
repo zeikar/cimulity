@@ -8,6 +8,7 @@ import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { centralStations, isDowntown } from './downtown';
+import { isNear, workingHarbours } from './harbour';
 import { amenityScores, parkRadius, plantHarmScores, waterScores, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
@@ -100,6 +101,13 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
     case 'sky_tower': {
       const [mine, theirs] = groups.map((group): Strength => (x, y) => Number(isDowntown({ iterStructures: () => group }, x, y)));
       return { ...compare(world, mine, theirs), fresh: stationLand(world, own).fresh };
+    }
+    case 'harbour': {
+      const [mine, theirs] = [[own], workingHarbours(world).filter(({ id }) => id !== own.id)]
+        .map((group): Strength => (x, y) => Number(isNear(group, x, y)));
+      const reach = compare(world, mine, theirs);
+      const industry = (ids: ReadonlySet<number>) => new Set([...ids].filter((id) => map.getBuildings().getBuilding(id)!.type === 'industrial'));
+      return { ...reach, buildings: industry(reach.buildings), served: industry(reach.served) };
     }
     case 'power_plant':
     case 'wind_turbine':

@@ -42,6 +42,7 @@ import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
+import { isNear, workingHarbours } from './harbour';
 import { RailMap, splitRiders } from './railway';
 import type { Riders } from './railway';
 import { CITY, METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
@@ -232,6 +233,9 @@ export const SCHOOL_UPKEEP = 160;
 export const PARK_UPKEEP = 20;
 /** Monthly upkeep for a central station: less than the ratio above, because its price paces the cities that can afford one and the upkeep does not. */
 export const CENTRAL_STATION_UPKEEP = 600;
+/** Cost to place a harbour (3×3), about a month's tax of the City that unlocks it, and its monthly upkeep. */
+export const HARBOUR_COST = 20_000;
+export const HARBOUR_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
 /** The same for a bridge. A dam costs no more than a road, which is what it is good for. */
@@ -286,6 +290,8 @@ export function structureCost(type: StructureType, centralStations: number, land
       return PARK_COST;
     case 'central_station':
       return CENTRAL_STATION_COST * CENTRAL_STATION_COST_GROWTH ** centralStations;
+    case 'harbour':
+      return HARBOUR_COST;
     case 'botanical_garden':
     case 'sky_tower':
       return LANDMARK_COST * 2 ** landmarks;
@@ -337,6 +343,8 @@ export function structureUpkeep(type: StructureType): number {
       return PARK_UPKEEP;
     case 'central_station':
       return CENTRAL_STATION_UPKEEP;
+    case 'harbour':
+      return HARBOUR_UPKEEP;
     case 'botanical_garden':
     case 'sky_tower':
       return 0;
@@ -1470,6 +1478,7 @@ export class World {
       // The same for power: a city that is short of it stays as large as it is, so this one stops the spawn too.
       const hasPower = !isShort(powerUse(this));
       const canGrow = upkeepFunded && hasPower;
+      const harbours = workingHarbours(this);
 
       // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
       // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
@@ -1698,12 +1707,13 @@ export class World {
           // Density is a growth rung too, so it shares the freeze for want of money or power (`canGrow`).
           // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
           // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
-          // enough, which is what they are for; they relax this one condition and no other.
+          // enough, and for industry within a harbour's, which is what they are for; they relax this
+          // one condition and no other.
           if (
             canGrow &&
             (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
               (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
-                isDowntown(this.structures, door.x, door.y))) &&
+                (isDowntown(this.structures, door.x, door.y) || (existing.type === 'industrial' && isNear(harbours, door.x, door.y))))) &&
             landValue >= landValueNeeded(existing.type, ZONE_MAX_LEVEL) &&
             existing.age >= DENSITY_COOLDOWN_INTERVALS &&
             existing.density < maxDensityForLot(lot, existing.frontage) &&

@@ -25,6 +25,7 @@ import { isLandmark, isPowerPlant } from '../core/StructureMap';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { parkRadius } from '../core/LandValueMap';
 import { centralStations } from '../core/downtown';
+import { hasShips, seaLanes } from '../core/harbour';
 import { railLines, railNetworks } from '../core/railway';
 import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
@@ -138,6 +139,8 @@ export interface TileInfo {
     } | null;
     /** Null for everything but a power plant: what it makes beside a road, in MW, and what the whole city uses and has. */
     readonly plant: { readonly output: number; readonly city: PowerUse } | null;
+    /** Null for everything but a harbour: whether ships can reach it. */
+    readonly ships: boolean | null;
   } | null;
   /** Null without a track over this tile. */
   readonly rail: {
@@ -282,7 +285,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: structure.type === 'harbour' ? hasShips(world, structure, seaLanes(world)) : null } : null,
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

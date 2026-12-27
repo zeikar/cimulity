@@ -18,6 +18,7 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Renderer } from 'pixi.js';
 import { TileType, isZoneType } from '@/game/core/Tile';
+import { quays } from '@/game/core/harbour';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 import { contains } from '@/game/core/buildingFootprint';
 import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
@@ -316,6 +317,7 @@ export class DecorationRenderer {
       }
     }
 
+    const underQuays = new Set(quays(core).map(({ x, y }) => `${x},${y}`));
     for (const tile of iterateVisibleTiles(visibleBounds.buildings)) {
       const [x, y] = [turn.coreX(tile.x, tile.y), turn.coreY(tile.x, tile.y)];
       if (isRoad(x, y)) {
@@ -338,7 +340,7 @@ export class DecorationRenderer {
       }
       if (!isWild(x, y)) continue;
 
-      const beach = beachObject(x, y, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL);
+      const beach = underQuays.has(`${x},${y}`) ? null : beachObject(x, y, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL);
       if (beach !== null) {
         standAt(`beach:${x}:${y}`, beach.kind, tile, { x: x + beach.u, y: y + beach.v }, beach.scale);
         continue;

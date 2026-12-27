@@ -5,6 +5,7 @@ import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
 import { requiredMilestone } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { World } from '@/game/core/World';
+import { coast } from '@/game/core/testCoast';
 import { planAction, executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
@@ -23,7 +24,7 @@ describe('TOOL_INFO', () => {
     for (const tool of Object.values(Tool)) {
       // No click builds a landmark that is not earned; landmarks.test.ts compares its price.
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
-      const world = new World(8, 8, { regenerate: false });
+      const world = tool === Tool.HARBOUR ? coast(12, 5) : new World(8, 8, { regenerate: false });
       const milestone = Math.max(3, isStructureType(tool) ? requiredMilestone(tool) : 0);
       world.setMilestone(milestone);
       // One tile of track is built only where it adds to a line.

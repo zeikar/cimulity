@@ -11,9 +11,10 @@
  * A track counts as a road here, because trains run on it.
  */
 
-import type { CityView } from './cityView';
+import { quayOf } from '../core/harbour';
+import { turnOf, type CityView } from './cityView';
 import type { Rect } from '../core/buildingFootprint';
-import { structureFootprintSize } from '../core/StructureMap';
+import { structureFootprintSize, type Structure } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
 
 /**
@@ -65,6 +66,14 @@ export function depthRanks(
   return ranks;
 }
 
+/** The quay lies beside the ground of its harbour, and cranes stand on it. */
+function withQuay(world: CityView, rect: Rect, way: Structure['way']): Rect {
+  const turn = turnOf(world);
+  const cells = [rect, ...quayOf({ anchor: turn.coreRect(rect), way }).map((cell) => ({ ...turn.tile(cell), w: 1, h: 1 }))];
+  const x = Math.min(...cells.map((cell) => cell.x)), y = Math.min(...cells.map((cell) => cell.y));
+  return { x, y, w: Math.max(...cells.map((cell) => cell.x + cell.w)) - x, h: Math.max(...cells.map((cell) => cell.y + cell.h)) - y };
+}
+
 /** The ranks of the current city. TileRenderer updates it; the other renderers read it. */
 export class DepthOrder {
   private width = 0;
@@ -77,8 +86,9 @@ export class DepthOrder {
     const map = world.getMap();
     const rects: Rect[] = [];
     for (const { structureRect } of map.getBuildings().iterBuildings()) rects.push(structureRect);
-    for (const { type, anchor } of world.getStructureMap().iterStructures()) {
-      rects.push({ ...anchor, ...structureFootprintSize(type) });
+    for (const { type, anchor, way } of world.getStructureMap().iterStructures()) {
+      const rect = { ...anchor, ...structureFootprintSize(type) };
+      rects.push(type === 'harbour' ? withQuay(world, rect, way) : rect);
     }
     this.width = map.getWidth();
     const rails = world.getRails();

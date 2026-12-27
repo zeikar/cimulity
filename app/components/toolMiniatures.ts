@@ -12,11 +12,11 @@ import { bladeShapes } from '@/game/render/visuals/polygon/plantBuildings';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  CIVIC_WINDOWS, FIRE, FUSION, GLASSES, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
+  CIVIC_WINDOWS, FIRE, FUSION, GLASSES, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
   NUCLEAR, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
   STATION, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
-import { EARTH, PAVEMENT, ROAD } from '@/game/render/visuals/style/groundColors';
+import { EARTH, PAVEMENT, ROAD, WATER } from '@/game/render/visuals/style/groundColors';
 import { CONCRETE, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
 import { DARK_INK } from '@/game/render/visuals/style/tone';
 
@@ -241,6 +241,22 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     for (const u of [0.12, 0.42, 0.72]) k.patch(hall.sw, u, u + 0.16, 3, 12, glassDark);
     sign(k, hall.se, 0.5, 0, [[-5.5, 0], [-5.5, 12], [-3, 16], [0, 17.5], [3, 16], [5.5, 12], [5.5, 0]], trim);
     sign(k, hall.se, 0.5, 0, [[-3.5, 0], [-3.5, 11], [0, 15], [3.5, 11], [3.5, 0]], glassDark);
+  },
+  [Tool.HARBOUR](k) {
+    const { crane, craneDark, containers, fender } = HARBOUR;
+    ground(k, WATER.base);
+    k.box(rect(0, 0, 1, 0.5), 0, 6, CONCRETE, HARBOUR.yard);
+    k.prop(rect(0.62, 0.06, 0.94, 0.3), 6, 9, containers[1], containers[1]);
+    k.prop(rect(0.62, 0.06, 0.94, 0.3), 15, 9, containers[0], containers[0]);
+    const P = fracToLocal;
+    for (const [x, color] of [[0.16, craneDark], [0.4, crane]] as const) k.line([P(x, 0.4, 6), P(x, 0.4, 34)], color, 4);
+    k.prop(rect(0.22, 0.04, 0.34, 0.94), 32, 6, crane, crane);
+    k.line([P(0.28, 0.8, 32), P(0.28, 0.8, 24)], fender, 1.6);
+    k.poly([P(0.02, 0.6, 7), P(0.8, 0.6, 7), P(0.98, 0.76, 7), P(0.8, 0.92, 7), P(0.02, 0.92, 7)], WHITE);
+    k.poly([P(0.02, 0.92, 7), P(0.8, 0.92, 7), P(0.76, 0.92, 0), P(0.06, 0.92, 0)], containers[0]);
+    k.poly([P(0.8, 0.92, 7), P(0.98, 0.76, 7), P(0.9, 0.76, 0), P(0.76, 0.92, 0)], containers[5]);
+    k.prop(rect(0.36, 0.66, 0.7, 0.86), 7, 7, containers[2], containers[2]);
+    k.prop(rect(0.08, 0.66, 0.26, 0.86), 7, 13, WHITE, WHITE);
   },
   [Tool.BOTANICAL_GARDEN](k) {
     const { glass, glassDark, gold } = LANDMARK;

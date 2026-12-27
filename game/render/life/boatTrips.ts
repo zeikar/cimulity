@@ -8,14 +8,14 @@
 import { SEA_LEVEL } from '../../core/Terrain';
 import type { World } from '../../core/World';
 import { createRng } from '../../core/prng';
-import type { ScreenCoord } from '../../types/coordinates';
+import type { ScreenCoord, TileCoord } from '../../types/coordinates';
 import { clamp01 } from './quadWriter';
 
 /** `isOpen` may be asked about tiles outside the map, where no boat can go. */
 export interface Waters {
   width: number;
   height: number;
-  /** Water in all four corners, and no viaduct over it. */
+  /** Water in all four corners, no viaduct over it, and no ships on it. */
   isOpen(x: number, y: number): boolean;
 }
 
@@ -62,13 +62,15 @@ export interface BoatPlace extends ScreenCoord {
   dir: ScreenCoord;
 }
 
-export function watersOf(world: World): Waters {
+/** `lanes`: the tiles of the ships, see shipTrips.ts. */
+export function watersOf(world: World, lanes: readonly TileCoord[] = []): Waters {
+  const taken = new Set(lanes.map(({ x, y }) => `${x},${y}`));
   const terrain = world.getTerrain();
   const rails = world.getRails();
   return {
     width: world.getMap().getWidth(),
     height: world.getMap().getHeight(),
-    isOpen: (x, y) => world.isWater(x, y) && !world.isBridge(x, y) && !rails.has(x, y) && Math.max(...Object.values(terrain.getTileCornerHeights(x, y))) <= SEA_LEVEL,
+    isOpen: (x, y) => world.isWater(x, y) && !world.isBridge(x, y) && !rails.has(x, y) && !taken.has(`${x},${y}`) && Math.max(...Object.values(terrain.getTileCornerHeights(x, y))) <= SEA_LEVEL,
   };
 }
 

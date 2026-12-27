@@ -4,16 +4,17 @@
  */
 
 import type { LandmarkType } from '@/game/core/StructureMap';
-import { SIDES, type PictureSide } from '@/game/render/streetSides';
+import { type PictureSide } from '@/game/render/streetSides';
 import { CROWN_LIGHT, GLASS_SKY, HOME_CHIMNEY, HOME_ROOFS, HOME_WALLS, LANDMARK, NO_POWER_GLASS, SHUTTER } from '../style/buildingColors';
 import { LAMPLIGHT } from '../style/daylight';
 import { PAVEMENT } from '../style/groundColors';
 import { CONCRETE, CREAM, FLOWERS, LAWN, LEAF, LEAF_2, METAL, METAL_DARK, POOL, SOIL, TRUNK, WHITE, WOOD, WOOD_DARK } from '../style/sharedColors';
 import { LIGHT, OUTLINE_ALPHA, glassInShade, inShade, ink } from '../style/tone';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
-import { BuildingKit, CIRCLE_X, CIRCLE_Y, ROUND_SHADE_FROM, mix, type Axis, type RoundSection, type Wall, type Walls } from './buildingKit';
+import { BuildingKit, CIRCLE_X, CIRCLE_Y, ROUND_SHADE_FROM, mix, type Axis, type RoundSection, type Wall } from './buildingKit';
 import { fracToLocal, massingBoxFaces, type FracRect, type Point } from './massingGeometry';
 import { roundTree } from './recipeParts';
+import { PLAN_SIDES, Plan, SQUARE, paint, rect, type Part } from './sidePlan';
 
 /** `front`: where in the picture it is. `dark`: no road with power beside it. */
 export interface LandmarkLook { readonly front: PictureSide; readonly dark: boolean }
@@ -23,67 +24,7 @@ const { glass: GLASS, glassDark: GLASS_DARK, red: RED, gold: GOLD, lavender: LAV
 export const PALM = { leaf: 0x3f917d, shade: 0x2f7769, trunk: 0x7d7f68 } as const;
 const BRICK = HOME_WALLS[0][0];
 const TILES = HOME_ROOFS[2][0];
-const MIDDLE = 1.5;
-
-type PlanSide = 'front' | 'left' | 'back' | 'right';
-/** As SIDES: the order in which a quarter turn takes each to the place of the next one. */
-const PLAN_SIDES: readonly PlanSide[] = ['front', 'left', 'back', 'right'];
-
-const rect = (x0: number, y0: number, x1: number, y1: number): FracRect => ({ x0, y0, x1, y1 });
-
-/** From the plan of a landmark to the picture. */
-class Plan {
-  private readonly quarters: number;
-
-  constructor(front: PictureSide) {
-    this.quarters = SIDES.indexOf(front);
-  }
-
-  at(x: number, y: number): [number, number] {
-    let [dx, dy] = [x - MIDDLE, y - MIDDLE];
-    for (let i = 0; i < this.quarters; i++) [dx, dy] = [-dy, dx];
-    return [MIDDLE + dx, MIDDLE + dy];
-  }
-
-  rect({ x0, y0, x1, y1 }: FracRect): FracRect {
-    const [[ax, ay], [bx, by]] = [this.at(x0, y0), this.at(x1, y1)];
-    return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
-  }
-
-  axis(axis: Axis): Axis {
-    return this.quarters % 2 === 0 ? axis : axis === 'x' ? 'y' : 'x';
-  }
-
-  point(x: number, y: number, z: number): Point {
-    return fracToLocal(...this.at(x, y), z);
-  }
-
-  /** The wall on this side, or null if it looks away from the viewer. */
-  wall({ sw, se }: Walls, side: PlanSide): Wall | null {
-    const seen = SIDES[(PLAN_SIDES.indexOf(side) + this.quarters) % 4];
-    return seen === 'SW' ? sw : seen === 'SE' ? se : null;
-  }
-
-  /** For `onRound`: the angle at which this side of a round body is seen, or null behind it. */
-  angle(side: PlanSide): number | null {
-    const seen = SIDES[(PLAN_SIDES.indexOf(side) + this.quarters) % 4];
-    return seen === 'SW' ? 0.75 : seen === 'SE' ? 0.25 : null;
-  }
-}
-
-/** `on`: the ground it stands on, in the plan, that no other part shares. Of a flat one beside the round dome only a part. */
-interface Part { on: FracRect; draw: () => void }
-
-/** Back parts first. One is behind another if it ends where the other begins, or before; side by side on the screen they may come in any order. */
-function paint(plan: Plan, parts: readonly Part[]): void {
-  const left = parts.map(({ on, draw }) => ({ on: plan.rect(on), draw }));
-  const ends = (a: FracRect, b: FracRect, axis: Axis) => (axis === 'x' ? a.x1 <= b.x0 + 1e-6 : a.y1 <= b.y0 + 1e-6);
-  const isBehind = (a: FracRect, b: FracRect) => (ends(a, b, 'x') || ends(a, b, 'y')) && !ends(b, a, 'x') && !ends(b, a, 'y');
-  while (left.length > 0) {
-    const next = left.findIndex(({ on }) => !left.some((other) => isBehind(other.on, on)));
-    left.splice(Math.max(0, next), 1)[0].draw();
-  }
-}
+const MIDDLE = SQUARE / 2;
 
 /** On a round body: `angle` from the right end (0) round the front (a half) to the left end (1), in half turns. */
 function onRound(x: number, y: number, radius: number, z: number, angle: number): Point {

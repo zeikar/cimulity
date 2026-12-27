@@ -11,6 +11,7 @@ import { DENSITY_DEMAND_BAR, DENSITY_DEMAND_THRESHOLD, GROWTH_DEMAND_THRESHOLD }
 import { TRAFFIC_CAPACITY } from './trafficAssignment';
 import { TileType, createTile } from './Tile';
 import type { Frontage } from './buildingFootprint';
+import { coast } from './testCoast';
 import { executeClick, executeDrag } from '../engine/CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { buildingCapacity } from './buildingCapacity';
@@ -946,6 +947,39 @@ describe('World.tick() — central station density', () => {
     const world = balancedCity(8, 4); // 20 jobs for 25 workers: 20% unemployment stops migration.
     expect(world.getDemand().residential).toBe(0);
     expect(densityAfterOnePass(world)).toBe(0);
+  });
+
+  /** A served works at its last level, with the nearest row of a harbour `distance` tiles below it. */
+  function worksNearHarbour(distance: number, hasRoad = true): { world: World; densities: () => (number | undefined)[] } {
+    const size = 24, y = SERVED_I.y + distance;
+    const world = coast(size, y + 3);
+    seedServedCluster(world);
+    for (const [type, at] of [['industrial', SERVED_I], ['commercial', SERVED_C]] as const) {
+      world.getMap().getBuildings().addBuilding({
+        type, footprint: [at], anchor: at, level: ZONE_MAX_LEVEL, density: 0,
+        age: DENSITY_COOLDOWN_INTERVALS, abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: 1 },
+      });
+    }
+    world.getStructureMap().addStructure({ type: 'harbour', anchor: { x: 4, y }, footprint: footprintCells({ x: 4, y, w: 3, h: 3 }) });
+    if (hasRoad) world.getMap().setTile(4, y - 1, createTile(4, y - 1, TileType.ROAD));
+    refresh(world);
+    const little = GROWTH_DEMAND_THRESHOLD + 0.01;
+    vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0, commercial: little, industrial: little });
+    return { world, densities: () => [SERVED_I, SERVED_C].map((at) => world.getMap().getBuildings().getBuildingAt(at.x, at.y)?.density) };
+  }
+
+  it('a harbour within 10 tiles does it for industry alone, while a road touches it and ships reach it', () => {
+    const after = (distance: number, hasRoad?: boolean, change?: (world: World) => void) => {
+      const { world, densities } = worksNearHarbour(distance, hasRoad);
+      change?.(world);
+      for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+      return densities();
+    };
+    expect(after(10)).toEqual([1, 0]);
+    expect(after(11)).toEqual([0, 0]);
+    expect(after(10, false)).toEqual([0, 0]);
+    // A wall of land across the bay, three tiles off the quay.
+    expect(after(10, true, (world) => { for (let x = 0; x <= 24; x++) world.getTerrain().unsafeSetVertexHeight(x, 17, 1); })).toEqual([0, 0]);
   });
 
   it('a city around a station densifies and no building ever flips between abandoned and occupied', () => {

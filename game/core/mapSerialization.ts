@@ -18,6 +18,7 @@ import { maxDensityForLot } from './zoneGrowth';
 import type { Frontage, Rect } from './buildingFootprint';
 import type { Building } from './Building';
 import { Terrain, SEA_LEVEL } from './Terrain';
+import { WAYS, quayOf, wayOf } from './harbour';
 import { isStructureType, structureFootprintSize } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 import { isValidFundingPerMille } from './serviceFunding';
@@ -59,12 +60,13 @@ export function structureTileType(type: StructureType): TileType {
     case 'central_station': return TileType.CENTRAL_STATION;
     case 'botanical_garden': return TileType.BOTANICAL_GARDEN;
     case 'sky_tower': return TileType.SKY_TOWER;
+    case 'harbour': return TileType.HARBOUR;
   }
 }
 
 /** All tile types that belong exclusively to a structure footprint; used by orphan-tile sweep.
  *  Must stay in sync with structureTileType() — every StructureType must have its tile here. */
-const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WIND_TURBINE, TileType.SOLAR_FARM, TileType.NUCLEAR_PLANT, TileType.FUSION_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER]);
+const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WIND_TURBINE, TileType.SOLAR_FARM, TileType.NUCLEAR_PLANT, TileType.FUSION_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER, TileType.HARBOUR]);
 
 const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
 
@@ -77,6 +79,7 @@ interface StructureSaveEntry {
   type: string;             // a StructureType
   foot: [number, number][]; // as many cells as structureFootprintSize has
   anc: [number, number];
+  way?: [number, number];   // of every harbour and nothing else
 }
 
 /**
@@ -137,6 +140,7 @@ export function serializeWorld(world: World): string {
     type: structure.type,
     foot: structure.footprint.map(({ x, y }) => [x, y] as [number, number]),
     anc: [structure.anchor.x, structure.anchor.y],
+    ...(structure.type === 'harbour' && { way: [wayOf(structure).x, wayOf(structure).y] as [number, number] }),
   }));
 
   // Both, because one value would let a reload bring a choice into force before the month ends.
@@ -350,11 +354,15 @@ function validateStructuresArray(
       occupiedIndices.add(idx);
     }
 
+    const way = e.type === 'harbour' ? WAYS.find(({ x, y }) => Array.isArray(e.way) && e.way[0] === x && e.way[1] === y) : undefined;
+    if (e.type === 'harbour' && !way) return null;
+
     staging.push({
       id: e.id,
       type: e.type,
       footprint,
       anchor: { x: ax, y: ay },
+      ...(way && { way }),
     });
   }
 
@@ -507,6 +515,7 @@ export function deserializeWorldInto(world: World, json: string): boolean {
     if (!candidateTerrain.isFlatArea(structure.anchor.x, structure.anchor.y, sw, sh, isWater)) {
       return false;
     }
+    if (structure.type === 'harbour' && quayOf(structure).some(({ x, y }) => x < 0 || y < 0 || x >= w || y >= h || !isWater(x, y))) return false;
   }
 
   // All validation passed — commit. regenerate: false so procedural terrain does not

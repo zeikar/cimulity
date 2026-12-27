@@ -207,11 +207,11 @@ export function gradeRoad(world: World, path: readonly TileCoord[]): Grading {
   return cliff ? stuck(cliff) : { writes: draft.writes(), misfits: new Set() };
 }
 
-/** Bring all of `cells` to one height: that of their held corners, else the one that moves the least. False where none fits. */
-function layFlat(draft: Draft, cells: readonly TileCoord[]): boolean {
+/** Bring all of `cells` to one height: `wanted`, or that of their held corners, else the one that moves the least. False where none fits. */
+function layFlat(draft: Draft, cells: readonly TileCoord[], wanted?: number): boolean {
   const corners = [...new Set(cells.flatMap((cell) => draft.corners(cell)))], own = new Set(corners);
   let best = { height: 0, cost: Infinity };
-  for (const height of new Set(corners.map((corner) => draft.at(corner)).sort((a, b) => a - b))) {
+  for (const height of wanted === undefined ? new Set(corners.map((corner) => draft.at(corner)).sort((a, b) => a - b)) : [wanted]) {
     const cost = corners.reduce((sum, corner) => {
       const steps = Math.abs(draft.at(corner) - height);
       return sum + (steps > 0 && (draft.isHeld(corner) || !draft.fits(corner, height, own)) ? Infinity : moving(steps));
@@ -226,10 +226,10 @@ function layFlat(draft: Draft, cells: readonly TileCoord[]): boolean {
   return true;
 }
 
-/** The ground for one building, or for one click of a zone or park, on all of `cells`. */
-export function gradeBuilding(world: World, cells: readonly TileCoord[]): Grading {
+/** The ground for one building, or for one click of a zone or park, on all of `cells`, at the height `wanted` if there is one. */
+export function gradeBuilding(world: World, cells: readonly TileCoord[], wanted?: number): Grading {
   const draft = new Draft(world);
-  return layFlat(draft, cells) ? { writes: draft.writes(), misfits: new Set() } : { writes: [], misfits: new Set(cells) };
+  return layFlat(draft, cells, wanted) ? { writes: draft.writes(), misfits: new Set() } : { writes: [], misfits: new Set(cells) };
 }
 
 /** How many tiles more of use one level tile must bring that a drag of zones or parks tilts. */

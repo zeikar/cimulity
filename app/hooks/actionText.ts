@@ -68,6 +68,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
     case 'no-way': return 'Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.';
     case 'one-station': return 'Drag from this station to another one.';
     case 'lone': return 'Drag from one Central Station to another.';
+    case 'shore': return 'A harbour needs a straight shore, and open water from there to the edge of the map for its ships.';
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
       // Level is no help to a single tile: it could not make flat what the click itself could not.

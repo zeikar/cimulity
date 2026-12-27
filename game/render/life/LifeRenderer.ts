@@ -7,11 +7,13 @@
  */
 
 import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
+import { workingHarbours } from '../../core/harbour';
 import { TileType } from '../../core/Tile';
 import type { ScreenCoord } from '../../types/coordinates';
 import type { PickTarget } from '../buildingPick';
 import { coreOf, surfaceOf, turnOf, type CityView, type TerrainView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
+import type { Turn } from '../turn';
 import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
 import { TRAIN } from '../visuals/style/buildingColors';
 import { LAMPLIGHT, mixColor, times, type Daylight } from '../visuals/style/daylight';
@@ -25,11 +27,13 @@ import { CAR_LAMPS, CAR_SWATCHES, drawCar } from './carShape';
 import { DUST_SWATCHES, dustZIndices, type Construction, type Dust } from './construction';
 import { SMOKE_SWATCHES, drawPuffs, puffsAbove, smokeZIndex, smokingChimneys, type SmokingChimney } from './chimneySmoke';
 import { QuadWriter, clamp01, colorPicture } from './quadWriter';
+import { ShipTrips, isAtQuay, shipPlace, shipRoutes, type Ship } from './shipTrips';
+import { SHIP_SWATCHES, drawShip } from './shipShape';
 import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from './footTraffic';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, facing, forgetStamps, type Wear } from './walkerShape';
 
-const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES, ...BOAT_SWATCHES];
+const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES, ...BOAT_SWATCHES, ...SHIP_SWATCHES];
 /** White smoke cannot be seen before snow. */
 const SMOKE_ON_SNOW = 0xc3cadb;
 /**
@@ -46,8 +50,10 @@ export const swatchesIn = ({ ground, built, street }: Daylight, snow = 0): numbe
 /** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */
 const BEHIND_PILLARS = -0.2;
 const TRAINS = 0.2;
-/** All boats at once, behind everything built: they keep so far from the shores and tracks that they never cover any of it. */
+/** All boats and ships at once, behind everything built: they keep so far from the shores and tracks that they never cover any of it. */
 const BOATS = -1;
+/** From the place of a harbour: a ship before its quay. */
+const BEFORE_QUAY = 0.25;
 
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
 export const PACE = [0, 1, 1.3, 1.6];
@@ -94,13 +100,20 @@ class SwatchMesh {
   }
 }
 
+/** Of a ship at its harbour: over the quay where its water is before it, and else behind all that is built. */
+function quayLayer({ route: { anchor, way } }: Ship, turn: Turn, depth: DepthOrder): number {
+  const { x, y } = turn.way(way), at = turn.tile(anchor);
+  return x + y > 0 ? depth.zIndexAt(at.x, at.y) + BEFORE_QUAY : BOATS;
+}
+
 export class LifeRenderer {
   private readonly traffic = new CarTraffic();
   private readonly people = new FootTraffic();
   /** The city that they know. */
   private plannedFor = -1;
   private readonly boats = new BoatTrips();
-  /** The ground, the tracks and the bridges that they know. */
+  private readonly ships = new ShipTrips();
+  /** The ground, the tracks, the bridges and the harbours that they know. */
   private boatsFor = '';
   /** By z-index. */
   private readonly layers = new Map<number, SwatchMesh>();
@@ -167,8 +180,12 @@ export class LifeRenderer {
     const cityChanged = depth.revision !== this.lastRevision;
     const core = coreOf(world);
     if (cityChanged || this.boatsFor === '') {
-      const waters = watersRevision(core);
-      if (waters !== this.boatsFor) this.boats.plan(watersOf(core));
+      const waters = `${watersRevision(core)} ${workingHarbours(core).map(({ id }) => id)}`;
+      if (waters !== this.boatsFor) {
+        const routes = shipRoutes(core);
+        this.ships.plan(routes);
+        this.boats.plan(watersOf(core, routes.flatMap(({ tiles }) => tiles)));
+      }
       this.boatsFor = waters;
     }
     this.prepareLayers(world, depth, buildings, bounds, view, construction, trains.length > 0);
@@ -186,6 +203,7 @@ export class LifeRenderer {
     const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
     this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, peopleOpacity > 0 ? this.people : undefined);
     this.boats.step(this.waiting);
+    this.ships.step(this.waiting);
     if (peopleOpacity > 0) {
       if (this.plannedFor !== depth.revision) this.people.plan(pavementsOf(coreOf(world)));
       this.plannedFor = depth.revision;
@@ -204,6 +222,15 @@ export class LifeRenderer {
         return { ...turn.point(at), dir: turn.way(at.dir) };
       };
       drawBoat(this.layer(BOATS).writer, place, turn.way(WIND), boat.number, opacity * boatOpacity(boat, shareOf('winter', now.season)));
+    }
+    for (const ship of this.ships.ships) {
+      const seen = shipPlace(ship);
+      if (seen === null) continue;
+      const place = (behind: number) => {
+        const at = shipPlace(ship, behind)!;
+        return { ...turn.point(at), dir: turn.way(at.dir) };
+      };
+      drawShip(this.layer(isAtQuay(ship.route, seen) ? quayLayer(ship, turn, depth) : BOATS).writer, place, seen.wake, ship.number, opacity * seen.opacity);
     }
     const surface = surfaceOf(world);
     // Those on one road can hide each other.
@@ -304,7 +331,8 @@ export class LifeRenderer {
     }
     if (cityChanged) this.dustZ = dustZIndices(construction.clouds(), depth, buildings());
     for (const dust of construction.clouds()) used.add(this.dustZ.get(dust)!);
-    if (this.boats.boats.length > 0) used.add(BOATS);
+    if (this.boats.boats.length + this.ships.ships.length > 0) used.add(BOATS);
+    for (const ship of this.ships.ships) used.add(quayLayer(ship, turnOf(world), depth));
     for (const z of used) this.layer(z);
     for (const [z, layer] of this.layers) {
       if (used.has(z)) continue;

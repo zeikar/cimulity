@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
 import { World } from '../core/World';
 import * as landmarks from '../core/landmarks';
+import { workingHarbours } from '../core/harbour';
+import { coast } from '../core/testCoast';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
 import { MILESTONES } from '../core/milestones';
 import { isBuildingPowered } from '../core/PowerMap';
@@ -202,7 +204,8 @@ describe('what TileRenderer leaves alone is still right', () => {
     vi.spyOn(landmarks, 'landmarkReady').mockReturnValue(true);
     world.setMilestone(MILESTONES.length - 1);
     world.setMoney(20_000_000);
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
+    // Clicks at random hardly ever find a place for a harbour; the next test builds one.
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && tool !== Tool.HARBOUR);
     const done = new Set<Tool>();
     let switched = 0;
     for (let frame = 0; frame < 900; frame++) {
@@ -223,6 +226,35 @@ describe('what TileRenderer leaves alone is still right', () => {
     }
     expect([...done].sort()).toEqual([...tools].sort());
     expect(switched).toBeGreaterThan(20);
+  });
+
+  it.each([0, 1, 2, 3] as const)('when a harbour is built, its way to the sea closed, its road taken and it is torn down, seen from side %i', (direction) => {
+    const world = coast(SIZE, 16);
+    world.setMilestone(MILESTONES.length - 1);
+    world.setMoney(1_000_000);
+    const turn = new Turn(direction, SIZE, SIZE);
+    const city = seenFrom(world, turn);
+    const [seen, reference] = [viewer(city), viewer(city)];
+    const all = { terrain: { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE }, buildings: { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE } };
+    seen.render(all);
+    const quay = { x: 11, y: 16 }, below = { x: 11, y: 19 };
+    const steps = [[Tool.ROAD, { x: 4, y: 12 }, { x: 20, y: 12 }], [Tool.HARBOUR, quay], [Tool.TERRAIN_UP, below], [Tool.BULLDOZE, { x: 4, y: 12 }, { x: 20, y: 12 }], [Tool.TERRAIN_DOWN, below], [Tool.BULLDOZE, { x: 11, y: 14 }]] as const;
+    const working: number[] = [];
+    const pictures = steps.map(([tool, from, to = from]) => {
+      act(world, seen, () => {
+        const result = executeDrag(tool, from, to, world);
+        expect(result.changedTiles.length, tool).toBeGreaterThan(0);
+        working.push(workingHarbours(world).length);
+        return result;
+      }, turn);
+      seen.render(all);
+      reference.tiles.markDirty();
+      reference.render(all);
+      expect(seen.picture()).toEqual(reference.picture());
+      return JSON.stringify(seen.picture());
+    });
+    expect(pictures[1]).not.toBe(pictures[0]);
+    expect(working).toEqual([0, 1, 0, 0, 0, 0]);
   });
 
   it('while data views open and close over a city that grows, loses power and is rebuilt', () => {

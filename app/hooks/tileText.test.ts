@@ -336,15 +336,23 @@ describe('tileText on everything else', () => {
       ['botanical_garden', 'Botanical Garden', 'Every park in the city reaches 6 tiles instead of 4.'],
       ['sky_tower', 'Sky Tower', 'Within 12 tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.'],
     ] as const) {
-      const at = (connected: boolean) => tileText({ ...land, structure: { type, connected, rail: null, plant: null } }, 4);
+      const at = (connected: boolean) => tileText({ ...land, structure: { type, connected, rail: null, plant: null, ships: null } }, 4);
       expect(at(true)).toEqual({ note: 'Tile 29, 38', title, lines: [{ tone: 'plain', text: gives }], checks: null, facts: [{ label: 'Upkeep', value: 'none' }] });
       expect(at(false).lines).toEqual([{ tone: 'plain', text: gives }, { tone: 'plain', text: 'Dark at night: no road with power beside it.' }]);
     }
   });
 
+  it('says of a harbour what it gives, and what it still needs', () => {
+    const at = (connected: boolean, ships: boolean) => tileText({ ...land, structure: { type: 'harbour', connected, rail: null, plant: null, ships } }, 3).lines.map(({ text }) => text);
+    const gives = 'Within 10 tiles fully grown industry can grow denser on ordinary demand.';
+    expect(at(true, true)).toEqual([gives]);
+    expect(at(true, false)).toEqual(['No ship can reach it, so it does nothing. Open a way for them to the edge of the map, three tiles wide.', gives]);
+    expect(at(false, true)).toContain('Not connected. Put a road next to it.');
+  });
+
   it('says of a station whether rail joins it, once there is another one', () => {
     const at = (rail: NonNullable<TileInfo['structure']>['rail']) => {
-      const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail, plant: null } }, 3);
+      const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail, plant: null, ships: null } }, 3);
       return { more: lines.slice(1), facts };
     };
     const upkeep = { label: 'Upkeep', value: '600 a month' };
@@ -361,13 +369,13 @@ describe('tileText on everything else', () => {
 
   it('says what a plant makes and what the city uses of all of them', () => {
     const plant = { output: 400, city: { need: 1372, supply: 1600 } };
-    expect(tileText({ ...land, structure: { type: 'power_plant', connected: true, rail: null, plant } }, 3).facts).toEqual([
+    expect(tileText({ ...land, structure: { type: 'power_plant', connected: true, rail: null, plant, ships: null } }, 3).facts).toEqual([
       { label: 'Makes', value: '400 MW' }, { label: 'City uses', value: '1,372 of 1,600 MW' }, { label: 'Upkeep', value: '200 a month' },
     ]);
   });
 
   it('quotes the reach of each structure', () => {
-    const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true, rail: null, plant: null } }, milestone).lines[0].text;
+    const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true, rail: null, plant: null, ships: null } }, milestone).lines[0].text;
     expect(effect('power_plant')).toBe('Powers buildings beside every road connected to it. Homes within 4 tiles lose land value, most right beside it.');
     expect(effect('nuclear_plant')).toMatch(/ Homes within 8 tiles lose land value, most right beside it\.$/);
     expect(effect('solar_farm')).toBe('Powers buildings beside every road connected to it.');
@@ -376,7 +384,7 @@ describe('tileText on everything else', () => {
     for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away.');
     expect(effect('hospital', 4)).toMatch(/enough up to 27 tiles away\.$/);
     expect(effect('park')).toBe('Raises land value within 4 tiles, most right beside it. Buildings need high land value for levels 4 and 5.');
-    expect(tileText({ ...land, parkRadius: 6, structure: { type: 'park', connected: true, rail: null, plant: null } }, 4).lines[0].text).toMatch(/^Raises land value within 6 tiles,/);
+    expect(tileText({ ...land, parkRadius: 6, structure: { type: 'park', connected: true, rail: null, plant: null, ships: null } }, 4).lines[0].text).toMatch(/^Raises land value within 6 tiles,/);
     expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.');
   });
 });

@@ -4,6 +4,7 @@
  * track beside it, so tracks never branch.
  */
 
+import { quays } from '../core/harbour';
 import { RAIL_FROM } from '../core/milestones';
 import { canCarryTrack } from '../core/railway';
 import { isZoneType } from '../core/Tile';
@@ -51,7 +52,8 @@ export function trackWay(world: World, start: TileCoord, end: TileCoord): TrackW
     return cell % width === 0 ? -1 : cell - 1;
   };
   const around = (cell: number) => STEPS.map((step) => next(cell, step)).filter((n) => n !== -1);
-  const isOpen = (cell: number) => !isTrack(cell) && canCarryTrack(map.getTile(cell % width, Math.floor(cell / width))!.type);
+  const underQuays = new Set(quays(world).map(cellOf));
+  const isOpen = (cell: number) => !isTrack(cell) && !underQuays.has(cell) && canCarryTrack(map.getTile(cell % width, Math.floor(cell / width))!.type);
 
   /** How many old tracks lie beside each cell. */
   const beside = new Uint8Array(size);

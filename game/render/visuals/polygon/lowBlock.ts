@@ -56,6 +56,16 @@ const SIGNS: Record<Exclude<StructureType, 'park'>, Sign> = {
     }),
     { points: ring(4.2) },
   ],
+  // An anchor.
+  harbour: [
+    { points: ring(4.6).map(([x, y]) => [x, y - 13] as const) },
+    { points: ring(2).map(([x, y]) => [x, y - 13] as const), light: true },
+    { points: [[-1.6, -9.5], [1.6, -9.5], [1.6, 14], [-1.6, 14]] },
+    { points: [[-7, -6.5], [7, -6.5], [7, -3.7], [-7, -3.7]] },
+    { points: [...ring(16, 0.12, Math.PI - 0.12, 14), ...[...ring(12.4, 0.12, Math.PI - 0.12, 14)].reverse()] },
+    { points: [[11, 3.5], [17.5, -3.5], [19.5, 6]] },
+    { points: [[-11, 3.5], [-17.5, -3.5], [-19.5, 6]] },
+  ],
   water_tower: [{ points: [[0, -11], ...ring(6.2, -0.35, Math.PI + 0.35, 12).map(([x, y]) => [x, y + 3] as const)] }],
   hospital: [{ points: [[-4, -13], [4, -13], [4, -4], [13, -4], [13, 4], [4, 4], [4, 13], [-4, 13], [-4, 4], [-13, 4], [-13, -4], [-4, -4]] }],
   // A badge with a star.

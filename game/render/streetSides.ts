@@ -2,6 +2,7 @@
 
 import type { Frontage, Rect } from '../core/buildingFootprint';
 import { TileType } from '../core/Tile';
+import type { TileCoord } from '../types/coordinates';
 import { depthAxisFromFrontage } from '../core/zoneGrowth';
 import { turnOf, type CityView } from './cityView';
 
@@ -35,6 +36,8 @@ export function streetOf(world: CityView, rect: Rect, frontage?: Frontage): Stre
 /** The four sides of the picture, the one at the lower left first, in the order in which a quarter turn of the map brings them round. */
 export const SIDES = ['SW', 'NW', 'NE', 'SE'] as const;
 export type PictureSide = (typeof SIDES)[number];
+/** The side to which one step in the picture leads. */
+export const sideOf = ({ x, y }: TileCoord): PictureSide => (y > 0 ? 'SW' : x < 0 ? 'NW' : y < 0 ? 'NE' : 'SE');
 
 /**
  * Where in the picture the one front of a landmark is. It is a building with four different sides, so unlike a wall at a street its

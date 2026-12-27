@@ -87,6 +87,11 @@ export const FUSION = { hall: 0xf4f2ee, roof: 0xc9cfe0, ring: 0x8b93b8, ringDark
 /** Glass greener than that of the offices, and not so green that it would take the colour of a season. */
 export const LANDMARK = { glass: 0x93d5c8, glassDark: 0x5fb2a8, red: 0xe8604c, gold: 0xf2bf4a, lavender: 0xa78fd8, maple: 0xe2674f, door: 0x4d8f80 } as const;
 export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, leg: 0x98a4ae, slab: 0xd6d0c6 } as const;
+/** `lamp`: the heads of the masts, which shine at night. */
+export const HARBOUR = {
+  yard: 0xd8cfc4, joint: 0xbfb4a8, edge: 0xf2bf4a, rail: 0x8a8088, fender: 0x4a4048, wall: 0xf3e3c8, roof: 0x4f86b8, gate: 0x7aa5c8,
+  crane: 0xf08a3c, craneDark: 0xc96a2c, lamp: 0xfff0b8, containers: [0xe8604c, 0x5d93d4, 0xf6bf4a, 0x4fb0a8, 0xe9e4da, 0xb0615a],
+} as const;
 /** The Central Station and the gatehouses of the railway. */
 export const STATION = { wall: 0xeebf8b, roof: 0x7fb9ba, roofGlass: 0xb4dfe6, trim: 0xfdf3dd, clock: 0xfffaee, hand: 0x4a4250, glassLit: 0xffdc8e, glassDark: 0x6d8aa4, flag: 0xe8604c } as const;
 export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail: 0xf0eeee, buffer: 0xe25a45, post: 0x5a4f58 } as const;

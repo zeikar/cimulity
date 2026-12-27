@@ -8,7 +8,7 @@
 import { Tool } from './Tool';
 import { contains } from '../core/buildingFootprint';
 import { TileType, createTile, isZoneType } from '../core/Tile';
-import { SEA_LEVEL, MAX_ELEVATION, tileVertices, tilesTouchingVertex } from '../core/Terrain';
+import { SEA_LEVEL, MAX_ELEVATION, MIN_LAND_ELEVATION, tileVertices, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
 import type { World } from '../core/World';
@@ -17,6 +17,7 @@ import type { StructureType } from '../core/StructureMap';
 import { isLandmark, isStructureType, landmarksIn, structureFootprintSize } from '../core/StructureMap';
 import { landmarkProgress, landmarkReady } from '../core/landmarks';
 import { requiredMilestone } from '../core/milestones';
+import { harbourPlaces, harbourWay, quays, seaLanes } from '../core/harbour';
 import { gradeBuilding, gradeRoad, gradeLand, isStructuredCell } from './grading';
 
 function wouldBreakStructuredTile(
@@ -29,6 +30,7 @@ function wouldBreakStructuredTile(
   const map = world.getMap();
   for (const [tx, ty] of tilesTouchingVertex(vx, vy, terrain.getWidth(), terrain.getHeight())) {
     const tile = map.getTile(tx, ty);
+    if (isQuay(world, tx, ty)) return true;
     if (!tile || !isStructuredCell(world, tile, tx, ty)) continue;
     // One corner more could lift a bridge out of the water.
     if (world.isBridge(tx, ty)) return true;
@@ -41,11 +43,14 @@ function wouldBreakStructuredTile(
   return false;
 }
 
+/** The shore under the quay of a harbour. */
+const isQuay = (world: World, x: number, y: number) => world.isWater(x, y) && quays(world).some((cell) => cell.x === x && cell.y === y);
+
 /** Narrow union of the three placeable zone tile types. */
 type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
 
 /** Why a tile cannot take what the tool would put there. */
-export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | TrackRefusal;
+export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | 'shore' | TrackRefusal;
 /** Only trackWay (RailTool.ts) gives these: no way for a track, and not one tile, is refused. */
 type TrackRefusal = 'branch' | 'no-way' | 'one-station' | 'lone';
 
@@ -61,7 +66,7 @@ function classifyRoadTile(world: World, x: number, y: number): PlaceClassificati
   if (!tile) return 'off-map';
   if (tile.type === TileType.ROAD) return 'skip';
   if (isZoneType(tile.type)) return map.getBuildings().getBuildingAt(x, y) ? 'building' : 'zone';
-  return isStructureType(tile.type) ? 'building' : 'emit';
+  return isStructureType(tile.type) || isQuay(world, x, y) ? 'building' : 'emit';
 }
 
 function classifyZoneTile(
@@ -118,7 +123,7 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
     return { refused, ground: writes };
   }
   // A whole that fits or does not: a street, or one building, zone tile or park.
-  const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? structureFootprint(open[0], tool) : open);
+  const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? structureFootprint(open[0], tool) : open, tool === Tool.HARBOUR ? MIN_LAND_ELEVATION : undefined);
   if (misfit) refused.set(tool === Tool.ROAD ? misfit : open[0], 'slope');
   return { refused, ground: writes };
 }
@@ -231,7 +236,11 @@ function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], worl
   const type = tool === Tool.ROAD ? TileType.ROAD : ZONE_TILE[tool];
   const builds = tiles
     .filter((tile) => !refused.has(tile) && classifyTile(tool, world, tile.x, tile.y, tiles.length === 1) === 'emit')
-    .map(({ x, y }): ToolCommand => (type ? { kind: 'tile', x, y, tile: createTile(x, y, type) } : { kind: 'place-structure', x, y, structureType: tool as StructureType }));
+    .map(({ x, y }): ToolCommand => {
+      if (type) return { kind: 'tile', x, y, tile: createTile(x, y, type) };
+      const way = (tool === Tool.HARBOUR && harbourWay(world, { x, y }, seaLanes(world))) || undefined;
+      return { kind: 'place-structure', x, y, structureType: tool as StructureType, ...(way && { way }) };
+    });
   return ground.length === 0 ? builds : [{ kind: 'vertex-edit', direction: 'level', writes: ground }, ...builds];
 }
 
@@ -315,7 +324,8 @@ export function powerPlantFootprint(anchor: TileCoord): TileCoord[] {
  * tower, police station). Identical rules for every structure type — only the
  * footprint size, the unlocking milestone (via the type) and what a city must have earned for a landmark
  * differ — so all structure tools share one body to prevent drift. Only a park, and only one placed `alone`, takes zoned
- * land that no building stands on: a drag over a block must not eat its gardens by accident.
+ * land that no building stands on: a drag over a block must not eat its gardens by accident. `lanes` spares a caller with
+ * many places for a harbour to work out the way of the ships for each.
  */
 function classifyStructurePlacement(
   world: World,
@@ -323,6 +333,7 @@ function classifyStructurePlacement(
   y: number,
   type: StructureType,
   alone: boolean,
+  lanes?: Int32Array,
 ): 'emit' | Refusal {
   if (requiredMilestone(type) > world.getMilestone()) return 'locked';
   const map = world.getMap();
@@ -330,6 +341,8 @@ function classifyStructurePlacement(
   // Before any look at the ground, or its price would be named for what cannot be built.
   if (isLandmark(type) && (landmarksIn(structures.iterStructures()).includes(type) || !landmarkReady(type, landmarkProgress(map, structures)))) return 'locked';
   const cells = structureFootprint({ x, y }, type);
+  // Before anything that stands in the way: nobody is to clear land where no harbour can be.
+  if (type === 'harbour' && (cells.some((c) => world.isWater(c.x, c.y)) || !harbourWay(world, { x, y }, lanes ?? seaLanes(world)))) return 'shore';
   if (cells.some((c) => !map.getTile(c.x, c.y))) return 'off-map';
   const takesZones = alone && type === 'park';
   for (const { x: cx, y: cy } of cells) {
@@ -345,6 +358,31 @@ function classifyStructurePlacement(
   }
   if (cells.some((c) => world.isWater(c.x, c.y))) return 'water';
   return 'emit';
+}
+
+const canStand = (world: World, { x, y }: TileCoord, lanes: Int32Array): boolean =>
+  classifyStructurePlacement(world, x, y, 'harbour', true, lanes) === 'emit' && gradeBuilding(world, structureFootprint({ x, y }, 'harbour'), MIN_LAND_ELEVATION).misfits.size === 0;
+
+/** The anchors of all places where a harbour can be built now. */
+export function harbourSites(world: World): TileCoord[] {
+  const lanes = seaLanes(world);
+  return harbourPlaces(world, lanes).filter((place) => canStand(world, place, lanes));
+}
+
+/**
+ * The anchor that a pointer means: a harbour has no choice but to stand right at the shore, which few would hit to the tile. If one stands
+ * there already it is that one, or a double click would build two. Where all places near are taken, the nearest says what is in the way.
+ */
+export function harbourSiteNear(world: World, { x, y }: TileCoord): TileCoord | null {
+  const { w } = structureFootprintSize('harbour'), middle = (w - 1) / 2;
+  const away = (site: TileCoord) => Math.hypot(site.x + middle - x, site.y + middle - y);
+  const near = (sites: TileCoord[]) => sites.filter((site) => Math.max(Math.abs(site.x + middle - x), Math.abs(site.y + middle - y)) <= w).sort((a, b) => away(a) - away(b));
+  const lanes = seaLanes(world);
+  const places = near(harbourPlaces(world, lanes));
+  const free = places.find((place) => canStand(world, place, lanes));
+  const [standing] = near([...world.getStructureMap().iterStructures()].filter(({ type }) => type === 'harbour').map(({ anchor }) => anchor));
+  if (standing && (!free || away(standing) <= away(free))) return standing;
+  return free ?? places[0] ?? null;
 }
 
 function buildTerrainUpCommands(tiles: TileCoord[], world: World): ToolCommand[] {

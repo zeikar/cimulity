@@ -18,7 +18,7 @@ export interface Milestone {
   readonly centralStations?: number;
   /** Least number of landmarks standing to rise to this tier, of either kind. */
   readonly landmarks?: number;
-  /** The next tier waits for all of these. No landmark is among them, or it would wait for both, and no plant but the first: any other kind serves a city as well. */
+  /** The next tier waits for all of these. No landmark is among them, or it would wait for both, no plant but the first: any other kind serves a city as well, and no harbour, for which a map may have no place. */
   readonly unlocks: readonly StructureType[];
 }
 
@@ -36,6 +36,7 @@ const REQUIRED_MILESTONE: Record<StructureType, number> = {
   school: 1,
   park: 2,
   central_station: 3,
+  harbour: 3,
   botanical_garden: 4,
   sky_tower: 4,
 };
@@ -72,7 +73,7 @@ export const MILESTONES: readonly Milestone[] = [
   { name: 'Megacity', population: 8000, happiness: 0.75, centralStations: 5, landmarks: 1 },
 ].map((tier, index) => ({
   ...tier,
-  unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index && !isLandmark(type) && !(isPowerPlant(type) && kindOf(type) !== type)),
+  unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index && !isLandmark(type) && type !== 'harbour' && !(isPowerPlant(type) && kindOf(type) !== type)),
 }));
 
 export function isValidMilestone(n: unknown): n is number {
@@ -82,7 +83,7 @@ export function isValidMilestone(n: unknown): n is number {
 const kindsOf = (structures: Iterable<Structure>): ReadonlySet<StructureType> => new Set([...structures].map(({ type }) => kindOf(type)));
 
 /** Whether a building like this gives nothing until a road touches it. */
-export const worksThroughRoad = (type: StructureType): boolean => NEEDED_TO_GROW.includes(kindOf(type));
+export const worksThroughRoad = (type: StructureType): boolean => NEEDED_TO_GROW.includes(kindOf(type)) || type === 'harbour';
 
 /** Buildings the current tier unlocked that are not standing; the next tier waits for them. Empty at the last tier. */
 export function missingForNext(milestone: number, structures: Iterable<Structure>): StructureType[] {

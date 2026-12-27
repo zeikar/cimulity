@@ -3,6 +3,7 @@
 
 import type { BuildingType } from '@/game/core/Building';
 import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
+import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { PEOPLE_PER_MW, plantHarmRadius, plantOutput } from '@/game/core/powerPlants';
@@ -138,6 +139,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.SCHOOL]: service(Tool.SCHOOL, 'School'),
   [Tool.PARK]: building(Tool.PARK, 'Park', ({ landmarks }) => `Raises land value within ${landmarks.includes('botanical_garden') ? GARDEN_PARK_RADIUS : PARK_RADIUS} tiles.`),
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles.`, () => 'Fully grown buildings there can grow denser.'), short: 'Station' },
+  [Tool.HARBOUR]: building(Tool.HARBOUR, 'Harbour', () => `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`, () => 'Needs a straight shore that ships can reach.'),
   [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => `Parks then reach ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`), short: 'Garden' },
   [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),

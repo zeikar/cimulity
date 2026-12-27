@@ -2,6 +2,7 @@
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
+import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
@@ -86,6 +87,7 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number
   school: serviceEffect,
   park: (_, parks) => `Raises land value within ${parks} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
   central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
+  harbour: () => `Within ${HARBOUR_RADIUS} tiles fully grown industry can grow denser on ordinary demand.`,
   botanical_garden: () => `Every park in the city reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`,
   sky_tower: () => `Within ${SKY_TOWER_RADIUS} tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.`,
 };
@@ -169,7 +171,10 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
       return warn(`Not growing. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, building, needed, milestone)}`);
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
-    case 'density-demand': return plain(`Fully grown for now. It gets denser when demand is high, or near a Central Station${toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ' or the Sky Tower' : ''}.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
+    case 'density-demand': {
+      const near = ['a Central Station', ...(toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ['the Sky Tower'] : []), ...(type === 'industrial' ? ['a Harbour'] : [])];
+      return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
+    }
   }
 }
 
@@ -226,11 +231,12 @@ function stationLines(rail: NonNullable<TileInfo['structure']>['rail']): TileTex
   return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
 }
 
-function structureText({ type, connected, rail, plant }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
+function structureText({ type, connected, rail, plant, ships }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
   return {
     title: TOOL_INFO[type].name,
     lines: [
       ...(connected || WORKS_WITHOUT_ROAD.has(type) ? [] : [{ tone: 'warn' as const, text: 'Not connected. Put a road next to it.' }]),
+      ...(ships === false ? [{ tone: 'warn' as const, text: 'No ship can reach it, so it does nothing. Open a way for them to the edge of the map, three tiles wide.' }] : []),
       { tone: 'plain', text: STRUCTURE_EFFECTS[type](milestone, parks) },
       ...stationLines(rail),
       ...(isLandmark(type) && !connected ? [{ tone: 'plain' as const, text: 'Dark at night: no road with power beside it.' }] : []),

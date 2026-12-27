@@ -36,7 +36,7 @@ const WAKE_STEPS = 9;
 
 /** `place`: where the boat is, or the water some tiles behind it, in the tiles of the picture. `wind`: the way it blows there. `paint`: any whole number. */
 export function drawBoat(out: QuadWriter, place: (behind: number) => BoatPlace, wind: ScreenCoord, paint: number, opacity: number): void {
-  drawWake(out, place, opacity);
+  drawWake(out, place, opacity, LENGTH * 0.4, 0.07);
   const { x, y, dir } = place(0);
   // The sails stand out to the side away from the wind and the boat leans there, less and less until it turns through the wind.
   const lee = dir.x * wind.y - dir.y * wind.x;
@@ -128,11 +128,12 @@ export function drawBoat(out: QuadWriter, place: (behind: number) => BoatPlace, 
   for (const part of isBehind ? [sailor, sails] : [sails, sailor]) part();
 }
 
-function drawWake(out: QuadWriter, place: (behind: number) => BoatPlace, opacity: number): void {
+/** It begins `from` tiles behind the middle, with half the width `half`. */
+export function drawWake(out: QuadWriter, place: (behind: number) => BoatPlace, opacity: number, from: number, half: number): void {
   const line = Array.from({ length: WAKE_STEPS + 1 }, (_, i) => {
-    const { x, y, dir } = place(LENGTH * 0.4 + i * WAKE_STEP);
-    const half = 0.07 + 0.024 * i;
-    return { fade: 0.75 * (1 - i / WAKE_STEPS), points: WAKE.map(([side]) => fracToLocal(x - dir.y * side * half, y + dir.x * side * half, 0)) };
+    const { x, y, dir } = place(from + i * WAKE_STEP);
+    const wide = half + 0.024 * i;
+    return { fade: 0.75 * (1 - i / WAKE_STEPS), points: WAKE.map(([side]) => fracToLocal(x - dir.y * side * wide, y + dir.x * side * wide, 0)) };
   });
   for (let i = 1; i < line.length; i++) for (let j = 1; j < WAKE.length; j++) {
     const [near, far] = [line[i - 1], line[i]];

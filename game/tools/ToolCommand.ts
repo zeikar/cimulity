@@ -12,7 +12,7 @@
  * `ToolCommand`           — discriminated union of the above
  */
 
-import type { StructureType } from '../core/StructureMap';
+import type { StructureType, Way } from '../core/StructureMap';
 import type { VertexWrite } from '../core/Terrain';
 import type { Tile } from '../core/Tile';
 
@@ -44,6 +44,8 @@ export interface PlaceStructureCommand {
   /** NW anchor y */
   readonly y: number;
   readonly structureType: StructureType;
+  /** Of a harbour, see Structure. */
+  readonly way?: Way;
 }
 
 /**

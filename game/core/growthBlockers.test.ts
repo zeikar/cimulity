@@ -3,6 +3,7 @@ import { growthBlockers, unserved } from './growthBlockers';
 import type { GrowthBlocker } from './growthBlockers';
 import type { Building } from './Building';
 import { DENSITY_DEMAND_BAR } from './Demand';
+import * as harbour from './harbour';
 import { footprintCells } from './zoneGrowth';
 import { World, DAYS_PER_MONTH, ZONE_GROWTH_INTERVAL } from './World';
 import { TileType, createTile } from './Tile';
@@ -89,6 +90,19 @@ describe('growthBlockers', () => {
     expect(growthBlockers(world, home)).toEqual(['density-demand']);
     world.getStructureMap().addStructure({ type, anchor: { x: 0, y: 0 }, footprint: footprintCells({ x: 0, y: 0, w: side, h: side }) });
     expect(growthBlockers(world, home)).toEqual([]);
+  });
+
+  it('asks industry for no more demand near a harbour that works, but homes as before', () => {
+    const { world, home } = readyHome({ level: 5 });
+    vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0.1, commercial: 0.1, industrial: 0.1 });
+    const mine = world.getStructureMap().addStructure({ type: 'harbour', anchor: { x: 0, y: 0 }, footprint: footprintCells({ x: 0, y: 0, w: 3, h: 3 }) })!;
+    const near = vi.spyOn(harbour, 'workingHarbours').mockReturnValue([mine]);
+    expect(growthBlockers(world, home)).toEqual(['density-demand']);
+    world.getMap().setTile(5, 5, createTile(5, 5, TileType.ZONE_INDUSTRIAL));
+    const works: Building = { ...home, type: 'industrial' };
+    expect(growthBlockers(world, works)).toEqual([]);
+    near.mockReturnValue([]);
+    expect(growthBlockers(world, works)).toEqual(['density-demand']);
   });
 
   it('calls a building at its last level and density full whatever else it lacks, but abandoned first', () => {

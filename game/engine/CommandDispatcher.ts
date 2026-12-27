@@ -12,7 +12,7 @@ import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
-import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint } from '../tools';
+import { buildToolCommands, buildToolPreview, harbourSiteNear, isStructuredCell, layOut, structureFootprint } from '../tools';
 import { BRIDGE_COST, BRIDGE_UPKEEP, ROAD_COST, ROAD_UPKEEP, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
@@ -74,6 +74,8 @@ function pathForTool(
     case Tool.SKY_TOWER:
       // Drag collapses to a single click at the NW anchor.
       return [start];
+    case Tool.HARBOUR:
+      return [harbourSiteNear(world, start) ?? start];
     default:
       return [];
   }
@@ -255,6 +257,7 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
         type: cmd.structureType,
         footprint,
         anchor: { x: cmd.x, y: cmd.y },
+        ...(cmd.way && { way: cmd.way }),
       });
       // This branch should never fire: addStructure returned null despite classifier passing.
       // This can only happen if two place-structure commands overlap (the tool layer never produces that).

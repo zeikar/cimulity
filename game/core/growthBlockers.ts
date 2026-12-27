@@ -16,6 +16,7 @@ import { ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { lotBboxOf } from './buildingFootprint';
 import { canExtendStructure, hasFrontageRoadAccess, maxDensityForLot } from './zoneGrowth';
 import { isDowntown } from './downtown';
+import { isNear, workingHarbours } from './harbour';
 
 export type GrowthBlocker =
   | 'abandoned' | 'full' | 'road' | 'power' | 'shortage' | 'unpaid' | 'water'
@@ -59,6 +60,7 @@ export function growthBlockers(world: World, building: Building): GrowthBlocker[
   if (world.getLandValue().getValue(x, y) < landValueForNextStep(building.type, building.level)) blockers.push('land-value');
   const demand = world.getDemand()[building.type];
   if (demand <= GROWTH_DEMAND_THRESHOLD) blockers.push('demand');
-  else if (densifying && demand < DENSITY_DEMAND_BAR[building.type] && !isDowntown(world.getStructureMap(), x, y)) blockers.push('density-demand');
+  else if (densifying && demand < DENSITY_DEMAND_BAR[building.type] && !isDowntown(world.getStructureMap(), x, y)
+    && !(building.type === 'industrial' && isNear(workingHarbours(world), x, y))) blockers.push('density-demand');
   return blockers;
 }
