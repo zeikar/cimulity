@@ -22,7 +22,7 @@ const HALF_WAY = 0.13;
 const MARGIN = 0.07;
 const LONGEST = 1.2;
 /** Of one in a corner. */
-const SQUARE = 0.75;
+const SQUARE = 0.7;
 /** Anything smaller is a stripe. */
 const NARROWEST = 0.28;
 

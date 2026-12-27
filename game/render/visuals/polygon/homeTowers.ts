@@ -18,7 +18,7 @@ const STOREY = 12;
 type TowerStyle = { top: number; wall: number; roof: number; door: number; form: number; quarter: number; variant: number };
 
 /** [across, along] in tiles by class: slimmer than an office tower, so that a high one hides little. */
-const FOOT = [[0.62, 0.86], [0.64, 1.1], [0.98, 0.98], [1.03, 1.03], [1.03, 1.03]] as const;
+const FOOT = [[0.62, 0.86], [0.64, 1.1], [0.98, 0.98], [1.03, 1.03], [1.15, 1.15]] as const;
 
 /** What the towers of a lot stand on, the one behind first. A long lot has room for two. */
 export function towerFeet(w: number, h: number, flip: boolean): FracRect[] {
@@ -278,7 +278,7 @@ const TASTES: readonly Taste[] = [
       const hut = { x0: x - size * 1.3, y0: y - size * 1.3, x1: x + size * 0.7, y1: y + size * 0.7 };
       for (const w of both(k.box(hut, z, 8, WHITE, s.roof))) k.windows(w, 1, 6.5, 900, { ...WINDOWS, pitch: 9, fill: 0.6 });
       k.hip(hut, z + 8, 7, s.roof, 0.05);
-      edgeBushes(k, isRound ? inset(r, narrow(r) * 0.1) : r, z, 4.4);
+      edgeBushes(k, isRound ? inset(r, narrow(r) * 0.13) : r, z, 4.4);
     },
     terrace(k, r, z) {
       parapet(k, r, z, WHITE, LAWN);
