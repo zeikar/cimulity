@@ -136,14 +136,14 @@ function stationGain(more: number, { traffic, buildingsGain }: NonNullable<Actio
 }
 
 /** What can cost a fortune to build again, and there is no undo. */
-const DEAR: readonly StructureType[] = [...LANDMARKS, 'central_station'];
+const DEAR: readonly StructureType[] = [...LANDMARKS, 'central_station', 'airport'];
 
-/** "the Sky Tower", "a Central Station" or "2 Central Stations" for each kind of DEAR among what goes. */
+/** "the Sky Tower", "a Central Station", "an Airport" or "2 Central Stations" for each kind of DEAR among what goes. */
 function dearNames(removes: ActionPlan['removes']): string[] {
   return DEAR.flatMap((type) => {
     const n = removes.filter((kind) => kind === type).length;
     if (n === 0) return [];
-    return n > 1 ? count(n, TOOL_INFO[type].name) : `${isLandmark(type) ? 'the' : 'a'} ${TOOL_INFO[type].name}`;
+    return n > 1 ? count(n, TOOL_INFO[type].name) : `${isLandmark(type) ? 'the' : type === 'airport' ? 'an' : 'a'} ${TOOL_INFO[type].name}`;
   });
 }
 

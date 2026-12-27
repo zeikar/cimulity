@@ -205,8 +205,8 @@ describe('a plant of another kind', () => {
     expect(nuclear.gains).toEqual([]);
     expect(nuclear.served.size).toBe(buildings(world).length);
     const far = (tiles: Iterable<TileCoord>) => Math.max(...[...tiles].map(({ x, y }) => Math.max(NEAR.x - x, NEAR.y - y, x - NEAR.x - 2, y - NEAR.y - 2)));
-    expect(far(nuclear.around!)).toBe(8);
-    expect(planned(world, Tool.SOLAR_FARM, NEAR)!.around).toBeUndefined();
+    expect(far(nuclear.harmed!)).toBe(8);
+    expect(planned(world, Tool.SOLAR_FARM, NEAR)!.harmed).toBeUndefined();
   });
 });
 

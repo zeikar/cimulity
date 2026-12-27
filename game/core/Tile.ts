@@ -28,6 +28,7 @@ export enum TileType {
   SKY_TOWER = 'sky_tower',
   HARBOUR = 'harbour',
   FERRY_TERMINAL = 'ferry_terminal',
+  AIRPORT = 'airport',
 }
 
 /**

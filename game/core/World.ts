@@ -42,6 +42,7 @@ import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
+import { AIRPORT_RADIUS, workingAirports } from './airport';
 import { isNear, workingHarbours } from './harbour';
 import { visitorSpending } from './visitors';
 import { RailMap, splitRiders } from './railway';
@@ -240,6 +241,9 @@ export const HARBOUR_UPKEEP = 600;
 /** The same for a ferry terminal, which some 170 jobs in shops keep. */
 export const FERRY_TERMINAL_COST = 15_000;
 export const FERRY_TERMINAL_UPKEEP = 500;
+/** The same for an airport (5×5), again about a month's tax of the tier that unlocks it. */
+export const AIRPORT_COST = 80_000;
+export const AIRPORT_UPKEEP = 2_000;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
 /** The same for a bridge. A dam costs no more than a road, which is what it is good for. */
@@ -298,6 +302,8 @@ export function structureCost(type: StructureType, centralStations: number, land
       return HARBOUR_COST;
     case 'ferry_terminal':
       return FERRY_TERMINAL_COST;
+    case 'airport':
+      return AIRPORT_COST;
     case 'botanical_garden':
     case 'sky_tower':
       return LANDMARK_COST * 2 ** landmarks;
@@ -353,6 +359,8 @@ export function structureUpkeep(type: StructureType): number {
       return HARBOUR_UPKEEP;
     case 'ferry_terminal':
       return FERRY_TERMINAL_UPKEEP;
+    case 'airport':
+      return AIRPORT_UPKEEP;
     case 'botanical_garden':
     case 'sky_tower':
       return 0;
@@ -1497,6 +1505,7 @@ export class World {
       const hasPower = !isShort(powerUse(this));
       const canGrow = upkeepFunded && hasPower;
       const harbours = workingHarbours(this, 'harbour');
+      const airports = workingAirports(this);
 
       // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
       // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
@@ -1725,13 +1734,14 @@ export class World {
           // Density is a growth rung too, so it shares the freeze for want of money or power (`canGrow`).
           // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
           // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
-          // enough, and for industry within a harbour's, which is what they are for; they relax this
+          // enough, and for industry within a harbour's and shops within an airport's, which is what they are for; they relax this
           // one condition and no other.
           if (
             canGrow &&
             (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
               (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
-                (isDowntown(this.structures, door.x, door.y) || (existing.type === 'industrial' && isNear(harbours, door.x, door.y))))) &&
+                (isDowntown(this.structures, door.x, door.y) || (existing.type === 'industrial' && isNear(harbours, door.x, door.y)) ||
+                  (existing.type === 'commercial' && isNear(airports, door.x, door.y, AIRPORT_RADIUS))))) &&
             landValue >= landValueNeeded(existing.type, ZONE_MAX_LEVEL) &&
             existing.age >= DENSITY_COOLDOWN_INTERVALS &&
             existing.density < maxDensityForLot(lot, existing.frontage) &&

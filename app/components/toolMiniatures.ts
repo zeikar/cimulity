@@ -12,7 +12,7 @@ import { bladeShapes } from '@/game/render/visuals/polygon/plantBuildings';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  CIVIC_WINDOWS, FERRY, FIRE, FUSION, GLASSES, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
+  AIRPORT, CIVIC_WINDOWS, FERRY, FIRE, FUSION, GLASSES, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
   NUCLEAR, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
   STATION, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
@@ -271,6 +271,18 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     k.patch(cabin.sw, 0.06, 0.94, 3, 7, CAR_GLASS);
     k.patch(cabin.se, 0.1, 0.9, 3, 7, CAR_GLASS);
     k.prop(rect(0.22, 0.68, 0.4, 0.82), 19, 9, band, band);
+  },
+  [Tool.AIRPORT](k) {
+    const P = fracToLocal, { grass, runway, mark, liveries: [tail] } = AIRPORT;
+    ground(k, grass);
+    k.flat(rect(0, 0.3, 1, 0.92), 0, runway);
+    for (const x of [0.06, 0.42, 0.78]) k.flat(rect(x, 0.58, x + 0.18, 0.64), 0, mark);
+    k.poly([P(0.42, 0.5, 21), P(0.6, 0.5, 21), P(0.36, 0.06, 23), P(0.24, 0.06, 23)], CONCRETE);
+    k.poly([P(0.04, 0.5, 20), P(0.0, 0.5, 41), P(0.12, 0.5, 41), P(0.26, 0.5, 24)], tail);
+    k.poly([P(0.02, 0.5, 19), P(0.06, 0.5, 26), P(0.86, 0.5, 26), P(1, 0.5, 20), P(0.9, 0.5, 14), P(0.16, 0.5, 14)], WHITE);
+    k.poly([P(0.22, 0.5, 18.5), P(0.22, 0.5, 22.5), P(0.78, 0.5, 22.5), P(0.78, 0.5, 18.5)], CAR_GLASS);
+    k.poly([P(0.84, 0.5, 21), P(0.84, 0.5, 24.5), P(0.9, 0.5, 24.5), P(0.96, 0.5, 21)], DARK_INK);
+    k.poly([P(0.4, 0.5, 17), P(0.6, 0.5, 17), P(0.36, 0.98, 15), P(0.22, 0.98, 15)], WHITE);
   },
   [Tool.BOTANICAL_GARDEN](k) {
     const { glass, glassDark, gold } = LANDMARK;

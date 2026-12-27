@@ -176,7 +176,7 @@ describe('KeyboardHandler', () => {
   });
 
   /** The plants share a key, and so do the ports. */
-  const first = (tool: Tool) => (isPowerPlant(tool) ? Tool.POWER_PLANT : isHarbour(tool) ? Tool.HARBOUR : tool);
+  const first = (tool: Tool) => (isPowerPlant(tool) ? Tool.POWER_PLANT : isHarbour(tool) || tool === Tool.AIRPORT ? Tool.HARBOUR : tool);
 
   it('answers the letter that the toolbar shows for each tool', () => {
     new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });

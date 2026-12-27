@@ -72,6 +72,7 @@ function pathForTool(
     case Tool.HOSPITAL:
     case Tool.SCHOOL:
     case Tool.CENTRAL_STATION:
+    case Tool.AIRPORT:
     case Tool.BOTANICAL_GARDEN:
     case Tool.SKY_TOWER:
       // Drag collapses to a single click at the NW anchor.
@@ -112,9 +113,9 @@ function commandCost(cmd: ToolCommand, world: World): number {
   return BULLDOZE_COST;
 }
 
-/** Parks and stations raise land value themselves, the Botanical Garden through every park; some plants lower it. */
+/** Parks and stations raise land value themselves, the Botanical Garden through every park; some plants and an airport lower it. */
 function changesLandValue(type: StructureType): boolean {
-  return type === 'park' || type === 'central_station' || type === 'botanical_garden' || plantHarmRadius(type) > 0;
+  return type === 'park' || type === 'central_station' || type === 'botanical_garden' || type === 'airport' || plantHarmRadius(type) > 0;
 }
 
 function tileKey(x: number, y: number): string {

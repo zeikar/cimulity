@@ -2,7 +2,7 @@ import { requiredMilestone } from '../core/milestones';
 import { isStructureType } from '../core/StructureMap';
 import { Tool } from './Tool';
 
-/** The letter that chooses each tool, as the toolbar shows it. All plants share one, and all ports, see `toolForKey`. M is Mute; Escape also chooses Select. */
+/** The letter that chooses each tool, as the toolbar shows it. All plants share one, and so do the harbours and the airport, see `toolForKey`. M is Mute; Escape also chooses Select. */
 export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.SELECT]: 'S',
   [Tool.ROAD]: 'T',
@@ -23,6 +23,7 @@ export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.CENTRAL_STATION]: 'N',
   [Tool.HARBOUR]: 'I', // imports
   [Tool.FERRY_TERMINAL]: 'I',
+  [Tool.AIRPORT]: 'I',
   [Tool.BOTANICAL_GARDEN]: 'O', // orangery
   [Tool.SKY_TOWER]: 'Y',
   [Tool.RAIL]: 'V', // viaduct

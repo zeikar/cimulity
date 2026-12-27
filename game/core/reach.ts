@@ -8,8 +8,9 @@ import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { centralStations, isDowntown } from './downtown';
+import { AIRPORT_RADIUS, workingAirports } from './airport';
 import { isNear, workingHarbours } from './harbour';
-import { amenityScores, parkRadius, plantHarmScores, waterScores, workplaceLots, workplaceScores } from './LandValueMap';
+import { amenityScores, noiseScores, parkRadius, plantHarmScores, waterScores, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { propagateServiceCoverage } from './serviceCoveragePropagation';
@@ -37,8 +38,10 @@ export interface Reach {
   readonly served: ReadonlySet<number>;
   /** Only of a central station and the Sky Tower; see stationLand. */
   readonly fresh?: readonly Cell[];
-  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone; round a coal or nuclear plant, where homes lose land value. */
+  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone. */
   readonly around?: readonly Cell[];
+  /** The same where homes lose land value to something that also does good: an airport, or a coal or nuclear plant. */
+  readonly harmed?: readonly Cell[];
 }
 
 /** From where people walk to one of these central stations. A track changes no land value, so nothing gains. */
@@ -86,6 +89,15 @@ function compare(world: World, mine: Strength, others: Strength, harms = false, 
   return { harms, gains, shared, buildings, served };
 }
 
+/** With the buildings of one use alone. */
+function ofUse(world: World, reach: Reach, use: Building['type']): Reach {
+  const pick = (ids: ReadonlySet<number>) => new Set([...ids].filter((id) => world.getMap().getBuildings().getBuilding(id)!.type === use));
+  return { ...reach, buildings: pick(reach.buildings), served: pick(reach.served) };
+}
+
+const landWith = (world: World, harm: Float32Array): Cell[] =>
+  [...world.getMap().iterateTiles()].filter(({ x, y }) => harm[y * world.getMap().getWidth() + x] > 0 && !isOpenWater(world, x, y));
+
 /** What `own`, standing or planned, reaches; null for the Botanical Garden, which changes every park wherever it stands. */
 export function reachOfStructure(world: World, own: Structure): Reach | null {
   const map = world.getMap();
@@ -106,10 +118,12 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
     case 'ferry_terminal': {
       const [mine, theirs] = [[own], workingHarbours(world, type).filter(({ id }) => id !== own.id)]
         .map((group): Strength => (x, y) => Number(isNear(group, x, y)));
-      const reach = compare(world, mine, theirs);
-      const use = type === 'harbour' ? 'industrial' : 'commercial';
-      const ofUse = (ids: ReadonlySet<number>) => new Set([...ids].filter((id) => map.getBuildings().getBuilding(id)!.type === use));
-      return { ...reach, buildings: ofUse(reach.buildings), served: ofUse(reach.served) };
+      return ofUse(world, compare(world, mine, theirs), type === 'harbour' ? 'industrial' : 'commercial');
+    }
+    case 'airport': {
+      const [mine, theirs] = [[own], workingAirports(world).filter(({ id }) => id !== own.id)]
+        .map((group): Strength => (x, y) => Number(isNear(group, x, y, AIRPORT_RADIUS)));
+      return { ...ofUse(world, compare(world, mine, theirs), 'commercial'), harmed: landWith(world, noiseScores([own], width, map.getHeight())) };
     }
     case 'power_plant':
     case 'wind_turbine':
@@ -122,8 +136,8 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
         return (x: number, y: number) => supplied[y * width + x];
       });
       const harm = plantHarmRadius(type) === 0 ? null : plantHarmScores([own], width, map.getHeight());
-      const around = harm && [...map.iterateTiles()].filter(({ x, y }) => harm[y * width + x] > 0 && !isOpenWater(world, x, y));
-      return { ...compare(world, mine, theirs, false, ({ footprint }) => footprint), ...(around && { around }) };
+      const harmed = harm && landWith(world, harm);
+      return { ...compare(world, mine, theirs, false, ({ footprint }) => footprint), ...(harmed && { harmed }) };
     }
     case 'park':
     case 'central_station': {

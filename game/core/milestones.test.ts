@@ -16,12 +16,13 @@ function standing(types: readonly StructureType[]): Structure[] {
 }
 
 describe('MILESTONES', () => {
-  it('unlocks every StructureType in exactly one tier, but no landmark, no plant after the first and no harbour', () => {
-    const needed = ALL_TYPES.filter((type) => (!isPowerPlant(type) || type === 'power_plant') && !isHarbour(type));
+  it('unlocks every StructureType in exactly one tier, but no landmark, no plant after the first, no harbour and no airport', () => {
+    const needed = ALL_TYPES.filter((type) => (!isPowerPlant(type) || type === 'power_plant') && !isHarbour(type) && type !== 'airport');
     expect(MILESTONES.flatMap((m) => m.unlocks).sort()).toEqual([...needed].sort());
     for (const type of needed) expect(MILESTONES[requiredMilestone(type)].unlocks).toContain(type);
     // The next tier would wait for them, and a map may have no place for a harbour.
     for (const type of ['harbour', 'ferry_terminal'] as const) expect(requiredMilestone(type)).toBe(3);
+    expect(requiredMilestone('airport')).toBe(METROPOLIS);
     for (const type of LANDMARKS) expect(requiredMilestone(type)).toBe(METROPOLIS);
   });
 

@@ -982,6 +982,30 @@ describe('World.tick() — central station density', () => {
     expect(after(10, true, (world) => { for (let x = 0; x <= 24; x++) world.getTerrain().unsafeSetVertexHeight(x, 17, 1); })).toEqual([0, 0]);
   });
 
+  it('an airport within 16 tiles does it for shops alone, while a road touches it', () => {
+    const after = (distance: number, hasRoad = true) => {
+      const size = 32, y = SERVED_C.y + distance;
+      const world = new World(size, size, { regenerate: false });
+      seedServedCluster(world);
+      for (const [type, at] of [['industrial', SERVED_I], ['commercial', SERVED_C]] as const) {
+        world.getMap().getBuildings().addBuilding({
+          type, footprint: [at], anchor: at, level: ZONE_MAX_LEVEL, density: 0,
+          age: DENSITY_COOLDOWN_INTERVALS, abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: 1 },
+        });
+      }
+      world.getStructureMap().addStructure({ type: 'airport', anchor: { x: 4, y }, footprint: footprintCells({ x: 4, y, w: 5, h: 5 }) });
+      if (hasRoad) world.getMap().setTile(4, y - 1, createTile(4, y - 1, TileType.ROAD));
+      refresh(world);
+      const little = GROWTH_DEMAND_THRESHOLD + 0.01;
+      vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0, commercial: little, industrial: little });
+      for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+      return [SERVED_I, SERVED_C].map((at) => world.getMap().getBuildings().getBuildingAt(at.x, at.y)?.density);
+    };
+    expect(after(16)).toEqual([0, 1]);
+    expect(after(17)).toEqual([0, 0]);
+    expect(after(16, false)).toEqual([0, 0]);
+  });
+
   it('a city around a station densifies and no building ever flips between abandoned and occupied', () => {
     const world = new World(26, 26, { regenerate: false });
     world.setMilestone(3);

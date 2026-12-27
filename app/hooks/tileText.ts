@@ -2,6 +2,7 @@
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
+import { AIRPORT_RADIUS, NOISE_RADIUS } from '@/game/core/airport';
 import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { VISITOR_SPENDING } from '@/game/core/visitors';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
@@ -90,6 +91,7 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number
   central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
   harbour: () => `Within ${HARBOUR_RADIUS} tiles fully grown industry can grow denser on ordinary demand.`,
   ferry_terminal: () => `Ferries bring visitors, and now and then a cruise ship does. Every month they spend ${VISITOR_SPENDING} for each job in shops with power within ${HARBOUR_RADIUS} tiles. A shop near two terminals counts once.`,
+  airport: () => `Within ${AIRPORT_RADIUS} tiles fully grown shops can grow denser on ordinary demand, even into skyscrapers. Its noise takes land value from homes within ${NOISE_RADIUS} tiles, most right beside it.`,
   botanical_garden: () => `Every park in the city reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`,
   sky_tower: () => `Within ${SKY_TOWER_RADIUS} tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.`,
 };
@@ -105,13 +107,14 @@ function trafficLoss({ congestionPenalty }: TileInfo): string | null {
 /** What workplaces and water nearby do to this land, rounded to nearest: stored as 32-bit floats, a full step can be just below its percent. */
 const nearbyPercent = (share: number): string => neededPercent(Math.max(0.01, share));
 
-function nearbyFacts({ waterGain, shopGain, industryLoss, plantLoss }: TileInfo): TileText['facts'] {
+function nearbyFacts({ waterGain, shopGain, industryLoss, plantLoss, airportLoss }: TileInfo): TileText['facts'] {
+  const worst = Math.max(industryLoss, plantLoss, airportLoss);
+  const by = industryLoss === worst ? 'industry' : plantLoss === worst ? 'a power plant' : 'an airport';
   return [
     ...(waterGain > 0 ? [{ label: 'Gained from the shore', value: nearbyPercent(waterGain) }] : []),
     ...(shopGain > 0 ? [{ label: 'Gained from shops', value: nearbyPercent(shopGain) }] : []),
-    // Only the larger one counts, and two lines would read as their sum.
-    ...(industryLoss > 0 && industryLoss >= plantLoss ? [{ label: 'Lost to industry', value: nearbyPercent(industryLoss) }] : []),
-    ...(plantLoss > industryLoss ? [{ label: 'Lost to a power plant', value: nearbyPercent(plantLoss) }] : []),
+    // Only the largest one counts, and more lines would read as their sum.
+    ...(worst > 0 ? [{ label: `Lost to ${by}`, value: nearbyPercent(worst) }] : []),
   ];
 }
 
@@ -129,9 +132,11 @@ function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuil
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
-  // Where there are both, only the larger loss counts, so without it the other one is still there.
-  if (info.landValue + info.industryLoss - info.plantLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${nearbyPercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
-  if (info.landValue + info.plantLoss - info.industryLoss >= needed) {
+  // Only the largest of these losses counts, so without it the next one is still there.
+  const { industryLoss, plantLoss, airportLoss } = info;
+  if (info.landValue + industryLoss - Math.max(plantLoss, airportLoss) - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${nearbyPercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
+  if (info.landValue + airportLoss - Math.max(industryLoss, plantLoss) >= needed) return `The noise of an airport takes ${nearbyPercent(airportLoss)} of it: zone shops here instead.`;
+  if (info.landValue + plantLoss - Math.max(industryLoss, airportLoss) >= needed) {
     const tier = toolLockedUntil(Tool.WIND_TURBINE, milestone);
     return `A coal or nuclear plant nearby takes ${nearbyPercent(info.plantLoss)} of it: ${tier === null ? 'build a clean one instead' : `a clean one unlocks at ${tier}`}.`;
   }
@@ -174,7 +179,7 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
     case 'density-demand': {
-      const near = ['a Central Station', ...(toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ['the Sky Tower'] : []), ...(type === 'industrial' ? ['a Harbour'] : [])];
+      const near = ['a Central Station', ...(toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ['the Sky Tower'] : []), ...(type === 'industrial' ? ['a Harbour'] : []), ...(type === 'commercial' && toolLockedUntil(Tool.AIRPORT, milestone) === null ? ['an Airport'] : [])];
       return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
     }
   }

@@ -60,8 +60,8 @@ export class ReachRenderer {
   /**
    * `lineScale` widens the line on a map zoomed out. The reach is in tiles of core. A tint would change the colours of a data
    * view, so there nothing shows but in Traffic a line round the land where a station would be the first to halve it. It lies
-   * over the buildings: they are low there, and behind them it would be in pieces. So does the line of `around`, which has no tint
-   * to hold its pieces together.
+   * over the buildings: they are low there, and behind them it would be in pieces. So do the lines of `around` and `harmed`, which have no
+   * tint to hold their pieces together.
    */
   render(terrain: TerrainView, rev: number, lineScale: number, turn: Turn, view: DataView): void {
     const { reach } = this;
@@ -84,18 +84,21 @@ export class ReachRenderer {
       ];
     };
     const isTraffic = view === 'traffic';
-    const [gains, shared, around] = (isTraffic ? [reach.fresh ?? [], [], []] : [reach.gains, reach.shared, reach.around ?? []]).map((tiles) => tiles.map((tile) => turn.tile(tile)));
+    const [gains, shared, around, harmed] = (isTraffic ? [reach.fresh ?? [], [], [], []] : [reach.gains, reach.shared, reach.around ?? [], reach.harmed ?? []]).map((tiles) => tiles.map((tile) => turn.tile(tile)));
     for (const [tiles, alpha] of [[gains, GAINS_ALPHA], [shared, SHARED_ALPHA]] as const) {
       if (isTraffic || tiles.length === 0) continue;
       const mesh = quadMesh(tiles.map(corners), color);
       mesh.alpha = alpha;
       this.meshes.push(mesh);
     }
-    const loops = outlineLoops([...gains, ...shared, ...around]).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
-    for (const style of [EDGE, { color, width: LINE_WIDTH, alpha: 1 }]) {
-      for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });
+    // Each has its own line: the land that is harmed can lie in the middle of the land that gains.
+    for (const [tiles, lineColor] of [[[...gains, ...shared, ...around], color], [harmed, COLORS.harm]] as const) {
+      const loops = outlineLoops(tiles).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
+      for (const style of [EDGE, { color: lineColor, width: LINE_WIDTH, alpha: 1 }]) {
+        for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });
+      }
     }
-    if (isTraffic || around.length > 0) this.above.addChildAt(this.line, 0);
+    if (isTraffic || around.length + harmed.length > 0) this.above.addChildAt(this.line, 0);
     else this.container.addChild(...this.meshes, this.line);
   }
 

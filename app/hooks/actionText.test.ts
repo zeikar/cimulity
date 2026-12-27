@@ -51,6 +51,16 @@ describe('stripText', () => {
     expect(stripText(Tool.CENTRAL_STATION, short, plan(Tool.CENTRAL_STATION, { reason: 'zone', changes: 0 }), null)?.tone).toBe('bad');
   });
 
+  it('names an airport among what goes, and says before the click what its noise does', () => {
+    const removes = (kinds: ActionPlan['removes']) => stripText(Tool.BULLDOZE, NEW, plan(Tool.BULLDOZE, { cost: 2, removes: kinds }), null)?.text;
+    expect(removes(['airport'])).toContain('Removes Airport.');
+    expect(removes(['airport', 'residential'])).toContain('Removes 2 buildings, an Airport too.');
+    const { text, mouseText, touchHint } = stripText(Tool.AIRPORT, { ...NEW, milestone: 4 }, plan(Tool.AIRPORT, { cost: 80_000 }), null)!;
+    expect(text).toBe('Airport 80,000, then 2,000 a month. Shops within 16 tiles can grow denser.');
+    expect(mouseText).toBe('Homes within 6 tiles lose land value.');
+    expect(`${text} ${touchHint}`.length).toBeLessThanOrEqual(119);
+  });
+
   it('says what a place for a harbour needs', () => {
     expect(stripText(Tool.HARBOUR, { ...NEW, milestone: 3, money: 64_000 }, plan(Tool.HARBOUR, { reason: 'shore', changes: 0 }), null)).toMatchObject({ tone: 'bad', text: expect.stringContaining('A harbour needs a straight shore, and open water from there to the edge of the map for its ships.') });
   });
@@ -290,7 +300,7 @@ describe('stripText', () => {
       return strip(planAction(tool, at, at, world));
     };
     const throughRoads = TOOLS.filter((tool) => look(tool, 7)?.text.endsWith('No road touches it here.'));
-    expect(throughRoads).toEqual([Tool.POWER_PLANT, Tool.WIND_TURBINE, Tool.SOLAR_FARM, Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
+    expect(throughRoads).toEqual([Tool.POWER_PLANT, Tool.WIND_TURBINE, Tool.SOLAR_FARM, Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.AIRPORT]);
     for (const tool of throughRoads) expect(look(tool, 6)?.tone, tool).toBe('plain');
     // Its south edge touches the road from here, although the tile under the pointer does not.
     expect(look(Tool.POLICE_STATION, 3)?.tone).toBe('plain');

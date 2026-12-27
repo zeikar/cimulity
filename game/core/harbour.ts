@@ -115,8 +115,8 @@ export function workingHarbours(world: World, only?: HarbourType): Structure[] {
   return harbours.filter((harbour) => touchesRoad(world.getMap(), harbour.footprint) && hasShips(world, harbour, lanes));
 }
 
-export function isNear(harbours: readonly Structure[], x: number, y: number): boolean {
-  return harbours.some(({ footprint }) => footprint.some((cell) => Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) <= HARBOUR_RADIUS));
+export function isNear(structures: readonly Structure[], x: number, y: number, radius = HARBOUR_RADIUS): boolean {
+  return structures.some(({ footprint }) => footprint.some((cell) => Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) <= radius));
 }
 
 /** The shore under a quay, where no road, track or terrain tool may go. */

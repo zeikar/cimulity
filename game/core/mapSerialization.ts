@@ -62,12 +62,13 @@ export function structureTileType(type: StructureType): TileType {
     case 'sky_tower': return TileType.SKY_TOWER;
     case 'harbour': return TileType.HARBOUR;
     case 'ferry_terminal': return TileType.FERRY_TERMINAL;
+    case 'airport': return TileType.AIRPORT;
   }
 }
 
 /** All tile types that belong exclusively to a structure footprint; used by orphan-tile sweep.
  *  Must stay in sync with structureTileType() — every StructureType must have its tile here. */
-const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WIND_TURBINE, TileType.SOLAR_FARM, TileType.NUCLEAR_PLANT, TileType.FUSION_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER, TileType.HARBOUR, TileType.FERRY_TERMINAL]);
+const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WIND_TURBINE, TileType.SOLAR_FARM, TileType.NUCLEAR_PLANT, TileType.FUSION_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER, TileType.HARBOUR, TileType.FERRY_TERMINAL, TileType.AIRPORT]);
 
 const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
 
@@ -337,8 +338,8 @@ function validateStructuresArray(
     if (!footprint.some((c) => c.x === ax && c.y === ay)) return null;
 
     // Footprint must be canonical NW-anchored rectangle AND exactly the size for this type.
-    if (!isCanonicalFootprintRect(footprint, { x: ax, y: ay })) return null;
     const { w: sw, h: sh } = structureFootprintSize(e.type);
+    if (!isCanonicalFootprintRect(footprint, { x: ax, y: ay }, Math.max(sw, sh))) return null;
     const maxX = Math.max(...footprint.map((c) => c.x));
     const maxY = Math.max(...footprint.map((c) => c.y));
     if (maxX - ax + 1 !== sw || maxY - ay + 1 !== sh) return null;

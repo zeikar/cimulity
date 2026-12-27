@@ -94,6 +94,8 @@ export const HARBOUR = {
 } as const;
 /** The ferry terminal and its lighthouse. */
 export const FERRY = { yard: 0xe9dcc6, joint: 0xd3c3aa, edge: 0xfaf4e6, wall: 0xfaf4e6, roof: 0x52b0b4, glass: 0x9fd6e6, frame: 0xfdf8ee, light: 0xfaf4e6, band: 0xe8604c, lamp: 0xffe58a, coach: 0x5d93d4, flags: [0xe8604c, 0xf6bf4a, 0x4fb0a8] } as const;
+/** The airport, and the tails of its planes. */
+export const AIRPORT = { grass: 0xa9cf6b, tarmac: 0xb9b6b4, runway: 0x7d7a80, pavement: 0xe6dccb, mark: 0xfaf6ee, line: 0xf2cf5a, wall: 0xf8f1e4, roof: 0x6f9fce, glass: 0x9fd0e8, frame: 0xfdf8ee, lamp: 0xffe58a, liveries: [0xe8604c, 0x5d93d4, 0xf6bf4a, 0x4fb0a8] } as const;
 /** The Central Station and the gatehouses of the railway. */
 export const STATION = { wall: 0xeebf8b, roof: 0x7fb9ba, roofGlass: 0xb4dfe6, trim: 0xfdf3dd, clock: 0xfffaee, hand: 0x4a4250, glassLit: 0xffdc8e, glassDark: 0x6d8aa4, flag: 0xe8604c } as const;
 export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail: 0xf0eeee, buffer: 0xe25a45, post: 0x5a4f58 } as const;

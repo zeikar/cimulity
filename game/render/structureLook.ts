@@ -17,13 +17,13 @@ import { parkJoins, parkPlan, type ParkPlan } from './visuals/polygon/decoration
 export type Placed = Pick<Structure, 'id' | 'type' | 'anchor' | 'way'>;
 
 /** What the look depends on beside the type and the variant. */
-export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower; /** Where a harbour has its quay. */ water?: PictureSide }
+export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower; /** Where a harbour has its quay. */ water?: PictureSide; /** Where an airport has its terminal. */ terminal?: PictureSide }
 
 /** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
 const VARIANTS = 4;
 
-export const lookOf = ({ street, ground, landmark, tower, water }: Place): string =>
-  (water ? water : ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : street);
+export const lookOf = ({ street, ground, landmark, tower, water, terminal }: Place): string =>
+  (water ? water : terminal ? terminal : ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : street);
 
 /** A landmark has the lamps of the first one, which stay on until the morning. */
 export const variantOf = ({ id }: Placed, { ground, landmark }: Place): number => (ground || landmark ? 0 : id % VARIANTS);
@@ -43,6 +43,7 @@ export function placeOf(world: CityView, structure: Placed, isPark = standingPar
   const rect = { ...structure.anchor, ...structureFootprintSize(structure.type) };
   if (isLandmark(structure.type)) return { street: 'away', landmark: { front: frontOf(world, rect), dark: !hasPowerBeside(world.getPowerMap(), rect) } };
   if (structure.type === 'central_station') return { street: streetOf(world, rect), tower: towerOf(structure, world.getStructureMap().iterStructures()) };
+  if (structure.type === 'airport') return { street: 'away', terminal: frontOf(world, rect) };
   if (isHarbour(structure.type)) return { street: 'away', water: sideOf(turnOf(world).way(wayOf(structure))) };
   return { street: SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect) };
 }

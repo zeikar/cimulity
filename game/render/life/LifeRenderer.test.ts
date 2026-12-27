@@ -2,7 +2,10 @@ import { Container } from 'pixi.js';
 import { expect, it, vi } from 'vitest';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
+import { footprintCells } from '../../core/zoneGrowth';
+import { seenFrom } from '../cityView';
 import { DepthOrder } from '../depthOrder';
+import { Turn } from '../turn';
 import { TRAIN } from '../visuals/style/buildingColors';
 import { LAMPLIGHT, NOON, daylightAt, times } from '../visuals/style/daylight';
 import { SUMMER } from '../visuals/style/seasons';
@@ -48,6 +51,26 @@ it('plans the boats again when a bridge comes or goes, and not for another road'
   expect([plansAfter(1, 1, TileType.ROAD), plansAfter(2, 1, TileType.ROAD), plansAfter(4, 4, TileType.ROAD), plansAfter(4, 4, TileType.GRASS)]).toEqual([1, 1, 2, 3]);
   life.destroy();
   vi.restoreAllMocks();
+});
+
+it('has every layer ready before a plane needs it, whatever side the airport is seen from', () => {
+  const world = new World(24, 24, { regenerate: false });
+  world.getStructureMap().addStructure({ type: 'airport', anchor: { x: 9, y: 9 }, footprint: footprintCells({ x: 9, y: 9, w: 5, h: 5 }) });
+  world.getMap().setTile(11, 14, createTile(11, 14, TileType.ROAD));
+  const all = { minX: 0, minY: 0, maxX: 23, maxY: 23 };
+  for (const direction of [0, 1, 2, 3] as const) {
+    const seen = seenFrom(world, new Turn(direction, 24, 24)), depth = new DepthOrder(), container = new Container();
+    depth.update(seen);
+    const life = new LifeRenderer(container);
+    const layers = Array.from({ length: 900 }, () => {
+      life.render(seen, depth, () => [], { terrain: all, buildings: all }, { left: -800, right: 800, top: 0, bottom: 900, zoom: 1 }, 0.1, 1, new Construction(), [], false, { hour: 12, season: SUMMER });
+      return container.children.length;
+    });
+    expect(new Set(layers).size).toBe(1);
+    // One on the ground of the airport and one for the sky.
+    expect(layers[0]).toBeGreaterThanOrEqual(2);
+    life.destroy();
+  }
 });
 
 it('dims what moves with the ground, but no lamp of a car, and lights the windows of a train with the streets', () => {

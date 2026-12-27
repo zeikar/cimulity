@@ -72,7 +72,7 @@ export type EmptyZoneState = 'road' | 'power' | 'slope' | 'shortage' | 'demand' 
  * Readout for the SELECT-tool panel.
  *
  * WHICH CELL a field describes depends on its kind, mirroring the split World.tick gates on.
- * The GRADED fields (`landValue`, `congestionPenalty`, `industryLoss`, `plantLoss`, `shopGain`, `waterGain`, `amenityGain`, and the four
+ * The GRADED fields (`landValue`, `congestionPenalty`, `industryLoss`, `plantLoss`, `airportLoss`, `shopGain`, `waterGain`, `amenityGain`, and the four
  * `*Coverage` / `*Covered` pairs) are read at the STREET CORNER of the building (`doorOf`) when one occupies the tile,
  * because that is the cell the growth gates evaluate, and at the clicked cell otherwise. `powered` / `watered`
  * do NOT follow that rule: a building has them if any footprint cell does, everything else
@@ -106,8 +106,9 @@ export interface TileInfo {
   readonly congestionPenalty: number;
   /** Land value that nearby industry takes, and that nearby shops add; same unit, 0 on commercial and industrial zones. */
   readonly industryLoss: number;
-  /** The same of a coal or nuclear plant; only the stronger of the two takes any. */
+  /** The same of a coal or nuclear plant, and of an airport; only the strongest of the three takes any. */
   readonly plantLoss: number;
+  readonly airportLoss: number;
   readonly shopGain: number;
   /** Land value that water nearby adds to what parks and stations give. */
   readonly waterGain: number;
@@ -285,6 +286,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     congestionPenalty: world.getLandValue().getCongestionPenalty(gradedCoord.x, gradedCoord.y),
     industryLoss: world.getLandValue().getIndustryLoss(gradedCoord.x, gradedCoord.y),
     plantLoss: world.getLandValue().getPlantLoss(gradedCoord.x, gradedCoord.y),
+    airportLoss: world.getLandValue().getAirportLoss(gradedCoord.x, gradedCoord.y),
     shopGain: world.getLandValue().getShopGain(gradedCoord.x, gradedCoord.y),
     waterGain: world.getLandValue().getWaterGain(gradedCoord.x, gradedCoord.y),
     amenityGain: world.getLandValue().getAmenityGain(gradedCoord.x, gradedCoord.y),

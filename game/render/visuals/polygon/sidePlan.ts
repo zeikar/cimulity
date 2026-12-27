@@ -1,15 +1,14 @@
 /**
  * Of a building with four different sides, which does not turn towards the viewer: a turn of the map walks round it. It is planned
- * in its own tiles, 0..3 both ways, with the front at y = 3. Pure.
+ * in its own tiles, 0..`size` both ways, with the front at y = `size`. Pure.
  */
 
 import { SIDES, type PictureSide } from '@/game/render/streetSides';
 import type { Axis, Wall, Walls } from './buildingKit';
 import { fracToLocal, type FracRect, type Point } from './massingGeometry';
 
-/** Tiles along each side. */
+/** Tiles along each side of all but the airport. */
 export const SQUARE = 3;
-const MIDDLE = SQUARE / 2;
 
 export type PlanSide = 'front' | 'left' | 'back' | 'right';
 /** As SIDES: the order in which a quarter turn takes each to the place of the next one. */
@@ -20,15 +19,17 @@ export const rect = (x0: number, y0: number, x1: number, y1: number): FracRect =
 /** From the plan of such a building to the picture. */
 export class Plan {
   private readonly quarters: number;
+  private readonly middle: number;
 
-  constructor(front: PictureSide) {
+  constructor(front: PictureSide, size = SQUARE) {
     this.quarters = SIDES.indexOf(front);
+    this.middle = size / 2;
   }
 
   at(x: number, y: number): [number, number] {
-    let [dx, dy] = [x - MIDDLE, y - MIDDLE];
+    let [dx, dy] = [x - this.middle, y - this.middle];
     for (let i = 0; i < this.quarters; i++) [dx, dy] = [-dy, dx];
-    return [MIDDLE + dx, MIDDLE + dy];
+    return [this.middle + dx, this.middle + dy];
   }
 
   rect({ x0, y0, x1, y1 }: FracRect): FracRect {

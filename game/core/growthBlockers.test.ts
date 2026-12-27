@@ -3,6 +3,7 @@ import { growthBlockers, unserved } from './growthBlockers';
 import type { GrowthBlocker } from './growthBlockers';
 import type { Building } from './Building';
 import { DENSITY_DEMAND_BAR } from './Demand';
+import * as airport from './airport';
 import * as harbour from './harbour';
 import { footprintCells } from './zoneGrowth';
 import { World, DAYS_PER_MONTH, ZONE_GROWTH_INTERVAL } from './World';
@@ -103,6 +104,22 @@ describe('growthBlockers', () => {
     expect(growthBlockers(world, works)).toEqual([]);
     near.mockReturnValue([]);
     expect(growthBlockers(world, works)).toEqual(['density-demand']);
+  });
+
+  it('asks shops for no more demand near an airport that works, but homes and industry as before', () => {
+    const { world, home } = readyHome({ level: 5 });
+    vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0.1, commercial: 0.1, industrial: 0.1 });
+    const mine = world.getStructureMap().addStructure({ type: 'airport', anchor: { x: 0, y: 0 }, footprint: footprintCells({ x: 0, y: 0, w: 5, h: 5 }) })!;
+    const near = vi.spyOn(airport, 'workingAirports').mockReturnValue([mine]);
+    const as = (type: 'commercial' | 'industrial', tile: TileType) => {
+      world.getMap().setTile(5, 5, createTile(5, 5, tile));
+      return growthBlockers(world, { ...home, type });
+    };
+    expect(growthBlockers(world, home)).toEqual(['density-demand']);
+    expect(as('industrial', TileType.ZONE_INDUSTRIAL)).toEqual(['density-demand']);
+    expect(as('commercial', TileType.ZONE_COMMERCIAL)).toEqual([]);
+    near.mockReturnValue([]);
+    expect(as('commercial', TileType.ZONE_COMMERCIAL)).toEqual(['density-demand']);
   });
 
   it('calls a building at its last level and density full whatever else it lacks, but abandoned first', () => {

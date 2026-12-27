@@ -204,8 +204,8 @@ describe('what TileRenderer leaves alone is still right', () => {
     vi.spyOn(landmarks, 'landmarkReady').mockReturnValue(true);
     world.setMilestone(MILESTONES.length - 1);
     world.setMoney(20_000_000);
-    // Clicks at random hardly ever find a place for a harbour; the next test builds one.
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && tool !== Tool.HARBOUR && tool !== Tool.FERRY_TERMINAL);
+    // Clicks at random hardly ever find a place for a harbour or an airport; the next tests build them.
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && tool !== Tool.HARBOUR && tool !== Tool.FERRY_TERMINAL && tool !== Tool.AIRPORT);
     const done = new Set<Tool>();
     let switched = 0;
     for (let frame = 0; frame < 900; frame++) {
@@ -255,6 +255,30 @@ describe('what TileRenderer leaves alone is still right', () => {
     });
     expect(pictures[1]).not.toBe(pictures[0]);
     expect(working).toEqual([0, 1, 0, 0, 0, 0]);
+  });
+
+  it.each([0, 1, 2, 3] as const)('when an airport is built, turns to another road and is torn down, seen from side %i', (direction) => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    world.setMilestone(MILESTONES.length - 1);
+    world.setMoney(1_000_000);
+    const turn = new Turn(direction, SIZE, SIZE);
+    const [seen, reference] = [viewer(seenFrom(world, turn)), viewer(seenFrom(world, turn))];
+    const all = { terrain: { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE }, buildings: { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE } };
+    seen.render(all);
+    const steps = [[Tool.AIRPORT, { x: 10, y: 10 }], [Tool.ROAD, { x: 15, y: 12 }], [Tool.BULLDOZE, { x: 15, y: 12 }], [Tool.ROAD, { x: 12, y: 9 }], [Tool.BULLDOZE, { x: 14, y: 14 }]] as const;
+    const pictures = steps.map(([tool, at]) => {
+      act(world, seen, () => {
+        const result = executeClick(tool, at, world);
+        expect(result.changedTiles.length, tool).toBeGreaterThan(0);
+        return result;
+      }, turn);
+      seen.render(all);
+      reference.tiles.markDirty();
+      reference.render(all);
+      expect(seen.picture()).toEqual(reference.picture());
+      return JSON.stringify(seen.picture());
+    });
+    expect(new Set(pictures).size).toBe(steps.length);
   });
 
   it('while data views open and close over a city that grows, loses power and is rebuilt', () => {
