@@ -30,7 +30,7 @@ export type ZoneLook = {
   variant: number;
   /** Only of shops that `canHaveTrade`. */
   trade?: Trade;
-  /** The way the street runs in the picture. Only of homes that turn their gables to it. */
+  /** The way the street runs in the picture. Only of homes that turn their gables to it, and of shops that have their court there. */
   street?: Axis;
   condition: Condition;
 };

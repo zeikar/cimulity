@@ -6,7 +6,8 @@ import { LAMP_GLASS, METAL_DARK, POOL, WHITE, WOOD, WOOD_DARK } from '../style/s
 import { LIGHT, inShade } from '../style/tone';
 import type { FracRect, Point } from './massingGeometry';
 import { MAST, SHOP_FLOOR, floors, shopFront, styleOf, type Style } from './offices';
-import { longAxis, lot, onAxis, onCircle, parapet, rectOnAxis, split } from './recipeParts';
+import { longAxis, onAxis, onCircle, parapet, rectOnAxis, split } from './recipeParts';
+import { furnishCourt, siteOf } from './shopCourts';
 import type { Trade, ZoneLook } from './zoneLooks';
 
 const [RED, TEAL, GOLD, BLUE] = SIGNS;
@@ -14,11 +15,13 @@ const [RED, TEAL, GOLD, BLUE] = SIGNS;
 const MEDIUM = 6;
 
 export function tradeShop(k: BuildingKit, look: ZoneLook, trade: Trade): void {
-  RECIPES[trade](k, lot(look.w, look.h, 0.12), look.density === 1 ? MEDIUM : look.level, styleOf(look));
+  const { body, court } = siteOf(look);
+  RECIPES[trade](k, body, look.density === 1 ? MEDIUM : look.level, styleOf(look));
+  if (court) furnishCourt(k, court, look.variant);
 }
 
 /** What tells the trade over the roofs of the neighbours is larger on a large lot. */
-const sizeOn = (r: FracRect): number => Math.min(1.7, Math.min(r.x1 - r.x0, r.y1 - r.y0) / 0.76);
+const sizeOn = (r: FracRect): number => Math.max(1, Math.min(1.7, Math.min(r.x1 - r.x0, r.y1 - r.y0) / 0.76));
 
 type Recipe = (k: BuildingKit, r: FracRect, level: number, style: Style) => void;
 

@@ -148,7 +148,7 @@ const wallRect = (w: Wall, u0: number, u1: number, z0: number, z1: number): Poin
   w.at(u0, z0),
 ];
 
-const circle = (c: Point, rx: number, ry: number, n: number): Point[] =>
+export const circle = (c: Point, rx: number, ry: number, n: number): Point[] =>
   Array.from({ length: n }, (_, i) => {
     const angle = (i / n) * 2 * Math.PI;
     return { x: c.x + Math.cos(angle) * rx, y: c.y + Math.sin(angle) * ry };

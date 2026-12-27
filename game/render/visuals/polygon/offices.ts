@@ -1,6 +1,6 @@
 /** Recipes for shops and offices: much glass in the colour of the quarter, flat or sloping roofs, a striped awning at the street. Pure. */
 
-import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
+import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Side, type Wall, type Walls } from './buildingKit';
 import {
   BINS, DECK, GLASSES, GLASS_FRAMES, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
 } from '../style/buildingColors';
@@ -9,6 +9,7 @@ import { LIGHT, glassInShade, inShade } from '../style/tone';
 import { SHOP_YARD } from '../style/yardColors';
 import { massingBoxFaces, type FracRect, type Point } from './massingGeometry';
 import { ROUND_WALLS, longAxis, lot, onAxis, onCircle, parapet, rectOnAxis, split } from './recipeParts';
+import { furnishCourt, siteOf, table, type Site } from './shopCourts';
 import { silhouetteTopPx, type ZoneLook } from './zoneLooks';
 
 const [UNIT_WALL, UNIT_ROOF] = ROOF_UNIT;
@@ -84,11 +85,15 @@ export function styleOf(look: ZoneLook): Style {
 }
 
 export function shops(k: BuildingKit, look: ZoneLook): void {
-  const { level, density, w, h, form } = look;
+  const { level, density, w, h, form, variant } = look;
   const style = styleOf(look);
-  const base = lot(w, h, 0.12);
-  if (level === 1) KIOSKS[form](k, base, style);
-  else office(k, base, level, density, style);
+  if (level === 1) {
+    KIOSKS[form](k, lot(w, h, 0.12), style);
+    return;
+  }
+  const site = siteOf(look);
+  office(k, site, level, density, style);
+  if (site.court) furnishCourt(k, site.court, variant);
 }
 
 // ---- level 1: one floor ----
@@ -110,8 +115,7 @@ const KIOSKS: readonly Kiosk[] = [
     k.flat(terrace, 0, SHOP_YARD.light);
     for (const t of [0.28, 0.74]) {
       const [x, y] = axis === 'x' ? [(terrace.x0 + terrace.x1) / 2, r.y0 + (r.y1 - r.y0) * t] : [r.x0 + (r.x1 - r.x0) * t, (terrace.y0 + terrace.y1) / 2];
-      k.line([k.point(x, y, 0), k.point(x, y, 9)], WOOD_DARK, 1.5);
-      k.round(x, y, [[7, 0.13, s.sign], [11.5, 0.012, 0]], s.sign, 6);
+      table(k, x, y, s.sign);
     }
   },
   // Round pavilion, with a porch at the street.
@@ -150,31 +154,40 @@ const KIOSKS: readonly Kiosk[] = [
 
 // ---- levels 2 to 5 and Medium ----
 
-function office(k: BuildingKit, base: FracRect, level: number, density: number, style: Style): void {
+function office(k: BuildingKit, { body: base, wing }: Site, level: number, density: number, style: Style): void {
   if (density === 0) {
-    massing(k, base, 0, level, style);
+    massing(k, base, 0, level, style, wing);
     return;
   }
-  // Medium: any of the forms on a base that fills the lot.
+  // Medium: any of the forms on a base.
   const baseH = 27;
   const walls = k.box(base, 0, baseH, style.wall, style.roof);
-  shopFront(k, walls, SHOP_FLOOR, style);
+  shopFront(k, walls, SHOP_FLOOR, style, true, wing && besideWing(base, wing));
   floors(k, walls, SHOP_FLOOR, baseH, 1, style);
   parapet(k, base, baseH, WHITE, style.roof, 2.5);
   const [long, short] = [Math.max(base.x1 - base.x0, base.y1 - base.y0), Math.min(base.x1 - base.x0, base.y1 - base.y0)];
-  const room = short < 1.2 ? 0.05 : 0.1;
+  const room = short < 0.7 ? 0.03 : short < 1.2 ? 0.05 : 0.1;
   massing(k, { x0: base.x0 + room, y0: base.y0 + room, x1: base.x0 + Math.min(2.2, base.x1 - base.x0 - room * (long > 1.2 ? 4 : 1.4)), y1: base.y0 + Math.min(2.2, base.y1 - base.y0 - room * (long > 1.2 ? 4 : 1.4)) }, baseH, 6, style);
+  if (wing) lowWing(k, wing, style);
+}
+
+/** A pavilion: one floor of shops under a roof garden, or another deck. */
+export function lowWing(k: BuildingKit, r: FracRect, style: Style, deck: Deck = ROOF_GARDEN): void {
+  const h = SHOP_FLOOR + 1;
+  shopFront(k, k.box(r, 0, h, style.wall, style.roof), SHOP_FLOOR, style);
+  parapet(k, r, h, WHITE, style.roof);
+  roofDeck(k, inset(r, 0.08), h, { ...style, deck });
 }
 
 /** One of the five forms from `z0` to the top. On the ground its lowest floor is a shop. `level` 6 stands for Medium. */
-function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Style): void {
+function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Style, wing?: FracRect): void {
   const { top, wall, second, roof, form, flip } = s;
   const axis = longAxis(r.x1 - r.x0, r.y1 - r.y0, flip);
   /** A box with its floors. */
   const block = (rect: FracRect, to: number, style: Style, row: number, from = z0): void => {
     const walls = k.box(rect, from, to - from, style.wall, roof);
     const shop = from === 0;
-    if (shop) shopFront(k, walls, SHOP_FLOOR, style);
+    if (shop) shopFront(k, walls, SHOP_FLOOR, style, true, wing && rect !== wing ? besideWing(rect, wing) : undefined);
     floors(k, walls, shop ? SHOP_FLOOR : 0, to - from, row, style);
     parapet(k, rect, to, WHITE, roof);
   };
@@ -189,13 +202,17 @@ function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Styl
     else if (level === 4 && !hasRoofDeck(s)) stairHut(k, r, top, s);
   } else if (form === 1) {
     // Steps down towards the street, on most with a deck on the step.
-    const [back, front] = split(r, axis, 0.56);
-    const step = z0 > 0 ? Math.round(z0 + (top - z0) * 0.6) : Math.round(SHOP_FLOOR + 1 + s.storey * Math.floor((level - 1) / 2));
-    block(r, step, s, 1);
-    block(inset(back, 0.02), top, { ...s, wall: second }, 20, step);
-    if (s.variant % 4 !== 1) roofDeck(k, axis === 'x' ? { ...inset(front, 0.08), x0: front.x0 } : { ...inset(front, 0.08), y0: front.y0 }, step, s);
-    if (sign) roofSign(k, inset(back, 0.02), top, level === 5 ? 11 : 8, s);
-    else roofUnit(k, inset(back, 0.02), top, { ...s, variant: s.variant % 2 });
+    const [back, front] = wing ? [r, wing] : split(r, axis, 0.56);
+    const step = z0 > 0 ? Math.round(z0 + (top - z0) * 0.6) : Math.round(SHOP_FLOOR + 1 + (level > 2 ? s.storey : 0));
+    block(back, top, { ...s, wall: second }, 20);
+    // On one tile a second floor would make a crate of it.
+    if (wing && Math.min(wing.x1 - wing.x0, wing.y1 - wing.y0) < 0.5) lowWing(k, wing, s, s.deck);
+    else {
+      block(front, step, s, 1);
+      if (s.variant % 4 !== 1) roofDeck(k, inset(front, 0.08), step, s);
+    }
+    if (sign) roofSign(k, back, top, level === 5 ? 11 : 8, s);
+    else roofUnit(k, back, top, { ...s, variant: s.variant % 2 });
   } else if (form === 2) {
     // A round house on a square ground floor.
     const from = z0 === 0 ? SHOP_FLOOR : z0;
@@ -226,14 +243,15 @@ function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Styl
       roofSign(k, { ...r, x1: r.x0 + 0.2, y1: part(r.y0, r.y1, 'y') }, top - 2, 9, s, ['SE']);
     }
   } else {
-    // Two slabs side by side, of different height and facade.
-    const [back, front] = split(r, axis, 0.5);
-    const gap = Math.round(level === 2 ? top * 0.28 : z0 > 0 ? (top - z0) * 0.22 : s.storey);
+    // A slab with a pavilion before it, or on a base two slabs of different height and facade.
+    const [back, front] = wing ? [r, wing] : split(r, axis, 0.5);
+    const low = Math.round(top - (top - z0) * 0.22);
     block(back, top, s, 1);
-    block(front, top - gap, { ...s, wall: second, facade: s.facade === 'curtain' ? 'grid' : 'curtain', sign: s.sign }, 40);
+    if (!wing) block(front, low, { ...s, wall: second, facade: s.facade === 'curtain' ? 'grid' : 'curtain' }, 40);
     if (sign) roofSign(k, back, top, level === 5 ? 11 : 8, s);
     else roofUnit(k, back, top, s);
-    if (level >= 4 && (sign || !hasRoofDeck(s))) roofDeck(k, inset(front, 0.09), top - gap, s);
+    if (wing) lowWing(k, wing, { ...s, wall: second });
+    else if (sign || !hasRoofDeck(s)) roofDeck(k, inset(front, 0.09), low, s);
   }
 }
 
@@ -275,30 +293,42 @@ export function glassRoof(k: BuildingKit, r: FracRect, low: number, high: number
 
 // ---- parts ----
 
+/** From where to where a wall is seen, in parts of its length. Behind a wing it has no front, or a turn would draw the whole wing again over it. */
+type SeenPart = Partial<Record<Side, readonly [number, number]>>;
+
+/** How far an awning stands out: any nearer to a wing it would hang into it. */
+const AWNING = 0.1;
+
+function besideWing(r: FracRect, wing: FracRect): SeenPart {
+  return wing.x0 >= r.x1 ? { SE: [0, (r.y1 - wing.y1 - AWNING) / (r.y1 - r.y0)] } : { SW: [(wing.x1 + AWNING - r.x0) / (r.x1 - r.x0), 1] };
+}
+
 /**
  * Shop windows and a striped awning at the street. They cover what every other wall shows, where the goods come in. The band in
  * the colour of the sign is on all of them: so one knows a shop from its other sides too.
  */
-export function shopFront(k: BuildingKit, walls: Walls, height: number, { sign, wall }: Style, hasAwning = true): void {
+export function shopFront(k: BuildingKit, walls: Walls, height: number, { sign, wall }: Style, hasAwning = true, seen: SeenPart = {}): void {
   for (const w of both(walls)) {
-    deliveries(k, w, height - 5);
+    const [u0, u1] = seen[w.side] ?? [0, 1];
+    deliveries(k, w, height - 5, u0, u1);
     k.patch(w, 0.02, 0.98, height - 4, height - 1, sign);
     k.atStreet(w.side, () => {
-      k.patch(w, 0.01, 0.99, 0.8, height - 4, wall);
-      k.windows(w, 1, height - 5, 0, { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: 0.04, u1: 0.96 });
-      if (hasAwning) k.awning(w, 0.02, 0.98, height - 1, sign, WHITE);
+      k.patch(w, u0 + 0.01, u1 - 0.01, 0.8, height - 4, wall);
+      k.windows(w, 1, height - 5, 0, { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: u0 + 0.04, u1: u1 - 0.04 });
+      if (hasAwning) k.awning(w, u0 + 0.02, u1 - 0.02, height - 1, sign, WHITE);
     });
   }
 }
 
 /** A shutter and two bins on a plain wall, again on a long one. All below `top`, or the shop windows would not cover them. */
-function deliveries(k: BuildingKit, w: Wall, top: number): void {
-  const count = Math.max(1, Math.floor(w.tiles / 1.2));
+function deliveries(k: BuildingKit, w: Wall, top: number, u0: number, u1: number): void {
+  const tiles = w.tiles * (u1 - u0);
+  const count = Math.max(1, Math.floor(tiles / 1.2));
   // Narrower where two shops share the lot.
-  const scale = Math.min(1, w.tiles / 0.76);
+  const scale = Math.min(1, tiles / 0.76);
   const px = (width: number) => wallPx(w, width * scale);
   for (let i = 0; i < count; i++) {
-    const middle = (i + 0.5) / count;
+    const middle = u0 + ((u1 - u0) * (i + 0.5)) / count;
     const [from, to] = [middle - px(11), middle + px(1)];
     k.patch(w, from, to, 0.8, top, SHUTTER.door);
     for (let z = 3; z + 1 < top; z += 2.4) k.patch(w, from, to, z, z + 0.8, SHUTTER.slat);
@@ -512,6 +542,8 @@ const DECKS: readonly Deck[] = [
     },
   },
 ];
+
+const ROOF_GARDEN = DECKS[1];
 
 function roofDeck(k: BuildingKit, r: FracRect, z: number, style: Style): void {
   const { floor, furnish } = style.deck;

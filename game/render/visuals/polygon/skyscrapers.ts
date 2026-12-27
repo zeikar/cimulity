@@ -2,8 +2,9 @@
 
 import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Wall } from './buildingKit';
 import type { FracRect, Point } from './massingGeometry';
-import { BRONZE_WALL, MAST, SHOP_FLOOR, floors, glassOf, glassRoof, roundGlass, shopFront, styleOf, type Style } from './offices';
-import { longAxis, lot, onAxis, parapet, rectOnAxis } from './recipeParts';
+import { BRONZE_WALL, MAST, SHOP_FLOOR, floors, glassOf, glassRoof, lowWing, roundGlass, shopFront, styleOf, type Style } from './offices';
+import { longAxis, onAxis, parapet, rectOnAxis, type Span } from './recipeParts';
+import { furnishCourt } from './shopCourts';
 import { skyscraperClass, type ZoneLook } from './zoneLooks';
 import { COPPER, CROWN_LIGHT, GLASSES, HOME_ROOFS, LANDMARK, SIGNS } from '../style/buildingColors';
 import { LAWN, LEAF, METAL_DARK, WHITE } from '../style/sharedColors';
@@ -14,31 +15,41 @@ const [BRONZE, JADE, TEAL, COBALT] = GLASSES;
 /** Slim enough to be a tower on any lot; [across, along] in tiles by class. */
 const FOOT = [[0.6, 0.86], [0.62, 1.05], [1.12, 1.12], [1.45, 1.45]] as const;
 
+/** Slim towers on podiums hardly wider than they are, at the back of a paved plaza. */
 export function skyscraper(k: BuildingKit, look: ZoneLook): void {
-  const { w, h } = look;
+  const { w, h, street } = look;
   const style = styleOf(look);
-  const base = lot(w, h, 0.12);
-  const baseH = 27;
-  const podium = k.box(base, 0, baseH, style.wall, style.roof);
-  shopFront(k, podium, SHOP_FLOOR, style);
-  floors(k, podium, SHOP_FLOOR, baseH, 1, style.glass === BRONZE[0] ? { ...style, ...glassOf(TEAL) } : style);
-  // Two in three have a deck round the foot of the tower.
-  const hasDeck = style.variant % 3 !== 0;
-  parapet(k, base, baseH, WHITE, hasDeck ? style.deck.floor : style.roof);
-
-  const axis = longAxis(w, h, style.flip);
-  const long = Math.max(w, h);
-  const [across, along] = FOOT[skyscraperClass(w, h)];
-  const room = Math.min(w, h) - 0.24;
-  const side = 0.12 + (room - Math.min(across, room - 0.08)) * 0.4;
-  const at = (from: number, length: number) => rectOnAxis(axis, [from, from + length], [side, side + Math.min(across, room - 0.08)]);
-  const length = Math.min(along, long - 0.36);
-  TOWERS[style.form](k, at(0.18, length), baseH, style.top, axis, style);
-  // Before the tower, up to its neighbour or the end of the lot.
-  const free = [0.18 + length + 0.08, long >= 4 ? long / 2 + 0.12 : long - 0.24] as const;
-  if (hasDeck && free[1] - free[0] > 0.3) style.deck.furnish(k, rectOnAxis(axis, free, [0.24, Math.min(w, h) - 0.24]), baseH, style);
+  const axis = w === h && street ? street : longAxis(w, h, style.flip);
+  const [long, short] = [Math.max(w, h), Math.min(w, h)];
+  const [wide, deep] = FOOT[skyscraperClass(w, h)];
+  const across = Math.min(wide, short - 0.32);
+  const along = Math.min(deep, long - 0.36);
+  const front = short === 1 ? 0.88 : 0.2 + across;
   // The long lot has room for a lower neighbour of another form.
-  if (long >= 4) TOWERS[(style.form + 2) % 5](k, at(long / 2 + 0.2, Math.min(length, long / 2 - 0.36)), baseH, Math.round(baseH + (style.top - baseH) * 0.52), axis, { ...style, wall: style.second });
+  const starts = long >= 4 ? [0.16, long / 2 + 0.2] : [0.16];
+  starts.forEach((from, i) => {
+    podiumOf(k, rectOnAxis(axis, [from - 0.04, from + along + 0.04], [0.12, front]), style);
+    const tower = rectOnAxis(axis, [from, from + along], [0.16, 0.16 + across]);
+    if (i === 0) TOWERS[style.form](k, tower, PODIUM, style.top, axis, style);
+    else TOWERS[(style.form + 2) % 5](k, tower, PODIUM, Math.round(PODIUM + (style.top - PODIUM) * 0.52), axis, { ...style, wall: style.second });
+    // Two in three have a pavilion beside the tower, at the back of the plaza.
+    const beside: Span = [from + along + 0.04, i + 1 < starts.length ? starts[i + 1] - 0.04 : long - 0.12];
+    if (beside[1] - beside[0] < 0.3) return;
+    const hasPavilion = style.variant % 3 !== 0;
+    const back = short === 1 ? 0.56 : 0.12 + across * 0.8;
+    if (hasPavilion) lowWing(k, rectOnAxis(axis, beside, [0.12, back]), style);
+    if (short === 1) furnishCourt(k, rectOnAxis(axis, [beside[0], beside[1] + 0.06], [hasPavilion ? back : 0.12, 0.94]), style.variant);
+  });
+  if (short > 1) furnishCourt(k, rectOnAxis(axis, [0.12, long - 0.06], [front, short - 0.06]), style.variant);
+}
+
+const PODIUM = 27;
+
+function podiumOf(k: BuildingKit, r: FracRect, style: Style): void {
+  const walls = k.box(r, 0, PODIUM, style.wall, style.roof);
+  shopFront(k, walls, SHOP_FLOOR, style);
+  floors(k, walls, SHOP_FLOOR, PODIUM, 1, style.glass === BRONZE[0] ? { ...style, ...glassOf(TEAL) } : style);
+  parapet(k, r, PODIUM, WHITE, style.roof);
 }
 
 type Tower = (k: BuildingKit, r: FracRect, z0: number, top: number, axis: Axis, style: Style) => void;

@@ -6,6 +6,7 @@ import { BuildingKit, hash01 } from './buildingKit';
 import { factory } from './factories';
 import { homes, isPainted } from './homes';
 import { shops } from './offices';
+import { facesStreet } from './shopCourts';
 import { tradeShop } from './shopTrades';
 import { skyscraper } from './skyscrapers';
 import { WILD } from '../style/yardColors';
@@ -23,7 +24,8 @@ export function zoneLookOf(b: { id: number; type: BuildingType; level: number; d
   const corner = doorOf({ structureRect: turn.coreRect(b.structureRect), frontage: b.frontage });
   const { w, h } = b.structureRect;
   const look = { type: b.type, level: b.level, density: b.density, w, h, form: formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id), trade: canHaveTrade(b) ? tradeAt(corner.x, corner.y) : undefined };
-  if (!isPainted(look)) return look;
+  // Or it would have a second drawing just like the first from every other side.
+  if (!facesStreet(look) && !isPainted(look)) return look;
   const alongX = (b.frontage === 'N' || b.frontage === 'S') === (turn.direction % 2 === 0);
   return { ...look, street: alongX ? 'x' : 'y' };
 }

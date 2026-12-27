@@ -181,7 +181,7 @@ const plaza: Draw = (k, paint, frost) => {
 };
 
 /** Two bowls and the water in them. */
-function fountain(k: BuildingKit, x: number, y: number, size: number): void {
+export function fountain(k: BuildingKit, x: number, y: number, size: number): void {
   k.round(x, y, [[0, 0.16 * size, CONCRETE], [4, 0.17 * size, 0]], WHITE, 12);
   k.disc(x, y, 4, 0.14 * size, POOL);
   k.round(x, y, [[3.4, 0.03 * size, CONCRETE], [6 + 4 * size, 0.022 * size, 0]], CONCRETE, 6);

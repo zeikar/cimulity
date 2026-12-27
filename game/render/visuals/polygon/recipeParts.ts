@@ -1,6 +1,6 @@
 /** Helpers that the recipes for homes, offices and factories share. Pure. */
 
-import { CIRCLE_X, CIRCLE_Y, both, hash01, wallPx, type Axis, type BuildingKit, type Side, type Wall } from './buildingKit';
+import { CIRCLE_X, CIRCLE_Y, both, circle, hash01, wallPx, type Axis, type BuildingKit, type Side, type Wall } from './buildingKit';
 import { fracToLocal, type FracRect, type Point } from './massingGeometry';
 import { HOME_WINDOWS } from '../style/buildingColors';
 import { CREAM, TRUNK, type LEAF, type LEAF_2 } from '../style/sharedColors';
@@ -47,8 +47,7 @@ export const ROUND_WALLS = [['SW', 0.75, LIGHT.left], ['SE', 0.25, LIGHT.right]]
 /** A tree on the lot of a building, no higher than a bush at the same place would be: `r` in px. */
 export function roundTree(k: BuildingKit, x: number, y: number, r: number, leaf: typeof LEAF | typeof LEAF_2): void {
   const foot = k.point(x, y, 0);
-  const crown = (dx: number, dy: number, size: number) => Array.from({ length: 12 }, (_, i) => (
-    { x: foot.x + dx + size * Math.cos((i * Math.PI) / 6), y: foot.y - 3.5 - r + dy + size * Math.sin((i * Math.PI) / 6) }));
+  const crown = (dx: number, dy: number, size: number) => circle({ x: foot.x + dx, y: foot.y - 3.5 - r + dy }, size, size, 10);
   k.poly([{ x: foot.x - 1, y: foot.y - 5 }, { x: foot.x + 1, y: foot.y - 5 }, { x: foot.x + 1.2, y: foot.y }, { x: foot.x - 1.2, y: foot.y }], TRUNK);
   k.poly(crown(0, 0, r + 0.6), leaf.line);
   k.poly(crown(0, 0, r - 0.5), leaf.shade);
