@@ -85,14 +85,14 @@ function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: 
   return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette, isLandmark: isLandmark(type) };
 }
 
-function draw(type: StructureType, variant: number, { street, ground, landmark, tower = 'clock', water = 'SW', terminal = 'SW' }: Place): Drawing {
+function draw(type: StructureType, variant: number, { street, form, ground, landmark, tower = 'clock', water = 'SW', terminal = 'SW' }: Place): Drawing {
   if (type === 'central_station') {
     const faces = new GraphicsContext();
     drawCentralStation(faces, variant, street, tower);
     const masses = stationMasses(tower);
     return { faces, shadow: paintShadow(masses), silhouette: silhouetteOf(centralStationShapes(tower)), masses };
   }
-  const kit = isLandmark(type) ? drawLandmark(type, landmark) : type === 'harbour' ? drawHarbour(variant, water) : type === 'ferry_terminal' ? drawFerryTerminal(variant, water) : type === 'airport' ? drawAirport(variant, terminal) : drawCivicBuilding(type, variant, street, ground);
+  const kit = isLandmark(type) ? drawLandmark(type, landmark) : type === 'harbour' ? drawHarbour(variant, water) : type === 'ferry_terminal' ? drawFerryTerminal(variant, water) : type === 'airport' ? drawAirport(variant, terminal) : drawCivicBuilding(type, variant, street, ground, form);
   // A landmark draws its shadows on its own ground. Of this one only the far end would be seen, as a strip beside that ground.
   const shadow = paintShadow(isLandmark(type) ? [] : kit.masses);
   const { rotor, shapes } = kit;
@@ -125,7 +125,7 @@ function destroyEntry({ body, shadow, rotor }: Entry): void {
 
 export class StructureRenderer {
   private readonly byId = new Map<number, Entry>();
-  /** By type, variant and street, or by the look of a park. So few that they are kept. */
+  /** By type, form, variant and street, or by the look of a park. So few that they are kept. */
   private readonly drawings = new Map<string, Drawing>();
   /** What a tool changed since the last frame. */
   private readonly changed = new Set<string>();

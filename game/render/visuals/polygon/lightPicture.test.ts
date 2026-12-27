@@ -7,7 +7,7 @@ import { LAMP_GROUPS, NOON, isLeafy, times } from '../style/daylight';
 import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, ink, inShade } from '../style/tone';
 import type { Shape } from './buildingKit';
-import { drawCivicBuilding } from './civicBuildings';
+import { drawCivicBuilding, formCount } from './civicBuildings';
 import { drawLandmark } from './landmarks';
 import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, showDaylight, showSeason, summerFill } from './lightPicture';
 import { SIDES } from '../../streetSides';
@@ -64,7 +64,8 @@ it('gives a pixel to the plants of all buildings, in every condition, and to not
   for (const type of ['residential', 'commercial', 'industrial'] as const) for (const condition of ['normal', 'unpowered', 'derelict'] as const) for (const [level, density] of [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [5, 1], [5, 2]] as const)
     for (const [w, h] of [[1, 1], [2, 1], [2, 2], [4, 3]]) for (let form = 0; form < FORMS; form++) for (let variant = 0; variant < LOOK_VARIANTS; variant++)
       add(drawZoneBuilding({ type, level, density, w, h, form, variant, quarter: variant % QUARTERS, condition }));
-  for (const type of ['police_station', 'fire_station', 'hospital', 'school', 'power_plant', 'water_tower', 'park'] as const) for (let variant = 0; variant < 16; variant++) add(drawCivicBuilding(type, variant, 'SW+SE'));
+  for (const type of ['police_station', 'fire_station', 'hospital', 'school', 'power_plant', 'water_tower', 'park'] as const) for (let form = 0; form < formCount(type); form++) for (const street of ['SW+SE', 'away'] as const)
+    for (let variant = 0; variant < 16; variant++) add(drawCivicBuilding(type, variant, street, undefined, form));
   for (const type of ['botanical_garden', 'sky_tower'] as const) for (const front of SIDES) for (const dark of [false, true]) add(drawLandmark(type, { front, dark }));
   const plants = [LAWN, LEAF.light, LEAF.shade, LEAF.line, inShade(LEAF.shade, 0.85), LEAF_2.light, LEAF_2.shade, LEAF_2.line];
   const withPixel = [...colors].filter((color) => isLeafy(color) && inDaylight(color).color === 0xffffff);

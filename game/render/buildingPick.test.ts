@@ -75,8 +75,8 @@ describe('frontmostAt', () => {
 });
 
 describe('picking what the renderers have drawn', () => {
-  function setup() {
-    const world = new World(12, 12, { regenerate: false });
+  function setup(size = 12) {
+    const world = new World(size, size, { regenerate: false });
     const buildings = new Container();
     const tiles = new TileRenderer(new Container(), buildings);
     const structures = new StructureRenderer(buildings);
@@ -137,11 +137,12 @@ describe('picking what the renderers have drawn', () => {
   });
 
   it('a leg of a water tower is the tower, and the gap between two legs is not', () => {
-    const { render, pick, addStructure, above } = setup();
-    addStructure('water_tower', 6, 6);
+    // In a harbour neighbourhood, where the towers have legs.
+    const { render, pick, addStructure, above } = setup(24);
+    addStructure('water_tower', 17, 18);
     render();
-    expect(pick(above(6.74, 6.26, 10))).toEqual({ x: 6, y: 6 });
-    expect(pick(above(6.6, 6.4, 10))).toBeNull();
+    expect(pick(above(17.74, 18.26, 10))).toEqual({ x: 17, y: 18 });
+    expect(pick(above(17.6, 18.4, 10))).toBeNull();
   });
 
   it('a tower covers the building behind it and gives way as soon as it is gone', () => {

@@ -8,25 +8,29 @@ import type { TileCoord } from '../types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
 import { towerOf } from './stationTowers';
 import { frontOf, sideOf, streetOf, type PictureSide, type Street } from './streetSides';
+import { formOf } from './structureForms';
 import type { StationTower } from './visuals/polygon/centralStationGeometry';
-import type { ParkGround } from './visuals/polygon/civicBuildings';
+import { formCount } from './visuals/polygon/civicBuildings';
 import type { LandmarkLook } from './visuals/polygon/landmarks';
 import { parkJoins, parkPlan, type ParkPlan } from './visuals/polygon/decorationPlacement';
+import type { ParkGround } from './visuals/polygon/parkDrawing';
+import { quarterAt } from './visuals/polygon/zoneLooks';
 
 /** What of a structure its look depends on. The anchor is in the picture. */
 export type Placed = Pick<Structure, 'id' | 'type' | 'anchor' | 'way'>;
 
 /** What the look depends on beside the type and the variant. */
-export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower; /** Where a harbour has its quay. */ water?: PictureSide; /** Where an airport has its terminal. */ terminal?: PictureSide }
+export interface Place { street: Street; /** Which of the drawings of its type, if there are more than one. */ form?: number; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower; /** Where a harbour has its quay. */ water?: PictureSide; /** Where an airport has its terminal. */ terminal?: PictureSide }
 
-/** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
+/** Which windows are lit is all that differs within a type, a form and a street, so a few drawings serve a whole city. */
 const VARIANTS = 4;
+const VARIANTS_OF_A_FORM = 2;
 
-export const lookOf = ({ street, ground, landmark, tower, water, terminal }: Place): string =>
-  (water ? water : terminal ? terminal : ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : street);
+export const lookOf = ({ street, form, ground, landmark, tower, water, terminal }: Place): string =>
+  (water ? water : terminal ? terminal : ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : form ? `${street} ${form}` : street);
 
 /** A landmark has the lamps of the first one, which stay on until the morning. */
-export const variantOf = ({ id }: Placed, { ground, landmark }: Place): number => (ground || landmark ? 0 : id % VARIANTS);
+export const variantOf = ({ id }: Placed, { form, ground, landmark }: Place): number => (ground || landmark ? 0 : id % (form === undefined ? VARIANTS : VARIANTS_OF_A_FORM));
 
 /** Structures with the same one share a drawing. */
 export const drawingKey = (structure: Placed, place: Place): string => `${structure.type}:${variantOf(structure, place)}:${lookOf(place)}`;
@@ -42,11 +46,21 @@ export function placeOf(world: CityView, structure: Placed, isPark = standingPar
   if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure, isPark) };
   const rect = { ...structure.anchor, ...structureFootprintSize(structure.type) };
   if (isLandmark(structure.type)) return { street: 'away', landmark: { front: frontOf(world, rect), dark: !hasPowerBeside(world.getPowerMap(), rect) } };
-  if (structure.type === 'central_station') return { street: streetOf(world, rect), tower: towerOf(structure, world.getStructureMap().iterStructures()) };
+  if (structure.type === 'central_station') return { street: streetOf(world, rect), tower: towerOf(inCore(world, structure), coreOf(world).getStructureMap().iterStructures()) };
   if (structure.type === 'airport') return { street: 'away', terminal: frontOf(world, rect) };
   if (isHarbour(structure.type)) return { street: 'away', water: sideOf(turnOf(world).way(wayOf(structure))) };
-  return { street: SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect) };
+  const street = SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect);
+  const count = formCount(structure.type);
+  if (count === 1) return { street };
+  const { x, y } = inCore(world, structure).anchor;
+  // A water tower belongs to its streets, and its first form to the harbour, the last kind of neighbourhood.
+  const form = structure.type === 'water_tower' ? (quarterAt(x, y) + 1) % count : formOf(inCore(world, structure), coreOf(world).getStructureMap().iterStructures(), count);
+  return { street, form };
 }
+
+/** With its place in core: a form has to stay the same from every side. */
+const inCore = (world: CityView, { id, type, anchor }: Placed): Pick<Structure, 'id' | 'type' | 'anchor'> =>
+  ({ id, type, anchor: turnOf(world).coreRect({ ...anchor, ...structureFootprintSize(type) }) });
 
 /** The look follows the place in core; the open sides are those of the picture. */
 function parkGround(world: CityView, { id, anchor }: Placed, isPark: IsPark): ParkGround {

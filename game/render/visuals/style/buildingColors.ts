@@ -83,8 +83,8 @@ export const PLANT_WINDOWS = { lit: 0xffe6a4, dark: 0x7c8092 } as const;
 export const CIVIC_WINDOWS = { lit: 0xffe6a4, dark: 0x83a5c0 } as const;
 export const POLICE = { wall: 0xfbf5e8, tower: 0xf4f0e6, blue: 0x6c93c9, roof: 0x92b2dd, door: 0x4a6190, beacon: 0x5a9cf5, badge: 0xf6cd5c } as const;
 export const FIRE = { red: 0xe0705c, darkRed: 0xb9564a, roof: 0xe2d4c0, stripe: 0xf7d680, shutter: 0xb9bdc4, bay: 0x6a5a62 } as const;
-export const HOSPITAL = { wall: 0xfdf9f0, roof: 0xebe5da, red: 0xe8483a, teal: 0x5fbfc0, door: 0x4f98a6, glass: 0xd2f0f5, glassDark: 0x84b9ca, deck: 0x7d8794, ring: 0xf6d65a } as const;
-export const SCHOOL = { wall: 0xf7dc98, roof: 0x72abaa, bell: 0xb8965a, door: 0xc8705c, court: 0xe8a177 } as const;
+export const HOSPITAL = { wall: 0xfdf9f0, roof: 0xebe5da, red: 0xe8483a, teal: 0x5fbfc0, door: 0x4f98a6, glass: 0xd2f0f5, glassDark: 0x84b9ca, deck: 0x7d8794, ring: 0xf6d65a, slate: 0x6fa9ad } as const;
+export const SCHOOL = { wall: 0xf7dc98, roof: 0x72abaa, bell: 0xb8965a, door: 0xc8705c, court: 0xe8a177, track: 0xc8705c, panels: [0xe8604c, 0x5d93d4, 0xf6bf4a] } as const;
 export const POWER_PLANT = { tower: 0xf3e9dc, band: 0xe06a55, mouth: 0x857c7c, hall: 0xb4bac4, roof: 0x8d92a0, sign: 0x4a4f60, bolt: 0xffdb4a } as const;
 export const WIND = { mast: 0xf4f1ea, blade: 0xfcfaf4, tip: 0xe8604c, hub: 0xaeb4bd, slab: 0xd6d0c6 } as const;
 export const SOLAR = { cell: 0x4a78b8, cellDark: 0x3a629c, line: 0xb9d2ea, frame: 0xd9e2ea, post: 0x8a929e, gravel: 0xddd2b8, hut: 0xf0e4cf, hutRoof: 0xe0a24a } as const;
@@ -92,7 +92,7 @@ export const NUCLEAR = { dome: 0xe4e8ea, wall: 0xf0ebe0, stripe: 0x4f9d8f, hall:
 export const FUSION = { hall: 0xf4f2ee, roof: 0xc9cfe0, ring: 0x8b93b8, ringDark: 0x5d648a, glow: 0x5fd8e8, core: 0xc9fbff, coil: 0xe8a04c, yard: 0xdcdde4 } as const;
 /** Glass greener than that of the offices, and not so green that it would take the colour of a season. */
 export const LANDMARK = { glass: 0x93d5c8, glassDark: 0x5fb2a8, red: 0xe8604c, gold: 0xf2bf4a, lavender: 0xa78fd8, maple: 0xe2674f, door: 0x4d8f80 } as const;
-export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, leg: 0x98a4ae, slab: 0xd6d0c6 } as const;
+export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, leg: 0x98a4ae, slab: 0xd6d0c6, brick: 0xcb8a6e, slate: 0x7579a2, window: 0x6a5a62 } as const;
 /** `lamp`: the heads of the masts, which shine at night. */
 export const HARBOUR = {
   yard: 0xd8cfc4, joint: 0xbfb4a8, edge: 0xf2bf4a, rail: 0x8a8088, fender: 0x4a4048, wall: 0xf3e3c8, roof: 0x4f86b8, gate: 0x7aa5c8,
