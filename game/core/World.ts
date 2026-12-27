@@ -38,7 +38,7 @@ import { lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, isHomeTurn, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { homeCooldown, migrationPace } from './migrationPace';
 import { maxDensityForLot } from './landAllowance';
-import { joinOn, mayJoin, plotsOf } from './mergePolicy';
+import { joinOn, mayJoin, mayJoinLater, plotsOf } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
 import { workingAirports } from './airport';
@@ -1759,23 +1759,33 @@ export class World {
       // (`landAllowance`) — so it shares that freeze with the other rungs.
       if (canGrow) {
         // No merge below changes any of these for another building.
-        const ready = new Set([...buildings.iterBuildings()].filter((b) =>
+        const grown = new Set([...buildings.iterBuildings()].filter((b) =>
           !frozenThisTick.has(b.id) && // derelict / just-re-occupied — no merge this tick
-          mayJoin(b, demandVec) &&
+          mayJoinLater(b, demandVec) &&
           hasFrontageRoadAccess(b, this) &&
           isBuildingPowered(b, pw) &&
           isBuildingWatered(b, wm)));
-        for (const plot of plotsOf(ready)) {
-          const joined = joinOn(plot, ready, this);
+        // Who is on wanted land for High where somebody has not waited yet. They take no smaller land until then, or the block
+        // would end in pieces that fit nothing larger. Who gets denser meanwhile waits anew, but nobody can do that for ever.
+        const kept = new Set<Building>();
+        for (const plot of plotsOf(grown)) {
+          const joined = joinOn(plot, grown, this);
           if (joined === null) continue;
           const { group, shape, addsFloor } = joined;
           const door = doorOf(shape);
-          if (addsFloor && !isFloorWanted(shape.type, door)) continue;
+          const isWanted = isFloorWanted(shape.type, door);
+          if (addsFloor && !isWanted) continue;
           // The new street corner can lie in a worse place than any of the old ones.
           if (isUnderSupported(shape.type, shape.level, lv.getValueBeforeLosses(door.x, door.y))) continue;
+          const isForHigh = maxDensityForLot(plot, shape.frontage) === 2;
+          if (!isForHigh && group.some((b) => kept.has(b))) continue;
+          if (!group.every((b) => mayJoin(b, demandVec))) {
+            if (isForHigh && isWanted) for (const b of group) kept.add(b);
+            continue;
+          }
           for (const b of group) {
             buildings.removeBuilding(b.id);
-            ready.delete(b);
+            grown.delete(b);
           }
           const merged = buildings.addBuilding(shape);
           if (merged === null) {

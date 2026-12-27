@@ -45,7 +45,7 @@ describe('a city without a track', () => {
     const world = reloaded(town(BLOCKS.length, [[22, 2], [2, 22]]));
     run(world, 240);
     // First made on the last commit without railways, and anew when lots and joining got their rules of today. A later change of the rules that does move a city needs a new one.
-    expect(createHash('sha256').update(serializeWorld(world)).digest('hex')).toBe('d51ba2280d9a94913d50d145a9ec817195deca408ba6fb99ff9be8aef0c148a0');
+    expect(createHash('sha256').update(serializeWorld(world)).digest('hex')).toBe('e3ea8ab4d88cb3b93dbe996da9641dfb0bf95c5063b9baa784cd001de8640ecf');
   });
 });
 

@@ -19,14 +19,18 @@ export function isGrownToJoin({ level, density, structureRect, footprint, fronta
 }
 
 /**
- * Whether a building may join its neighbours, as far as it alone decides: it is fully grown and has waited. A derelict one
- * is kept out by World.tick, which knows who was derelict when the pass began.
+ * Whether a building may join its neighbours once it has waited, as far as it alone decides. A derelict one is kept out by
+ * World.tick, which knows who was derelict when the pass began.
  *
  * Demand only has to be positive: who has no cheaper way left to grow has nothing else to answer it with, and a balanced
  * city never has more.
  */
+export function mayJoinLater(building: Building, demand: DemandVector): boolean {
+  return demand[building.type] > GROWTH_DEMAND_THRESHOLD && isGrownToJoin(building);
+}
+
 export function mayJoin(building: Building, demand: DemandVector): boolean {
-  return demand[building.type] > GROWTH_DEMAND_THRESHOLD && building.age >= GROWTH_COOLDOWN_INTERVALS + stagger(building.id) && isGrownToJoin(building);
+  return building.age >= GROWTH_COOLDOWN_INTERVALS + stagger(building.id) && mayJoinLater(building, demand);
 }
 
 const SIDES = Array.from({ length: LOT_MAX_DEPTH }, (_, i) => i + 1);
@@ -34,23 +38,23 @@ const SIDES = Array.from({ length: LOT_MAX_DEPTH }, (_, i) => i + 1);
 const PLOT_SIZES = SIDES.flatMap((w) => SIDES.map((h) => ({ w, h }))).filter(({ w, h }) => w * h > 1).sort((a, b) => b.w * b.h - a.w * a.h);
 
 /**
- * All land on which some of `ready` could stand, size by size, and each size from north to south, then west to east.
+ * All land on which some of `grown` could stand, size by size, and each size from north to south, then west to east.
  * So a pass depends on the map alone, not on which building came first.
  */
-export function* plotsOf(ready: Iterable<Building>): Generator<Rect> {
-  const corners = [...ready].map(({ anchor }) => anchor).sort((a, b) => a.y - b.y || a.x - b.x);
+export function* plotsOf(grown: Iterable<Building>): Generator<Rect> {
+  const corners = [...grown].map(({ anchor }) => anchor).sort((a, b) => a.y - b.y || a.x - b.x);
   for (const size of PLOT_SIZES) for (const { x, y } of corners) yield { x, y, ...size };
 }
 
-/** The buildings of `ready` whose lots fill `plot` exactly, if there are two or more and all of one use. */
-function groupOn(plot: Rect, ready: ReadonlySet<Building>, world: World): Building[] | null {
+/** The buildings of `grown` whose lots fill `plot` exactly, if there are two or more and all of one use. */
+function groupOn(plot: Rect, grown: ReadonlySet<Building>, world: World): Building[] | null {
   const buildings = world.getMap().getBuildings();
   const group = new Set<Building>();
   let type: Building['type'] | null = null;
   for (let y = plot.y; y < plot.y + plot.h; y++) {
     for (let x = plot.x; x < plot.x + plot.w; x++) {
       const building = buildings.getBuildingAt(x, y);
-      if (building === null || !ready.has(building)) return null;
+      if (building === null || !grown.has(building)) return null;
       if (group.has(building)) continue;
       if (building.type !== (type ??= building.type) || !containsRect(plot, lotBboxOf(building.footprint))) return null;
       group.add(building);
@@ -83,11 +87,11 @@ export interface Joined {
 }
 
 /**
- * What `plot` would carry if the buildings of `ready` on it became one, or null if they cannot. Whether demand is enough
+ * What `plot` would carry if the buildings of `grown` on it became one, or null if they cannot. Whether demand is enough
  * where it adds floor, and whether the land at the new street corner carries the level, is asked by World.tick.
  */
-export function joinOn(plot: Rect, ready: ReadonlySet<Building>, world: World): Joined | null {
-  const group = groupOn(plot, ready, world);
+export function joinOn(plot: Rect, grown: ReadonlySet<Building>, world: World): Joined | null {
+  const group = groupOn(plot, grown, world);
   if (group === null) return null;
   const [first] = group;
   // Each has a road in front, so that the plot has one too.
