@@ -5,7 +5,7 @@
  */
 
 import { lightBetween, mixColor, times, type Daylight } from './daylight';
-import { FOAM, LONG_BRIDGE, MEADOW, PAVEMENT, BRIDGE, ROAD, SLOPE, TUFT, TURF, WATER } from './groundColors';
+import { FOAM, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, BRIDGE, ROAD, SLOPE, SQUARE, TUFT, TURF, WATER } from './groundColors';
 import { LAWN, PARK_COLORS, POOL } from './sharedColors';
 import { PARKING, TERRACE, WILD_GROUND } from './yardColors';
 
@@ -18,7 +18,7 @@ export const SUMMER: SeasonNow = { from: 'summer', to: 'summer', t: 0 };
 
 /** Flat paint on the ground that has a pixel of its own, so that a season changes it without drawing a tile again. */
 export const FLATS: readonly number[] = [
-  LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, FOAM, BRIDGE.cap, LONG_BRIDGE.cap,
+  LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone, SQUARE.tile, FOAM, BRIDGE.cap, LONG_BRIDGE.cap,
   TERRACE.base, TERRACE.joint, WILD_GROUND.lawn, PARKING.base, PARKING.bay, POOL,
   PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
 ];
@@ -56,6 +56,7 @@ export const LOOKS: Record<Season, Look> = {
   winter: {
     flat: new Map([
       [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
+      [PLANT_PAVEMENT.base, 0xcfcbd0], [PLANT_PAVEMENT.joint, 0xb3adb5], [SQUARE.stone, 0xd9ccc8], [SQUARE.tile, 0xb39a94],
       [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, 0xe9e0d8], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
       [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, 0xcfe4ef], [WATER.base, 0xc3dcea],
       [mown, 0xd9dfec], [surround, 0xc6d0dc], [yew.light, 0xf6f5f4], [yew.shade, 0x7d9c84], [yew.dark, 0x6c8a78],

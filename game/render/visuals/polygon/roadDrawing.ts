@@ -9,7 +9,7 @@ import { TileType, isZoneType } from '@/game/core/Tile';
 import type { TileCoord } from '@/game/types/coordinates';
 import type { RoadDescriptor } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
-import { PAVEMENT, ROAD } from '../style/groundColors';
+import { PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
 import { decoHash } from './decorationPlacement';
 import type { Prop } from './yardPropFrames';
 
@@ -172,6 +172,20 @@ export function isDevelopedLand(type: TileType): boolean {
   return isZoneType(type) || isStructureType(type);
 }
 
+/** So far a road looks for factories: over a small park or a fire station between them, and no further than changed tiles draw roads again. */
+const PLANT_REACH = 3;
+
+/** Does a street run among factories, away from homes and shops? */
+export function isAmongPlants(typeAt: (dx: number, dy: number) => TileType | undefined): boolean {
+  let found = false;
+  for (let dy = -PLANT_REACH; dy <= PLANT_REACH; dy++) for (let dx = -PLANT_REACH; dx <= PLANT_REACH; dx++) {
+    const type = typeAt(dx, dy);
+    if (type === TileType.ZONE_RESIDENTIAL || type === TileType.ZONE_COMMERCIAL) return false;
+    found ||= type === TileType.ZONE_INDUSTRIAL;
+  }
+  return found;
+}
+
 /** Is any of the eight tiles round a road developed? Then it has pavements; at a junction only the corners may be. */
 function touchesDevelopedLand(isDeveloped: Probe): boolean {
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx !== 0 || dy !== 0) && isDeveloped(dx, dy)) return true;
@@ -194,12 +208,12 @@ export function isPaved(isRoad: Probe, isDeveloped: Probe, dx = 0, dy = 0, isBri
  * The ground of a paved road from edge to edge, with joints, and round where the pavement ends. Nothing out of town. Where a street
  * runs diagonally over the map, that of a bridge is only the half of the tile between its two arms, or its walls would be a row of steps.
  */
-export function pavementShapes(road: RoadDescriptor, isRoad: Probe, isDeveloped: Probe | undefined, isBridge = none): RoadShape[] {
+export function pavementShapes(road: RoadDescriptor, isRoad: Probe, isDeveloped: Probe | undefined, isBridge = none, colors: { base: number; joint: number } = PAVEMENT): RoadShape[] {
   if (!isDeveloped || !isPaved(isRoad, isDeveloped, 0, 0, isBridge)) return [];
   const { kind } = road;
   if (kind === 'diagonal' && isBridge(0, 0)) {
     const leads = STEP.map(([dx, dy]) => isRoad(dx, dy));
-    return [{ points: [0, 1, 2, 3].filter((side) => leads[side] || leads[(side + 1) % 4]).map((side) => turned([1, 0], side)), color: PAVEMENT.base }];
+    return [{ points: [0, 1, 2, 3].filter((side) => leads[side] || leads[(side + 1) % 4]).map((side) => turned([1, 0], side)), color: colors.base }];
   }
   const goesOn = STEP.map(([dx, dy]) => isPaved(isRoad, isDeveloped, dx, dy, isBridge));
   const open = STEP.map(([dx, dy], side) => !goesOn[side] && !isDeveloped(dx, dy));
@@ -211,12 +225,18 @@ export function pavementShapes(road: RoadDescriptor, isRoad: Probe, isDeveloped:
     return (isRound ? arc(1 - r, r, r, -Math.PI / 2, 0, 4) : [[1, 0]] as TilePoint[]).map((point) => turned(point, side));
   });
   const joints = kind !== 'straight' && kind !== 'tee' && kind !== 'end' ? [] : STEP.flatMap(([dx, dy], side) => (isRoad(dx, dy) ? []
-    : [0.25, 0.75].map((at) => ({ points: block(at - JOINT, 0, at + JOINT, 0.5 - HALF - KERB).map((point) => turned(point, side)), color: PAVEMENT.joint }))));
-  return [{ points: ground, color: PAVEMENT.base }, ...joints];
+    : [0.25, 0.75].map((at) => ({ points: block(at - JOINT, 0, at + JOINT, 0.5 - HALF - KERB).map((point) => turned(point, side)), color: colors.joint }))));
+  return [{ points: ground, color: colors.base }, ...joints];
 }
 
 /** What stands beside a street: a garden of a home, a home with its door in the middle of the tile, a building with its doors anywhere, or a shop. */
 export type Front = 'home' | 'door' | 'open' | 'shop';
+
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+
+/** Do two streets cross with shops at two corners or more? On a tee the paving would reach over the kerb. */
+export const isSquare = ({ kind }: RoadDescriptor, front: (dx: number, dy: number) => Front | null): boolean =>
+  kind === 'cross' && CORNERS.filter(([dx, dy]) => front(dx, dy) === 'shop').length > 1;
 
 /** Of the pavement, in tiles, at its outer side. */
 const VERGE = 0.1;
@@ -265,11 +285,26 @@ export function streetGreen(coreAt: CoreAt, { kind, arms }: RoadDescriptor, isRo
   return { lawn, things };
 }
 
+/** Of the round paving in the middle of a square, in tiles: asphalt stays in sight all round it. */
+const ROUND = 0.33;
+
+/** Paving of two colours: a rim, eight rays and a ring in the middle. */
+function squareShapes(): RoadShape[] {
+  const disc = (r: number, color: number): RoadShape => ({ points: arc(0.5, 0.5, r, 0, 2 * Math.PI, 24).slice(1), color });
+  const rays = Array.from({ length: 8 }, (_, i): RoadShape => {
+    const at = (r: number, turn: number): TilePoint => [0.5 + r * Math.cos(turn), 0.5 + r * Math.sin(turn)];
+    const middle = (i * Math.PI) / 4;
+    return { points: [at(0.1, middle), at(0.2, middle - 0.16), at(ROUND - 0.035, middle), at(0.2, middle + 0.16)], color: SQUARE.tile };
+  });
+  return [disc(ROUND, SQUARE.tile), disc(ROUND - 0.035, SQUARE.stone), ...rays, disc(0.12, SQUARE.tile), disc(0.085, SQUARE.stone)];
+}
+
 /** `paved`: the land beside it is developed. */
-export function roadShapes(coreAt: CoreAt, road: RoadDescriptor, paved: boolean, isRoad: Probe): RoadShape[] {
+export function roadShapes(coreAt: CoreAt, road: RoadDescriptor, paved: boolean, isRoad: Probe, square = false): RoadShape[] {
   return [
     { points: outline(road, HALF + KERB, CORNER - KERB), color: ROAD.kerb },
     { points: outline(road, HALF, CORNER), color: ROAD.asphalt },
+    ...(square ? squareShapes() : []),
     ...markings(coreAt, road, paved, isRoad).map((points) => ({ points, color: ROAD.mark })),
   ];
 }

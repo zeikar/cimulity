@@ -22,12 +22,12 @@ import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
 import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
-import { BRIDGE, FOAM, LONG_BRIDGE, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
+import { BRIDGE, FOAM, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
 import { NOT_TURNED } from '../../turn';
 import { groundPaint } from './lightPicture';
-import { bridgeSides, bridges, pavementShapes, roadShapes, streetGreen, type BridgeSide, type CoreAt } from './roadDrawing';
+import { bridgeSides, bridges, isSquare, pavementShapes, roadShapes, streetGreen, type BridgeSide, type CoreAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
 import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
 
@@ -140,7 +140,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const road = isRoad ? roadAutoTile(isRoadAt) : null;
   const isBridgeAt = bridges(isRoadAt, landAt);
   const isBridge = isRoad && isBridgeAt(0, 0);
-  const pavement = road ? pavementShapes(road, isRoadAt, input.developedNeighbors, isBridgeAt) : [];
+  const pavement = road ? pavementShapes(road, isRoadAt, input.developedNeighbors, isBridgeAt, input.amongPlants ? PLANT_PAVEMENT : PAVEMENT) : [];
   // Without a round corner it covers the tile, and nobody sees the grass below.
   const isCovered = isBridge || pavement[0]?.points.length === 4;
   // Beside a half of a tile one sees down to the water.
@@ -209,7 +209,8 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     const paved = ({ points, color: paint }: (typeof pavement)[number]): Paint => ({ points: points.map(onTile), color: paint, tint });
     const coreAt: CoreAt = (dx, dy) => turn.coreTile({ x: x + dx, y: y + dy });
     const { lawn, things } = pavement.length > 0 && input.fronts ? streetGreen(coreAt, road, isRoadAt, input.fronts) : { lawn: [], things: [] };
-    const painted = roadShapes(coreAt, road, pavement.length > 0, isRoadAt);
+    const square = input.fronts !== undefined && isSquare(road, input.fronts);
+    const painted = roadShapes(coreAt, road, pavement.length > 0, isRoadAt, square);
     const draw = (on: GraphicsContext) => {
       fillAll(on, [
         ...pavement.map(paved),
@@ -224,7 +225,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
       return;
     }
     // The number of marks and the ends of their row tell where there are crossings.
-    const look = [road.kind, road.mask, painted.length, painted[2]?.points[0], painted.at(-1)!.points[0], ...lawn.flatMap(([from, , to]) => [from, to]), ...things.flatMap(({ prop, u, v }) => [prop, u, v])].join();
+    const look = [road.kind, road.mask, input.amongPlants, square, painted.length, painted[2]?.points[0], painted.at(-1)!.points[0], ...lawn.flatMap(([from, , to]) => [from, to]), ...things.flatMap(({ prop, u, v }) => [prop, u, v])].join();
     let street = STREETS.get(look);
     if (street === undefined) {
       street = new GraphicsContext();

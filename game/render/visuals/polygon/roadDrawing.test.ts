@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { Turn, type Direction } from '../../turn';
-import { PAVEMENT, ROAD } from '../style/groundColors';
-import { bridgeSides, bridges, isPaved, pavementShapes, roadShapes, streetGreen, type Front } from './roadDrawing';
+import { PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
+import { TileType } from '@/game/core/Tile';
+import { bridgeSides, bridges, isAmongPlants, isPaved, isSquare, pavementShapes, roadShapes, streetGreen, type Front } from './roadDrawing';
 
 type Offset = [number, number];
 type Probe = (dx: number, dy: number) => boolean;
@@ -89,6 +90,30 @@ describe('a bridge', () => {
   });
 });
 
+describe('isAmongPlants', () => {
+  const beside = (zones: [number, TileType][]) => isAmongPlants((dx, dy) => (dy === 1 ? zones.find(([x]) => x === dx)?.[1] : undefined));
+
+  it('is a street with factories near it, and neither homes nor shops', () => {
+    expect(beside([])).toBe(false);
+    expect(beside([[1, TileType.ZONE_INDUSTRIAL]])).toBe(true);
+    expect(beside([[0, TileType.FIRE_STATION], [3, TileType.ZONE_INDUSTRIAL]])).toBe(true);
+    expect(beside([[4, TileType.ZONE_INDUSTRIAL]])).toBe(false);
+    for (const type of [TileType.ZONE_RESIDENTIAL, TileType.ZONE_COMMERCIAL]) expect(beside([[1, TileType.ZONE_INDUSTRIAL], [-3, type]])).toBe(false);
+  });
+});
+
+describe('isSquare', () => {
+  const shops = (corners: Offset[]) => (dx: number, dy: number): Front | null => (corners.some(([x, y]) => x === dx && y === dy) ? 'shop' : 'home');
+  const cross = roadAutoTile((dx, dy) => dx === 0 || dy === 0);
+
+  it('is a crossing with shops at two corners or more', () => {
+    expect(isSquare(cross, shops([[1, 1], [-1, 1]]))).toBe(true);
+    expect(isSquare(roadAutoTile((dx, dy) => dx === 0 || (dy === 0 && dx > 0)), shops([[1, 1], [1, -1]]))).toBe(false);
+    expect(isSquare(cross, shops([[1, 1]]))).toBe(false);
+    expect(isSquare(roadAutoTile((dx) => dx === 0), shops([[1, 1], [-1, 1]]))).toBe(false);
+  });
+});
+
 describe('streetGreen', () => {
   const isRoad = (dx: number) => dx === 0;
   const along = (x: number, front: Front | null) =>
@@ -169,6 +194,14 @@ describe('roadShapes', () => {
       return av > v !== bv > v && u < au + ((v - av) / (bv - av)) * (bu - au) ? !is : is;
     }, false);
     for (const { points } of marks) expect(points.every(inside)).toBe(true);
+  });
+
+  it('keeps asphalt in sight round the paving of a square', () => {
+    const cross: Probe = (dx, dy) => dx === 0 || dy === 0;
+    const paving = roadShapes((dx, dy) => ({ x: dx, y: dy }), roadAutoTile(cross), true, cross, true).filter(({ color }) => color === SQUARE.stone || color === SQUARE.tile);
+    // Of the asphalt, which reaches 0.28 to both sides, the nearest corner is at 0.4 from the middle.
+    for (const [u, v] of paving.flatMap(({ points }) => points)) expect(Math.hypot(u - 0.5, v - 0.5)).toBeLessThan(0.34);
+    expect(paving).toHaveLength(12);
   });
 
   it('has crossings before some junctions, on paved roads only', () => {

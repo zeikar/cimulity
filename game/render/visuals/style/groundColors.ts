@@ -55,6 +55,10 @@ export const ROAD = { asphalt: 0xaa9585, mark: 0xfbf3e3, kerb: 0xd6bd9e } as con
 export const LAMP_POST = 0x5c5668;
 /** Along roads through developed land. */
 export const PAVEMENT = { base: 0xf4dcc0, joint: 0xe0c3a0 } as const;
+/** The same of concrete, in streets of factories. */
+export const PLANT_PAVEMENT = { base: 0xd3cdc4, joint: 0xb8b1a9 } as const;
+/** In the middle of a crossing where shops meet. */
+export const SQUARE = { stone: 0xe8c9a4, tile: 0xc98f6d } as const;
 
 /** An empty zone: this near-white ground, with a line round every tile, times the colour of its type. */
 export const PLOT = { base: 0xeae6dc, light: 0xffffff, dark: 0xeae5d8 } as const;

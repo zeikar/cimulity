@@ -46,6 +46,8 @@ export interface TileVisualInput {
    * OOB → false. Drives the road-tile sidewalk apron. Pure read, never mutates core.
    */
   developedNeighbors?: (dx: number, dy: number) => boolean;
+  /** Of a road: its pavement is of concrete, as it runs among factories. */
+  amongPlants?: boolean;
   /** What stands on the neighbour at (dx, dy), for the green edge of a street. For ROAD tiles only. */
   fronts?: (dx: number, dy: number) => Front | null;
   /** Is the tile at offset (dx, dy) of the same zone? For the line round an area. Only of ZONE tiles without a building, whose yard covers line and sign. */

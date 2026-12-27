@@ -28,7 +28,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Container, Graphics, Texture, type GraphicsContext, type Matrix } from 'pixi.js';
 import { roadAutoTile } from '@/game/render/roadAutoTile';
 import { decoHash } from './decorationPlacement';
-import { roadShapes, streetGreen } from './roadDrawing';
+import { isSquare, roadShapes, streetGreen } from './roadDrawing';
 import { tileFillColor } from '@/game/render/visuals/palette';
 import { MEADOW_TEXTURE, meadowUv } from '../../meadows';
 import { projectTileCornerScreen } from '../../IsoTransform';
@@ -103,10 +103,10 @@ describe('DiamondTileVisual of streets in town', () => {
     const looks = new Set<string>();
     const parent = new Container();
     for (let seed = 0; seed < 12; seed++) for (let i = 0; i < 400; i++) {
-      const input = street(i % 20, Math.floor(i / 20), seed);
+      const input = { ...street(i % 20, Math.floor(i / 20), seed), amongPlants: seed % 3 === 0 };
       const coreAt = (dx: number, dy: number) => at(input.x, input.y)([dx, dy]);
       const road = roadAutoTile(input.roadNeighbors);
-      const look = JSON.stringify([roadShapes(coreAt, road, true, input.roadNeighbors), streetGreen(coreAt, road, input.roadNeighbors, input.fronts)]);
+      const look = JSON.stringify([input.amongPlants, roadShapes(coreAt, road, true, input.roadNeighbors, isSquare(road, input.fronts)), streetGreen(coreAt, road, input.roadNeighbors, input.fronts)]);
       const { context } = DiamondTileVisual.mount(input, parent) as Graphics;
       expect(drawings.get(context) ?? look).toBe(look);
       drawings.set(context, look);

@@ -42,7 +42,7 @@ import type { GameMap } from '../core/Map';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import type { BuildingVisual } from './visuals/TileVisual';
-import { isDevelopedLand, type Front } from './visuals/polygon/roadDrawing';
+import { isAmongPlants, isDevelopedLand, type Front } from './visuals/polygon/roadDrawing';
 import { hasSlopeMark } from './visuals/polygon/zoneMarks';
 import type { VisibleTileBounds } from './viewportCulling';
 import { boundsKey, iterateVisibleTiles, isBuildingVisible, isTileVisible } from './viewportCulling';
@@ -433,6 +433,7 @@ export class TileRenderer {
     const developedNeighbors = type === TileType.ROAD
       ? (dx: number, dy: number) => { const t = map.getTile(x + dx, y + dy)?.type; return t !== undefined && isDevelopedLand(t); }
       : undefined;
+    const amongPlants = type === TileType.ROAD && isAmongPlants((dx, dy) => map.getTile(x + dx, y + dy)?.type);
     const heightAt = endlessHeights(terrain);
     const vertexHeight = (dx: number, dy: number) => heightAt(x + dx, y + dy);
     const turn = turnOf(world);
@@ -443,7 +444,7 @@ export class TileRenderer {
       ? (dx: number, dy: number) => map.getTile(x + dx, y + dy)?.type === type
       : undefined;
     const slopeMark = slopeMarkAt(coreOf(world), turn.coreTile({ x, y }));
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, fronts, sameZone, slopeMark, slimDeck: this.slimDecks.has(index) };
+    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, amongPlants, fronts, sameZone, slopeMark, slimDeck: this.slimDecks.has(index) };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.terrainContainer);

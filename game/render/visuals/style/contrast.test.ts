@@ -3,7 +3,7 @@ import {
   ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
-import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
+import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
 import { mix } from '../polygon/buildingKit';
@@ -75,7 +75,7 @@ function groundIn(season: Season, daylight: Daylight) {
     park: lit(pictures.PARK.base), sand: lit(pictures.SAND.base), dirt: lit(pictures.DIRT.base),
     rock: times(lit(pictures.ROCK.base), rock), rocks: Object.values(pictures.ROCK).map((color) => times(lit(color), rock)),
     homeYard: lit(pictures.HOME_YARD.base), shopYard: lit(pictures.SHOP_YARD.base), plantYard: lit(pictures.PLANT_YARD.base),
-    road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), lakes,
+    road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), concrete: paint(PLANT_PAVEMENT.base), square: [SQUARE.stone, SQUARE.tile].map(paint), lakes,
     under: [BRIDGE, LONG_BRIDGE].map(({ under }) => paint(under)),
     home: lit(zone('zone_residential')), shop: lit(zone('zone_commercial')), plant: lit(zone('zone_industrial')), line: lit(ZONE_MARK.color),
     // As dark as the north side of a hill one step high.
@@ -89,6 +89,10 @@ const GROUND_PAIRS: readonly (readonly [string, (g: Ground) => readonly [readonl
   ['road and pavement', (g) => [[g.road], [g.pavement]], 15, 13],
   ['road and its marks', (g) => [[g.road], [g.mark]], 20, 20],
   ['road and open ground', (g) => [[g.road], [g.grass, g.dirt, g.sand, g.rock, g.plantYard]], 5, null],
+  ['road and the pavement among factories', (g) => [[g.road], [g.concrete]], 15, 12],
+  ['road and a square', (g) => [[g.road], [g.square[0]]], 15, 11],
+  ['the two stones of a square', (g) => [[g.square[0]], [g.square[1]]], 10, 10],
+  ['the pavement among factories, and grass', (g) => [[g.concrete], [g.grass]], 9, null],
   ['pavement and grass', (g) => [[g.pavement], [g.grass]], 10, 9.9],
   ['water and land', (g) => [g.lakes, [g.grass, g.sand]], 10, 10],
   ['grass and other ground', (g) => [[g.grass], [g.sand, g.rock, g.dirt]], 5, 5],
