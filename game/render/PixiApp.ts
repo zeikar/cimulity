@@ -39,6 +39,7 @@ import { SeasonPainter } from './SeasonPainter';
 import { Snowfall } from './life/Snowfall';
 import { StreetGlow } from './StreetGlow';
 import { WaterDepth } from './waterDepth';
+import { WaterLight } from './WaterLight';
 import type { Daytime, SeasonChoice } from '../storedChoice';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
@@ -146,6 +147,7 @@ export class PixiApp {
   private phase: Phase | null = null;
   private backdrop: Backdrop | null = null;
   private streetGlow: StreetGlow | null = null;
+  private waterLight: WaterLight | null = null;
   private readonly waterDepth = new WaterDepth();
   private readonly year = new SeasonClock();
   private seasonPainter: SeasonPainter | null = null;
@@ -234,7 +236,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → data view → grid → reach → building → selection → overlay.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → data view → grid → reach → building → selection → overlay.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -275,6 +277,7 @@ export class PixiApp {
     container.appendChild(this.app.canvas);
     this.app.stage.addChild(this.groundContainer);
     this.streetGlow = new StreetGlow(this.app.stage.addChild(new Container()));
+    this.waterLight = new WaterLight(this.app.stage.addChild(new Container()));
     this.app.stage.addChild(this.dataViewContainer);
     this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
     this.app.stage.addChild(this.reachContainer);
@@ -379,6 +382,8 @@ export class PixiApp {
         const near = Math.min(1, Math.max(0, (this.camera.getZoom() - 0.5) / 0.25));
         this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2));
       }
+      // Low blocks have no windows. In the others the lamps come on later than in the streets, and so does their light on the water.
+      this.waterLight?.render(this.city, depth.revision, low ? 0 : this.light.street ** 2);
       const still = viewing || this.reducedMotion.matches;
       this.renderSnowfall(still);
       if (still) this.lifeRenderer?.hide();
@@ -846,6 +851,7 @@ export class PixiApp {
     this.lifeRenderer?.destroy();
     this.scaffoldRenderer?.destroy();
     this.streetGlow?.destroy();
+    this.waterLight?.destroy();
     if (this.seasonPainter) {
       this.seasonPainter.destroy();
       // Water and rock go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
@@ -900,6 +906,7 @@ export class PixiApp {
     this.lifeRenderer = null;
     this.scaffoldRenderer = null;
     this.streetGlow = null;
+    this.waterLight = null;
     this.seasonPainter = null;
     this.snowfall = null;
     this.dataViewOverlay = null;

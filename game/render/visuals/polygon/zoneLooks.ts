@@ -4,6 +4,7 @@
  */
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
+import { LAMPLIGHTS } from '../style/daylight';
 import { hash01, type Condition } from './buildingKit';
 
 /** Colours and lit windows within a form. */
@@ -34,6 +35,12 @@ export type ZoneLook = {
 
 export function lookVariant(id: number): number {
   return Math.floor(hash01(id, 77) * LOOK_VARIANTS);
+}
+
+/** One colour for all lamps of a building. Three homes in ten have the rose one. */
+export function lamplightOf({ type, variant }: Pick<ZoneLook, 'type' | 'variant'>): number {
+  if (type === 'residential') return LAMPLIGHTS.residential[variant % 3 === 2 ? 1 : 0];
+  return LAMPLIGHTS[type][variant % LAMPLIGHTS[type].length];
 }
 
 /** Numbers below `count`, each unlike the `count - 2` before it, in an order that does not repeat: streets five tiles apart would all look the same with one that does. */

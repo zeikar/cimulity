@@ -6,6 +6,8 @@
 /** A window with a lamp behind it, and the share of windows that have one. */
 export const LAMPLIGHT = 0xffdc86;
 export const LIT_SHARE = 0.6;
+/** What the lamps of a building have instead, by its use: amber or rose in homes, cream, cool white or yellow in offices, orange in factories. Any redder, they would be a wall in the light of the dusk. */
+export const LAMPLIGHTS = { residential: [0xffcc62, 0xffd6c4], commercial: [0xffecb8, 0xc6e8f4, LAMPLIGHT], industrial: [0xffae4a] } as const;
 /** Buildings have their lamps on and off in so many groups, one after the other. */
 export const LAMP_GROUPS = 15;
 

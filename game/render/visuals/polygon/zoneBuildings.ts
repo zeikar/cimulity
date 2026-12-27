@@ -9,7 +9,7 @@ import { shops } from './offices';
 import { tradeShop } from './shopTrades';
 import { WILD } from '../style/yardColors';
 import { NOT_TURNED, type Turn } from '../../turn';
-import { canHaveTrade, formAt, lookVariant, quarterAt, tradeAt, type ZoneLook } from './zoneLooks';
+import { canHaveTrade, formAt, lamplightOf, lookVariant, quarterAt, tradeAt, type ZoneLook } from './zoneLooks';
 
 export * from './zoneLooks';
 
@@ -29,6 +29,7 @@ export const lookKey = ({ type, level, density, w, h, form, quarter, variant, tr
 export function drawZoneBuilding(look: ZoneLook): BuildingKit {
   const k = new BuildingKit(look.condition, look.variant);
   if (look.level <= 0) return k;
+  k.lamplight = lamplightOf(look);
   if (look.type === 'residential') homes(k, look);
   else if (look.trade) tradeShop(k, look, look.trade);
   else if (look.type === 'commercial') shops(k, look);

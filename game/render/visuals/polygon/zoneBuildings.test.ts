@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { BINS, DECK, GLASSES, HOME_DOORS, KETTLE, LOADING_DOOR, LOG, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
+import { LAMPLIGHTS } from '../style/daylight';
 import { CREAM, METAL_DARK, WHITE } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
@@ -9,7 +10,7 @@ import { BuildingKit, mix, type Condition, type Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { WAY } from './roadDrawing';
 import {
-  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, tradeAt, zoneLookOf, type Trade, type ZoneLook,
+  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lamplightOf, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, tradeAt, zoneLookOf, type Trade, type ZoneLook,
 } from './zoneBuildings';
 
 const TYPES: BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -279,6 +280,21 @@ describe('where a look comes from', () => {
 
   it('a building id always gives the same colours, and all occur', () => {
     expect(new Set(numbers(400).map(lookVariant)).size).toBe(LOOK_VARIANTS);
+  });
+
+  it('all lamps of a building have one colour, that of its use, and every colour of a use occurs', () => {
+    for (const type of TYPES) {
+      const colors = numbers(LOOK_VARIANTS).map((variant) => {
+        const { shapes } = draw({ type, w: 2, variant });
+        // Of the shaded side only the light is another.
+        const own = [lamplightOf({ type, variant }), inShade(lamplightOf({ type, variant }), 0.9 + 0.1 * LIGHT.left)];
+        const lamps = shapes.filter(({ lamp }) => lamp !== undefined);
+        expect(lamps.length).toBeGreaterThan(0);
+        for (const { color } of lamps) expect(own).toContain(color);
+        return own[0];
+      });
+      expect(new Set(colors)).toEqual(new Set(LAMPLIGHTS[type]));
+    }
   });
 });
 

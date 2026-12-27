@@ -162,6 +162,8 @@ export class BuildingKit {
   badge: Point = { x: 0, y: 0 };
   /** Mouths of the chimneys, for the smoke. */
   readonly chimneys: Chimney[] = [];
+  /** The colour of the lamps behind its windows. */
+  lamplight: number = LAMPLIGHT;
   /** Not among the `shapes`. Null for nearly all: only a wind turbine has one. */
   rotor: Rotor | null = null;
   private roofZ = 0;
@@ -220,7 +222,7 @@ export class BuildingKit {
     // The first one is on all night, or a building with few windows would look like one without power.
     if (!this.hasLamps && isEarly(lamp)) lamp = groupOf(roll < 0.5 ? 0 : 0.5);
     this.hasLamps = true;
-    this.shapes.push({ points, color: inShade(LAMPLIGHT, 0.9 + 0.1 * shade), lamp });
+    this.shapes.push({ points, color: inShade(this.lamplight, 0.9 + 0.1 * shade), lamp });
   }
 
   // ---- plain shapes ----
