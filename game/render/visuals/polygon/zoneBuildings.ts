@@ -6,9 +6,10 @@ import { BuildingKit, hash01 } from './buildingKit';
 import { factory } from './factories';
 import { homes } from './homes';
 import { shops } from './offices';
+import { tradeShop } from './shopTrades';
 import { WILD } from '../style/yardColors';
 import { NOT_TURNED, type Turn } from '../../turn';
-import { formAt, lookVariant, quarterAt, type ZoneLook } from './zoneLooks';
+import { canHaveTrade, formAt, lookVariant, quarterAt, tradeAt, type ZoneLook } from './zoneLooks';
 
 export * from './zoneLooks';
 
@@ -19,16 +20,17 @@ export * from './zoneLooks';
 export function zoneLookOf(b: { id: number; type: BuildingType; level: number; density: 0 | 1 | 2; structureRect: Rect; frontage: Frontage; turn?: Turn }): Omit<ZoneLook, 'condition'> {
   const corner = doorOf({ structureRect: (b.turn ?? NOT_TURNED).coreRect(b.structureRect), frontage: b.frontage });
   const { w, h } = b.structureRect;
-  return { type: b.type, level: b.level, density: b.density, w, h, form: formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id) };
+  return { type: b.type, level: b.level, density: b.density, w, h, form: formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id), trade: canHaveTrade(b) ? tradeAt(corner.x, corner.y) : undefined };
 }
 
-export const lookKey = ({ type, level, density, w, h, form, quarter, variant }: Omit<ZoneLook, 'condition'>): string =>
-  `${type}:${level}:${density}:${w}x${h}:${form}:${quarter}:${variant}`;
+export const lookKey = ({ type, level, density, w, h, form, quarter, variant, trade }: Omit<ZoneLook, 'condition'>): string =>
+  `${type}:${level}:${density}:${w}x${h}:${form}:${quarter}:${variant}:${trade ?? ''}`;
 
 export function drawZoneBuilding(look: ZoneLook): BuildingKit {
   const k = new BuildingKit(look.condition, look.variant);
   if (look.level <= 0) return k;
   if (look.type === 'residential') homes(k, look);
+  else if (look.trade) tradeShop(k, look, look.trade);
   else if (look.type === 'commercial') shops(k, look);
   else factory(k, look);
   if (look.condition === 'derelict') weeds(k, look);

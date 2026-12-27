@@ -55,6 +55,8 @@ export const SHOP_WINDOWS = { lit: 0xffe6a4, dark: 0x7cb3c4 } as const;
 /** Where goods come in: paler than the doors of a factory, and without their yellow edge. */
 export const SHUTTER = { door: 0xb3bcc0, slat: 0x98a3a9 } as const;
 export const BINS = [0x5f9c78, 0x8a8f9c] as const;
+/** Shops with a trade: the walls of cinemas, hotels, and department stores and banks, a market hall, a roof terrace, popcorn. */
+export const TRADE = { plum: [0xb06c88, 0x9478ae], hotel: [0xf6b8ae, 0xdccaee], stone: [0xf6ead0, 0xece4d4], marble: 0xeee4d2, recess: 0x5f8f9c, door: 0x8a5a44, coin: 0xfbcf52, coinEdge: 0xd99a2e, hall: 0xf6efdc, iron: 0x4fa08e, fruit: [0xf08a3c, 0xe8604c, 0xf2c94a], terrace: 0xe9cfa4, corn: 0xffeeb4 } as const;
 export const CROWN_LIGHT = 0xffe27a;
 export const COPPER = 0x6cb5ae;
 export const ROOF_UNIT = [0xc6c8d0, 0xf2f0ec] as const;

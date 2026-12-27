@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Street } from '../../streetSides';
 import type { Shape } from './buildingKit';
 import { splitFronts } from './streetFront';
-import { FORMS, drawZoneBuilding, type ZoneLook } from './zoneBuildings';
+import { FORMS, canHaveTrade, drawZoneBuilding, type ZoneLook } from './zoneBuildings';
 
 const square = (x: number, y: number, size: number, more: Partial<Shape> = {}): Shape => ({
   points: [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }], color: 0, ...more,
@@ -54,6 +54,7 @@ describe('the zone buildings', () => {
       (variant): ZoneLook => ({ type, form, level, density, w, h, variant, quarter: variant % 4, condition: 'normal' }),
     )))
   )).flat());
+  looks.push(...(['cinema', 'hotel', 'store', 'bank'] as const).flatMap((trade) => looks.filter((look) => canHaveTrade(look) && look.form < 2).map((look) => ({ ...look, trade }))));
   const points = (shapes: Shape[]) => shapes.reduce((sum, shape) => sum + shape.points.length, 0);
 
   it('have an entrance on every wall at a street, and none on the other', () => {

@@ -9,10 +9,13 @@ import { BuildingKit, mix, type Condition, type Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { WAY } from './roadDrawing';
 import {
-  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lookVariant, quarterAt, silhouetteTopPx, zoneLookOf, type ZoneLook,
+  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, tradeAt, zoneLookOf, type Trade, type ZoneLook,
 } from './zoneBuildings';
 
 const TYPES: BuildingType[] = ['residential', 'commercial', 'industrial'];
+const TRADES: Trade[] = ['cinema', 'hotel', 'store', 'bank'];
+/** Every use, and every trade that a shop can have. */
+const KINDS: Pick<ZoneLook, 'type' | 'trade'>[] = [...TYPES.map((type) => ({ type })), ...TRADES.map((trade) => ({ type: 'commercial' as const, trade }))];
 const CONDITIONS: Condition[] = ['normal', 'unpowered', 'derelict'];
 const numbers = (n: number) => Array.from({ length: n }, (_, i) => i);
 const look = (l: Partial<ZoneLook>): ZoneLook =>
@@ -20,6 +23,7 @@ const look = (l: Partial<ZoneLook>): ZoneLook =>
 const draw = (l: Partial<ZoneLook>) => drawZoneBuilding(look(l));
 /** Every state that a building can be in. */
 const STATES = [...[1, 2, 3, 4, 5].map((level) => ({ level, density: 0 as const })), { level: 5, density: 1 as const }, { level: 5, density: 2 as const }];
+const statesOf = ({ type, trade }: Pick<ZoneLook, 'type' | 'trade'>) => STATES.filter((state) => !trade || canHaveTrade({ type, ...state }));
 
 const DOOR_COLORS = new Set(HOME_DOORS.flatMap((color) => [inShade(color, LIGHT.left), color]));
 const isDoor = ({ front, color, points }: Shape, side: 'SW' | 'SE') => front?.includes(side) && DOOR_COLORS.has(color) && points.length === 4;
@@ -48,9 +52,9 @@ describe('the windows of all buildings', () => {
       const aside = (du * (1 - fill)) / 2;
       if (u0 + aside < 0 || u1 - aside > 1) over.add(`${name}: ${(u0 + aside).toFixed(2)} to ${(u1 - aside).toFixed(2)}`);
     });
-    for (const type of TYPES) for (const { level, density } of STATES) for (const w of [1, 2, 3]) for (const h of [1, 2, 3]) for (let form = 0; form < FORMS; form++) {
-      name = `${type} L${level}D${density} ${w}x${h} form ${form}`;
-      draw({ type, level, density, w, h, form });
+    for (const kind of KINDS) for (const { level, density } of statesOf(kind)) for (const w of [1, 2, 3]) for (const h of [1, 2, 3]) for (let form = 0; form < FORMS; form++) {
+      name = `${kind.trade ?? kind.type} L${level}D${density} ${w}x${h} form ${form}`;
+      draw({ ...kind, level, density, w, h, form });
     }
     expect(draws).toHaveBeenCalled();
     draws.mockRestore();
@@ -109,10 +113,10 @@ describe('the back of shops', () => {
 
   it('has a shutter and bins on every wall, and of those nothing is seen at a street', () => {
     const problems = new Set<string>();
-    for (const state of STATES) for (const form of numbers(FORMS)) for (const variant of [0, 5, 11]) for (const [w, h] of [[1, 1], [2, 1], [1, 3], [2, 2], [4, 3]]) {
-      const { shapes } = draw({ type: 'commercial', ...state, form, variant, w, h });
+    for (const kind of KINDS.filter(({ type }) => type === 'commercial')) for (const state of statesOf(kind)) for (const form of numbers(FORMS)) for (const variant of [0, 5, 11]) for (const [w, h] of [[1, 1], [2, 1], [1, 3], [2, 2], [4, 3]]) {
+      const { shapes } = draw({ ...kind, ...state, form, variant, w, h });
       for (const side of ['SW', 'SE'] as const) {
-        const name = `L${state.level}D${state.density} form ${form} v${variant} ${w}x${h} ${side}`;
+        const name = `${kind.trade ?? ''} L${state.level}D${state.density} form ${form} v${variant} ${w}x${h} ${side}`;
         const goods = new Set([SHUTTER.door, SHUTTER.slat, ...BINS].map((color) => inShade(color, LIGHTS[side])));
         const isGoods = ({ color, front }: Shape) => front === undefined && goods.has(color);
         if (!shapes.some(isGoods)) problems.add(`${name}: none`);
@@ -241,6 +245,24 @@ describe('where a look comes from', () => {
     expect(seams / 4095).toBeLessThan(0.12);
   });
 
+  it('about one shop in six can have a trade, each of the four occurs, and two of a kind are never close', () => {
+    const doors = numbers(4096).flatMap((i) => { const at = { x: i % 64, y: i >> 6 }; const trade = tradeAt(at.x, at.y); return trade ? [{ ...at, trade }] : []; });
+    expect(doors.length / 4096).toBeGreaterThan(0.12);
+    expect(doors.length / 4096).toBeLessThan(0.25);
+    for (const trade of TRADES) expect(doors.filter((door) => door.trade === trade).length, trade).toBeGreaterThan(4096 * 0.015);
+    const close = doors.filter((a, i) => doors.some((b, j) => i !== j && a.trade === b.trade && Math.hypot(a.x - b.x, a.y - b.y) < 3));
+    expect(close).toEqual([]);
+  });
+
+  it('a shop has the trade of its place from level 2 on until it is a skyscraper, and no home or factory has one', () => {
+    const place = numbers(64).find((x) => tradeAt(x, 9))!;
+    const at = (more: { type?: BuildingType; level?: number; density?: 0 | 1 | 2 }) => zoneLookOf({ id: 7, type: 'commercial', level: 3, density: 0, frontage: 'S', structureRect: { x: place, y: 9, w: 1, h: 1 }, ...more });
+    expect(STATES.map((state) => at(state).trade)).toEqual([undefined, ...Array(5).fill(tradeAt(place, 9)), undefined]);
+    expect([at({ type: 'residential' }).trade, at({ type: 'industrial' }).trade]).toEqual([undefined, undefined]);
+    // Or one of the two would get the drawing of the other.
+    expect(lookKey(at({}))).not.toBe(lookKey({ ...at({}), trade: undefined }));
+  });
+
   it('a structure that grows away from the street keeps form, quarter and colours', () => {
     const at = { id: 7, type: 'residential' as const, level: 3, density: 0 as const };
     const pairs = [
@@ -297,10 +319,11 @@ describe('height', () => {
 describe('every size, state, form and condition', () => {
   it('stays inside the lot and below the culling limit, and has a drawing of its own', () => {
     const problems = new Set<string>();
-    for (const type of TYPES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of STATES) {
+    for (const kind of KINDS) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of statesOf(kind)) {
+      const type = kind.trade ?? kind.type;
       const outlines = new Set<string>();
       for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) {
-        const kit = draw({ type, w, h, ...state, form, variant, quarter: variant % QUARTERS, condition: CONDITIONS[variant % 3] });
+        const kit = draw({ ...kind, w, h, ...state, form, variant, quarter: variant % QUARTERS, condition: CONDITIONS[variant % 3] });
         const name = `${type} ${w}x${h} L${state.level} D${state.density} form ${form}`;
         if (kit.top > MAX_BUILDING_LIFT_PX) problems.add(`${name}: too tall ${Math.round(kit.top)}`);
         for (const { x, y } of kit.shapes.flatMap((s) => s.points)) {
@@ -310,7 +333,8 @@ describe('every size, state, form and condition', () => {
         }
         if (variant === 0) outlines.add(JSON.stringify(kit.shapes.map((s) => s.points)));
       }
-      if (outlines.size !== FORMS) problems.add(`${type} ${w}x${h} L${state.level} D${state.density}: two forms are one`);
+      // Of a trade, only the height differs.
+      if (!kind.trade && outlines.size !== FORMS) problems.add(`${type} ${w}x${h} L${state.level} D${state.density}: two forms are one`);
     }
     expect([...problems]).toEqual([]);
   });
@@ -374,15 +398,15 @@ describe('every size, state, form and condition', () => {
   it('a badge stands on a roof, clear of every stack, silo and kettle', () => {
     const problems = new Set<string>();
     const [round, chimney] = (['round', 'chimney'] as const).map((part) => vi.spyOn(BuildingKit.prototype, part));
-    for (const type of TYPES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of STATES) {
+    for (const kind of KINDS) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of statesOf(kind)) {
       for (const form of numbers(FORMS)) for (const variant of [0, 3, 6, 13]) {
         round.mockClear();
         chimney.mockClear();
-        const { badge, shapes } = draw({ type, w, h, ...state, form, variant });
-        const name = `${type} ${w}x${h} L${state.level} D${state.density} form ${form} look ${variant}`;
+        const { badge, shapes } = draw({ ...kind, w, h, ...state, form, variant });
+        const name = `${kind.trade ?? kind.type} ${w}x${h} L${state.level} D${state.density} form ${form} look ${variant}`;
         const stacks = new BuildingKit('normal', 0);
         // The round parts of offices are houses, and a badge may stand on those.
-        for (const args of [...(type === 'industrial' ? round : chimney).mock.calls]) stacks.round(args[0], args[1], args[2], args[3], args[4]);
+        for (const args of [...(kind.type === 'industrial' ? round : chimney).mock.calls]) stacks.round(args[0], args[1], args[2], args[3], args[4]);
         const stackShapes = new Set(stacks.shapes.map((s) => JSON.stringify(s.points)));
         const seenAt = (x: number, y: number) => shapes.findLast((s) => s.line === undefined && contains(s.points, { x, y }));
         if (!seenAt(badge.x, badge.y + 1.5)) problems.add(`${name}: off the building`);
@@ -430,9 +454,9 @@ describe('factories of five trades', () => {
 });
 
 describe('conditions', () => {
-  it.each(TYPES)('%s: losing power or people changes colours, never the shape', (type) => {
-    for (const form of numbers(FORMS)) {
-      const [normal, unpowered, derelict] = CONDITIONS.map((condition) => draw({ type, form, w: 2, condition }));
+  it.each(KINDS)('$type $trade: losing power or people changes colours, never the shape', (kind) => {
+    for (const state of kind.trade ? statesOf(kind) : [STATES[4]]) for (const form of numbers(FORMS)) {
+      const [normal, unpowered, derelict] = CONDITIONS.map((condition) => draw({ ...kind, ...state, form, w: 2, condition }));
       const colours = (kit: typeof normal) => kit.shapes.map((s) => s.color).join();
       const byDay = (kit: typeof normal) => kit.shapes.flatMap((s) => (s.lamp === undefined ? [s.points] : []));
       expect(new Set([normal, unpowered, derelict].map(colours)).size).toBe(3);
@@ -446,6 +470,15 @@ describe('conditions', () => {
       draw({ type: 'commercial', w: 2, h: 2, density: 2, form, condition }).shapes.some(({ color }) => color === 0xffe27a)));
     expect(litCrowns('normal')).toEqual([0, 2, 3, 4]); // The slanted glass tower has none.
     expect(litCrowns('unpowered')).toEqual([]);
+  });
+
+  it('a shop with a trade shines at night by its sign, its dome or its coin, from every side, and not without power', () => {
+    for (const kind of KINDS.filter(({ trade }) => trade)) for (const state of statesOf(kind)) for (const street of ['away', 'SW', 'SE', 'SW+SE'] as const) {
+      const shining = (condition: Condition) => draw({ ...kind, ...state, condition }).shapes.filter(({ front, lit }) => lit && (!front || front.includes(street))).length;
+      // The market hall has only the lamps behind its glass.
+      if (kind.trade !== 'store' || state.level > 3) expect(shining('normal'), `${kind.trade} ${state.level} ${street}`).toBeGreaterThan(0);
+      expect(shining('unpowered')).toBe(0);
+    }
   });
 
   it.each(TYPES)('%s: without power every window that changes goes dark', (type) => {

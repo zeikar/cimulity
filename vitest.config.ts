@@ -145,6 +145,7 @@ export default defineConfig({
         'game/render/visuals/polygon/towerLawn.ts',
         'game/render/visuals/polygon/balcony.ts',
         'game/render/visuals/polygon/offices.ts',
+        'game/render/visuals/polygon/shopTrades.ts',
         'game/render/visuals/polygon/factories.ts',
         'game/render/visuals/polygon/lowBlock.ts',
         'game/render/visuals/polygon/yardPlan.ts',

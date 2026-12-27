@@ -12,9 +12,9 @@ import { ROUND_WALLS, longAxis, lot, onAxis, onCircle, parapet, rectOnAxis, spli
 import { silhouetteTopPx, skyscraperClass, type ZoneLook } from './zoneLooks';
 
 const [UNIT_WALL, UNIT_ROOF] = ROOF_UNIT;
-const MAST = inShade(WHITE, 0.8);
+export const MAST = inShade(WHITE, 0.8);
 /** Height of the shop floor under an office. */
-const SHOP_FLOOR = 13;
+export const SHOP_FLOOR = 13;
 
 type Facade = 'ribbons' | 'grid' | 'piers' | 'curtain';
 /** Which facades a quarter has: brick and sandstone houses have windows in a wall, the other two more glass. */
@@ -25,7 +25,7 @@ const QUARTER_FACADES: readonly (readonly Facade[])[] = [
   ['curtain', 'piers', 'ribbons', 'curtain'],
 ];
 
-type Style = {
+export type Style = {
   top: number;
   wall: number;
   second: number;
@@ -55,8 +55,8 @@ const [BRONZE, , TEAL] = GLASSES;
 const [, BRONZE_WALL, , BRONZE_SECOND] = SHOP_WALLS[2];
 const glassOf = ([glass, darkGlass, lit, sky]: (typeof GLASSES)[number]) => ({ glass, darkGlass, lit, sky });
 
-export function shops(k: BuildingKit, look: ZoneLook): void {
-  const { level, density, w, h, variant, quarter, form } = look;
+export function styleOf(look: ZoneLook): Style {
+  const { level, density, variant, quarter, form } = look;
   const facade = QUARTER_FACADES[quarter][(variant >> 2) % 4];
   // One in four has the glass and the deck of the next quarter, so that no district is of one piece.
   const taste = variant % 4 === 3 ? (quarter + 1) % 4 : quarter;
@@ -64,7 +64,7 @@ export function shops(k: BuildingKit, look: ZoneLook): void {
   const family = GLASSES[taste] === BRONZE && density < 2 ? TEAL : GLASSES[taste];
   const isBronze = family === BRONZE;
   const top = silhouetteTopPx(look);
-  const style: Style = {
+  return {
     top,
     // Up to level 5 there is one floor more above the shop at every level.
     storey: density > 0 || level === 1 ? 12.5 : (top - SHOP_FLOOR) / (level - 1),
@@ -81,6 +81,11 @@ export function shops(k: BuildingKit, look: ZoneLook): void {
     quarter,
     deck: DECKS[taste],
   };
+}
+
+export function shops(k: BuildingKit, look: ZoneLook): void {
+  const { level, density, w, h, form } = look;
+  const style = styleOf(look);
   const base = lot(w, h, 0.12);
   if (density === 2) skyscraper(k, w, h, style);
   else if (level === 1) KIOSKS[form](k, base, style);
@@ -381,14 +386,14 @@ const TOWERS: readonly Tower[] = [
  * Shop windows and a striped awning at the street. They cover what every other wall shows, where the goods come in. The band in
  * the colour of the sign is on all of them: so one knows a shop from its other sides too.
  */
-function shopFront(k: BuildingKit, walls: Walls, height: number, { sign, wall }: Style): void {
+export function shopFront(k: BuildingKit, walls: Walls, height: number, { sign, wall }: Style, hasAwning = true): void {
   for (const w of both(walls)) {
     deliveries(k, w, height - 5);
     k.patch(w, 0.02, 0.98, height - 4, height - 1, sign);
     k.atStreet(w.side, () => {
       k.patch(w, 0.01, 0.99, 0.8, height - 4, wall);
       k.windows(w, 1, height - 5, 0, { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: 0.04, u1: 0.96 });
-      k.awning(w, 0.02, 0.98, height - 1, sign, WHITE);
+      if (hasAwning) k.awning(w, 0.02, 0.98, height - 1, sign, WHITE);
     });
   }
 }
@@ -413,7 +418,7 @@ function deliveries(k: BuildingKit, w: Wall, top: number): void {
 }
 
 /** The floors of both walls between `z0` and `z1`, in the facade of the style. Up to level 5 there are as many as the level says. */
-function floors(k: BuildingKit, walls: Walls, z0: number, z1: number, firstRow: number, s: Style): void {
+export function floors(k: BuildingKit, walls: Walls, z0: number, z1: number, firstRow: number, s: Style): void {
   // No room above the shop.
   if (z1 - z0 < 6) return;
   const count = Math.max(1, Math.round((z1 - z0) / s.storey));

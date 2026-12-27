@@ -13,6 +13,9 @@ export const FORMS = 5;
 /** Kinds of neighbourhood: old brick, white garden, terracotta, harbour. */
 export const QUARTERS = 4;
 
+/** What a shop can be instead of one more office with a shop below it. */
+export type Trade = 'cinema' | 'hotel' | 'store' | 'bank';
+
 export type ZoneLook = {
   type: BuildingType;
   level: number;
@@ -24,6 +27,8 @@ export type ZoneLook = {
   /** Which of the `QUARTERS` colour families. */
   quarter: number;
   variant: number;
+  /** Only of shops that `canHaveTrade`. */
+  trade?: Trade;
   condition: Condition;
 };
 
@@ -49,6 +54,23 @@ const rowForm = shuffled(22);
 export function formAt(x: number, y: number): number {
   return (columnForm(x) + rowForm(y)) % FORMS;
 }
+
+/** Each stands twice, five apart or more: see `tradeAt`. */
+const TRADES: readonly (Trade | undefined)[] = ['cinema', 'hotel', 'store', 'bank', undefined, 'cinema', 'hotel', 'store', 'bank', undefined, undefined];
+
+/**
+ * The trade of a shop whose door is on this tile. One tile in each cell of 2 x 2 can have one, and cells next to each other
+ * never have the same, so that about one shop in six is a landmark of its street, and never two alike side by side.
+ */
+export function tradeAt(x: number, y: number): Trade | undefined {
+  const [i, j] = [x >> 1, y >> 1];
+  if (Math.floor(hash01(i, j, 51) * 4) !== (x & 1) + 2 * (y & 1)) return undefined;
+  // Eleven cells do not fall in step with the usual blocks of streets, which would have nothing but banks.
+  return TRADES[(i + 3 * j) % TRADES.length];
+}
+
+/** A kiosk is too small for one, and a skyscraper has a form of its own. */
+export const canHaveTrade = ({ type, level, density }: Pick<ZoneLook, 'type' | 'level' | 'density'>): boolean => type === 'commercial' && level > 1 && density < 2;
 
 /** Tiles between the middles of two neighbourhoods. */
 const QUARTER_SIZE = 12;

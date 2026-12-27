@@ -309,14 +309,18 @@ export class BuildingKit {
     this.poly(circle(fracToLocal(cx, cy, z), r * CIRCLE_X, r * CIRCLE_Y, 14), color);
   }
 
-  /** Round bush with `r` in px. */
-  bush(cx: number, cy: number, z: number, r: number, color: number = LEAF.light): void {
+  /** Lit from above, `r` in px. */
+  ball(cx: number, cy: number, z: number, r: number, color: number, shade = inShade(color, 0.5)): void {
     const c = fracToLocal(cx, cy, z + r * 0.8);
-    const lightSide = { x: c.x + r * 0.1, y: c.y - r * 0.18 };
+    this.poly(circle(c, r, r * 0.92, 10), shade);
+    this.poly(circle({ x: c.x + r * 0.1, y: c.y - r * 0.18 }, r * 0.76, r * 0.76 * 0.92, 10), color);
+  }
+
+  /** A `ball` that snow lies on in winter. */
+  bush(cx: number, cy: number, z: number, r: number, color: number = LEAF.light): void {
     // Yellow-green in the common shade would turn to olive.
-    this.poly(circle(c, r, r * 0.92, 10), color === LEAF.light ? LEAF.shade : inShade(color, 0.5));
-    this.poly(circle(lightSide, r * 0.76, r * 0.76 * 0.92, 10), color);
-    this.snowOnPlant(circle(c, r, r * 0.92, 10), color);
+    this.ball(cx, cy, z, r, color, color === LEAF.light ? LEAF.shade : undefined);
+    this.snowOnPlant(circle(fracToLocal(cx, cy, z + r * 0.8), r, r * 0.92, 10), color);
   }
 
   /** On top of a flat-roofed box: a raised rim round a sunken deck. `width` in tiles: under 2 px on the screen it would break into dots at zoom 1. */

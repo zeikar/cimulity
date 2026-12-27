@@ -138,6 +138,11 @@ describe('snow', () => {
     for (const draw of plants) expect((['normal', 'unpowered', 'derelict'] as const).map((condition) => snowOf(draw, condition).length)).toEqual([0, 0, 1]);
   });
 
+  it('lies on a bush of any colour but not on a ball, which would lose its light', () => {
+    expect(snowOf((k) => k.bush(0.5, 0.5, 20, 3, 0xffeeb4))).toHaveLength(1);
+    expect(snowOf((k) => k.ball(0.5, 0.5, 20, 3, 0xffeeb4))).toHaveLength(0);
+  });
+
   it('has no light of its own on a sign, or it would lie there in summer too', () => {
     const snow = snowOf((k) => k.shining(() => k.prop(RECT, 20, 8, 0xffffff, 0xffffff)));
     expect(snow.map(({ lit, below }) => [lit, below.lit])).toEqual([[undefined, true]]);

@@ -11,7 +11,7 @@ import { drawCivicBuilding, formCount } from './civicBuildings';
 import { drawLandmark } from './landmarks';
 import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, showDaylight, showSeason, summerFill } from './lightPicture';
 import { SIDES } from '../../streetSides';
-import { FORMS, LOOK_VARIANTS, QUARTERS, drawZoneBuilding } from './zoneBuildings';
+import { FORMS, LOOK_VARIANTS, QUARTERS, canHaveTrade, drawZoneBuilding } from './zoneBuildings';
 
 type Fill = { color: number; texture?: Texture; matrix?: Matrix };
 
@@ -63,7 +63,8 @@ it('gives a pixel to the plants of all buildings, in every condition, and to not
   const add = ({ shapes }: { shapes: Shape[] }) => { for (const { color, outline } of shapes) for (const drawn of outline ? [color, ink(color)] : [color]) colors.add(drawn); };
   for (const type of ['residential', 'commercial', 'industrial'] as const) for (const condition of ['normal', 'unpowered', 'derelict'] as const) for (const [level, density] of [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [5, 1], [5, 2]] as const)
     for (const [w, h] of [[1, 1], [2, 1], [2, 2], [4, 3]]) for (let form = 0; form < FORMS; form++) for (let variant = 0; variant < LOOK_VARIANTS; variant++)
-      add(drawZoneBuilding({ type, level, density, w, h, form, variant, quarter: variant % QUARTERS, condition }));
+      for (const trade of canHaveTrade({ type, level, density }) ? [undefined, 'cinema', 'hotel', 'store', 'bank'] as const : [undefined])
+        add(drawZoneBuilding({ type, level, density, w, h, form, variant, quarter: variant % QUARTERS, condition, trade }));
   for (const type of ['police_station', 'fire_station', 'hospital', 'school', 'power_plant', 'water_tower', 'park'] as const) for (let form = 0; form < formCount(type); form++) for (const street of ['SW+SE', 'away'] as const)
     for (let variant = 0; variant < 16; variant++) add(drawCivicBuilding(type, variant, street, undefined, form));
   for (const type of ['botanical_garden', 'sky_tower'] as const) for (const front of SIDES) for (const dark of [false, true]) add(drawLandmark(type, { front, dark }));
