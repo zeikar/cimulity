@@ -24,15 +24,17 @@ describe('landTreesForCell', () => {
   const alwaysGrass = () => true;
   const neverGrass  = () => false;
   const noRoad = () => false;
+  const inland = () => false;
+  const wild = () => false;
 
   it('leaves every cell beside a road free, also where no street tree stands', () => {
     let hosting = 0;
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        if (landTreesForCell(x, y, noRoad, alwaysGrass).length === 0) continue;
+        if (landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild).length === 0) continue;
         hosting++;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          expect(landTreesForCell(x, y, (rx, ry) => rx === x + dx && ry === y + dy, alwaysGrass)).toEqual([]);
+          expect(landTreesForCell(x, y, (rx, ry) => rx === x + dx && ry === y + dy, alwaysGrass, inland, wild)).toEqual([]);
         }
       }
     }
@@ -44,8 +46,8 @@ describe('landTreesForCell', () => {
     // returns [] when isPlainGrass says no.
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        if (landTreesForCell(x, y, noRoad, alwaysGrass).length > 0) {
-          expect(landTreesForCell(x, y, noRoad, neverGrass)).toEqual([]);
+        if (landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild).length > 0) {
+          expect(landTreesForCell(x, y, noRoad, neverGrass, inland, wild)).toEqual([]);
           return;
         }
       }
@@ -56,8 +58,8 @@ describe('landTreesForCell', () => {
   it('is deterministic — same (x,y) always returns identical LandTree[]', () => {
     for (let x = 0; x < 30; x++) {
       for (let y = 0; y < 30; y++) {
-        const a = landTreesForCell(x, y, noRoad, alwaysGrass);
-        const b = landTreesForCell(x, y, noRoad, alwaysGrass);
+        const a = landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild);
+        const b = landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild);
         expect(a).toEqual(b);
       }
     }
@@ -66,7 +68,7 @@ describe('landTreesForCell', () => {
   it('count is always 0, 1, or 2', () => {
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild);
         expect(trees.length).toBeLessThanOrEqual(2);
       }
     }
@@ -75,7 +77,7 @@ describe('landTreesForCell', () => {
   it('key format is "land:x:y:slotIndex"', () => {
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild);
         trees.forEach((t, i) => {
           expect(t.key).toBe(`land:${x}:${y}:${i}`);
           expect(t.slotIndex).toBe(i);
@@ -88,27 +90,27 @@ describe('landTreesForCell', () => {
     const kinds = new Map<string, number>();
     for (let x = 0; x < 64; x++) {
       for (let y = 0; y < 64; y++) {
-        for (const t of landTreesForCell(x, y, noRoad, alwaysGrass)) kinds.set(t.kind, (kinds.get(t.kind) ?? 0) + 1);
+        for (const t of landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild)) kinds.set(t.kind, (kinds.get(t.kind) ?? 0) + 1);
       }
     }
-    expect([...kinds.keys()].sort()).toEqual(['bush', 'tree0', 'tree1', 'tree2']);
+    expect([...kinds.keys()].sort()).toEqual(['birch', 'bush', 'clump', 'oak', 'pine', 'poplar', 'tree0', 'tree1', 'tree2']);
   });
 
   it.each([
-    [0x1, 774, '92a7b6133ca83592'], [0x2, 746, '6ab2976bc3a6eeaf'], [0x3, 774, '14c75ce116691786'], [0x8f3a21c0, 783, '44e643bd98eaa51b'], [0xc0ffee, 796, '412105f15fcfb63f'],
-  ])('leaves the trees of saved cities where they stood before there were groves, firs and bushes too: map %i', (seed, count, digest) => {
+    [0x1, 589, '38c5372be3ebcadc'], [0x2, 575, '4872be858e4694ea'], [0x3, 590, 'ca7519c1545ac9e1'], [0x8f3a21c0, 600, '03801838c315e46b'], [0xc0ffee, 612, '93e0e5693064ac38'],
+  ])('leaves the trees of saved cities on the tiles where they stood when there were three kinds: map %i', (seed, count, digest) => {
     const world = new World(64, 64, { regenerate: false });
     world.reset({ seed });
     const isGrass = (x: number, y: number) => world.getMap().getTile(x, y) !== null && !world.isWater(x, y);
-    const trees = Array.from({ length: 64 * 64 }, (_, i) => landTreesForCell(i % 64, Math.floor(i / 64), noRoad, isGrass)).flat();
-    const places = trees.map(({ key, dx, dy, kind }) => `${key} ${dx} ${dy} ${kind === 'tree2' || kind === 'bush' ? kind : 'leafy'}`);
-    expect(trees).toHaveLength(count);
-    expect(createHash('sha1').update(places.join('\n')).digest('hex').slice(0, 16)).toBe(digest);
+    const cells = Array.from({ length: 64 * 64 }, (_, i) => i).filter((i) => landTreesForCell(i % 64, Math.floor(i / 64), noRoad, isGrass, inland, wild).length > 0);
+    expect(cells).toHaveLength(count);
+    expect(createHash('sha1').update(cells.join()).digest('hex').slice(0, 16)).toBe(digest);
   });
 
-  it('gathers round and tall trees in groves, with some strays', () => {
-    const trees = Array.from({ length: 150 * 150 }, (_, i) => [i % 150, Math.floor(i / 150)]).flatMap(([x, y]) =>
-      landTreesForCell(x, y, noRoad, alwaysGrass).filter(({ kind }) => kind === 'tree0' || kind === 'tree1').map(({ kind }) => ({ kind, x, y })));
+  it('gathers trees of one kind in groves, with some strays', () => {
+    const LEAFY = ['tree0', 'tree1', 'oak', 'birch'];
+    const trees = Array.from({ length: 100 * 100 }, (_, i) => [i % 100, Math.floor(i / 100)]).flatMap(([x, y]) =>
+      landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild).filter(({ kind }) => LEAFY.includes(kind)).map(({ kind }) => ({ kind, x, y })));
     /** Of two trees at this distance in tiles, how many are of one kind. */
     const alike = (from: number, to: number) => {
       const pairs = trees.flatMap((a) => trees.filter((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) >= from && Math.hypot(a.x - b.x, a.y - b.y) < to).map((b) => a.kind === b.kind));
@@ -116,15 +118,45 @@ describe('landTreesForCell', () => {
     };
     expect(alike(0, 2)).toBeGreaterThan(0.7);
     expect(alike(0, 2)).toBeLessThan(0.9);
-    expect(alike(8, 14)).toBeLessThan(0.56);
-    const round = trees.filter(({ kind }) => kind === 'tree0').length / trees.length;
-    expect(Math.abs(round - 0.5)).toBeLessThan(0.12);
+    expect(alike(12, 18)).toBeLessThan(0.35);
+    for (const one of LEAFY) expect(trees.filter(({ kind }) => kind === one).length / trees.length).toBeGreaterThan(0.15);
   });
 
-  it('has trees of many sizes, none much smaller or larger than the picture', () => {
-    const scales = Array.from({ length: 2500 }, (_, i) => landTreesForCell(i % 50, Math.floor(i / 50), noRoad, alwaysGrass)).flat().map(({ scale }) => scale);
-    expect(Math.min(...scales)).toBeCloseTo(0.78);
-    expect(Math.max(...scales)).toBeCloseTo(1.15);
+  it('has poplars in twos on meadows, and clumps alone on their tile in woods', () => {
+    const cells = Array.from({ length: 100 * 100 }, (_, i) => ({ x: i % 100, y: Math.floor(i / 100) })).map((cell) => ({ ...cell, trees: landTreesForCell(cell.x, cell.y, noRoad, alwaysGrass, inland, wild) }));
+    const having = (kind: string) => cells.filter(({ trees }) => trees.some((tree) => tree.kind === kind));
+    /** Of the cells round one, how many have trees. */
+    const company = (list: typeof cells) => {
+      const near = list.flatMap(({ x, y }) => cells.filter((cell) => Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) === 1));
+      return near.filter(({ trees }) => trees.length > 0).length / near.length;
+    };
+    const [poplars, clumps] = [having('poplar'), having('clump')];
+    expect(Math.min(poplars.length, clumps.length)).toBeGreaterThan(20);
+    for (const { trees } of poplars) expect(trees.map(({ kind }) => kind)).toEqual(['poplar', 'poplar']);
+    for (const { trees } of clumps) {
+      expect(trees).toHaveLength(1);
+      expect(Math.abs(trees[0].dx)).toBeLessThanOrEqual(6);
+    }
+    expect(company(poplars)).toBeLessThan(0.15);
+    expect(company(clumps)).toBeGreaterThan(0.4);
+  });
+
+  it('has willows only near water, at most one on a tile', () => {
+    const willows = (isNearWater: () => boolean) => Array.from({ length: 2500 }, (_, i) =>
+      landTreesForCell(i % 50, Math.floor(i / 50), noRoad, alwaysGrass, isNearWater, wild).filter(({ kind }) => kind === 'willow').length);
+    expect(Math.max(...willows(inland))).toBe(0);
+    expect(Math.max(...willows(() => true))).toBe(1);
+  });
+
+  it('has trees of many sizes, and only low ones close to what is built', () => {
+    const scales = (isBuilt: (dx: number, dy: number) => boolean) => Array.from({ length: 2500 }, (_, i) => [i % 50, Math.floor(i / 50)]).flatMap(([x, y]) =>
+      landTreesForCell(x, y, noRoad, alwaysGrass, inland, (bx, by) => isBuilt(bx - x, by - y)).map(({ scale }) => scale));
+    const all = scales(wild);
+    expect(Math.min(...all)).toBeLessThan(0.7);
+    expect(Math.min(...all)).toBeGreaterThanOrEqual(0.65);
+    expect(Math.max(...all)).toBeGreaterThan(1.2);
+    expect(Math.max(...all)).toBeLessThan(1.27);
+    for (const [ox, oy] of [[1, 0], [0, -2], [1, 1], [-1, 1]]) expect(Math.max(...scales((dx, dy) => dx === ox && dy === oy))).toBe(0.75);
   });
 
   it('jitter stays within tile diamond half-extents (HW*0.6=~19, HH*0.6=~9)', () => {
@@ -133,7 +165,7 @@ describe('landTreesForCell', () => {
     const DY_BOUND = Math.floor(16 * 0.6); // 9
     for (let x = 0; x < 50; x++) {
       for (let y = 0; y < 50; y++) {
-        const trees = landTreesForCell(x, y, noRoad, alwaysGrass);
+        const trees = landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild);
         for (const t of trees) {
           expect(Math.abs(t.dx)).toBeLessThanOrEqual(DX_BOUND);
           expect(Math.abs(t.dy)).toBeLessThanOrEqual(DY_BOUND);
@@ -147,7 +179,7 @@ describe('landTreesForCell', () => {
     const total = 100 * 100;
     for (let x = 0; x < 100; x++) {
       for (let y = 0; y < 100; y++) {
-        if (landTreesForCell(x, y, noRoad, alwaysGrass).length > 0) hosting++;
+        if (landTreesForCell(x, y, noRoad, alwaysGrass, inland, wild).length > 0) hosting++;
       }
     }
     const rate = hosting / total;
@@ -158,7 +190,7 @@ describe('landTreesForCell', () => {
   it('makes woods and meadows: some parts of the map are full of trees and others almost empty', () => {
     const inBlock = (bx: number, by: number) => {
       let cells = 0;
-      for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) cells += landTreesForCell(bx * 6 + x, by * 6 + y, noRoad, alwaysGrass).length > 0 ? 1 : 0;
+      for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) cells += landTreesForCell(bx * 6 + x, by * 6 + y, noRoad, alwaysGrass, inland, wild).length > 0 ? 1 : 0;
       return cells / 36;
     };
     const blocks = Array.from({ length: 400 }, (_, i) => inBlock(i % 20, Math.floor(i / 20)));
@@ -299,20 +331,18 @@ describe('streetTreeForCell', () => {
     throw new Error('No placed tree found in 20×20 sweep — density constant may be 0');
   });
 
-  it('variant is 0 or 1', () => {
-    let foundPlaced = false;
-    for (let x = 0; x < 10; x++) {
-      for (let y = 0; y < 10; y++) {
-        const result = streetTreeForCell(x, y, roadSet([[x + 1, y]]), alwaysGrass);
-        if (result !== null) {
-          expect([0, 1]).toContain(result.variant);
-          foundPlaced = true;
-        }
+  it('is of one kind on both sides of a street, and not in every street of the same', () => {
+    const kinds = new Set<string>();
+    for (const along of ['x', 'y']) {
+      for (let line = 0; line < 20; line++) {
+        const isRoad = (x: number, y: number) => (along === 'x' ? y : x) === line;
+        const row = Array.from({ length: 40 }, (_, i) => [-1, 1].map((side) => (along === 'x' ? streetTreeForCell(i, line + side, isRoad, alwaysGrass) : streetTreeForCell(line + side, i, isRoad, alwaysGrass)))).flat();
+        const found = new Set(row.flatMap((tree) => (tree ? [tree.kind] : [])));
+        expect(found.size).toBe(1);
+        for (const kind of found) kinds.add(kind);
       }
     }
-    // Guard: at least one cell must have been placed — if STREET_DENSITY were 0
-    // the loop above would pass vacuously without testing anything.
-    expect(foundPlaced).toBe(true);
+    expect([...kinds].sort()).toEqual(['birch', 'tree0', 'tree1']);
   });
 
   it('~35% gate yields a mix of placed and null over a coordinate sweep', () => {

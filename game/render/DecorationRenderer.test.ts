@@ -210,23 +210,33 @@ describe('DecorationRenderer', () => {
     pictures.mockRestore();
   });
 
-  it('has no tree of another colour in a grove, but still some along streets', () => {
+  it('has no tree of another colour in a grove or a row along a street, but some in parks', () => {
     const pictures = vi.spyOn(LitPictures.prototype, 'get').mockImplementation((label) => new Texture({ label }));
-    const world = town();
-    const depth = new DepthOrder();
-    depth.update(world);
-    const all = { minX: 0, maxX: SIZE, minY: 0, maxY: SIZE };
-    const container = new Container();
-    const renderer = new DecorationRenderer(container, { render: () => {} } as unknown as Renderer);
-    renderer.render(world, depth, { terrain: all, buildings: all }, false);
-    const leafy = (container.children as Sprite[]).filter(({ texture }) => /^tree[01]/.test(texture.label!));
-    // Only on open land do trees have their full size.
-    const labels = (inGroves: boolean) => new Set(leafy.filter(({ scale }) => scale.y > 0.75 === inGroves).map(({ texture }) => texture.label!));
+    const labels = (world: World, size: number) => {
+      const depth = new DepthOrder();
+      depth.update(world);
+      const all = { minX: 0, maxX: size, minY: 0, maxY: size };
+      const container = new Container();
+      const renderer = new DecorationRenderer(container, { render: () => {} } as unknown as Renderer);
+      renderer.render(world, depth, { terrain: all, buildings: all }, false);
+      const found = new Set((container.children as Sprite[]).map(({ texture }) => texture.label!).filter((label) => /^tree[01]/.test(label)));
+      renderer.destroy();
+      return [...found].sort();
+    };
+    const land = new World(64, 64, { regenerate: false });
+    for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x++) land.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
     // Group 2 is green in spring, and the round trees of group 3 are red in autumn.
-    expect([...labels(true)].sort()).toEqual(['tree00', 'tree01', 'tree10', 'tree11', 'tree13']);
-    expect([...labels(false)].some((label) => label.endsWith('2'))).toBe(true);
-    renderer.destroy();
+    expect(labels(land, 64)).toEqual(['tree00', 'tree01', 'tree10', 'tree11', 'tree13']);
+    expect(labels(town(), SIZE).some((label) => label.endsWith('2'))).toBe(true);
     pictures.mockRestore();
+  });
+
+  it('has willows beside a lake', () => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) world.getTerrain().unsafeSetVertexHeight(x, y, y % 8 < 4 ? 1 : 0);
+    const willows = drawn(world, 0).filter(({ kind }) => kind === 'tree-willow');
+    expect(willows.length).toBeGreaterThan(3);
+    for (const { y } of willows) expect([0, 2]).toContain(Math.floor(y) % 8);
   });
 
   it('shows a season also without a picture that did not load', () => {

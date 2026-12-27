@@ -25,6 +25,13 @@ export const SLOPE = {
 export const TUFT = { color: 0x89ad42, shape: [[-2.2, 0], [-2.8, -2.7], [-1.1, -1.3], [0, -4], [1, -1.3], [2.7, -2.9], [2.2, 0]] } as const;
 /** Leaves of conifers, as LEAF in sharedColors.ts. */
 export const PINE = { light: 0x63a65c, shade: 0x458550, glow: 0x86bf6f, line: 0x33693c } as const;
+export const PINE_BARK = 0xb9764e;
+/** Leaves of the trees of open land that have no blossom. */
+export const OAK = { light: 0x7fa83c, shade: 0x55802a, glow: 0x9cc457, line: 0x3f6420 } as const;
+export const BIRCH = { light: 0xb4cf55, shade: 0x86a83a, glow: 0xd0e480, line: 0x5f7f2c } as const;
+export const BIRCH_BARK = 0xeaddba;
+export const POPLAR = { light: 0x79ad55, shade: 0x4f8543, glow: 0x9bc873, line: 0x3a6a35 } as const;
+export const WILLOW = { light: 0xa2c650, shade: 0x6c9238, glow: 0xc9e07c, line: 0x48692a } as const;
 export const SAND = { base: 0xf2dfa9, light: 0xf9ebc8, dark: 0xe5cd98 } as const;
 export const ROCK = { base: 0xc2b9b8, light: 0xd3cbc8, dark: 0xaca2a4 } as const;
 export const DIRT = { base: 0xcfa87e, light: 0xdbb890, dark: 0xbc9268 } as const;

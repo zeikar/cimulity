@@ -49,8 +49,14 @@ function resolveTexture(kind: DecoKind): Texture | null {
     case 'tree1': return getTreeTexture(1);
     case 'tree2':
     case 'fir': return getGroundSprite('tree-2');
-    case 'bush': return getGroundSprite('bush');
+    case 'oak':
+    case 'birch':
+    case 'poplar':
+    case 'pine':
+    case 'willow': return getGroundSprite(`tree-${kind}`);
+    case 'clump': return getGroundSprite('wood-clump');
     case 'street-tree': return getGroundSprite('tree-street');
+    case 'bush':
     case 'planter':
     case 'boulders':
     case 'reeds':
@@ -82,21 +88,24 @@ const HALO = { x: 0.6, y: 0.6 };
 const POOL = { x: 2, y: 1 };
 const POOL_Z = SHADOW_Z + 2;
 
-const KINDS = ['tree0', 'tree1', 'tree2', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'flowerbed', 'lamp', 'fir'] as const satisfies readonly DecoKind[];
+const KINDS = ['tree0', 'tree1', 'tree2', 'oak', 'birch', 'poplar', 'pine', 'willow', 'clump', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'flowerbed', 'lamp', 'fir'] as const satisfies readonly DecoKind[];
 
-/** Trees turn in so many groups, one after the other. */
+/** Trees turn in so many steps, one after the other. */
 const TREE_GROUPS = 4;
-const TURNING: Partial<Record<DecoKind, SpriteFile>> = { tree0: 'tree-0', tree1: 'tree-1', tree2: 'tree-2', bush: 'bush', 'street-tree': 'tree-street' };
+const TURNING: Partial<Record<DecoKind, SpriteFile>> = { tree0: 'tree-0', tree1: 'tree-1', tree2: 'tree-2', oak: 'tree-oak', birch: 'tree-birch', poplar: 'tree-poplar', pine: 'tree-pine', willow: 'tree-willow', clump: 'wood-clump', bush: 'bush', 'street-tree': 'tree-street' };
 /** These change as one. */
 const OTHERS: Partial<Record<DecoKind, SpriteFile>> = { fir: 'tree-2', planter: 'planter', flowerbed: 'flowerbed', reeds: 'reeds', boulders: 'boulders', bench: 'bench' };
 const GROUPS = Array.from({ length: TREE_GROUPS }, (_, group) => group);
+/** Those with blossom in spring. All others are in two groups, for the sheet of their pictures would be a third larger. */
+const BLOSSOM: readonly string[] = ['tree0', 'tree1', 'street-tree'] satisfies DecoKind[];
+const groupsOf = (kind: string): readonly number[] => (BLOSSOM.includes(kind) ? GROUPS : kind in TURNING ? [1, 3] : [0]);
 /** This one has no blossom in spring, and the round trees of the other are red in autumn. */
 const [GREEN_GROUP, RED_GROUP] = [2, 3];
-/** The groups for open land, where trees stand in groves of one colour: without the two above that have another one. */
+/** The groups for open land and roadsides, where trees stand in groves and rows of one colour: without the two above that have another one. */
 const GROVE_GROUPS: Partial<Record<DecoKind, readonly number[]>> = { tree0: [0, 1], tree1: [0, 1, 3] };
 /** By the place in core, so that a tree turns at the same time from whichever side one looks. */
 function groupOf(key: string, kind: DecoKind): number {
-  const groups = (key.startsWith('land:') && GROVE_GROUPS[kind]) || GROUPS;
+  const groups = (!key.startsWith('park:') && GROVE_GROUPS[kind]) || groupsOf(kind);
   return groups[([...key].reduce((hash, c) => Math.imul(hash ^ c.charCodeAt(0), 0x45d9f3b), 7) >>> 16) % groups.length];
 }
 /** Their share of a passage into or out of winter at which the firs have their lights on. */
@@ -112,6 +121,8 @@ function leanOf(turn: Turn, dx: number, dy: number): ScreenCoord {
 
 /** After a quarter turn a bench lies along the other axis. */
 const isMirrored = (kind: DecoKind, mirrored: boolean, turn: Turn): boolean => kind === 'bench' && mirrored !== (turn.direction % 2 === 1);
+
+const AROUND = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [dx, dy] as const));
 
 /** Between the ground and the buildings, which a view is about more often. */
 const GREY_TINT = 0xe4e4e4;
@@ -135,9 +146,9 @@ export class DecorationRenderer {
       return texture ? [{ name, texture, light }] : [];
     };
     // In the light of a blossom green would be brown.
-    const lightOf = (kind: DecoKind, group: number) => (kind in TURNING && kind !== 'tree2' && group !== GREEN_GROUP ? 'crown' : 'ground');
+    const lightOf = (kind: DecoKind, group: number) => (BLOSSOM.includes(kind) && group !== GREEN_GROUP ? 'crown' : 'ground');
     this.pictures = !renderer ? null : new LitPictures(renderer, [
-      ...KINDS.flatMap((kind) => (kind in TURNING ? GROUPS : [0]).flatMap((group) => picture(`${kind}${group}`, kind, lightOf(kind, group)))),
+      ...KINDS.flatMap((kind) => groupsOf(kind).flatMap((group) => picture(`${kind}${group}`, kind, lightOf(kind, group)))),
       ...picture('lit-lamp', 'lamp', 'lamp'), { name: 'glow', texture: getGlowTexture(), light: 'glow' },
       { name: 'fir-lights', texture: resolveTexture('fir') ?? Texture.EMPTY, light: 'fir' }, { name: 'fir-glow', texture: getGlowTexture(), light: 'fir-glow' },
     ]);
@@ -156,7 +167,7 @@ export class DecorationRenderer {
       if (from && to) pictures.cross(`${kind}${group}`, from, to, share);
     };
     // The tall ones turn half a step after the round ones.
-    for (const [kind, file] of Object.entries(TURNING)) for (const group of GROUPS) cross(kind, group, file, partOf(now.t, group + (kind === 'tree1' ? 0.5 : 0), TREE_GROUPS + 0.5));
+    for (const [kind, file] of Object.entries(TURNING)) for (const group of groupsOf(kind)) cross(kind, group, file, partOf(now.t, group + (kind === 'tree1' ? 0.5 : 0), TREE_GROUPS + 0.5));
     for (const [kind, file] of Object.entries(OTHERS)) cross(kind, 0, file, now.t);
     pictures.showBlossom(shareOf('spring', now));
     const lights = getFirLights();
@@ -169,7 +180,7 @@ export class DecorationRenderer {
 
   /** In the light of the day and the look of the season. */
   private pictureOf(key: string, kind: DecoKind): Texture | null {
-    return this.pictures?.get(`${kind}${kind in TURNING ? groupOf(key, kind) : 0}`) ?? null;
+    return this.pictures?.get(`${kind}${groupOf(key, kind)}`) ?? null;
   }
 
   /** What will stand on a park that is not built yet, from the back corner of its tile, without lights. With a `color`, all in that one. */
@@ -295,10 +306,12 @@ export class DecorationRenderer {
     // A tree would grow through the deck of a track.
     const isWild = (x: number, y: number) => typeAt(x, y) === TileType.GRASS && core.getStructureMap().getStructureAt(x, y) === null && !rails.has(x, y);
     const isPlainGrass = (x: number, y: number) => isWild(x, y) && !core.isWater(x, y);
+    const isNearWater = (x: number, y: number) => AROUND.some(([dx, dy]) => core.isWater(x + dx, y + dy));
     const isDeveloped = (x: number, y: number) => {
       const type = typeAt(x, y);
       return type !== undefined && isDevelopedLand(type);
     };
+    const isBuilt = (x: number, y: number) => isRoad(x, y) || isDeveloped(x, y);
     /** Nothing stands there that a small tree in front of it could hide: a meadow, a park or a yard. */
     const isOpen = (x: number, y: number) => {
       const type = typeAt(x, y);
@@ -347,10 +360,10 @@ export class DecorationRenderer {
       }
       const tree = streetTreeForCell(x, y, isRoad, isPlainGrass);
       if (tree !== null) {
-        standBeside(tree.key, tree.variant === 0 ? 'tree0' : 'tree1', tile, tree.dx, tree.dy, STREET_TREE_SCALE);
+        standBeside(tree.key, tree.kind, tile, tree.dx, tree.dy, STREET_TREE_SCALE);
         continue;
       }
-      for (const { key, kind, scale, dx, dy } of landTreesForCell(x, y, isRoad, isPlainGrass)) standBeside(key, kind, tile, dx, dy, scale);
+      for (const { key, kind, scale, dx, dy } of landTreesForCell(x, y, isRoad, isPlainGrass, isNearWater, isBuilt)) standBeside(key, kind, tile, dx, dy, scale);
     }
 
     for (const [key, sprite] of this.byKey) {

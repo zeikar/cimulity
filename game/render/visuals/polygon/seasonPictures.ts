@@ -18,7 +18,8 @@ type Ground = keyof typeof GROUNDS;
 export const GROUND_FILES = Object.keys(GROUNDS) as readonly Ground[];
 
 const SPRITES = {
-  'tree-0': () => getTreeTexture(0), 'tree-1': () => getTreeTexture(1), 'tree-2': () => getGroundSprite('tree-2'), 'tree-street': () => getGroundSprite('tree-street'), bush: () => getGroundSprite('bush'),
+  'tree-0': () => getTreeTexture(0), 'tree-1': () => getTreeTexture(1), 'tree-2': () => getGroundSprite('tree-2'), 'tree-oak': () => getGroundSprite('tree-oak'), 'tree-birch': () => getGroundSprite('tree-birch'),
+  'tree-poplar': () => getGroundSprite('tree-poplar'), 'tree-pine': () => getGroundSprite('tree-pine'), 'tree-willow': () => getGroundSprite('tree-willow'), 'wood-clump': () => getGroundSprite('wood-clump'), 'tree-street': () => getGroundSprite('tree-street'), bush: () => getGroundSprite('bush'),
   planter: () => getGroundSprite('planter'), reeds: () => getGroundSprite('reeds'), boulders: () => getGroundSprite('boulders'), bench: getBenchTexture, flowerbed: getFlowerbedTexture,
 } as const;
 export type SpriteFile = keyof typeof SPRITES;

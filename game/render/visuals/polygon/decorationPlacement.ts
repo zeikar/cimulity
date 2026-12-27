@@ -21,7 +21,6 @@ export const PARK_SALT = 1;
 export const STREET_SALT = 2;
 export const EMPTY_SALT = 3;
 const WOODS_SALT = 6;
-const PINE_SALT = 7;
 const PAVEMENT_SALT = 8;
 const GROVE_SALT = 10;
 
@@ -48,8 +47,8 @@ export function noise(x: number, y: number, size: number, salt: number): number 
   return (at(gx, gy) * (1 - tx) + at(gx + 1, gy) * tx) * (1 - ty) + (at(gx, gy + 1) * (1 - tx) + at(gx + 1, gy + 1) * tx) * ty;
 }
 
-/** Round, tall, conifer; a small one for pavements. */
-export type TreeKind = 'tree0' | 'tree1' | 'tree2' | 'bush';
+/** Round, tall (both with blossom in spring), fir and the others by name. A clump is three oaks in one picture. */
+export type TreeKind = 'tree0' | 'tree1' | 'tree2' | 'oak' | 'birch' | 'poplar' | 'pine' | 'willow' | 'clump' | 'bush';
 export type DecoKind = TreeKind | 'fir' | 'street-tree' | 'planter' | 'lamp' | 'boulders' | 'reeds' | 'bench' | 'flowerbed';
 
 // ── Trees on the grass beside a road ─────────────────────────────────────────
@@ -68,15 +67,16 @@ const HH = 16; // TILE_HEIGHT / 2
  * Lower = sparser. Tunable without touching any other logic.
  */
 const STREET_DENSITY = 35;
+/** All trees along a street are of one of these. */
+const STREET_KINDS = ['tree0', 'tree1', 'birch'] as const;
 
-/** A tree is 38 px high and a first home 19: at full size a row of trees hides the road and the homes behind it. */
+/** Trees are 38 to 46 px high and a first home 19: at full size a row of trees hides the road and the homes behind it. */
 export const STREET_TREE_SCALE = 0.68;
 
 export interface StreetTreeCandidate {
   /** Unique stable key for this tree. */
   key: string;
-  /** Sprite variant index (0 or 1). */
-  variant: 0 | 1;
+  kind: TreeKind;
   /** Screen-space X offset (px) toward the adjacent road edge, from tile center. */
   dx: number;
   /** Screen-space Y offset (px) toward the adjacent road edge, from tile center. */
@@ -118,10 +118,11 @@ export function streetTreeForCell(
   const h = decoHash(x, y, STREET_SALT);
   if (h % 100 >= STREET_DENSITY) return null;
 
-  const [, , sdx, sdy] = roadNeighbors[0];
+  const [nx, ny, sdx, sdy] = roadNeighbors[0];
   return {
     key: `street:${x}:${y}`,
-    variant: (h % 2) as 0 | 1,
+    // By the row or column of the road, for both of its sides.
+    kind: STREET_KINDS[(nx === x ? decoHash(ny, 1, STREET_SALT) : decoHash(nx, 0, STREET_SALT)) % STREET_KINDS.length],
     dx: sdx,
     dy: sdy,
   };
@@ -134,14 +135,41 @@ const MEADOW_DENSITY = 4;
 const WOOD_DENSITY = 62;
 const WOOD_FROM = 0.5;
 const WOOD_TILES = 7;
-const PINE_TILES = 9;
-/** Round and tall trees keep to groves, for they have different colours in spring and autumn. `STRAYS`: how widely they mix at the edges, now about one tree in eight. */
-const GROVE_TILES = 6;
-const STRAYS = 0.24;
+/** Two poplars stand on so many of 100 cells with trees where fewer than `POPLARS_BELOW` of 100 have any. */
+const POPLARS = 18;
+const POPLARS_BELOW = 8;
+/** And one clump on so many in an oak grove where more than `CLUMPS_ABOVE` have. It is a picture of oaks: any other grove would lose its colour. */
+const CLUMPS = 50;
+const CLUMPS_ABOVE = 45;
+/** Of 100 cells with trees near water, how many have a willow. */
+const WILLOWS = 60;
+/** The largest size with anything built on one of these tiles. */
+const LOW_TREE = 0.75;
+const CLOSE_BY = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
 function treeDensity(x: number, y: number): number {
   const wood = Math.max(0, noise(x, y, WOOD_TILES, WOODS_SALT) - WOOD_FROM) / (1 - WOOD_FROM);
   return MEADOW_DENSITY + (WOOD_DENSITY - MEADOW_DENSITY) * Math.min(1, wood * 1.5);
+}
+
+/** Each grove, a round place about so many tiles wide, has a kind of its own, and one tree in eight of it another one. */
+const GROVE_TILES = 8;
+const STRAYS = 12;
+/** The kind of a grove for a pick in 0..99: a third has blossom in spring. */
+const groveKind = (pick: number): TreeKind | 'conifer' => (pick < 18 ? 'tree0' : pick < 35 ? 'tree1' : pick < 58 ? 'oak' : pick < 78 ? 'birch' : 'conifer');
+
+/** The kind of the nearest middle of a grove. */
+function groveAt(x: number, y: number): TreeKind | 'conifer' {
+  const [gx, gy] = [Math.floor(x / GROVE_TILES), Math.floor(y / GROVE_TILES)];
+  let best = { far: Infinity, pick: 0 };
+  for (let cy = gy - 1; cy <= gy + 1; cy++) {
+    for (let cx = gx - 1; cx <= gx + 1; cx++) {
+      const h = decoHash(cx, cy, GROVE_SALT);
+      const far = Math.hypot((cx + (h % 256) / 256) * GROVE_TILES - x, (cy + ((h >>> 8) % 256) / 256) * GROVE_TILES - y);
+      if (far < best.far) best = { far, pick: (h >>> 16) % 100 };
+    }
+  }
+  return groveKind(best.pick);
 }
 
 export interface LandTree {
@@ -163,15 +191,17 @@ export interface LandTree {
  *
  * Eligibility (GRASS + no structure owner, DIRT excluded) is fully delegated to
  * the isPlainGrass predicate — this function never inspects tile state itself.
- * What gets built on a neighbour does not change the trees of a cell.
  *
- * None stands beside a road: at full size it would hide the road.
+ * None stands beside a road, which it would hide. Close to a road, a zone or a building trees are low, so that those stay in sight
+ * from every side; but for its size, what gets built on a neighbour does not change a tree.
  */
 export function landTreesForCell(
   x: number,
   y: number,
   isRoad: (x: number, y: number) => boolean,
   isPlainGrass: (x: number, y: number) => boolean,
+  isNearWater: (x: number, y: number) => boolean,
+  isBuilt: (x: number, y: number) => boolean,
 ): LandTree[] {
   if (!isPlainGrass(x, y)) return [];
 
@@ -179,18 +209,34 @@ export function landTreesForCell(
   if (decoHash(x, y, EMPTY_SALT) % 100 >= density) return [];
   if (isRoad(x + 1, y) || isRoad(x - 1, y) || isRoad(x, y + 1) || isRoad(x, y - 1)) return [];
 
+  // A hash of its own for each choice, so that they do not depend on each other.
+  const pick = (channel: number, i = 0) => decoHash(x, y, i + channel * 10, EMPTY_SALT);
+  const largest = CLOSE_BY.some(([ox, oy]) => isBuilt(x + ox, y + oy)) ? LOW_TREE : Infinity;
+  /** Largest in the middle of a wood. */
+  const scale = (i: number, more = 0) => Math.min(largest, 0.65 + 0.3 * (density / WOOD_DENSITY) + (pick(5, i) % 31) / 100 + more);
+  const grove = groveAt(x, y);
+
+  if (density < POPLARS_BELOW && pick(7) % 100 < POPLARS) {
+    // Beside each other along one of the two ways that streets run.
+    const way = pick(8) % 2 ? 1 : -1;
+    return [-1, 1].map((side, i) => ({ key: `land:${x}:${y}:${i}`, kind: 'poplar', scale: scale(i, 0.15), dx: side * way * 9, dy: side * 4.5, slotIndex: i }));
+  }
+  if (density > CLUMPS_ABOVE && grove === 'oak' && pick(7) % 100 < CLUMPS) {
+    return [{ key: `land:${x}:${y}:0`, kind: 'clump', scale: scale(0), dx: (pick(0) % 13) - 6, dy: (pick(1) % 9) - 4, slotIndex: 0 }];
+  }
+
   const count = decoHash(x, y, 30, EMPTY_SALT) % 100 < density * 0.8 ? 2 : 1;
-  const pines = noise(x, y, PINE_TILES, PINE_SALT) > 0.58 ? 75 : 6;
-  const grove = noise(x, y, GROVE_TILES, GROVE_SALT) - 0.5;
+  const hasWillow = isNearWater(x, y) && pick(9) % 100 < WILLOWS;
 
   return Array.from({ length: count }, (_, i) => {
-    // A hash of its own for each choice, so that they do not depend on each other.
-    const pick = (channel: number) => decoHash(x, y, i + channel * 10, EMPTY_SALT);
-    const kind: TreeKind = pick(3) % 100 < pines ? 'tree2' : pick(4) % 100 < 14 ? 'bush' : grove > STRAYS * ((pick(6) % 100) / 100 - 0.5) ? 'tree0' : 'tree1';
+    const own = pick(6, i) % 100 < STRAYS ? groveKind(pick(2, i) % 100) : grove;
+    const kind: TreeKind = i === 0 && hasWillow ? 'willow'
+      : own === 'conifer' ? (pick(4, i) % 100 < 35 ? 'pine' : 'tree2')
+      : pick(4, i) % 100 < 14 ? 'bush' : own;
     // Two on one cell keep to their own half, and the first one behind the second.
-    const spread = count === 1 ? (pick(0) % 37) - 18 : (i ? 1 : -1) * (5 + (pick(0) % 14));
-    const depth = count === 1 ? (pick(1) % 19) - 9 : (i ? 1 : -1) * (pick(1) % 8);
-    return { key: `land:${x}:${y}:${i}`, kind, scale: 0.78 + (pick(5) % 38) / 100, dx: spread, dy: depth, slotIndex: i };
+    const spread = count === 1 ? (pick(0, i) % 37) - 18 : (i ? 1 : -1) * (5 + (pick(0, i) % 14));
+    const depth = count === 1 ? (pick(1, i) % 19) - 9 : (i ? 1 : -1) * (pick(1, i) % 8);
+    return { key: `land:${x}:${y}:${i}`, kind, scale: scale(i), dx: spread, dy: depth, slotIndex: i };
   });
 }
 

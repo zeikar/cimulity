@@ -8,12 +8,12 @@
  */
 
 import sharp from 'sharp';
-import { SHADOW_COLOR, ink } from '../game/render/visuals/style/tone.ts';
+import { SHADOW_COLOR, inShade, ink } from '../game/render/visuals/style/tone.ts';
 import { colors, fileOf, season } from './season.mjs';
 
 const {
-  CAP, DIRT, FIR_LAMP_GLINT, FIR_LIGHTS, FIR_STAR, FLOWERS, GRASS, HOME_YARD, LAMP_GLASS, LAMP_POST, LEAF, LEAF_2, LEAF_LINE_ALPHA, PARK, PINE, PLANT_YARD, PLOT, ROCK, SAND, SHOP_YARD,
-  SNOW, SOIL, TEXTURE_PX_PER_TILE: TILE, TRUNK, WATER, WHITE, WOOD, WOOD_DARK, CROWN = LEAF, TALL_CROWN = LEAF_2,
+  BIRCH, BIRCH_BARK, CAP, DIRT, FIR_LAMP_GLINT, FIR_LIGHTS, FIR_STAR, FLOWERS, GRASS, HOME_YARD, LAMP_GLASS, LAMP_POST, LEAF, LEAF_2, LEAF_LINE_ALPHA, OAK, PARK, PINE, PINE_BARK, PLANT_YARD,
+  PLOT, POPLAR, ROCK, SAND, SHOP_YARD, SNOW, SOIL, TEXTURE_PX_PER_TILE: TILE, TRUNK, WATER, WILLOW, WHITE, WOOD, WOOD_DARK, CROWN = LEAF, TALL_CROWN = LEAF_2,
 } = colors;
 const hex = (color) => `#${color.toString(16).padStart(6, '0')}`;
 
@@ -168,7 +168,7 @@ let crowns = 0;
 const leafLine = (color) => `stroke="${hex(color)}" stroke-width="1.1" stroke-opacity="${LEAF_LINE_ALPHA}" stroke-linejoin="round"`;
 
 /** Bare branches below a cap of snow, which hangs down between them. */
-function snowyCrown(x, y, r, high, { light }, turn = 0.3) {
+function snowy(x, y, r, high, { light }, turn) {
   const id = `crown${crowns++}`;
   const outline = cloud(x, y, r, high, 9, turn);
   const at = (dx, dy) => `${x + r * dx} ${y + high * dy}`;
@@ -181,12 +181,11 @@ function snowyCrown(x, y, r, high, { light }, turn = 0.3) {
     `<path d="${cap}" fill="${hex(CAP.shade)}"/><path d="${cap}" transform="translate(${-r * 0.1} ${-high * 0.17})" fill="${hex(light)}"/>`,
     `<path d="${cloud(x + r * 0.42, y + high * 0.02, r * 0.34, high * 0.24, 5, turn)}" fill="${hex(CAP.lobe)}" fill-opacity="0.75"/>`,
     `<path d="${cloud(x - r * 0.34, y - high * 0.42, r * 0.44, high * 0.36, 6, turn)}" fill="${hex(CAP.glow)}"/></g>`,
-    `<path d="${outline}" fill="none" stroke="${hex(SNOW.line)}" stroke-width="1.1" stroke-opacity="0.72" stroke-linejoin="round"/>`,
   ];
 }
 
-/** A crown of leaves: its own shade at the lower right, the light at the upper left, a spot where the light falls, and two soft lobes. */
-function leafyCrown(x, y, r, high, { light, shade, glow, line: edge }, turn = 0.3) {
+/** Leaves: their own shade at the lower right, the light at the upper left, a spot where the light falls, and two soft lobes. */
+function leafy(x, y, r, high, { light, shade, glow }, turn) {
   const id = `crown${crowns++}`;
   const outline = cloud(x, y, r, high, 9, turn);
   const lobe = (dx, dy, size, color, alpha) => `<path d="${cloud(x + dx * r, y + dy * high, r * size, high * size * 0.8, 5, turn + dx)}" fill="${hex(color)}" fill-opacity="${alpha}"/>`;
@@ -196,11 +195,21 @@ function leafyCrown(x, y, r, high, { light, shade, glow, line: edge }, turn = 0.
     `<path d="${cloud(x - r * 0.13, y - high * 0.2, r * 0.97, high * 0.95, 8, turn + 0.4)}" fill="${hex(light)}"/>`,
     `<path d="${cloud(x - r * 0.34, y - high * 0.42, r * 0.44, high * 0.36, 6, turn)}" fill="${hex(glow)}"/>`,
     lobe(0.4, 0.1, 0.24, shade, 0.4), lobe(-0.22, 0.36, 0.2, shade, 0.35), '</g>',
-    `<path d="${outline}" fill="none" ${leafLine(edge)}/>`,
   ];
 }
 
-const crown = SNOW ? snowyCrown : leafyCrown;
+const inside = SNOW ? snowy : leafy;
+const crownLine = (edge) => (SNOW ? `stroke="${hex(SNOW.line)}" stroke-width="1.1" stroke-opacity="0.72" stroke-linejoin="round"` : leafLine(edge));
+const crown = (x, y, r, high, leaves, turn = 0.3) => [...inside(x, y, r, high, leaves, turn), `<path d="${cloud(x, y, r, high, 9, turn)}" fill="none" ${crownLine(leaves.line)}/>`];
+
+/** One line round all the shapes, to be drawn below what fills them. */
+const around = (paths, edge) => `<g opacity="${LEAF_LINE_ALPHA}">${paths.map((d) => `<path d="${d}" fill="none" stroke="${hex(SNOW ? SNOW.line : edge)}" stroke-width="1.6" stroke-linejoin="round"/>`).join('')}</g>`;
+
+/** A crown of several parts, [x, y, r, high, leaves] from the back to the front, with one line round them all. */
+const crownOf = (parts) => [
+  around(parts.map(([x, y, r, high], i) => cloud(x, y, r, high, 9, i)), parts[0][4].line),
+  ...parts.flatMap(([x, y, r, high, leaves], i) => inside(x, y, r, high, SNOW ? LEAF : leaves, i)),
+];
 
 /** Snow on the shoulders of a skirt of branches, which leaves a green fringe. */
 function shoulders(x, y, half, high) {
@@ -224,8 +233,65 @@ const conifer = (x, bottom, { light, shade, glow, line: edge }) => [
     `<path d="${skirt}" fill="none" ${leafLine(edge)}/>`,
   ].join('');
 });
-const trunk = (x, top, bottom, half) =>
-  `<path d="M${x - half} ${top}L${x + half} ${top}L${x + half * 1.3} ${bottom}Q${x} ${bottom + 1.6} ${x - half * 1.3} ${bottom}Z" fill="${hex(TRUNK)}" stroke="${hex(ink(TRUNK))}" stroke-width="1" stroke-opacity="0.85"/>`;
+const trunk = (x, top, bottom, half, bark = TRUNK) =>
+  `<path d="M${x - half} ${top}L${x + half} ${top}L${x + half * 1.3} ${bottom}Q${x} ${bottom + 1.6} ${x - half * 1.3} ${bottom}Z" fill="${hex(bark)}" stroke="${hex(ink(bark))}" stroke-width="1" stroke-opacity="0.85"/>`;
+const branch = (d, bark, width) => [[ink(bark), width + 1.6], [bark, width]].map(([color, w]) => `<path d="${d}" fill="none" stroke="${hex(color)}" stroke-width="${w}" stroke-linecap="round"/>`).join('');
+
+/** A flat cushion of needles. */
+function cushion(x, y, r, high, { light, shade, glow, line: edge }) {
+  const outline = cloud(x, y, r, high, 9, 0.2);
+  const id = `crown${crowns++}`;
+  return [
+    around([outline], edge),
+    `<clipPath id="${id}"><path d="${outline}"/></clipPath><g clip-path="url(#${id})"><path d="${outline}" fill="${hex(shade)}"/>`,
+    `<path d="${cloud(x - r * 0.1, y - high * 0.42, r, high, 8, 0.6)}" fill="${hex(SNOW ? SNOW.light : light)}"/>`,
+    SNOW ? '' : [[-0.62, -0.3], [-0.2, -0.55], [0.24, -0.4]].map(([dx, dy]) => `<path d="M${x + r * dx} ${y + high * dy}l${r * 0.2} ${-high * 0.12}" stroke="${hex(glow)}" stroke-width="1.5" stroke-linecap="round"/>`).join(''),
+    '</g>',
+  ];
+}
+
+/** The column of a poplar, which bulges like a cloud on both sides. In winter twigs, with snow on the side of the light. */
+function poplar({ light, shade, glow, line: edge }) {
+  const half = [[46.4, 1.6], [40, 5.6], [31, 6.5], [21.5, 5.6], [12.5, 3.7], [4, 0.4]];
+  const column = (x, y, wide) => {
+    const side = (sign, points) => points.slice(1).map(([to, out], i) => `Q${x + sign * wide * (Math.max(out, points[i][1]) + 1.1)} ${y + (to + points[i][0]) / 2} ${x + sign * wide * out} ${y + to}`).join('');
+    return `M${x + wide * half[0][1]} ${y + half[0][0]}${side(1, half)}${side(-1, [...half].reverse())}Z`;
+  };
+  const outline = column(24, 0, 1);
+  const id = `crown${crowns++}`;
+  const twigs = (list, color, width, alpha) => list.map(([dx, from, to]) => `<path d="M${24 + dx * 0.6} ${from}Q${24 + dx * 1.3} ${(from + to) / 2} ${24 + dx * 0.5} ${to}" fill="none" stroke="${hex(color)}" stroke-width="${width}" stroke-linecap="round" stroke-opacity="${alpha}"/>`).join('');
+  const snow = 'M25.6 0L16 0L14 35Q17.4 39.4 18.8 34Q20 30 21.4 33.4Q22.8 35.6 23.2 29Q23.6 22.6 25 24.6Q26.4 26 26.4 18Q26.6 13 27.8 13.6Q28.8 9 25.6 0Z';
+  return [
+    around([outline], edge),
+    `<clipPath id="${id}"><path d="${outline}"/></clipPath><g clip-path="url(#${id})">`,
+    ...(SNOW ? [
+      `<path d="${outline}" fill="${hex(CAP.twig)}" fill-opacity="0.5"/>`, twigs([[0, 47, 8], [-6, 46, 18], [6, 46, 14], [-3, 47, 16], [3.4, 47, 10], [8.6, 43, 22]], TRUNK, 1.3, 1),
+      `<path d="${snow}" fill="${hex(CAP.shade)}"/><path d="${snow}" transform="translate(-1.3 -2.4)" fill="${hex(SNOW.light)}"/><path d="${cloud(21.4, 18, 1.7, 6.4, 6, 0.2)}" fill="${hex(CAP.glow)}"/>`,
+    ] : [
+      `<path d="${outline}" fill="${hex(shade)}"/><path d="${column(22, -1.4, 0.86)}" fill="${hex(light)}"/>`, twigs([[-3, 41, 18], [0.6, 43, 11], [3.4, 40, 21], [-1.4, 27, 9]], shade, 1.3, 0.6),
+      `<path d="${cloud(21.6, 21, 1.9, 8.6, 6, 0.2)}" fill="${hex(glow)}"/>`,
+    ]), '</g>',
+  ];
+}
+
+/** Strands of a willow, which fall from its top in a bow: [x and y of the foot], from the back to the front. */
+const STRANDS = [[6.4, 40], [41.6, 40.6], [35.4, 44.6], [12, 45.4], [29.4, 43], [18.4, 42.4], [24.2, 38.6]];
+function willow({ light, shade, glow, line: edge }) {
+  const strand = ([x, y]) => {
+    const dx = x - 24;
+    return `M${24 - dx * 0.1} 7Q${24 + dx * 1.16} ${5.4 + Math.abs(dx) * 0.1} ${x + Math.sign(dx) * 1.2} ${y - 7}Q${x + 1} ${y} ${x - Math.sign(dx) * 0.8} ${y}Q${x - Math.sign(dx) * 6} ${y - 6} ${24 + dx * 0.32} 21Z`;
+  };
+  const dome = cloud(24, 18.6, 14.4, 12.4, 9, 0.35);
+  const all = [...STRANDS.map(strand), dome];
+  return [
+    around(all, edge),
+    `<path d="${dome}" fill="${hex(shade)}"/>`,
+    ...STRANDS.map((s, i) => `<path d="${strand(s)}" fill="${hex(i % 2 ? light : shade)}"/>`),
+    `<path d="${cloud(22.6, 15.6, 12.2, 8.6, 9, 0.35)}" fill="${hex(SNOW ? SNOW.light : light)}"/>`,
+    ...STRANDS.map(([x, y], i) => { const dx = x - 24; return `<path d="M${24 + dx * 0.5} ${13 + i % 3}Q${24 + dx * 0.98} 17 ${x - Math.sign(dx) * 0.6} ${y - 6}" fill="none" stroke="${hex(i % 2 ? shade : glow)}" stroke-width="1" stroke-opacity="0.75" stroke-linecap="round"/>`; }),
+    `<path d="${cloud(19, 12.6, 5.6, 3.6, 6, 0.3)}" fill="${hex(SNOW ? CAP.glow : glow)}"/>`,
+  ];
+}
 
 const TUB = 0xf1dcc0;
 /** On (x, y), `r` px to each side and `h` high, lit from the upper left. */
@@ -260,6 +326,28 @@ const SPRITES = {
   'tree-1': sprite([groundShadow(28, 52.5, 11.5, 4.2), fallen(TALL_CROWN), trunk(24, 38, 52, 1.9), crown(24, 28.5, 12, 14.6, TALL_CROWN, 0.8)]),
   // The same height, but another outline and a darker green, so that woods are not one pattern.
   'tree-2': sprite([groundShadow(28.5, 52.5, 11, 4), trunk(24, 44, 52, 1.8), conifer(24, 46, PINE)]),
+  'tree-oak': sprite([
+    groundShadow(28.5, 52.5, 15, 5), fallen(OAK), trunk(24, 36, 52, 3), branch('M24 42L17 33M24 41L31 33', TRUNK, 2.6),
+    crownOf([[24, 19.5, 12.5, 11, OAK], [13.8, 26.5, 9.4, 8.6, OAK], [34.2, 27, 9.4, 8.6, OAK], [24, 29, 10.5, 8.6, OAK]]),
+  ]),
+  'tree-birch': sprite([
+    groundShadow(28, 52.5, 9.5, 3.6), fallen(BIRCH), trunk(24, 14, 52, 1.7, BIRCH_BARK),
+    ...[[23, 36.6, 2], [24.4, 41, 1.8], [22.6, 46.4, 2]].map(([x, y, w]) => `<path d="M${x} ${y}l${w} 0.3" stroke="${hex(ink(BIRCH_BARK))}" stroke-width="1.1"/>`),
+    crownOf([[24.6, 13.6, 7.6, 8, BIRCH], [17.8, 25, 7.4, 6.8, BIRCH], [30.4, 26.6, 7.2, 6.6, BIRCH]]),
+  ]),
+  'tree-poplar': sprite([
+    groundShadow(27, 52.3, 7.5, 3), fallen(POPLAR), trunk(24, 44, 52, 1.7), poplar(POPLAR),
+  ]),
+  'tree-pine': sprite([
+    groundShadow(28, 52.4, 11, 3.8), branch('M24.6 51Q22.4 38 25 16M23.8 36Q20 33 15.4 28.6M24 32Q28 29.6 33 26.4', PINE_BARK, 2.6),
+    cushion(14.8, 27.4, 8.6, 4.6, PINE), cushion(33.8, 25.4, 7.8, 4.4, PINE), cushion(24.6, 14.6, 14, 7.6, PINE),
+  ]),
+  'tree-willow': sprite([groundShadow(27, 52.4, 15.5, 5), fallen(WILLOW), trunk(24, 30, 52, 2.6), willow(WILLOW)]),
+  // Oaks. Fills a cell in the middle of a wood, for the price of one tree.
+  'wood-clump': sprite([
+    groundShadow(26.4, 52, 18, 6), fallen(OAK), trunk(16.4, 38, 51.6, 1.9), trunk(32, 38, 52.6, 1.9),
+    crownOf([[24.6, 20.5, 11, 10.6, { ...OAK, light: inShade(OAK.light, 0.88) }], [14.6, 30, 10.4, 9.6, OAK], [33.6, 31, 10.2, 9.8, OAK]]),
+  ]),
   bush: sprite([groundShadow(27, 51.5, 9, 3.2), crown(28.5, 47.8, 5.6, 4.8, LEAF_2, 1), crown(21, 47, 7.2, 6.2, LEAF)]),
   // On pavements. With its own drawing, because a big one made this small loses its outline.
   'tree-street': sprite([

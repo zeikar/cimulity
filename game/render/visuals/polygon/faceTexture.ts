@@ -33,7 +33,7 @@ const TREE_1_URL = `${BASE_PATH}/textures/tree-1.png`;
 const BENCH_URL = `${BASE_PATH}/textures/bench.png`;
 const FLOWERBED_URL = `${BASE_PATH}/textures/flowerbed.png`;
 /** Decorations of the ground without a getter of their own. */
-const GROUND_SPRITES = ['tree-2', 'bush', 'tree-street', 'planter', 'boulders', 'reeds', 'lamp'] as const;
+const GROUND_SPRITES = ['tree-2', 'tree-oak', 'tree-birch', 'tree-poplar', 'tree-pine', 'tree-willow', 'wood-clump', 'bush', 'tree-street', 'planter', 'boulders', 'reeds', 'lamp'] as const;
 export type GroundSprite = (typeof GROUND_SPRITES)[number];
 const groundSprites = new Map<GroundSprite, Texture>();
 /** What stands on verges and in yards, all in one picture. */
@@ -355,7 +355,7 @@ export function getTreeTexture(variant: 0 | 1): Texture | null {
   return variant === 0 ? tree0Texture : tree1Texture;
 }
 
-/** A conifer, a bush, or what stands on pavements and beaches (COLOUR+alpha), or null until loaded. */
+/** A tree without blossom, a bush, or what stands on pavements and beaches (COLOUR+alpha), or null until loaded. */
 export function getGroundSprite(name: GroundSprite): Texture | null {
   return groundSprites.get(name) ?? null;
 }

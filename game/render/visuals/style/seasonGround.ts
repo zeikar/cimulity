@@ -14,6 +14,10 @@ export const SEASON_GROUND = {
     LEAF_2: { light: 0xa9d35c, shade: 0x79a83f, glow: 0xc8e686, line: 0x56842e },
     CROWN: { light: 0xf9c0d0, shade: 0xe695b0, glow: 0xfee6ec, line: 0xa55f7c },
     TALL_CROWN: { light: 0xfdf6ee, shade: 0xe6d3cf, glow: 0xffffff, line: 0x9a7f7c },
+    OAK: { light: 0xa6c848, shade: 0x789a34, glow: 0xc6df70, line: 0x577528 },
+    BIRCH: { light: 0xd3e272, shade: 0xa3be4c, glow: 0xeaf3a4, line: 0x6f8a36 },
+    POPLAR: { light: 0x9fd05c, shade: 0x6fa544, glow: 0xc0e484, line: 0x4c7d34 },
+    WILLOW: { light: 0xd6da62, shade: 0xa8ae40, glow: 0xecee96, line: 0x787a30 },
     /** A redder pink: trees in yards lie in the light of the ground, which is blue at night. */
     YARD_CROWN: { light: 0xffb0b6, shade: 0xe88a9a, glow: 0xffd8d6, line: 0xa55868 },
     FLOWERS: [0xf08a9c, 0xf9d65a, 0xf7b9cb, 0xffffff],
@@ -27,6 +31,10 @@ export const SEASON_GROUND = {
     LEAF: { light: 0xeda23a, shade: 0xc97526, glow: 0xfbcf66, line: 0x8a4f1c },
     LEAF_2: { light: 0xd9663a, shade: 0xa84428, glow: 0xf0955c, line: 0x74301a },
     PINE: { light: 0x5f9a5a, shade: 0x427c50, glow: 0x7fb068, line: 0x2f633c },
+    OAK: { light: 0xc6713a, shade: 0x984c26, glow: 0xe0965a, line: 0x66331b },
+    BIRCH: { light: 0xf0c53e, shade: 0xcb972a, glow: 0xfbe07a, line: 0x8a651c },
+    POPLAR: { light: 0xe6c344, shade: 0xb9942c, glow: 0xf6de7c, line: 0x7c611c },
+    WILLOW: { light: 0xcda545, shade: 0x9f7b2e, glow: 0xe6c874, line: 0x6c521f },
     FLOWERS: [0xd9683a, 0xe9a63c, 0xc9853a, 0xe0b25a],
   },
   winter: {
@@ -41,6 +49,8 @@ export const SEASON_GROUND = {
     LEAF: { light: 0xfbf7f0, shade: 0x8b9c86, glow: 0xffffff, line: 0x6d7466 },
     LEAF_2: { light: 0xf4f3f3, shade: 0x7f9484, glow: 0xffffff, line: 0x62705f },
     PINE: { light: 0x6f9f7c, shade: 0x4c7d66, glow: 0xffffff, line: 0x2f5b4c },
+    /** Its bare twigs hang below the snow. */
+    WILLOW: { light: 0xc9ae78, shade: 0xa88a58, glow: 0xf1ece4, line: 0x6b6480 },
     WILD: { light: 0xf1ece4, shade: 0xa5967c, glow: 0xffffff },
     FLOWERS: [0xf4f1ec, 0xe4e9f2, 0xf4f1ec, 0xffffff],
     /** On trees, stones and benches. */
@@ -57,10 +67,10 @@ export const SEASON_GROUND = {
   },
 } as const;
 
-const PLANTS = ['grass', 'park', 'yard-residential', 'yard-props', 'tree-0', 'tree-1', 'tree-street', 'bush', 'planter', 'flowerbed', 'reeds'] as const;
+const PLANTS = ['grass', 'park', 'yard-residential', 'yard-props', 'tree-0', 'tree-1', 'tree-oak', 'tree-birch', 'tree-poplar', 'tree-willow', 'wood-clump', 'tree-street', 'bush', 'planter', 'flowerbed', 'reeds'] as const;
 /** Files in public/textures/<season>; anything else looks as in summer. */
 export const SEASON_FILES: Record<keyof typeof SEASON_GROUND, readonly string[]> = {
   spring: PLANTS,
-  autumn: [...PLANTS, 'tree-2'],
-  winter: [...PLANTS, 'tree-2', 'sand', 'rock', 'dirt', 'yard-commercial', 'yard-industrial', 'boulders', 'bench', 'fir-lights'],
+  autumn: [...PLANTS, 'tree-2', 'tree-pine'],
+  winter: [...PLANTS, 'tree-2', 'tree-pine', 'sand', 'rock', 'dirt', 'yard-commercial', 'yard-industrial', 'boulders', 'bench', 'fir-lights'],
 };
