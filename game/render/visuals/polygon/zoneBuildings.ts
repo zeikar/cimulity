@@ -23,15 +23,16 @@ export function zoneLookOf(b: { id: number; type: BuildingType; level: number; d
   const turn = b.turn ?? NOT_TURNED;
   const corner = doorOf({ structureRect: turn.coreRect(b.structureRect), frontage: b.frontage });
   const { w, h } = b.structureRect;
-  const look = { type: b.type, level: b.level, density: b.density, w, h, form: formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id), trade: canHaveTrade(b) ? tradeAt(corner.x, corner.y) : undefined };
+  const look: Omit<ZoneLook, 'condition'> = { type: b.type, level: b.level, density: b.density, w, h, form: formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id), trade: canHaveTrade(b) ? tradeAt(corner.x, corner.y) : undefined };
+  const alongX = (b.frontage === 'N' || b.frontage === 'S') === (turn.direction % 2 === 0);
+  if (b.type === 'commercial' && b.density === 1) look.slim = (alongX ? w : h) === 1;
   // Or it would have a second drawing just like the first from every other side.
   if (!facesStreet(look) && !isPainted(look)) return look;
-  const alongX = (b.frontage === 'N' || b.frontage === 'S') === (turn.direction % 2 === 0);
   return { ...look, street: alongX ? 'x' : 'y' };
 }
 
-export const lookKey = ({ type, level, density, w, h, form, quarter, variant, trade, street }: Omit<ZoneLook, 'condition'>): string =>
-  `${type}:${level}:${density}:${w}x${h}:${form}:${quarter}:${variant}:${trade ?? ''}:${street ?? ''}`;
+export const lookKey = ({ type, level, density, w, h, form, quarter, variant, trade, street, slim }: Omit<ZoneLook, 'condition'>): string =>
+  `${type}:${level}:${density}:${w}x${h}:${form}:${quarter}:${variant}:${trade ?? ''}:${street ?? ''}:${slim ? 'slim' : ''}`;
 
 export function drawZoneBuilding(look: ZoneLook): BuildingKit {
   const k = new BuildingKit(look.condition, look.variant);

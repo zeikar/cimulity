@@ -3,6 +3,7 @@
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import { NOISE_RADIUS } from '@/game/core/airport';
+import { HIGH_NEEDS } from '@/game/core/landAllowance';
 import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { VISITOR_SPENDING } from '@/game/core/visitors';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
@@ -65,6 +66,8 @@ export function servicesStrip(pointed: TileInfo | null, selected: TileInfo | nul
 }
 
 const DENSITY_NAMES = ['Low', 'Medium', 'High'] as const;
+/** The land of a skyscraper, or of any building at High density. */
+const HIGH_LAND = `${HIGH_NEEDS.long} by ${HIGH_NEEDS.short} tiles or more`;
 
 function serviceEffect(milestone: number): string {
   return `Buildings need ${NEEDED_COVER} cover from it to grow. Cover runs along roads and fades: it is enough up to ${serviceReach(milestone)} tiles away.`;
@@ -88,12 +91,12 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number
   hospital: serviceEffect,
   school: serviceEffect,
   park: (_, parks) => `Raises land value within ${parks} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
-  central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
+  central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops on ${HIGH_LAND} even into skyscrapers. It also raises land value there like a park.`,
   harbour: () => `Within ${HARBOUR_RADIUS} tiles fully grown industry can grow denser on ordinary demand.`,
   ferry_terminal: () => `Ferries bring visitors, and now and then a cruise ship does. Every month they spend ${VISITOR_SPENDING} for each job in shops with power within ${HARBOUR_RADIUS} tiles. A shop near two terminals counts once.`,
-  airport: () => `Fully grown shops in the whole city can grow denser on ordinary demand, even into skyscrapers. One airport is enough for all. Its noise takes land value from homes within ${NOISE_RADIUS} tiles, most right beside it.`,
+  airport: () => `Fully grown shops in the whole city can grow denser on ordinary demand, on ${HIGH_LAND} even into skyscrapers. One airport is enough for all. Its noise takes land value from homes within ${NOISE_RADIUS} tiles, most right beside it.`,
   botanical_garden: () => `Every park in the city reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`,
-  sky_tower: () => `Within ${SKY_TOWER_RADIUS} tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.`,
+  sky_tower: () => `Within ${SKY_TOWER_RADIUS} tiles fully grown buildings can grow denser on ordinary demand, shops on ${HIGH_LAND} even into skyscrapers.`,
 };
 
 /** What they do reaches a distance, or in the case of the Botanical Garden the whole city; everything else works through a road. */
@@ -127,7 +130,7 @@ function workplaceLines(type: BuildingType): TileText['lines'] {
   return [{ tone: 'plain', text }];
 }
 
-function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuildingInfo, needed: number, milestone: number): string {
+function landValueHint(info: TileInfo, { type, land, roomForShop }: TileBuildingInfo, needed: number, milestone: number): string {
   if (info.landValue + info.congestionPenalty >= needed) return `Traffic takes ${trafficLoss(info)} of it: add a second road.`;
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
@@ -142,7 +145,7 @@ function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuil
   }
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
-  if (type === 'residential' && lotWidth === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
+  if (type === 'residential' && land.width === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
   // Right beside water or another park it would add next to nothing.
   const helps = info.amenityGain < parkEffectBeside(info.parkRadius) - 0.02;
   if (helps && toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;
@@ -151,7 +154,7 @@ function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuil
 
 /** The first thing in the way of the next step. */
 function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: number): TileText['lines'][number] {
-  const { type, level, lotWidth, maxDensity, abandoned, besideRoad, largest, blockers } = building;
+  const { type, level, density, allowed, abandoned, besideRoad, largest, blockers } = building;
   const warn = (text: string) => ({ tone: 'warn' as const, text });
   const plain = (text: string) => ({ tone: 'plain' as const, text });
   // Without power it also pays less, so that comes first, and a fully grown building must say it too.
@@ -159,7 +162,7 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     case undefined: return { tone: 'good', text: 'Growing. The next step comes by itself.' };
     case 'abandoned': return warn(`Abandoned. Level ${level} needs ${neededPercent(landValueNeeded(type, level))} land value. It fills again when the value recovers.`);
     // The rule, not whether this one will join: its neighbours can have joined into other shapes.
-    case 'full': return plain(largest ? 'Fully grown. It is as large as buildings get.' : `Fully grown. Two fully grown neighbours of the same zone can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if the buildings make a rectangle and their lots do too.${type === 'commercial' && lotWidth === 1 ? ' Two tiles wide, it can become a skyscraper.' : ''}`);
+    case 'full': return plain(largest ? 'Fully grown. It is as large as buildings get.' : `Fully grown. Two fully grown neighbours of the same zone can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if the buildings make a rectangle and their lots do too.${density === 2 || allowed.density === 2 ? '' : ` On land of ${HIGH_LAND} it can ${type === 'commercial' ? 'become a skyscraper' : 'grow to High density'}.`}`);
     case 'road': return warn('Not growing. It has no road in front.');
     case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
     case 'shortage': return warn('Not growing. The city is short of power: it needs another plant beside a road.');
@@ -181,13 +184,13 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     case 'density-demand': {
       const airport = type === 'commercial' && toolLockedUntil(Tool.AIRPORT, milestone) === null ? ', or once the city has a working Airport' : '';
       const near = ['a Central Station', ...(toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ['the Sky Tower'] : []), ...(type === 'industrial' ? ['a Harbour'] : [])];
-      return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}${airport}.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
+      return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}${airport}.${isSkyscraper({ type, density: allowed.density }) ? ' At High density it is a skyscraper.' : ''}`);
     }
   }
 }
 
 function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'note'> {
-  const { type, level, density, maxDensity, lotWidth, abandoned, tax, upkeep, blockers } = building;
+  const { type, level, density, land, allowed, abandoned, tax, upkeep, blockers } = building;
   const needed = abandoned ? landValueNeeded(type, level) : landValueForNextStep(type, level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
   // A fully grown building can still merge with the next one, which takes power and water, but no service and
@@ -198,7 +201,12 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
   const densityName = isSkyscraper(building) ? 'High, a skyscraper' : DENSITY_NAMES[density];
   return {
     title: `${ZONE_NAMES[type]}, level ${level} of ${ZONE_MAX_LEVEL}`,
-    lines: [growthLine(info, building, milestone), ...workplaceLines(type)],
+    lines: [
+      growthLine(info, building, milestone),
+      // Of an older city, or a new street took land behind it.
+      ...(density > allowed.density ? [{ tone: 'plain' as const, text: 'It is higher than this land allows now, but it may stay.' }] : []),
+      ...workplaceLines(type),
+    ],
     checks: {
       utilities: [yesNo('Power', info.powered), yesNo('Water', info.watered)],
       servicesHeading: full ? 'Services' : `Services, ${NEEDED_COVER} needed`,
@@ -213,8 +221,10 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
     facts: [
       ...nearbyFacts(info),
       ...(loss === null ? [] : [{ label: 'Lost to traffic', value: loss }]),
-      { label: 'Density', value: density < maxDensity ? `${densityName}, up to ${DENSITY_NAMES[maxDensity]}` : densityName },
-      { label: 'Lot width', value: `${lotWidth} tile${lotWidth === 1 ? '' : 's'}` },
+      { label: 'Density', value: density < allowed.density ? `${densityName}, up to ${DENSITY_NAMES[allowed.density]}` : densityName },
+      { label: 'Land', value: `${land.width} x ${land.depth} tile${land.width * land.depth === 1 ? '' : 's'}` },
+      { label: 'Floors allowed', value: `${allowed.floors}` },
+      { label: 'Floor area ratio', value: `up to ${allowed.floorAreaRatio}%` },
       { label: 'Tax income', value: `${formatNumber(tax)} a month${abandoned || info.powered ? '' : ' (half: no power)'}` },
       { label: 'Upkeep', value: `${formatNumber(upkeep)} a month` },
     ],

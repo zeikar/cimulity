@@ -13,7 +13,7 @@ import { LIGHT, glassInShade, inShade, ink } from '../style/tone';
 const [BRONZE, JADE, TEAL, COBALT] = GLASSES;
 
 /** Slim enough to be a tower on any lot; [across, along] in tiles by class. */
-const FOOT = [[0.6, 0.86], [0.62, 1.05], [1.12, 1.12], [1.45, 1.45]] as const;
+const FOOT = [[0.6, 0.86], [0.62, 1.05], [1.12, 1.12], [1.45, 1.45], [1.45, 1.45]] as const;
 
 /** Slim towers on podiums hardly wider than they are, at the back of a paved plaza. */
 export function skyscraper(k: BuildingKit, look: ZoneLook): void {

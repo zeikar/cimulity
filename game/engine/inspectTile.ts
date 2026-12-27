@@ -39,7 +39,8 @@ import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { buildingCapacity } from '../core/buildingCapacity';
 import { contains, lotBboxOf } from '../core/buildingFootprint';
 import { touchesRoad } from '../core/roadGraph';
-import { classifyEmptyZoneSpawnBlock, lotWidthAlongFrontage, maxDensityForLot } from '../core/zoneGrowth';
+import { landAllowance, type LandAllowance } from '../core/landAllowance';
+import { classifyEmptyZoneSpawnBlock, lotWidthAlongFrontage } from '../core/zoneGrowth';
 
 export interface TileBuildingInfo {
   readonly type: BuildingType;
@@ -53,10 +54,10 @@ export interface TileBuildingInfo {
   readonly upkeep: number;
   /** A road touches it on any side, which is enough to bring power. */
   readonly besideRoad: boolean;
-  /** Lot width along the frontage axis — the same measure maxDensityForLot/structureDepthCap gate on. */
-  readonly lotWidth: number;
-  /** Highest density tier this lot's width allows (1 unmerged, 2 once assembled >=2 wide). */
-  readonly maxDensity: 1 | 2;
+  /** Its lot in tiles: along its street, and away from it. */
+  readonly land: { readonly width: number; readonly depth: number };
+  /** What this land may carry. In an older city a building can be denser. */
+  readonly allowed: LandAllowance;
   /** As wide and as deep as buildings get, so it joins no other. */
   readonly largest: boolean;
   /** A shop fits right beside its street corner, on ground that at most the garden of a neighbour covers. */
@@ -183,12 +184,13 @@ function hasRoomForShop(world: World, building: Building): boolean {
 
 /**
  * Building readout. Pulled out of the return-object ternary because `lot`
- * (lotBboxOf(building.footprint)) is shared by two fields (lotWidth,
- * maxDensity) but only exists inside the nullable `building` branch — a
+ * (lotBboxOf(building.footprint)) is shared by two fields (land,
+ * allowed) but only exists inside the nullable `building` branch — a
  * helper avoids an IIFE or a hoisted `const lot` plus a non-null assertion.
  */
 function buildingInfo(world: World, building: Building, powered: boolean): TileBuildingInfo {
   const lot = lotBboxOf(building.footprint);
+  const width = lotWidthAlongFrontage(lot, building.frontage);
   return {
     type: building.type,
     level: building.level,
@@ -198,8 +200,8 @@ function buildingInfo(world: World, building: Building, powered: boolean): TileB
     tax: buildingTax(building, world.getTaxRate(), powered),
     upkeep: buildingUpkeep(building),
     besideRoad: touchesRoad(world.getMap(), building.footprint),
-    lotWidth: lotWidthAlongFrontage(lot, building.frontage),
-    maxDensity: maxDensityForLot(lot, building.frontage),
+    land: { width, depth: (lot.w * lot.h) / width },
+    allowed: landAllowance(lot, building.frontage),
     largest: Math.min(building.structureRect.w, building.structureRect.h) >= JOINED_MAX_TILES,
     roomForShop: hasRoomForShop(world, building),
     blockers: growthBlockers(world, building),

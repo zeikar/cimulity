@@ -126,6 +126,9 @@ describe('growthBlockers', () => {
     const { world, home } = readyHome({ level: 5, density: 1 });
     world.getPowerMap().getRaw()[at] = 0;
     expect(growthBlockers(world, home)).toEqual(['full']);
+    // On two tiles in an older city: denser than its land allows now.
+    const tower: Building = { ...home, density: 2, footprint: [{ x: 5, y: 5 }, { x: 6, y: 5 }], structureRect: { x: 5, y: 5, w: 2, h: 1 } };
+    expect(growthBlockers(world, tower)).toEqual(['full']);
     home.abandoned = true;
     expect(growthBlockers(world, home)[0]).toBe('abandoned');
   });

@@ -32,6 +32,8 @@ export type ZoneLook = {
   trade?: Trade;
   /** The way the street runs in the picture. Only of homes that turn their gables to it, and of shops that have their court there. */
   street?: Axis;
+  /** Only of Medium shops: one tile wide along its street, where fewer floors are allowed. */
+  slim?: boolean;
   condition: Condition;
 };
 
@@ -103,30 +105,38 @@ export function quarterAt(x: number, y: number): number {
 
 type Range = readonly [number, number];
 
-/** Lowest and highest top of the main silhouette in px, by level 1..5 (index 0 unused), then Medium and High. No two ranges of a use touch. */
+/**
+ * Lowest and highest top of the main silhouette in px, by level 1..5 (index 0 unused), then Medium and High. No two ranges of
+ * a use touch. With floors of 12 px none has more of them than core/landAllowance allows on the land where it grows, but for
+ * one that counts as the roof; zoneBuildings.test.ts holds them to it.
+ */
 export const TOP_PX: Readonly<Record<BuildingType, readonly Range[]>> = {
   residential: [[0, 0], [17, 21], [25, 29], [34, 39], [44, 50], [55, 62], [72, 88], [106, 142]],
-  commercial: [[0, 0], [14, 18], [25, 30], [37, 45], [52, 61], [68, 79], [116, 138]], // High is SKYSCRAPER_PX
-  industrial: [[0, 0], [14, 17], [22, 28], [38, 46], [51, 58], [63, 71], [82, 98], [116, 140]], // stack top from level 3
+  commercial: [[0, 0], [14, 18], [25, 30], [37, 45], [52, 61], [68, 79], [112, 128]], // High is SKYSCRAPER_PX
+  industrial: [[0, 0], [14, 17], [22, 28], [38, 46], [51, 58], [63, 71], [82, 96], [116, 140]], // stack top from level 3
 };
 
-/** A High office is a skyscraper. The more tiles it stands on, the taller: one tile deep and up to 2 long, longer, 2 deep, larger. */
-export const SKYSCRAPER_PX: readonly Range[] = [[168, 192], [204, 228], [240, 262], [272, 296]];
+/** Medium shops on land one tile wide: no more than its eight floors, and higher than any home there. */
+export const SLIM_SHOP_PX: Range = [89, 96];
+
+/** A High office is a skyscraper. The more tiles it stands on, the taller: one tile deep and up to 2 long, longer, 2 by 2, 2 deep and longer, 3 deep. */
+export const SKYSCRAPER_PX: readonly Range[] = [[168, 192], [202, 226], [228, 237], [240, 250], [272, 296]];
 
 export function skyscraperClass(w: number, h: number): number {
   if (Math.min(w, h) < 2) return Math.max(w, h) < 3 ? 0 : 1;
-  return w * h <= 4 ? 2 : 3;
+  return w * h <= 4 ? 2 : Math.min(w, h) < 3 ? 3 : 4;
 }
 
 /** High homes on two tiles or more are towers with balconies: higher than any other home, lower than the office tower on a lot of the same size. */
-export const HOME_TOWER_PX: readonly Range[] = [[144, 160], [156, 178], [172, 200], [190, 216]];
+export const HOME_TOWER_PX: readonly Range[] = [[144, 160], [156, 178], [172, 200], [190, 216], [220, 244]];
 
 export const isHomeTower = ({ type, density, w, h }: Pick<ZoneLook, 'type' | 'density' | 'w' | 'h'>): boolean =>
   type === 'residential' && density === 2 && Math.max(w, h) >= 2;
 
-export function topRange({ type, level, density, w, h }: Pick<ZoneLook, 'type' | 'level' | 'density' | 'w' | 'h'>): Range {
+export function topRange({ type, level, density, w, h, slim }: Pick<ZoneLook, 'type' | 'level' | 'density' | 'w' | 'h' | 'slim'>): Range {
   if (isSkyscraper({ type, density })) return SKYSCRAPER_PX[skyscraperClass(w, h)];
   if (isHomeTower({ type, density, w, h })) return HOME_TOWER_PX[skyscraperClass(w, h)];
+  if (type === 'commercial' && density === 1 && (slim || w * h === 1)) return SLIM_SHOP_PX;
   return TOP_PX[type][density === 0 ? Math.min(5, level) : 5 + density];
 }
 

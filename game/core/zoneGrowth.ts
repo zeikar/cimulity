@@ -257,8 +257,8 @@ export function structureDepth(sr: Rect, frontage: Frontage): number {
 
 /**
  * Width of the lot along its frontage axis (parallel to the road).
- * Exported so inspectTile can report the same width measure maxDensityForLot
- * and structureDepthCap gate on.
+ * Exported so that landAllowance and inspectTile use the same width measure as
+ * structureDepthCap.
  */
 export function lotWidthAlongFrontage(lot: Rect, frontage: Frontage): number {
   return (frontage === 'N' || frontage === 'S') ? lot.w : lot.h;
@@ -271,16 +271,6 @@ export function lotWidthAlongFrontage(lot: Rect, frontage: Frontage): number {
 function structureDepthCap(lot: Rect, frontage: Frontage): number {
   const width = lotWidthAlongFrontage(lot, frontage);
   return Math.max(width, Math.min(2, (lot.w * lot.h) / width - 1));
-}
-
-/**
- * Cap the density tier a lot can reach, keyed on the same frontage-axis
- * width as `structureDepthCap` so both lot-size limits share one measure.
- * A 1-wide (unmerged) lot stops at tier 1; only an assembled >=2-wide lot
- * reaches tier 2 — land assembly, not waiting, unlocks the top tier.
- */
-export function maxDensityForLot(lot: Rect, frontage: Frontage): 1 | 2 {
-  return lotWidthAlongFrontage(lot, frontage) >= 2 ? 2 : 1;
 }
 
 // A structure can grow further only when it has neither hit the depth cap

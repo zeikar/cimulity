@@ -6,7 +6,8 @@ import type { Frontage, Rect } from './buildingFootprint';
 import { lotBboxOf } from './buildingFootprint';
 import { buildingCapacity } from './buildingCapacity';
 import { GROWTH_COOLDOWN_INTERVALS, HOME_TURNS, ZONE_MAX_LEVEL } from './growthConstants';
-import { classifyEmptyZoneSpawnBlock, footprintCells, lotOf, maxDensityForLot, structureDepth } from './zoneGrowth';
+import { maxDensityForLot } from './landAllowance';
+import { classifyEmptyZoneSpawnBlock, footprintCells, lotOf, structureDepth } from './zoneGrowth';
 import { executeClick, executeDrag, planAction } from '../engine/CommandDispatcher';
 import { inspectTile } from '../engine/inspectTile';
 import { Tool } from '../tools/Tool';
@@ -330,6 +331,17 @@ describe.each(['N', 'S', 'W', 'E'] as const)('bulldozing or rezoning behind a ho
   });
 });
 
+describe('density', () => {
+  it.each([[1, 1, 1], [1, 4, 1], [2, 1, 1], [3, 1, 1], [2, 2, 1], [2, 3, 2], [3, 2, 2], [3, 3, 2]])('on land %i wide and %i deep grows to tier %i and no further', (w, h, tier) => {
+    const world = draw([...Array(h).fill('.' + 'r'.repeat(w)), '#'.repeat(w + 2)]);
+    serveFully(world);
+    const home = putBuilding(world, { x: 1, y: 0, w, h }, 'S', { level: ZONE_MAX_LEVEL });
+    passes(world, 100);
+    expect(home.footprint).toHaveLength(w * h);
+    expect(home.density).toBe(tier);
+  });
+});
+
 describe('joining', () => {
   const READY = { level: ZONE_MAX_LEVEL, density: 1, age: GROWTH_COOLDOWN_INTERVALS + 6 } as const;
 
@@ -465,6 +477,30 @@ describe('a saved city with lots of the old kind', () => {
     const again = new World(24, 24, { regenerate: false });
     expect(deserializeWorldInto(again, serializeWorld(loaded))).toBe(true);
     expect(serializeWorld(again)).toEqual(serializeWorld(loaded));
+  });
+});
+
+describe('a saved city with skyscrapers on land that is now too small for them', () => {
+  it('keeps them, and they still join into larger ones without losing anyone', () => {
+    const saved = draw(['..ccccccc', '..#######']);
+    for (const [x, w, density] of [[2, 1, 1], [3, 2, 2], [5, 2, 2], [7, 1, 1], [8, 1, 0]] as const) {
+      putBuilding(saved, { x, y: 0, w, h: 1 }, 'S', { type: 'commercial', level: ZONE_MAX_LEVEL, density });
+    }
+    const world = new World(24, 24, { regenerate: false });
+    expect(deserializeWorldInto(world, serializeWorld(saved))).toBe(true);
+    expect(buildingsOf(world)).toEqual(buildingsOf(saved));
+
+    serveFully(world);
+    const people = () => buildingsOf(world).reduce((sum, b) => sum + buildingCapacity(b), 0);
+    let before = people();
+    for (let i = 0; i < 80; i++) {
+      passes(world, 1);
+      expect(people()).toBeGreaterThanOrEqual(before);
+      before = people();
+    }
+    // Seven tiles in a row make no fewer than three buildings of at most three tiles.
+    expect(buildingsOf(world).map(({ footprint }) => footprint.length).sort()).toEqual([1, 3, 3]);
+    expect(deserializeWorldInto(new World(24, 24, { regenerate: false }), serializeWorld(world))).toBe(true);
   });
 });
 

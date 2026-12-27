@@ -4,13 +4,14 @@ import { exactUnion, lotBboxOf } from './buildingFootprint';
 import type { DemandVector } from './Demand';
 import { GROWTH_DEMAND_THRESHOLD } from './Demand';
 import { GROWTH_COOLDOWN_INTERVALS, JOINED_MAX_TILES, stagger, ZONE_MAX_LEVEL } from './growthConstants';
-import { canExtendStructure, footprintCells, maxDensityForLot, structureRectFillsLotDepth } from './zoneGrowth';
+import { maxDensityForLot } from './landAllowance';
+import { canExtendStructure, footprintCells, structureRectFillsLotDepth } from './zoneGrowth';
 
-/** At the last level, as dense as its lot allows, and out of room: joining is the only step left. */
+/** At the last level, at least as dense as its lot allows, and out of room: joining is the only step left. */
 export function isBuiltOut({ level, density, structureRect, footprint, frontage }: Building): boolean {
   if (level < ZONE_MAX_LEVEL) return false;
   const lot = lotBboxOf(footprint);
-  return density === maxDensityForLot(lot, frontage) && !canExtendStructure(structureRect, lot, frontage);
+  return density >= maxDensityForLot(lot, frontage) && !canExtendStructure(structureRect, lot, frontage);
 }
 
 // Lot consolidation is the LAST redevelopment rung, not a response to a demand spike: a pair
@@ -68,9 +69,8 @@ export function mergedBuildingShape(a: Building, b: Building, frontage: Frontage
     anchor: { x: mergedLot.x, y: mergedLot.y },
     // canMerge lets only two at ZONE_MAX_LEVEL through, so this picks no side.
     level: Math.max(a.level, b.level),
-    // Two of different width come at different tiers (a lot 1 wide stops at tier 1, a wider one at
-    // 2). The higher one keeps the people from getting fewer. World.tick refuses a pair whose lot is
-    // too narrow for it. A pair of equal tier waits out DENSITY_COOLDOWN_INTERVALS before it gets
+    // Two on lots of different size can come at different tiers. The higher one keeps the people
+    // from getting fewer. A pair of equal tier waits out DENSITY_COOLDOWN_INTERVALS before it gets
     // to the tier that its new lot allows.
     density: Math.max(a.density, b.density) as 0 | 1 | 2,
     age: 0,

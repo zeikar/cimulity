@@ -1587,7 +1587,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
   it('(d-neg) merge water gate — one unwatered candidate: no merge (asserts unconditionally)', () => {
     // NEGATIVE: two BUILT-OUT lots sit on two road components that share no orthogonal ROAD
     // chain, and only the western one has a water source — water is the sole variable. Both
-    // probes are at ZONE_MAX_LEVEL, at density 2 (maxDensityForLot for their 2-wide lots) and
+    // probes are at ZONE_MAX_LEVEL, at density 1 (maxDensityForLot for lots one tile deep) and
     // carry a structureRect that already fills their 1-deep lot, so every rung of canMerge's
     // built-out gate is satisfied. Everything else (power, all four coverages, land value ≥
     // LEVEL_THRESHOLDS[5], reachable jobs) is satisfied on BOTH sides too, so neither probe can
@@ -1664,13 +1664,13 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
       structureRect: { x: 11, y: 6, w: 1, h: 4 },
     })).toBe(true);
 
-    // Each probe has the density cap of its lot width (2 and 1), and the structureRects already
+    // Each probe has the density cap of its lot, and the structureRects already
     // fill the 1-deep lots, so both are BUILT OUT — canMerge accepts the pair (asserted below) and
     // the water gate is the only thing left that can block them.
     const okA = map.getBuildings().addExistingBuilding({
       id: 0, type: 'residential',
       footprint: [{ x: 11, y: 4 }, { x: 12, y: 4 }], anchor: { x: 11, y: 4 },
-      level: ZONE_MAX_LEVEL, density: 2, age: cooldown + 10, abandoned: false, frontage: 'S',
+      level: ZONE_MAX_LEVEL, density: 1, age: cooldown + 10, abandoned: false, frontage: 'S',
       structureRect: { x: 11, y: 4, w: 2, h: 1 },
     });
     const okB = map.getBuildings().addExistingBuilding({
@@ -1702,10 +1702,10 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
       expect(world.getLandValue().getValue(a.x, a.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[5]);
     }
     const [a, b] = [0, 1].map((id) => map.getBuildings().getBuilding(id)!);
-    expect([a, b].map(buildingCapacity)).toEqual([100, 35]);
+    expect([a, b].map(buildingCapacity)).toEqual([70, 35]);
     expect(canMerge(a, b, world.getDemand())).toBe(true);
-    // 240 jobs on A, 100 of them filled by probe A's workers; probe B's 35 reach none.
-    expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(140);
+    // 240 jobs on A, 70 of them filled by probe A's workers; probe B's 35 reach none.
+    expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(170);
     expect(world.getLaborMarket().getUnemployed()).toBe(35);
     // Demand positivity is a PRECONDITION here, not an outcome: with it, "no merge" can only be
     // the water gate. The merge gate keys on GROWTH_DEMAND_THRESHOLD now, not on a density spike.
@@ -1723,7 +1723,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     // water gate.
     expect(map.getBuildings().getBuilding(0)!.abandoned).toBe(false);
     expect(map.getBuildings().getBuilding(1)!.abandoned).toBe(false);
-    expect(map.getBuildings().getBuilding(0)!.density).toBe(2);
+    expect(map.getBuildings().getBuilding(0)!.density).toBe(1);
     expect(map.getBuildings().getBuilding(1)!.density).toBe(1);
     // ...and the part-2 bank lot that carries the demand argument is still occupied, so the
     // vacancy surplus the precondition measured was still there when the merge pass ran. Were it
@@ -1788,13 +1788,13 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
       })).toBe(true);
     }
 
-    // Each probe has the density cap of its lot width (2 and 1), and the structureRects already
+    // Each probe has the density cap of its lot, and the structureRects already
     // fill the 1-deep lots, so both are BUILT OUT — every rung of canMerge's built-out gate passes
     // and water is the only variable left.
     const okA = map.getBuildings().addExistingBuilding({
       id: 0, type: 'residential',
       footprint: [{ x: 5, y: 2 }, { x: 6, y: 2 }], anchor: { x: 5, y: 2 },
-      level: ZONE_MAX_LEVEL, density: 2, age: cooldown + 10, abandoned: false, frontage: 'S',
+      level: ZONE_MAX_LEVEL, density: 1, age: cooldown + 10, abandoned: false, frontage: 'S',
       structureRect: { x: 5, y: 2, w: 2, h: 1 },
     });
     const okB = map.getBuildings().addExistingBuilding({
@@ -1809,14 +1809,14 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     world.recomputeLandValue();
     world.markDemandDirty();
     world.recomputeLabor();
-    expect([0, 1].map((id) => buildingCapacity(map.getBuildings().getBuilding(id)!))).toEqual([100, 35]);
+    expect([0, 1].map((id) => buildingCapacity(map.getBuildings().getBuilding(id)!))).toEqual([70, 35]);
     // Anchor pin, matching (d-neg)'s: below this the sweep would freeze both probes and "merge
     // fires" could never be attributed to water.
     for (const a of [{ x: 5, y: 2 }, { x: 7, y: 2 }]) {
       expect(world.getLandValue().getValue(a.x, a.y)).toBeGreaterThanOrEqual(LEVEL_THRESHOLDS[5]);
     }
-    // 300 jobs, all reachable, against 135 workers.
-    expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(165);
+    // 300 jobs, all reachable, against 105 workers.
+    expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(195);
     expect(world.getLaborMarket().getUnemployed()).toBe(0);
     // Demand positivity is a PRECONDITION here, not an outcome: with it, the merge firing can
     // only be the water gate opening. The merge gate keys on GROWTH_DEMAND_THRESHOLD now.

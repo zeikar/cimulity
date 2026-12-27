@@ -5,6 +5,7 @@ import { inspectTile } from './inspectTile';
 import { applyCommands, executeClick, executeDrag } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
+import { footprintCells } from '../core/zoneGrowth';
 
 function makeWorld(size = 6): World {
   return new World(size, size, { regenerate: false });
@@ -355,8 +356,7 @@ describe('inspectTile', () => {
     powerRow(world);
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
     // A 1-wide lot capped at density tier 1 (level 5, density 1) — the built-out
-    // state a width-1 lot can actually reach, unlike the old level-1/density-2
-    // fixture, which no simulation path can produce (over the lot-width cap).
+    // state a width-1 lot can actually reach.
     world.getMap().getBuildings().addBuilding({
       type: 'residential',
       footprint: [{ x: 2, y: 2 }],
@@ -379,8 +379,8 @@ describe('inspectTile', () => {
       tax: 1050,
       upkeep: 840,
       besideRoad: true,
-      lotWidth: 1,
-      maxDensity: 1,
+      land: { width: 1, depth: 1 },
+      allowed: { density: 1, floorAreaRatio: 500, floors: 8 },
       largest: false,
       roomForShop: true,
       blockers: ['full'],
@@ -428,37 +428,35 @@ describe('inspectTile', () => {
     expect(hasRoom(6)).toBe(false);
   });
 
-  it('reports capacity 200, lotWidth 2, maxDensity 2 for a built-out 2x2 lot at density tier 2', () => {
+  it('reports capacity 300 and what the land allows for a built-out 3x2 lot at density tier 2', () => {
     const world = makeWorld();
-    for (const [x, y] of [[2, 2], [3, 2], [2, 3], [3, 3]]) {
-      world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
-    }
+    const footprint = footprintCells({ x: 1, y: 2, w: 3, h: 2 });
+    for (const { x, y } of footprint) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
     world.getMap().getBuildings().addBuilding({
       type: 'residential',
-      footprint: [{ x: 2, y: 2 }, { x: 3, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 3 }],
-      anchor: { x: 2, y: 2 },
+      footprint,
+      anchor: { x: 1, y: 2 },
       level: 5,
       density: 2,
       age: 5,
       abandoned: false,
       frontage: 'S',
-      structureRect: { x: 2, y: 2, w: 2, h: 2 },
+      structureRect: { x: 1, y: 2, w: 3, h: 2 },
     });
     const info = inspectTile(world, { x: 2, y: 2 });
-    // capacity = 2 * 2 * 5 * DENSITY_CAPACITY_UNITS[2] (10) = 200.
-    expect(info!.building!.capacity).toBe(200);
-    expect(info!.building!.lotWidth).toBe(2);
-    expect(info!.building!.maxDensity).toBe(2);
+    // capacity = 3 * 2 * 5 * DENSITY_CAPACITY_UNITS[2] (10) = 300.
+    expect(info!.building!.capacity).toBe(300);
+    expect(info!.building!.land).toEqual({ width: 3, depth: 2 });
+    expect(info!.building!.allowed).toEqual({ density: 2, floorAreaRatio: 800, floors: 20 });
   });
 
-  it('reports lotWidth 2 for a W-frontage lot 1 wide x 2 tall (width measured along the depth-perpendicular axis)', () => {
+  it('reports a width of 2 for a W-frontage lot 1 wide x 2 tall (width measured along the depth-perpendicular axis)', () => {
     const world = makeWorld();
     world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
     world.getMap().setTile(2, 3, createTile(2, 3, TileType.ZONE_RESIDENTIAL));
     // A 2-cell-along-the-width-axis footprint only exists after a merge (mergePolicy.ts),
     // which requires both parents at ZONE_MAX_LEVEL first — so level must be 5, not a
-    // fresh-spawn 1. density 1 is the just-merged, not-yet-density-bumped state: merge
-    // takes max(a.density, b.density), and each 1-wide parent was capped at tier 1.
+    // fresh-spawn 1. Density 1 is what each 1-wide parent had, and all that this land allows.
     world.getMap().getBuildings().addBuilding({
       type: 'residential',
       footprint: [{ x: 2, y: 2 }, { x: 2, y: 3 }],
@@ -475,8 +473,8 @@ describe('inspectTile', () => {
     // lot.h, not lot.w — so this must read 2, not 1 (the N/S-axis answer).
     // capacity = 1 * 2 * 5 * DENSITY_CAPACITY_UNITS[1] (7) = 70.
     expect(info!.building!.capacity).toBe(70);
-    expect(info!.building!.lotWidth).toBe(2);
-    expect(info!.building!.maxDensity).toBe(2);
+    expect(info!.building!.land).toEqual({ width: 2, depth: 1 });
+    expect(info!.building!.allowed.density).toBe(1);
   });
 
   it('surfaces abandoned:true for an abandoned building and abandoned:false for an active one', () => {

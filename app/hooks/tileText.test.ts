@@ -23,10 +23,13 @@ const land: TileInfo = {
   landValue: 0.315, congestionPenalty: 0, industryLoss: 0, plantLoss: 0, airportLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
 };
 
+const MEDIUM = { density: 1, floorAreaRatio: 500, floors: 8 } as const;
+const HIGH = { density: 2, floorAreaRatio: 800, floors: 20 } as const;
+
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, lotWidth: 1, maxDensity: 1, largest: false, roomForShop: true, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, land: { width: 1, depth: 2 }, allowed: MEDIUM, largest: false, roomForShop: true, blockers, ...building },
   };
 }
 
@@ -81,21 +84,33 @@ describe('tileText on a building', () => {
     expect(line(grown, METROPOLIS).text).toBe('Fully grown for now. It gets denser when demand is high, or near a Central Station or the Sky Tower.');
   });
 
-  it('says how a fully grown building joins, and what a narrow shop gains by it', () => {
+  it('says how a fully grown building joins, and what more land would bring it', () => {
     const grown = (building: Partial<TileBuildingInfo>) => line(home(['full'], { level: 5, density: 1, ...building }));
     const joins = 'Fully grown. Two fully grown neighbours of the same zone can become one building of up to 3 by 3 tiles, if the buildings make a rectangle and their lots do too.';
-    expect(grown({})).toEqual({ tone: 'plain', text: joins });
-    expect(grown({ type: 'commercial' })).toEqual({ tone: 'plain', text: `${joins} Two tiles wide, it can become a skyscraper.` });
-    expect(grown({ type: 'commercial', lotWidth: 2, maxDensity: 2, density: 2 })).toEqual({ tone: 'plain', text: joins });
-    expect(grown({ lotWidth: 3, maxDensity: 2, density: 2, largest: true })).toEqual({ tone: 'plain', text: 'Fully grown. It is as large as buildings get.' });
+    const denser = { tone: 'plain', text: `${joins} On land of 3 by 2 tiles or more it can grow to High density.` };
+    const skyscraper = { tone: 'plain', text: `${joins} On land of 3 by 2 tiles or more it can become a skyscraper.` };
+    expect(grown({})).toEqual(denser);
+    expect(grown({ type: 'commercial' })).toEqual(skyscraper);
+    expect(grown({ type: 'commercial', allowed: HIGH, density: 2 })).toEqual({ tone: 'plain', text: joins });
+    // Of an older city: a skyscraper on two tiles.
+    expect(grown({ type: 'commercial', density: 2 })).toEqual({ tone: 'plain', text: joins });
+    expect(grown({ allowed: HIGH, density: 2, largest: true })).toEqual({ tone: 'plain', text: 'Fully grown. It is as large as buildings get.' });
+  });
+
+  it('says why a building at High density stands on land that allows only Medium', () => {
+    const says = (building: Partial<TileBuildingInfo>) => tileText(home(['full'], { level: 5, ...building }), TOWN).lines.map(({ text }) => text);
+    const stays = 'It is higher than this land allows now, but it may stay.';
+    expect(says({ density: 2 })[1]).toBe(stays);
+    expect(says({ density: 1 })).not.toContain(stays);
+    expect(says({ density: 2, allowed: HIGH })).not.toContain(stays);
   });
 
   it('says of shops and offices that they can become a skyscraper, and when one is', () => {
     const shop = (building: Partial<TileBuildingInfo>) => home(['density-demand'], { type: 'commercial', level: 5, density: 1, ...building });
-    expect(line(shop({ maxDensity: 2 })).text).toBe('Fully grown for now. It gets denser when demand is high, or near a Central Station. At High density it is a skyscraper.');
-    expect(line(shop({ density: 0, maxDensity: 1 })).text).not.toContain('skyscraper');
-    expect(line(home(['density-demand'], { level: 5, density: 1, maxDensity: 2 })).text).not.toContain('skyscraper');
-    const density = (building: Partial<TileBuildingInfo>) => tileText(home(['full'], { level: 5, density: 2, maxDensity: 2, ...building }), TOWN).facts.find(({ label }) => label === 'Density')!.value;
+    expect(line(shop({ allowed: HIGH })).text).toBe('Fully grown for now. It gets denser when demand is high, or near a Central Station. At High density it is a skyscraper.');
+    expect(line(shop({ density: 0 })).text).not.toContain('skyscraper');
+    expect(line(home(['density-demand'], { level: 5, density: 1, allowed: HIGH })).text).not.toContain('skyscraper');
+    const density = (building: Partial<TileBuildingInfo>) => tileText(home(['full'], { level: 5, density: 2, allowed: HIGH, ...building }), TOWN).facts.find(({ label }) => label === 'Density')!.value;
     expect([density({ type: 'commercial' }), density({}), density({ type: 'industrial' })]).toEqual(['High, a skyscraper', 'High', 'High']);
   });
 
@@ -192,7 +207,7 @@ describe('tileText on a building', () => {
   });
 
   it('checks each need against its threshold', () => {
-    const { checks, facts } = tileText(home(['school', 'land-value'], { maxDensity: 2, lotWidth: 2 }, {
+    const { checks, facts } = tileText(home(['school', 'land-value'], { allowed: HIGH, land: { width: 2, depth: 3 } }, {
       watered: false, landValue: 0.585, congestionPenalty: 0.085,
       coverage: 64 / 255, serviceCovered: true, fireCoverage: 0.1, fireServiceCovered: false,
       hospitalCoverage: 0.9, hospitalServiceCovered: true, schoolCoverage: 63 / 255, schoolServiceCovered: false,
@@ -206,7 +221,7 @@ describe('tileText on a building', () => {
       { label: 'School', value: '24%', passed: false },
     ]);
     expect(checks!.landValue).toEqual({ label: 'Land value, 65% needed', value: '58%', passed: false });
-    expect(facts).toEqual([{ label: 'Lost to traffic', value: '8%' }, { label: 'Density', value: 'Low, up to High' }, { label: 'Lot width', value: '2 tiles' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
+    expect(facts).toEqual([{ label: 'Lost to traffic', value: '8%' }, { label: 'Density', value: 'Low, up to High' }, { label: 'Land', value: '2 x 3 tiles' }, { label: 'Floors allowed', value: '20' }, { label: 'Floor area ratio', value: 'up to 800%' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
   });
 
   it('gives no verdict on what a fully grown building no longer needs, but does while it can still get denser', () => {
@@ -268,7 +283,7 @@ describe('tileText on a building', () => {
     const lost = (industryLoss: number, plantLoss: number) => tileText(home([], {}, { industryLoss, plantLoss }), TOWN).facts.filter(({ label }) => label.startsWith('Lost'));
     expect([lost(0.08, 0.06), lost(0.06, 0.08)], 'only the one that counts').toEqual([[{ label: 'Lost to industry', value: '8%' }], [{ label: 'Lost to a power plant', value: '8%' }]]);
     expect(tileText(home([], {}, { industryLoss: 0.02, airportLoss: 0.07 }), TOWN).facts).toContainEqual({ label: 'Lost to an airport', value: '7%' });
-    expect(tileText(home([], { density: 1 }), TOWN).facts).toEqual([{ label: 'Density', value: 'Medium' }, { label: 'Lot width', value: '1 tile' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
+    expect(tileText(home([], { density: 1, land: { width: 1, depth: 1 } }), TOWN).facts).toEqual([{ label: 'Density', value: 'Medium' }, { label: 'Land', value: '1 x 1 tile' }, { label: 'Floors allowed', value: '8' }, { label: 'Floor area ratio', value: 'up to 500%' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
   });
 
   it('shows the tax and upkeep of a tower, and none for an abandoned building', () => {
@@ -336,7 +351,7 @@ describe('tileText on everything else', () => {
   it('says of a landmark what it gives, that it costs nothing, and why it is dark, but asks for no road', () => {
     for (const [type, title, gives] of [
       ['botanical_garden', 'Botanical Garden', 'Every park in the city reaches 6 tiles instead of 4.'],
-      ['sky_tower', 'Sky Tower', 'Within 12 tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.'],
+      ['sky_tower', 'Sky Tower', 'Within 12 tiles fully grown buildings can grow denser on ordinary demand, shops on 3 by 2 tiles or more even into skyscrapers.'],
     ] as const) {
       const at = (connected: boolean) => tileText({ ...land, structure: { type, connected, rail: null, plant: null, ships: null, visitors: null } }, 4);
       expect(at(true)).toEqual({ note: 'Tile 29, 38', title, lines: [{ tone: 'plain', text: gives }], checks: null, facts: [{ label: 'Upkeep', value: 'none' }] });
@@ -346,7 +361,7 @@ describe('tileText on everything else', () => {
 
   it('says of an airport what it gives and takes, and names it to shops that wait for demand once it can be built', () => {
     const at = (connected: boolean) => tileText({ ...land, structure: { type: 'airport', connected, rail: null, plant: null, ships: null, visitors: null } }, 4).lines.map(({ text }) => text).join(' ');
-    expect(at(true)).toMatch(/^Fully grown shops in the whole city can grow denser on ordinary demand, even into skyscrapers\. One airport is enough for all\. Its noise takes land value from homes within 6 tiles, most right beside it\.$/);
+    expect(at(true)).toMatch(/^Fully grown shops in the whole city can grow denser on ordinary demand, on 3 by 2 tiles or more even into skyscrapers\. One airport is enough for all\. Its noise takes land value from homes within 6 tiles, most right beside it\.$/);
     expect(at(false)).toMatch(/road/);
     const shop = (milestone: number) => tileText(home(['density-demand'], { type: 'commercial' }), milestone).lines.map(({ text }) => text).join(' ');
     expect(shop(3)).not.toContain('Airport');
@@ -407,6 +422,6 @@ describe('tileText on everything else', () => {
     expect(effect('hospital', 4)).toMatch(/enough up to 27 tiles away\.$/);
     expect(effect('park')).toBe('Raises land value within 4 tiles, most right beside it. Buildings need high land value for levels 4 and 5.');
     expect(tileText({ ...land, parkRadius: 6, structure: { type: 'park', connected: true, rail: null, plant: null, ships: null, visitors: null } }, 4).lines[0].text).toMatch(/^Raises land value within 6 tiles,/);
-    expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.');
+    expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops on 3 by 2 tiles or more even into skyscrapers. It also raises land value there like a park.');
   });
 });

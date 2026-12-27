@@ -31,7 +31,6 @@ import {
   hasFrontageRoadAccess,
   canExtendStructure,
   extendStructureToward,
-  maxDensityForLot,
   isUnderSupported,
   lotOf,
   pickFrontage,
@@ -39,6 +38,7 @@ import {
 import { exactUnion, lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, isHomeTurn, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { homeCooldown, migrationPace } from './migrationPace';
+import { isImpossible, maxDensityForLot } from './landAllowance';
 import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
@@ -1720,17 +1720,10 @@ export class World {
           // the land value in the first place — conditionally, since the added capacity only loads
           // roads once it is actually filled. The freeze reason stands on its own and does not
           // depend on whether that second loop closes in a given city.
-          // The tier ceiling is keyed on lot width along the frontage: a 1-wide (unmerged) lot
-          // stops at tier 1, only an assembled >=2-wide lot reaches tier 2 — assembling land, not
-          // waiting, unlocks the top tier. This gate blocks INCREASES only, but no SIMULATION path
-          // can ever exceed the cap: spawns start at density 0, this gate blocks every increase,
-          // a lot keeps its width when it is measured anew, and the merge below refuses a pair
-          // whose new lot is too narrow for it. A save
-          // carrying an over-cap building (from before this cap existed) is rejected at load —
-          // both the envelope version (WORLD_SAVE_VERSION 19) and, independently, the per-building
-          // density-vs-lot-width check in mapSerialization.ts. The dev-only devApi seeding path can
-          // still construct an over-cap building directly in memory, as it can construct any other
-          // otherwise-unreachable state; this gate does not and cannot guard against that.
+          // The land sets the tier ceiling (`landAllowance`): assembling land, not waiting, unlocks
+          // the top tier. This gate blocks INCREASES only. A High building can stand above the
+          // ceiling in a city saved before these steps, or when the land behind it goes to a new
+          // street; it stays as it is, counts as built out and may still merge.
           // Density is a growth rung too, so it shares the freeze for want of money or power (`canGrow`).
           // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
           // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
@@ -1765,7 +1758,7 @@ export class World {
       // Multiple disjoint pairs may merge in a single growth tick — `usedThisTick`
       // ensures each building participates in at most one merge.
       // A merge is densification — only an assembled lot reaches the top density tier
-      // (`maxDensityForLot`) — so it shares that freeze with the other rungs.
+      // (`landAllowance`) — so it shares that freeze with the other rungs.
       if (canGrow) {
         // Checked once per building, not once per pair: no merge below changes any of these.
         const candidates = [...buildings.iterBuildings()].filter((b) =>
@@ -1786,7 +1779,7 @@ export class World {
             const lot = exactUnion(lotBboxOf(a.footprint), lotBboxOf(b.footprint))!;
             const shape = mergedBuildingShape(a, b, a.frontage === b.frontage ? a.frontage : pickFrontage(lot, this)!);
             // The new street corner can lie in a worse place than either old one, and the lot be too narrow along its new street for High.
-            if (shape.density > maxDensityForLot(lot, shape.frontage)) continue;
+            if (isImpossible(shape.density, lot, shape.frontage)) continue;
             const door = doorOf(shape);
             if (isUnderSupported(shape.type, shape.level, lv.getValueBeforeLosses(door.x, door.y))) continue;
             buildings.removeBuilding(a.id);

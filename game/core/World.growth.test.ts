@@ -574,9 +574,9 @@ describe('World.tick() — density tier', () => {
     expect(world.getPopulation()).toBe(popBefore + 20);
   });
 
-  it('1-wide lot never bumps past tier 1 (width cap, not a closed demand/abandonment gate)', () => {
+  it('1-wide lot never bumps past tier 1 (the cap of its land, not a closed demand/abandonment gate)', () => {
     // Clone of the ribbon actuator fixture above, but the target already sits at density 1 —
-    // the negative control for the lot-width density cap. A density-1 target supplies
+    // the negative control for the density cap of the land. A density-1 target supplies
     // 1*1*5*7 = 35 workers (up from the 0-density actuator's 25), so the level-4 C/I seeders
     // there no longer clear DENSITY_DEMAND_THRESHOLD; retuned to level 5 (max, still 1x1 — the
     // served cluster already supports level 5 at 1x1, as the modal fixture's own C seeder
@@ -601,7 +601,7 @@ describe('World.tick() — density tier', () => {
       world.tick();
       const b = map.getBuildings().getBuilding(0)!;
       // Pin every other gate open on every sample: without this, "density stays 1" could pass
-      // for a silently-closed demand/abandonment gate rather than the width cap.
+      // for a silently-closed demand/abandonment gate rather than the cap of the land.
       expect(b.abandoned).toBe(false);
       expect(b.density).toBe(1);
     }
@@ -611,10 +611,9 @@ describe('World.tick() — density tier', () => {
     expect(world.getDemand().residential).toBeGreaterThanOrEqual(DENSITY_DEMAND_THRESHOLD);
   });
 
-  it('2-wide lot reaches tier 2 (positive control): target steps 70 -> 100, and the citywide population step matches once C/I are pinned unchanged', () => {
+  it('a lot 2 wide but 1 deep never leaves tier 1 (land cap); lots.test.ts has the land that reaches tier 2', () => {
     // Clone of the modal actuator fixture's 2-wide x 1-deep lot above, but the target already
-    // sits at density 1 (buildingCapacity 70) — the width variable's positive control, and proof
-    // an assembled lot actually reaches the top tier the ribbon negative above is capped out of.
+    // sits at density 1 (buildingCapacity 70), all that its land allows.
     const world = new World(12, 6, { regenerate: false });
     const map = world.getMap();
     seedServedCluster(world);
@@ -650,38 +649,22 @@ describe('World.tick() — density tier', () => {
     expect(world.getDemand().residential).toBeGreaterThanOrEqual(DENSITY_DEMAND_THRESHOLD);
 
     expect(buildingCapacity(map.getBuildings().getBuilding(0)!)).toBe(70); // 2*1*5*7
-    const b1 = map.getBuildings().getBuilding(1)!;
-    const b2 = map.getBuildings().getBuilding(2)!;
-    const b3 = map.getBuildings().getBuilding(3)!;
-    const cBefore = { level: b1.level, density: b1.density, structureRect: { ...b1.structureRect } };
-    const iBefore = { level: b2.level, density: b2.density, structureRect: { ...b2.structureRect } };
-    const i2Before = { level: b3.level, density: b3.density, structureRect: { ...b3.structureRect } };
     const popBefore = world.getPopulation();
+    const ageBefore = map.getBuildings().getBuilding(0)!.age;
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
 
     const target = map.getBuildings().getBuilding(0)!;
-    expect(target.density).toBe(2);
-    expect(buildingCapacity(target)).toBe(100); // 2*1*5*10
-
-    const cAfter = map.getBuildings().getBuilding(1)!;
-    const iAfter = map.getBuildings().getBuilding(2)!;
-    const i2After = map.getBuildings().getBuilding(3)!;
-    expect(cAfter.level).toBe(cBefore.level);
-    expect(cAfter.density).toBe(cBefore.density);
-    expect(cAfter.structureRect).toEqual(cBefore.structureRect);
-    expect(iAfter.level).toBe(iBefore.level);
-    expect(iAfter.density).toBe(iBefore.density);
-    expect(iAfter.structureRect).toEqual(iBefore.structureRect);
-    expect(i2After.level).toBe(i2Before.level);
-    expect(i2After.density).toBe(i2Before.density);
-    expect(i2After.structureRect).toEqual(i2Before.structureRect);
-
-    expect(world.getPopulation()).toBe(popBefore + 30);
+    expect(target.density).toBe(1);
+    // The branch was visited, and nothing else stood in the way.
+    expect(target.age).toBeGreaterThan(ageBefore);
+    expect(target.abandoned).toBe(false);
+    expect(world.getDemand().residential).toBeGreaterThanOrEqual(DENSITY_DEMAND_THRESHOLD);
+    expect(world.getPopulation()).toBe(popBefore);
   });
 
   it('adjacent 1-wide neighbors on staggered growth histories converge at density 1, then merge', () => {
-    // The central merge-race hypothesis: before the lot-width cap, the first 1-wide lot to reach
+    // The central merge-race hypothesis: before the density cap, the first 1-wide lot to reach
     // ZONE_MAX_LEVEL could keep densifying (density 0 -> 1 -> 2) on its own 24-tick cooldown while
     // an adjacent, later-starting 1-wide lot was still leveling up — and canMerge's equal-density
     // gate then blocked them forever once the trailing lot finally caught up at density 0/1. This
@@ -714,7 +697,7 @@ describe('World.tick() — density tier', () => {
       level: 1, density: 0, age: 0, abandoned: false, frontage: 'S',
       structureRect: { x: 3, y: 1, w: 1, h: 1 },
     });
-    // Static job bank — same 85-job total (25 + 50 + 10) already verified by the positive-control
+    // Static job bank — same 85-job total (25 + 50 + 10) already verified by the 2-wide
     // test above to keep residential demand >= DENSITY_DEMAND_THRESHOLD at the pair's combined
     // level-5/density-1 ceiling (capacity 70, same arithmetic as that test's target).
     map.getBuildings().addExistingBuilding({ id: 2, type: 'commercial', footprint: [SERVED_C], anchor: SERVED_C, level: 5, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x: SERVED_C.x, y: SERVED_C.y, w: 1, h: 1 } });

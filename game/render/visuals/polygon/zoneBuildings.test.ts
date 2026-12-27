@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
+import { landAllowance } from '@/game/core/landAllowance';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
 import { LAMPLIGHTS } from '../style/daylight';
@@ -7,14 +8,14 @@ import { LOOKS } from '../style/seasons';
 import { CREAM, LEAF, METAL_DARK, POOL, WHITE } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
-import { Turn } from '../../turn';
+import { NOT_TURNED, Turn } from '../../turn';
 import { BuildingKit, mix, type Condition, type Shape } from './buildingKit';
 import { shadowPolygons } from './cubeDropShadow';
 import { massingBoxFaces, type Point } from './massingGeometry';
 import { isPainted } from './homes';
 import { WAY } from './roadDrawing';
 import {
-  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, TOP_PX, drawZoneBuilding, formAt, lamplightOf, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, tradeAt, zoneLookOf, type Trade, type ZoneLook,
+  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, SLIM_SHOP_PX, TOP_PX, drawZoneBuilding, formAt, lamplightOf, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, skyscraperClass, topRange, tradeAt, zoneLookOf, type Trade, type ZoneLook,
 } from './zoneBuildings';
 
 const TYPES: BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -479,6 +480,38 @@ describe('height', () => {
     for (let i = 1; i < ranges.length; i++) expect(ranges[i][0] - ranges[i - 1][1]).toBeGreaterThanOrEqual(i < 5 ? 3 : 8);
   });
 
+  it('a Medium shop one tile wide along its street is higher than one at Low and than any home there, and lower than a wider one', () => {
+    const [low, high] = SLIM_SHOP_PX;
+    expect(low - TOP_PX.commercial[5][1]).toBeGreaterThanOrEqual(8);
+    expect(low).toBeGreaterThan(TOP_PX.residential[6][1]);
+    expect(TOP_PX.commercial[6][0] - high).toBeGreaterThanOrEqual(8);
+    for (const turn of [NOT_TURNED, new Turn(1, 20, 20)]) for (const frontage of ['N', 'E', 'S', 'W'] as const) for (const [width, depth] of [[1, 1], [1, 2], [2, 1], [2, 2]]) {
+      const alongX = frontage === 'N' || frontage === 'S';
+      const structureRect = turn.rect({ x: 4, y: 9, w: alongX ? width : depth, h: alongX ? depth : width });
+      const top = silhouetteTopPx(zoneLookOf({ id: 7, type: 'commercial', level: 5, density: 1, frontage, structureRect, turn }));
+      const [least, most] = width === 1 ? SLIM_SHOP_PX : TOP_PX.commercial[6];
+      expect(top, `${width}x${depth} ${frontage}`).toBeGreaterThanOrEqual(least);
+      expect(top, `${width}x${depth} ${frontage}`).toBeLessThanOrEqual(most);
+    }
+  });
+
+  it('no look has more floors than the land allows on which it grows, plus one that counts as the roof', () => {
+    const FLOOR_PX = 12;
+    const highest = (w: number, h: number) => (landAllowance({ x: 0, y: 0, w, h }, 'S').floors + 1) * FLOOR_PX;
+    for (const type of TYPES) {
+      // Medium one tile wide would soon be a stick, so there the roof counts too.
+      expect(topRange({ type, level: 5, density: 0, w: 1, h: 1 })[1], type).toBeLessThanOrEqual(highest(1, 1));
+      for (const h of [1, 2]) expect(topRange({ type, level: 5, density: 1, w: 1, h, slim: type === 'commercial' })[1], type).toBeLessThanOrEqual(highest(1, 1) - FLOOR_PX);
+      expect(TOP_PX[type][6][1], type).toBeLessThanOrEqual(highest(2, 1));
+      expect(TOP_PX[type].at(-1)![1], type).toBeLessThanOrEqual(highest(3, 2));
+    }
+    for (const towers of [SKYSCRAPER_PX, HOME_TOWER_PX]) {
+      // What stands less than 3 deep may be on land of 3 by 2.
+      for (const [w, h] of [[2, 1], [3, 1], [2, 2], [3, 2]]) expect(towers[skyscraperClass(w, h)][1]).toBeLessThanOrEqual(highest(3, 2));
+      expect(towers[skyscraperClass(3, 3)][1]).toBeLessThanOrEqual(highest(3, 3));
+    }
+  });
+
   it('skyscrapers stand clear above anything else, and higher on more tiles', () => {
     const others = Math.max(...TYPES.flatMap((type) => TOP_PX[type].map(([, high]) => high)));
     expect(SKYSCRAPER_PX[0][0]).toBeGreaterThan(others * 1.15);
@@ -492,7 +525,7 @@ describe('height', () => {
       expect(high).toBeLessThan(SKYSCRAPER_PX[size][0]);
     });
     expect(silhouetteTopPx(look({ density: 2 }))).toBeLessThan(HOME_TOWER_PX[0][0]);
-    [[2, 1], [1, 3], [2, 2], [3, 3]].forEach(([w, h], size) => {
+    [[2, 1], [1, 3], [2, 2], [3, 2], [3, 3]].forEach(([w, h], size) => {
       const top = silhouetteTopPx(look({ w, h, density: 2 }));
       expect(top).toBeGreaterThanOrEqual(HOME_TOWER_PX[size][0]);
       expect(top).toBeLessThanOrEqual(HOME_TOWER_PX[size][1]);

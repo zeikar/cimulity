@@ -18,7 +18,7 @@ const STOREY = 12;
 type TowerStyle = { top: number; wall: number; roof: number; door: number; form: number; quarter: number; variant: number };
 
 /** [across, along] in tiles by class: slimmer than an office tower, so that a high one hides little. */
-const FOOT = [[0.62, 0.86], [0.64, 1.1], [0.98, 0.98], [1.03, 1.03]] as const;
+const FOOT = [[0.62, 0.86], [0.64, 1.1], [0.98, 0.98], [1.03, 1.03], [1.03, 1.03]] as const;
 
 /** What the towers of a lot stand on, the one behind first. A long lot has room for two. */
 export function towerFeet(w: number, h: number, flip: boolean): FracRect[] {

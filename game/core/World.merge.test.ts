@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { World, ZONE_GROWTH_INTERVAL, DENSITY_COOLDOWN_INTERVALS } from './World';
 import { GROWTH_COOLDOWN_INTERVALS, LEVEL_THRESHOLDS, stagger, ZONE_MAX_LEVEL } from './growthConstants';
-import { DENSITY_DEMAND_THRESHOLD, GROWTH_DEMAND_THRESHOLD } from './Demand';
+import { GROWTH_DEMAND_THRESHOLD } from './Demand';
 import { isBuiltOut } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
-import { canExtendStructure, footprintCells, maxDensityForLot, structureDepth } from './zoneGrowth';
+import { maxDensityForLot } from './landAllowance';
+import { canExtendStructure, footprintCells, structureDepth } from './zoneGrowth';
 import type { Rect } from './buildingFootprint';
 import { lotBboxOf } from './buildingFootprint';
 import { FUNDING_FULL_PER_MILLE } from './serviceFunding';
@@ -94,22 +95,22 @@ describe("World.tick() — merge (Branch B'')", () => {
    * 2. `roadGraph.accessNodeFor` gives a building ONE road cell, so a consolidated parcel's
    *    whole workforce loads that single tile. Scaling this fixture up (deeper lots, higher
    *    density) congests the TERMINAL parcel's own anchor back under LEVEL_THRESHOLDS[5] and it
-   *    abandons the end state these tests assert. At depth 1 the widest parcel, 3 wide, has 150
-   *    workers, a penalty of ≈ 0.051 that the base below absorbs.
+   *    abandons the end state these tests assert. At depth 1 the widest parcel, 3 wide, has 105
+   *    workers, a penalty of at most 0.05 that the base below absorbs.
    *
    * Land value at each R anchor ≈ 0.99 before congestion:
    *   0.40 · 6/7 (road at Chebyshev 1) + 0.10 · 1/3 (R only in the 3×3) + 0.50 · ~0.83 (four
    *   stations at road-hop distances summing to 16 from EVERY strip column) + 0.25 · 4/5 (park
    *   at Chebyshev 1) ≈ 0.34 + 0.03 + 0.42 + 0.20.
-   * Net of the ≈ 0.051 peak penalty the anchors still read ≈ 0.94 — clear of 0.85 in every
+   * Net of that penalty the anchors still read ≈ 0.94 — clear of 0.85 in every
    * generation.
    *
    * The job bank is a row of static level-3 commercials on GRASS at y >= 3, frontage 'N' onto the
    * SAME road row, so every job is road-reachable from the R access nodes. Grass keeps them out of
    * the zone-growth loop entirely (it iterates zone tiles), so they never age, level, densify or
    * merge, and level 3 needs only LEVEL_THRESHOLDS[3] = 0.45, which their anchors clear with room
-   * for the congestion penalty. 360 jobs against a worst case of 250 workers (a fully consolidated
-   * n = 5 strip: 100 + 150) leaves both demand regimes satisfied throughout — see the
+   * for the congestion penalty. 360 jobs against a worst case of 175 workers (a fully consolidated
+   * n = 5 strip: 70 + 105) leaves both demand regimes satisfied throughout — see the
    * per-test preconditions.
    */
   function setupMergeStrip(n: number): {
@@ -443,27 +444,15 @@ describe("World.tick() — merge (Branch B'')", () => {
       expect(buildingCapacity(b)).toBe(70); // 2·1·5·7
     }
 
-    // PHASE 2 — a 2-wide lot's cap is density 2. Both were created this tick at age 0 and the
-    // density cooldown is a flat DENSITY_COOLDOWN_INTERVALS with NO stagger, so both bump on the
-    // same pass, exactly DENSITY_COOLDOWN_INTERVALS growth passes later.
-    expect(world.getDemand().residential).toBeGreaterThanOrEqual(DENSITY_DEMAND_THRESHOLD);
-    for (let g = 0; g < DENSITY_COOLDOWN_INTERVALS; g++) oneGrowthTick(world);
-
-    const afterPhase2 = residentialOf(world);
-    expect(afterPhase2.length).toBe(2);
-    for (const b of afterPhase2) {
-      expect(b.density).toBe(2);
-      expect(buildingCapacity(b)).toBe(100); // 2·1·5·10
-    }
-
-    // PHASE 3 — both are now built out; the density bump reset their ages to 0, so run the
+    // PHASE 2 — both are at the density cap of their land, 2 by 1, and so built out again. Run the
     // worst-case merge cooldown (GROWTH_COOLDOWN_INTERVALS + MAX_STAGGER) back out. Together they
     // would be 4 wide, more than JOINED_MAX_TILES.
+    expect(world.getDemand().residential).toBeGreaterThan(GROWTH_DEMAND_THRESHOLD);
     for (let g = 0; g < GROWTH_COOLDOWN_INTERVALS + MAX_STAGGER; g++) oneGrowthTick(world);
 
-    const afterPhase3 = residentialOf(world);
-    expect(afterPhase3.map(b => b.id).sort((a, z) => a - z)).toEqual([west.id, east.id].sort((a, z) => a - z));
-    for (const b of afterPhase3) {
+    const afterPhase2 = residentialOf(world);
+    expect(afterPhase2.map(b => b.id).sort((a, z) => a - z)).toEqual([west.id, east.id].sort((a, z) => a - z));
+    for (const b of afterPhase2) {
       expect(isBuiltOut(b)).toBe(true);
       expect(b.abandoned).toBe(false);
     }
@@ -486,18 +475,9 @@ describe("World.tick() — merge (Branch B'')", () => {
     oneGrowthTick(world);
     expect(cells()).toEqual([1, 2]);
 
-    // PHASE 2 — gate 8 keeps the mixed pair apart until the 2-wide reaches ITS lot's density cap
-    // of 2; the 1-wide already sits at its own cap of 1. Same flat DENSITY_COOLDOWN_INTERVALS
-    // with no stagger as the 4-strip above.
-    expect(world.getDemand().residential).toBeGreaterThanOrEqual(DENSITY_DEMAND_THRESHOLD);
-    for (let g = 0; g < DENSITY_COOLDOWN_INTERVALS; g++) oneGrowthTick(world);
-    expect(cells()).toEqual([1, 2]);
-    const intermediate = residentialOf(world).find(b => b.footprint.length === 2)!;
-    expect(intermediate.density).toBe(2);
-    expect(buildingCapacity(intermediate)).toBe(100); // 2·1·5·10
-
-    // PHASE 3 — the density bump reset the 2-wide's age to 0, so run the worst-case merge
-    // cooldown (GROWTH_COOLDOWN_INTERVALS + MAX_STAGGER) back out.
+    // PHASE 2 — the 2-wide is at the density cap of its land already, so only the worst-case merge
+    // cooldown (GROWTH_COOLDOWN_INTERVALS + MAX_STAGGER) keeps the mixed pair apart.
+    expect(world.getDemand().residential).toBeGreaterThan(GROWTH_DEMAND_THRESHOLD);
     for (let g = 0; g < GROWTH_COOLDOWN_INTERVALS + MAX_STAGGER; g++) oneGrowthTick(world);
 
     // No 1-wide left over: all three cells are in one building.
@@ -508,13 +488,9 @@ describe("World.tick() — merge (Branch B'')", () => {
     expect(merged.anchor).toEqual({ x: X0, y: R_Y });
     expect(merged.structureRect).toEqual({ x: X0, y: R_Y, w: 3, h: 1 });
     expect(merged.level).toBe(ZONE_MAX_LEVEL);
-    // Unlike the equal-width 1+1 case, a mixed pair carries a tier-2 side, so the max in
-    // mergedBuildingShape puts the assembled lot at its own cap of 2 the instant the merge
-    // fires — no density cooldown to wait out afterwards.
-    expect(merged.density).toBe(2);
-    // 3·1·5·10 = 150 against 35 + 100 in. The +15 is the leftover's one cell revalued from
-    // density unit 7 to unit 10 — the tier upgrade the merge just granted it, not a leak.
-    expect(buildingCapacity(merged)).toBe(150);
+    // All that land one tile deep allows; the deep-lot test below has the mixed tiers.
+    expect(merged.density).toBe(1);
+    expect(buildingCapacity(merged)).toBe(105); // conserved: 35 + 70
   });
 
   // ---- Deep-lot geometry: a second fixture, for the ONE thing the 1-deep strip cannot reach. ----
@@ -597,8 +573,8 @@ describe("World.tick() — merge (Branch B'')", () => {
     seedStation(world, 'school', DEEP_X0 - 4, 0);          // 3 hops
     seedWater(world, W - 1, 1);                            // (23,1) adj road (23,2) → waters the road row
 
-    // Both parcels seeded at every ceiling their OWN lot allows: ZONE_MAX_LEVEL, their lot
-    // width's density cap, and a structureRect at their lot width's depth cap — which is
+    // Both parcels seeded at every ceiling their OWN lot allows: ZONE_MAX_LEVEL, the
+    // density cap of their land, and a structureRect at their lot width's depth cap — which is
     // DEEP_BUILT for a 1-wide AND for a 2-wide lot, so the two agree on the one
     // axis the shape gate compares. Age clears the worst-case merge cooldown after the growth
     // pass's age++, as in setupMergeStrip.
@@ -757,7 +733,7 @@ describe("World.tick() — merge (Branch B'')", () => {
     // `a` the pass considers. Its only geometrically legal partner is the EAST 2-wide, so the
     // pass claims that one the moment east's merge cooldown clears, before west+east can pair.
     //
-    // This IS attributable size-cap coverage, and PHASE 4 below is what makes it attributable:
+    // This IS attributable size-cap coverage, and PHASE 3 below is what makes it attributable:
     // on the end-state pair every other gate passes, leaving 2 + 3 = 5 > JOINED_MAX_TILES as the
     // sole rejection.
     const { world } = setupMergeStrip(5);
@@ -769,37 +745,28 @@ describe("World.tick() — merge (Branch B'')", () => {
     // `cells()` sorts, so it says nothing about WHICH parcel was left over — and the end state
     // below rests entirely on that being the EASTERNMOST one (its sole legal partner is the east
     // 2-wide). Pinned here so a pairing-order change fails at the premise rather than as an
-    // unexplained shape mismatch three phases later.
+    // unexplained shape mismatch a phase later.
     expect(residentialOf(world).find(b => b.footprint.length === 1)!.anchor).toEqual({ x: X0 + 4, y: R_Y });
 
-    // PHASE 2 — both 2-wide intermediates reach their lot's density cap.
-    expect(world.getDemand().residential).toBeGreaterThanOrEqual(DENSITY_DEMAND_THRESHOLD);
-    for (let g = 0; g < DENSITY_COOLDOWN_INTERVALS; g++) oneGrowthTick(world);
-    const intermediates = residentialOf(world).filter(b => b.footprint.length === 2);
-    expect(intermediates.length).toBe(2);
-    for (const b of intermediates) expect(b.density).toBe(2);
-
-    // PHASE 3 — the second-generation merge fires once the cooldown runs out: as in the 3-strip
+    // PHASE 2 — the second-generation merge fires once the cooldown runs out: as in the 3-strip
     // above, it is the leftover that claims its neighbour — here the east 2-wide.
     for (let g = 0; g < GROWTH_COOLDOWN_INTERVALS + MAX_STAGGER; g++) oneGrowthTick(world);
 
     const steady = residentialOf(world);
     expect(steady.length).toBe(2);
-    // 2 + 3 = the 5 cells seeded: no cell was lost or invented across three generations.
+    // 2 + 3 = the 5 cells seeded: no cell was lost or invented across two generations.
     expect(cells()).toEqual([2, 3]);
 
     const absorbed = steady.find(b => b.footprint.length === 3)!;
     expect(absorbed.anchor).toEqual({ x: X0 + 2, y: R_Y });
     expect(absorbed.structureRect).toEqual({ x: X0 + 2, y: R_Y, w: 3, h: 1 });
-    expect(absorbed.density).toBe(2);
-    // 3·1·5·10 = 150 against 35 + 100 in. The +15 gain is BY DESIGN: mergedBuildingShape takes
-    // the max tier, so the leftover's single cell is revalued from density unit 7 to unit 10.
-    expect(buildingCapacity(absorbed)).toBe(150);
+    expect(absorbed.density).toBe(1);
+    expect(buildingCapacity(absorbed)).toBe(105); // conserved: 35 + 70
     const west = steady.find(b => b.footprint.length === 2)!;
     expect(west.anchor).toEqual({ x: X0, y: R_Y });
-    expect(buildingCapacity(west)).toBe(100); // 2·1·5·10 — untouched by the second generation
+    expect(buildingCapacity(west)).toBe(70); // 2·1·5·7 — untouched by the second generation
 
-    // PHASE 4 — stability window. The merge reset the 3-wide's age to 0, so run the worst-case
+    // PHASE 3 — stability window. The merge reset the 3-wide's age to 0, so run the worst-case
     // cooldown back out for both survivors. Now nothing else can be blamed for the strip holding
     // at two buildings: both sides are built out (max level, at their lot's density cap, no room
     // to extend), demand is positive, and the lots are adjacent, frontage-aligned and of equal
@@ -810,8 +777,8 @@ describe("World.tick() — merge (Branch B'')", () => {
     const settled = residentialOf(world);
     expect(settled.length).toBe(2);
     expect(cells()).toEqual([2, 3]);
-    expect(buildingCapacity(settled.find(b => b.footprint.length === 3)!)).toBe(150);
-    expect(buildingCapacity(settled.find(b => b.footprint.length === 2)!)).toBe(100);
+    expect(buildingCapacity(settled.find(b => b.footprint.length === 3)!)).toBe(105);
+    expect(buildingCapacity(settled.find(b => b.footprint.length === 2)!)).toBe(70);
     // The merge loop also skips on `frozenThisTick` and on canMerge's age cooldown, and neither
     // is visible in the shape above. This fixture is precisely the one a congestion or land-value
     // retune could push under LEVEL_THRESHOLDS[5] at an anchor — which would freeze the pair and

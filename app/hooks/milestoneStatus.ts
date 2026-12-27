@@ -431,7 +431,7 @@ export function skyscraperMessage(at: TileCoord): MilestoneMessage {
     lead: 'Your city now has a',
     tier: 'Skyscraper!',
     unlocks: [],
-    gives: 'Shops and offices at High density become one.',
+    gives: 'Shops and offices on 3 by 2 tiles or more can become one.',
     body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right. Jobs in skyscrapers earn the Sky Tower.',
     at,
   };

@@ -331,8 +331,8 @@ describe('v21 serialization', () => {
     expect(deserializeWorldInto(new World(4, 4, { regenerate: false }), JSON.stringify(base))).toBe(false);
   });
 
-  it('rejects a one-wide lot at density 2 (lot-width density cap, not just the 0..2 enum range)', () => {
-    // A 1×1 footprint is a 1-wide lot on every frontage — maxDensityForLot caps it at tier 1.
+  it('rejects a one-wide lot at density 2, though it is in the 0..2 enum range', () => {
+    // A 1×1 footprint is a 1-wide lot on every frontage — density 2 cannot grow on it.
     // den=2 passes the earlier 0..2 enum-range check but must still be rejected: an unmerged
     // 1-wide lot at density 2 is the exact mixed-density merge-deadlock state the v19 bump
     // exists to keep out of a native save.
@@ -354,10 +354,10 @@ describe('v21 serialization', () => {
     expect(deserializeWorldInto(new World(4, 4, { regenerate: false }), JSON.stringify(base))).toBe(false);
   });
 
-  it('accepts a two-wide lot at density 2 (an assembled lot clears the cap)', () => {
-    // A 2×1 footprint (frontage S, width axis = x) is a 2-wide lot — maxDensityForLot allows
-    // tier 2. Same den value as the rejected case above; only the lot width differs, isolating
-    // the cap (not some other field) as the reason the 1-wide case was rejected.
+  it('accepts a two-wide lot at density 2 (older cities have it, though it no longer grows there)', () => {
+    // A 2×1 footprint (frontage S, width axis = x) is a 2-wide lot. Same den value as the
+    // rejected case above; only the lot width differs, isolating it (not some other field) as the
+    // reason the 1-wide case was rejected.
     const base = JSON.parse(serializeWorld(new World(4, 4, { regenerate: false })));
     const w = 4;
     base.t[0 * w + 0] = TileType.ZONE_RESIDENTIAL;

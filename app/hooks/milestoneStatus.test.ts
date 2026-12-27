@@ -459,7 +459,7 @@ describe('milestoneMessage', () => {
 describe('skyscraperMessage', () => {
   it('says how to get one, and where it is', () => {
     expect(skyscraperMessage({ x: 4, y: 9 })).toEqual({
-      lead: 'Your city now has a', tier: 'Skyscraper!', unlocks: [], gives: 'Shops and offices at High density become one.',
+      lead: 'Your city now has a', tier: 'Skyscraper!', unlocks: [], gives: 'Shops and offices on 3 by 2 tiles or more can become one.',
       body: 'The more tiles it stands on, the taller it is. To see behind it, turn the map or draw buildings low: buttons at the lower right. Jobs in skyscrapers earn the Sky Tower.', at: { x: 4, y: 9 },
     });
   });

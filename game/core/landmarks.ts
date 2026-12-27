@@ -15,7 +15,7 @@ import type { LandmarkType, Structures } from './StructureMap';
 /** In the order of the toolbar. */
 export const LANDMARKS: readonly LandmarkType[] = ['botanical_garden', 'sky_tower'];
 
-/** For the Sky Tower: jobs in skyscrapers. Three to four of them. */
+/** For the Sky Tower: jobs in skyscrapers. One of 3 by 3 tiles, or two smaller ones. */
 export const SKYSCRAPER_JOBS_NEEDED = 400;
 /** For the Botanical Garden: residents within PARK_RADIUS of a park. */
 export const PARK_RESIDENTS_NEEDED = 2000;

@@ -14,7 +14,7 @@ import { ZONE_MAX_LEVEL } from './World';
 import type { World } from './World';
 import { isBuildingType, tileTypeFromBuildingType } from './Building';
 import { isCanonicalFootprintRect, isStructureRectInLot, lotBboxOf } from './buildingFootprint';
-import { maxDensityForLot } from './zoneGrowth';
+import { isImpossible } from './landAllowance';
 import type { Frontage, Rect } from './buildingFootprint';
 import type { Building } from './Building';
 import { Terrain, SEA_LEVEL } from './Terrain';
@@ -255,13 +255,11 @@ function validateBuildingsArray(
 
     const lot = lotBboxOf(footprint);
 
-    // Density is capped by lot width (maxDensityForLot), not just the 0..2 enum range checked
-    // above — a native save can still be hand-crafted (e.g. via devApi, the one legitimate
-    // producer of otherwise-unreachable states) with a one-wide lot at density 2, which would
-    // recreate the mixed-density merge deadlock the lot-width cap exists to prevent. Reject it
-    // here rather than clamp it: clamping would silently rewrite the save's data, the exact
-    // transitional arm CLAUDE.md forbids.
-    if (e.den > maxDensityForLot(lot, e.f)) return null;
+    // High on a lot one tile wide cannot grow; in this version only a damaged save has it. High on
+    // any other lot loads as it is, also where `landAllowance` no longer lets it grow: older cities
+    // have it. Rejected rather than clamped: clamping would silently rewrite the save's data, the
+    // exact transitional arm CLAUDE.md forbids.
+    if (isImpossible(e.den, lot, e.f)) return null;
 
     if (!Array.isArray(e.sr) || e.sr.length !== 4) return null;
     const [srx, sry, srw, srh] = e.sr;
