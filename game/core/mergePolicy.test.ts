@@ -1,222 +1,183 @@
 import { describe, it, expect } from 'vitest';
-import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
+import { isGrownToJoin, joinOn, mayJoin, plotsOf } from './mergePolicy';
 import type { Building } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
-import { isStructureRectInLot, lotBboxOf } from './buildingFootprint';
-import { buildingCapacity, DENSITY_CAPACITY_UNITS } from './buildingCapacity';
+import { isStructureRectInLot } from './buildingFootprint';
+import { buildingCapacity } from './buildingCapacity';
 import { MIGRATION_PRESSURE, WORKPLACE_PRESSURE } from './Demand';
-import { ZONE_MAX_LEVEL } from './growthConstants';
-import { maxDensityForLot } from './landAllowance';
-import { canExtendStructure, footprintCells } from './zoneGrowth';
-
-let nextId = 0;
-
-/**
- * Defaults describe a BUILT-OUT parcel — max level, at the lot's own density cap, and a structure
- * filling the lot (so it can never extend) — because that is canMerge's precondition. Each test then
- * mutates only the property its gate checks. The density default is the LITERAL cap of a lot below 3 by 2;
- * larger fixtures pass their own literal (2). Deriving it from maxDensityForLot would make every
- * acceptance here structurally incapable of failing the very gate that calls that function.
- */
-function makeBuilding(lot: Rect, opts: Partial<Omit<Building, 'id' | 'footprint' | 'anchor'>> = {}): Building {
-  return {
-    id: nextId++,
-    type: 'residential',
-    footprint: footprintCells(lot),
-    anchor: { x: lot.x, y: lot.y },
-    level: ZONE_MAX_LEVEL,
-    density: 1,
-    age: 100,
-    abandoned: false,
-    frontage: 'S',
-    structureRect: { ...lot },
-    ...opts,
-  };
-}
+import { GROWTH_COOLDOWN_INTERVALS, stagger, ZONE_MAX_LEVEL } from './growthConstants';
+import { World } from './World';
+import { TileType, createTile } from './Tile';
+import { footprintCells } from './zoneGrowth';
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
-const HIGH_DEMAND = { residential: 0.7, commercial: 0.7, industrial: 0.7 };
-const ZERO_DEMAND = { residential: 0, commercial: 0, industrial: 0 };
-// What a balanced city reads from external pressure alone — the lowest non-zero demand the
-// model produces.
-const FLOOR_DEMAND = {
-  residential: MIGRATION_PRESSURE,
-  commercial: WORKPLACE_PRESSURE,
-  industrial: WORKPLACE_PRESSURE,
-};
+type Lot = readonly [lot: Rect, frontage: Frontage, opts?: Partial<Building>];
 
-describe('isBuiltOut', () => {
-  // A house 2 deep on a lot 1 wide and 4 deep is as large as it gets.
-  const house = (opts: Parameters<typeof makeBuilding>[1] = {}) => makeBuilding(rect(0, 0, 1, 4), { structureRect: rect(0, 2, 1, 2), ...opts });
+/** Buildings of the last level that fill their lots, on open ground with road where `rows` has a #. */
+function town(rows: string[], lots: readonly Lot[]): { world: World; ready: Set<Building> } {
+  const world = new World(12, 12, { regenerate: false });
+  rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD)); }));
+  const ready = lots.map(([lot, frontage, opts]) => {
+    const building = world.getMap().getBuildings().addBuilding({
+      type: 'residential', footprint: footprintCells(lot), anchor: { x: lot.x, y: lot.y }, level: ZONE_MAX_LEVEL, density: 1, age: 100,
+      abandoned: false, frontage, structureRect: lot, ...opts,
+    });
+    expect(building).not.toBeNull();
+    return building!;
+  });
+  return { world, ready: new Set(ready) };
+}
 
-  it('is true at the last level, the density cap and the depth cap', () => {
-    expect(isBuiltOut(house())).toBe(true);
+const people = (group: Iterable<Building>) => [...group].reduce((sum, one) => sum + buildingCapacity(one), 0);
+
+describe('mayJoin', () => {
+  const FLOOR_DEMAND = { residential: MIGRATION_PRESSURE, commercial: WORKPLACE_PRESSURE, industrial: WORKPLACE_PRESSURE };
+  /** By default a house 2 deep on a lot 1 wide and 4 deep, which is as large as it gets there. */
+  const home = (opts: Partial<Building> = {}, lot = rect(0, 0, 1, 4)): Building => ({
+    id: 0, type: 'residential', footprint: footprintCells(lot), anchor: { x: lot.x, y: lot.y }, level: ZONE_MAX_LEVEL, density: 1, age: 100,
+    abandoned: false, frontage: 'S', structureRect: rect(0, 2, 1, 2), ...opts,
   });
 
-  it('is true above the density cap, as High on small land in an older city is', () => {
-    expect(isBuiltOut(makeBuilding(rect(0, 0, 2, 1), { density: 2 }))).toBe(true);
+  it('takes a fully grown building on the demand of a balanced city, whatever its density', () => {
+    for (const density of [0, 1] as const) expect(mayJoin(home({ density }), FLOOR_DEMAND)).toBe(true);
   });
 
   it.each([
     ['below the last level', { level: ZONE_MAX_LEVEL - 1 }],
-    ['below the density cap', { density: 0 as const }],
-    ['with room to grow', { structureRect: rect(0, 3, 1, 1) }],
-  ])('is false %s', (_, opts) => {
-    expect(isBuiltOut(house(opts))).toBe(false);
+    ['with room to grow deeper', { structureRect: rect(0, 3, 1, 1) }],
+    ['that has not waited', { age: GROWTH_COOLDOWN_INTERVALS + stagger(0) - 1 }],
+  ])('refuses one %s', (_, opts) => {
+    expect(mayJoin(home(opts), FLOOR_DEMAND)).toBe(false);
+    // What the tile panel says does not change with the wait.
+    expect(isGrownToJoin(home(opts))).toBe('age' in opts);
+  });
+
+  it('refuses one of a use that nobody asks for', () => {
+    expect(mayJoin(home(), { residential: 0, commercial: 1, industrial: 1 })).toBe(false);
+  });
+
+  it('waits for High where the land allows it, and takes High on less land as it is', () => {
+    const on = (lot: Rect, density: Building['density']) => mayJoin(home({ density, structureRect: lot }, lot), FLOOR_DEMAND);
+    for (const lot of [rect(0, 0, 3, 2), rect(0, 0, 2, 3)]) expect([0, 1, 2].map((density) => on(lot, density as Building['density']))).toEqual([false, false, true]);
+    for (const lot of [rect(0, 0, 2, 2), rect(0, 0, 3, 1)]) expect([0, 1, 2].map((density) => on(lot, density as Building['density']))).toEqual([true, true, true]);
   });
 });
 
-describe('canMerge', () => {
-  /** Two neighbours in a row on a street to the south, both 1 wide and 3 deep and built over. */
-  const row = (optsA: Parameters<typeof makeBuilding>[1] = {}, optsB = optsA) =>
-    [makeBuilding(rect(0, 0, 1, 3), optsA), makeBuilding(rect(1, 0, 1, 3), optsB)] as const;
-
-  it('accepts two neighbours in a row, in either order', () => {
-    const [a, b] = row();
-    expect(canMerge(a, b, HIGH_DEMAND)).toBe(true);
-    expect(canMerge(b, a, HIGH_DEMAND)).toBe(true);
-  });
-
-  it('accepts a built-out pair on the external demand floor alone', () => {
-    // The design point of the built-out gate: parcels that have exhausted level-up, density
-    // and structure growth consolidate on migration/workplace pressure alone, without waiting
-    // for a demand spike that a balanced city never shows.
-    expect(canMerge(...row(), FLOOR_DEMAND)).toBe(true);
-  });
-
-  it('refuses a building with itself, two types, no demand, and a side that is not built out or waited too short', () => {
-    const [a] = row();
-    expect(canMerge(a, a, HIGH_DEMAND)).toBe(false);
-    expect(canMerge(...row({}, { type: 'commercial' }), HIGH_DEMAND)).toBe(false);
-    expect(canMerge(...row(), ZERO_DEMAND)).toBe(false);
-    for (const short of [{ level: ZONE_MAX_LEVEL - 1 }, { density: 0 as const }, { age: 0 }]) {
-      expect(canMerge(...row(short, {}), HIGH_DEMAND), JSON.stringify(short)).toBe(false);
-      expect(canMerge(...row({}, short), HIGH_DEMAND), JSON.stringify(short)).toBe(false);
-    }
-  });
-
-  it('refuses lots that do not make a rectangle without a gap', () => {
-    const a = makeBuilding(rect(0, 0, 1, 3));
-    for (const lot of [rect(2, 0, 1, 3), rect(1, 1, 1, 3), rect(1, 0, 1, 2), rect(1, 3, 1, 3)]) {
-      expect(canMerge(a, makeBuilding(lot), HIGH_DEMAND), JSON.stringify(lot)).toBe(false);
-    }
-  });
-
-  it('refuses buildings in a row that are not equally deep', () => {
-    // Both are as deep as their own width lets them, on lots of equal depth.
-    const narrow = makeBuilding(rect(0, 0, 1, 3), { structureRect: rect(0, 1, 1, 2) });
-    const twin = makeBuilding(rect(1, 0, 1, 3), { structureRect: rect(1, 1, 1, 2) });
-    const wide = makeBuilding(rect(1, 0, 2, 3), { structureRect: rect(1, 1, 2, 2), density: 2 });
-    const wideFull = makeBuilding(rect(1, 0, 2, 3), { density: 2 });
-    expect(canMerge(narrow, twin, HIGH_DEMAND)).toBe(true);
-    expect(canMerge(narrow, wide, HIGH_DEMAND)).toBe(true);
-    expect(isBuiltOut(wideFull)).toBe(true);
-    expect(canMerge(narrow, wideFull, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('refuses more than 3 built tiles in either direction', () => {
-    expect(canMerge(makeBuilding(rect(0, 0, 1, 2)), makeBuilding(rect(1, 0, 2, 2)), HIGH_DEMAND)).toBe(true);
-    expect(canMerge(makeBuilding(rect(0, 0, 2, 2)), makeBuilding(rect(2, 0, 2, 2)), HIGH_DEMAND)).toBe(false);
-    expect(canMerge(makeBuilding(rect(0, 0, 2, 2), { frontage: 'W' }), makeBuilding(rect(0, 2, 2, 2), { frontage: 'W' }), HIGH_DEMAND)).toBe(false);
-    expect(canMerge(makeBuilding(rect(0, 0, 1, 4)), makeBuilding(rect(1, 0, 1, 4)), HIGH_DEMAND)).toBe(false);
-    // The lot may be deeper than that: only what is built counts.
-    expect(canMerge(
-      makeBuilding(rect(0, 0, 1, 4), { structureRect: rect(0, 2, 1, 2) }),
-      makeBuilding(rect(1, 0, 1, 4), { structureRect: rect(1, 2, 1, 2) }),
-      HIGH_DEMAND,
-    )).toBe(true);
-  });
-
-  it('accepts two back to back and two round a corner, when both fill their lots', () => {
-    const north = makeBuilding(rect(0, 0, 1, 1), { frontage: 'N' });
-    expect(canMerge(north, makeBuilding(rect(0, 1, 1, 1), { frontage: 'S' }), HIGH_DEMAND)).toBe(true);
-    expect(canMerge(north, makeBuilding(rect(0, 1, 1, 2), { frontage: 'S' }), HIGH_DEMAND)).toBe(true);
-    expect(canMerge(north, makeBuilding(rect(1, 0, 1, 1), { frontage: 'E' }), HIGH_DEMAND)).toBe(true);
-  });
-
-  it('refuses two back to back or round a corner when a yard would lie at the street or between them', () => {
-    const north = makeBuilding(rect(0, 0, 3, 1), { frontage: 'N' });
-    // The yard of the other is between them: the two lots make a rectangle, the buildings do not.
-    const farYard = makeBuilding(rect(0, 1, 1, 4), { frontage: 'S', structureRect: rect(0, 3, 1, 2) });
-    expect(isBuiltOut(farYard)).toBe(true);
-    expect(canMerge(makeBuilding(rect(0, 0, 1, 1), { frontage: 'N' }), farYard, HIGH_DEMAND)).toBe(false);
-    // Here the buildings touch as well, but the yards of both would lie at the side street.
-    const east = makeBuilding(rect(0, 0, 3, 1), { frontage: 'E', structureRect: rect(1, 0, 2, 1) });
-    const south = makeBuilding(rect(0, 1, 3, 1), { frontage: 'S' });
-    expect(canMerge(north, south, HIGH_DEMAND)).toBe(true);
-    expect(isBuiltOut(east)).toBe(true);
-    expect(canMerge(east, south, HIGH_DEMAND)).toBe(false);
-  });
-
-  it('refuses two with equal yards that face different streets', () => {
-    // Buildings and lots both make rectangles here, so only the different street sides refuse.
-    const a = makeBuilding(rect(0, 0, 1, 3), { frontage: 'S', structureRect: rect(0, 1, 1, 2) });
-    const b = makeBuilding(rect(1, 0, 2, 3), { frontage: 'E', structureRect: rect(1, 1, 2, 2) });
-    const asRow = makeBuilding(rect(1, 0, 2, 3), { frontage: 'S', structureRect: rect(1, 1, 2, 2), density: 2 });
-    expect(canMerge(a, asRow, HIGH_DEMAND)).toBe(true);
-    expect(canMerge(a, { ...b, density: 2 }, HIGH_DEMAND)).toBe(false);
+describe('plotsOf', () => {
+  it('gives the largest land first, of equal ones the narrower, and does not depend on the order of the buildings', () => {
+    const { ready } = town([], [[rect(4, 5, 1, 1), 'S'], [rect(2, 5, 1, 1), 'S'], [rect(3, 1, 1, 2), 'S']]);
+    const plots = [...plotsOf(ready)];
+    const areas = plots.map(({ w, h }) => w * h);
+    expect(areas).toEqual([...areas].sort((a, b) => b - a));
+    expect(areas.at(-1)).toBe(2);
+    expect(plots.slice(0, 3)).toEqual([rect(3, 1, 4, 4), rect(2, 5, 4, 4), rect(4, 5, 4, 4)]);
+    expect(plots.filter(({ w, h }) => w * h === 6).map(({ w }) => w)).toEqual([2, 2, 2, 3, 3, 3]);
+    expect([...plotsOf([...ready].reverse())]).toEqual(plots);
   });
 });
 
-describe('mergedBuildingShape', () => {
-  it('joins lots and buildings and starts its age anew', () => {
-    const a = makeBuilding(rect(0, 0, 1, 4), { structureRect: rect(0, 2, 1, 2) });
-    const b = makeBuilding(rect(1, 0, 1, 4), { structureRect: rect(1, 2, 1, 2) });
-    expect(mergedBuildingShape(a, b)).toEqual({
-      type: 'residential', footprint: footprintCells(rect(0, 0, 2, 4)), anchor: { x: 0, y: 0 }, level: ZONE_MAX_LEVEL, density: 1,
-      age: 0, abandoned: false, frontage: 'S', structureRect: rect(0, 2, 2, 2),
+describe('joinOn', () => {
+  const join = (rows: string[], lots: readonly Lot[], plot: Rect) => {
+    const { world, ready } = town(rows, lots);
+    return joinOn(plot, ready, world);
+  };
+
+  it.each([
+    ['N', ['##'], rect(0, 1, 1, 2), rect(1, 1, 1, 2)],
+    ['S', ['', '', '', '##'], rect(0, 1, 1, 2), rect(1, 1, 1, 2)],
+    ['W', ['', '#', '#'], rect(1, 1, 2, 1), rect(1, 2, 2, 1)],
+    ['E', ['', '...#', '...#'], rect(1, 1, 2, 1), rect(1, 2, 2, 1)],
+  ] as const)('makes one of a pair in a row on the %s side and starts its age anew', (side, rows, a, b) => {
+    const plot = rect(a.x, a.y, 2, 2);
+    const joined = join([...rows], [[a, side], [b, side]], plot)!;
+    expect(joined.shape).toEqual({
+      type: 'residential', footprint: footprintCells(plot), anchor: { x: plot.x, y: plot.y }, level: ZONE_MAX_LEVEL, density: 1,
+      age: 0, abandoned: false, frontage: side, structureRect: plot,
     });
+    expect(joined.group).toHaveLength(2);
+    expect(joined.addsFloor).toBe(false);
   });
 
-  it('takes the street side it is given', () => {
-    const north = makeBuilding(rect(0, 0, 1, 1), { frontage: 'N' });
-    const south = makeBuilding(rect(0, 1, 1, 2), { frontage: 'S' });
-    const merged = mergedBuildingShape(south, north, 'E');
-    expect(merged.frontage).toBe('E');
-    expect(merged.structureRect).toEqual(rect(0, 0, 1, 3));
-    expect(merged.anchor).toEqual({ x: 0, y: 0 });
+  it('asks for lots of one use that fill the land exactly, two or more, all of them ready', () => {
+    const lots: Lot[] = [[rect(0, 1, 1, 2), 'N'], [rect(1, 1, 1, 2), 'N'], [rect(2, 1, 1, 1), 'N']];
+    const at = (plot: Rect, over: readonly Lot[] = lots) => join(['####'], over, plot);
+    expect(at(rect(0, 1, 2, 2))).not.toBeNull();
+    expect(at(rect(0, 1, 1, 2)), 'one alone').toBeNull();
+    expect(at(rect(0, 1, 3, 2)), 'a gap').toBeNull();
+    expect(at(rect(0, 1, 3, 1)), 'lots that reach out of it').toBeNull();
+    expect(at(rect(0, 1, 2, 2), [lots[0], [lots[1][0], 'N', { type: 'commercial' }]]), 'two uses').toBeNull();
+    const { world, ready } = town(['####'], lots);
+    ready.delete([...ready][1]);
+    expect(joinOn(rect(0, 1, 2, 2), ready, world), 'one not ready').toBeNull();
   });
-});
 
-describe('people after joining a row', () => {
-  /** A building at its largest on its lot: `width` along the street, `depth` deep, on any of the four sides. */
-  function parcel(frontage: Frontage, offset: number, width: 1 | 2 | 3, depth: number): Building {
-    const alongX = frontage === 'N' || frontage === 'S';
-    const lot = alongX ? rect(offset, 0, width, depth) : rect(0, offset, depth, width);
-    const built = Math.min(depth, Math.max(width, Math.min(2, depth - 1)));
-    const structureRect = {
-      N: rect(lot.x, lot.y, lot.w, built),
-      S: rect(lot.x, lot.y + lot.h - built, lot.w, built),
-      W: rect(lot.x, lot.y, built, lot.h),
-      E: rect(lot.x + lot.w - built, lot.y, built, lot.h),
-    }[frontage];
-    return makeBuilding(lot, { frontage, structureRect, density: maxDensityForLot(lot, frontage) });
-  }
+  // The block of the example in docs/architecture.md: the streets share it like a picture frame, so lots side by side differ in depth.
+  const CORNER: Lot[] = [
+    [rect(1, 1, 1, 1), 'N', { density: 0 }], [rect(2, 1, 1, 2), 'N', { structureRect: rect(2, 1, 1, 1) }], [rect(3, 1, 1, 2), 'N', { structureRect: rect(3, 1, 1, 1) }],
+    [rect(1, 2, 1, 1), 'W', { density: 0 }],
+  ];
+  const FRAME = ['######', '#....#', '#....#', '#....#', '#....#', '######'];
 
-  it.each(['N', 'S', 'W', 'E'] as const)('never get fewer on the %s side', (frontage) => {
-    for (const depth of [1, 2, 3, 4]) {
-      for (const width of [1, 2] as const) {
-        const label = `1 + ${width} on lots ${depth} deep`;
-        const [a, b] = [parcel(frontage, 0, 1, depth), parcel(frontage, 1, width, depth)];
-        for (const one of [a, b]) {
-          expect(isStructureRectInLot(one.structureRect, lotBboxOf(one.footprint), frontage), label).toBe(true);
-          expect(canExtendStructure(one.structureRect, lotBboxOf(one.footprint), frontage), label).toBe(false);
-        }
-        // Acceptance first: a refused pair must fail loudly rather than pass the arithmetic vacuously.
-        // On lots 2 deep a house keeps a yard and a building 2 wide does not, so these two never join.
-        if (depth === 2 && width === 2) {
-          expect(canMerge(a, b, HIGH_DEMAND), label).toBe(false);
-          continue;
-        }
-        expect(canMerge(a, b, HIGH_DEMAND), label).toBe(true);
-        const merged: Building = { ...mergedBuildingShape(a, b), id: nextId++ };
-        // The narrow one moves up to the tier of the wider one; two of equal tier only add up.
-        const gain = a.structureRect.w * a.structureRect.h * ZONE_MAX_LEVEL * (DENSITY_CAPACITY_UNITS[b.density] - DENSITY_CAPACITY_UNITS[a.density]);
-        expect(buildingCapacity(merged), label).toBe(buildingCapacity(a) + buildingCapacity(b) + gain);
-        expect(isStructureRectInLot(merged.structureRect, lotBboxOf(merged.footprint), frontage), label).toBe(true);
-        expect(merged.density, label).toBeLessThanOrEqual(maxDensityForLot(lotBboxOf(merged.footprint), frontage));
-      }
-    }
+  it('joins four round the corner of a block and builds over the yards between them', () => {
+    const plot = rect(1, 1, 3, 2);
+    const { group, shape, addsFloor } = join(FRAME, CORNER, plot)!;
+    expect(group).toHaveLength(4);
+    expect(shape).toMatchObject({ frontage: 'N', structureRect: plot, density: 1 });
+    expect(addsFloor).toBe(true);
+    expect(buildingCapacity({ ...shape, id: 0 })).toBeGreaterThan(people(group));
+  });
+
+  it('leaves the yards behind a row, and builds as deep as the deepest of it', () => {
+    const deep = (x: number, w: number, h: number): Lot => [rect(x, 1, w, 4), 'N', { structureRect: rect(x, 1, w, h) }];
+    const even = join(['###'], [deep(0, 1, 2), deep(1, 2, 2)], rect(0, 1, 3, 4))!;
+    expect(even).toMatchObject({ shape: { structureRect: rect(0, 1, 3, 2) }, addsFloor: false });
+    const uneven = join(['###'], [deep(0, 1, 2), deep(1, 2, 3)], rect(0, 1, 3, 4))!;
+    expect(uneven).toMatchObject({ shape: { structureRect: rect(0, 1, 3, 3) }, addsFloor: true });
+  });
+
+  it('builds over the yards of small land too, but not over those that no old building closes in', () => {
+    expect(join(FRAME, CORNER, rect(1, 1, 2, 2))).toMatchObject({ shape: { structureRect: rect(1, 1, 2, 2) }, addsFloor: true });
+    expect(join(FRAME, CORNER, rect(2, 1, 2, 2))).toMatchObject({ shape: { structureRect: rect(2, 1, 2, 1) }, addsFloor: false });
+    const backToBack: Lot[] = [[rect(0, 1, 1, 1), 'N'], [rect(0, 2, 1, 2), 'S', { structureRect: rect(0, 3, 1, 1) }]];
+    expect(join(['#', '', '', '', '#'], backToBack, rect(0, 1, 1, 3))).toMatchObject({ shape: { structureRect: rect(0, 1, 1, 3) }, addsFloor: true });
+  });
+
+  it.each([
+    ['N', ['.###']], ['S', ['', '', '', '', '.###']], ['W', ['', '#', '#', '#']], ['E', ['', '....#', '....#', '....#']],
+  ] as const)('touches its new street in the %s over the whole width, also where only yards did', (side, street) => {
+    // Two that look away from that street, with their yards at it, and one that stands beside it.
+    const away = ({ N: 'S', S: 'N', W: 'E', E: 'W' } as const)[side];
+    const plot = rect(1, 1, 3, 3);
+    const edge = { N: rect(1, 3, 3, 1), S: rect(1, 1, 3, 1), W: rect(3, 1, 1, 3), E: rect(1, 1, 1, 3) }[side];
+    const lots: Lot[] = side === 'N' || side === 'S'
+      ? [[rect(1, 1, 2, 3), away, { structureRect: { ...edge, w: 2 } }], [rect(3, 1, 1, 3), side, { structureRect: rect(3, side === 'N' ? 1 : 3, 1, 1) }]]
+      : [[rect(1, 1, 3, 2), away, { structureRect: { ...edge, h: 2 } }], [rect(1, 3, 3, 1), side, { structureRect: rect(side === 'W' ? 1 : 3, 3, 1, 1) }]];
+    const { shape, addsFloor } = join([...street], lots, plot)!;
+    expect(shape).toMatchObject({ frontage: side, structureRect: plot });
+    expect(isStructureRectInLot(shape.structureRect, plot, side)).toBe(true);
+    expect(addsFloor).toBe(true);
+  });
+
+  it('refuses more than 3 built tiles in either direction, however deep the land is', () => {
+    const row = (depth: number): Lot[] => [0, 1].map((x) => [rect(x, 1, 1, 4), 'N', { structureRect: rect(x, 1, 1, depth) }]);
+    expect(join(['##'], row(2), rect(0, 1, 2, 4))).not.toBeNull();
+    expect(join(['##'], row(4), rect(0, 1, 2, 4))).toBeNull();
+    expect(join(['####'], [[rect(0, 1, 2, 2), 'N'], [rect(2, 1, 2, 2), 'N']], rect(0, 1, 4, 2))).toBeNull();
+  });
+
+  it('takes the highest density of the group, so that nobody is lost', () => {
+    const lots = ([[0, 0], [1, 2], [2, 1]] as const).map(([x, density]): Lot => [rect(x, 1, 1, 2), 'N', { density }]);
+    const { group, shape } = join(['###'], lots, rect(0, 1, 3, 2))!;
+    expect(shape.density).toBe(2);
+    expect(buildingCapacity({ ...shape, id: 0 })).toBeGreaterThan(people(group));
+    const same = join(['##'], [[rect(0, 1, 1, 2), 'N'], [rect(1, 1, 1, 2), 'N']], rect(0, 1, 2, 2))!;
+    expect(buildingCapacity({ ...same.shape, id: 0 })).toBe(people(same.group));
+  });
+
+  it('keeps High on land too small for it, but makes none that is one tile wide', () => {
+    const lots: Lot[] = [[rect(0, 1, 2, 1), 'N', { density: 2 }], [rect(2, 1, 1, 1), 'E']];
+    expect(join(['##', '...#'], lots, rect(0, 1, 3, 1))).toMatchObject({ shape: { frontage: 'N', density: 2 } });
+    expect(join(['#', '...#'], lots, rect(0, 1, 3, 1))).toBeNull();
   });
 });

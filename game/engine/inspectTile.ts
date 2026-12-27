@@ -31,6 +31,7 @@ import { railLines, railNetworks } from '../core/railway';
 import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
 import { JOINED_MAX_TILES } from '../core/growthConstants';
+import { isGrownToJoin } from '../core/mergePolicy';
 import { hasPowerBeside, isBuildingPowered } from '../core/PowerMap';
 import { isShort, outputOf, powerUse } from '../core/powerPlants';
 import type { PowerUse } from '../core/powerPlants';
@@ -60,6 +61,8 @@ export interface TileBuildingInfo {
   readonly allowed: LandAllowance;
   /** As wide and as deep as buildings get, so it joins no other. */
   readonly largest: boolean;
+  /** Its level and size let it join its neighbours, whatever land value and services say. */
+  readonly joins: boolean;
   /** A shop fits right beside its street corner, on ground that at most the garden of a neighbour covers. */
   readonly roomForShop: boolean;
   /** Why it does not take its next growth step, first reason first; empty when nothing is in the way. */
@@ -203,6 +206,7 @@ function buildingInfo(world: World, building: Building, powered: boolean): TileB
     land: { width, depth: (lot.w * lot.h) / width },
     allowed: landAllowance(lot, building.frontage),
     largest: Math.min(building.structureRect.w, building.structureRect.h) >= JOINED_MAX_TILES,
+    joins: isGrownToJoin(building),
     roomForShop: hasRoomForShop(world, building),
     blockers: growthBlockers(world, building),
   };

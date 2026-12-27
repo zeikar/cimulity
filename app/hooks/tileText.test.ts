@@ -29,7 +29,7 @@ const HIGH = { density: 2, floorAreaRatio: 800, floors: 20 } as const;
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, land: { width: 1, depth: 2 }, allowed: MEDIUM, largest: false, roomForShop: true, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, land: { width: 1, depth: 2 }, allowed: MEDIUM, largest: false, joins: false, roomForShop: true, blockers, ...building },
   };
 }
 
@@ -84,9 +84,19 @@ describe('tileText on a building', () => {
     expect(line(grown, METROPOLIS).text).toBe('Fully grown for now. It gets denser when demand is high, or near a Central Station or the Sky Tower.');
   });
 
+  it.each<[GrowthBlocker[], string, string]>([
+    [['density-demand'], 'plain', 'Fully grown for now. It gets denser when demand is high, or near a Central Station.'],
+    [['land-value', 'density-demand'], 'warn', 'Not getting denser. It needs 85% land value. Better service cover raises it.'],
+    [['police', 'land-value'], 'warn', 'Not getting denser. Needs more Police cover.'],
+  ])('%j holds back the density of a building that may already join, but not without demand', (blockers, tone, text) => {
+    const grown = (all: GrowthBlocker[]) => line(home(all, { level: 5, joins: true }), SETTLEMENT);
+    expect(grown(blockers)).toEqual({ tone, text: `${text} It can already join fully grown neighbours of the same zone, if their lots together fill a rectangle.` });
+    if (blockers[0] !== 'density-demand') expect(grown([...blockers.filter((one) => one !== 'density-demand'), 'demand'])).toEqual({ tone, text });
+  });
+
   it('says how a fully grown building joins, and what more land would bring it', () => {
     const grown = (building: Partial<TileBuildingInfo>) => line(home(['full'], { level: 5, density: 1, ...building }));
-    const joins = 'Fully grown. Two fully grown neighbours of the same zone can become one building of up to 3 by 3 tiles, if the buildings make a rectangle and their lots do too.';
+    const joins = 'Fully grown. With fully grown neighbours of the same zone it can become one building of up to 3 by 3 tiles, if their lots together fill a rectangle.';
     const denser = { tone: 'plain', text: `${joins} On land of 3 by 2 tiles or more it can grow to High density.` };
     const skyscraper = { tone: 'plain', text: `${joins} On land of 3 by 2 tiles or more it can become a skyscraper.` };
     expect(grown({})).toEqual(denser);

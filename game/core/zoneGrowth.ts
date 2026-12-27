@@ -266,7 +266,7 @@ export function lotWidthAlongFrontage(lot: Rect, frontage: Frontage): number {
 
 /**
  * A building grows as deep as it is wide. One tile wide, it may take a second tile where it still keeps a garden or a
- * yard: only a long lot has that much land, and there neighbours often cannot join.
+ * yard: only a long lot has that much land.
  */
 function structureDepthCap(lot: Rect, frontage: Frontage): number {
   const width = lotWidthAlongFrontage(lot, frontage);

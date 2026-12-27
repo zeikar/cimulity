@@ -663,15 +663,11 @@ describe('World.tick() — density tier', () => {
     expect(world.getPopulation()).toBe(popBefore);
   });
 
-  it('adjacent 1-wide neighbors on staggered growth histories converge at density 1, then merge', () => {
-    // The central merge-race hypothesis: before the density cap, the first 1-wide lot to reach
-    // ZONE_MAX_LEVEL could keep densifying (density 0 -> 1 -> 2) on its own 24-tick cooldown while
-    // an adjacent, later-starting 1-wide lot was still leveling up — and canMerge's equal-density
-    // gate then blocked them forever once the trailing lot finally caught up at density 0/1. This
-    // pins that the cap now closes that race: both grow from level 1 through natural ticks (no
-    // hand-placed max-level shortcut) with STAGGERED starting ages so they reach ZONE_MAX_LEVEL at
-    // different times, and the assertion inside the loop below fails loudly the instant either one
-    // is ever observed above density 1 while still unmerged.
+  it('adjacent 1-wide neighbors on staggered growth histories merge as soon as the later one is ready, whatever their densities', () => {
+    // Both grow from level 1 through natural ticks (no hand-placed max-level shortcut) with
+    // STAGGERED starting ages, so they reach ZONE_MAX_LEVEL at different times: the first one gets denser
+    // while it waits, and the second one, whose merge cooldown is shorter than the one of density,
+    // merges before it does.
     const world = new World(12, 6, { regenerate: false });
     const map = world.getMap();
     seedServedCluster(world);
@@ -710,12 +706,10 @@ describe('World.tick() — density tier', () => {
       level: 2, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 9, y: 1, w: 1, h: 1 },
     });
 
-    let sawBothAtDensity1 = false;
     let mergedId: number | null = null;
     // Generous upper bound: worst-case per building is 4 level-ups at up to
-    // GROWTH_COOLDOWN_INTERVALS(8) + stagger(id ≤ 6) growth-ticks each, plus
-    // DENSITY_COOLDOWN_INTERVALS(24) to first density-bump, plus another cooldown before merge
-    // eligibility — comfortably under 150 growth-ticks even for the trailing building.
+    // GROWTH_COOLDOWN_INTERVALS(8) + stagger(id ≤ 6) growth-ticks each, plus another cooldown
+    // before merge eligibility — comfortably under 150 growth-ticks even for the trailing building.
     for (let i = 0; i < ZONE_GROWTH_INTERVAL * 300 && mergedId === null; i++) {
       world.tick();
       // Fresh snapshot each tick — never retain a live Building reference across a world.tick()
@@ -727,23 +721,17 @@ describe('World.tick() — density tier', () => {
         mergedId = a.id;
         break;
       }
-      // The property under test: neither lot is ever observed above the 1-wide density cap while
-      // still unmerged, regardless of which one reached ZONE_MAX_LEVEL first.
-      expect(a.density).toBeLessThanOrEqual(1);
-      expect(b.density).toBeLessThanOrEqual(1);
-      if (a.density === 1 && b.density === 1) sawBothAtDensity1 = true;
+      expect([a.density, b.density]).toEqual([Math.min(a.density, 1), 0]);
     }
 
-    // They actually converged at density 1 before merging — not merged by coincidence at density 0.
-    expect(sawBothAtDensity1).toBe(true);
     expect(mergedId).not.toBeNull();
 
     const merged = map.getBuildings().getBuilding(mergedId!)!;
     expect(merged.level).toBe(ZONE_MAX_LEVEL);
-    expect(merged.density).toBe(1);
+    expect(merged.density).toBe(1); // the higher one of the two
     expect(merged.footprint).toHaveLength(2);
     expect(merged.structureRect).toEqual({ x: 2, y: 1, w: 2, h: 1 });
-    expect(buildingCapacity(merged)).toBe(70); // conserved: 1*5*7 + 1*5*7
+    expect(buildingCapacity(merged)).toBe(70); // 1*5*7 + 1*5*5 before
   });
 
   it('industrial density bump fires via the per-type DENSITY_DEMAND_BAR while demand stays below the old flat DENSITY_DEMAND_THRESHOLD', () => {
@@ -770,7 +758,7 @@ describe('World.tick() — density tier', () => {
     // Labor seeders: level-1, age-0, road-connected via frontage 'N' onto the same y=2 road row
     // seedServedCluster lays down, south of the served cluster's rows-3..4 structures and clear
     // of the power plant (cols 0-1), police (cols 7-8), and fire (cols 9-10) footprints. Level 1
-    // is sweep-immune (isUnderSupported floors at 1) and below canMerge's ZONE_MAX_LEVEL gate, so
+    // is sweep-immune (isUnderSupported floors at 1) and below mayJoin's ZONE_MAX_LEVEL gate, so
     // they need no power/water/coverage of their own — only road access for the labor BFS. At
     // age 0 they cannot pass GROWTH_COOLDOWN_INTERVALS + stagger on the one pass this test runs.
     let nextId = 101;
@@ -2018,7 +2006,7 @@ describe('World.tick() — power gate: building loses power → stops aging', ()
 
 describe('World.tick() — power gate: merge blocked without power, succeeds with power', () => {
   it('no merge when both buildings are unpowered; merge succeeds once power is added', () => {
-    // Two adjacent BUILT-OUT R parcels (level 5, density 1 — a 1-wide lot's cap — with a
+    // Two adjacent FULLY GROWN R parcels (level 5, density 1 — a 1-wide lot's cap — with a
     // structureRect that already fills the lot) plus a level-4 industrial job bank, all fronting
     // one road row at y=2. Water, all four services and land value are in place from the start,
     // so POWER is the only variable: the first growth tick finds both parcels unpowered and no
@@ -2042,8 +2030,8 @@ describe('World.tick() — power gate: merge blocked without power, succeeds wit
     map.setTile(0, 1, createTile(0, 1, TileType.ZONE_RESIDENTIAL));
     map.setTile(1, 1, createTile(1, 1, TileType.ZONE_RESIDENTIAL));
 
-    // Built out: level 5 AND density 1 (maxDensityForLot for a 1-wide lot) AND a structureRect
-    // that fills the lot depth — every rung canMerge's built-out gate reads. Capacity 1·1·5·7 = 35.
+    // Fully grown: level 5 AND density 1 (maxDensityForLot for a 1-wide lot) AND a structureRect
+    // that fills the lot depth — all that mayJoin asks for. Capacity 1·1·5·7 = 35.
     // Age clears the worst-case merge cooldown (GROWTH_COOLDOWN_INTERVALS + max stagger 6 = 14);
     // unpowered buildings never age, so it still clears it on the second, powered tick.
     for (const x of [0, 1]) {

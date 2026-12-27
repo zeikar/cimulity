@@ -382,6 +382,7 @@ describe('inspectTile', () => {
       land: { width: 1, depth: 1 },
       allowed: { density: 1, floorAreaRatio: 500, floors: 8 },
       largest: false,
+      joins: true,
       roomForShop: true,
       blockers: ['full'],
     });

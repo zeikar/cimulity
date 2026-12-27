@@ -86,7 +86,7 @@ describe('the doors of homes', () => {
     const wrong: string[] = [];
     for (const { level, density } of STATES) for (let form = 0; form < FORMS; form++) for (const place of placesOf(level, density, form)) for (let variant = 0; variant < 12; variant++) {
       for (const [w, h] of [1, 2, 3, 4].flatMap((a) => [1, 2, 3, 4].map((b) => [a, b]))) {
-        // High homes on more than one tile have a street without a hedge, see frontAt, and only built-out homes merge to two tiles each way.
+        // High homes on more than one tile have a street without a hedge, see frontAt, and only fully grown homes merge to two tiles each way.
         if ((density === 2 && w * h > 1) || (level < 5 && Math.min(w, h) > 1)) continue;
         for (const side of ['SW', 'SE'] as const) {
           const doors = doorsOf(look({ level, density, form, ...place, variant, w, h }), side);

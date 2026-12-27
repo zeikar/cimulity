@@ -49,7 +49,7 @@ import { GROWTH_COOLDOWN_INTERVALS, LEVEL_THRESHOLDS, stagger } from './growthCo
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { buildingCapacity } from './buildingCapacity';
-import { canMerge } from './mergePolicy';
+import { joinOn, mayJoin } from './mergePolicy';
 import { DENSITY_DEMAND_THRESHOLD, GROWTH_DEMAND_THRESHOLD, MIGRATION_UNEMPLOYMENT_CUTOFF } from './Demand';
 import { TileType, createTile } from './Tile';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
@@ -1576,7 +1576,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
   //   Building A: 2-wide 1-deep lot at (5,2),(6,2), frontage 'S'. South face road: (5,3),(6,3).
   //   Building B: 2-wide 1-deep lot at (7,2),(8,2), frontage 'S'. South face road: (7,3),(8,3) BUT
   //     (7,3)=GRASS in the negative scenario — only (8,3) is road for B, giving ≥1 road on face ✓.
-  //   canMerge geometry: same frontage 'S', h=1=h, A.x+w=5+2=7=B.x, A.y+h=3=B.y+h → all pass.
+  //   Together the two lots fill 3 by 1 tiles.
   //   Road A: (5,3),(6,3). Road B (negative): (8,3) isolated by GRASS at (7,3).
   //   Power A: plant (3,3)–(4,4); cell (4,3) adj (5,3)=ROAD A → seeds A network.
   //   Power B: plant (9,2)–(10,3); cell (9,3) adj (8,3)=ROAD B → seeds B.
@@ -1585,11 +1585,11 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
   //   Water (positive): (7,3) is ROAD (gap filled); same tower waters full (5,3)→(8,3) row.
 
   it('(d-neg) merge water gate — one unwatered candidate: no merge (asserts unconditionally)', () => {
-    // NEGATIVE: two BUILT-OUT lots sit on two road components that share no orthogonal ROAD
+    // NEGATIVE: two FULLY GROWN lots sit on two road components that share no orthogonal ROAD
     // chain, and only the western one has a water source — water is the sole variable. Both
     // probes are at ZONE_MAX_LEVEL, at density 1 (maxDensityForLot for lots one tile deep) and
-    // carry a structureRect that already fills their 1-deep lot, so every rung of canMerge's
-    // built-out gate is satisfied. Everything else (power, all four coverages, land value ≥
+    // carry a structureRect that already fills their 1-deep lot, so both are
+    // fully grown. Everything else (power, all four coverages, land value ≥
     // LEVEL_THRESHOLDS[5], reachable jobs) is satisfied on BOTH sides too, so neither probe can
     // be frozen by the abandonment sweep and make "no merge" true for the wrong reason.
     //
@@ -1665,7 +1665,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     })).toBe(true);
 
     // Each probe has the density cap of its lot, and the structureRects already
-    // fill the 1-deep lots, so both are BUILT OUT — canMerge accepts the pair (asserted below) and
+    // fill the 1-deep lots, so both are fully grown and fit together (asserted below), and
     // the water gate is the only thing left that can block them.
     const okA = map.getBuildings().addExistingBuilding({
       id: 0, type: 'residential',
@@ -1703,7 +1703,8 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     }
     const [a, b] = [0, 1].map((id) => map.getBuildings().getBuilding(id)!);
     expect([a, b].map(buildingCapacity)).toEqual([70, 35]);
-    expect(canMerge(a, b, world.getDemand())).toBe(true);
+    expect([a, b].every((one) => mayJoin(one, world.getDemand()))).toBe(true);
+    expect(joinOn({ x: 11, y: 4, w: 3, h: 1 }, new Set([a, b]), world)).toMatchObject({ addsFloor: false });
     // 240 jobs on A, 70 of them filled by probe A's workers; probe B's 35 reach none.
     expect(world.getLaborMarket().getReachableUnfilledJobs()).toBe(170);
     expect(world.getLaborMarket().getUnemployed()).toBe(35);
@@ -1734,7 +1735,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
 
   it('(d-pos) merge water gate — both candidates watered: merge succeeds (asserts unconditionally)', () => {
     // POSITIVE: (7,3) is now ROAD (gap filled) → A+B connected → tower waters both → merge fires.
-    // Taller/wider (16×12) so the built-out merge candidates can be fully served (not abandoned)
+    // Taller/wider (16×12) so the merge candidates can be fully served (not abandoned)
     // via stations hung off a full-width frontage road, with jobs from a bank that fronts that
     // SAME road — leaving water the sole merge variable. Both probe anchors read 0.933 at seed
     // and still 0.933 through the single growth tick this test runs, because land value is only
@@ -1768,7 +1769,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
 
     const cooldown = GROWTH_COOLDOWN_INTERVALS;
     // Jobs bank: five level-4 commercials on GRASS at y=4, frontage 'N' onto the shared y=3
-    // road, so their jobs are reachable from both probes' access nodes. The two BUILT-OUT probes
+    // road, so their jobs are reachable from both probes' access nodes. The two FULLY GROWN probes
     // supply 100 + 35 = 135 workers and every job is reachable, so a bank of J jobs leaves
     // employed = min(135, J): J must exceed 135 just to zero out unemployment and let the 0.1
     // migration floor hold residential demand positive at all. Each bank lot is 1 wide × 3 deep
@@ -1789,7 +1790,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     }
 
     // Each probe has the density cap of its lot, and the structureRects already
-    // fill the 1-deep lots, so both are BUILT OUT — every rung of canMerge's built-out gate passes
+    // fill the 1-deep lots, so both are fully grown
     // and water is the only variable left.
     const okA = map.getBuildings().addExistingBuilding({
       id: 0, type: 'residential',

@@ -73,11 +73,11 @@ describe('happiness moves migration', () => {
     servicedTown(world, 7);
     run(world, 600);
     const before = world.getHappiness();
-    executeClick(Tool.BULLDOZE, { x: 7, y: 7 }, world);
+    executeClick(Tool.BULLDOZE, { x: 9, y: 7 }, world);
     run(world, 16);
     expect(derelicts(world)).toBeGreaterThan(0);
     expect(world.getHappiness()).toBeLessThan(before - 0.1);
-    place(world, Tool.POLICE_STATION, 7, 7);
+    place(world, Tool.FIRE_STATION, 9, 7);
     run(world, 16);
     expect(world.getHappiness()).toBeGreaterThan(before - 0.05);
   });

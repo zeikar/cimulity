@@ -70,6 +70,10 @@ export function contains({ x, y, w, h }: Rect, at: { x: number; y: number }): bo
   return at.x >= x && at.x < x + w && at.y >= y && at.y < y + h;
 }
 
+export function containsRect({ x, y, w, h }: Rect, inner: Rect): boolean {
+  return inner.x >= x && inner.y >= y && inner.x + inner.w <= x + w && inner.y + inner.h <= y + h;
+}
+
 /** What is left of a lot when it loses the row of `cut` and all land behind it. */
 export function lotInFrontOf({ x, y, w, h }: Rect, frontage: Frontage, cut: { x: number; y: number }): Rect {
   switch (frontage) {

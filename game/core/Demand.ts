@@ -51,8 +51,8 @@ export const COMMERCIAL_CAPACITY_SHARE = 0.25;
 // GROWTH_DEMAND_THRESHOLD (so the R gates stay open when balanced) and DENSITY_DEMAND_THRESHOLD (so
 // migration alone can never densify, except near a central station, where World.tick accepts any
 // demand above GROWTH_DEMAND_THRESHOLD); set at the low end, so a balanced city shows little demand.
-// Merges are deliberately outside that band: canMerge keys on built-out parcels and accepts
-// this floor, so a balanced city still consolidates land.
+// Merges are deliberately outside that band, unless they build over a yard: mayJoin takes fully grown
+// buildings on this floor, so a balanced city still consolidates land.
 export const MIGRATION_PRESSURE = 0.1;
 
 // The unemployment rate at which in-migration stops entirely — Micropolis's
@@ -69,7 +69,7 @@ export const MIGRATION_UNEMPLOYMENT_CUTOFF = 0.2;
 // counterpart for commercial and industrial. Must stay strictly between GROWTH_DEMAND_THRESHOLD
 // (so the C/I spawn/level-up gates stay open when balanced) and the smaller of DENSITY_DEMAND_BAR's
 // C and I entries (so the floor alone can never densify outside a central station's reach — it can
-// still merge a built-out pair, by design); today COMMERCIAL_JOB_SHARE's even split makes both entries equal at 0.1875, comfortably
+// still merge fully grown neighbours, by design); today COMMERCIAL_JOB_SHARE's even split makes both entries equal at 0.1875, comfortably
 // above 0.1. Demand.test.ts's constants test pins that inequality, so a future COMMERCIAL_JOB_SHARE
 // change fails a test instead of silently invalidating this comment. Set at the low end, like
 // MIGRATION_PRESSURE. Shared unsplit by C and I: laborMarket.ts pools their jobs as interchangeable,
@@ -80,7 +80,7 @@ export const WORKPLACE_PRESSURE = 0.1;
 // and "build homes" is the only correct instruction. A gate opener, not a pacing knob.
 export const BOOTSTRAP_RESIDENTIAL_DEMAND = 1;
 
-// Gate for spawn, level-up, and — now that consolidation keys on built-out parcels — merge. Zero is
+// Gate for spawn, level-up, and — now that consolidation keys on fully grown buildings — merge. Zero is
 // the anchor, not the absence of one: the deadband already encodes "balanced", so a strictly
 // positive reading is either an imbalance beyond DEADBAND_RATE or live in-migration.
 export const GROWTH_DEMAND_THRESHOLD = 0;

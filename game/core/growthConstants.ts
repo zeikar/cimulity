@@ -41,7 +41,7 @@ export const POPULATION_PER_LEVEL = 10;
  */
 export const POPULATION_PER_TILE_LEVEL = POPULATION_PER_LEVEL / 2;
 
-/** Longest side of what two neighbours build when they join. A saved building that is larger stays as it is. */
+/** Longest side of what neighbours build when they join. A saved building that is larger stays as it is. */
 export const JOINED_MAX_TILES = 3;
 
 export function stagger(id: number): number {

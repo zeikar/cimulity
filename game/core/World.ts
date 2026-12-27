@@ -33,13 +33,12 @@ import {
   extendStructureToward,
   isUnderSupported,
   lotOf,
-  pickFrontage,
 } from './zoneGrowth';
-import { exactUnion, lotBboxOf } from './buildingFootprint';
+import { lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, isHomeTurn, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { homeCooldown, migrationPace } from './migrationPace';
-import { isImpossible, maxDensityForLot } from './landAllowance';
-import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
+import { maxDensityForLot } from './landAllowance';
+import { joinOn, mayJoin, plotsOf } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
 import { workingAirports } from './airport';
@@ -1575,6 +1574,14 @@ export class World {
 
       this.markDemandDirty();
       const demandVec = this.getDemand();
+      // More floor on the same land: demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
+      // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
+      // enough; so it is for industry within a harbour's reach, and for all shops once an airport works.
+      // These relax this one condition and no other.
+      const isFloorWanted = (type: BuildingType, { x, y }: { x: number; y: number }) =>
+        demandVec[type] >= DENSITY_DEMAND_BAR[type] ||
+        (demandVec[type] > GROWTH_DEMAND_THRESHOLD &&
+          (isDowntown(this.structures, x, y) || (type === 'industrial' && isNear(harbours, x, y)) || (type === 'commercial' && hasAirport)));
 
       // Every lot is measured anew: it gives up land beside a street that is not its own, also when that street is new,
       // and takes free land behind it, also when that was zoned later.
@@ -1637,7 +1644,7 @@ export class World {
         if (!hasFrontageRoadAccess(existing, this)) continue;
         if (!isBuildingPowered(existing, pw)) continue;
 
-        // Every wait below and in canMerge reads this age. The tax sets how fast it builds up, not how long the wait is:
+        // Every wait below and in mayJoin reads this age. The tax sets how fast it builds up, not how long the wait is:
         // with a shorter wait one month of Low would set free all the growth that months of High had held back.
         existing.age += ageStep(this.taxRate, this.tickCount / ZONE_GROWTH_INTERVAL);
 
@@ -1681,7 +1688,7 @@ export class World {
         const growthGate = canGrow && demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD && landValue >= threshold && existing.age >= cooldown && isBuildingWatered(existing, wm) && isAnchorCovered(door, svc) && isFireAnchorCovered(door, fireSvc) && isHospitalAnchorCovered(door, hospitalSvc) && isSchoolAnchorCovered(door, schoolSvc);
 
         if (canExtendStructure(existing.structureRect, lot, existing.frontage)) {
-          // Branch B' — structure-grow, at ANY level: two that join are at the last level already,
+          // Branch B' — structure-grow, at ANY level: those that join are at the last level already,
           // and the wider lot lets the new building grow deeper (structureDepthCap).
           if (growthGate) {
             const grown = extendStructureToward(existing.structureRect, lot, existing.frontage);
@@ -1723,18 +1730,11 @@ export class World {
           // The land sets the tier ceiling (`landAllowance`): assembling land, not waiting, unlocks
           // the top tier. This gate blocks INCREASES only. A High building can stand above the
           // ceiling in a city saved before these steps, or when the land behind it goes to a new
-          // street; it stays as it is, counts as built out and may still merge.
+          // street; it stays as it is and may still merge.
           // Density is a growth rung too, so it shares the freeze for want of money or power (`canGrow`).
-          // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
-          // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
-          // enough; so it is for industry within a harbour's reach, and for all shops once an airport works.
-          // These relax this one condition and no other.
           if (
             canGrow &&
-            (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
-              (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
-                (isDowntown(this.structures, door.x, door.y) || (existing.type === 'industrial' && isNear(harbours, door.x, door.y)) ||
-                  (existing.type === 'commercial' && hasAirport)))) &&
+            isFloorWanted(existing.type, door) &&
             landValue >= landValueNeeded(existing.type, ZONE_MAX_LEVEL) &&
             existing.age >= DENSITY_COOLDOWN_INTERVALS &&
             existing.density < maxDensityForLot(lot, existing.frontage) &&
@@ -1754,50 +1754,35 @@ export class World {
         }
       }
 
-      // Branch B'' (merge): any two neighbours that make a rectangle become one building.
-      // Multiple disjoint pairs may merge in a single growth tick — `usedThisTick`
-      // ensures each building participates in at most one merge.
+      // Branch B'' (merge): fully grown neighbours whose lots fill a rectangle become one building, the largest first.
       // A merge is densification — only an assembled lot reaches the top density tier
       // (`landAllowance`) — so it shares that freeze with the other rungs.
       if (canGrow) {
-        // Checked once per building, not once per pair: no merge below changes any of these.
-        const candidates = [...buildings.iterBuildings()].filter((b) =>
+        // No merge below changes any of these for another building.
+        const ready = new Set([...buildings.iterBuildings()].filter((b) =>
           !frozenThisTick.has(b.id) && // derelict / just-re-occupied — no merge this tick
-          isBuiltOut(b) &&
+          mayJoin(b, demandVec) &&
           hasFrontageRoadAccess(b, this) &&
           isBuildingPowered(b, pw) &&
-          isBuildingWatered(b, wm));
-        const usedThisTick = new Set<number>();
-        for (let i = 0; i < candidates.length; i++) {
-          const a = candidates[i];
-          if (usedThisTick.has(a.id)) continue;
-          for (let j = i + 1; j < candidates.length; j++) {
-            const b = candidates[j];
-            if (usedThisTick.has(b.id)) continue;
-            if (!canMerge(a, b, demandVec)) continue;
-
-            const lot = exactUnion(lotBboxOf(a.footprint), lotBboxOf(b.footprint))!;
-            const shape = mergedBuildingShape(a, b, a.frontage === b.frontage ? a.frontage : pickFrontage(lot, this)!);
-            // The new street corner can lie in a worse place than either old one, and the lot be too narrow along its new street for High.
-            if (isImpossible(shape.density, lot, shape.frontage)) continue;
-            const door = doorOf(shape);
-            if (isUnderSupported(shape.type, shape.level, lv.getValueBeforeLosses(door.x, door.y))) continue;
-            buildings.removeBuilding(a.id);
+          isBuildingWatered(b, wm)));
+        for (const plot of plotsOf(ready)) {
+          const joined = joinOn(plot, ready, this);
+          if (joined === null) continue;
+          const { group, shape, addsFloor } = joined;
+          const door = doorOf(shape);
+          if (addsFloor && !isFloorWanted(shape.type, door)) continue;
+          // The new street corner can lie in a worse place than any of the old ones.
+          if (isUnderSupported(shape.type, shape.level, lv.getValueBeforeLosses(door.x, door.y))) continue;
+          for (const b of group) {
             buildings.removeBuilding(b.id);
-            const merged = buildings.addBuilding(shape);
-            if (merged === null) {
-              throw new Error(
-                `merge invariant violated: addBuilding(merged) returned null for ` +
-                `a=${a.id} b=${b.id}`,
-              );
-            }
-
-            usedThisTick.add(a.id);
-            usedThisTick.add(b.id);
-            changedBuildingIds.push(a.id, b.id, merged.id);
-            for (const c of merged.footprint) changedTiles.push({ x: c.x, y: c.y });
-            break; // a is used; move to next i
+            ready.delete(b);
           }
+          const merged = buildings.addBuilding(shape);
+          if (merged === null) {
+            throw new Error(`merge invariant violated: addBuilding returned null for ${group.map(({ id }) => id).join()}`);
+          }
+          changedBuildingIds.push(...group.map(({ id }) => id), merged.id);
+          changedTiles.push(...merged.footprint);
         }
       }
 

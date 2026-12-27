@@ -3,7 +3,7 @@
  * Pure rules; ToolActions enforces them and the interface shows how far the city is.
  *
  * Both count people and not a share or a number of buildings, so that a city that grows never loses what it has earned while
- * its player saves for the price: new homes push a share down, and two skyscrapers that merge are one.
+ * its player saves for the price: new homes push a share down, and skyscrapers that merge are one.
  */
 
 import { doorOf, isSkyscraper } from './Building';

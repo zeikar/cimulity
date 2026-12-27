@@ -154,15 +154,18 @@ function landValueHint(info: TileInfo, { type, land, roomForShop }: TileBuilding
 
 /** The first thing in the way of the next step. */
 function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: number): TileText['lines'][number] {
-  const { type, level, density, allowed, abandoned, besideRoad, largest, blockers } = building;
+  const { type, level, density, allowed, abandoned, besideRoad, largest, joins, blockers } = building;
   const warn = (text: string) => ({ tone: 'warn' as const, text });
   const plain = (text: string) => ({ tone: 'plain' as const, text });
+  // Joining asks for less than the next step in density, so it can come while that is held back.
+  const mayJoin = joins && !blockers.includes('demand') ? ' It can already join fully grown neighbours of the same zone, if their lots together fill a rectangle.' : '';
+  const held = joins ? 'Not getting denser' : 'Not growing';
   // Without power it also pays less, so that comes first, and a fully grown building must say it too.
   switch (abandoned || info.powered ? blockers[0] : 'power') {
     case undefined: return { tone: 'good', text: 'Growing. The next step comes by itself.' };
     case 'abandoned': return warn(`Abandoned. Level ${level} needs ${neededPercent(landValueNeeded(type, level))} land value. It fills again when the value recovers.`);
     // The rule, not whether this one will join: its neighbours can have joined into other shapes.
-    case 'full': return plain(largest ? 'Fully grown. It is as large as buildings get.' : `Fully grown. Two fully grown neighbours of the same zone can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if the buildings make a rectangle and their lots do too.${density === 2 || allowed.density === 2 ? '' : ` On land of ${HIGH_LAND} it can ${type === 'commercial' ? 'become a skyscraper' : 'grow to High density'}.`}`);
+    case 'full': return plain(largest ? 'Fully grown. It is as large as buildings get.' : `Fully grown. With fully grown neighbours of the same zone it can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if their lots together fill a rectangle.${density === 2 || allowed.density === 2 ? '' : ` On land of ${HIGH_LAND} it can ${type === 'commercial' ? 'become a skyscraper' : 'grow to High density'}.`}`);
     case 'road': return warn('Not growing. It has no road in front.');
     case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
     case 'shortage': return warn('Not growing. The city is short of power: it needs another plant beside a road.');
@@ -175,16 +178,16 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     case 'fire':
     case 'hospital':
     case 'school':
-      return warn(`Not growing. Needs more ${listNames(SERVICES.filter((service) => blockers.includes(service)).map((service) => SERVICE_NAMES[service]))} cover.`);
+      return warn(`${held}. Needs more ${listNames(SERVICES.filter((service) => blockers.includes(service)).map((service) => SERVICE_NAMES[service]))} cover.${mayJoin}`);
     case 'land-value': {
       const needed = landValueForNextStep(type, level);
-      return warn(`Not growing. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, building, needed, milestone)}`);
+      return warn(`${held}. ${level < ZONE_MAX_LEVEL ? `Level ${level + 1}` : 'It'} needs ${neededPercent(needed)} land value. ${landValueHint(info, building, needed, milestone)}${mayJoin}`);
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
     case 'density-demand': {
       const airport = type === 'commercial' && toolLockedUntil(Tool.AIRPORT, milestone) === null ? ', or once the city has a working Airport' : '';
       const near = ['a Central Station', ...(toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ['the Sky Tower'] : []), ...(type === 'industrial' ? ['a Harbour'] : [])];
-      return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}${airport}.${isSkyscraper({ type, density: allowed.density }) ? ' At High density it is a skyscraper.' : ''}`);
+      return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}${airport}.${isSkyscraper({ type, density: allowed.density }) ? ' At High density it is a skyscraper.' : ''}${mayJoin}`);
     }
   }
 }
@@ -193,7 +196,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
   const { type, level, density, land, allowed, abandoned, tax, upkeep, blockers } = building;
   const needed = abandoned ? landValueNeeded(type, level) : landValueForNextStep(type, level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
-  // A fully grown building can still merge with the next one, which takes power and water, but no service and
+  // A fully grown building can still merge with its neighbours, which takes power and water, but no service and
   // no land value. What would empty it is the land value before its losses, which is not the one shown.
   const full = blockers[0] === 'full';
   const graded = (label: string, share: number, passed: boolean): TileCheck => ({ label, value: percentDown(share), passed: full ? null : passed });

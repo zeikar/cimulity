@@ -1,6 +1,8 @@
 /**
  * Why a building does not take its next growth step, most fundamental reason first. Read-only: World.tick
  * keeps its own gates, and growthBlockers.test.ts plays whole cities to prove that the two agree.
+ * Joining is not a step of one building (mergePolicy.ts): it can come when the building is 'full', and before that while
+ * its density waits for high demand, land value or a service, which joining does not need.
  */
 
 import { doorOf } from './Building';

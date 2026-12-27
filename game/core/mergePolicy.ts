@@ -1,81 +1,107 @@
 import type { Building } from './Building';
-import type { Frontage } from './buildingFootprint';
-import { exactUnion, lotBboxOf } from './buildingFootprint';
+import type { Frontage, Rect } from './buildingFootprint';
+import { containsRect, lotBboxOf } from './buildingFootprint';
 import type { DemandVector } from './Demand';
 import { GROWTH_DEMAND_THRESHOLD } from './Demand';
 import { GROWTH_COOLDOWN_INTERVALS, JOINED_MAX_TILES, stagger, ZONE_MAX_LEVEL } from './growthConstants';
-import { maxDensityForLot } from './landAllowance';
-import { canExtendStructure, footprintCells, structureRectFillsLotDepth } from './zoneGrowth';
+import { isImpossible, maxDensityForLot } from './landAllowance';
+import type { World } from './World';
+import { LOT_MAX_DEPTH, canExtendStructure, footprintCells, pickFrontage } from './zoneGrowth';
 
-/** At the last level, at least as dense as its lot allows, and out of room: joining is the only step left. */
-export function isBuiltOut({ level, density, structureRect, footprint, frontage }: Building): boolean {
+/** Whether a building has the level and the size to join its neighbours; the tile panel asks for this alone. */
+export function isGrownToJoin({ level, density, structureRect, footprint, frontage }: Building): boolean {
   if (level < ZONE_MAX_LEVEL) return false;
   const lot = lotBboxOf(footprint);
-  return density >= maxDensityForLot(lot, frontage) && !canExtendStructure(structureRect, lot, frontage);
+  // Land comes first and density after it. But what already has land for High is a tower before it joins again, or a
+  // district would be 3 by 3 tiles everywhere before one of them stood.
+  if (density < 2 && maxDensityForLot(lot, frontage) === 2) return false;
+  return !canExtendStructure(structureRect, lot, frontage);
 }
 
-// Lot consolidation is the LAST redevelopment rung, not a response to a demand spike: a pair
-// merges only once BOTH parcels are built out. Growing in place is therefore always preferred over
-// assembling land, and demand only has to be positive, because a parcel that has exhausted every
-// cheaper way to grow has nothing left to answer demand with. The previous spike gate keyed the
-// rung on DENSITY_DEMAND_THRESHOLD instead, which froze built-out parcels in any city whose demand
-// sat at the external floor.
-//
-// No `abandoned` gate here by design: capacity is occupancy-independent (buildingCapacity
-// never reads the flag), so the merge caller is what has to keep a derelict building out of
-// the pool — and it already does. World.ts's abandonment sweep adds every building abandoned
-// at sweep entry to `frozenThisTick`, and the merge loop skips frozen buildings before ever
-// calling canMerge. A derelict pair therefore never reaches this function.
-//
-// Whether the land at the new street corner carries the result is not asked here either: World.tick
-// asks it, because it needs the land value.
-export function canMerge(
-  a: Building,
-  b: Building,
-  demand: DemandVector,
-): boolean {
-  if (a.id === b.id) return false;
-  if (a.type !== b.type) return false;
-  if (!isBuiltOut(a) || !isBuiltOut(b)) return false;
-  if (demand[a.type] <= GROWTH_DEMAND_THRESHOLD) return false;
-  if (
-    a.age < GROWTH_COOLDOWN_INTERVALS + stagger(a.id) ||
-    b.age < GROWTH_COOLDOWN_INTERVALS + stagger(b.id)
-  ) return false;
-
-  // Both the lots and what is built on them must make a rectangle without a gap: a gap between the
-  // two buildings would become floor space that nobody built.
-  const aLot = lotBboxOf(a.footprint);
-  const bLot = lotBboxOf(b.footprint);
-  const built = exactUnion(a.structureRect, b.structureRect);
-  if (exactUnion(aLot, bLot) === null || built === null) return false;
-  if (built.w > JOINED_MAX_TILES || built.h > JOINED_MAX_TILES) return false;
-
-  // Side by side in a row a yard may stay behind both. Back to back or round a corner it would lie
-  // at the street or between them.
-  return a.frontage === b.frontage || (
-    structureRectFillsLotDepth(a.structureRect, aLot, a.frontage) &&
-    structureRectFillsLotDepth(b.structureRect, bLot, b.frontage)
-  );
+/**
+ * Whether a building may join its neighbours, as far as it alone decides: it is fully grown and has waited. A derelict one
+ * is kept out by World.tick, which knows who was derelict when the pass began.
+ *
+ * Demand only has to be positive: who has no cheaper way left to grow has nothing else to answer it with, and a balanced
+ * city never has more.
+ */
+export function mayJoin(building: Building, demand: DemandVector): boolean {
+  return demand[building.type] > GROWTH_DEMAND_THRESHOLD && building.age >= GROWTH_COOLDOWN_INTERVALS + stagger(building.id) && isGrownToJoin(building);
 }
 
-/** `frontage`: the street side of the merged lot. Two that face different ways have none in common, so the caller picks it. */
-export function mergedBuildingShape(a: Building, b: Building, frontage: Frontage = a.frontage): Omit<Building, 'id'> {
-  const mergedLot = exactUnion(lotBboxOf(a.footprint), lotBboxOf(b.footprint))!;
+const SIDES = Array.from({ length: LOT_MAX_DEPTH }, (_, i) => i + 1);
+/** Width and height of all land for two or more: the largest first, and of equal ones the narrower. */
+const PLOT_SIZES = SIDES.flatMap((w) => SIDES.map((h) => ({ w, h }))).filter(({ w, h }) => w * h > 1).sort((a, b) => b.w * b.h - a.w * a.h);
 
+/**
+ * All land on which some of `ready` could stand, size by size, and each size from north to south, then west to east.
+ * So a pass depends on the map alone, not on which building came first.
+ */
+export function* plotsOf(ready: Iterable<Building>): Generator<Rect> {
+  const corners = [...ready].map(({ anchor }) => anchor).sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const size of PLOT_SIZES) for (const { x, y } of corners) yield { x, y, ...size };
+}
+
+/** The buildings of `ready` whose lots fill `plot` exactly, if there are two or more and all of one use. */
+function groupOn(plot: Rect, ready: ReadonlySet<Building>, world: World): Building[] | null {
+  const buildings = world.getMap().getBuildings();
+  const group = new Set<Building>();
+  let type: Building['type'] | null = null;
+  for (let y = plot.y; y < plot.y + plot.h; y++) {
+    for (let x = plot.x; x < plot.x + plot.w; x++) {
+      const building = buildings.getBuildingAt(x, y);
+      if (building === null || !ready.has(building)) return null;
+      if (group.has(building)) continue;
+      if (building.type !== (type ??= building.type) || !containsRect(plot, lotBboxOf(building.footprint))) return null;
+      group.add(building);
+    }
+  }
+  return group.size > 1 ? [...group] : null;
+}
+
+/** The smallest rectangle round `stood` that touches the street over the whole width of `plot`. */
+function builtOn({ x, y, w, h }: Rect, frontage: Frontage, stood: readonly Rect[]): Rect {
+  switch (frontage) {
+    case 'N': return { x, y, w, h: Math.max(...stood.map((one) => one.y + one.h)) - y };
+    case 'W': return { x, y, w: Math.max(...stood.map((one) => one.x + one.w)) - x, h };
+    case 'S': {
+      const top = Math.min(...stood.map((one) => one.y));
+      return { x, y: top, w, h: y + h - top };
+    }
+    case 'E': {
+      const left = Math.min(...stood.map((one) => one.x));
+      return { x: left, y, w: x + w - left, h };
+    }
+  }
+}
+
+export interface Joined {
+  readonly group: readonly Building[];
+  readonly shape: Omit<Building, 'id'>;
+  /** It builds over a yard, so it has more floor than the group had. */
+  readonly addsFloor: boolean;
+}
+
+/**
+ * What `plot` would carry if the buildings of `ready` on it became one, or null if they cannot. Whether demand is enough
+ * where it adds floor, and whether the land at the new street corner carries the level, is asked by World.tick.
+ */
+export function joinOn(plot: Rect, ready: ReadonlySet<Building>, world: World): Joined | null {
+  const group = groupOn(plot, ready, world);
+  if (group === null) return null;
+  const [first] = group;
+  // Each has a road in front, so that the plot has one too.
+  const frontage = group.every((one) => one.frontage === first.frontage) ? first.frontage : pickFrontage(plot, world)!;
+  const structureRect = builtOn(plot, frontage, group.map((one) => one.structureRect));
+  // The highest of the group, so that nobody is lost.
+  const density = Math.max(...group.map((one) => one.density)) as Building['density'];
+  if (structureRect.w > JOINED_MAX_TILES || structureRect.h > JOINED_MAX_TILES || isImpossible(density, plot, frontage)) return null;
   return {
-    type: a.type,
-    footprint: footprintCells(mergedLot),
-    anchor: { x: mergedLot.x, y: mergedLot.y },
-    // canMerge lets only two at ZONE_MAX_LEVEL through, so this picks no side.
-    level: Math.max(a.level, b.level),
-    // Two on lots of different size can come at different tiers. The higher one keeps the people
-    // from getting fewer. A pair of equal tier waits out DENSITY_COOLDOWN_INTERVALS before it gets
-    // to the tier that its new lot allows.
-    density: Math.max(a.density, b.density) as 0 | 1 | 2,
-    age: 0,
-    abandoned: false,
-    frontage,
-    structureRect: exactUnion(a.structureRect, b.structureRect)!,
+    group,
+    shape: {
+      type: first.type, footprint: footprintCells(plot), anchor: { x: plot.x, y: plot.y }, level: ZONE_MAX_LEVEL, density,
+      age: 0, abandoned: false, frontage, structureRect,
+    },
+    addsFloor: structureRect.w * structureRect.h > group.reduce((sum, one) => sum + one.structureRect.w * one.structureRect.h, 0),
   };
 }

@@ -5,6 +5,7 @@ import type { Building, BuildingType } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
 import { lotBboxOf } from './buildingFootprint';
 import { buildingCapacity } from './buildingCapacity';
+import { DENSITY_DEMAND_BAR } from './Demand';
 import { GROWTH_COOLDOWN_INTERVALS, HOME_TURNS, ZONE_MAX_LEVEL } from './growthConstants';
 import { maxDensityForLot } from './landAllowance';
 import { classifyEmptyZoneSpawnBlock, footprintCells, lotOf, structureDepth } from './zoneGrowth';
@@ -345,7 +346,7 @@ describe('density', () => {
 describe('joining', () => {
   const READY = { level: ZONE_MAX_LEVEL, density: 1, age: GROWTH_COOLDOWN_INTERVALS + 6 } as const;
 
-  /** Lets one growth pass join two built-out houses and returns the buildings left. */
+  /** Lets one growth pass join two fully grown houses and returns the buildings left. */
   function join(rows: string[], a: [Rect, Frontage, Partial<Building>?], b: [Rect, Frontage, Partial<Building>?]) {
     const world = draw(rows);
     serveFully(world);
@@ -374,15 +375,61 @@ describe('joining', () => {
     expect(world.getMap().getBuildings().getBuilding(merged.id)).toMatchObject({ level: ZONE_MAX_LEVEL, abandoned: false });
   });
 
-  it.each([
-    ['with a yard between them', [{ x: 1, y: 1, w: 1, h: 1 }, 'N'], [{ x: 1, y: 2, w: 1, h: 4 }, 'S', { structureRect: { x: 1, y: 4, w: 1, h: 2 } }]],
-    ['that would be longer than 3', [{ x: 1, y: 1, w: 1, h: 2 }, 'N'], [{ x: 1, y: 3, w: 1, h: 2 }, 'S']],
-  ] as const)('leaves two back to back %s', (_, a, b) => {
-    const [[lotA, sideA], [lotB, sideB, opts]] = [a, b as readonly [Rect, Frontage, Partial<Building>?]];
-    const end = lotB.y + lotB.h;
-    const { world } = join(['###', ...Array(end - 1).fill('.r.'), '###'], [lotA, sideA], [lotB, sideB, opts]);
+  it('leaves two back to back that would be longer than 3', () => {
+    const { world } = join(['###', ...Array(4).fill('.r.'), '###'], [{ x: 1, y: 1, w: 1, h: 2 }, 'N'], [{ x: 1, y: 3, w: 1, h: 2 }, 'S']);
     passes(world, 1);
     expect(buildingsOf(world)).toHaveLength(2);
+  });
+
+  it('builds over a yard only where a building could get denser, and without one on any demand', () => {
+    /** Two homes side by side on 3 by 2 tiles: how many there are after one pass. */
+    const left = (yard: boolean, demand: number, station: boolean) => {
+      const { world } = join(['#####', '.rrr.', '.rrr.'],
+        [{ x: 1, y: 1, w: 1, h: 2 }, 'N', yard ? { structureRect: { x: 1, y: 1, w: 1, h: 1 } } : {}], [{ x: 2, y: 1, w: 2, h: 2 }, 'N']);
+      if (station) world.getStructureMap().addStructure({ type: 'central_station', anchor: { x: 8, y: 1 }, footprint: footprintCells({ x: 8, y: 1, w: 2, h: 2 }) });
+      vi.spyOn(world, 'getDemand').mockReturnValue({ residential: demand, commercial: 0, industrial: 0 });
+      passes(world, 1);
+      return buildingsOf(world).length;
+    };
+    const bar = DENSITY_DEMAND_BAR.residential;
+    expect([left(true, bar, false), left(true, bar - 0.01, false), left(true, 0.01, true), left(true, 0, true)]).toEqual([1, 2, 1, 2]);
+    expect([left(false, 0.01, false), left(false, 0, false)]).toEqual([1, 2]);
+  });
+
+  it('gives the same city whatever the order of the buildings, and takes the largest land first', () => {
+    // A corner of a block: 4 on 3 by 2 tiles, or as pairs first E below A and B beside C.
+    const lots: [Rect, Frontage, Rect][] = [
+      [{ x: 1, y: 1, w: 1, h: 1 }, 'N', { x: 1, y: 1, w: 1, h: 1 }], [{ x: 2, y: 1, w: 1, h: 2 }, 'N', { x: 2, y: 1, w: 1, h: 1 }],
+      [{ x: 3, y: 1, w: 1, h: 2 }, 'N', { x: 3, y: 1, w: 1, h: 1 }], [{ x: 1, y: 2, w: 1, h: 1 }, 'W', { x: 1, y: 2, w: 1, h: 1 }],
+    ];
+    for (const order of [lots, [...lots].reverse(), [lots[1], lots[3], lots[0], lots[2]]]) {
+      const world = draw(['#####', '#rrr.', '#rrr.', '#....']);
+      serveFully(world);
+      for (const [lot, side, structureRect] of order) putBuilding(world, lot, side, { ...READY, structureRect });
+      passes(world, 1);
+      expect(buildingsOf(world)).toMatchObject([{ frontage: 'N', structureRect: { x: 1, y: 1, w: 3, h: 2 } }]);
+      // Nothing more in the same pass, and a tower before anything else.
+      expect(buildingsOf(world)[0]).toMatchObject({ age: 0, density: 1 });
+      passes(world, 24);
+      expect(buildingsOf(world)[0].density).toBe(2);
+    }
+  });
+
+  it.each([['r', 4], ['r', 5], ['c', 5]])('gets to 3 by 2 tiles in a block %s of %i each way that fills by itself, loses nobody and is not all 3 by 3', (use, side) => {
+    const world = draw(['#'.repeat(side + 2), ...Array(side).fill(`#${use.repeat(side)}#`), '#'.repeat(side + 2)]);
+    serveFully(world);
+    let people = 0;
+    for (let pass = 0; pass < 150; pass++) {
+      passes(world, 1);
+      const now = buildingsOf(world).reduce((sum, b) => sum + buildingCapacity(b), 0);
+      expect(now).toBeGreaterThanOrEqual(people);
+      people = now;
+    }
+    const sizes = buildingsOf(world).map(({ structureRect: { w, h } }) => w * h);
+    expect(buildingsOf(world).filter(({ density }) => density === 2).length).toBeGreaterThan(0);
+    expect(Math.max(...sizes)).toBeGreaterThanOrEqual(6);
+    expect(Math.min(...sizes)).toBeLessThanOrEqual(4);
+    expect(deserializeWorldInto(new World(24, 24, { regenerate: false }), serializeWorld(world))).toBe(true);
   });
 
   it.each([
@@ -440,8 +487,9 @@ describe('a row on one road', () => {
   it.each([1, 2, 3, 4])('reaches the same level and size on all four sides, %i deep', (depth) => {
     const results = (['N', 'S', 'W', 'E'] as const).map((side) => {
       const world = row(side, depth, 'residential');
-      // Demand stays below the bar for density, so that no two of them ever join.
-      vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0.1, commercial: 0, industrial: 0 });
+      // Demand ends once every home is at the last level: they get neither denser nor join.
+      vi.spyOn(world, 'getDemand').mockImplementation(() => (
+        buildingsOf(world).some(({ level }) => level < ZONE_MAX_LEVEL) || buildingsOf(world).length < 6 ? { residential: 0.1, commercial: 0, industrial: 0 } : { residential: 0, commercial: 0, industrial: 0 }));
       passes(world, 120);
       return buildingsOf(world).map((b) => [b.frontage === side, b.footprint.length, b.level, structureDepth(b.structureRect, side)].join());
     });
@@ -499,7 +547,7 @@ describe('a saved city with skyscrapers on land that is now too small for them',
       before = people();
     }
     // Seven tiles in a row make no fewer than three buildings of at most three tiles.
-    expect(buildingsOf(world).map(({ footprint }) => footprint.length).sort()).toEqual([1, 3, 3]);
+    expect(buildingsOf(world).map(({ footprint }) => footprint.length).sort()).toEqual([2, 2, 3]);
     expect(deserializeWorldInto(new World(24, 24, { regenerate: false }), serializeWorld(world))).toBe(true);
   });
 });

@@ -260,7 +260,7 @@ export class TileRenderer {
         this.pendingBuildingChanges = [];
         this.syncStale(stale, world);
         for (const site of gone) {
-          // Two that merged stand on until the new one rises from their height.
+          // Those that became one stand on until the new one rises from their height.
           const heir = buildings.getBuildingAt(site.rect.x, site.rect.y);
           const before = heir === null ? undefined : grown.get(heir.id);
           if (before === undefined) this.construction.demolish(site);

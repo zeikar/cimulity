@@ -168,6 +168,7 @@ function town(): World {
 describe('growthBlockers and World.tick agree', () => {
   // The longest wait is 28 growth passes: 14 for the slowest home, doubled by the unhappiest city.
   const LONGEST_WAIT = 32;
+  const STOP_JOINING: ReadonlySet<GrowthBlocker> = new Set(['abandoned', 'road', 'power', 'shortage', 'unpaid', 'water', 'demand']);
 
   /**
    * Lets the city run and compares every building at every growth pass. Returns what happened, because
@@ -178,6 +179,7 @@ describe('growthBlockers and World.tick agree', () => {
     const waited = new Map<number, number>();
     const steps = { level: 0, size: 0, density: 0 };
     const alone = new Set<GrowthBlocker>();
+    let joined = 0;
     for (let i = 0; i < ticks; i++) {
       beforeTick();
       const next = world.getTick() + 1;
@@ -192,7 +194,11 @@ describe('growthBlockers and World.tick agree', () => {
       world.tick();
       for (const { was, blockers } of before) {
         const b = world.getMap().getBuildings().getBuilding(was.id);
-        if (b === null) continue; // merged
+        if (b === null) { // merged
+          joined++;
+          expect(blockers.filter((blocker) => STOP_JOINING.has(blocker)), `building ${was.id} joined at tick ${next}`).toEqual([]);
+          continue;
+        }
         const grew = {
           level: b.level !== was.level,
           size: JSON.stringify(b.structureRect) !== JSON.stringify(was.structureRect),
@@ -206,7 +212,7 @@ describe('growthBlockers and World.tick agree', () => {
         expect(waited.get(b.id)).toBeLessThanOrEqual(LONGEST_WAIT);
       }
     }
-    return { steps, alone };
+    return { steps, alone, joined };
   }
 
   it('in a paid town', () => {
