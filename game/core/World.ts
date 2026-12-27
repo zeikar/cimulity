@@ -42,7 +42,7 @@ import { homeCooldown, migrationPace } from './migrationPace';
 import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
-import { AIRPORT_RADIUS, workingAirports } from './airport';
+import { workingAirports } from './airport';
 import { isNear, workingHarbours } from './harbour';
 import { visitorSpending } from './visitors';
 import { RailMap, splitRiders } from './railway';
@@ -1505,7 +1505,7 @@ export class World {
       const hasPower = !isShort(powerUse(this));
       const canGrow = upkeepFunded && hasPower;
       const harbours = workingHarbours(this, 'harbour');
-      const airports = workingAirports(this);
+      const hasAirport = workingAirports(this).length > 0;
 
       // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
       // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
@@ -1734,14 +1734,14 @@ export class World {
           // Density is a growth rung too, so it shares the freeze for want of money or power (`canGrow`).
           // Demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
           // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
-          // enough, and for industry within a harbour's and shops within an airport's, which is what they are for; they relax this
-          // one condition and no other.
+          // enough; so it is for industry within a harbour's reach, and for all shops once an airport works.
+          // These relax this one condition and no other.
           if (
             canGrow &&
             (demandVec[existing.type] >= DENSITY_DEMAND_BAR[existing.type] ||
               (demandVec[existing.type] > GROWTH_DEMAND_THRESHOLD &&
                 (isDowntown(this.structures, door.x, door.y) || (existing.type === 'industrial' && isNear(harbours, door.x, door.y)) ||
-                  (existing.type === 'commercial' && isNear(airports, door.x, door.y, AIRPORT_RADIUS))))) &&
+                  (existing.type === 'commercial' && hasAirport)))) &&
             landValue >= landValueNeeded(existing.type, ZONE_MAX_LEVEL) &&
             existing.age >= DENSITY_COOLDOWN_INTERVALS &&
             existing.density < maxDensityForLot(lot, existing.frontage) &&

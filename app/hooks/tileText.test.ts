@@ -346,11 +346,11 @@ describe('tileText on everything else', () => {
 
   it('says of an airport what it gives and takes, and names it to shops that wait for demand once it can be built', () => {
     const at = (connected: boolean) => tileText({ ...land, structure: { type: 'airport', connected, rail: null, plant: null, ships: null, visitors: null } }, 4).lines.map(({ text }) => text).join(' ');
-    expect(at(true)).toMatch(/^Within 16 tiles fully grown shops can grow denser on ordinary demand, even into skyscrapers\. Its noise takes land value from homes within 6 tiles, most right beside it\.$/);
+    expect(at(true)).toMatch(/^Fully grown shops in the whole city can grow denser on ordinary demand, even into skyscrapers\. One airport is enough for all\. Its noise takes land value from homes within 6 tiles, most right beside it\.$/);
     expect(at(false)).toMatch(/road/);
     const shop = (milestone: number) => tileText(home(['density-demand'], { type: 'commercial' }), milestone).lines.map(({ text }) => text).join(' ');
     expect(shop(3)).not.toContain('Airport');
-    expect(shop(4)).toContain('an Airport');
+    expect(shop(4)).toContain('or near a Central Station or the Sky Tower, or once the city has a working Airport.');
   });
 
   it('says of a harbour what it gives, and what it still needs', () => {

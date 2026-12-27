@@ -2,7 +2,7 @@
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
-import { AIRPORT_RADIUS, NOISE_RADIUS } from '@/game/core/airport';
+import { NOISE_RADIUS } from '@/game/core/airport';
 import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { VISITOR_SPENDING } from '@/game/core/visitors';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
@@ -91,7 +91,7 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number
   central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
   harbour: () => `Within ${HARBOUR_RADIUS} tiles fully grown industry can grow denser on ordinary demand.`,
   ferry_terminal: () => `Ferries bring visitors, and now and then a cruise ship does. Every month they spend ${VISITOR_SPENDING} for each job in shops with power within ${HARBOUR_RADIUS} tiles. A shop near two terminals counts once.`,
-  airport: () => `Within ${AIRPORT_RADIUS} tiles fully grown shops can grow denser on ordinary demand, even into skyscrapers. Its noise takes land value from homes within ${NOISE_RADIUS} tiles, most right beside it.`,
+  airport: () => `Fully grown shops in the whole city can grow denser on ordinary demand, even into skyscrapers. One airport is enough for all. Its noise takes land value from homes within ${NOISE_RADIUS} tiles, most right beside it.`,
   botanical_garden: () => `Every park in the city reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`,
   sky_tower: () => `Within ${SKY_TOWER_RADIUS} tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.`,
 };
@@ -179,8 +179,9 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     }
     case 'demand': return plain(`Not growing. There is no demand for more ${DEMAND_NOUNS[type]} now.`);
     case 'density-demand': {
-      const near = ['a Central Station', ...(toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ['the Sky Tower'] : []), ...(type === 'industrial' ? ['a Harbour'] : []), ...(type === 'commercial' && toolLockedUntil(Tool.AIRPORT, milestone) === null ? ['an Airport'] : [])];
-      return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
+      const airport = type === 'commercial' && toolLockedUntil(Tool.AIRPORT, milestone) === null ? ', or once the city has a working Airport' : '';
+      const near = ['a Central Station', ...(toolLockedUntil(Tool.SKY_TOWER, milestone) === null ? ['the Sky Tower'] : []), ...(type === 'industrial' ? ['a Harbour'] : [])];
+      return plain(`Fully grown for now. It gets denser when demand is high, or near ${near.slice(0, -1).join(', ')}${near.length > 1 ? ' or ' : ''}${near.at(-1)}${airport}.${isSkyscraper({ type, density: maxDensity }) ? ' At High density it is a skyscraper.' : ''}`);
     }
   }
 }

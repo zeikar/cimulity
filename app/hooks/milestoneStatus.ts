@@ -5,7 +5,6 @@ import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/L
 import { LANDMARKS, PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES, RAIL_FROM, requiredMilestone } from '@/game/core/milestones';
-import { AIRPORT_RADIUS } from '@/game/core/airport';
 import { isHarbour, isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, TERRAIN_COST, leastToStart, structureCost, terrainPrice } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
@@ -53,7 +52,7 @@ const REWARD: readonly string[] = [
   'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them.',
   `Put a park on a garden in the middle of a built-up block. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back.`,
   `Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further one costs three times as much. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare. By the sea a harbour lets industry near it grow denser, and a ferry terminal brings visitors to shops. Tall buildings cost more to serve. Stats now lets you choose the tax: Low for growth, High for money.`,
-  `Earn a landmark and its button appears. The Garden asks for parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents, and then every park reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}. The Sky Tower asks for ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers, and buildings near it grow denser. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations. An airport lets shops within ${AIRPORT_RADIUS} tiles grow denser, but its noise harms homes beside it. Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`,
+  `Earn a landmark and its button appears. The Garden asks for parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents, and then every park reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}. The Sky Tower asks for ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers, and buildings near it grow denser. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations. An airport lets shops in the whole city grow denser, but its noise harms homes beside it. Services now reach ${serviceReach(METROPOLIS)} tiles along the road instead of ${serviceReach(METROPOLIS - 1)}.`,
 ];
 
 export type MilestoneInput = {

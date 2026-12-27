@@ -8,7 +8,7 @@ import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { centralStations, isDowntown } from './downtown';
-import { AIRPORT_RADIUS, workingAirports } from './airport';
+import { workingAirports } from './airport';
 import { isNear, workingHarbours } from './harbour';
 import { amenityScores, noiseScores, parkRadius, plantHarmScores, waterScores, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
@@ -121,9 +121,10 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
       return ofUse(world, compare(world, mine, theirs), type === 'harbour' ? 'industrial' : 'commercial');
     }
     case 'airport': {
-      const [mine, theirs] = [[own], workingAirports(world).filter(({ id }) => id !== own.id)]
-        .map((group): Strength => (x, y) => Number(isNear(group, x, y, AIRPORT_RADIUS)));
-      return { ...ofUse(world, compare(world, mine, theirs), 'commercial'), harmed: landWith(world, noiseScores([own], width, map.getHeight())) };
+      // It serves the shops of the whole city, so a tint on the ground would say nothing.
+      const shops = new Set([...map.getBuildings().iterBuildings()].filter((building) => building.type === 'commercial').map(({ id }) => id));
+      const isFirst = workingAirports(world).every(({ id }) => id === own.id);
+      return { harms: false, gains: [], shared: [], buildings: isFirst ? shops : new Set(), served: isFirst ? new Set() : shops, harmed: landWith(world, noiseScores([own], width, map.getHeight())) };
     }
     case 'power_plant':
     case 'wind_turbine':

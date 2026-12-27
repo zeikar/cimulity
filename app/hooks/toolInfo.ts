@@ -3,7 +3,7 @@
 
 import type { BuildingType } from '@/game/core/Building';
 import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
-import { AIRPORT_RADIUS, NOISE_RADIUS } from '@/game/core/airport';
+import { NOISE_RADIUS } from '@/game/core/airport';
 import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import type { LandmarkProgress } from '@/game/core/landmarks';
@@ -148,7 +148,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`),
   [Tool.HARBOUR]: port(Tool.HARBOUR, 'Harbour', 'Harbour', `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`),
   [Tool.FERRY_TERMINAL]: port(Tool.FERRY_TERMINAL, 'Ferry Terminal', 'Ferry', `Brings visitors to shops within ${HARBOUR_RADIUS} tiles.`),
-  [Tool.AIRPORT]: { ...building(Tool.AIRPORT, 'Airport', () => `Shops within ${AIRPORT_RADIUS} tiles can grow denser.`, () => `Homes within ${NOISE_RADIUS} tiles lose land value.`), group: 'Ports' },
+  [Tool.AIRPORT]: { ...building(Tool.AIRPORT, 'Airport', () => 'Lets shops in the whole city grow denser.', () => `Homes within ${NOISE_RADIUS} tiles lose land value.`), group: 'Ports' },
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),

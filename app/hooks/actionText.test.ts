@@ -56,9 +56,16 @@ describe('stripText', () => {
     expect(removes(['airport'])).toContain('Removes Airport.');
     expect(removes(['airport', 'residential'])).toContain('Removes 2 buildings, an Airport too.');
     const { text, mouseText, touchHint } = stripText(Tool.AIRPORT, { ...NEW, milestone: 4 }, plan(Tool.AIRPORT, { cost: 80_000 }), null)!;
-    expect(text).toBe('Airport 80,000, then 2,000 a month. Shops within 16 tiles can grow denser.');
+    expect(text).toBe('Airport 80,000, then 2,000 a month. Lets shops in the whole city grow denser.');
     expect(mouseText).toBe('Homes within 6 tiles lose land value.');
     expect(`${text} ${touchHint}`.length).toBeLessThanOrEqual(119);
+    const second: Reach = { harms: false, gains: [], shared: [], buildings: new Set(), served: new Set([1, 2]) };
+    const further = (rest: Partial<ActionPlan>) => stripText(Tool.AIRPORT, { ...NEW, milestone: 4 }, plan(Tool.AIRPORT, { cost: 84_500, groundCost: 4_500, ...rest }), null, 'none', second)!.text;
+    expect(further({})).toBe('Airport 84,500 (4,500 for the ground), then 2,000 a month. The shops of the city have one already.');
+    expect(further({ leaves: 1_500 })).toBe('Airport 84,500 (4,500 for the ground), then 2,000 a month. This leaves 1,500. The shops of the city have one already.');
+    expect(further({ leaves: 1_500 }).length).toBeLessThanOrEqual(119);
+    // What stops it from working at all counts more.
+    expect(further({ offRoad: true })).toMatch(/ month\. No road touches it here\.$/);
   });
 
   it('says what a place for a harbour needs', () => {

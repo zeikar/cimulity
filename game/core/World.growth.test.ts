@@ -982,9 +982,9 @@ describe('World.tick() — central station density', () => {
     expect(after(10, true, (world) => { for (let x = 0; x <= 24; x++) world.getTerrain().unsafeSetVertexHeight(x, 17, 1); })).toEqual([0, 0]);
   });
 
-  it('an airport within 16 tiles does it for shops alone, while a road touches it', () => {
+  it('an airport anywhere does it for shops alone, while a road touches it', () => {
     const after = (distance: number, hasRoad = true) => {
-      const size = 32, y = SERVED_C.y + distance;
+      const size = 56, y = SERVED_C.y + distance;
       const world = new World(size, size, { regenerate: false });
       seedServedCluster(world);
       for (const [type, at] of [['industrial', SERVED_I], ['commercial', SERVED_C]] as const) {
@@ -1001,9 +1001,9 @@ describe('World.tick() — central station density', () => {
       for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
       return [SERVED_I, SERVED_C].map((at) => world.getMap().getBuildings().getBuildingAt(at.x, at.y)?.density);
     };
-    expect(after(16)).toEqual([0, 1]);
-    expect(after(17)).toEqual([0, 0]);
-    expect(after(16, false)).toEqual([0, 0]);
+    expect(after(10)).toEqual([0, 1]);
+    expect(after(40)).toEqual([0, 1]);
+    expect(after(10, false)).toEqual([0, 0]);
   });
 
   it('a city around a station densifies and no building ever flips between abandoned and occupied', () => {

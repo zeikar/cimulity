@@ -106,7 +106,7 @@ describe('growthBlockers', () => {
     expect(growthBlockers(world, works)).toEqual(['density-demand']);
   });
 
-  it('asks shops for no more demand near an airport that works, but homes and industry as before', () => {
+  it('asks shops for no more demand in a city with an airport that works, but homes and industry as before', () => {
     const { world, home } = readyHome({ level: 5 });
     vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0.1, commercial: 0.1, industrial: 0.1 });
     const mine = world.getStructureMap().addStructure({ type: 'airport', anchor: { x: 0, y: 0 }, footprint: footprintCells({ x: 0, y: 0, w: 5, h: 5 }) })!;

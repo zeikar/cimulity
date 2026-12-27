@@ -219,6 +219,8 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
     // As for a plant, two lines at 390 px have no room for all of it.
     return `${name} ${priceText(cost, upkeep, earth)}.${left}${offRoad ? ` ${OFF_ROAD}` : left === '' ? ` ${spend}` : ''}`;
   }
+  // It costs a fortune, and a further one gives the shops nothing.
+  if (tool === Tool.AIRPORT && !offRoad && reach !== null && reach.buildings.size === 0 && reach.served.size > 0) return `${name} ${priceText(cost, upkeep, earth)}.${left} The shops of the city have one already.`;
   const gain = reach !== null && !offRoad && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
   if (gain !== '' && groundCost === 0 && left === '') {
     // Where all have it, what it is good for is no news.

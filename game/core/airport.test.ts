@@ -6,6 +6,7 @@ import { AIRPORT_COST, AIRPORT_UPKEEP, World } from './World';
 import { executeClick, planAction } from '../engine/CommandDispatcher';
 import { inspectTile } from '../engine/inspectTile';
 import { plannedReach } from '../engine/reach';
+import { reachOfStructure } from './reach';
 import { Tool } from '../tools/Tool';
 
 const SIZE = 40;
@@ -69,14 +70,25 @@ describe('an airport', () => {
     expect(inspectTile(world, { x: 22, y: 22 })!.airportLoss).toBeCloseTo(loss(22), 5);
   });
 
-  it('shows before the click what gains and where the noise ends', () => {
+  it('shows before the click which shops gain, wherever they are, and where the noise ends, and that a second one gives them nothing', () => {
     const world = new World(60, 60, { regenerate: false });
+    const [shop, home] = (['commercial', 'residential'] as const).map((type, x) => world.getMap().getBuildings().addBuilding({
+      type, footprint: [{ x, y: 0 }], anchor: { x, y: 0 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 0, w: 1, h: 1 },
+    })!);
     world.setMilestone(4);
     world.setMoney(1_000_000);
     const at = { x: 27, y: 27 };
-    const { gains, harmed } = plannedReach(world, planAction(Tool.AIRPORT, at, at, world), [at])!;
+    const planned = (tile = at) => plannedReach(world, planAction(Tool.AIRPORT, tile, tile, world), [tile])!;
+    const { gains, harmed, buildings } = planned();
     const wide = (tiles: readonly { x: number }[]) => Math.max(...tiles.map(({ x }) => x)) - Math.min(...tiles.map(({ x }) => x)) + 1;
-    expect(wide(gains)).toBe(5 + 2 * 16);
+    expect(gains).toEqual([]);
+    expect(buildings.has(shop.id)).toBe(true);
+    expect(buildings.has(home.id)).toBe(false);
     expect(wide(harmed!)).toBe(5 + 2 * NOISE_RADIUS);
+    executeClick(Tool.AIRPORT, at, world);
+    expect(planned({ x: 40, y: 40 }).buildings.has(shop.id), 'the first has no road yet').toBe(true);
+    executeClick(Tool.ROAD, { x: 29, y: 32 }, world);
+    expect(planned({ x: 40, y: 40 })).toMatchObject({ buildings: new Set(), served: new Set([shop.id]) });
+    expect(reachOfStructure(world, world.getStructureMap().getAllStructures()[0])!.buildings, 'of the one that stands').toEqual(new Set([shop.id]));
   });
 });
