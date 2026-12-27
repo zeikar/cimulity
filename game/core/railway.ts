@@ -7,7 +7,7 @@
 import { CENTRAL_STATION_RADIUS } from './downtown';
 import type { CommuteFlow } from './laborMarket';
 import { ORTHOGONAL } from './roadGraph';
-import { structureFootprintSize } from './StructureMap';
+import { structureRect } from './StructureMap';
 import type { Structure } from './StructureMap';
 import { TileType } from './Tile';
 
@@ -138,9 +138,9 @@ export interface Riders {
 }
 
 /** Chebyshev distance to the nearest footprint cell. */
-function distance({ anchor, type }: Structure, x: number, y: number): number {
-  const { w, h } = structureFootprintSize(type);
-  return Math.max(anchor.x - x, x - (anchor.x + w - 1), anchor.y - y, y - (anchor.y + h - 1), 0);
+function distance(structure: Structure, x: number, y: number): number {
+  const { x: left, y: top, w, h } = structureRect(structure);
+  return Math.max(left - x, x - (left + w - 1), top - y, y - (top + h - 1), 0);
 }
 
 /**

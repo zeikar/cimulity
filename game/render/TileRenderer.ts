@@ -415,7 +415,9 @@ export class TileRenderer {
    * Terrain visual is never unmounted when a building is created on that tile —
    * both layers coexist (see file-level comment).
    */
-  private syncTile(index: number, x: number, y: number, type: TileType, level: number, world: CityView): void {
+  private syncTile(index: number, x: number, y: number, tileType: TileType, level: number, world: CityView): void {
+    // A dam stands in the water, which goes on below it.
+    const type = tileType === TileType.HYDRO_DAM ? TileType.GRASS : tileType;
     const terrain = world.getTerrain();
     const map = world.getMap();
     const existing = this.tiles.get(index);

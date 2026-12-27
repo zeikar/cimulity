@@ -50,7 +50,7 @@ import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, repaintPictures, showOwnLights, showWaterFrame } from './visuals/polygon/faceTexture';
 import { ELEVATION_HEIGHT } from '../core/Terrain';
-import { structureFootprintSize } from '../core/StructureMap';
+import { structureRect } from '../core/StructureMap';
 import type { World } from '../core/World';
 import type { Reach } from '../core/reach';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
@@ -508,7 +508,7 @@ export class PixiApp {
     if (selected !== null) {
       const structure = this.world.getStructureMap().getStructureAt(selected.x, selected.y);
       const { x, y, w, h } = this.world.getMap().getBuildings().getBuildingAt(selected.x, selected.y)?.structureRect
-        ?? (structure ? { ...structure.anchor, ...structureFootprintSize(structure.type) } : { ...selected, w: 1, h: 1 });
+        ?? (structure ? structureRect(structure) : { ...selected, w: 1, h: 1 });
       const { place, lift } = last ? this.middleOf(selected, last) : this.middleOf({ x, y }, { x: x + w - 1, y: y + h - 1 });
       const at = this.inWindow(place, lift);
       if (at.x >= 0 && at.x <= width && at.y >= 0 && at.y <= height) return { place, lift, at };

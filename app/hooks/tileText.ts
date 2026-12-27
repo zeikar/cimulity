@@ -10,7 +10,7 @@ import { plantHarmRadius } from '@/game/core/powerPlants';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type PlantType, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
-import { BRIDGE_UPKEEP, ROAD_UPKEEP, structureUpkeep } from '@/game/core/World';
+import { BRIDGE_UPKEEP, ROAD_UPKEEP } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { StripText } from './actionText';
@@ -79,6 +79,7 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number
   solar_farm: plantEffect('solar_farm'),
   nuclear_plant: plantEffect('nuclear_plant'),
   fusion_plant: plantEffect('fusion_plant'),
+  hydro_dam: () => 'Powers buildings beside every road connected to it. The longer it is, the more it makes.',
   water_tower: () => 'Brings water to buildings beside every road connected to it.',
   police_station: serviceEffect,
   fire_station: serviceEffect,
@@ -221,7 +222,7 @@ function stationLines(rail: NonNullable<TileInfo['structure']>['rail']): TileTex
   return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
 }
 
-function structureText({ type, connected, rail, plant }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
+function structureText({ type, connected, rail, plant, upkeep }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
   return {
     title: TOOL_INFO[type].name,
     lines: [
@@ -234,7 +235,7 @@ function structureText({ type, connected, rail, plant }: NonNullable<TileInfo['s
     facts: [
       ...(rail?.joined ? [{ label: 'Take the train here', value: formatNumber(rail.riders) }] : []),
       ...(plant ? [{ label: 'Makes', value: `${formatNumber(plant.output)} MW` }, { label: 'City uses', value: powerText(plant.city) }] : []),
-      { label: 'Upkeep', value: isLandmark(type) ? 'none' : `${formatNumber(structureUpkeep(type))} a month` },
+      { label: 'Upkeep', value: isLandmark(type) ? 'none' : `${formatNumber(upkeep)} a month` },
     ],
   };
 }
@@ -268,7 +269,7 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
       facts: [{ label: 'Upkeep', value: `${upkeep} a month` }],
     };
   }
-  if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: `Raises land value within ${WATER_RADIUS} tiles, like a park. Roads and tracks cross it; for all else, raise the ground first.` }], checks: null, facts: [] };
+  if (info.ground === 'water') return { title: 'Water', lines: [{ tone: 'plain', text: `Raises land value within ${WATER_RADIUS} tiles, like a park. Roads, tracks and dams cross it; for all else, raise the ground first.` }], checks: null, facts: [] };
   // Workplaces nearby change nothing on land zoned for them, so its value is not what a home there would get.
   const forWork = info.type === TileType.ZONE_COMMERCIAL || info.type === TileType.ZONE_INDUSTRIAL;
   const facts = [{ label: forWork ? 'Land value' : 'Land value for homes', value: percentDown(info.landValue) }, ...nearbyFacts(info)];

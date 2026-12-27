@@ -53,11 +53,11 @@ export function landingsOf(world: World): Jetty[] {
 export function jettiesOf(world: World, landings: readonly Jetty[]): Jetty[] {
   const { isOpen } = watersOf(world);
   const map = world.getMap();
-  const isFree = (x: number, y: number) => !world.isBridge(x, y) && !world.getRails().has(x, y);
+  const isFree = (x: number, y: number) => (world.isOpenWater(x, y) || !world.isWater(x, y)) && !world.getRails().has(x, y);
 
   const taken = new Set<string>();
   const isWanted = ({ x, y, way }: Jetty): boolean => {
-    // Beside a bridge there is no room for the boat.
+    // Beside a bridge or a dam there is no room for the boat.
     if (!isOpen(x + way.x, y + way.y) || ![-1, 0, 1].every((side) => {
       const [bx, by] = [x - side * way.y, y + side * way.x];
       return isFree(bx, by) && isFree(bx + way.x, by + way.y);

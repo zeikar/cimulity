@@ -5,20 +5,25 @@
  * coordination is enforced at the dispatcher/serialization layer.
  */
 
-import { isCanonicalFootprintRect } from './buildingFootprint';
+import { isCanonicalFootprintRect, lotBboxOf } from './buildingFootprint';
+import type { Rect } from './buildingFootprint';
+import { DAM_LENGTH, isDamSize } from './dam';
 
 /** A city can have one of each; see landmarks.ts. */
 export type LandmarkType = 'botanical_garden' | 'sky_tower';
 /** `power_plant` is the one that burns coal: the first, and for long the only one. */
-export type PlantType = 'power_plant' | 'wind_turbine' | 'solar_farm' | 'nuclear_plant' | 'fusion_plant';
+export type PlantType = 'power_plant' | 'wind_turbine' | 'solar_farm' | 'nuclear_plant' | 'fusion_plant' | 'hydro_dam';
 export type StructureType = PlantType | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | LandmarkType;
+
+/** Every type but the dam has one size. */
+export type SizedType = Exclude<StructureType, 'hydro_dam'>;
 
 export function isStructureType(s: string): s is StructureType {
   return isPowerPlant(s) || s === 'water_tower' || s === 'police_station' || s === 'fire_station' || s === 'hospital' || s === 'school' || s === 'park' || s === 'central_station' || isLandmark(s);
 }
 
 export function isPowerPlant(s: string): s is PlantType {
-  return s === 'power_plant' || s === 'wind_turbine' || s === 'solar_farm' || s === 'nuclear_plant' || s === 'fusion_plant';
+  return s === 'power_plant' || s === 'wind_turbine' || s === 'solar_farm' || s === 'nuclear_plant' || s === 'fusion_plant' || s === 'hydro_dam';
 }
 
 export function isLandmark(s: string): s is LandmarkType {
@@ -36,6 +41,21 @@ export function landmarksIn(structures: Iterable<Structure>): LandmarkType[] {
   return [...structures].map(({ type }) => type).filter(isLandmark);
 }
 
+/** The ground of one that stands, or of a plan. Unlike structureFootprintSize it knows how long a dam is, and which way it lies. */
+export const structureRect = ({ footprint }: Pick<Structure, 'footprint'>): Rect => lotBboxOf(footprint);
+
+/** What a structure costs, takes a month and makes counts so many times: a dam is paid by the tile. */
+export const paidTiles = (type: StructureType, footprint: Structure['footprint']): number => (type === 'hydro_dam' ? footprint.length : 1);
+
+export function isStructureSize(type: StructureType, w: number, h: number): boolean {
+  if (type === 'hydro_dam') return isDamSize(w, h);
+  const size = structureFootprintSize(type);
+  return w === size.w && h === size.h;
+}
+
+/** The longest side that a structure of any type can have. */
+export const longestSide = (type: StructureType): number => (type === 'hydro_dam' ? DAM_LENGTH.max : 4);
+
 /** All that the reach of structures is worked out from, so that it can be asked for a plan too. */
 export type Structures = Pick<StructureMap, 'iterStructures'>;
 
@@ -45,7 +65,7 @@ export type Structures = Pick<StructureMap, 'iterStructures'>;
  *  service block; hospitals are a 2×2 service block; schools are a 2×2 service block;
  *  parks are a compact 1×1 amenity; central stations are a 2×2 block.
  *  The switch exhaustiveness check catches any omitted type. */
-export function structureFootprintSize(type: StructureType): { w: number; h: number } {
+export function structureFootprintSize(type: SizedType): { w: number; h: number } {
   switch (type) {
     case 'power_plant':
       return { w: 2, h: 2 };
@@ -119,18 +139,10 @@ export class StructureMap {
     );
     if (!anchorInFootprint) return false;
 
-    if (!isCanonicalFootprintRect(footprint, anchor)) return false;
+    if (!isCanonicalFootprintRect(footprint, anchor, longestSide(type))) return false;
 
-    const { w, h } = structureFootprintSize(type);
-    const minX = anchor.x;
-    const minY = anchor.y;
-    const maxX = Math.max(...footprint.map((c) => c.x));
-    const maxY = Math.max(...footprint.map((c) => c.y));
-    const actualW = maxX - minX + 1;
-    const actualH = maxY - minY + 1;
-    if (actualW !== w || actualH !== h) return false;
-
-    return true;
+    const { w, h } = lotBboxOf(footprint);
+    return isStructureSize(type, w, h);
   }
 
   private hasOverlap(footprint: ReadonlyArray<{ x: number; y: number }>): boolean {

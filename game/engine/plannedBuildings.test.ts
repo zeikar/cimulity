@@ -12,12 +12,14 @@ import { seenFrom } from '../render/cityView';
 import { DecorationRenderer } from '../render/DecorationRenderer';
 import { DepthOrder } from '../render/depthOrder';
 import { GhostRenderer } from '../render/GhostRenderer';
+import { tileToScreen } from '../render/IsoTransform';
 import { REJECT_COLOR } from '../render/SelectionRenderer';
 import { MOST_GHOSTS, drawingKey, ghostsOf, placeOf } from '../render/structureLook';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { Turn, type Direction } from '../render/turn';
 import { times } from '../render/visuals/style/daylight';
 import { Tool } from '../tools/Tool';
+import { structureFootprint } from '../tools';
 import type { TileCoord } from '../types/coordinates';
 import { executeDrag, planAction } from './CommandDispatcher';
 import { plannedBuildings } from './plannedBuildings';
@@ -26,7 +28,8 @@ import { plannedBuildings } from './plannedBuildings';
 vi.mock('pixi.js', async (load) => ({ ...(await load<typeof import('pixi.js')>()), AlphaFilter: class {} }));
 
 const SIZE = 24;
-const TOOLS = Object.values(Tool).filter((tool) => isStructureType(tool));
+/** Without the dam, which needs a river: it has a test of its own. */
+const TOOLS = Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.HYDRO_DAM);
 const NO_TILES = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: [], isRoad: false, muted: false, standardColor: 0 };
 
 function rich(size = SIZE): World {
@@ -99,6 +102,34 @@ describe('plannedBuildings', () => {
     expect(seen.size).toBeGreaterThan(80);
   });
 
+  it('are the whole dam across a river, at the height of the water, as the click builds it, from every side', () => {
+    for (const direction of [0, 1, 2, 3] as const) for (const lies of ['x', 'y'] as const) {
+      const world = rich();
+      // Five tiles of water, across which the dam lies.
+      if (lies === 'x') executeDrag(Tool.TERRAIN_DOWN, { x: 10, y: 0 }, { x: 12, y: SIZE - 1 }, world);
+      else executeDrag(Tool.TERRAIN_DOWN, { x: 0, y: 10 }, { x: SIZE - 1, y: 12 }, world);
+      const at = { x: 11, y: 11 };
+      const plan = planAction(Tool.HYDRO_DAM, at, at, world);
+      const city = seenFrom(world, new Turn(direction, SIZE, SIZE));
+      const [ghost] = ghostsOf(city, plannedBuildings(plan)!);
+      expect(ghost.place.dam).toEqual({ along: (direction % 2 === 0) === (lies === 'x') ? 'x' : 'y', length: 5 });
+      const structures = new StructureRenderer(new Container());
+      const layer = new Container();
+      new GhostRenderer(layer, structures, new DecorationRenderer(new Container())).render(city, { ...NO_TILES, buildings: plannedBuildings(plan) }, 0, false, 0xffffff);
+      executeDrag(Tool.HYDRO_DAM, at, at, world);
+      const depth = new DepthOrder();
+      depth.update(city);
+      structures.render(city, depth);
+      const [placed] = looksOf(world, direction).values();
+      expect({ id: ghost.id, anchor: ghost.anchor, look: drawingKey(ghost, ghost.place) }).toEqual(placed);
+      const { x, y } = structures.drawn(placed.id)!.body;
+      expect({ x: layer.children[0].x, y: layer.children[0].y }).toEqual({ x, y });
+      expect({ x, y }).toEqual(tileToScreen(placed.anchor));
+    }
+    // Where there are no two banks there is nothing to draw.
+    expect(plannedBuildings(planAction(Tool.HYDRO_DAM, { x: 5, y: 5 }, { x: 5, y: 5 }, rich()))).toBeNull();
+  });
+
   it('are drawn where the building will stand, on the ground as it will be', () => {
     earnLandmarks();
     const random = createRng(7);
@@ -146,7 +177,7 @@ describe('plannedBuildings', () => {
     const layer = new Container();
     const ghosts = new GhostRenderer(layer, structures, decorations);
     for (const refused of [false, true]) for (const type of ['hospital', 'park'] as const) {
-      const buildings = { type, anchors: [{ x: 5, y: 5 }], refused };
+      const buildings = { type, footprints: [[{ x: 5, y: 5 }]], refused };
       const [ghost] = ghostsOf(world, buildings);
       const preview = { ...NO_TILES, buildings };
       // Of the same preview, as when L is pressed while the pointer rests.
@@ -166,7 +197,7 @@ describe('plannedBuildings', () => {
     const at = { x: 5, y: 5 };
     for (const tool of Object.values(Tool)) {
       if (tool === Tool.SELECT) continue;
-      expect([tool, plannedBuildings(planAction(tool, at, at, world)) !== null]).toEqual([tool, isStructureType(tool)]);
+      expect([tool, plannedBuildings(planAction(tool, at, at, world)) !== null]).toEqual([tool, isStructureType(tool) && tool !== Tool.HYDRO_DAM]);
       expect(plannedBuildings(planAction(tool, { x: -3, y: 5 }, { x: -3, y: 5 }, world))).toBeNull();
     }
   });
@@ -175,7 +206,7 @@ describe('plannedBuildings', () => {
     const world = rich();
     const at = { x: 5, y: 5 };
     const planned = plannedBuildings(planAction(Tool.SKY_TOWER, at, at, world));
-    expect(planned).toEqual({ type: 'sky_tower', anchors: [at], refused: true });
+    expect(planned).toEqual({ type: 'sky_tower', footprints: [structureFootprint(at, 'sky_tower')], refused: true });
     executeDrag(Tool.ROAD, { x: 8, y: 0 }, { x: 8, y: 9 }, world);
     expect(ghostsOf(world, planned!).map((ghost) => placeOf(world, ghost).landmark)).toEqual([{ front: 'SE', dark: true }]);
     executeDrag(Tool.POWER_PLANT, { x: 9, y: 0 }, { x: 9, y: 0 }, world);
@@ -186,12 +217,12 @@ describe('plannedBuildings', () => {
     const world = rich();
     const at = { x: 5, y: 5 };
     const hospital = () => plannedBuildings(planAction(Tool.HOSPITAL, at, at, world));
-    expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: false });
+    expect(hospital()).toEqual({ type: 'hospital', footprints: [structureFootprint(at, 'hospital')], refused: false });
     world.setMoney(1);
-    expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: true });
+    expect(hospital()).toEqual({ type: 'hospital', footprints: [structureFootprint(at, 'hospital')], refused: true });
     world.setMoney(100_000);
     world.getMap().setTile(6, 6, createTile(6, 6, TileType.ROAD));
-    expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: true });
+    expect(hospital()).toEqual({ type: 'hospital', footprints: [structureFootprint(at, 'hospital')], refused: true });
   });
 
   it('are parks on every tile that a drag does not go round, also without the money', () => {
@@ -199,10 +230,10 @@ describe('plannedBuildings', () => {
     for (let y = 0; y < SIZE; y++) world.getMap().setTile(6, y, createTile(6, y, TileType.ROAD));
     const parks = (from: TileCoord, to: TileCoord) => plannedBuildings(planAction(Tool.PARK, from, to, world))!;
     const free = [{ x: 5, y: 5 }, { x: 7, y: 5 }];
-    expect(parks({ x: 5, y: 5 }, { x: 7, y: 5 })).toEqual({ type: 'park', anchors: free, refused: false });
+    expect(parks({ x: 5, y: 5 }, { x: 7, y: 5 })).toEqual({ type: 'park', footprints: free.map((tile) => [tile]), refused: false });
     world.setMoney(1);
-    expect(parks({ x: 5, y: 5 }, { x: 7, y: 5 })).toEqual({ type: 'park', anchors: free, refused: true });
-    expect(parks({ x: 6, y: 5 }, { x: 6, y: 5 })).toEqual({ type: 'park', anchors: [{ x: 6, y: 5 }], refused: true });
+    expect(parks({ x: 5, y: 5 }, { x: 7, y: 5 })).toEqual({ type: 'park', footprints: free.map((tile) => [tile]), refused: true });
+    expect(parks({ x: 6, y: 5 }, { x: 6, y: 5 })).toEqual({ type: 'park', footprints: [[{ x: 6, y: 5 }]], refused: true });
   });
 
   it('are all shown or, of a drag with too many parks, none', () => {

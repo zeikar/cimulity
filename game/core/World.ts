@@ -21,7 +21,7 @@ import { HospitalCoverageMap, isHospitalAnchorCovered } from './HospitalCoverage
 import { SchoolCoverageMap, isSchoolAnchorCovered } from './SchoolCoverageMap';
 import { TrafficMap } from './TrafficMap';
 import { LaborMarketMap } from './LaborMarketMap';
-import { StructureMap } from './StructureMap';
+import { StructureMap, paidTiles } from './StructureMap';
 import type { StructureType } from './StructureMap';
 import {
   pickSeedFrontage,
@@ -144,7 +144,7 @@ export interface HappinessParts {
 }
 /** Cost to place one ROAD tile. */
 export const ROAD_COST = 10;
-/** The same over water, where it is a bridge: cheaper than a dam raised to lay a road on, and dearer to keep. */
+/** The same over water, where it is a bridge: cheaper than a causeway raised to lay a road on, and dearer to keep. */
 export const BRIDGE_COST = 100;
 /** Cost to lay a track on one tile, whatever is below it. */
 export const RAIL_COST = 500;
@@ -162,6 +162,8 @@ export const WIND_TURBINE_COST = 500;
 export const SOLAR_FARM_COST = 4000;
 export const NUCLEAR_PLANT_COST = 40_000;
 export const FUSION_PLANT_COST = 400_000;
+/** The same per tile of a dam. */
+export const HYDRO_DAM_COST = 1500;
 /**
  * Cost to place a water tower (1×1). It and the four 2×2 services below unlock together at
  * Village (milestones.ts) and share one price. A Village's 60 residents pay 1,800/month in
@@ -218,6 +220,8 @@ export const WIND_TURBINE_UPKEEP = 20;
 export const SOLAR_FARM_UPKEEP = 150;
 export const NUCLEAR_PLANT_UPKEEP = 1500;
 export const FUSION_PLANT_UPKEEP = 4000;
+/** The same per tile of a dam. */
+export const HYDRO_DAM_UPKEEP = 50;
 /** Monthly upkeep for a water tower: WATER_TOWER_COST=800 / 5. */
 export const WATER_TOWER_UPKEEP = 160;
 /** Monthly upkeep for a police station: POLICE_STATION_COST=800 / 5. */
@@ -234,7 +238,7 @@ export const PARK_UPKEEP = 20;
 export const CENTRAL_STATION_UPKEEP = 600;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
-/** The same for a bridge. A dam costs no more than a road, which is what it is good for. */
+/** The same for a bridge. A causeway costs no more than a road, which is what it is good for. */
 export const BRIDGE_UPKEEP = 10;
 /** Monthly upkeep per tile with a track. */
 export const RAIL_UPKEEP = 15;
@@ -258,7 +262,7 @@ export function buildingUpkeep(b: Building): number {
 
 /**
  * Build price of one structure, by type, in a city where so many `centralStations` and `landmarks` stand.
- * Exhaustive for the same reason as structureUpkeep below.
+ * Exhaustive for the same reason as structureUpkeep below. Both are of one tile of a dam; see paidTiles.
  */
 export function structureCost(type: StructureType, centralStations: number, landmarks = 0): number {
   switch (type) {
@@ -272,6 +276,8 @@ export function structureCost(type: StructureType, centralStations: number, land
       return NUCLEAR_PLANT_COST;
     case 'fusion_plant':
       return FUSION_PLANT_COST;
+    case 'hydro_dam':
+      return HYDRO_DAM_COST;
     case 'water_tower':
       return WATER_TOWER_COST;
     case 'police_station':
@@ -323,6 +329,8 @@ export function structureUpkeep(type: StructureType): number {
       return NUCLEAR_PLANT_UPKEEP;
     case 'fusion_plant':
       return FUSION_PLANT_UPKEEP;
+    case 'hydro_dam':
+      return HYDRO_DAM_UPKEEP;
     case 'water_tower':
       return WATER_TOWER_UPKEEP;
     case 'police_station':
@@ -546,6 +554,11 @@ export class World {
    */
   canBuildRoadAt(x: number, y: number): boolean {
     return this.terrain.canBuildRoadAt(x, y);
+  }
+
+  /** Water that no bridge and no dam stands in. A track runs above it. */
+  isOpenWater(x: number, y: number): boolean {
+    return this.map.getTile(x, y)?.type === TileType.GRASS && this.isWater(x, y);
   }
 
   /** A road over water; see roadHeight. */
@@ -1175,7 +1188,7 @@ export class World {
   monthlyUpkeep(): number {
     let sum = 0;
     for (const structure of this.structures.iterStructures()) {
-      sum += structureUpkeep(structure.type);
+      sum += structureUpkeep(structure.type) * paidTiles(structure.type, structure.footprint);
     }
     for (const tile of this.map.iterateTiles()) {
       if (tile.type === TileType.ROAD) sum += this.isWater(tile.x, tile.y) ? BRIDGE_UPKEEP : ROAD_UPKEEP;

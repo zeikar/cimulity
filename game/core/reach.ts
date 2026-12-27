@@ -21,7 +21,7 @@ import type { World } from './World';
 type Cell = { readonly x: number; readonly y: number };
 
 /** Nothing on open water has a use for what a building gives. */
-const isOpenWater = (world: World, x: number, y: number) => world.isWater(x, y) && !world.isBridge(x, y);
+const isOpenWater = (world: World, x: number, y: number) => world.isOpenWater(x, y);
 
 export interface Reach {
   /** Industry takes land value from the homes it reaches; everything else does good. */
@@ -106,6 +106,7 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
     case 'solar_farm':
     case 'nuclear_plant':
     case 'fusion_plant':
+    case 'hydro_dam':
     case 'water_tower': {
       const [mine, theirs] = sources.map((isSource) => {
         const supplied = propagateThroughRoadNetwork(map, all, isRoad, isSource);

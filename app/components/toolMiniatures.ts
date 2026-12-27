@@ -12,11 +12,11 @@ import { bladeShapes } from '@/game/render/visuals/polygon/plantBuildings';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  CIVIC_WINDOWS, FIRE, FUSION, GLASSES, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
+  CIVIC_WINDOWS, DAM, FIRE, FUSION, GLASSES, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
   NUCLEAR, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
   STATION, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
-import { EARTH, PAVEMENT, ROAD } from '@/game/render/visuals/style/groundColors';
+import { EARTH, FOAM, PAVEMENT, ROAD, WATER } from '@/game/render/visuals/style/groundColors';
 import { CONCRETE, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
 import { DARK_INK } from '@/game/render/visuals/style/tone';
 
@@ -160,6 +160,19 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
       k.line([fracToLocal(0.5 + 0.34 * x, 0.5 + 0.34 * y, 21), fracToLocal(0.5 + 0.18 * x, 0.5 + 0.18 * y, 21)], FUSION.coil, 3);
     }
     k.round(0.5, 0.5, [[21, 0.17, FUSION.glow], [28, 0.14, FUSION.core], [33, 0.05, 0]], WHITE, 8);
+  },
+  [Tool.HYDRO_DAM](k) {
+    ground(k, WATER.base);
+    k.box(rect(0.02, 0.2, 0.98, 0.5), 0, 27, DAM.wall, DAM.crest);
+    /** On the slope below the crest, from its edge to its foot. */
+    const face = (x0: number, x1: number, z0: number, z1: number, color: number) => k.poly(([[x0, z1], [x1, z1], [x1, z0], [x0, z0]] as const).map(([x, z]) => fracToLocal(x, 0.5 + 0.34 * (1 - z / 27), z)), color);
+    face(0.02, 0.98, 0, 27, DAM.pier);
+    k.poly([fracToLocal(0.98, 0.5, 27), fracToLocal(0.98, 0.84, 0), fracToLocal(0.98, 0.5, 0)], DAM.wall);
+    k.flat(rect(0.06, 0.8, 0.96, 0.97), 0, FOAM);
+    for (const x of [0.14, 0.58]) {
+      face(x, x + 0.28, 0, 24, DAM.fall);
+      face(x, x + 0.28, 17, 24, DAM.gate);
+    }
   },
   [Tool.WATER_TOWER](k) {
     const { leg, tank, tankDark, top } = WATER_TOWER;

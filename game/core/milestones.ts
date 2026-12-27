@@ -27,6 +27,7 @@ const REQUIRED_MILESTONE: Record<StructureType, number> = {
   power_plant: 0,
   wind_turbine: 2,
   solar_farm: 3,
+  hydro_dam: 3,
   nuclear_plant: 4,
   fusion_plant: 5,
   water_tower: 1,

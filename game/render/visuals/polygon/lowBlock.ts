@@ -29,8 +29,8 @@ const SIGNS: Record<Exclude<StructureType, 'park'>, Sign> = {
   power_plant: [{ points: [[5, -16], [-9, 2], [-1.5, 2], [-5, 16], [9, -3], [1.5, -3]] }],
   // Three blades on a mast.
   wind_turbine: [
-    { points: [[-1.3, 0], [1.3, 0], [1.8, 13], [-1.8, 13]] },
-    ...[-90, 30, 150].map((angle) => { const a = (angle * Math.PI) / 180; const at = (r: number, side: number) => [r * Math.cos(a) - side * Math.sin(a), r * Math.sin(a) + side * Math.cos(a) - 2] as const; return { points: [at(0, -1.2), at(4, -2.2), at(13, 0), at(0, 1.2)] }; }),
+    { points: [[-0.9, 0], [0.9, 0], [1.3, 9.5], [-1.3, 9.5]] },
+    ...[-90, 30, 150].map((angle) => { const a = (angle * Math.PI) / 180; const at = (r: number, side: number) => [r * Math.cos(a) - side * Math.sin(a), r * Math.sin(a) + side * Math.cos(a) - 1.5] as const; return { points: [at(0, -1), at(3, -1.8), at(9.5, 0), at(0, 1)] }; }),
   ],
   // The sun over a panel.
   solar_farm: [
@@ -55,6 +55,12 @@ const SIGNS: Record<Exclude<StructureType, 'park'>, Sign> = {
       return outer.map((from, i) => { const j = (i + 1) % outer.length; return { points: [from, outer[j], inner[j], inner[i]] }; });
     }),
     { points: ring(4.2) },
+  ],
+  // Its wall with the water that falls from it, over a wave.
+  hydro_dam: [
+    { points: [[-9, -7.5], [9, -7.5], [13, 1.5], [-13, 1.5]] },
+    ...[-6.5, 0, 6.5].map((x) => ({ points: [[x - 1.4, -4.5], [x + 1.4, -4.5], [x * 1.2 + 1.6, 1.5], [x * 1.2 - 1.6, 1.5]] as Stroke, light: true })),
+    { points: [[-12, 3], [-8, 5], [-4, 3], [0, 5], [4, 3], [8, 5], [12, 3], [12, 5], [8, 7], [4, 5], [0, 7], [-4, 5], [-8, 7], [-12, 5]] },
   ],
   water_tower: [{ points: [[0, -11], ...ring(6.2, -0.35, Math.PI + 0.35, 12).map(([x, y]) => [x, y + 3] as const)] }],
   hospital: [{ points: [[-4, -13], [4, -13], [4, -4], [13, -4], [13, 4], [4, 4], [4, 13], [-4, 13], [-4, 4], [-13, 4], [-13, -4], [-4, -4]] }],

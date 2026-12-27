@@ -71,12 +71,14 @@ describe('BoatTrips', () => {
     world.getRails().set(open[0].x, open[0].y, true);
     expect(on.isOpen(open[0].x, open[0].y)).toBe(false);
 
-    // A new bridge changes neither the ground nor the tracks, and closes its water all the same.
+    // A new bridge or dam changes neither the ground nor the tracks, and closes its water all the same.
     const before = watersRevision(world);
     const [{ x, y }] = open.slice(-1);
-    world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
-    expect(on.isOpen(x, y)).toBe(false);
-    expect(watersRevision(world)).not.toBe(before);
+    for (const type of [TileType.ROAD, TileType.HYDRO_DAM]) {
+      world.getMap().setTile(x, y, createTile(x, y, type));
+      expect(on.isOpen(x, y)).toBe(false);
+      expect(watersRevision(world)).not.toBe(before);
+    }
     world.getMap().setTile(x, y, createTile(x, y, TileType.GRASS));
     expect(watersRevision(world)).toBe(before);
   });

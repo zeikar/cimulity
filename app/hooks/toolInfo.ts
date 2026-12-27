@@ -4,6 +4,7 @@
 import type { BuildingType } from '@/game/core/Building';
 import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
+import { DAM_LENGTH } from '@/game/core/dam';
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { PEOPLE_PER_MW, plantHarmRadius, plantOutput } from '@/game/core/powerPlants';
 import type { PowerUse } from '@/game/core/powerPlants';
@@ -83,19 +84,22 @@ function zone(name: string, use: string): ToolInfo {
   return { name, group: 'Zones', cost: () => ZONE_COST, upkeep: 0, description: () => `${ZONE_COST} a tile. ${use} Needs a road and power.` };
 }
 
+/** After the price of what is paid by the tile and is no whole. */
+export const unitOf = (tool: Tool): string => (tool === Tool.RAIL || tool === Tool.HYDRO_DAM ? ' a tile' : '');
+
 function building(tool: Tool, name: string, effect: (city: ToolCity) => string, more?: (city: ToolCity) => string): ToolInfo {
   if (!isStructureType(tool)) throw new Error(`${tool} does not place a building`);
   const cost = ({ centralStations, landmarks }: ToolCity) => structureCost(tool, centralStations, landmarks.length);
   const upkeep = structureUpkeep(tool);
-  return { name, group: 'Buildings', cost, upkeep, effect, more, description: (city) => `${priceText(cost(city), upkeep)}. ${effect(city)}${more ? ` ${more(city)}` : ''}` };
+  return { name, group: 'Buildings', cost, upkeep, effect, more, description: (city) => `${priceText(cost(city), upkeep, unitOf(tool))}. ${effect(city)}${more ? ` ${more(city)}` : ''}` };
 }
 
-/** `makes`: where its place decides how much. */
-function plant(tool: Tool, name: string, short: string, makes?: string): ToolInfo {
+/** `makes`: where its place decides how much. `more`: where it needs a place of its own. */
+function plant(tool: Tool, name: string, short: string, makes?: string, more?: string): ToolInfo {
   if (!isPowerPlant(tool)) throw new Error(`${tool} makes no power`);
   const output = plantOutput(tool, 0), harm = plantHarmRadius(tool);
   const effect = makes ?? `Makes ${formatNumber(output)} MW for ${formatNumber(output * PEOPLE_PER_MW)} people.`;
-  return { ...building(tool, name, () => effect, () => (harm === 0 ? 'Homes do not mind it.' : `Homes within ${harm} tiles lose land value.`)), short, group: 'Power' };
+  return { ...building(tool, name, () => effect, () => more ?? (harm === 0 ? 'Homes do not mind it.' : `Homes within ${harm} tiles lose land value.`)), short, group: 'Power' };
 }
 
 function terrain(name: string, effect: string): ToolInfo {
@@ -129,6 +133,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.POWER_PLANT]: plant(Tool.POWER_PLANT, 'Coal Plant', 'Coal'),
   [Tool.WIND_TURBINE]: plant(Tool.WIND_TURBINE, 'Wind Turbine', 'Wind', `Makes ${plantOutput('wind_turbine', 1)} MW by the sea, ${plantOutput('wind_turbine', MAX_ELEVATION)} on the highest hill.`),
   [Tool.SOLAR_FARM]: plant(Tool.SOLAR_FARM, 'Solar Farm', 'Solar'),
+  [Tool.HYDRO_DAM]: plant(Tool.HYDRO_DAM, 'Hydro Dam', 'Dam', `Makes ${plantOutput('hydro_dam', 0)} MW a tile.`, `Click a river ${DAM_LENGTH.min} to ${DAM_LENGTH.max} tiles wide.`),
   [Tool.NUCLEAR_PLANT]: plant(Tool.NUCLEAR_PLANT, 'Nuclear Plant', 'Nuclear'),
   [Tool.FUSION_PLANT]: plant(Tool.FUSION_PLANT, 'Fusion Plant', 'Fusion'),
   [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),

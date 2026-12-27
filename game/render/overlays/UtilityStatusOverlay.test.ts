@@ -14,7 +14,7 @@ import { Turn } from '../turn';
 import { StructureRenderer } from '../StructureRenderer';
 import { MILESTONES } from '@/game/core/milestones';
 import { footprintCells } from '@/game/core/zoneGrowth';
-import { structureFootprintSize, type StructureType } from '@/game/core/StructureMap';
+import { structureFootprintSize, type SizedType } from '@/game/core/StructureMap';
 import { UtilityStatusOverlay } from './UtilityStatusOverlay';
 
 const NO_STRUCTURES = { drawn: () => null };
@@ -23,10 +23,10 @@ describe('the sign over a building that no road touches', () => {
   const SIZE = 24;
 
   /** A city with these structures, the first one's corner on 2, 2, each on ground of its own. */
-  function scene(types: readonly StructureType[], direction: 0 | 1 | 2 | 3 = 0) {
+  function scene(types: readonly SizedType[], direction: 0 | 1 | 2 | 3 = 0) {
     const world = new World(SIZE, SIZE, { regenerate: false });
     world.setMilestone(MILESTONES.length - 1);
-    const place = (type: StructureType, i: number) => {
+    const place = (type: SizedType, i: number) => {
       const anchor = { x: 2 + 5 * (i % 4), y: 2 + 5 * Math.floor(i / 4) };
       return world.getStructureMap().addStructure({ type, anchor, footprint: footprintCells({ ...anchor, ...structureFootprintSize(type) }) })!;
     };

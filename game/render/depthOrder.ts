@@ -13,7 +13,7 @@
 
 import type { CityView } from './cityView';
 import type { Rect } from '../core/buildingFootprint';
-import { structureFootprintSize } from '../core/StructureMap';
+import { structureRect } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
 
 /**
@@ -77,9 +77,7 @@ export class DepthOrder {
     const map = world.getMap();
     const rects: Rect[] = [];
     for (const { structureRect } of map.getBuildings().iterBuildings()) rects.push(structureRect);
-    for (const { type, anchor } of world.getStructureMap().iterStructures()) {
-      rects.push({ ...anchor, ...structureFootprintSize(type) });
-    }
+    for (const structure of world.getStructureMap().iterStructures()) rects.push(structureRect(structure));
     this.width = map.getWidth();
     const rails = world.getRails();
     const isWay = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD || rails.has(x, y);

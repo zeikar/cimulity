@@ -550,6 +550,27 @@ describe('refusalText', () => {
     expect(says(Tool.ROAD, 1, 2, 4)).toBe('A building is in the way. Bulldoze it first.');
   });
 
+  it('gives a dam the price, upkeep and power of its whole length, and says what is wrong with a place', () => {
+    const world = new World(40, 40, { regenerate: false });
+    world.setMilestone(3);
+    world.setMoney(1_000_000);
+    executeDrag(Tool.TERRAIN_DOWN, { x: 11, y: 0 }, { x: 13, y: 39 }, world);
+    executeDrag(Tool.TERRAIN_DOWN, { x: 25, y: 25 }, { x: 26, y: 26 }, world);
+    executeDrag(Tool.TERRAIN_DOWN, { x: 30, y: 5 }, { x: 38, y: 13 }, world);
+    executeDrag(Tool.ROAD, { x: 5, y: 20 }, { x: 9, y: 20 }, world);
+    const at = (x: number, y: number) => planAction(Tool.HYDRO_DAM, { x, y }, { x, y }, world);
+    expect(strip(at(12, 20))!.text).toBe('Hydro Dam 7,500, then 250 a month. Makes 500 MW; the city uses 120 of 400 MW.');
+    expect(strip(at(12, 12))!.text).toBe('Hydro Dam 7,500, then 250 a month. No road touches it here.');
+    const says = (x: number, y: number) => refusalText(at(x, y), null);
+    expect(says(5, 5)).toBe('A dam stands in water. Click a river.');
+    expect(says(34, 9)).toBe('No two banks here. A dam spans water 2 to 8 tiles wide.');
+    expect(says(25, 25)).toBe('There is too little water on one side. A dam needs a river or a lake on both.');
+    executeClick(Tool.HYDRO_DAM, { x: 12, y: 20 }, world);
+    expect(says(12, 25)).toBe('Another dam is too near. Leave 12 tiles between them.');
+    expect(says(12, 20)).toBe('A building is in the way. Bulldoze it first.');
+    expect(stripText(Tool.HYDRO_DAM, NEW, null, null)).toMatchObject({ text: 'Hydro Dam 1,500 a tile, then 50 a month. Makes 100 MW a tile.', mouseText: 'Click a river 2 to 8 tiles wide.' });
+  });
+
   it('says what a park on zoned land takes, and that a drag of parks takes none', () => {
     const world = new World(8, 8, { regenerate: false });
     world.setMilestone(3);

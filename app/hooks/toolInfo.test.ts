@@ -23,14 +23,18 @@ describe('TOOL_INFO', () => {
     for (const tool of Object.values(Tool)) {
       // No click builds a landmark that is not earned; landmarks.test.ts compares its price.
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
-      const world = new World(8, 8, { regenerate: false });
+      const isDam = tool === Tool.HYDRO_DAM;
+      const world = new World(isDam ? 32 : 8, isDam ? 32 : 8, { regenerate: false });
       const milestone = Math.max(3, isStructureType(tool) ? requiredMilestone(tool) : 0);
       world.setMilestone(milestone);
       // One tile of track is built only where it adds to a line.
       if (tool === Tool.RAIL) world.getRails().set(1, 2, true);
-      const { cost, changes } = planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world);
+      // A river three tiles wide, whose dam is paid by the tile.
+      if (isDam) executeDrag(Tool.TERRAIN_DOWN, { x: 2, y: 0 }, { x: 2, y: 31 }, world);
+      const at = { x: 2, y: isDam ? 16 : 2 };
+      const { cost, changes } = planAction(tool, at, at, world);
       // Level changes nothing on this flat map.
-      if (tool !== Tool.TERRAIN_LEVEL) expect(cost / changes, tool).toBe(TOOL_INFO[tool].cost({ ...NEW, milestone }));
+      if (tool !== Tool.TERRAIN_LEVEL) expect(cost / (isDam ? 3 : changes), tool).toBe(TOOL_INFO[tool].cost({ ...NEW, milestone }));
     }
   });
 
