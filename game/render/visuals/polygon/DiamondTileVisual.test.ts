@@ -30,6 +30,8 @@ import { roadAutoTile } from '@/game/render/roadAutoTile';
 import { decoHash } from './decorationPlacement';
 import { roadShapes, streetGreen } from './roadDrawing';
 import { tileFillColor } from '@/game/render/visuals/palette';
+import { MEADOW_TEXTURE, meadowUv } from '../../meadows';
+import { projectTileCornerScreen } from '../../IsoTransform';
 import { DiamondTileVisual } from './DiamondTileVisual';
 import { getGrassTexture, getShadeTexture, lightAt, shadeAt, SHADE } from './faceTexture';
 import { BRIGHTEST, DARKEST } from '../lighting';
@@ -166,7 +168,7 @@ describe('DiamondTileVisual on a slope', () => {
   it.each([
     ['west', [1, 2, 2, 1]], ['east', [2, 1, 1, 2]],
     ['top corner', [1, 2, 2, 2]], ['right corner', [2, 1, 2, 2]], ['bottom corner', [2, 2, 1, 2]], ['left corner', [2, 2, 2, 1]],
-  ])('falling to the %s: lays the strip of light and shade over both halves of the grass', (_, [topH, rightH, bottomH, leftH]) => {
+  ])('falling to the %s: lays the greens of the meadow and the strip of light and shade over both halves of the grass', (_, [topH, rightH, bottomH, leftH]) => {
     const [grass, strip] = [new Texture(), new Texture()];
     vi.mocked(getGrassTexture).mockReturnValue(grass);
     vi.mocked(getShadeTexture).mockReturnValue(strip);
@@ -174,11 +176,27 @@ describe('DiamondTileVisual on a slope', () => {
     DiamondTileVisual.mount({ ...baseInput, cornerHeights: { topH, rightH, bottomH, leftH } }, new Container());
     const textures = fill.mock.calls.map(([style]) => (style as { texture?: Texture }).texture);
     // The first fill is the flat colour below both halves; behind them come tufts of grass.
-    expect(textures.slice(0, 5)).toEqual([undefined, grass, strip, grass, strip]);
-    expect(textures.slice(5).every((texture) => texture === undefined)).toBe(true);
-    for (const [style] of fill.mock.calls.slice(1, 5)) {
+    expect(textures.slice(0, 7)).toEqual([undefined, grass, MEADOW_TEXTURE, strip, grass, MEADOW_TEXTURE, strip]);
+    expect(textures.slice(7).every((texture) => texture === undefined)).toBe(true);
+    for (const [style] of fill.mock.calls.slice(1, 7)) {
       const { a, b, c, d } = (style as unknown as { matrix: Matrix }).matrix;
       expect([a, b, c, d].every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it.each([['level ground', [1, 1, 1, 1]], ['a slope', [2, 1, 1, 2]]])('takes its own part of the picture of the meadows on %s', (_, [topH, rightH, bottomH, leftH]) => {
+    vi.mocked(getGrassTexture).mockReturnValue(new Texture());
+    vi.mocked(getShadeTexture).mockReturnValue(new Texture());
+    const fill = vi.spyOn(Graphics.prototype, 'fill');
+    const [x, y] = [7, 4];
+    DiamondTileVisual.mount({ ...baseInput, x, y, cornerHeights: { topH, rightH, bottomH, leftH } }, new Container());
+    const fills = fill.mock.calls.map(([style]) => style as unknown as { texture?: Texture; matrix: Matrix }).filter(({ texture }) => texture === MEADOW_TEXTURE);
+    expect(fills.length).toBeGreaterThan(0);
+    for (const { matrix } of fills) for (const [side, height, vx, vy] of [['top', topH, x, y], ['right', rightH, x + 1, y], ['bottom', bottomH, x + 1, y + 1], ['left', leftH, x, y + 1]] as const) {
+      const { u, v } = meadowUv(vx, vy);
+      const [seen, corner] = [matrix.apply({ x: u, y: v }), projectTileCornerScreen({ x, y }, side, height)];
+      expect(seen.x).toBeCloseTo(corner.x);
+      expect(seen.y).toBeCloseTo(corner.y);
     }
   });
 });

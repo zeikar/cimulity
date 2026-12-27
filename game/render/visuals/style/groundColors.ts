@@ -23,6 +23,21 @@ export const SLOPE = {
 } as const;
 /** Blades at the upper edge of a slope, in px round their foot. */
 export const TUFT = { color: 0x89ad42, shape: [[-2.2, 0], [-2.8, -2.7], [-1.1, -1.3], [0, -4], [1, -1.3], [2.7, -2.9], [2.2, 0]] } as const;
+const PETALS = Array.from({ length: 15 }, (_, i) => {
+  const [turn, r] = [((i / 3 | 0) + [-0.24, 0.24, 0.5][i % 3]) * Math.PI * 0.4, i % 3 === 2 ? 1.3 : 2.5];
+  return [Math.sin(turn) * r, -Math.cos(turn) * r] as const;
+});
+/** Of open land: what lies over the grass where it is dry and where it is deep green, and under a drift of flowers, how much of it at most, and what grows there. */
+export const MEADOW = {
+  dry: 0xf2d25a, dryCover: 0.4, lush: 0x3a8c4a, lushCover: 0.32, drift: 0xdcf08c, driftCover: 0.24,
+  tall: 0x86aa45, gold: 0xe6d56c, flowers: [0xfffaf0, 0xffd84a, 0xf47a4c, 0xf7a8bd, 0xa79be0],
+  /** In the middle of the flowers: of the poppies, which are number 2, and of all others. */
+  darkHeart: 0x93402f, heart: 0xf0a236,
+  /** In px round their foot. */
+  blades: [[-1.9, -0.4], [-3, -4.2], [-1.2, -2], [-0.3, -6], [0.8, -2.2], [2.8, -4.9], [1.9, -0.4], [0, 0]],
+  /** Five round petals. */
+  bloom: PETALS, heartShape: [[0, -0.8], [0.76, -0.25], [0.47, 0.65], [-0.47, 0.65], [-0.76, -0.25]],
+} as const;
 /** Leaves of conifers, as LEAF in sharedColors.ts. */
 export const PINE = { light: 0x63a65c, shade: 0x458550, glow: 0x86bf6f, line: 0x33693c } as const;
 export const PINE_BARK = 0xb9764e;

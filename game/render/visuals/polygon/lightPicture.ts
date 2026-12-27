@@ -8,7 +8,8 @@
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
 import { BINS, HOME_DOORS } from '../style/buildingColors';
 import { LAMP_GROUPS, NOON, isLeafy, times, type Daylight } from '../style/daylight';
-import { FLATS, POOLS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, type SeasonNow } from '../style/seasons';
+import { MEADOW } from '../style/groundColors';
+import { FLATS, POOLS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, shareOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, inShade } from '../style/tone';
 
 const BUILT = 0;
@@ -19,6 +20,9 @@ const FLAT = SNOWS + SNOW_GROUPS;
 const PLANTS = FLAT + FLATS.length;
 const MOST_PLANTS = 64;
 const COUNT = PLANTS + MOST_PLANTS;
+
+/** Under the snow they are gone. */
+const BLOOMS: readonly number[] = [...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart];
 
 const pixels = new Uint8Array(COUNT * 4);
 const texture = new Texture({
@@ -51,7 +55,11 @@ function paint(): void {
     put(SNOWS + group, daylight.ground);
     for (let k = 0; k < 4; k++) pixels[(SNOWS + group) * 4 + k] *= share;
   });
-  FLATS.forEach((color, i) => put(FLAT + i, look.flat(color)));
+  const blooming = 1 - shareOf('winter', season);
+  FLATS.forEach((color, i) => {
+    put(FLAT + i, look.flat(color));
+    if (BLOOMS.includes(color)) for (let k = 0; k < 4; k++) pixels[(FLAT + i) * 4 + k] *= blooming;
+  });
   plants.forEach(({ color, light }, i) => put(PLANTS + i, times(look.leaf(color), lights[light])));
   texture.source.update();
 }

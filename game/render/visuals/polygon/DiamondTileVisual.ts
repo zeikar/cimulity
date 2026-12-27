@@ -10,6 +10,7 @@ import type { ScreenCoord } from '@/game/types/coordinates';
 import { tileFillColor, WATER_COLOR, cornersRenderAsWater, TILE_COLORS } from '../palette';
 import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
 import { DEPTH_FILL } from '../../waterDepth';
+import { MEADOW_TEXTURE, meadowUv } from '../../meadows';
 import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { TileType } from '@/game/core/Tile';
@@ -163,10 +164,16 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isShaded = strip !== null && !isWater && !isStructureType(input.type);
   const meanLight = light ? (light[0] + light[1] + light[2] + light[3]) / 4 : 1;
 
+  // At a shore the picture of the meadows is empty.
+  const isOpen = input.type === 'grass' && !isWater && !shore;
   if (isWater && !shore) gfx.poly(around.flatMap(({ x, y }) => [x, y])).fill(DEPTH_FILL);
+  const fillMeadow = (corners: Tri, shape?: ScreenCoord[]) =>
+    fillTextured(gfx, corners.map(({ p, uv }) => ({ p, uv: meadowUv(uv.u / TEXTURE_PX_PER_TILE, uv.v / TEXTURE_PX_PER_TILE) })), MEADOW_TEXTURE, 0xffffff, shape);
+  if (isOpen && isWhole) fillMeadow([top, right, left], around);
 
   if (!isCovered) for (const tri of halves) {
     if (groundTexture && !isWhole) fillTextured(gfx, tri, groundTexture, landTint);
+    if (isOpen && !isWhole) fillMeadow(tri);
     if (isShaded) shadeTri(gfx, tri, strip);
   }
 

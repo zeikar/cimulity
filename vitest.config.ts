@@ -83,6 +83,7 @@ export default defineConfig({
         'game/render/gridLines.ts',
         'game/render/mapEdge.ts',
         'game/render/waterDepth.ts',
+        'game/render/meadows.ts',
         'game/render/WaterLight.ts',
         'game/render/life/boatShape.ts',
         'game/render/life/boatTrips.ts',

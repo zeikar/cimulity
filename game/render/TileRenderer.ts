@@ -325,7 +325,7 @@ export class TileRenderer {
     }
 
     this.yardFurniture.render(world, this.depth.revision, visibleBounds, zoom, view !== 'none');
-    this.groundDetails.render(world, this.groundRevision, visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() }, zoom);
+    this.groundDetails.render(world, this.groundRevision, visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() }, zoom, view !== 'none');
     this.lastBounds = visibleBounds;
   }
 

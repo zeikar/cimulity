@@ -4,6 +4,7 @@ import { showSeason } from './visuals/polygon/lightPicture';
 import { showGrassShade } from './visuals/polygon/faceTexture';
 import { GROUND_FILES, hasSeason, keepSummer, loadSeason, paintGround } from './visuals/polygon/seasonPictures';
 import { SEASONS, SUMMER, lookOf, type SeasonNow } from './visuals/style/seasons';
+import { showMeadows } from './meadows';
 import type { DecorationRenderer } from './DecorationRenderer';
 import type { GridRenderer } from './GridRenderer';
 import type { MapEdgeRenderer } from './MapEdgeRenderer';
@@ -39,6 +40,7 @@ export class SeasonPainter {
       const look = lookOf(now);
       showSeason(now);
       showGrassShade(look.slope);
+      showMeadows(look.flat);
       this.decorations.showSeason(now);
       this.edge.showSeason(look.flat);
       this.grid.showSeason(look.grid);
@@ -67,6 +69,7 @@ export class SeasonPainter {
   destroy(): void {
     for (const file of GROUND_FILES) paintGround(file, 'summer', 'summer', 0);
     showGrassShade(lookOf(SUMMER).slope);
+    showMeadows(lookOf(SUMMER).flat);
     showSeason(SUMMER);
   }
 }

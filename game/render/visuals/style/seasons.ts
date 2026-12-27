@@ -5,7 +5,7 @@
  */
 
 import { lightBetween, mixColor, times, type Daylight } from './daylight';
-import { FOAM, LONG_BRIDGE, PAVEMENT, BRIDGE, ROAD, SLOPE, TUFT, TURF, WATER } from './groundColors';
+import { FOAM, LONG_BRIDGE, MEADOW, PAVEMENT, BRIDGE, ROAD, SLOPE, TUFT, TURF, WATER } from './groundColors';
 import { LAWN, PARK_COLORS, POOL } from './sharedColors';
 import { PARKING, TERRACE, WILD_GROUND } from './yardColors';
 
@@ -18,7 +18,7 @@ export const SUMMER: SeasonNow = { from: 'summer', to: 'summer', t: 0 };
 
 /** Flat paint on the ground that has a pixel of its own, so that a season changes it without drawing a tile again. */
 export const FLATS: readonly number[] = [
-  LAWN, TUFT.color, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, FOAM, BRIDGE.cap, LONG_BRIDGE.cap,
+  LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, FOAM, BRIDGE.cap, LONG_BRIDGE.cap,
   TERRACE.base, TERRACE.joint, WILD_GROUND.lawn, PARKING.base, PARKING.bay, POOL,
   PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
 ];
@@ -38,15 +38,19 @@ interface Look {
 }
 
 const { mown, surround, yew } = PARK_COLORS;
+const [daisy, buttercup, poppy, pink, violet] = MEADOW.flowers;
 const EVERGREEN = Object.values(yew).map((color) => [color, color] as const);
 
 const GRID = { color: 0xffffff, alpha: 0.45 };
 
 export const LOOKS: Record<Season, Look> = {
-  spring: { flat: new Map([[LAWN, 0xaed162], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
+  spring: { flat: new Map([[LAWN, 0xaed162], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
+    [MEADOW.dry, 0xf6e66e], [MEADOW.lush, 0x48a352], [MEADOW.drift, 0xdcf58c], [MEADOW.tall, 0x8fbb4c], [MEADOW.gold, 0xdde070]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
   summer: { flat: new Map(), slope: SLOPE.grass, leaf: null, grid: GRID },
   autumn: {
-    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0x94794a], [TURF.dark, 0x7d653a], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN]),
+    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0x94794a], [TURF.dark, 0x7d653a], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN,
+      [MEADOW.dry, 0xf0b444], [MEADOW.lush, 0x549038], [MEADOW.drift, 0xe6dc82], [MEADOW.tall, 0x9a8f3c], [MEADOW.gold, 0xe3c052],
+      [daisy, 0xf6e8cc], [buttercup, 0xe9ab3c], [poppy, 0xcb623c], [pink, 0xcf8fa6], [violet, 0xa58abf]]),
     slope: { shade: 0x6b7a34, sun: 0xeee08a }, leaf: [0x8f3d1a, 0xe9a63c], grid: GRID,
   },
   winter: {
@@ -55,6 +59,8 @@ export const LOOKS: Record<Season, Look> = {
       [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, 0xe9e0d8], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
       [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, 0xcfe4ef], [WATER.base, 0xc3dcea],
       [mown, 0xd9dfec], [surround, 0xc6d0dc], [yew.light, 0xf6f5f4], [yew.shade, 0x7d9c84], [yew.dark, 0x6c8a78],
+      // Drifts of snow in the sun and in the shade, with dry stalks in them.
+      [MEADOW.dry, 0xfff4de], [MEADOW.lush, 0xa6b8e6], [MEADOW.drift, 0xf3f4fa], [MEADOW.tall, 0xb7a793], [MEADOW.gold, 0xc9b28c],
     ]),
     slope: { shade: 0x7f9bd0, sun: 0xfff1da }, leaf: [0x6f8474, 0xf8f5ef], grid: { color: 0x3d4a66, alpha: 0.3 },
   },

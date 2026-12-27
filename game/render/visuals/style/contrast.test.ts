@@ -3,7 +3,7 @@ import {
   ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
-import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
+import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
 import { mix } from '../polygon/buildingKit';
@@ -70,7 +70,9 @@ function groundIn(season: Season, daylight: Daylight) {
     return lit(over(color, cover, times(WATER.base, water)));
   });
   return {
-    grass: lit(pictures.GRASS.base), park: lit(pictures.PARK.base), sand: lit(pictures.SAND.base), dirt: lit(pictures.DIRT.base),
+    grass: lit(pictures.GRASS.base),
+    meadows: ([[MEADOW.dry, MEADOW.dryCover], [MEADOW.lush, MEADOW.lushCover], [MEADOW.drift, MEADOW.driftCover]] as const).map(([color, cover]) => lit(over(flat.get(color) ?? color, cover, pictures.GRASS.base))),
+    park: lit(pictures.PARK.base), sand: lit(pictures.SAND.base), dirt: lit(pictures.DIRT.base),
     rock: times(lit(pictures.ROCK.base), rock), rocks: Object.values(pictures.ROCK).map((color) => times(lit(color), rock)),
     homeYard: lit(pictures.HOME_YARD.base), shopYard: lit(pictures.SHOP_YARD.base), plantYard: lit(pictures.PLANT_YARD.base),
     road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), lakes,
@@ -90,6 +92,10 @@ const GROUND_PAIRS: readonly (readonly [string, (g: Ground) => readonly [readonl
   ['pavement and grass', (g) => [[g.pavement], [g.grass]], 10, 9.9],
   ['water and land', (g) => [g.lakes, [g.grass, g.sand]], 10, 10],
   ['grass and other ground', (g) => [[g.grass], [g.sand, g.rock, g.dirt]], 5, 5],
+  // Closer than plain grass, into which a meadow fades before it reaches a zone. The zone has its line and signs too.
+  ['a meadow and an empty zone', (g) => [g.meadows, [g.home, g.shop, g.plant]], 3, 2.9],
+  ['a meadow, and road or rock', (g) => [g.meadows, [g.road, g.rock]], 5, null],
+  ['golden and deep green meadows', (g) => [[g.meadows[0]], [g.meadows[1]]], 4.5, null],
   ['a park and grass', (g) => [[g.park], [g.grass]], 2, 2],
   ['an empty zone and grass', (g) => [[g.home, g.shop, g.plant], [g.grass]], 5, 5],
   ['a home zone and the other two', (g) => [[g.home], [g.shop, g.plant]], 5, null],

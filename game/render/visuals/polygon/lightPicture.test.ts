@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Matrix, Rectangle, generateTextureMatrix, type Texture } from 'pixi.js';
 import { BINS, HOME_DOORS, HOME_WALLS } from '../style/buildingColors';
-import { ROAD, WATER } from '../style/groundColors';
+import { MEADOW, ROAD, WATER } from '../style/groundColors';
 import { LAWN, LEAF, LEAF_2, PARK_COLORS, POOL } from '../style/sharedColors';
 import { LAMP_GROUPS, NOON, isLeafy, times } from '../style/daylight';
 import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, type SeasonNow } from '../style/seasons';
@@ -98,4 +98,14 @@ it('tells the colour of a plant, and which fills lie over the look of a summer d
   expect(summerFill(inDaylight(WALL))).toEqual(inDaylight(WALL));
   expect([byLamp(WALL, 0), byLamp(WALL, LAMP_GROUPS - 1), inSnow(WALL, 0), inSnow(WALL, SNOW_GROUPS - 1)].map(isOverlay)).toEqual([true, true, true, true]);
   expect([inDaylight(WALL), inDaylight(LEAF.light), groundPaint(ROAD.asphalt), { color: WALL }].map(isOverlay)).toEqual([false, false, false, false]);
+});
+
+it('lets the flowers of the meadows go with the snow, and leaves the dry stalks', () => {
+  const cover = (color: number) => lightOn(groundPaint(color), 0, 0)[3];
+  const flowers = [...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart];
+  for (const [now, share] of [[{ from: 'winter', to: 'winter', t: 0 }, 0], [{ from: 'winter', to: 'spring', t: 0.5 }, 127], [SUMMER, 255]] as const) {
+    showSeason(now);
+    for (const color of flowers) expect([color, cover(color)]).toEqual([color, share]);
+    expect([cover(MEADOW.tall), cover(MEADOW.gold)]).toEqual([255, 255]);
+  }
 });

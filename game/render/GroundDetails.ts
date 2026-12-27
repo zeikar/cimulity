@@ -1,69 +1,133 @@
 /**
- * Tufts of grass on slopes. They lie over the finished ground, because they reach from one tile into the next, and are gone where
- * the map is small. One Graphics for all in view.
+ * What grows on the ground: tufts of grass on slopes, and the flowers and tall grass of the meadows. It lies over the finished ground,
+ * because it reaches from one tile into the next, and is gone where the map is small.
  */
 
 import { Graphics, type Container } from 'pixi.js';
 import { TileType } from '../core/Tile';
-import type { ScreenCoord } from '../types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
 import { endlessHeights } from './terrain/tileCornerHeights';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { clamp01 } from './life/quadWriter';
-import { boundsKey, iterateVisibleTiles, type VisibleTileBounds } from './viewportCulling';
-import type { TilePoint } from './roadSurface';
+import { boundsKey, iterateVisibleTiles, type TileBounds } from './viewportCulling';
 import { groundPaint } from './visuals/polygon/lightPicture';
+import { layMeadows, meadowPlants, type MeadowPlant } from './meadows';
 import { isShore, rockParts, type VertexHeight } from './visuals/polygon/shoreLine';
 import { slopeTufts } from './visuals/polygon/slopeShade';
-import { TUFT } from './visuals/style/groundColors';
+import { MEADOW, TUFT } from './visuals/style/groundColors';
 
 /** Tufts in rows on a small map look like contour lines. */
 const TUFT_FADE = [0.6, 0.75] as const;
+/** From afar the flowers are crumbs, and the light green under them says enough. */
+const PLANT_FADE = [0.45, 0.6] as const;
+
+/** From the back to the front: the flowers over the grass, and their hearts over all petals. */
+const COLORS = [TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart];
+
+/** So many tiles along a side are drawn together, and again only when something in them changes: all in view would take longer than a frame. */
+const SQUARE = 8;
+
+interface Patch { tufts: Graphics; plants: Graphics; /** When it was last looked at, and what was there. */ land: string; ground: string }
 
 export class GroundDetails {
-  private readonly tufts = new Graphics();
+  /** By the first tile of each, those in view and those that were. */
+  private readonly patches = new Map<string, Patch>();
   private last = '';
+  private land = '';
 
-  constructor(ground: Container) {
-    // Above every tile; nothing else that stands on the ground lies where they are.
-    this.tufts.zIndex = Number.MAX_SAFE_INTEGER;
-    ground.addChild(this.tufts);
-  }
+  constructor(private readonly ground: Container) {}
 
   /** `revision` counts the changes of roads, structures and terrain. */
-  render(world: CityView, revision: number, bounds: VisibleTileBounds['terrain'], zoom: number): void {
-    const tuftAlpha = clamp01((zoom - TUFT_FADE[0]) / (TUFT_FADE[1] - TUFT_FADE[0]));
-    this.tufts.alpha = tuftAlpha;
-    this.tufts.visible = tuftAlpha > 0;
-    const now = [revision, world.getTerrainRevision(), boundsKey(bounds), tuftAlpha > 0].join();
+  render(world: CityView, revision: number, bounds: TileBounds, zoom: number, isDataView: boolean): void {
+    const land = `${revision} ${world.getTerrainRevision()}`;
+    if (land !== this.land) {
+      this.land = land;
+      layMeadows(world);
+    }
+    const [tuftAlpha, plantAlpha] = [TUFT_FADE, PLANT_FADE].map(([from, to]) => clamp01((zoom - from) / (to - from)));
+    // Among the colours of a data view flowers would look like data.
+    const alphas = { tufts: tuftAlpha, plants: isDataView ? 0 : plantAlpha };
+    const now = [land, boundsKey(bounds), alphas.tufts, alphas.plants].join();
     if (now === this.last) return;
     this.last = now;
-    this.tufts.clear();
-    // Pixi stops batching a context at 200 points.
-    this.tufts.context.batchMode = 'batch';
-    if (tuftAlpha === 0) return;
 
+    const inView = new Set<Patch>();
+    if (alphas.tufts + alphas.plants > 0) for (const { x, y } of iterateVisibleTiles(bounds)) {
+      const [left, top] = [x - (x % SQUARE), y - (y % SQUARE)];
+      const patch = this.patchAt(left, top);
+      inView.add(patch);
+      if (patch.land === land) continue;
+      patch.land = land;
+      this.update(patch, world, { minX: left, maxX: left + SQUARE, minY: top, maxY: top + SQUARE });
+    }
+    for (const patch of this.patches.values()) for (const layer of ['tufts', 'plants'] as const) {
+      const gfx = patch[layer];
+      gfx.alpha = alphas[layer];
+      const shown = inView.has(patch) && alphas[layer] > 0;
+      if (shown === (gfx.parent !== null)) continue;
+      if (shown) this.ground.addChild(gfx);
+      else this.ground.removeChild(gfx);
+    }
+  }
+
+  private patchAt(left: number, top: number): Patch {
+    const key = `${left},${top}`;
+    let patch = this.patches.get(key);
+    if (patch === undefined) {
+      patch = { tufts: new Graphics(), plants: new Graphics(), land: '', ground: '' };
+      for (const gfx of [patch.tufts, patch.plants]) {
+        // Above every tile; nothing else that stands on the ground lies where they are.
+        gfx.zIndex = Number.MAX_SAFE_INTEGER;
+        // Pixi stops batching a context at 200 points.
+        gfx.context.batchMode = 'batch';
+      }
+      this.patches.set(key, patch);
+    }
+    return patch;
+  }
+
+  private update(patch: Patch, world: CityView, tiles: TileBounds): void {
     const map = world.getMap();
     const turn = turnOf(world);
     const heightAt = endlessHeights(world.getTerrain());
+    const open = [...iterateVisibleTiles(tiles)].filter(({ x, y }) => map.getTile(x, y)?.type === TileType.GRASS && world.getStructureMap().getStructureAt(x, y) === null);
+    // A beach or a rock shows on tiles beside the corner that makes it.
+    const corners = [...iterateVisibleTiles({ minX: tiles.minX - 1, maxX: tiles.maxX + 2, minY: tiles.minY - 1, maxY: tiles.maxY + 2 })];
+    const ground = [turn.direction, ...open.map(({ x, y }) => `${x},${y}`), ...corners.map(({ x, y }) => heightAt(x, y))].join(' ');
+    if (ground === patch.ground) return;
+    patch.ground = ground;
+
     const coreHeightAt = endlessHeights(coreOf(world).getTerrain());
-    for (const { x, y } of iterateVisibleTiles(bounds)) {
-      if (map.getTile(x, y)?.type !== TileType.GRASS) continue;
+    const [tufts, plants] = [new Map<number, number[][]>(), new Map<number, number[][]>()];
+    for (const { x, y } of open) {
       const height: VertexHeight = (dx, dy) => heightAt(x + dx, y + dy);
-      const onTile = ([u, v]: TilePoint): ScreenCoord =>
-        tileToScreenWithHeight({ x: x + u, y: y + v }, (height(0, 0) * (1 - u) + height(1, 0) * u) * (1 - v) + (height(0, 1) * (1 - u) + height(1, 1) * u) * v);
+      if (world.isWater(x, y) || isShore(height) || rockParts(height).length > 0) continue;
       const core = turn.coreTile({ x, y });
-      const tufts = slopeTufts(core.x, core.y, (dx, dy) => coreHeightAt(core.x + dx, core.y + dy));
-      if (tufts.length === 0 || world.getStructureMap().getStructureAt(x, y) !== null || isShore(height) || rockParts(height).length > 0) continue;
-      for (const [u, v] of tufts) {
-        const place = turn.point({ x: core.x + u, y: core.y + v });
-        const at = onTile([place.x - x, place.y - y]);
-        this.tufts.poly(TUFT.shape.flatMap(([dx, dy]) => [at.x + dx, at.y + dy])).fill(groundPaint(TUFT.color));
+      const stand = (shapes: Map<number, number[][]>, { at: [coreU, coreV], color, shape, scale }: MeadowPlant) => {
+        const place = turn.point({ x: core.x + coreU, y: core.y + coreV });
+        const [u, v] = [place.x - x, place.y - y];
+        const foot = tileToScreenWithHeight(place, (height(0, 0) * (1 - u) + height(1, 0) * u) * (1 - v) + (height(0, 1) * (1 - u) + height(1, 1) * u) * v);
+        const points = shape.flatMap(([dx, dy]) => [foot.x + dx * scale, foot.y + dy * scale]);
+        const others = shapes.get(color);
+        if (others) others.push(points);
+        else shapes.set(color, [points]);
+      };
+      for (const at of slopeTufts(core.x, core.y, (dx, dy) => coreHeightAt(core.x + dx, core.y + dy))) stand(tufts, { at, ...TUFT, scale: 1 });
+      for (const plant of meadowPlants(core.x, core.y)) stand(plants, plant);
+    }
+    for (const [gfx, shapes] of [[patch.tufts, tufts], [patch.plants, plants]] as const) {
+      gfx.clear();
+      // One fill for all of a color: every fill keeps more than a kilobyte in memory.
+      for (const color of COLORS) {
+        const polygons = shapes.get(color);
+        if (polygons === undefined) continue;
+        for (const points of polygons) gfx.poly(points);
+        gfx.fill(groundPaint(color));
       }
     }
   }
 
   destroy(): void {
-    this.tufts.destroy();
+    for (const { tufts, plants } of this.patches.values()) for (const gfx of [tufts, plants]) gfx.destroy();
   }
 }

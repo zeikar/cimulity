@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NOON, daylightAt, mixColor, times } from './daylight';
-import { TURF } from './groundColors';
+import { MEADOW, TURF } from './groundColors';
 import { FLATS, LOOKS, POOLS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
 import { LAWN, LEAF, PARK_COLORS } from './sharedColors';
 
@@ -16,8 +16,8 @@ describe('looks of the seasons', () => {
   });
 
   it('has a pixel for every colour that a season changes', () => {
-    // The cut at the edge of the map takes its colours as tints.
-    const all = [...FLATS, ...POOLS, ...Object.values(TURF)];
+    // The cut at the edge of the map takes its colours as tints, and the greens of the meadows are painted into their picture.
+    const all = [...FLATS, ...POOLS, ...Object.values(TURF), MEADOW.dry, MEADOW.lush, MEADOW.drift];
     for (const { flat } of Object.values(LOOKS)) for (const color of flat.keys()) expect(all).toContain(color);
   });
 
