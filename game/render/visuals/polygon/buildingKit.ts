@@ -186,6 +186,12 @@ export class BuildingKit {
     this.moveBadge((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
   }
 
+  /** A part of a building that is drawn face by face: it has a shadow, and its roof can carry the badge. */
+  mass(rect: FracRect, top: number): void {
+    this.masses.push({ rect, top });
+    this.roof(rect, top);
+  }
+
   /** Put the badge elsewhere on the highest roof. */
   moveBadge(x: number, y: number): void {
     this.badge = fracToLocal(x, y, this.roofZ);
@@ -495,8 +501,7 @@ export class BuildingKit {
     this.round(cx, cy, sections, roof, 10);
     const [top, radius] = sections[sections.length - 1];
     const rect = { x0: cx - radius * 0.88, y0: cy - radius * 0.88, x1: cx + radius * 0.88, y1: cy + radius * 0.88 };
-    this.masses.push({ rect, top });
-    this.roof(rect, top);
+    this.mass(rect, top);
   }
 
   /** Roof band that slopes in by `d` tiles and ends in a flat deck. */

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { BINS, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LOADING_DOOR, LOG, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
+import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
 import { LAMPLIGHTS } from '../style/daylight';
-import { CREAM, METAL_DARK, WHITE } from '../style/sharedColors';
+import { CREAM, LEAF, METAL_DARK, WHITE } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
 import { Turn } from '../../turn';
@@ -185,6 +185,63 @@ describe('the glass of offices', () => {
     expect(heights.length).toBeGreaterThan(0);
     // The floor at the foot has 14 px with its wall.
     expect(Math.min(...heights)).toBeGreaterThan(14);
+  });
+});
+
+describe('the signature tower of each quarter', () => {
+  const tower = (l: Partial<ZoneLook>) => draw({ type: 'commercial', density: 2, form: 4, ...l });
+  const SIZES = [[2, 1], [1, 3], [4, 1], [2, 2], [3, 4], [4, 4]] as const;
+  const outline = (l: Partial<ZoneLook>) => JSON.stringify(tower(l).shapes.map(({ points }) => points));
+
+  it('has a drawing of its own, and the same colours in every look', () => {
+    /** Copper on the crown, shrubs on the terraces, tiles on the campanile, and the darkest blue glass at the foot of a sail. */
+    const blue = mix(GLASSES[3][0], GLASSES[3][1], 0.8);
+    const marks = [[COPPER], [LEAF.light], [HOME_ROOFS[2][0]], [blue, glassInShade(blue, LIGHT.left)]];
+    for (const [w, h] of SIZES) {
+      expect(new Set(numbers(QUARTERS).map((quarter) => outline({ quarter, w, h }))).size).toBe(QUARTERS);
+      for (const quarter of numbers(QUARTERS)) for (const variant of numbers(LOOK_VARIANTS)) {
+        const { shapes } = tower({ quarter, variant, w, h });
+        expect(shapes.some(({ color }) => marks[quarter].includes(color)), `${quarter} ${variant} ${w}x${h}`).toBe(true);
+      }
+    }
+  });
+
+  it('is as high as its state says, but for a spire', () => {
+    for (const [w, h] of SIZES) for (const quarter of numbers(QUARTERS)) for (const variant of numbers(LOOK_VARIANTS)) {
+      const over = tower({ quarter, variant, w, h }).top - silhouetteTopPx(look({ type: 'commercial', density: 2, form: 4, w, h, variant }));
+      expect(over).toBeGreaterThanOrEqual(0);
+      expect(over).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it('stays inside its lot in every quarter', () => {
+    for (const [w, h] of SIZES) for (const quarter of numbers(QUARTERS)) for (const form of [2, 4]) for (const variant of [0, 3, 6, 13]) {
+      for (const { x, y } of tower({ quarter, form, variant, w, h }).shapes.flatMap(({ points }) => points)) {
+        expect(x <= w * 32 && x >= -h * 32 && x / 2 + y <= w * 32 + 0.5 && y - x / 2 <= h * 32 + 0.5, `${quarter} ${form} ${w}x${h}`).toBe(true);
+      }
+    }
+  });
+
+  it('has its badge at the top, clear of what names it', () => {
+    for (const [w, h] of SIZES) for (const quarter of numbers(QUARTERS)) {
+      const { badge, shapes } = tower({ quarter, w, h });
+      const highest = Math.min(...shapes.flatMap(({ points }) => points.map(({ y }) => y)));
+      expect(badge.y - highest, `${quarter} ${w}x${h}`).toBeLessThanOrEqual(24);
+    }
+  });
+
+  it('the gold of the fan crown shines at night, and not without power', () => {
+    const golds = [LIGHT.left, LIGHT.right].map((light) => inShade(LANDMARK.gold, light));
+    const lit = (condition: Condition) => tower({ quarter: 0, condition, w: 2 }).shapes.filter((shape) => shape.lit && golds.includes(shape.color)).length;
+    expect(lit('normal')).toBe(6);
+    expect(lit('unpowered')).toBe(0);
+  });
+
+  it('losing power changes colours, never the shape', () => {
+    for (const quarter of numbers(QUARTERS)) {
+      const byDay = (condition: Condition) => tower({ quarter, condition, w: 2 }).shapes.flatMap(({ points, lamp }) => (lamp === undefined ? [points] : []));
+      expect(byDay('unpowered')).toEqual(byDay('normal'));
+    }
   });
 });
 
@@ -556,10 +613,12 @@ describe('conditions', () => {
   });
 
   it('without power no crown of a skyscraper is lit', () => {
-    const litCrowns = (condition: Condition) => numbers(FORMS).filter((form) => (
-      draw({ type: 'commercial', w: 2, h: 2, density: 2, form, condition }).shapes.some(({ color }) => color === 0xffe27a)));
-    expect(litCrowns('normal')).toEqual([0, 2, 3, 4]); // The slanted glass tower has none.
-    expect(litCrowns('unpowered')).toEqual([]);
+    const litCrowns = (condition: Condition, quarter: number) => numbers(FORMS).filter((form) => (
+      draw({ type: 'commercial', w: 2, h: 2, density: 2, form, quarter, condition }).shapes.some(({ color }) => color === 0xffe27a)));
+    for (const quarter of numbers(QUARTERS)) {
+      expect(litCrowns('normal', quarter)).toEqual([0, 2, 3, 4]); // The slanted glass tower has none.
+      expect(litCrowns('unpowered', quarter)).toEqual([]);
+    }
   });
 
   it('a shop with a trade shines at night by its sign, its dome or its coin, from every side, and not without power', () => {

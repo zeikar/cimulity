@@ -1,12 +1,13 @@
 /** Recipes for zone buildings: a look -> kit. Pure. */
 
 import type { Frontage, Rect } from '@/game/core/buildingFootprint';
-import { doorOf, type BuildingType } from '@/game/core/Building';
+import { doorOf, isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { BuildingKit, hash01 } from './buildingKit';
 import { factory } from './factories';
 import { homes, isPainted } from './homes';
 import { shops } from './offices';
 import { tradeShop } from './shopTrades';
+import { skyscraper } from './skyscrapers';
 import { WILD } from '../style/yardColors';
 import { NOT_TURNED, type Turn } from '../../turn';
 import { canHaveTrade, formAt, lamplightOf, lookVariant, quarterAt, tradeAt, type ZoneLook } from './zoneLooks';
@@ -36,6 +37,7 @@ export function drawZoneBuilding(look: ZoneLook): BuildingKit {
   k.lamplight = lamplightOf(look);
   if (look.type === 'residential') homes(k, look);
   else if (look.trade) tradeShop(k, look, look.trade);
+  else if (isSkyscraper(look)) skyscraper(k, look);
   else if (look.type === 'commercial') shops(k, look);
   else factory(k, look);
   if (look.condition === 'derelict') weeds(k, look);

@@ -1,15 +1,15 @@
-/** Recipes for shops, offices and skyscrapers: much glass in the colour of the quarter, flat or sloping roofs, a striped awning at the street. Pure. */
+/** Recipes for shops and offices: much glass in the colour of the quarter, flat or sloping roofs, a striped awning at the street. Pure. */
 
 import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import {
-  BINS, COPPER, CROWN_LIGHT, DECK, GLASSES, GLASS_FRAMES, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
+  BINS, DECK, GLASSES, GLASS_FRAMES, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
 } from '../style/buildingColors';
 import { LAWN, METAL_DARK, POOL, WHITE, WOOD, WOOD_DARK } from '../style/sharedColors';
 import { LIGHT, glassInShade, inShade } from '../style/tone';
 import { SHOP_YARD } from '../style/yardColors';
 import { massingBoxFaces, type FracRect, type Point } from './massingGeometry';
 import { ROUND_WALLS, longAxis, lot, onAxis, onCircle, parapet, rectOnAxis, split } from './recipeParts';
-import { silhouetteTopPx, skyscraperClass, type ZoneLook } from './zoneLooks';
+import { silhouetteTopPx, type ZoneLook } from './zoneLooks';
 
 const [UNIT_WALL, UNIT_ROOF] = ROOF_UNIT;
 export const MAST = inShade(WHITE, 0.8);
@@ -52,8 +52,8 @@ export type Style = {
 
 const [BRONZE, , TEAL] = GLASSES;
 /** The palest warm walls: bronze is as light as brick, and would be lost in it. */
-const [, BRONZE_WALL, , BRONZE_SECOND] = SHOP_WALLS[2];
-const glassOf = ([glass, darkGlass, lit, sky]: (typeof GLASSES)[number]) => ({ glass, darkGlass, lit, sky });
+export const [, BRONZE_WALL, , BRONZE_SECOND] = SHOP_WALLS[2];
+export const glassOf = ([glass, darkGlass, lit, sky]: (typeof GLASSES)[number]) => ({ glass, darkGlass, lit, sky });
 
 export function styleOf(look: ZoneLook): Style {
   const { level, density, variant, quarter, form } = look;
@@ -87,8 +87,7 @@ export function shops(k: BuildingKit, look: ZoneLook): void {
   const { level, density, w, h, form } = look;
   const style = styleOf(look);
   const base = lot(w, h, 0.12);
-  if (density === 2) skyscraper(k, w, h, style);
-  else if (level === 1) KIOSKS[form](k, base, style);
+  if (level === 1) KIOSKS[form](k, base, style);
   else office(k, base, level, density, style);
 }
 
@@ -263,7 +262,7 @@ function metalRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis:
 }
 
 /** Frames on a sloping glass roof. */
-function glassRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis: Axis, { glass, darkGlass, sky }: Style): void {
+export function glassRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis: Axis, { glass, darkGlass, sky }: Style): void {
   const { P, length, width } = slopeOf(k, r, low, high, axis);
   const rows = Math.max(2, Math.round(length / 0.3));
   const columns = Math.max(2, Math.round(width / 0.26));
@@ -273,112 +272,6 @@ function glassRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis:
     k.glassPoly(quad, mix(i === rows - 1 ? darkGlass : glass, sky, 0.5 - (0.4 * i) / rows), 1, hash01(k.seed, 12, i, j));
   }
 }
-
-// ---- High: skyscrapers ----
-
-/** Slim enough to be a tower on any lot; [across, along] in tiles by class. */
-const FOOT = [[0.6, 0.86], [0.62, 1.05], [1.12, 1.12], [1.45, 1.45]] as const;
-
-function skyscraper(k: BuildingKit, w: number, h: number, style: Style): void {
-  const base = lot(w, h, 0.12);
-  const baseH = 27;
-  const podium = k.box(base, 0, baseH, style.wall, style.roof);
-  shopFront(k, podium, SHOP_FLOOR, style);
-  floors(k, podium, SHOP_FLOOR, baseH, 1, style.glass === BRONZE[0] ? { ...style, ...glassOf(TEAL) } : style);
-  // Two in three have a deck round the foot of the tower.
-  const hasDeck = style.variant % 3 !== 0;
-  parapet(k, base, baseH, WHITE, hasDeck ? style.deck.floor : style.roof);
-
-  const axis = longAxis(w, h, style.flip);
-  const long = Math.max(w, h);
-  const [across, along] = FOOT[skyscraperClass(w, h)];
-  const room = Math.min(w, h) - 0.24;
-  const side = 0.12 + (room - Math.min(across, room - 0.08)) * 0.4;
-  const at = (from: number, length: number) => rectOnAxis(axis, [from, from + length], [side, side + Math.min(across, room - 0.08)]);
-  const length = Math.min(along, long - 0.36);
-  TOWERS[style.form](k, at(0.18, length), baseH, style.top, axis, style);
-  // Before the tower, up to its neighbour or the end of the lot.
-  const free = [0.18 + length + 0.08, long >= 4 ? long / 2 + 0.12 : long - 0.24] as const;
-  if (hasDeck && free[1] - free[0] > 0.3) style.deck.furnish(k, rectOnAxis(axis, free, [0.24, Math.min(w, h) - 0.24]), baseH, style);
-  // The long lot has room for a lower neighbour of another form.
-  if (long >= 4) TOWERS[(style.form + 2) % 5](k, at(long / 2 + 0.2, Math.min(length, long / 2 - 0.36)), baseH, Math.round(baseH + (style.top - baseH) * 0.52), axis, { ...style, wall: style.second });
-}
-
-type Tower = (k: BuildingKit, r: FracRect, z0: number, top: number, axis: Axis, style: Style) => void;
-
-const TOWERS: readonly Tower[] = [
-  // Setbacks: stone piers, a stepped crown and a spire.
-  (k, r, z0, top, _axis, s) => {
-    const stone = { ...s, facade: 'piers' as const };
-    const min = Math.min(r.x1 - r.x0, r.y1 - r.y0);
-    const crown = top - 14;
-    const tiers = [[0, 0.52], [0.09, 0.82], [0.18, 1]] as const;
-    let z = z0;
-    tiers.forEach(([inwards, part], i) => {
-      const to = Math.round(z0 + (crown - z0) * part);
-      const rect = inset(r, min * inwards);
-      const walls = k.box(rect, z, to - z, s.wall, s.roof);
-      floors(k, walls, 0, to - z, 10 + i * 20, stone);
-      parapet(k, rect, to, WHITE, s.roof);
-      z = to;
-    });
-    const cap = inset(r, min * 0.27);
-    for (const wall of both(k.box(cap, crown, 7, s.wall, s.roof))) k.pane(wall, 0.12, 0.88, 1.5, 5.5, CROWN_LIGHT);
-    k.hip(cap, crown + 7, 7, COPPER, 0);
-    k.round((cap.x0 + cap.x1) / 2, (cap.y0 + cap.y1) / 2, [[top - 1, 0.03, MAST], [top + 20, 0.008, 0]], WHITE, 4);
-  },
-  // A sheet of glass, cut off at a slant.
-  (k, r, z0, top, axis, s) => {
-    const slope = Math.min(34, (top - z0) * 0.16);
-    const glass = { ...s, facade: 'curtain' as const, frame: s.steel };
-    const low = top - slope - z0;
-    floors(k, k.wedge(r, z0, low, top - z0, axis, s.steel, s.steel), 0, low, 10, glass);
-    glassRoof(k, r, z0 + low, top, axis, s);
-    const [x, y] = [r.x0 + 0.06, r.y0 + 0.06];
-    // Dark: before a pale tower the lamp would hang in the air.
-    k.line([k.point(x, y, top - 2), k.point(x, y, top + 16)], METAL_DARK, 1.6);
-    k.shining(() => k.round(x, y, [[top + 15, 0.03, SIGNS[0]], [top + 18, 0.03, 0]], SIGNS[0], 5));
-  },
-  // Round, with a lit ring and a dome.
-  (k, r, z0, top, _axis, s) => {
-    const radius = Math.min(r.x1 - r.x0, r.y1 - r.y0) * 0.53;
-    const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
-    const eave = top - 16;
-    k.drum(x, y, radius, z0, eave - z0, Math.round((eave - z0) / 13), 7, { wall: mix(s.second, WHITE, 0.4), roof: s.roof, ...roundGlass(s), fill: 0.72 });
-    k.shining(() => k.round(x, y, [[eave, radius * 0.8, k.glass(CROWN_LIGHT)], [eave + 5, radius * 0.8, 0]], s.roof, 10));
-    k.round(x, y, [[eave + 5, radius * 0.8, COPPER], [eave + 11, radius * 0.6, COPPER], [top, radius * 0.12, 0]], COPPER, 8);
-    k.round(x, y, [[top, 0.025, MAST], [top + 14, 0.008, 0]], WHITE, 4);
-  },
-  // Narrower with every floor, up to a point.
-  (k, r, z0, top, _axis, s) => {
-    const min = Math.min(r.x1 - r.x0, r.y1 - r.y0);
-    const shoulder = top - 22;
-    const d = min * 0.2;
-    floors(k, k.taper(r, z0, shoulder - z0, d, s.wall, s.roof), 0, shoulder - z0, 10, { ...s, facade: 'ribbons' });
-    const tip = inset(r, d);
-    for (const wall of both(k.walls(tip, shoulder - 5, 5))) k.pane(wall, 0, 1, 0, 4, CROWN_LIGHT);
-    k.hip(tip, shoulder, 22, s.glass, 0);
-    k.round((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, [[top - 1, 0.02, MAST], [top + 14, 0.006, 0]], WHITE, 4);
-  },
-  // Two slabs of different height.
-  (k, r, z0, top, axis, s) => {
-    const [a, b] = split(r, axis, 0.5);
-    const gap = 0.045;
-    const back = axis === 'x' ? { ...a, x1: a.x1 - gap } : { ...a, y1: a.y1 - gap };
-    const front = axis === 'x' ? { ...b, x0: b.x0 + gap } : { ...b, y0: b.y0 + gap };
-    const lower = Math.round(top - (top - z0) * 0.24);
-    const slab = (rect: FracRect, to: number, style: Style, row: number): void => {
-      floors(k, k.box(rect, z0, to - z0, style.facade === 'curtain' ? s.glass : style.wall, UNIT_ROOF), 0, to - z0, row, style);
-      parapet(k, rect, to, WHITE, UNIT_ROOF);
-      const crown = inset(rect, 0.09);
-      for (const wall of both(k.box(crown, to, 6, WHITE, UNIT_ROOF))) k.pane(wall, 0.08, 0.92, 1.5, 4.5, CROWN_LIGHT);
-    };
-    slab(back, top - 6, { ...s, facade: 'curtain' }, 10);
-    slab(front, lower, { ...s, facade: 'piers', wall: s.second }, 60);
-    const mast = inset(back, 0.12);
-    k.round((mast.x0 + mast.x1) / 2, (mast.y0 + mast.y1) / 2, [[top, 0.03, MAST], [top + 18, 0.01, 0]], s.sign, 4);
-  },
-];
 
 // ---- parts ----
 
@@ -438,7 +331,7 @@ function sheenAt(x: number, z: number, side: Wall['side']): number {
 }
 
 /** A round body has panes that differ little, so that it reads as one curve. */
-const roundGlass = ({ glass, darkGlass, lit }: Style) => {
+export const roundGlass = ({ glass, darkGlass, lit }: Style) => {
   const pane = mix(glass, darkGlass, 0.6);
   return { glass: pane, dark: mix(pane, darkGlass, 0.35), lit: mix(pane, lit, 0.32) };
 };
