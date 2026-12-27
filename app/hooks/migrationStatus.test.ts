@@ -5,7 +5,7 @@ import { TAX } from '@/game/core/taxes';
 import { SPELL_TICKS, migrationStatus, slowedLately } from './migrationStatus';
 import type { StatsSample } from './sampleStats';
 
-const city = { happiness: 0.7, monthlyNet: 0, residentialDemand: 0.1, growthBuildingsStanding: true, underfunded: false, homesDark: false, taxPace: 1 };
+const city = { happiness: 0.7, monthlyNet: 0, residentialDemand: 0.1, growthBuildingsStanding: true, underfunded: false, withoutPower: false, taxPace: 1 };
 
 describe('migrationStatus', () => {
   it.each([
@@ -45,7 +45,7 @@ describe('migrationStatus', () => {
     expect(migrationStatus({ ...city, happiness: 0.3, residentialDemand: 0 })).toEqual(idle);
     expect(migrationStatus({ ...city, happiness: 0.3, growthBuildingsStanding: false })).toEqual(idle);
     expect(migrationStatus({ ...city, happiness: 0.3, underfunded: true })).toEqual(idle);
-    expect(migrationStatus({ ...city, happiness: 0.3, homesDark: true })).toEqual(idle);
+    expect(migrationStatus({ ...city, happiness: 0.3, withoutPower: true })).toEqual(idle);
   });
 });
 

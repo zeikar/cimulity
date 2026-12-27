@@ -530,6 +530,7 @@ describe('the advice from Village on, with every building in place', () => {
     };
     expect(look({ monthlyIncome: 1e6 }).homes).toBe('at the usual pace');
     expect(look({ monthlyIncome: 1e6, taxRate: 'low' }).homes).toBe('33% faster');
+    expect(look({ monthlyIncome: 1e6, power: { need: 12_345, supply: 12_000 } })).toMatchObject({ homes: 'not now', notice: expect.stringMatching(/^Short of power/) });
     expect(look({ monthlyIncome: 1e6, nextTaxRate: 'high' }).homes).toBe('at the usual pace');
     expect(look({ monthlyIncome: 1e6, taxRate: 'high' }).homes).toBe('50% slower');
 

@@ -106,8 +106,9 @@ function nearbyFacts({ waterGain, shopGain, industryLoss, plantLoss }: TileInfo)
   return [
     ...(waterGain > 0 ? [{ label: 'Gained from the shore', value: nearbyPercent(waterGain) }] : []),
     ...(shopGain > 0 ? [{ label: 'Gained from shops', value: nearbyPercent(shopGain) }] : []),
-    ...(industryLoss > 0 ? [{ label: 'Lost to industry', value: nearbyPercent(industryLoss) }] : []),
-    ...(plantLoss > 0 ? [{ label: 'Lost to a power plant', value: nearbyPercent(plantLoss) }] : []),
+    // Only the larger one counts, and two lines would read as their sum.
+    ...(industryLoss > 0 && industryLoss >= plantLoss ? [{ label: 'Lost to industry', value: nearbyPercent(industryLoss) }] : []),
+    ...(plantLoss > industryLoss ? [{ label: 'Lost to a power plant', value: nearbyPercent(plantLoss) }] : []),
   ];
 }
 
@@ -125,8 +126,12 @@ function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuil
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
-  if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${nearbyPercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
-  if (info.landValue + info.plantLoss >= needed) return `A coal or nuclear plant nearby takes ${nearbyPercent(info.plantLoss)} of it: build a clean one instead.`;
+  // Where there are both, only the larger loss counts, so without it the other one is still there.
+  if (info.landValue + info.industryLoss - info.plantLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${nearbyPercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
+  if (info.landValue + info.plantLoss - info.industryLoss >= needed) {
+    const tier = toolLockedUntil(Tool.WIND_TURBINE, milestone);
+    return `A coal or nuclear plant nearby takes ${nearbyPercent(info.plantLoss)} of it: ${tier === null ? 'build a clean one instead' : `a clean one unlocks at ${tier}`}.`;
+  }
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
   if (type === 'residential' && lotWidth === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
@@ -149,7 +154,7 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     case 'full': return plain(largest ? 'Fully grown. It is as large as buildings get.' : `Fully grown. Two fully grown neighbours of the same zone can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if the buildings make a rectangle and their lots do too.${type === 'commercial' && lotWidth === 1 ? ' Two tiles wide, it can become a skyscraper.' : ''}`);
     case 'road': return warn('Not growing. It has no road in front.');
     case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
-    case 'shortage': return warn('Not growing. The city is short of power: build another plant.');
+    case 'shortage': return warn('Not growing. The city is short of power: it needs another plant beside a road.');
     case 'unpaid': return warn("Not growing. Last month's upkeep was not fully paid.");
     case 'water': {
       const tier = toolLockedUntil(Tool.WATER_TOWER, milestone);
@@ -209,7 +214,7 @@ function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: Building
     case 'road': return { tone: 'warn', text: 'No road reaches this zone.' };
     case 'power': return { tone: 'warn', text: 'No power. Join the road to a power plant.' };
     case 'slope': return { tone: 'warn', text: 'Buildings need flat ground, so this tile stays empty. Bulldoze it, zone flat land.' };
-    case 'shortage': return { tone: 'warn', text: 'The city is short of power. Build another plant first.' };
+    case 'shortage': return { tone: 'warn', text: 'The city is short of power. It needs another plant beside a road.' };
     case 'demand': return { tone: 'plain', text: `There is no demand for more ${DEMAND_NOUNS[type]} now.` };
     case 'soon': return { tone: 'plain', text: 'A building will start here soon.' };
   }

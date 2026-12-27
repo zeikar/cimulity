@@ -67,12 +67,14 @@ describe('milestoneStatus', () => {
     expect(status(130, 1, { ...all, offRoad }).notice?.text).toBe('money');
   });
 
-  it('says early that power runs low, after everything else, and at once when it runs short', () => {
+  it('says early that power runs low, before what waits for people or roads, and at once when it runs short', () => {
     const low = { need: 372, supply: 400 }, short = { need: 1480, supply: 1200 };
     expect(status(900, CITY, { power: { need: 360, supply: 400 } }).notice).toBeNull();
-    expect(status(900, CITY, { power: low }).notice).toEqual({ tone: 'warn', text: 'Power is running low: 372 of 400 MW in use. Build another plant soon.' });
-    expect(status(900, CITY, { power: low, laborWarning: 'jobs' }).notice?.text).toBe('jobs');
-    expect(status(900, CITY, { power: short, laborWarning: 'jobs' }).notice).toEqual({ tone: 'bad', text: 'Short of power: the city needs 1,480 MW and makes 1,200. Nothing grows until you build another plant.' });
+    expect(status(900, CITY, { power: low }).notice).toEqual({ tone: 'warn', text: 'Power is running low: 372 of 400 MW in use. Build another plant by a road soon.' });
+    expect(status(900, CITY, { power: low, laborWarning: 'jobs', offRoad: ['police_station'] }).notice?.text).toMatch(/^Power is running low/);
+    expect(status(900, CITY, { power: low, laborWarning: 'jobs', missingForGrowth: ['fire_station'] }).notice?.text).toBe('Buildings cannot grow without: Fire.');
+    expect(status(900, CITY, { power: low, budgetWarning: 'money' }).notice?.text).toBe('money');
+    expect(status(900, CITY, { power: short, laborWarning: 'jobs' }).notice).toEqual({ tone: 'bad', text: 'Short of power: 1,480 MW needed, 1,200 made. Nothing grows until another plant stands beside a road.' });
     expect(status(900, CITY, { power: short, budgetWarning: 'money' }).notice?.text).toBe('money');
   });
 

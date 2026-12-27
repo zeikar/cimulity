@@ -5,6 +5,7 @@ import type { BuildingType } from '@/game/core/Building';
 import { BUILDING_TYPES, wantedTypes } from '@/game/core/nextStep';
 import type { NextStep } from '@/game/core/nextStep';
 import { CITY } from '@/game/core/milestones';
+import { isShort } from '@/game/core/powerPlants';
 import { TAX } from '@/game/core/taxes';
 import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
@@ -62,7 +63,7 @@ function budgetOf(sim: TickUpdate): BudgetStatus {
 
 function migrationOf(sim: TickUpdate): MigrationStatus {
   const { netFlow, underfunded } = budgetOf(sim);
-  return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded, homesDark: sim.blackout?.homesDark ?? false, taxPace: TAX[sim.taxRate].pace });
+  return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded, withoutPower: isShort(sim.power) || (sim.blackout?.homesDark ?? false), taxPace: TAX[sim.taxRate].pace });
 }
 
 /** Only High tax costs happiness, and only while it is still chosen can the player do something about it. */

@@ -44,7 +44,7 @@ export interface SeedBuildingSpec {
 }
 
 export interface SeedSceneSpec {
-  /** Tiles to write via `map.setTile`. Existing tiles at the same coord are overwritten. POWER_PLANT, WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL, PARK, CENTRAL_STATION, BOTANICAL_GARDEN and SKY_TOWER are forbidden — place them via their respective placement tools. */
+  /** Tiles to write via `map.setTile`. Existing tiles at the same coord are overwritten. Those of structures (`isStructureType`) are forbidden — place them via their respective placement tools. */
   tiles?: ReadonlyArray<{ x: number; y: number; type: TileType; level?: number }>;
   /** Buildings to hydrate via `buildings.addExistingBuilding`. */
   buildings?: ReadonlyArray<SeedBuildingSpec>;

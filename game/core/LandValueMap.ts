@@ -274,8 +274,8 @@ export class LandValueMap {
         const type = map.getTile(tx, ty)?.type;
         const forHomes = type !== TileType.ZONE_COMMERCIAL && type !== TileType.ZONE_INDUSTRIAL;
         const shop = forHomes ? WORKPLACE_EFFECT_MAX * shopScores[ty * w + tx] : 0;
-        const byPlant = plantScores[ty * w + tx] > industryScores[ty * w + tx];
-        const harm = forHomes ? WORKPLACE_EFFECT_MAX * Math.max(industryScores[ty * w + tx], plantScores[ty * w + tx]) : 0;
+        const byIndustry = forHomes ? WORKPLACE_EFFECT_MAX * industryScores[ty * w + tx] : 0;
+        const byPlant = forHomes ? WORKPLACE_EFFECT_MAX * plantScores[ty * w + tx] : 0;
 
         const amenity = PARK_BOOST_MAX * Math.max(amenities[ty * w + tx], shores[ty * w + tx]);
         const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + amenity + shop;
@@ -286,11 +286,11 @@ export class LandValueMap {
         // absorbs part (or all) of a nominal term, and only the remainder is real.
         const beforeLosses = clamp01(base);
         const afterTraffic = clamp01(congested);
-        const combined = clamp01(congested - harm);
+        const combined = clamp01(congested - Math.max(byIndustry, byPlant));
         this.values[ty * w + tx] = combined;
         this.congestionPenalties[ty * w + tx] = beforeLosses - afterTraffic;
-        this.industryLosses[ty * w + tx] = byPlant ? 0 : afterTraffic - combined;
-        this.plantLosses[ty * w + tx] = byPlant ? afterTraffic - combined : 0;
+        this.industryLosses[ty * w + tx] = afterTraffic - clamp01(congested - byIndustry);
+        this.plantLosses[ty * w + tx] = afterTraffic - clamp01(congested - byPlant);
         this.shopGains[ty * w + tx] = beforeLosses - clamp01(base - shop);
         this.amenityGains[ty * w + tx] = amenity;
         this.waterGains[ty * w + tx] = beforeLosses - clamp01(base - byWater);
@@ -326,14 +326,14 @@ export class LandValueMap {
 
   /**
    * The land-value points that nearby industry actually takes at (x, y), after traffic has taken
-   * its own; 0 where a plant takes more. The applied loss, like getCongestionPenalty, and 0 out of bounds.
+   * its own. A plant nearby can take the same points: of the two only the larger loss counts. The applied loss, like getCongestionPenalty, and 0 out of bounds.
    */
   getIndustryLoss(x: number, y: number): number {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
     return this.industryLosses[y * this.width + x];
   }
 
-  /** The same of a coal or nuclear plant, where it takes more than industry does. */
+  /** The same of a coal or nuclear plant. */
   getPlantLoss(x: number, y: number): number {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
     return this.plantLosses[y * this.width + x];

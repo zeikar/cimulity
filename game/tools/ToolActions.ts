@@ -32,8 +32,8 @@ function wouldBreakStructuredTile(
   for (const [tx, ty] of tilesTouchingVertex(vx, vy, terrain.getWidth(), terrain.getHeight())) {
     const tile = map.getTile(tx, ty);
     if (!tile || !isStructuredCell(world, tile, tx, ty)) continue;
-    // One corner more could lift a bridge out of the water.
-    if (world.isBridge(tx, ty)) return true;
+    // One corner more could lift a bridge or a dam out of the water.
+    if (world.isWater(tx, ty)) return true;
     const heights = tileVertices(tx, ty).map(([cx, cy]) =>
       cx === vx && cy === vy ? newHeight : terrain.getVertexHeight(cx, cy)
     );

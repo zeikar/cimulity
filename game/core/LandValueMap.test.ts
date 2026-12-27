@@ -702,7 +702,9 @@ describe('LandValueMap', () => {
       build(map, 'industrial', 24, 5);
       const both = valuesOf(map, structures);
       expect(both.getPlantLoss(19, 5)).toBeCloseTo(0.08, 6);
-      expect([both.getPlantLoss(23, 5), both.getIndustryLoss(23, 5)]).toEqual([0, expect.closeTo(0.08, 6)]);
+      // The coal plant is two tiles away, the factory one.
+      expect([both.getPlantLoss(23, 5), both.getIndustryLoss(23, 5)]).toEqual([expect.closeTo(0.06, 6), expect.closeTo(0.08, 6)]);
+      expect(both.getValueBeforeLosses(23, 5) - both.getValue(23, 5)).toBeCloseTo(0.08, 6);
       expect(both.getValueBeforeLosses(23, 4) - both.getValue(23, 4)).toBeCloseTo(0.08, 6);
     });
 

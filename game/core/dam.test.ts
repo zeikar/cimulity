@@ -136,6 +136,18 @@ describe('a hydro dam', () => {
     for (const { x, y } of changedTiles) expect(world.getMap().getTile(x, y)!.type).toBe(TileType.GRASS);
   });
 
+  it('is not lifted onto dry land, also where it is wet by one corner only', () => {
+    const world = land();
+    dig(world, 21, 0, 23, SIZE - 1);
+    executeDrag(Tool.TERRAIN_UP, { x: 21, y: 20 }, { x: 23, y: 20 }, world);
+    executeClick(Tool.TERRAIN_DOWN, { x: 22, y: 19 }, world);
+    executeClick(Tool.TERRAIN_UP, { x: 23, y: 19 }, world);
+    expect(executeClick(Tool.HYDRO_DAM, { x: 21, y: 20 }, world).changedTiles).toHaveLength(2);
+    executeClick(Tool.TERRAIN_UP, { x: 21, y: 19 }, world);
+    expect([21, 22].map((x) => world.isWater(x, 20))).toEqual([true, true]);
+    expect(deserializeWorldInto(new World(SIZE, SIZE, { regenerate: false }), serializeWorld(world))).toBe(true);
+  });
+
   it('comes back from a save as it was, also 8 tiles long and lying the other way', () => {
     const world = river();
     dig(world, 25, 12, SIZE - 1, 17);

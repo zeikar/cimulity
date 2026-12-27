@@ -191,18 +191,22 @@ function blackoutText({ dark, total, lostTax, cause }: Blackout, money: number):
  * A blackout comes first: cut roads often cause the other problems, which can also stay true for months.
  * Jobs come before a lost service: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds. But a building that stands only waits for a road, which costs next to
- * nothing, while its price is paid and its upkeep goes on. That power runs low can wait for all of these.
+ * nothing, while its price is paid and its upkeep goes on.
+ * That power runs low comes before them, since work for all takes more power, and one plant is all it needs. Only
+ * a lost service is worse, because then nothing grows already.
  */
 function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, power, nextStep, budgetWarning, laborWarning, laborAt }: MilestoneInput): MilestoneStatus['notice'] {
   if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at, to: blackout.to };
   if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
-  if (isShort(power)) return { tone: 'bad', text: `Short of power: the city needs ${formatNumber(power.need)} MW and makes ${formatNumber(power.supply)}. Nothing grows until you build another plant.` };
+  if (isShort(power)) return { tone: 'bad', text: `Short of power: ${formatNumber(power.need)} MW needed, ${formatNumber(power.supply)} made. Nothing grows until another plant stands beside a road.` };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
-  if (laborWarning !== null && offRoad.length === 0) return { tone: 'warn', text: laborWarning, at: laborAt };
+  const low = isNearlyShort(power);
+  if (laborWarning !== null && offRoad.length === 0 && !low) return { tone: 'warn', text: laborWarning, at: laborAt };
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
-  if (offRoad.length === 0 && lost.length === 0) return isNearlyShort(power) ? { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. Build another plant soon.` } : null;
+  if (low && lost.length === 0) return { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. Build another plant by a road soon.` };
+  if (offRoad.length === 0 && lost.length === 0) return null;
   if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
   const text = `No road touches: ${buildingList(offRoad)}.`;
   if (lost.length === 0) return { tone: 'bad', text: `${text} ${offRoad.length === 1 ? 'It does' : 'They do'} nothing yet.` };

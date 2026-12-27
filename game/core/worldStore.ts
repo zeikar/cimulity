@@ -114,7 +114,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  *   World: getMoney, trySpend, setMoney, getDate, getElapsedDays, setElapsedDays,
  *          getMap, getLandValue, markLandValueDirty, recomputeLandValueIfDirty,
  *          recomputeLandValue, getHappiness, getHappinessParts, getTerrain, installTerrain, getTerrainRevision,
- *          isWater, isBridge, canBuildAt, canBuildRoadAt, regenerateTerrain,
+ *          isWater, isOpenWater, isBridge, canBuildAt, canBuildRoadAt, regenerateTerrain,
  *          getDemand, markDemandDirty,
  *          getPowerMap, markPowerDirty, recomputePowerIfDirty, recomputePower,
  *          getWaterMap, markWaterDirty, recomputeWaterIfDirty, recomputeWater,
@@ -207,6 +207,7 @@ function hasCurrentWorldApi(world: World): boolean {
     typeof world.installTerrain !== 'function' ||
     typeof world.getTerrainRevision !== 'function' ||
     typeof world.isWater !== 'function' ||
+    typeof world.isOpenWater !== 'function' ||
     typeof world.isBridge !== 'function' ||
     typeof world.canBuildAt !== 'function' ||
     typeof world.canBuildRoadAt !== 'function'

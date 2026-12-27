@@ -131,6 +131,7 @@ describe('toolLabel', () => {
     expect(toolLabel(Tool.ZONE_COMMERCIAL, NEW, null)).toBe('Commercial, 5');
     expect(toolLabel(Tool.TERRAIN_UP, NEW, null)).toBe('Raise, 20');
     expect(toolLabel(Tool.POLICE_STATION, NEW, null)).toBe('Police, 800, then 160 a month');
+    expect(toolLabel(Tool.HYDRO_DAM, NEW, null)).toBe('Hydro Dam, 1,500 a tile, then 50 a month');
     expect(toolLabel(Tool.POLICE_STATION, NEW, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
     expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 324,000, then 600 a month');
   });

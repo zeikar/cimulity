@@ -132,6 +132,8 @@ describe('tileText on a building', () => {
     expect(hint({ landValue: 0.58, congestionPenalty: 0.08, industryLoss: 0.08 })).toMatch(/Traffic takes 8% of it: add a second road\.$/);
     expect(hint({ landValue: 0.61, congestionPenalty: 0.03, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: zone that land for homes, or drag Bulldoze over all of it.');
     expect(hint({ landValue: 0.61, plantLoss: 0.05 })).toMatch(/ A coal or nuclear plant nearby takes 5% of it: build a clean one instead\.$/);
+    expect(hint({ landValue: 0.58, industryLoss: 0.08, plantLoss: 0.08 }), 'one goes, the other stays').not.toMatch(/Industry|plant/);
+    expect(line(home(['land-value'], {}, { landValue: 0.61, plantLoss: 0.05 }), VILLAGE).text).toMatch(/5% of it: a clean one unlocks at Town\.$/);
     expect(hint({ landValue: 0.58, industryLoss: 0.06 })).toBe('Not growing. Level 4 needs 65% land value. A shop right beside it raises it.');
     expect(hint({ landValue: 0.62, shopGain: 0.04 })).toMatch(/A shop right beside it raises it\.$/);
     // The four points that a nearer shop would add, or all eight, are not enough here.
@@ -262,6 +264,8 @@ describe('tileText on a building', () => {
   it('leaves out what gives or takes nothing, and never calls a small gain or loss 0%', () => {
     const little = { shopGain: 0.002, industryLoss: 0.003, congestionPenalty: 0.004 };
     expect(tileText(home([], {}, little), TOWN).facts.slice(0, 3)).toEqual([{ label: 'Gained from shops', value: '1%' }, { label: 'Lost to industry', value: '1%' }, { label: 'Lost to traffic', value: '1%' }]);
+    const lost = (industryLoss: number, plantLoss: number) => tileText(home([], {}, { industryLoss, plantLoss }), TOWN).facts.filter(({ label }) => label.startsWith('Lost'));
+    expect([lost(0.08, 0.06), lost(0.06, 0.08)], 'only the one that counts').toEqual([[{ label: 'Lost to industry', value: '8%' }], [{ label: 'Lost to a power plant', value: '8%' }]]);
     expect(tileText(home([], { density: 1 }), TOWN).facts).toEqual([{ label: 'Density', value: 'Medium' }, { label: 'Lot width', value: '1 tile' }, { label: 'Tax income', value: '750 a month' }, { label: 'Upkeep', value: '300 a month' }]);
   });
 

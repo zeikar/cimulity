@@ -22,8 +22,8 @@ export type MigrationInput = {
   growthBuildingsStanding: boolean;
   /** Last month's upkeep was not paid in full, so no building grows. */
   underfunded: boolean;
-  /** No home has power, so none grows. */
-  homesDark: boolean;
+  /** No home has power, or the city is short of it, so none grows. */
+  withoutPower: boolean;
   /** How fast the tax rate in force lets buildings grow; see TAX in taxes.ts. */
   taxPace: number;
 };
@@ -35,8 +35,8 @@ export type MigrationStatus = {
   slowed: boolean;
 };
 
-export function migrationStatus({ happiness, monthlyNet, residentialDemand, growthBuildingsStanding, underfunded, homesDark, taxPace }: MigrationInput): MigrationStatus {
-  if (residentialDemand <= 0 || !growthBuildingsStanding || underfunded || homesDark) return { text: 'not now', slowed: false };
+export function migrationStatus({ happiness, monthlyNet, residentialDemand, growthBuildingsStanding, underfunded, withoutPower, taxPace }: MigrationInput): MigrationStatus {
+  if (residentialDemand <= 0 || !growthBuildingsStanding || underfunded || withoutPower) return { text: 'not now', slowed: false };
   const pace = migrationPace(happiness, monthlyNet);
   const percent = (of: number) => Math.round((of - 1) * 100);
   const change = percent(pace * taxPace);

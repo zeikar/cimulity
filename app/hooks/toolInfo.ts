@@ -190,6 +190,6 @@ export function standsAlready(tool: Tool, { landmarks }: ToolCity): boolean {
 export function toolLabel(tool: Tool, city: ToolCity, lockedUntil: string | null): string {
   const { name, cost, upkeep } = TOOL_INFO[tool];
   if (standsAlready(tool, city)) return `${name}, stands already`;
-  const price = tool === Tool.SELECT ? '' : `, ${priceText(cost(city), upkeep)}`;
+  const price = tool === Tool.SELECT ? '' : `, ${priceText(cost(city), upkeep, unitOf(tool))}`;
   return `${name}${price}${lockedUntil === null ? '' : `, unlocks at ${lockedUntil}`}`;
 }

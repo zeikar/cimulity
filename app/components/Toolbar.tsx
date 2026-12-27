@@ -44,7 +44,7 @@ function ToolButton({ tool, label, held, fresh, crowded, money, city, onToolChan
   return (
     <button
       className={`${BUTTON} relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-1.5 ${crowded ? 'max-sm:min-w-8 max-[62rem]:w-[39px]' : 'max-sm:min-w-10'} ${look}`}
-      aria-label={toolLabel(tool, city, lockedUntil)}
+      aria-label={`${label === undefined ? '' : `${label}, `}${toolLabel(tool, city, lockedUntil)}`}
       aria-pressed={held}
       aria-keyshortcuts={key}
       title={`${name} (${key})${stands ? ': stands already' : lockedUntil !== null ? `: unlocks at ${lockedUntil}` : ''}`}
