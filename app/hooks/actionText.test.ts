@@ -17,7 +17,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, bridges: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, output: null, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, bridges: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, output: null, visitors: null, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -417,6 +417,19 @@ describe('stripText', () => {
 
   it('ignores the plan of the tool that was in hand before', () => {
     expect(stripText(Tool.PARK, NEW, plan(Tool.ROAD, { reason: 'water' }), null)).toEqual(stripText(Tool.PARK, NEW, null, null));
+  });
+});
+
+describe('a ferry terminal over the map', () => {
+  const text = (fields: Partial<ActionPlan>) => strip(plan(Tool.FERRY_TERMINAL, { cost: 15_000, money: 100_000, visitors: 0, ...fields }))?.text;
+
+  it('says what its visitors would spend there, or that there is no shop, or that it needs a road first', () => {
+    expect(text({ visitors: 1230 })).toBe('Ferry Terminal 15,000, then 500 a month. Visitors here spend 1,230 a month.');
+    expect(text({})).toBe('Ferry Terminal 15,000, then 500 a month. No more shops with power within 10 tiles.');
+    expect(text({ visitors: 1230, offRoad: true })).toBe('Ferry Terminal 15,000, then 500 a month. No road touches it here.');
+    // The rest would not fit two lines of a phone, and that so little is left counts more.
+    expect(text({ visitors: 1230, leaves: 400, groundCost: 180, cost: 15_180 })).toMatch(/This leaves 400\.$/);
+    expect(refusalText(plan(Tool.FERRY_TERMINAL, { reason: 'shore', visitors: null }), null)).toBe('A ferry terminal needs a straight shore, and open water from there to the edge of the map for its ships.');
   });
 });
 

@@ -1,13 +1,13 @@
 /**
  * Where the ships of the harbours are. They only decorate, as the cars do. All in the tiles of core.
  *
- * Every harbour that works has one ship. It comes in from the edge of the map on the lane that lets the harbour work, turns before the
+ * Every harbour that works has one ship: container ships come to one for goods, and ferries to one for people, with a cruise ship now and then. It comes in from the edge of the map on the lane that lets the harbour work, turns before the
  * quay, moors, and leaves the same way. One ship at a time is under way in the whole city, so none has to look out for another.
  */
 
 import { basinOf, rowOf, seaLanes, wayOf, workingHarbours } from '../../core/harbour';
 import { ORTHOGONAL } from '../../core/roadGraph';
-import type { Structure, Way } from '../../core/StructureMap';
+import type { HarbourType, Structure, Way } from '../../core/StructureMap';
 import type { World } from '../../core/World';
 import type { ScreenCoord, TileCoord } from '../../types/coordinates';
 import type { BoatPlace } from './boatTrips';
@@ -15,11 +15,14 @@ import { clamp01 } from './quadWriter';
 
 export interface ShipRoute {
   /** Of the harbour. */
+  type: HarbourType;
   anchor: TileCoord;
   way: Way;
   /** From near the edge of the map to the middle of the basin, close together, and the distance of each from the first. */
   points: ScreenCoord[];
   at: number[];
+  /** For a cruise ship to turn: no other quay and no edge of the map close by. */
+  hasRoom: boolean;
   /** Tiles that no sailing boat may enter. */
   tiles: TileCoord[];
 }
@@ -30,12 +33,22 @@ export interface Ship {
   state: 'moored' | 'out' | 'away' | 'in';
   /** Seconds in this state. */
   since: number;
-  /** Counts all ships that ever came: each has other colours and another load. */
+  /** Counts all ships that ever came: each has other colours, and a container ship another load. */
   number: number;
+  kind: ShipKind;
+  /** How many have come to this harbour since the first. */
+  visits: number;
 }
 
-/** Half of its length and width, in tiles. */
-export const SHIP = { length: 0.95, width: 0.23 } as const;
+export type ShipKind = 'container' | 'ferry' | 'cruise';
+/** Half of its length and width in tiles, and how many seconds it lies at the quay. The longest one needs a basin of its own to turn in. */
+export const SHIPS: Record<ShipKind, { length: number; width: number; moored: number }> = {
+  container: { length: 0.92, width: 0.23, moored: 40 },
+  ferry: { length: 0.62, width: 0.2, moored: 20 },
+  cruise: { length: 1.28, width: 0.3, moored: 60 },
+};
+/** One of so many ships at a ferry terminal is a cruise ship. */
+export const CRUISE_EVERY = 4;
 /** Tiles per second, and radians per second in the basin. */
 const SPEED = 0.5;
 const SPIN = 0.3;
@@ -43,20 +56,21 @@ const SPIN = 0.3;
 const SLIDE = 7;
 /** Tiles before the basin on which it slows down. */
 const BRAKE = 2;
-const MOORED = 40;
 const AWAY = 15;
 const FADE = 2;
+/** Tiles between two basins from which on neither a turning nor a moored ship of any kind reaches one at the other quay. */
+const ALONE = 4;
 /** From the middle of the harbour to that of a moored ship, and to the middle of the basin. */
-const BERTH = 2.5 + SHIP.width + 0.08;
+const berthOf = (kind: ShipKind) => 2.5 + SHIPS[kind].width + 0.08;
 const BASIN = 4;
 /** Between two points of a route, and how far before a corner it starts to turn. */
 const STEP = 0.2;
 const BEND = 2;
 
 /** The shortest way over the lanes, straight wherever they are wide enough. */
-function routeOf(world: World, harbour: Structure, lanes: Int32Array): ShipRoute {
+function routeOf(world: World, harbour: Structure, lanes: Int32Array): Omit<ShipRoute, 'hasRoom'> {
   const width = world.getMap().getWidth(), height = world.getMap().getHeight();
-  const { anchor } = harbour, way = wayOf(harbour);
+  const { type, anchor } = harbour as Structure & { type: HarbourType }, way = wayOf(harbour);
   const stepsAt = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : lanes[y * width + x]);
   const tiles = [basinOf(anchor, way)];
   for (let here = tiles[0]; stepsAt(here.x, here.y) > 0; tiles.push(here)) {
@@ -77,12 +91,12 @@ function routeOf(world: World, harbour: Structure, lanes: Int32Array): ShipRoute
   }
   const line = rounded(corners.reverse());
   // Its bow and stern do not stand out over the edge.
-  const margin = SHIP.length + 0.05;
+  const margin = Math.max(...Object.values(SHIPS).map(({ length }) => length)) + 0.05;
   const from = line.findIndex(({ x, y }) => x >= margin && y >= margin && x <= width - margin && y <= height - margin);
   const points = line.slice(from === -1 ? line.length - 1 : from);
   const at = [0];
   for (let i = 1; i < points.length; i++) at.push(at[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
-  return { anchor, way, points, at, tiles: [...tiles, ...[1, 2, 3, 4].flatMap((out) => rowOf(anchor, way, out))] };
+  return { type, anchor, way, points, at, tiles: [...tiles, ...[1, 2, 3, 4].flatMap((out) => rowOf(anchor, way, out))] };
 }
 
 /** With a curve at every corner, and points close together all the way. */
@@ -110,7 +124,13 @@ export function shipRoutes(world: World): ShipRoute[] {
   const harbours = workingHarbours(world);
   if (harbours.length === 0) return [];
   const lanes = seaLanes(world);
-  return harbours.map((harbour) => routeOf(world, harbour, lanes));
+  const width = world.getMap().getWidth(), height = world.getMap().getHeight(), long = SHIPS.cruise.length;
+  const routes = harbours.map((harbour) => ({ ...routeOf(world, harbour, lanes), basin: basinOf(harbour.anchor, wayOf(harbour)) }));
+  return routes.map(({ basin, ...route }, i) => {
+    const isAlone = routes.every((other, n) => n === i || Math.hypot(other.basin.x - basin.x, other.basin.y - basin.y) >= ALONE);
+    const x = basin.x + 0.5, y = basin.y + 0.5;
+    return { ...route, hasRoom: isAlone && x >= long && y >= long && x <= width - long && y <= height - long };
+  });
 }
 
 /** On the route, `distance` from its beginning; the way ahead is that towards the harbour. */
@@ -150,18 +170,18 @@ export const legSeconds = (route: ShipRoute, isOut: boolean): number => legOf(ro
 export interface ShipPlace extends BoatPlace { wake: number; opacity: number }
 
 /** `behind`: the water some tiles after it. */
-export function shipPlace({ route, state, since }: Ship, behind = 0): ShipPlace | null {
+export function shipPlace({ route, state, since, kind }: Pick<Ship, 'route' | 'state' | 'since' | 'kind'>, behind = 0): ShipPlace | null {
   if (state === 'away') return null;
   const isOut = state === 'out';
   const leg = legOf(route, isOut);
   const { length, berth, bow, spin, brake, sail, slow, turn, seconds } = leg;
   const { x, y } = route.points[route.points.length - 1];
-  const { way } = route;
-  if (state === 'moored') return { x: x - way.x * (BASIN - BERTH), y: y - way.y * (BASIN - BERTH), dir: berth, wake: 0, opacity: 1 };
+  const { way } = route, berthing = BASIN - berthOf(kind);
+  if (state === 'moored') return { x: x - way.x * berthing, y: y - way.y * berthing, dir: berth, wake: 0, opacity: 1 };
   const t = Math.min(seconds, Math.max(0, isOut ? seconds - since : since));
   const opacity = clamp01(t / FADE);
   if (t >= sail + slow + turn) {
-    const near = smooth((t - sail - slow - turn) / SLIDE) * (BASIN - BERTH);
+    const near = smooth((t - sail - slow - turn) / SLIDE) * berthing;
     return { x: x - way.x * near, y: y - way.y * near, dir: berth, wake: 0, opacity };
   }
   if (t >= sail + slow) {
@@ -180,15 +200,22 @@ export function isAtQuay({ way, points }: ShipRoute, { x, y }: ScreenCoord): boo
   return Math.max(Math.abs(x - basin.x), Math.abs(y - basin.y)) < 3 && (x - basin.x) * way.x + (y - basin.y) * way.y < 2;
 }
 
+/** The first cruise ship comes soon after the first ferry has left. */
+const kindOf = ({ type, hasRoom }: ShipRoute, visits: number): ShipKind => (type === 'harbour' ? 'container' : hasRoom && visits % CRUISE_EVERY === 1 ? 'cruise' : 'ferry');
+
 export class ShipTrips {
   ships: Ship[] = [];
   private launched = 0;
 
   /** The harbours or the waters have changed. A ship whose route is still the same goes on; for any other harbour one lies at the quay. */
   plan(routes: readonly ShipRoute[]): void {
-    const keyOf = ({ anchor, points }: ShipRoute) => JSON.stringify([anchor, points]);
+    const keyOf = ({ type, anchor, points }: ShipRoute) => JSON.stringify([type, anchor, points]);
     const before = new Map(this.ships.map((ship) => [keyOf(ship.route), ship]));
-    this.ships = routes.map((route) => before.get(keyOf(route)) ?? { route, state: 'moored', since: 0, number: this.launched++ });
+    this.ships = routes.map((route) => {
+      const ship = before.get(keyOf(route));
+      if (ship && (ship.kind !== 'cruise' || route.hasRoom)) return { ...ship, route };
+      return { route, state: 'moored', since: 0, number: this.launched++, kind: kindOf(route, 0), visits: 0 };
+    });
   }
 
   step(seconds: number): void {
@@ -197,13 +224,16 @@ export class ShipTrips {
       if ((ship.state === 'in' || ship.state === 'out') && ship.since >= legSeconds(ship.route, ship.state === 'out')) this.enter(ship, ship.state === 'in' ? 'moored' : 'away');
     }
     if (this.ships.some(({ state }) => state === 'in' || state === 'out')) return;
-    const waited = ({ state, since }: Ship) => since - (state === 'moored' ? MOORED : AWAY);
+    const waited = ({ state, since, kind }: Ship) => since - (state === 'moored' ? SHIPS[kind].moored : AWAY);
     const next = this.ships.reduce<Ship | null>((best, ship) => (best === null || waited(ship) > waited(best) ? ship : best), null);
     if (next !== null && waited(next) >= 0) this.enter(next, next.state === 'moored' ? 'out' : 'in');
   }
 
   private enter(ship: Ship, state: Ship['state']): void {
-    if (state === 'in') ship.number = this.launched++;
+    if (state === 'in') {
+      ship.number = this.launched++;
+      ship.kind = kindOf(ship.route, ++ship.visits);
+    }
     ship.state = state;
     ship.since = 0;
   }

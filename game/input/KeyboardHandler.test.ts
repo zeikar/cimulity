@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { KeyboardHandler } from './KeyboardHandler';
-import { isPowerPlant } from '../core/StructureMap';
+import { isHarbour, isPowerPlant } from '../core/StructureMap';
 import { Tool } from '../tools/Tool';
 import { TOOL_KEYS } from '../tools/toolKeys';
 
@@ -175,14 +175,14 @@ describe('KeyboardHandler', () => {
     }
   });
 
-  /** The plants share a key. */
-  const first = (tool: Tool) => (isPowerPlant(tool) ? Tool.POWER_PLANT : tool);
+  /** The plants share a key, and so do the ports. */
+  const first = (tool: Tool) => (isPowerPlant(tool) ? Tool.POWER_PLANT : isHarbour(tool) ? Tool.HARBOUR : tool);
 
   it('answers the letter that the toolbar shows for each tool', () => {
     new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
     const tools = Object.values(Tool);
     for (const tool of tools) fire(TOOL_KEYS[tool]);
-    // In order, so no letter is used twice but by the plants, or taken by pause, speed or mute.
+    // In order, so no letter is used twice but by the plants and the ports, or taken by pause, speed or mute.
     expect(onToolChange.mock.calls.flat()).toEqual(tools.map(first));
   });
 

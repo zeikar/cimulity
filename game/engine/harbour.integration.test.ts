@@ -87,7 +87,7 @@ describe('building a harbour', () => {
       const world = new World(64, 64, { regenerate: false });
       world.regenerateTerrain(seed, kind);
       shore(world);
-      for (let sites = harbourSites(world), i = 0; sites.length > 0 && i < 6; i++, sites = harbourSites(world)) {
+      for (let sites = harbourSites(world, 'harbour'), i = 0; sites.length > 0 && i < 6; i++, sites = harbourSites(world, 'harbour')) {
         const site = sites[Math.floor(sites.length / 2)];
         expect(executeClick(Tool.HARBOUR, site, world).changedTiles.length, `${kind} ${seed} ${site.x},${site.y}`).toBeGreaterThan(0);
         expect(inspectTile(world, site)!.structure).toMatchObject({ type: 'harbour', ships: true });

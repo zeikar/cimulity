@@ -1,5 +1,5 @@
 /**
- * Harbours: where one can stand, which way it looks, and whether ships reach it. Pure.
+ * Harbours, for goods or for people: where one can stand, which way it looks, and whether ships reach it. Pure.
  *
  * A harbour is built on level land one step above the sea, with a straight shore along one of its sides. Its quay lies over
  * that shore, so nothing else can be built there. In front of the quay a ship needs open water to turn in, and from there a
@@ -7,14 +7,14 @@
  */
 
 import { ORTHOGONAL, touchesRoad } from './roadGraph';
-import { structureFootprintSize } from './StructureMap';
-import type { Structure, Way } from './StructureMap';
+import { isHarbour, structureFootprintSize } from './StructureMap';
+import type { HarbourType, Structure, Way } from './StructureMap';
 import { SEA_LEVEL, tileVertices } from './Terrain';
 import type { World } from './World';
 
 type Cell = { readonly x: number; readonly y: number };
 
-/** Industry this near to a harbour can grow denser on ordinary demand. Chebyshev distance in tiles, from the nearest tile of it. */
+/** Industry this near to a harbour can grow denser on ordinary demand, and visitors go to shops this near to a ferry terminal. Chebyshev distance in tiles, from the nearest tile of it. */
 export const HARBOUR_RADIUS = 10;
 const { w: SIZE } = structureFootprintSize('harbour');
 /** From the south round, so that one with water on two sides has its quay where the viewer of the unturned map sees it. */
@@ -102,14 +102,14 @@ export function harbourPlaces(world: World, lanes: Int32Array): Cell[] {
   return [...places.values()];
 }
 
-const harboursIn = (world: World): Structure[] => [...world.getStructureMap().iterStructures()].filter(({ type }) => type === 'harbour');
+const harboursIn = (world: World): Structure[] => [...world.getStructureMap().iterStructures()].filter(({ type }) => isHarbour(type));
 
 /** Whether ships reach one that stands. */
 export const hasShips = (world: World, { anchor, way }: Pick<Structure, 'anchor' | 'way'>, lanes: Int32Array): boolean => isLane(world, basinOf(anchor, wayOf({ way })), lanes);
 
-/** The harbours that do something: a road touches them and ships come. */
-export function workingHarbours(world: World): Structure[] {
-  const harbours = harboursIn(world);
+/** The harbours that do something: a road touches them and ships come. Of both types, or of one. */
+export function workingHarbours(world: World, only?: HarbourType): Structure[] {
+  const harbours = harboursIn(world).filter(({ type }) => only === undefined || type === only);
   if (harbours.length === 0) return harbours;
   const lanes = seaLanes(world);
   return harbours.filter((harbour) => touchesRoad(world.getMap(), harbour.footprint) && hasShips(world, harbour, lanes));

@@ -13,8 +13,8 @@ import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
 import type { World } from '../core/World';
 import type { ToolCommand } from './ToolCommand';
-import type { StructureType } from '../core/StructureMap';
-import { isLandmark, isStructureType, landmarksIn, structureFootprintSize } from '../core/StructureMap';
+import type { HarbourType, StructureType } from '../core/StructureMap';
+import { isHarbour, isLandmark, isStructureType, landmarksIn, structureFootprintSize } from '../core/StructureMap';
 import { landmarkProgress, landmarkReady } from '../core/landmarks';
 import { requiredMilestone } from '../core/milestones';
 import { harbourPlaces, harbourWay, quays, seaLanes } from '../core/harbour';
@@ -123,7 +123,7 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
     return { refused, ground: writes };
   }
   // A whole that fits or does not: a street, or one building, zone tile or park.
-  const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? structureFootprint(open[0], tool) : open, tool === Tool.HARBOUR ? MIN_LAND_ELEVATION : undefined);
+  const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? structureFootprint(open[0], tool) : open, isHarbour(tool) ? MIN_LAND_ELEVATION : undefined);
   if (misfit) refused.set(tool === Tool.ROAD ? misfit : open[0], 'slope');
   return { refused, ground: writes };
 }
@@ -238,7 +238,7 @@ function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], worl
     .filter((tile) => !refused.has(tile) && classifyTile(tool, world, tile.x, tile.y, tiles.length === 1) === 'emit')
     .map(({ x, y }): ToolCommand => {
       if (type) return { kind: 'tile', x, y, tile: createTile(x, y, type) };
-      const way = (tool === Tool.HARBOUR && harbourWay(world, { x, y }, seaLanes(world))) || undefined;
+      const way = (isHarbour(tool) && harbourWay(world, { x, y }, seaLanes(world))) || undefined;
       return { kind: 'place-structure', x, y, structureType: tool as StructureType, ...(way && { way }) };
     });
   return ground.length === 0 ? builds : [{ kind: 'vertex-edit', direction: 'level', writes: ground }, ...builds];
@@ -342,7 +342,7 @@ function classifyStructurePlacement(
   if (isLandmark(type) && (landmarksIn(structures.iterStructures()).includes(type) || !landmarkReady(type, landmarkProgress(map, structures)))) return 'locked';
   const cells = structureFootprint({ x, y }, type);
   // Before anything that stands in the way: nobody is to clear land where no harbour can be.
-  if (type === 'harbour' && (cells.some((c) => world.isWater(c.x, c.y)) || !harbourWay(world, { x, y }, lanes ?? seaLanes(world)))) return 'shore';
+  if (isHarbour(type) && (cells.some((c) => world.isWater(c.x, c.y)) || !harbourWay(world, { x, y }, lanes ?? seaLanes(world)))) return 'shore';
   if (cells.some((c) => !map.getTile(c.x, c.y))) return 'off-map';
   const takesZones = alone && type === 'park';
   for (const { x: cx, y: cy } of cells) {
@@ -360,27 +360,27 @@ function classifyStructurePlacement(
   return 'emit';
 }
 
-const canStand = (world: World, { x, y }: TileCoord, lanes: Int32Array): boolean =>
-  classifyStructurePlacement(world, x, y, 'harbour', true, lanes) === 'emit' && gradeBuilding(world, structureFootprint({ x, y }, 'harbour'), MIN_LAND_ELEVATION).misfits.size === 0;
+const canStand = (world: World, type: HarbourType, { x, y }: TileCoord, lanes: Int32Array): boolean =>
+  classifyStructurePlacement(world, x, y, type, true, lanes) === 'emit' && gradeBuilding(world, structureFootprint({ x, y }, type), MIN_LAND_ELEVATION).misfits.size === 0;
 
 /** The anchors of all places where a harbour can be built now. */
-export function harbourSites(world: World): TileCoord[] {
+export function harbourSites(world: World, type: HarbourType): TileCoord[] {
   const lanes = seaLanes(world);
-  return harbourPlaces(world, lanes).filter((place) => canStand(world, place, lanes));
+  return harbourPlaces(world, lanes).filter((place) => canStand(world, type, place, lanes));
 }
 
 /**
  * The anchor that a pointer means: a harbour has no choice but to stand right at the shore, which few would hit to the tile. If one stands
  * there already it is that one, or a double click would build two. Where all places near are taken, the nearest says what is in the way.
  */
-export function harbourSiteNear(world: World, { x, y }: TileCoord): TileCoord | null {
-  const { w } = structureFootprintSize('harbour'), middle = (w - 1) / 2;
+export function harbourSiteNear(world: World, type: HarbourType, { x, y }: TileCoord): TileCoord | null {
+  const { w } = structureFootprintSize(type), middle = (w - 1) / 2;
   const away = (site: TileCoord) => Math.hypot(site.x + middle - x, site.y + middle - y);
   const near = (sites: TileCoord[]) => sites.filter((site) => Math.max(Math.abs(site.x + middle - x), Math.abs(site.y + middle - y)) <= w).sort((a, b) => away(a) - away(b));
   const lanes = seaLanes(world);
   const places = near(harbourPlaces(world, lanes));
-  const free = places.find((place) => canStand(world, place, lanes));
-  const [standing] = near([...world.getStructureMap().iterStructures()].filter(({ type }) => type === 'harbour').map(({ anchor }) => anchor));
+  const free = places.find((place) => canStand(world, type, place, lanes));
+  const [standing] = near([...world.getStructureMap().iterStructures()].filter((structure) => isHarbour(structure.type)).map(({ anchor }) => anchor));
   if (standing && (!free || away(standing) <= away(free))) return standing;
   return free ?? places[0] ?? null;
 }

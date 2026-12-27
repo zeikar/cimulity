@@ -14,6 +14,7 @@ import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { hash01, type Mass } from './visuals/polygon/buildingKit';
 import type { Point } from './visuals/polygon/massingGeometry';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
+import { drawFerryTerminal } from './visuals/polygon/ferryBuilding';
 import { drawHarbour } from './visuals/polygon/harbourBuilding';
 import { drawLandmark } from './visuals/polygon/landmarks';
 import { centralStationShapes, stationMasses } from './visuals/polygon/centralStationGeometry';
@@ -90,7 +91,7 @@ function draw(type: StructureType, variant: number, { street, ground, landmark, 
     const masses = stationMasses(tower);
     return { faces, shadow: paintShadow(masses), silhouette: silhouetteOf(centralStationShapes(tower)), masses };
   }
-  const kit = isLandmark(type) ? drawLandmark(type, landmark) : type === 'harbour' ? drawHarbour(variant, water) : drawCivicBuilding(type, variant, street, ground);
+  const kit = isLandmark(type) ? drawLandmark(type, landmark) : type === 'harbour' ? drawHarbour(variant, water) : type === 'ferry_terminal' ? drawFerryTerminal(variant, water) : drawCivicBuilding(type, variant, street, ground);
   // A landmark draws its shadows on its own ground. Of this one only the far end would be seen, as a strip beside that ground.
   const shadow = paintShadow(isLandmark(type) ? [] : kit.masses);
   const { rotor, shapes } = kit;

@@ -3,7 +3,7 @@
 import { TileType } from '../core/Tile';
 import { harbourWay, seaLanes, wayOf } from '../core/harbour';
 import { hasPowerBeside } from '../core/PowerMap';
-import { isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
+import { isHarbour, isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
 import { towerOf } from './stationTowers';
@@ -43,7 +43,7 @@ export function placeOf(world: CityView, structure: Placed, isPark = standingPar
   const rect = { ...structure.anchor, ...structureFootprintSize(structure.type) };
   if (isLandmark(structure.type)) return { street: 'away', landmark: { front: frontOf(world, rect), dark: !hasPowerBeside(world.getPowerMap(), rect) } };
   if (structure.type === 'central_station') return { street: streetOf(world, rect), tower: towerOf(structure, world.getStructureMap().iterStructures()) };
-  if (structure.type === 'harbour') return { street: 'away', water: sideOf(turnOf(world).way(wayOf(structure))) };
+  if (isHarbour(structure.type)) return { street: 'away', water: sideOf(turnOf(world).way(wayOf(structure))) };
   return { street: SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect) };
 }
 
@@ -82,7 +82,7 @@ export function ghostsOf(world: CityView, { type, anchors }: PlannedBuildings): 
   const isPark: IsPark = (x, y) => stands(x, y) || planned.has(`${x},${y}`);
   return anchors.map((tile, i) => {
     const { x, y } = turn.rect({ ...tile, ...structureFootprintSize(type) });
-    const way = (type === 'harbour' && harbourWay(coreOf(world), tile, seaLanes(coreOf(world)))) || undefined;
+    const way = (isHarbour(type) && harbourWay(coreOf(world), tile, seaLanes(coreOf(world)))) || undefined;
     const structure = { id: nextId + i, type, anchor: { x, y }, way };
     return { ...structure, place: placeOf(world, structure, isPark), park: type === 'park' ? parkPlan(tile.x, tile.y, structure.id, isPark) : undefined };
   });

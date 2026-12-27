@@ -22,14 +22,14 @@ export type TaxText = {
 };
 
 /** Null below City, where there is no choice. */
-export function taxText({ milestone, taxRate, nextTaxRate, monthlyIncome, monthlyFares, monthlyUpkeep }: Pick<TickUpdate, 'milestone' | 'taxRate' | 'nextTaxRate' | 'monthlyIncome' | 'monthlyFares' | 'monthlyUpkeep'>): TaxText | null {
+export function taxText({ milestone, taxRate, nextTaxRate, monthlyIncome, monthlyFees, monthlyUpkeep }: Pick<TickUpdate, 'milestone' | 'taxRate' | 'nextTaxRate' | 'monthlyIncome' | 'monthlyFees' | 'monthlyUpkeep'>): TaxText | null {
   if (milestone < CITY) return null;
   return {
     buttons: RATES.map((rate) => ({
       rate,
       name: NAMES[rate],
       // Multiplied first, or the division could leave a fraction.
-      net: monthlyIncome * TAX[rate].perPerson / TAX[taxRate].perPerson + monthlyFares - monthlyUpkeep,
+      net: monthlyIncome * TAX[rate].perPerson / TAX[taxRate].perPerson + monthlyFees - monthlyUpkeep,
       chosen: rate === nextTaxRate,
     })),
     lines: RATES.map((rate) => `${NAMES[rate]}: ${TAX[rate].perPerson} a person${EFFECTS[rate]}.`),

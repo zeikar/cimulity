@@ -38,11 +38,11 @@ describe('GoalCard', () => {
   });
 
   it('shows one message at a time: a new tier, then the first skyscraper, then a landmark just earned', () => {
-    const titles = (props: Partial<GoalCardProps>) => ['Metropolis!', 'Skyscraper!', 'Botanical Garden'].filter((title) => card(props).includes(title));
+    const titles = (props: Partial<GoalCardProps>) => ['Metropolis!', 'Skyscraper!', 'Garden'].filter((title) => card(props).includes(title));
     const landmark = Tool.BOTANICAL_GARDEN, skyscraper = { x: 1, y: 1 };
-    expect(titles({ reached: 4, skyscraper, landmark })).toEqual(['Metropolis!', 'Botanical Garden']); // The tier names what it unlocks.
+    expect(titles({ reached: 4, skyscraper, landmark })).toEqual(['Metropolis!', 'Garden']); // The tier names what it unlocks.
     expect(titles({ skyscraper, landmark })).toEqual(['Skyscraper!']);
-    expect(titles({ landmark })).toEqual(['Botanical Garden']);
+    expect(titles({ landmark })).toEqual(['Garden']);
     expect(titles({})).toEqual([]);
   });
 });

@@ -12,7 +12,7 @@ import type { BuildingType } from '../core/Building';
 import { MAX_ELEVATION, SEA_LEVEL, tilesTouching } from '../core/Terrain';
 import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
 import { MILESTONES, RAIL_FROM, requiredMilestone } from '../core/milestones';
-import { isLandmark, isStructureType, structureFootprintSize } from '../core/StructureMap';
+import { isHarbour, isLandmark, isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { createRng } from '../core/prng';
 import { classifyEmptyZoneSpawnBlock } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
@@ -2231,12 +2231,12 @@ describe('planAction reasons', () => {
     for (const tool of Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.PARK)) {
       const world = makeWorld(16);
       world.setMoney(1_000_000);
-      if (tool === Tool.HARBOUR) coast(16, 5, world);
+      if (isStructureType(tool) && isHarbour(tool)) coast(16, 5, world);
       else earnLandmarks(world, 0, 8);
       // Afterwards, because that sets the tier too.
       unlocked(world);
-      // The harbour takes the place whose middle is next to the pointer.
-      const start = tool === Tool.HARBOUR ? { x: 3, y: 3 } : at;
+      // A harbour takes the place whose middle is next to the pointer.
+      const start = isStructureType(tool) && isHarbour(tool) ? { x: 3, y: 3 } : at;
       expect(planAction(tool, start, { x: 6, y: 6 }, world)).toMatchObject({ tiles: 1, changes: 1 });
       executeDrag(tool, start, { x: 6, y: 6 }, world);
       expect(world.getStructureMap().getAllStructures().filter(({ type }) => type !== 'park').map((s) => s.anchor), tool).toEqual([at]);
@@ -2391,7 +2391,8 @@ describe('planAction agrees with what then happens', () => {
     const next = createRng(25);
     const pick = (n: number) => Math.floor(next() * n);
     // This city earns no landmark; landmarks.test.ts places them.
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
+    // More rail, stations and digging, whose cases are the rarest, however many tools there are.
+    const tools = [...Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool)), Tool.RAIL, Tool.RAIL, Tool.CENTRAL_STATION, Tool.CENTRAL_STATION, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN, Tool.TERRAIN_DOWN];
     const structures = () => world.getStructureMap().getAllStructures().length;
     const reasons = new Set<string | null>();
     const landPrices = new Set<number>();
@@ -2636,7 +2637,7 @@ describe('placed buildings on cleared ground', () => {
   it.each(Object.values(Tool).filter((tool) => isStructureType(tool)))('%s stands where a building was just bulldozed, saves, loads and stays', (type) => {
     const world = makeWorld(16);
     if (!isStructureType(type)) throw new Error('unreachable');
-    if (type === 'harbour') coast(16, 5, world);
+    if (isHarbour(type)) coast(16, 5, world);
     world.setMoney(1_000_000);
     if (isLandmark(type)) earnLandmarks(world, 0, 8);
     const { w, h } = structureFootprintSize(type);

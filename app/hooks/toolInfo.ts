@@ -20,7 +20,7 @@ export function serviceReach(milestone: number): number {
   return milestone >= METROPOLIS ? 27 : 18;
 }
 
-export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Power' | 'Buildings' | 'Terrain' | 'Bulldoze';
+export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Power' | 'Buildings' | 'Ports' | 'Terrain' | 'Bulldoze';
 
 /** What the city decides about its tools; TickUpdate has it. */
 export interface ToolCity {
@@ -99,6 +99,10 @@ function plant(tool: Tool, name: string, short: string, makes?: string): ToolInf
   return { ...building(tool, name, () => effect, () => (harm === 0 ? 'Homes do not mind it.' : `Homes within ${harm} tiles lose land value.`)), short, group: 'Power' };
 }
 
+function port(tool: Tool, name: string, short: string, effect: string): ToolInfo {
+  return { ...building(tool, name, () => effect, () => 'Needs a straight shore that ships can reach.'), short, group: 'Ports' };
+}
+
 function terrain(name: string, effect: string): ToolInfo {
   const cost = ({ milestone, population }: ToolCity) => terrainPrice(milestone, population);
   return { name, group: 'Terrain', cost, upkeep: 0, description: (city) => `${cost(city)} a tile that changes. ${effect}` };
@@ -139,9 +143,10 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.SCHOOL]: service(Tool.SCHOOL, 'School'),
   [Tool.PARK]: building(Tool.PARK, 'Park', ({ landmarks }) => `Raises land value within ${landmarks.includes('botanical_garden') ? GARDEN_PARK_RADIUS : PARK_RADIUS} tiles.`),
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles.`, () => 'Fully grown buildings there can grow denser.'), short: 'Station' },
-  [Tool.HARBOUR]: building(Tool.HARBOUR, 'Harbour', () => `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`, () => 'Needs a straight shore that ships can reach.'),
   [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => `Parks then reach ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`), short: 'Garden' },
   [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`),
+  [Tool.HARBOUR]: port(Tool.HARBOUR, 'Harbour', 'Harbour', `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`),
+  [Tool.FERRY_TERMINAL]: port(Tool.FERRY_TERMINAL, 'Ferry Terminal', 'Ferry', `Brings visitors to shops within ${HARBOUR_RADIUS} tiles.`),
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),

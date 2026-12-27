@@ -2,7 +2,7 @@ import type { ActionPlan } from './CommandDispatcher';
 import { workplaceLots } from '../core/LandValueMap';
 import { reachOfStructure, reachOfWorkplaces, walkTo } from '../core/reach';
 import type { Reach } from '../core/reach';
-import { isStructureType } from '../core/StructureMap';
+import { isHarbour, isStructureType } from '../core/StructureMap';
 import type { Structure } from '../core/StructureMap';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
@@ -23,7 +23,7 @@ export function plannedReach(world: World, plan: ActionPlan, ends: readonly Tile
   const refused = new Set(preview.rejected);
   const allowed = cells.filter((cell) => !refused.has(cell));
   // Its places are few, so while it can stand here nowhere they are what is worth showing.
-  if (tool === Tool.HARBOUR && plan.reason === 'shore') return { harms: false, gains: harbourSites(world).flatMap((site) => structureFootprint(site, tool)), shared: [], buildings: new Set(), served: new Set() };
+  if (isHarbour(tool) && plan.reason === 'shore') return { harms: false, gains: harbourSites(world, tool).flatMap((site) => structureFootprint(site, tool)), shared: [], buildings: new Set(), served: new Set() };
   if (isStructureType(tool)) {
     // The parks of a drag reach as one, like the tiles of a larger building.
     const footprint = allowed.length > 0 ? allowed : cells;

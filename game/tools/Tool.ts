@@ -22,6 +22,7 @@ export enum Tool {
   PARK = 'park',
   CENTRAL_STATION = 'central_station',
   HARBOUR = 'harbour',
+  FERRY_TERMINAL = 'ferry_terminal',
   BOTANICAL_GARDEN = 'botanical_garden',
   SKY_TOWER = 'sky_tower',
   RAIL = 'rail',

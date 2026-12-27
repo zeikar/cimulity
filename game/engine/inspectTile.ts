@@ -21,11 +21,12 @@ import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import { doorOf } from '../core/Building';
 import type { Building, BuildingType } from '../core/Building';
-import { isLandmark, isPowerPlant } from '../core/StructureMap';
+import { isHarbour, isLandmark, isPowerPlant } from '../core/StructureMap';
+import { visitorSpending } from '../core/visitors';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { parkRadius } from '../core/LandValueMap';
 import { centralStations } from '../core/downtown';
-import { hasShips, seaLanes } from '../core/harbour';
+import { hasShips, seaLanes, workingHarbours } from '../core/harbour';
 import { railLines, railNetworks } from '../core/railway';
 import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
@@ -141,6 +142,8 @@ export interface TileInfo {
     readonly plant: { readonly output: number; readonly city: PowerUse } | null;
     /** Null for everything but a harbour: whether ships can reach it. */
     readonly ships: boolean | null;
+    /** Null for everything but a ferry terminal that works: what its visitors spend a month. */
+    readonly visitors: number | null;
   } | null;
   /** Null without a track over this tile. */
   readonly rail: {
@@ -216,6 +219,12 @@ function stationRail(world: World, { id, type }: Structure): NonNullable<TileInf
   };
 }
 
+function visitorsOf(world: World, structure: Structure): number | null {
+  if (structure.type !== 'ferry_terminal') return null;
+  const working = workingHarbours(world, 'ferry_terminal').filter(({ id }) => id === structure.id);
+  return working.length === 0 ? null : visitorSpending(world, working);
+}
+
 function hasTrains(world: World, { x, y }: TileCoord): boolean {
   const rails = world.getRails();
   const lines = railLines(rails, centralStations(world.getStructureMap().iterStructures()));
@@ -285,7 +294,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: structure.type === 'harbour' ? hasShips(world, structure, seaLanes(world)) : null } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? hasShips(world, structure, seaLanes(world)) : null, visitors: visitorsOf(world, structure) } : null,
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

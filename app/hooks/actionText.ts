@@ -2,6 +2,7 @@
 
 import type { ActionPlan, TickUpdate } from '@/game/engine';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
+import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { LANDMARKS } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import type { Reach } from '@/game/core/reach';
@@ -68,7 +69,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
     case 'no-way': return 'Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.';
     case 'one-station': return 'Drag from this station to another one.';
     case 'lone': return 'Drag from one Central Station to another.';
-    case 'shore': return 'A harbour needs a straight shore, and open water from there to the edge of the map for its ships.';
+    case 'shore': return `A ${TOOL_INFO[tool].name.toLowerCase()} needs a straight shore, and open water from there to the edge of the map for its ships.`;
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
       // Level is no help to a single tile: it could not make flat what the click itself could not.
@@ -213,6 +214,11 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
     const makes = offRoad ? ` ${OFF_ROAD}` : ` Makes ${formatNumber(plan.output)} MW${city.power.supply === 0 ? '' : `; the city uses ${powerText(city.power)}`}.${lit}`;
     return `${name} ${priceText(cost, upkeep, earth)}.${left}${makes}`;
   }
+  if (plan.visitors !== null) {
+    const spend = plan.visitors === 0 ? `No more shops with power within ${HARBOUR_RADIUS} tiles.` : `Visitors here spend ${formatNumber(plan.visitors)} a month.`;
+    // As for a plant, two lines at 390 px have no room for all of it.
+    return `${name} ${priceText(cost, upkeep, earth)}.${left}${offRoad ? ` ${OFF_ROAD}` : left === '' ? ` ${spend}` : ''}`;
+  }
   const gain = reach !== null && !offRoad && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
   if (gain !== '' && groundCost === 0 && left === '') {
     // Where all have it, what it is good for is no news.
@@ -276,7 +282,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
 }
 
 /** A building that a tap places, and not a drag. */
-const isPlaced = (tool: Tool) => ['Buildings', 'Power'].includes(TOOL_INFO[tool].group) && tool !== Tool.PARK;
+const isPlaced = (tool: Tool) => ['Buildings', 'Power', 'Ports'].includes(TOOL_INFO[tool].group) && tool !== Tool.PARK;
 
 /** Two fingers move the map with every tool, but only where one finger builds is it hard to guess. */
 function touchHint(tool: Tool): string {

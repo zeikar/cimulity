@@ -3,6 +3,7 @@
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import { HARBOUR_RADIUS } from '@/game/core/harbour';
+import { VISITOR_SPENDING } from '@/game/core/visitors';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
@@ -88,6 +89,7 @@ const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number
   park: (_, parks) => `Raises land value within ${parks} tiles, most right beside it. Buildings need high land value for levels 4 and 5.`,
   central_station: () => `Within ${CENTRAL_STATION_RADIUS} tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers. It also raises land value there like a park.`,
   harbour: () => `Within ${HARBOUR_RADIUS} tiles fully grown industry can grow denser on ordinary demand.`,
+  ferry_terminal: () => `Ferries bring visitors, and now and then a cruise ship does. Every month they spend ${VISITOR_SPENDING} for each job in shops with power within ${HARBOUR_RADIUS} tiles. A shop near two terminals counts once.`,
   botanical_garden: () => `Every park in the city reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`,
   sky_tower: () => `Within ${SKY_TOWER_RADIUS} tiles fully grown buildings can grow denser on ordinary demand, shops even into skyscrapers.`,
 };
@@ -231,7 +233,7 @@ function stationLines(rail: NonNullable<TileInfo['structure']>['rail']): TileTex
   return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
 }
 
-function structureText({ type, connected, rail, plant, ships }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
+function structureText({ type, connected, rail, plant, ships, visitors }: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
   return {
     title: TOOL_INFO[type].name,
     lines: [
@@ -245,6 +247,7 @@ function structureText({ type, connected, rail, plant, ships }: NonNullable<Tile
     facts: [
       ...(rail?.joined ? [{ label: 'Take the train here', value: formatNumber(rail.riders) }] : []),
       ...(plant ? [{ label: 'Makes', value: `${formatNumber(plant.output)} MW` }, { label: 'City uses', value: powerText(plant.city) }] : []),
+      ...(visitors === null ? [] : [{ label: 'Visitors spend', value: `${formatNumber(visitors)} a month` }]),
       { label: 'Upkeep', value: isLandmark(type) ? 'none' : `${formatNumber(structureUpkeep(type))} a month` },
     ],
   };

@@ -23,6 +23,8 @@ import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
 import { isLandmark, isPowerPlant, isStructureType, landmarksIn } from '../core/StructureMap';
+import { workingHarbours } from '../core/harbour';
+import { visitorSpending } from '../core/visitors';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
@@ -75,7 +77,8 @@ function pathForTool(
       // Drag collapses to a single click at the NW anchor.
       return [start];
     case Tool.HARBOUR:
-      return [harbourSiteNear(world, start) ?? start];
+    case Tool.FERRY_TERMINAL:
+      return [harbourSiteNear(world, tool, start) ?? start];
     default:
       return [];
   }
@@ -490,6 +493,8 @@ export interface ActionPlan {
   readonly offRoad: boolean;
   /** Of a power plant: what it makes here, in MW. Null for all else. */
   readonly output: number | null;
+  /** Of a ferry terminal: what its visitors would add to what those of the others spend in a month. Null for all else. */
+  readonly visitors: number | null;
   /** What a placed building or a road would leave in the treasury, if that is too little to go on; see tooLittleLeft. Else null. */
   readonly leaves: number | null;
   /** Tiles refused as slopes: with zones and parks all that a drag leaves out, also where it changes nothing else. */
@@ -601,13 +606,19 @@ function stationForecast(footprint: readonly TileCoord[], world: World): Station
   };
 }
 
+function moreVisitors(footprint: readonly TileCoord[], world: World): number {
+  const standing = workingHarbours(world, 'ferry_terminal');
+  const own: Structure = { id: -1, type: 'ferry_terminal', footprint, anchor: footprint[0] };
+  return visitorSpending(world, [...standing, own]) - visitorSpending(world, standing);
+}
+
 /**
- * What is left after building `tool` for `cost` and a further `upkeep` a month, if the city could not go on with it: no month
+ * What is left after building `tool` for `cost` and a further `upkeep` a month, less what it brings, if the city could not go on with it: no month
  * adds to it, and once the next one is paid it is less than leastToStart.
  */
 function tooLittleLeft(tool: Tool, cost: number, upkeep: number, world: World): number | null {
   const left = world.getMoney() - cost;
-  const balance = world.monthlyTaxIncome() + world.monthlyFares() - world.monthlyUpkeep() - upkeep;
+  const balance = world.monthlyTaxIncome() + world.monthlyFees() - world.monthlyUpkeep() - upkeep;
   const plantStands = isPowerPlant(tool) || world.getStructureMap().getAllStructures().some((s) => isPowerPlant(s.type));
   return balance <= 0 && left + balance < leastToStart(plantStands) ? left : null;
 }
@@ -661,6 +672,8 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   if (isStructureType(tool)) addedUpkeep = isLandmark(tool) ? null : builds * structureUpkeep(tool);
   else if (tool === Tool.ROAD) addedUpkeep = bridges * BRIDGE_UPKEEP + (builds - bridges) * ROAD_UPKEEP;
 
+  const visitors = tool === Tool.FERRY_TERMINAL && footprint !== null && reason !== 'shore' ? moreVisitors(footprint, world) : null;
+
   return {
     tool,
     preview,
@@ -682,8 +695,9 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
     offRoad,
+    visitors,
     output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool, heightAfter(ground, tiles[0], world)) : null,
-    leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep, world) : null,
+    leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep - (offRoad ? 0 : visitors ?? 0), world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),
   };

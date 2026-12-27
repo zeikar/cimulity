@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { LANDMARKS } from './landmarks';
 import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone, worksThroughRoad } from './milestones';
 import { TileType } from './Tile';
-import { isLandmark, isPowerPlant, isStructureType } from './StructureMap';
+import { isHarbour, isLandmark, isPowerPlant, isStructureType } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 
 const ALL_TYPES = (Object.values(TileType) as string[]).filter(isStructureType).filter((type) => !isLandmark(type));
@@ -17,11 +17,11 @@ function standing(types: readonly StructureType[]): Structure[] {
 
 describe('MILESTONES', () => {
   it('unlocks every StructureType in exactly one tier, but no landmark, no plant after the first and no harbour', () => {
-    const needed = ALL_TYPES.filter((type) => (!isPowerPlant(type) || type === 'power_plant') && type !== 'harbour');
+    const needed = ALL_TYPES.filter((type) => (!isPowerPlant(type) || type === 'power_plant') && !isHarbour(type));
     expect(MILESTONES.flatMap((m) => m.unlocks).sort()).toEqual([...needed].sort());
     for (const type of needed) expect(MILESTONES[requiredMilestone(type)].unlocks).toContain(type);
     // The next tier would wait for them, and a map may have no place for a harbour.
-    expect(requiredMilestone('harbour')).toBe(3);
+    for (const type of ['harbour', 'ferry_terminal'] as const) expect(requiredMilestone(type)).toBe(3);
     for (const type of LANDMARKS) expect(requiredMilestone(type)).toBe(METROPOLIS);
   });
 

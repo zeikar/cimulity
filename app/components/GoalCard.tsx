@@ -85,7 +85,7 @@ export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city,
               <div className={`mt-0.5 flex items-center ${message.unlocks.length > 2 ? 'gap-1' : 'gap-4'} text-[11px] leading-3 whitespace-nowrap`}>
                 <span className="text-good"><Glyph name="unlock" className="size-4" /><span className="sr-only">Unlocked: </span></span>
                 {message.unlocks.map((tool) => (
-                  <span key={tool} className="flex flex-col items-center"><ToolIcon tool={tool} className="size-6!" />{TOOL_INFO[tool].name} </span>
+                  <span key={tool} className="flex flex-col items-center"><ToolIcon tool={tool} className="size-6!" />{TOOL_INFO[tool].short ?? TOOL_INFO[tool].name} </span>
                 ))}
               </div>
             ) : (

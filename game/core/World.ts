@@ -43,6 +43,7 @@ import { canMerge, isBuiltOut, mergedBuildingShape } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
 import { isNear, workingHarbours } from './harbour';
+import { visitorSpending } from './visitors';
 import { RailMap, splitRiders } from './railway';
 import type { Riders } from './railway';
 import { CITY, METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
@@ -236,6 +237,9 @@ export const CENTRAL_STATION_UPKEEP = 600;
 /** Cost to place a harbour (3×3), about a month's tax of the City that unlocks it, and its monthly upkeep. */
 export const HARBOUR_COST = 20_000;
 export const HARBOUR_UPKEEP = 600;
+/** The same for a ferry terminal, which some 170 jobs in shops keep. */
+export const FERRY_TERMINAL_COST = 15_000;
+export const FERRY_TERMINAL_UPKEEP = 500;
 /** Monthly upkeep per ROAD tile: ROAD_COST=10 / 5. */
 export const ROAD_UPKEEP = 2;
 /** The same for a bridge. A dam costs no more than a road, which is what it is good for. */
@@ -292,6 +296,8 @@ export function structureCost(type: StructureType, centralStations: number, land
       return CENTRAL_STATION_COST * CENTRAL_STATION_COST_GROWTH ** centralStations;
     case 'harbour':
       return HARBOUR_COST;
+    case 'ferry_terminal':
+      return FERRY_TERMINAL_COST;
     case 'botanical_garden':
     case 'sky_tower':
       return LANDMARK_COST * 2 ** landmarks;
@@ -345,6 +351,8 @@ export function structureUpkeep(type: StructureType): number {
       return CENTRAL_STATION_UPKEEP;
     case 'harbour':
       return HARBOUR_UPKEEP;
+    case 'ferry_terminal':
+      return FERRY_TERMINAL_UPKEEP;
     case 'botanical_garden':
     case 'sky_tower':
       return 0;
@@ -1119,7 +1127,7 @@ export class World {
     // unemployment. unemploymentRate() guards an empty workforce to a rate of 0, so a jobs-only
     // city — nobody exists yet to be unemployed — reads full marks here, not zero.
     const unemploymentCutoffScore = clamp01(1 - unemploymentRate(this.getEmployed(), this.getUnemployed()) / MIGRATION_UNEMPLOYMENT_CUTOFF);
-    const budgetHealth = budgetHealthScore(this.money, this.monthlyTaxIncome() + this.monthlyFares(), this.monthlyUpkeep());
+    const budgetHealth = budgetHealthScore(this.money, this.monthlyTaxIncome() + this.monthlyFees(), this.monthlyUpkeep());
     // Traffic drains on read; the land-value drain above already refreshed it whenever traffic
     // was dirty (markTrafficDirty dirties land value too), so this is a plain read in practice.
     const congestionIndex = this.getTrafficMap().getCongestionIndex();
@@ -1168,11 +1176,21 @@ export class World {
   }
 
   /**
-   * What the riders pay in one settled month, whatever the tax rate and the power. Apart from monthlyTaxIncome, because
+   * What the riders and the visitors pay in one settled month, whatever the tax rate. Apart from monthlyTaxIncome, because
    * the tax texts scale that one by the rate; everything that weighs the city's income against its upkeep adds the two.
    */
+  monthlyFees(): number {
+    return this.monthlyFares() + this.monthlyVisitorIncome();
+  }
+
+  /** What the riders pay, also without power. */
   monthlyFares(): number {
     return this.getRiders().riders * RAIL_FARE;
+  }
+
+  /** What the visitors of the ferry terminals spend. */
+  monthlyVisitorIncome(): number {
+    return visitorSpending(this, workingHarbours(this, 'ferry_terminal'));
   }
 
   /**
@@ -1423,7 +1441,7 @@ export class World {
     }
 
     // Monthly settlement (no per-day bucket): on a month-boundary day, settle a whole month
-    // of income (tax and fares) then upkeep at the pre-growth population/structures. Settled before zone
+    // of income (tax, fares and what visitors spend) then upkeep at the pre-growth population/structures. Settled before zone
     // growth so a coincident growth+boundary tick's level-up is taxed next month. Both go
     // through earn()/trySpend() so isValidMoneyAmount and markHappinessDirty() apply the same
     // way they do to player spending. Upkeep is clamped to the current balance first: the
@@ -1435,7 +1453,7 @@ export class World {
     // so a tick that is both a growth tick and a month boundary is gated by this same
     // month's payment. Intra-month population changes are not prorated — accepted MVP tolerance.
     if (this.day % DAYS_PER_MONTH === 0) {
-      const income = this.monthlyTaxIncome() + this.monthlyFares();
+      const income = this.monthlyTaxIncome() + this.monthlyFees();
       this.earn(income);
       const due = this.monthlyUpkeep();
       const paid = Math.min(due, this.money);
@@ -1478,12 +1496,12 @@ export class World {
       // The same for power: a city that is short of it stays as large as it is, so this one stops the spawn too.
       const hasPower = !isShort(powerUse(this));
       const canGrow = upkeepFunded && hasPower;
-      const harbours = workingHarbours(this);
+      const harbours = workingHarbours(this, 'harbour');
 
       // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
       // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
       this.recomputeHappiness();
-      const pace = migrationPace(this.happiness, this.monthlyTaxIncome() + this.monthlyFares() - this.monthlyUpkeep());
+      const pace = migrationPace(this.happiness, this.monthlyTaxIncome() + this.monthlyFees() - this.monthlyUpkeep());
 
       // Abandonment sweep: runs BEFORE demand/growth so the same-tick growth reads
       // demand that already excludes the just-derelict, and so a building that

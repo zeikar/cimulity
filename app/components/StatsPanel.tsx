@@ -44,6 +44,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
       <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
       {sim.railRiders > 0 && <Row label="Train fares">{formatNumber(sim.monthlyFares)} a month</Row>}
+      {sim.monthlyVisitorIncome > 0 && <Row label="Visitors spend">{formatNumber(sim.monthlyVisitorIncome)} a month</Row>}
       {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="font-medium text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
       {sim.power.supply > 0 && <Row label="Power in use"><span className={isShort(sim.power) ? 'font-medium text-bad' : ''}>{powerText(sim.power)}</span></Row>}
       <Row label="Upkeep">{formatNumber(sim.monthlyUpkeep)} a month</Row>

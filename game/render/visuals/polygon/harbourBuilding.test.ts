@@ -8,12 +8,13 @@ import { SIDES } from '@/game/render/streetSides';
 import { placeOf } from '@/game/render/structureLook';
 import { Turn } from '@/game/render/turn';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
+import { drawFerryTerminal } from './ferryBuilding';
 import { drawHarbour } from './harbourBuilding';
 
-describe('drawHarbour', () => {
+describe.each([['harbour', drawHarbour], ['ferry terminal', drawFerryTerminal]])('the drawing of a %s', (_, draw) => {
   it('stands on its ground and on one tile of shore, but for the booms over the ship and the wall in the water', () => {
     for (const water of SIDES) {
-      const kit = drawHarbour(1, water);
+      const kit = draw(1, water);
       const [fx, fy] = kit.shapes.flatMap((s) => s.points).reduce(([x, y], p) => [Math.max(x, p.x / 2 + p.y), Math.max(y, p.y - p.x / 2)], [-Infinity, -Infinity]);
       // Along the two axes of the map, in px: 32 a tile.
       expect(fx, water).toBeLessThanOrEqual((water === 'SE' ? 4 : 3) * 32 + ELEVATION_HEIGHT + 1);
@@ -22,8 +23,8 @@ describe('drawHarbour', () => {
     }
   });
 
-  it('shows another side for every turn, and its masts shine at night', () => {
-    const kits = SIDES.map((water) => drawHarbour(1, water));
+  it('shows another side for every turn, and its lamps shine at night', () => {
+    const kits = SIDES.map((water) => draw(1, water));
     expect(new Set(kits.map(({ shapes }) => JSON.stringify(shapes))).size).toBe(4);
     for (const { shapes } of kits) expect(shapes.some(({ lit }) => lit)).toBe(true);
   });

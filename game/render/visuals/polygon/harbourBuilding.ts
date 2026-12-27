@@ -18,7 +18,8 @@ const CRANE = { boom: 46, top: 64 } as const;
 /** `water`: the side of the picture where its quay is. */
 export function drawHarbour(seed: number, water: PictureSide): BuildingKit {
   const k = new BuildingKit('normal', seed), plan = new Plan(water);
-  quay(k, plan);
+  drawQuay(k, plan, HARBOUR);
+  for (const y of [3.2, 3.74]) k.line([plan.point(0, y, 0), plan.point(3, y, 0)], HARBOUR.rail, 1.4);
   paint(plan, [
     { on: rect(0.12, 0.14, 1.92, 0.98), draw: () => warehouse(k, plan) },
     { on: rect(2.14, 0.2, 2.86, 0.86), draw: () => office(k, plan) },
@@ -30,9 +31,8 @@ export function drawHarbour(seed: number, water: PictureSide): BuildingKit {
   return k;
 }
 
-/** Its wall stands in the water, so it reaches below the ground of the harbour. */
-function quay(k: BuildingKit, plan: Plan): void {
-  const { yard, joint, edge, rail, fender } = HARBOUR;
+/** The yard and the quay of a harbour. The wall stands in the water, so it reaches below that ground. */
+export function drawQuay(k: BuildingKit, plan: Plan, { yard, joint, edge }: { yard: number; joint: number; edge: number }): void {
   const flat = (x0: number, y0: number, x1: number, y1: number, color: number) => k.flat(plan.rect(rect(x0, y0, x1, y1)), 0, color);
   const drop = (from: [number, number], to: [number, number], endDepth: number) => {
     const [a, b] = [plan.point(...from, 0), plan.point(...to, 0)], [ax] = plan.at(...from), [bx] = plan.at(...to);
@@ -46,12 +46,11 @@ function quay(k: BuildingKit, plan: Plan): void {
   }
   if (isSeen(1.5, EDGE)) {
     drop([0, EDGE], [3, EDGE], ELEVATION_HEIGHT);
-    for (let x = 0.25; x < 3; x += 0.5) k.line([plan.point(x, EDGE, -2), plan.point(x, EDGE, -8)], fender, 4);
+    for (let x = 0.25; x < 3; x += 0.5) k.line([plan.point(x, EDGE, -2), plan.point(x, EDGE, -8)], HARBOUR.fender, 4);
   }
   flat(0, 0, 3, EDGE, yard);
   for (const x of [1, 2]) k.line([plan.point(x, 0, 0), plan.point(x, EDGE, 0)], joint, 0.8);
   for (const y of [1.14, 2.9]) k.line([plan.point(0, y, 0), plan.point(3, y, 0)], joint, 0.8);
-  for (const y of [3.2, 3.74]) k.line([plan.point(0, y, 0), plan.point(3, y, 0)], rail, 1.4);
   flat(0, EDGE - 0.08, 3, EDGE, edge);
 }
 

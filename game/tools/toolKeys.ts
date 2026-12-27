@@ -1,8 +1,8 @@
 import { requiredMilestone } from '../core/milestones';
-import { isPowerPlant } from '../core/StructureMap';
+import { isStructureType } from '../core/StructureMap';
 import { Tool } from './Tool';
 
-/** The letter that chooses each tool, as the toolbar shows it. All plants share one, see `plantForKey`. M is Mute; Escape also chooses Select. */
+/** The letter that chooses each tool, as the toolbar shows it. All plants share one, and all ports, see `toolForKey`. M is Mute; Escape also chooses Select. */
 export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.SELECT]: 'S',
   [Tool.ROAD]: 'T',
@@ -22,6 +22,7 @@ export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.PARK]: 'K',
   [Tool.CENTRAL_STATION]: 'N',
   [Tool.HARBOUR]: 'I', // imports
+  [Tool.FERRY_TERMINAL]: 'I',
   [Tool.BOTANICAL_GARDEN]: 'O', // orangery
   [Tool.SKY_TOWER]: 'Y',
   [Tool.RAIL]: 'V', // viaduct
@@ -31,9 +32,9 @@ export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.BULLDOZE]: 'B',
 };
 
-/** What the key of the plants takes in hand: the one used `last`, or with a plant in hand already the next one that the city has unlocked. */
-export function plantForKey(held: Tool, last: Tool, milestone: number): Tool {
-  if (!isPowerPlant(held)) return last;
-  const open = Object.values(Tool).filter((tool) => isPowerPlant(tool) && requiredMilestone(tool) <= milestone);
-  return open[(open.indexOf(held) + 1) % open.length];
+/** What the key of `last` takes in hand: that one, or with a tool of the same key in hand already the next one that the city has unlocked. */
+export function toolForKey(held: Tool, last: Tool, milestone: number): Tool {
+  if (TOOL_KEYS[held] !== TOOL_KEYS[last]) return last;
+  const open = Object.values(Tool).filter((tool) => TOOL_KEYS[tool] === TOOL_KEYS[last] && (!isStructureType(tool) || requiredMilestone(tool) <= milestone));
+  return open[(open.indexOf(held) + 1) % open.length] ?? held;
 }

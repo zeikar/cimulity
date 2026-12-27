@@ -205,7 +205,7 @@ describe('what TileRenderer leaves alone is still right', () => {
     world.setMilestone(MILESTONES.length - 1);
     world.setMoney(20_000_000);
     // Clicks at random hardly ever find a place for a harbour; the next test builds one.
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && tool !== Tool.HARBOUR);
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && tool !== Tool.HARBOUR && tool !== Tool.FERRY_TERMINAL);
     const done = new Set<Tool>();
     let switched = 0;
     for (let frame = 0; frame < 900; frame++) {

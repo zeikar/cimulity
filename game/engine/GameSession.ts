@@ -22,7 +22,7 @@ import { PointerHandler } from '../input/PointerHandler';
 import { CameraController } from '../input/CameraController';
 import { ToolManager } from '../input/ToolManager';
 import { Tool } from '../tools/Tool';
-import { plantForKey } from '../tools/toolKeys';
+import { TOOL_KEYS, toolForKey } from '../tools/toolKeys';
 import { KeyboardHandler } from '../input/KeyboardHandler';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import type { ActionPlan } from './CommandDispatcher';
@@ -59,7 +59,7 @@ import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
 import { NO_LANDMARK_PROGRESS, landmarkProgress } from '../core/landmarks';
 import type { LandmarkProgress } from '../core/landmarks';
-import { isLandmark, isPowerPlant, isStructureType, landmarksIn } from '../core/StructureMap';
+import { isLandmark, isStructureType, landmarksIn } from '../core/StructureMap';
 import type { LandmarkType, StructureType } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
 
@@ -84,6 +84,7 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.PARK]: TILE_COLORS['park'],
   [Tool.CENTRAL_STATION]: TILE_COLORS['central_station'],
   [Tool.HARBOUR]: TILE_COLORS['harbour'],
+  [Tool.FERRY_TERMINAL]: TILE_COLORS['ferry_terminal'],
   [Tool.BOTANICAL_GARDEN]: TILE_COLORS['botanical_garden'],
   [Tool.SKY_TOWER]: TILE_COLORS['sky_tower'],
   [Tool.RAIL]: 0xc9c5ba,
@@ -191,6 +192,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
   [Tool.PARK]: 'structure',
   [Tool.CENTRAL_STATION]: 'structure',
   [Tool.HARBOUR]: 'structure',
+  [Tool.FERRY_TERMINAL]: 'structure',
   [Tool.BOTANICAL_GARDEN]: 'milestone',
   [Tool.SKY_TOWER]: 'milestone',
   [Tool.BULLDOZE]: 'demolish',
@@ -248,9 +250,13 @@ export interface TickUpdate {
   landmarks: readonly LandmarkType[];
   /** How far the city is with what they ask for. Not counted before Metropolis, when none can be built. */
   landmarkProgress: LandmarkProgress;
-  /** People who take the train to work, and what they pay for the next settled month; `monthlyIncome` is without it. */
+  /** People who take the train to work. */
   railRiders: number;
+  /** What they pay and what visitors spend for the next settled month; `monthlyIncome` is without either. */
   monthlyFares: number;
+  monthlyVisitorIncome: number;
+  /** Both. */
+  monthlyFees: number;
   /** See nextStep.ts. */
   nextSteps: readonly NextStep[];
   littleLand: boolean;
@@ -259,9 +265,10 @@ export interface TickUpdate {
 }
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'nextSteps' | 'littleLand' | 'unserved'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
+  const monthlyFares = world?.monthlyFares() ?? 0, monthlyVisitorIncome = world?.monthlyVisitorIncome() ?? 0;
   return {
     happinessParts: world?.getHappinessParts() ?? null,
     milestone,
@@ -276,7 +283,10 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     landmarks: landmarksIn(structures),
     landmarkProgress: world && milestone >= METROPOLIS ? landmarkProgress(world.getMap(), world.getStructureMap()) : NO_LANDMARK_PROGRESS,
     railRiders: world?.getRiders().riders ?? 0,
-    monthlyFares: world?.monthlyFares() ?? 0,
+    monthlyFares,
+    monthlyVisitorIncome,
+    // Not asked for again, because that would look for the way of the ships twice.
+    monthlyFees: monthlyFares + monthlyVisitorIncome,
     nextSteps: world ? nextSteps(world) : [],
     littleLand: world !== null && littleLand(world),
     unserved: world ? unserved(world) : { lacking: 0, total: 0 },
@@ -419,8 +429,8 @@ export class GameSession {
   /** Not saved: a city that is loaded with one has it, and says nothing. */
   private hasSkyscraper = false;
   private cityNotes: CityNotes | null = null;
-  /** The one last in hand, for its key. */
-  private lastPlant: Tool = Tool.POWER_PLANT;
+  /** By the key that several share: the one last in hand. */
+  private readonly lastByKey = new Map<string, Tool>();
 
   constructor(callbacks: GameSessionCallbacks) {
     this.callbacks = callbacks;
@@ -430,7 +440,7 @@ export class GameSession {
     // React hands back a tool chosen by keyboard, and by then a drag with it may have begun.
     if (tool === this.toolManager.getCurrentTool()) return;
     this.toolManager.setTool(tool);
-    if (isPowerPlant(tool)) this.lastPlant = tool;
+    this.lastByKey.set(TOOL_KEYS[tool], tool);
     this.deckHold.forget();
     this.pixiApp?.setGrid(gridFor(tool));
     this.pointerHandler?.dropAction();
@@ -809,7 +819,7 @@ export class GameSession {
     // GameSession.setSpeedMultiplier/togglePaused queue when gameLoop is still null.
     const keyboardHandler = new KeyboardHandler({
       onToolChange: (key) => {
-        const tool = isPowerPlant(key) ? plantForKey(this.toolManager.getCurrentTool(), this.lastPlant, this.world?.getMilestone() ?? 0) : key;
+        const tool = toolForKey(this.toolManager.getCurrentTool(), this.lastByKey.get(TOOL_KEYS[key]) ?? key, this.world?.getMilestone() ?? 0);
         this.setTool(tool);
         this.callbacks.onToolChange?.(tool);
       },

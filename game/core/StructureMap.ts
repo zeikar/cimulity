@@ -1,5 +1,5 @@
 /**
- * Player-placed service structures (power plants, water towers, police stations, fire stations, hospitals, schools, parks, central stations, harbours). SEPARATE from
+ * Player-placed service structures (power plants, water towers, police stations, fire stations, hospitals, schools, parks, central stations, harbours, ferry terminals). SEPARATE from
  * `BuildingMap` (zone-grown buildings). The two registries share the cell-occupancy
  * invariant via `tileOwner` arrays that cannot both be `>= 0` for the same cell —
  * coordination is enforced at the dispatcher/serialization layer.
@@ -11,14 +11,20 @@ import { isCanonicalFootprintRect } from './buildingFootprint';
 export type LandmarkType = 'botanical_garden' | 'sky_tower';
 /** `power_plant` is the one that burns coal: the first, and for long the only one. */
 export type PlantType = 'power_plant' | 'wind_turbine' | 'solar_farm' | 'nuclear_plant' | 'fusion_plant';
-export type StructureType = PlantType | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | 'harbour' | LandmarkType;
+/** `harbour` is the one for goods, and `ferry_terminal` the one for people. Where they stand and how ships reach them is the same. */
+export type HarbourType = 'harbour' | 'ferry_terminal';
+export type StructureType = PlantType | HarbourType | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | LandmarkType;
 
 export function isStructureType(s: string): s is StructureType {
-  return isPowerPlant(s) || s === 'water_tower' || s === 'police_station' || s === 'fire_station' || s === 'hospital' || s === 'school' || s === 'park' || s === 'central_station' || s === 'harbour' || isLandmark(s);
+  return isPowerPlant(s) || isHarbour(s) || s === 'water_tower' || s === 'police_station' || s === 'fire_station' || s === 'hospital' || s === 'school' || s === 'park' || s === 'central_station' || isLandmark(s);
 }
 
 export function isPowerPlant(s: string): s is PlantType {
   return s === 'power_plant' || s === 'wind_turbine' || s === 'solar_farm' || s === 'nuclear_plant' || s === 'fusion_plant';
+}
+
+export function isHarbour(s: string): s is HarbourType {
+  return s === 'harbour' || s === 'ferry_terminal';
 }
 
 export function isLandmark(s: string): s is LandmarkType {
@@ -33,7 +39,7 @@ export interface Structure {
   readonly type: StructureType;
   readonly footprint: ReadonlyArray<{ x: number; y: number }>;
   readonly anchor: { x: number; y: number };
-  /** Of a harbour alone: towards its water, in core. Fixed when it is built, so whatever is dug or built later never turns it round. */
+  /** Of a harbour of either type alone: towards its water, in core. Fixed when it is built, so whatever is dug or built later never turns it round. */
   readonly way?: Way;
 }
 
@@ -48,7 +54,7 @@ export type Structures = Pick<StructureMap, 'iterStructures'>;
  *  Coal plants are a broad 2×2 industrial block, wind turbines take 1×1 and the other plants 3×3; water towers are a compact 1×1
  *  tall tank; police stations are a 2×2 service block; fire stations are a 2×2
  *  service block; hospitals are a 2×2 service block; schools are a 2×2 service block;
- *  parks are a compact 1×1 amenity; central stations are a 2×2 block; harbours take 3×3 and their quay lies on the shore beside it (harbour.ts).
+ *  parks are a compact 1×1 amenity; central stations are a 2×2 block; harbours of both types take 3×3 and their quay lies on the shore beside it (harbour.ts).
  *  The switch exhaustiveness check catches any omitted type. */
 export function structureFootprintSize(type: StructureType): { w: number; h: number } {
   switch (type) {
@@ -73,6 +79,7 @@ export function structureFootprintSize(type: StructureType): { w: number; h: num
     case 'nuclear_plant':
     case 'fusion_plant':
     case 'harbour':
+    case 'ferry_terminal':
     case 'botanical_garden':
     case 'sky_tower':
       return { w: 3, h: 3 };

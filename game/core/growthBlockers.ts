@@ -61,6 +61,6 @@ export function growthBlockers(world: World, building: Building): GrowthBlocker[
   const demand = world.getDemand()[building.type];
   if (demand <= GROWTH_DEMAND_THRESHOLD) blockers.push('demand');
   else if (densifying && demand < DENSITY_DEMAND_BAR[building.type] && !isDowntown(world.getStructureMap(), x, y)
-    && !(building.type === 'industrial' && isNear(workingHarbours(world), x, y))) blockers.push('density-demand');
+    && !(building.type === 'industrial' && isNear(workingHarbours(world, 'harbour'), x, y))) blockers.push('density-demand');
   return blockers;
 }

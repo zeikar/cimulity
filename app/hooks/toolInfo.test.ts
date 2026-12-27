@@ -13,7 +13,7 @@ const NEW = { centralStations: 0, milestone: 0, population: 0, landmarks: [], la
 
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {
-    expect(TOOL_GROUPS.map(({ name }) => name)).toEqual(['Select', 'Road', 'Zones', 'Power', 'Buildings', 'Terrain', 'Bulldoze']);
+    expect(TOOL_GROUPS.map(({ name }) => name)).toEqual(['Select', 'Road', 'Zones', 'Power', 'Buildings', 'Ports', 'Terrain', 'Bulldoze']);
     const tools = TOOL_GROUPS.flatMap((group) => group.tools);
     expect(tools).toEqual(Object.keys(TOOL_INFO));
     expect([...tools].sort()).toEqual(Object.values(Tool).sort());
@@ -24,7 +24,7 @@ describe('TOOL_INFO', () => {
     for (const tool of Object.values(Tool)) {
       // No click builds a landmark that is not earned; landmarks.test.ts compares its price.
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
-      const world = tool === Tool.HARBOUR ? coast(12, 5) : new World(8, 8, { regenerate: false });
+      const world = tool === Tool.HARBOUR || tool === Tool.FERRY_TERMINAL ? coast(12, 5) : new World(8, 8, { regenerate: false });
       const milestone = Math.max(3, isStructureType(tool) ? requiredMilestone(tool) : 0);
       world.setMilestone(milestone);
       // One tile of track is built only where it adds to a line.

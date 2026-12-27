@@ -14,7 +14,7 @@
 import { quayOf } from '../core/harbour';
 import { turnOf, type CityView } from './cityView';
 import type { Rect } from '../core/buildingFootprint';
-import { structureFootprintSize, type Structure } from '../core/StructureMap';
+import { isHarbour, structureFootprintSize, type Structure } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
 
 /**
@@ -88,7 +88,7 @@ export class DepthOrder {
     for (const { structureRect } of map.getBuildings().iterBuildings()) rects.push(structureRect);
     for (const { type, anchor, way } of world.getStructureMap().iterStructures()) {
       const rect = { ...anchor, ...structureFootprintSize(type) };
-      rects.push(type === 'harbour' ? withQuay(world, rect, way) : rect);
+      rects.push(isHarbour(type) ? withQuay(world, rect, way) : rect);
     }
     this.width = map.getWidth();
     const rails = world.getRails();

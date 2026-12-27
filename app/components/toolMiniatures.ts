@@ -12,12 +12,12 @@ import { bladeShapes } from '@/game/render/visuals/polygon/plantBuildings';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  CIVIC_WINDOWS, FIRE, FUSION, GLASSES, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
+  CIVIC_WINDOWS, FERRY, FIRE, FUSION, GLASSES, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
   NUCLEAR, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
   STATION, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
 import { EARTH, PAVEMENT, ROAD, WATER } from '@/game/render/visuals/style/groundColors';
-import { CONCRETE, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
+import { CAR_GLASS, CONCRETE, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
 import { DARK_INK } from '@/game/render/visuals/style/tone';
 
 /** Square that holds every miniature, in kit px: a tile is 64 wide and 32 high, with its back corner at 0, 0. */
@@ -257,6 +257,20 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     k.poly([P(0.8, 0.92, 7), P(0.98, 0.76, 7), P(0.9, 0.76, 0), P(0.76, 0.92, 0)], containers[5]);
     k.prop(rect(0.36, 0.66, 0.7, 0.86), 7, 7, containers[2], containers[2]);
     k.prop(rect(0.08, 0.66, 0.26, 0.86), 7, 13, WHITE, WHITE);
+  },
+  [Tool.FERRY_TERMINAL](k) {
+    const P = fracToLocal, { band, light, lamp, roof } = FERRY;
+    ground(k, WATER.base);
+    k.box(rect(0, 0, 1, 0.42), 0, 6, CONCRETE, FERRY.yard);
+    k.vault(rect(0.34, 0.05, 0.98, 0.34), 'x', 6, 9, 9, WHITE, roof);
+    k.round(0.16, 0.2, [[6, 0.1, light], [14, 0.09, band], [22, 0.08, light], [28, 0.08, lamp], [33, 0.08, 0]], band, 4);
+    k.poly([P(0.02, 0.56, 9), P(0.78, 0.56, 9), P(0.98, 0.74, 9), P(0.78, 0.92, 9), P(0.02, 0.92, 9)], WHITE);
+    k.poly([P(0.02, 0.92, 9), P(0.78, 0.92, 9), P(0.74, 0.92, 0), P(0.06, 0.92, 0)], WHITE);
+    k.poly([P(0.78, 0.92, 9), P(0.98, 0.74, 9), P(0.9, 0.74, 0), P(0.74, 0.92, 0)], CONCRETE);
+    const cabin = k.prop(rect(0.1, 0.62, 0.7, 0.88), 9, 10, WHITE, WHITE);
+    k.patch(cabin.sw, 0.06, 0.94, 3, 7, CAR_GLASS);
+    k.patch(cabin.se, 0.1, 0.9, 3, 7, CAR_GLASS);
+    k.prop(rect(0.22, 0.68, 0.4, 0.82), 19, 9, band, band);
   },
   [Tool.BOTANICAL_GARDEN](k) {
     const { glass, glassDark, gold } = LANDMARK;

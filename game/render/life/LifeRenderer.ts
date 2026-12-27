@@ -230,7 +230,7 @@ export class LifeRenderer {
         const at = shipPlace(ship, behind)!;
         return { ...turn.point(at), dir: turn.way(at.dir) };
       };
-      drawShip(this.layer(isAtQuay(ship.route, seen) ? quayLayer(ship, turn, depth) : BOATS).writer, place, seen.wake, ship.number, opacity * seen.opacity);
+      drawShip(this.layer(isAtQuay(ship.route, seen) ? quayLayer(ship, turn, depth) : BOATS).writer, place, seen.wake, ship.kind, ship.number, opacity * seen.opacity);
     }
     const surface = surfaceOf(world);
     // Those on one road can hide each other.

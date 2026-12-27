@@ -1,7 +1,7 @@
 /**
  * All tools in one row, and a landmark's from when it is earned until it stands. The plants have one button there, for the one
- * last used, and a row of their own above it while one is in hand. A window too narrow for them (under
- * 56rem) shows seven group buttons, and the tools of the open group beside or above them. The open group is the one of the tool in hand.
+ * last used, and a row of their own above it while one is in hand; the ports the same. A window too narrow for them (under
+ * 56rem) shows the groups as buttons, and the tools of the open group beside or above them. The open group is the one of the tool in hand.
  */
 
 import { Fragment } from 'react';
@@ -15,13 +15,16 @@ import { BUTTON, ON } from './ui';
 /** Just unlocked and not yet used. The border says so without the motion. */
 const FRESH = 'border-on! motion-safe:animate-fresh';
 
+/** In the wide toolbar these groups have one button, and a row of their own above it. */
+const IN_ROWS: readonly ToolGroup[] = ['Power', 'Ports'];
+
 export interface ToolbarProps {
   currentTool: Tool;
   onToolChange: (tool: Tool) => void;
   /** A group button, which takes the tool last used in that group. */
   onGroup: (group: ToolGroup) => void;
-  /** The plant last in hand. */
-  lastPlant: Tool;
+  /** The tool last in hand of each group. */
+  lastTools: Partial<Record<ToolGroup, Tool>>;
   money: number;
   /** Tools of a later tier are locked but stay selectable. */
   city: ToolCity;
@@ -43,7 +46,7 @@ function ToolButton({ tool, label, held, fresh, crowded, money, city, onToolChan
   const quiet = (look: string) => (held ? '' : look);
   return (
     <button
-      className={`${BUTTON} relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-1.5 ${crowded ? 'max-sm:min-w-8 max-[62rem]:w-[39px]' : 'max-sm:min-w-10'} ${look}`}
+      className={`${BUTTON} relative flex h-[50px] w-11 flex-col items-center text-[12px] leading-[1.2] max-sm:w-auto max-sm:flex-1 min-[56rem]:h-[54px] xl:h-[66px] xl:w-auto xl:min-w-[46px] xl:px-1.5 max-sm:min-w-8 ${crowded ? 'max-[62rem]:w-[39px]' : ''} ${look}`}
       aria-label={`${label === undefined ? '' : `${label}, `}${toolLabel(tool, city, lockedUntil)}`}
       aria-pressed={held}
       aria-keyshortcuts={key}
@@ -59,27 +62,27 @@ function ToolButton({ tool, label, held, fresh, crowded, money, city, onToolChan
   );
 }
 
-export function Toolbar({ currentTool, onToolChange, onGroup, lastPlant, money, city, fresh }: ToolbarProps) {
+export function Toolbar({ currentTool, onToolChange, onGroup, lastTools, money, city, fresh }: ToolbarProps) {
   const openGroup = TOOL_INFO[currentTool].group;
-  const groups = TOOL_GROUPS.map(({ name, tools }) => ({ name, tools: tools.filter((tool) => onToolbar(tool, city, currentTool)) }));
-  // With a landmark's button all tools still fit one row from 56rem on, and all buildings one row on a phone.
-  const crowded = groups.some(({ tools }) => tools.length > 7);
+  const groups = TOOL_GROUPS.map(({ name, tools }) => ({ name, tools: tools.filter((tool) => onToolbar(tool, city, currentTool)) })).filter(({ tools }) => tools.length > 0);
+  // Wider buttons no longer fit one row from 56rem on.
+  const crowded = groups.reduce((sum, { name, tools }) => sum + (IN_ROWS.includes(name) ? 1 : tools.length), 0) > 18;
   // Only these need more than 640px beside the group buttons. Stacked and not wrapped, because a wrapped row is as wide as the window.
   const stacked = openGroup === 'Buildings' || openGroup === 'Power' ? 'max-[50rem]:flex-col-reverse max-[50rem]:items-center' : 'max-sm:flex-col-reverse';
   const button = (tool: Tool) => <ToolButton key={tool} tool={tool} held={tool === currentTool} fresh={fresh.includes(tool)} crowded={crowded} money={money} city={city} onToolChange={onToolChange} />;
-  const plants = groups.find(({ name }) => name === 'Power')!.tools;
+  const openRow = groups.find(({ name }) => name === openGroup && IN_ROWS.includes(name));
   const divider = 'border-line min-[56rem]:border-l min-[56rem]:pl-1';
   return (
     <>
-      {openGroup === 'Power' && (
-        <div role="toolbar" aria-label="Power plants" className="pointer-events-auto sheet hidden gap-0.5 rounded-xl p-1 min-[56rem]:flex">{plants.map(button)}</div>
+      {openRow && (
+        <div role="toolbar" aria-label={openRow.name === 'Power' ? 'Power plants' : openRow.name} className="pointer-events-auto sheet hidden gap-0.5 rounded-xl p-1 min-[56rem]:flex">{openRow.tools.map(button)}</div>
       )}
       <div role="toolbar" aria-label="Tools" className={`pointer-events-auto flex max-w-full sheet gap-1 p-1 max-sm:w-full sm:rounded-xl ${stacked}`}>
         <div className="flex gap-0.5 max-sm:w-full min-[56rem]:hidden">
           {groups.map(({ name, tools }) => (
             <button
               key={name}
-              className={`${BUTTON} h-11 min-w-11 px-1.5 text-[12px] max-sm:flex-auto max-sm:px-0 max-[24.375rem]:min-w-10 ${name === openGroup ? ON : tools.some((tool) => fresh.includes(tool)) ? FRESH : ''}`}
+              className={`${BUTTON} h-11 min-w-11 px-1.5 text-[12px] max-sm:flex-auto max-sm:px-0 max-[24.375rem]:min-w-9 max-[22rem]:min-w-0 max-[22rem]:text-[10px] ${name === openGroup ? ON : tools.some((tool) => fresh.includes(tool)) ? FRESH : ''}`}
               aria-pressed={name === openGroup}
               onClick={() => onGroup(name)}
             >
@@ -89,16 +92,16 @@ export function Toolbar({ currentTool, onToolChange, onGroup, lastPlant, money, 
         </div>
         {groups.map(({ name, tools }, i) => (
           <Fragment key={name}>
-            {name === 'Power' && (
+            {IN_ROWS.includes(name) && (
               <div className={`hidden min-[56rem]:flex ${divider}`}>
-                <ToolButton tool={lastPlant} label="Power" held={openGroup === 'Power'} fresh={plants.some((tool) => fresh.includes(tool))} crowded={crowded} money={money} city={city} onToolChange={() => onGroup('Power')} />
+                <ToolButton tool={tools.find((tool) => tool === lastTools[name]) ?? tools[0]} label={name} held={openGroup === name} fresh={tools.some((tool) => fresh.includes(tool))} crowded={crowded} money={money} city={city} onToolChange={() => onGroup(name)} />
               </div>
             )}
             <div
               role="group"
               aria-label={name}
               // The button of a group with one tool already is that tool.
-              className={`gap-0.5 max-sm:w-full ${name === 'Power' ? 'min-[56rem]:hidden' : 'min-[56rem]:flex'} ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? divider : ''}`}
+              className={`gap-0.5 max-sm:w-full ${IN_ROWS.includes(name) ? 'min-[56rem]:hidden' : 'min-[56rem]:flex'} ${name === openGroup && tools.length > 1 ? 'flex' : 'hidden'} ${i > 0 ? divider : ''}`}
             >
               {tools.map(button)}
             </div>

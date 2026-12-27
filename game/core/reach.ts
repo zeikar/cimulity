@@ -102,12 +102,14 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
       const [mine, theirs] = groups.map((group): Strength => (x, y) => Number(isDowntown({ iterStructures: () => group }, x, y)));
       return { ...compare(world, mine, theirs), fresh: stationLand(world, own).fresh };
     }
-    case 'harbour': {
-      const [mine, theirs] = [[own], workingHarbours(world).filter(({ id }) => id !== own.id)]
+    case 'harbour':
+    case 'ferry_terminal': {
+      const [mine, theirs] = [[own], workingHarbours(world, type).filter(({ id }) => id !== own.id)]
         .map((group): Strength => (x, y) => Number(isNear(group, x, y)));
       const reach = compare(world, mine, theirs);
-      const industry = (ids: ReadonlySet<number>) => new Set([...ids].filter((id) => map.getBuildings().getBuilding(id)!.type === 'industrial'));
-      return { ...reach, buildings: industry(reach.buildings), served: industry(reach.served) };
+      const use = type === 'harbour' ? 'industrial' : 'commercial';
+      const ofUse = (ids: ReadonlySet<number>) => new Set([...ids].filter((id) => map.getBuildings().getBuilding(id)!.type === use));
+      return { ...reach, buildings: ofUse(reach.buildings), served: ofUse(reach.served) };
     }
     case 'power_plant':
     case 'wind_turbine':

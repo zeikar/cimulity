@@ -390,7 +390,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         </div>
         <div className="flex shrink-0 flex-col items-center sm:gap-2.5 sm:px-2 sm:pb-2">
           <ToolStrip tool={currentTool} city={sim} action={action} lockedText={lockedText} view={dataView} services={services} />
-          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} lastPlant={lastTools.Power ?? Tool.POWER_PLANT} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
+          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} lastTools={lastTools} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
         </div>
         <RefusalBubble refused={refused} lockedText={lockedText} onDone={clearRefused} />
       </div>

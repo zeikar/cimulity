@@ -1,6 +1,6 @@
 /** One recipe per placed structure; each has a shape and a roof colour nothing else uses. Pure. */
 
-import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
+import type { HarbourType, LandmarkType, StructureType } from '@/game/core/StructureMap';
 import type { Street } from '@/game/render/streetSides';
 import { BINS, CIVIC_WINDOWS, FIRE, HOSPITAL, POLICE, POWER_PLANT, ROOF_UNIT, SCHOOL, SKYLIGHT, WATER_TOWER } from '../style/buildingColors';
 import { PAVEMENT, WATER } from '../style/groundColors';
@@ -11,8 +11,8 @@ import { parkLook, type ParkJoins, type ParkLook } from './decorationPlacement';
 import { fracToLocal, massingBoxFaces, type FracRect } from './massingGeometry';
 import { fusionPlant, nuclearPlant, solarFarm, windTurbine } from './plantBuildings';
 
-/** Every structure but the central station, the harbour and the landmarks, which have drawings of their own. */
-export type CivicType = Exclude<StructureType, 'central_station' | 'harbour' | LandmarkType>;
+/** Every structure but the central station, the harbours and the landmarks, which have drawings of their own. */
+export type CivicType = Exclude<StructureType, 'central_station' | HarbourType | LandmarkType>;
 
 /** Rect around a middle point. */
 const around = (cx: number, cy: number, halfX: number, halfY: number): FracRect => ({
