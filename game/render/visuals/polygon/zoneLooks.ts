@@ -5,7 +5,7 @@
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { LAMPLIGHTS } from '../style/daylight';
-import { hash01, type Condition } from './buildingKit';
+import { hash01, type Axis, type Condition } from './buildingKit';
 
 /** Colours and lit windows within a form. */
 export const LOOK_VARIANTS = 16;
@@ -30,6 +30,8 @@ export type ZoneLook = {
   variant: number;
   /** Only of shops that `canHaveTrade`. */
   trade?: Trade;
+  /** The way the street runs in the picture. Only of homes that turn their gables to it. */
+  street?: Axis;
   condition: Condition;
 };
 

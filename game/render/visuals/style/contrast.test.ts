@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_ROOFS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
+  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
 import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
@@ -42,12 +42,13 @@ const light = (color: number) => { const [r, g, b] = linear(color); return 0.212
 const glass = GLASSES.map(([pane]) => pane);
 /** Both panes of every family, and those that mirror the sky. */
 const allGlass = GLASSES.flatMap(([pane, dark, lit]) => [pane, dark, lit]);
-const walls = [HOME_WALLS, SHOP_WALLS, PLANT_WALLS].flat(2);
+const walls = [HOME_WALLS, HOME_PAINT.map(({ wall }) => wall), SHOP_WALLS, PLANT_WALLS].flat(2);
+const homeRoofs = [...HOME_ROOFS.flat(), HOME_SLATE];
 const shopGlass = [SHOP_WINDOWS.dark, ...GLASSES.flatMap(([pane, dark]) => [pane, dark])];
 /** The lamps of public buildings with all panes and walls, and those of each use with its own. */
 const lamps: [readonly number[], readonly number[], readonly number[]][] = [
   [[LAMPLIGHT], [...shopGlass, HOME_WINDOWS.dark, CIVIC_WINDOWS.dark], walls],
-  [LAMPLIGHTS.residential, [HOME_WINDOWS.dark, HOME_TOWER_WINDOWS.dark], HOME_WALLS.flat()],
+  [LAMPLIGHTS.residential, [HOME_WINDOWS.dark, HOME_TOWER_WINDOWS.dark], [...HOME_WALLS.flat(), ...HOME_PAINT.map(({ wall }) => wall)]],
   [LAMPLIGHTS.commercial, shopGlass, SHOP_WALLS.flat()],
   [LAMPLIGHTS.industrial, [PLANT_WINDOWS.dark, SKYLIGHT], PLANT_WALLS.flat()],
 ];
@@ -168,8 +169,8 @@ describe.each(SEASONS)('the ground in %s', (season) => {
 describe('colours that must be told apart, also without red and green', () => {
   it.each<[string, readonly number[], readonly number[], number]>([
     // Closer still: homes have pitched roofs and small windows, plants flat or round ones and stacks.
-    ['the roofs of homes and of plants', HOME_ROOFS.flat(), [...PLANT_ROOFS, ...HALL_ROOFS], 1.5],
-    ['the roofs of shops and of others', SHOP_ROOFS, [...HOME_ROOFS.flat(), ...PLANT_ROOFS, ...HALL_ROOFS], 8],
+    ['the roofs of homes and of plants', homeRoofs, [...PLANT_ROOFS, ...HALL_ROOFS], 1.5],
+    ['the roofs of shops and of others', SHOP_ROOFS, [...homeRoofs, ...PLANT_ROOFS, ...HALL_ROOFS], 8],
     ['the roofs of police, fire station and school', [POLICE.blue], [FIRE.darkRed, SCHOOL.roof], 5],
     ['a pane without power and any other', [NO_POWER_GLASS], [...allGlass, ...[HOME_WINDOWS, SHOP_WINDOWS, CIVIC_WINDOWS].flatMap(({ lit, dark }) => [lit, dark])], 15],
     ['a pane without power and any wall', [NO_POWER_GLASS], walls, 15],
@@ -215,7 +216,7 @@ describe('colours that must be told apart, also without red and green', () => {
   });
 
   it('an outline and its own face, by lightness alone', () => {
-    for (const face of [...walls, ...HOME_ROOFS.flat(), ...PLANT_ROOFS, ...HALL_ROOFS]) {
+    for (const face of [...walls, ...homeRoofs, ...PLANT_ROOFS, ...HALL_ROOFS]) {
       expect((light(face) + 0.05) / (light(over(ink(face), OUTLINE_ALPHA, face)) + 0.05)).toBeGreaterThan(1.6);
     }
   });

@@ -232,8 +232,9 @@ describe('what a turn does not change', () => {
   it('is the form, the quarter and the variant of a building', () => {
     eachTurned((city, _, core) => {
       const look = (of: CityView, id: number) => {
-        const { w, h, ...rest } = zoneLookOf({ ...pick(of, id), turn: turnOf(of) });
-        return { ...rest, size: [w, h].sort() };
+        // The size and the way of the street turn with the picture.
+        const { w, h, street, ...rest } = zoneLookOf({ ...pick(of, id), turn: turnOf(of) });
+        return { ...rest, size: [w, h].sort(), alongStreet: street && turnOf(of).direction % 2 === 1 ? (street === 'x' ? 'y' : 'x') : street };
       };
       const pick = (of: CityView, id: number) => {
         const { type, level, density, structureRect, frontage } = of.getMap().getBuildings().getBuilding(id)!;

@@ -1,7 +1,7 @@
 /** Recipes for homes: sloped roofs and small windows with warm light, in every form and quarter. Pure. */
 
 import { both, inset, wallPx, type Axis, type BuildingKit, type Side, type Wall, type Walls, type WindowStyle } from './buildingKit';
-import { HOME_CHIMNEY, HOME_DOORS, HOME_PLINTH, HOME_ROOFS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS } from '../style/buildingColors';
+import { HOME_CHIMNEY, HOME_DOORS, HOME_PAINT, HOME_PLINTH, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS } from '../style/buildingColors';
 import { CREAM, FLOWERS, LAWN, LEAF, LEAF_2, POOL, SOIL, WHITE } from '../style/sharedColors';
 import { inShade } from '../style/tone';
 import { TERRACE } from '../style/yardColors';
@@ -15,29 +15,46 @@ import { isHomeTower, silhouetteTopPx, type ZoneLook } from './zoneLooks';
 
 const STOREY = 12;
 
-type HomeStyle = { top: number; wall: number; second: number; roof: number; door: number; form: number; flip: boolean; variant: number; dense: boolean };
+/** Houses that only one quarter has: painted and narrow at the harbour, in rows or as a pair of the usual form, with dormers in the garden quarter. */
+type Special = 'painted' | 'paintedPair' | 'mansard';
+type Place = Pick<ZoneLook, 'type' | 'level' | 'density' | 'quarter' | 'form'>;
+const specialOf = ({ type, level, density, quarter, form }: Place): Special | undefined => {
+  if (type !== 'residential' || level < 4 || density === 2) return undefined;
+  if (quarter === 3 && form < 2) return 'painted';
+  if (quarter === 3 && level === 4 && form === 4) return 'paintedPair';
+  return quarter === 1 && MANSARD[form] ? 'mansard' : undefined;
+};
+/** By form, the rise of a roof with dormers. */
+const MANSARD: Readonly<Partial<Record<number, number>>> = { 0: 12, 3: 16 };
+/** These turn their gables to the street. */
+export const isPainted = (look: Place): boolean => ['painted', 'paintedPair'].includes(specialOf(look) ?? '');
+
+type HomeStyle = { top: number; wall: number; second: number; roof: number; door: number; form: number; flip: boolean; variant: number; dense: boolean; special?: Special; street?: Axis };
 
 /** Which way a home on a square lot lies. */
 export const isHomeFlipped = ({ variant, form }: Pick<ZoneLook, 'variant' | 'form'>): boolean => ((variant >> 1) + form) % 2 === 1;
 
 export function homes(k: BuildingKit, look: ZoneLook): void {
   const { level, density, w, h, variant, quarter, form } = look;
+  const special = specialOf(look);
   const style: HomeStyle = {
     top: silhouetteTopPx(look),
     wall: HOME_WALLS[quarter][variant % 4],
     second: HOME_WALLS[quarter][(variant + 1 + (variant >> 3)) % 4],
-    roof: HOME_ROOFS[quarter][(variant >> 2) % 4],
+    roof: special === 'mansard' && form === 0 ? HOME_SLATE : HOME_ROOFS[quarter][(variant >> 2) % 4],
     door: HOME_DOORS[(variant * 5 + 1) % 4],
     form,
     flip: isHomeFlipped(look),
     variant,
     dense: density > 0,
+    special,
+    street: look.street,
   };
   if (level < 5) house(k, look, style);
   else if (isHomeTower(look)) homeTowers(k, w, h, style);
   else if (density === 2) smallTower(k, style);
   else if (density === 1 && Math.min(w, h) >= 2) courtyardFlats(k, w, h, style);
-  else if (density === 0 && form === 0) terrace(k, w, h, style);
+  else if (density === 0 && form === 0 && !special) terrace(k, w, h, style);
   else flats(k, lot(w, h, density === 1 ? 0.1 : 0.13), 0, style, density === 0 ? 4 : 6);
 }
 
@@ -62,9 +79,10 @@ function house(k: BuildingKit, { level, w, h }: ZoneLook, style: HomeStyle): voi
   const along: Span = [start, start + length];
   const across: Span = [side, side + width];
 
-  if (!atFront) HOUSE_FORMS[style.form](k, axis, along, across, FLOORS[level], level, style);
+  const draw = alongStreet(style.special === 'painted' ? paintedHouses : style.special === 'mansard' ? mansardHouse : HOUSE_FORMS[style.form]);
+  if (!atFront) draw(k, axis, along, across, FLOORS[level], level, style);
   garden(k, axis, atFront ? [0.06, start] : [start + length, long - 0.06], short, !atFront, style);
-  if (atFront) HOUSE_FORMS[style.form](k, axis, along, across, FLOORS[level], level, style);
+  if (atFront) draw(k, axis, along, across, FLOORS[level], level, style);
 }
 
 /** What stands on the free end of the lot. `before` the house trees and bushes keep to the sides: in the middle they would hide the door. */
@@ -104,6 +122,10 @@ const length = ([a, b]: Span): number => b - a;
 function chimney(k: BuildingKit, x: number, y: number, top: number): void {
   k.prop({ x0: x - 0.055, y0: y - 0.055, x1: x + 0.055, y1: y + 0.055 }, 0, top, ...HOME_CHIMNEY);
 }
+
+/** The same houses in a row along the street, also where that runs across the lot. */
+const alongStreet = (draw: HouseForm): HouseForm => (k, axis, along, across, floors, level, style) =>
+  (style.street ?? axis) === axis ? draw(k, axis, along, across, floors, level, style) : draw(k, other(axis), across, along, floors, level, style);
 
 /** One ridge along the lot; a front gable at level 4. */
 const longHouse: HouseForm = (k, axis, along, across, floors, level, { top, wall, second, roof, door }) => {
@@ -199,22 +221,93 @@ const towerHouse: HouseForm = (k, axis, along, across, floors, level, { top, wal
   if (flip) drawTower();
 };
 
+/**
+ * Wall and roof of the `i`th house of a row, never those of the one before. In two orders, one the reverse of the other: rows
+ * side by side would look copied.
+ */
+const paintOf = (variant: number, i: number) => HOME_PAINT[(variant + (variant & 8 ? 3 : 2) * i) % HOME_PAINT.length];
+const PAINTED_WINDOWS = { frame: WHITE, fill: 0.46 };
+
 /** Two narrow houses wall to wall, with their gables to the street. */
-const pairOfHouses: HouseForm = (k, axis, along, across, floors, level, { top, wall, second, roof, door, flip }) => {
+const pairOfHouses: HouseForm = (k, axis, along, across, floors, level, { top, wall, second, roof, door, flip, special, variant }) => {
+  const painted = special === 'paintedPair';
+  const paint = painted ? [paintOf(variant, 0), paintOf(variant, 1)] : [{ wall, roof }, { wall: second, roof: inShade(roof, 0.86) }];
   const middle = (along[0] + along[1]) / 2;
   const rise = [0, 7, 9, 11, 11][level];
   const lower = top - [0, 2, 3, 5, 4][level];
-  const units: [Span, number, number][] = [
-    [[along[0], middle], flip ? top : lower, wall],
-    [[middle, along[1]], flip ? lower : top, second],
+  const units: [Span, number][] = [
+    [[along[0], middle], flip ? top : lower],
+    [[middle, along[1]], flip ? lower : top],
   ];
   if (level === 2 || level === 3) chimney(k, ...onAxis(axis, middle, across[0] + 0.05), top + 2);
-  units.forEach(([own, ridge, color], i) => {
+  units.forEach(([own, ridge], i) => {
     const eave = ridge - rise;
-    const walls = k.gable(rectOnAxis(axis, own, across), 0, eave, rise, other(axis), color, i ? inShade(roof, 0.86) : roof);
-    houseWindows(k, walls, other(axis), floors, eave / floors, i === 1 ? BOTH_SIDES : [longSide(axis)], door);
+    const walls = k.gable(rectOnAxis(axis, own, across), 0, eave, rise, other(axis), paint[i].wall, paint[i].roof);
+    houseWindows(k, walls, other(axis), floors, eave / floors, i === 1 ? BOTH_SIDES : [longSide(axis)], door, {}, painted ? PAINTED_WINDOWS : {});
   });
 };
+
+/** A row of narrow houses wall to wall, each in a colour and with a height of its own, with white gables to the street. */
+const paintedHouses: HouseForm = (k, axis, along, across, floors, _level, style) => {
+  const { top, door, variant, form, dense } = style;
+  const count = Math.max(2, Math.round(length(along) / 0.6));
+  const wide = length(along) / count;
+  for (let i = 0; i < count; i++) {
+    const own: Span = [along[0] + wide * i, along[0] + wide * (i + 1)];
+    const { wall, roof } = paintOf(variant, i);
+    const rise = 8 + 6 * wide;
+    // One is as high as the state says.
+    const lower = i === variant % count ? 0 : [0, 4, 1, 5, 2][(variant + i) % 5];
+    const eave = top - 1 - rise - lower;
+    const walls = k.gable(rectOnAxis(axis, own, across), 0, eave, rise, other(axis), wall, roof);
+    const [front, side] = axis === 'x' ? [walls.sw, walls.se] : [walls.se, walls.sw];
+    const storeys = dense ? Math.round(eave / STOREY) : floors;
+    for (const w of i === count - 1 ? [front, side] : [front]) wallWindows(k, w, w === side ? 20 : 7 * i, storeys, eave / storeys, door, undefined, PAINTED_WINDOWS, !dense);
+    gableFront(k, front, eave, rise, wall, GABLES[form]);
+    k.windows(front, eave + 1.5, eave + 7, 40 + i, { ...HOME_WINDOWS, u0: 0.3, u1: 0.7, pitch: 30, fill: 4.4 / (wide * 32 * 0.4), frame: WHITE });
+  }
+};
+
+/** Left halves of the gables of narrow houses, as parts of the wall and of the rise of the roof, which they must cover: a stair and a bell. */
+const GABLES = [
+  [[0, 0.4], [0.17, 0.4], [0.17, 0.74], [0.34, 0.74], [0.34, 1.06]],
+  [[0, 0.3], [0.1, 0.42], [0.2, 0.78], [0.3, 0.98], [0.4, 1.1]],
+] as const;
+
+/** The front of a narrow house, a little before and above its roof, with a white edge. */
+function gableFront(k: BuildingKit, w: Wall, eave: number, rise: number, wall: number, gable: (typeof GABLES)[number]): void {
+  const front = (rim: number, out: number) => {
+    const half = [[0, 0] as const, ...gable].map(([u, part], i): [number, number] => [u + wallPx(w, rim), i ? eave + rise * part - rim : eave - 2]);
+    return [...half, ...half.map(([u, z]): [number, number] => [1 - u, z]).reverse()].map(([u, z]) => w.at(u, z, out));
+  };
+  k.poly(front(0, 0), WHITE, true);
+  k.poly(front(0, 0.045), inShade(WHITE, w.shade));
+  k.poly(front(1.7, 0.045), inShade(wall, w.shade));
+}
+
+/** A plain house: the roof is the thing to see. */
+const mansardHouse: HouseForm = (k, axis, along, across, floors, _level, { top, wall, roof, door, form }) => {
+  const r = rectOnAxis(axis, along, across);
+  const rise = MANSARD[form] ?? 0;
+  const eave = top - rise;
+  houseWindows(k, k.box(r, 0, eave, wall, roof), axis, floors, eave / floors, BOTH_SIDES, door);
+  mansardRoof(k, r, eave, rise, roof);
+};
+
+/** A steep roof with a flat top, and white dormers on both slopes in sight. */
+function mansardRoof(k: BuildingKit, r: FracRect, z: number, rise: number, roof: number): void {
+  const slope = 0.15;
+  k.mansard(inset(r, -0.03), z, rise, slope + 0.03, roof, inShade(roof, 0.86));
+  for (const w of both(k.walls(r, z, 0))) {
+    const count = Math.max(1, Math.round(w.tiles / 0.6));
+    for (let i = 0; i < count; i++) {
+      const mid = w.along((i + 0.5) / count);
+      const [axis, front] = w.side === 'SW' ? ['x', r.y1] as const : ['y', r.x1] as const;
+      const box = k.prop(rectOnAxis(axis, [mid - 0.085, mid + 0.085], [front - 0.17, front - 0.03]), z + 2.5, 7, WHITE, inShade(roof, 0.8));
+      k.windows(axis === 'x' ? box.sw : box.se, 1.2, 5.8, 60 + i, { ...HOME_WINDOWS, pitch: 30, fill: 0.6 });
+    }
+  }
+}
 
 const HOUSE_FORMS: readonly HouseForm[] = [longHouse, crossHouse, villa, towerHouse, pairOfHouses];
 
@@ -242,8 +335,8 @@ function doorPlace(w: Wall, u: number, half: number, from = -Infinity, to = Infi
 }
 
 /** Windows on both walls of a house with its ridge along `axis`, and doors on these `sides` of it. `hidden`: from there on, in tiles, something stands before the wall. */
-function houseWindows(k: BuildingKit, walls: Walls, axis: Axis, floors: number, storey: number, sides: readonly Side[], door: number, hidden: Partial<Record<Side, number>> = {}): void {
-  for (const w of both(walls)) wallWindows(k, w, w.side === endSide(axis) ? 20 : 0, floors, storey, sides.includes(w.side) ? door : null, hidden[w.side]);
+function houseWindows(k: BuildingKit, walls: Walls, axis: Axis, floors: number, storey: number, sides: readonly Side[], door: number, hidden: Partial<Record<Side, number>> = {}, look: Partial<WindowStyle> = {}): void {
+  for (const w of both(walls)) wallWindows(k, w, w.side === endSide(axis) ? 20 : 0, floors, storey, sides.includes(w.side) ? door : null, hidden[w.side], look);
 }
 
 /** Windows beside a door, unless there is no room for one. */
@@ -278,16 +371,17 @@ function slabs(k: BuildingKit, w: Wall, u: number): void {
   k.poly([w.at(from, 0, 0.02), w.at(to, 0, 0.02), w.at(to, 0, out), w.at(from, 0, out)], inShade(TERRACE.base, w.side === 'SW' ? 1 : SHADOWED));
 }
 
-function wallWindows(k: BuildingKit, w: Wall, firstRow: number, floors: number, storey: number, door: number | null, hidden?: number): void {
+/** `look`: of its windows. */
+function wallWindows(k: BuildingKit, w: Wall, firstRow: number, floors: number, storey: number, door: number | null, hidden?: number, look: Partial<WindowStyle> = {}, hasSlabs = true): void {
   const high = Math.min(storey - 3, 10);
   const half = wallPx(w, HOUSE_DOOR);
   const place = door === null ? null : doorPlace(w, 0.5, half, undefined, hidden);
   const at = place ?? 0.5;
-  windowsBeside(k, w, 3, high, firstRow, 0, at - 0.05 - half, { pitch: 10 });
-  windowsBeside(k, w, 3, high, firstRow + 1, at + 0.05 + half, 1, { pitch: 10 });
-  if (place !== null) slabs(k, w, place);
+  windowsBeside(k, w, 3, high, firstRow, 0, at - 0.05 - half, { pitch: 10, ...look });
+  windowsBeside(k, w, 3, high, firstRow + 1, at + 0.05 + half, 1, { pitch: 10, ...look });
+  if (place !== null && hasSlabs) slabs(k, w, place);
   doorOrWindow(k, w, at, HOUSE_DOOR, Math.min(8, storey - 1), firstRow, place === null ? null : door);
-  for (let floor = 1; floor < floors; floor++) k.windows(w, storey * floor + 3, storey * floor + high, firstRow + floor + 1, HOME_WINDOWS);
+  for (let floor = 1; floor < floors; floor++) k.windows(w, storey * floor + 3, storey * floor + high, firstRow + floor + 1, { ...HOME_WINDOWS, ...look });
 }
 
 /** The wall of a front gable. */
@@ -352,7 +446,14 @@ function flats(k: BuildingKit, r: FracRect, z0: number, style: HomeStyle, step: 
   const body = (rect: FracRect, ridge: number, under: number, color: number) =>
     storeys(k.box(rect, z0, ridge - under - z0, color, roof), ridge - under - z0, firstRow, color);
 
-  if (form === 0) {
+  if (style.special === 'painted') {
+    const [x, y]: Span[] = [[r.x0, r.x1], [r.y0, r.y1]];
+    alongStreet(paintedHouses)(k, axis, axis === 'x' ? x : y, axis === 'x' ? y : x, 4, 5, style);
+  } else if (style.special === 'mansard') {
+    const rise = MANSARD[form] ?? 0;
+    body(r, top, rise, wall);
+    mansardRoof(k, r, top - rise, rise, roof);
+  } else if (form === 0) {
     body(r, top, 12, wall);
     k.mansard(r, top - 12, 12, 0.16, roof, inShade(roof, 0.8));
   } else if (form === 1) {
@@ -412,8 +513,9 @@ function dormers(k: BuildingKit, r: FracRect, eave: number, rise: number, axis: 
   }
 }
 
-/** An L of two wings round a garden at the front corner. */
-function courtyardFlats(k: BuildingKit, w: number, h: number, style: HomeStyle): void {
+/** An L of two wings round a garden at the front corner. Painted gables look at the garden, not at the street: from there a house as deep as a wing is a bare grid of windows. */
+function courtyardFlats(k: BuildingKit, w: number, h: number, look: HomeStyle): void {
+  const style = { ...look, street: undefined };
   const r = lot(w, h, 0.11);
   const depth = 0.88;
   // One form for the high wing; a plain lower wing beside it.

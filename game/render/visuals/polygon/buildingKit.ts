@@ -68,6 +68,8 @@ export type WindowStyle = {
   share?: number;
   u0?: number;
   u1?: number;
+  /** Colour of a rim round each pane, for walls about as light as the glass. */
+  frame?: number;
 };
 
 /** [z in px, radius in tiles, colour of the section above] */
@@ -699,7 +701,7 @@ export class BuildingKit {
 
   /** One storey of separate windows; `row` picks which of them are lit. */
   windows(w: Wall, z0: number, z1: number, row: number, style: WindowStyle): void {
-    const { lit: litColor, dark, pitch = 11, fill = 0.56, share = 0.5, u0 = 0, u1 = 1 } = style;
+    const { lit: litColor, dark, pitch = 11, fill = 0.56, share = 0.5, u0 = 0, u1 = 1, frame } = style;
     const n = Math.max(1, Math.round((w.tiles * (u1 - u0) * 32) / pitch));
     const du = (u1 - u0) / n;
     for (let i = 0; i < n; i++) {
@@ -707,6 +709,7 @@ export class BuildingKit {
       const lamp = hash01(this.seed, side, i, row);
       const lit = lamp < share;
       const a = u0 + du * (i + (1 - fill) / 2);
+      if (frame !== undefined) this.patch(w, a - wallPx(w, 0.9), a + du * fill + wallPx(w, 0.9), z0 - 1, z1 + 0.8, frame);
       // Lit glass glows: the shaded wall does not dim it fully.
       const color = lit ? inShade(litColor, 0.9 + 0.1 * w.shade) : inShade(dark, w.shade);
       this.glassPoly(wallRect(w, a, a + du * fill, z0, z1), color, w.shade, hash01(this.seed, side + 10, i, row), this.hasLamp(lamp, share));

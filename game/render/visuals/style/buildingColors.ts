@@ -3,13 +3,13 @@
  * Lists of four lists are by neighbourhood (quarter): old brick, garden, terracotta, harbour.
  */
 
-// ---- homes: warm walls, coloured pitched roofs, small windows ----
+// ---- homes: warm and pastel walls, coloured pitched roofs, small windows ----
 
 export const HOME_WALLS = [
   [0xea9c70, 0xf6c78c, 0xdc8562, 0xfae0b4],
   [0xfdefd2, 0xfaccb4, 0xdbeac6, 0xfce9a4],
   [0xfde4ae, 0xfbcf96, 0xf6e9c0, 0xfbdb8c],
-  [0xfaecce, 0xf4dcae, 0xfce9c2, 0xeedfbe],
+  [0xfaecce, 0xc8e0f0, 0xfce9c2, 0xf4dcae],
 ] as const;
 export const HOME_ROOFS = [
   [0x7579a2, 0xad715a, 0x677ca0, 0xbd614e],
@@ -17,6 +17,16 @@ export const HOME_ROOFS = [
   [0xdf6d58, 0xc75c4c, 0xc07f5a, 0xea8c62],
   [0x5c7ea6, 0xd06655, 0x6a78a4, 0x6b9f98],
 ] as const;
+/** The narrow houses at the harbour, each unlike the next: coral, ochre, blue, mint and cream. A greener mint would, in the shade, take the colour of a season. */
+export const HOME_PAINT = [
+  { wall: 0xe6826a, roof: HOME_ROOFS[3][2] },
+  { wall: 0xf2c55e, roof: HOME_ROOFS[3][0] },
+  { wall: 0x82b0d2, roof: HOME_ROOFS[3][1] },
+  { wall: 0x9dcec0, roof: HOME_ROOFS[3][1] },
+  { wall: 0xf6f2e4, roof: HOME_ROOFS[3][3] },
+] as const;
+/** Of one of the two steep roofs with dormers in the garden quarter; the other has a colour of `HOME_ROOFS`. */
+export const HOME_SLATE = 0x6f7b98;
 /** Few lamps are on by day. Dark panes are blue, so that a home without power, with none of the one and grey ones of the other, stands out. */
 export const HOME_WINDOWS = { lit: 0xffd988, dark: 0x86a6c0, share: 0.18 } as const;
 /** On a tower, where many dark panes and lamps would look like confetti: near the wall in lightness. */
