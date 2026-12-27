@@ -2,14 +2,14 @@
  * The light of the time of day as a picture of a few pixels. Every fill of a building is multiplied with one of them, so a new
  * light is a new picture and no new drawing: one pixel for what is built, one for what lies on the ground, and one for each group of windows, which
  * goes from clear to white, as does one for the snow on each group of roofs. Lit panes and snow lie as fills of their own over the look of a summer day.
- * What else changes with the season is a white fill that takes all its colour from a pixel: flat paint on the ground, plants and pools.
+ * What else changes with the season is a white fill that takes all its colour from a pixel: flat paint on the ground, plants, pools and slabs.
  */
 
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
 import { BINS, HOME_DOORS } from '../style/buildingColors';
 import { LAMP_GROUPS, NOON, isLeafy, times, type Daylight } from '../style/daylight';
 import { MEADOW } from '../style/groundColors';
-import { FLATS, POOLS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, shareOf, type SeasonNow } from '../style/seasons';
+import { FLATS, LOT_FLATS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, shareOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, inShade } from '../style/tone';
 
 const BUILT = 0;
@@ -39,7 +39,7 @@ const styles = Array.from({ length: COUNT }, (_, i) => ({
 
 /** Green, but paint: doors and bins, whose lids are darker. */
 const NO_PLANTS: readonly number[] = [...BINS, ...BINS.map((color) => inShade(color, 0.7)), ...HOME_DOORS].flatMap((color) => [color, inShade(color, LIGHT.left)]);
-/** Colours of plants and pools on buildings, each with its light, in the order of their pixels. They come as they are first drawn. */
+/** Colours of plants, pools and slabs on buildings, each with its light, in the order of their pixels. They come as they are first drawn. */
 const plants: { color: number; light: typeof BUILT | typeof GROUND }[] = [];
 let daylight = NOON;
 let season = SUMMER;
@@ -78,7 +78,7 @@ export function showSeason(now: SeasonNow): void {
 export function inDaylight(color: number, onGround = false) {
   const leafy = isLeafy(color);
   const light = onGround || leafy ? GROUND : BUILT;
-  if (POOLS.includes(color) || (leafy && !NO_PLANTS.includes(color))) {
+  if (LOT_FLATS.includes(color) || (leafy && !NO_PLANTS.includes(color))) {
     let i = plants.findIndex((plant) => plant.color === color && plant.light === light);
     if (i < 0 && plants.length < MOST_PLANTS) {
       i = plants.push({ color, light }) - 1;

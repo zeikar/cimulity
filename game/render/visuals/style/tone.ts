@@ -7,8 +7,11 @@ const channels = (color: number): [number, number, number] => [((color >> 16) & 
 const pack = (rgb: readonly number[]): number =>
   rgb.reduce((sum, c) => sum * 256 + Math.round(255 * Math.min(1, Math.max(0, c))), 0);
 
-/** Light on each surface: walls to the left and right on the screen, and roof slopes. The light stays where it is when the map turns. */
-export const LIGHT = { left: 0.74, right: 1, slopeSW: 0.86, slopeSE: 1, slopeBack: 0.66 } as const;
+/**
+ * Light on each surface: walls to the left and right on the screen, roof slopes, and flat things that lie on the shadow of their
+ * own building. The light stays where it is when the map turns.
+ */
+export const LIGHT = { left: 0.74, right: 1, slopeSW: 0.86, slopeSE: 1, slopeBack: 0.66, inShadow: 0.88 } as const;
 
 /** What full shade takes from red, green and blue: least from red and most from blue, so that white and cream turn to sand and peach, never to mauve. */
 const SHADE_TAKES = [0.24, 0.42, 0.6] as const;

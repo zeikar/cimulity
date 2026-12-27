@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NOON, daylightAt, mixColor, times } from './daylight';
 import { MEADOW, TURF } from './groundColors';
-import { FLATS, LOOKS, POOLS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
+import { FLATS, LOOKS, LOT_FLATS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
 import { LAWN, LEAF, PARK_COLORS } from './sharedColors';
 
 const only = (season: Season) => ({ from: season, to: season, t: 0 });
@@ -10,14 +10,14 @@ const passages = SEASONS.map((from, i) => ({ from, to: SEASONS[(i + 1) % 4] }));
 describe('looks of the seasons', () => {
   it('leaves every colour of the summer as it is', () => {
     const look = lookOf(SUMMER);
-    for (const color of [...FLATS, ...POOLS, LEAF.light, LEAF.shade]) expect([look.flat(color), look.leaf(color)]).toEqual([color, color]);
+    for (const color of [...FLATS, ...LOT_FLATS, LEAF.light, LEAF.shade]) expect([look.flat(color), look.leaf(color)]).toEqual([color, color]);
     expect(roofSnow(SUMMER)).toEqual(Array(SNOW_GROUPS).fill(0));
     for (const hour of [12, 21, 23]) expect(onSnow(daylightAt(hour), 0)).toEqual(daylightAt(hour));
   });
 
   it('has a pixel for every colour that a season changes', () => {
     // The cut at the edge of the map takes its colours as tints, and the greens of the meadows are painted into their picture.
-    const all = [...FLATS, ...POOLS, ...Object.values(TURF), MEADOW.dry, MEADOW.lush, MEADOW.drift];
+    const all = [...FLATS, ...LOT_FLATS, ...Object.values(TURF), MEADOW.dry, MEADOW.lush, MEADOW.drift];
     for (const { flat } of Object.values(LOOKS)) for (const color of flat.keys()) expect(all).toContain(color);
   });
 
@@ -28,8 +28,8 @@ describe('looks of the seasons', () => {
     expect(green(leaf(PARK_COLORS.mown))).toBeLessThan(green(leaf(LAWN)));
   });
 
-  it('freezes pools in winter only, also those on buildings', () => {
-    for (const pool of POOLS) expect(SEASONS.filter((season) => lookOf(only(season)).leaf(pool) !== pool)).toEqual(['winter']);
+  it('freezes pools in winter only, also those on buildings, and has pale slabs on its snow', () => {
+    for (const flat of LOT_FLATS) expect(SEASONS.filter((season) => lookOf(only(season)).leaf(flat) !== flat)).toEqual(['winter']);
   });
 
   it('begins and ends every passage in a whole season', () => {

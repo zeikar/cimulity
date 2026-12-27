@@ -7,6 +7,7 @@
 import { lightBetween, mixColor, times, type Daylight } from './daylight';
 import { FOAM, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, BRIDGE, ROAD, SLOPE, SQUARE, TUFT, TURF, WATER } from './groundColors';
 import { LAWN, PARK_COLORS, POOL } from './sharedColors';
+import { LIGHT, inShade } from './tone';
 import { PARKING, TERRACE, WILD_GROUND } from './yardColors';
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
@@ -23,11 +24,17 @@ export const FLATS: readonly number[] = [
   PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
 ];
 
-/** Pools, ponds and fountains that are drawn with a building. They freeze; lakes and the sea do not: water has to be water at a glance. */
-export const POOLS: readonly number[] = [POOL, WATER.base];
+const inShadow = (color: number): number => inShade(color, LIGHT.inShadow);
+/** What lies in the shadow of its own home has colours of its own, which the seasons have to know too. */
+const SHADED = { pool: inShadow(POOL), slabs: inShadow(TERRACE.base) } as const;
+/**
+ * Flat paint that is drawn with a building: slabs before doors, and pools, ponds and fountains. Those freeze; lakes and the sea do
+ * not: water has to be water at a glance.
+ */
+export const LOT_FLATS: readonly number[] = [POOL, SHADED.pool, WATER.base, TERRACE.base, SHADED.slabs];
 
 interface Look {
-  /** Of flat paint and of pools: colour in summer to colour in this season. */
+  /** Of flat paint, also with buildings: colour in summer to colour in this season. */
   flat: ReadonlyMap<number, number>;
   /** What lies on slopes in the shade and in the sun. */
   slope: { shade: number; sun: number };
@@ -41,6 +48,7 @@ const { mown, surround, yew } = PARK_COLORS;
 const [daisy, buttercup, poppy, pink, violet] = MEADOW.flowers;
 const EVERGREEN = Object.values(yew).map((color) => [color, color] as const);
 
+const [ICE, SLABS_IN_SNOW] = [0xcfe4ef, 0xe9e0d8];
 const GRID = { color: 0xffffff, alpha: 0.45 };
 
 export const LOOKS: Record<Season, Look> = {
@@ -57,8 +65,8 @@ export const LOOKS: Record<Season, Look> = {
     flat: new Map([
       [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
       [PLANT_PAVEMENT.base, 0xcfcbd0], [PLANT_PAVEMENT.joint, 0xb3adb5], [SQUARE.stone, 0xd9ccc8], [SQUARE.tile, 0xb39a94],
-      [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, 0xe9e0d8], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
-      [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, 0xcfe4ef], [WATER.base, 0xc3dcea],
+      [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, SLABS_IN_SNOW], [SHADED.slabs, inShadow(SLABS_IN_SNOW)], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
+      [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, ICE], [SHADED.pool, inShadow(ICE)], [WATER.base, 0xc3dcea],
       [mown, 0xd9dfec], [surround, 0xc6d0dc], [yew.light, 0xf6f5f4], [yew.shade, 0x7d9c84], [yew.dark, 0x6c8a78],
       // Drifts of snow in the sun and in the shade, with dry stalks in them.
       [MEADOW.dry, 0xfff4de], [MEADOW.lush, 0xa6b8e6], [MEADOW.drift, 0xf3f4fa], [MEADOW.tall, 0xb7a793], [MEADOW.gold, 0xc9b28c],
@@ -69,10 +77,10 @@ export const LOOKS: Record<Season, Look> = {
 
 const flatIn = (season: Season, color: number): number => LOOKS[season].flat.get(color) ?? color;
 
-/** A lawn, a pool or a plant on a building: plants go by their lightness from dark to light. */
+/** A lawn, flat paint or a plant on a building: plants go by their lightness from dark to light. */
 function leafIn(season: Season, color: number): number {
   const { flat, leaf } = LOOKS[season];
-  if (leaf === null || flat.has(color) || POOLS.includes(color)) return flatIn(season, color);
+  if (leaf === null || flat.has(color) || LOT_FLATS.includes(color)) return flatIn(season, color);
   const luma = (((color >> 16) & 255) * 0.3 + ((color >> 8) & 255) * 0.59 + (color & 255) * 0.11) / 255;
   return mixColor(leaf[0], leaf[1], Math.min(1, Math.max(0, (luma - 0.35) / 0.4)));
 }

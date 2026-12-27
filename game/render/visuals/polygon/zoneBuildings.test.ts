@@ -3,12 +3,14 @@ import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
 import { LAMPLIGHTS } from '../style/daylight';
-import { CREAM, LEAF, METAL_DARK, WHITE } from '../style/sharedColors';
+import { LOOKS } from '../style/seasons';
+import { CREAM, LEAF, METAL_DARK, POOL, WHITE } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
 import { Turn } from '../../turn';
 import { BuildingKit, mix, type Condition, type Shape } from './buildingKit';
-import type { Point } from './massingGeometry';
+import { shadowPolygons } from './cubeDropShadow';
+import { massingBoxFaces, type Point } from './massingGeometry';
 import { isPainted } from './homes';
 import { WAY } from './roadDrawing';
 import {
@@ -273,12 +275,38 @@ describe('the back of homes', () => {
     }
   });
 
-  it('has slabs before the doors of houses only: before dense homes they would hide a large shadow', () => {
-    const slabs = (l: Partial<ZoneLook>) => draw(l).shapes.filter(({ color }) => color === TERRACE.base).length;
-    for (const form of numbers(FORMS)) {
-      for (const level of [1, 2, 3, 4, 5]) for (const place of placesOf(level, 0, form)) expect(slabs({ level, form, ...place, w: 2 }), `${level} ${form}`).toBeGreaterThan(0);
-      for (const density of [1, 2] as const) for (const place of placesOf(5, density, form)) expect(slabs({ density, form, ...place })).toBe(0);
+  it('has slabs before its doors, and none of them shines in the shadow of its own home, which lies below them', () => {
+    const middle = (points: Point[], key: 'x' | 'y') => points.reduce((sum, point) => sum + point[key], 0) / points.length;
+    for (const state of STATES) for (const form of numbers(FORMS)) for (const place of placesOf(state.level, state.density, form)) for (const variant of [0, 5]) for (const [w, h] of [[1, 1], [2, 1], [1, 2], [2, 2]]) {
+      if ((state.density === 2 && w * h > 1) || (state.level < 5 && w * h > 2)) continue;
+      const { shapes, masses } = draw({ ...state, form, ...place, variant, w, h });
+      const name = `${JSON.stringify(state)} form ${form} v${variant} ${w}x${h}`;
+      const slabs = (light: number) => shapes.filter(({ color }) => color === inShade(TERRACE.base, light));
+      expect(slabs(1).length + slabs(LIGHT.inShadow).length, name).toBeGreaterThan(0);
+      const shadows = shadowPolygons(masses);
+      const bodies = masses.map(({ rect }) => massingBoxFaces(rect, 0, 0).top);
+      for (const { points } of slabs(1)) {
+        const spot = { x: middle(points, 'x'), y: middle(points, 'y') };
+        // Of two houses wall to wall the second one stands on them.
+        if (!bodies.some((body) => contains(body, spot))) expect(shadows.some((shadow) => contains(shadow, spot)), name).toBe(false);
+      }
     }
+  });
+});
+
+describe('the gardens of homes', () => {
+  it('have pools and slabs with a colour for the winter, also in the shadow of the home', () => {
+    const flat = vi.spyOn(BuildingKit.prototype, 'flat');
+    const slabs = [TERRACE.base, inShade(TERRACE.base, LIGHT.inShadow)];
+    const found = new Set<number>();
+    for (const state of STATES) for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) for (const [w, h] of [[1, 1], [2, 1], [1, 2]]) {
+      for (const { color } of draw({ ...state, form, variant, w, h }).shapes) if (slabs.includes(color)) found.add(color);
+    }
+    // Only water is so blue.
+    for (const [, , color] of flat.mock.calls) if ((color & 255) - (color >> 16) > 60) found.add(color);
+    flat.mockRestore();
+    expect([...found].sort()).toEqual([...slabs, POOL, inShade(POOL, LIGHT.inShadow)].sort());
+    for (const color of found) expect(LOOKS.winter.flat.has(color), color.toString(16)).toBe(true);
   });
 });
 
@@ -528,6 +556,19 @@ describe('every size, state, form and condition', () => {
       expect(loud.filter(Boolean).length).toBeLessThanOrEqual(LOOK_VARIANTS / 4);
     }
     round.mockRestore();
+  });
+
+  it('a block of flats covers about half of its tiles, a house and a small tower less, and most of the room round flats lies towards the viewer', () => {
+    for (const [level, density, most, sizes] of [[4, 0, 0.43, [[1, 1], [2, 1], [1, 3]]], [5, 0, 0.62, [[1, 1], [2, 1], [1, 3], [2, 2]]], [5, 1, 0.62, [[1, 1], [2, 1], [1, 3], [2, 2]]], [5, 2, 0.5, [[1, 1]]]] as const) for (const form of numbers(FORMS)) for (const place of placesOf(level, density, form)) for (const variant of [0, 1]) for (const [w, h] of sizes) {
+      const { masses } = draw({ level, density, form, ...place, variant, w, h });
+      const free = numbers(400 * w * h).map((i) => ({ x: ((i % (20 * w)) + 0.5) / 20, y: (Math.floor(i / (20 * w)) + 0.5) / 20 }))
+        .filter(({ x, y }) => !masses.some(({ rect }) => x > rect.x0 && x < rect.x1 && y > rect.y0 && y < rect.y1));
+      const name = `L${level} D${density} quarter ${place.quarter} ${place.street ?? ''} form ${form} v${variant} ${w}x${h}`;
+      const covered = 1 - free.length / (400 * w * h);
+      expect(covered, name).toBeGreaterThan(level < 5 ? 0.3 : 0.35);
+      expect(covered, name).toBeLessThan(most);
+      if (level === 5) expect(free.filter(({ x, y }) => x / w + y / h > 1).length / free.length, name).toBeGreaterThan(0.5);
+    }
   });
 
   it('only dense homes have a column of balconies up the wall', () => {

@@ -2,9 +2,9 @@
 
 import { both, inset, wallPx, type Axis, type BuildingKit, type Side, type Wall, type Walls, type WindowStyle } from './buildingKit';
 import { HOME_CHIMNEY, HOME_DOORS, HOME_PAINT, HOME_PLINTH, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS } from '../style/buildingColors';
-import { CREAM, FLOWERS, LAWN, LEAF, LEAF_2, POOL, SOIL, WHITE } from '../style/sharedColors';
-import { inShade } from '../style/tone';
-import { TERRACE } from '../style/yardColors';
+import { CREAM, FLOWERS, LAWN, LEAF, LEAF_2, POOL, SOIL, WHITE, WOOD_DARK } from '../style/sharedColors';
+import { LIGHT, inShade } from '../style/tone';
+import { PARASOLS, TERRACE } from '../style/yardColors';
 import { screenToTileRaw } from '@/game/render/IsoTransform';
 import type { FracRect } from './massingGeometry';
 import { BOTH_SIDES, endSide, gardenDoor, longAxis, longSide, lot, onAxis, parapet, rectOnAxis, roundTree, split, type Span } from './recipeParts';
@@ -53,15 +53,15 @@ export function homes(k: BuildingKit, look: ZoneLook): void {
   if (level < 5) house(k, look, style);
   else if (isHomeTower(look)) homeTowers(k, w, h, { ...style, quarter });
   else if (density === 2) smallTower(k, style);
-  else if (density === 1 && Math.min(w, h) >= 2) courtyardFlats(k, w, h, style);
+  else if (Math.min(w, h) >= 2) courtyardFlats(k, w, h, style);
   else if (density === 0 && form === 0 && !special) terrace(k, w, h, style);
-  else flats(k, lot(w, h, density === 1 ? 0.1 : 0.13), 0, style, density === 0 ? 4 : 6);
+  else courtFlats(k, w, h, style);
 }
 
 // ---- houses, levels 1 to 4 ----
 
 /** Length and width of a house on one tile, by level: a home fills more of its lot with every level. */
-const HOUSE = [[0, 0], [0.44, 0.44], [0.54, 0.5], [0.64, 0.58], [0.72, 0.66]] as const;
+const HOUSE = [[0, 0], [0.44, 0.44], [0.54, 0.5], [0.64, 0.58], [0.67, 0.62]] as const;
 /** Rows of windows tell the level: one, one with a chimney, two, three; level 5 has four. */
 const FLOORS = [0, 1, 1, 2, 3];
 
@@ -73,7 +73,7 @@ function house(k: BuildingKit, { level, w, h }: ZoneLook, style: HomeStyle): voi
   const length = Math.min(long - 0.2, long > 1 ? l * long * 0.92 : l);
   const width = short * d;
   // Not all at the same end of the garden.
-  const atFront = style.variant % 3 !== 0;
+  const atFront = style.variant % 3 === 0;
   const start = atFront ? long - 0.14 - length : 0.14;
   const side = (short - width) * [0.5, 0.35, 0.62][(style.variant >> 1) % 3];
   const along: Span = [start, start + length];
@@ -85,6 +85,23 @@ function house(k: BuildingKit, { level, w, h }: ZoneLook, style: HomeStyle): voi
   if (atFront) draw(k, axis, along, across, FLOORS[level], level, style);
 }
 
+function pool(k: BuildingKit, r: FracRect): void {
+  const light = lightAt(k, r.x0, (r.y0 + r.y1) / 2);
+  k.flat(inset(r, -0.045), 0, inShade(WHITE, light), true);
+  k.flat(r, 0, inShade(POOL, light));
+}
+
+/** On a bush. */
+function flower(k: BuildingKit, bushX: number, bushY: number, color: number): void {
+  const { x, y } = k.point(bushX, bushY, 3.4);
+  k.poly([{ x: x - 1.5, y }, { x, y: y - 1.2 }, { x: x + 1.5, y }, { x, y: y + 1.2 }], color);
+}
+
+function parasol(k: BuildingKit, x: number, y: number, color: number): void {
+  k.line([k.point(x, y, 0), k.point(x, y, 9)], WOOD_DARK, 1.5);
+  k.round(x, y, [[7, 0.13, color], [11.5, 0.012, 0]], color, 6);
+}
+
 /** What stands on the free end of the lot. `before` the house trees and bushes keep to the sides: in the middle they would hide the door. */
 function garden(k: BuildingKit, axis: Axis, [from, to]: Span, short: number, before: boolean, { variant }: HomeStyle): void {
   const room = to - from;
@@ -92,9 +109,8 @@ function garden(k: BuildingKit, axis: Axis, [from, to]: Span, short: number, bef
   const mid = (from + to) / 2;
   const kind = (variant * 7 + (variant >> 2)) % 5;
   if (kind === 0 && room > 0.3) {
-    const pool = rectOnAxis(axis, [mid - 0.13, mid + 0.13], [short * 0.3, short * 0.3 + 0.36]);
-    k.flat(inset(pool, -0.045), 0, WHITE, true);
-    k.flat(pool, 0, POOL);
+    // Beside the way to the door, or it would lie on the slabs.
+    pool(k, rectOnAxis(axis, [mid - 0.13, mid + 0.13], before ? [0.07, 0.23] : [short * 0.3, short * 0.3 + 0.36]));
   } else if (kind === 1 && room > 0.3) {
     k.flat(rectOnAxis(axis, [mid - 0.15, mid + 0.15], [short * 0.24, short * 0.24 + 0.44]), 0, SOIL, true);
     for (const row of [0.08, 0.22, 0.36]) {
@@ -102,12 +118,11 @@ function garden(k: BuildingKit, axis: Axis, [from, to]: Span, short: number, bef
     }
   } else if (kind === 2) {
     roundTree(k, ...onAxis(axis, mid, short * 0.24), Math.min(5.5, 4 + room * 4), LEAF_2);
-    k.bush(...onAxis(axis, mid, short * 0.74), 0, 3.6);
+    k.bush(...onAxis(axis, mid, short * 0.82), 0, 3.6);
   } else if (kind === 3) {
     for (const [i, across] of (before ? [0.24, 0.72] :[0.24, 0.4, 0.56, 0.72]).entries()) {
       k.bush(...onAxis(axis, mid, short * across), 0, 3);
-      const { x, y } = k.point(...onAxis(axis, mid, short * across), 3.4);
-      k.poly([{ x: x - 1.5, y }, { x, y: y - 1.2 }, { x: x + 1.5, y }, { x, y: y + 1.2 }], FLOWERS[(variant + i) % 4]);
+      flower(k, ...onAxis(axis, mid, short * across), FLOWERS[(variant + i) % 4]);
     }
   } else {
     roundTree(k, ...onAxis(axis, mid, short * (before ? 0.24 : 0.64)), 5 + (variant % 3) * 0.5, LEAF);
@@ -262,7 +277,7 @@ const paintedHouses: HouseForm = (k, axis, along, across, floors, _level, style)
     const walls = k.gable(rectOnAxis(axis, own, across), 0, eave, rise, other(axis), wall, roof);
     const [front, side] = axis === 'x' ? [walls.sw, walls.se] : [walls.se, walls.sw];
     const storeys = dense ? Math.round(eave / STOREY) : floors;
-    for (const w of i === count - 1 ? [front, side] : [front]) wallWindows(k, w, w === side ? 20 : 7 * i, storeys, eave / storeys, door, undefined, PAINTED_WINDOWS, !dense);
+    for (const w of i === count - 1 ? [front, side] : [front]) wallWindows(k, w, w === side ? 20 : 7 * i, storeys, eave / storeys, door, undefined, PAINTED_WINDOWS);
     gableFront(k, front, eave, rise, wall, GABLES[form]);
     k.windows(front, eave + 1.5, eave + 7, 40 + i, { ...HOME_WINDOWS, u0: 0.3, u1: 0.7, pitch: 30, fill: 4.4 / (wide * 32 * 0.4), frame: WHITE });
   }
@@ -355,8 +370,8 @@ function doorOrWindow(k: BuildingKit, w: Wall, u: number, half: number, top: num
   k.atStreet(w.side, () => k.patch(w, u - px, u + px, 0, top, door));
 }
 
-/** Light on slabs in the shadow of their house, which lies below them. */
-const SHADOWED = 0.88;
+/** Light on what lies on the ground at this place: the shadow of the home is drawn below it. That falls along the x axis. */
+const lightAt = (k: BuildingKit, x: number, y: number): number => (k.masses.some(({ rect }) => rect.x1 < x + 0.01 && rect.y0 < y && rect.y1 > y) ? LIGHT.inShadow : 1);
 
 /**
  * Slabs before a door, as far as the edge of its tile: a terrace towards the garden, or the way to the street. The garden itself
@@ -368,18 +383,19 @@ function slabs(k: BuildingKit, w: Wall, u: number): void {
   const out = Math.ceil(across) - across;
   const half = wallPx(w, 4.5);
   const [from, to] = [Math.max(0, u - half), Math.min(1, u + half)];
-  k.poly([w.at(from, 0, 0.02), w.at(to, 0, 0.02), w.at(to, 0, out), w.at(from, 0, out)], inShade(TERRACE.base, w.side === 'SW' ? 1 : SHADOWED));
+  const light = lightAt(k, x, w.side === 'SW' ? y + out / 2 : y);
+  k.poly([w.at(from, 0, 0.02), w.at(to, 0, 0.02), w.at(to, 0, out), w.at(from, 0, out)], inShade(TERRACE.base, light));
 }
 
 /** `look`: of its windows. */
-function wallWindows(k: BuildingKit, w: Wall, firstRow: number, floors: number, storey: number, door: number | null, hidden?: number, look: Partial<WindowStyle> = {}, hasSlabs = true): void {
+function wallWindows(k: BuildingKit, w: Wall, firstRow: number, floors: number, storey: number, door: number | null, hidden?: number, look: Partial<WindowStyle> = {}): void {
   const high = Math.min(storey - 3, 10);
   const half = wallPx(w, HOUSE_DOOR);
   const place = door === null ? null : doorPlace(w, 0.5, half, undefined, hidden);
   const at = place ?? 0.5;
   windowsBeside(k, w, 3, high, firstRow, 0, at - 0.05 - half, { pitch: 10, ...look });
   windowsBeside(k, w, 3, high, firstRow + 1, at + 0.05 + half, 1, { pitch: 10, ...look });
-  if (place !== null && hasSlabs) slabs(k, w, place);
+  if (place !== null) slabs(k, w, place);
   doorOrWindow(k, w, at, HOUSE_DOOR, Math.min(8, storey - 1), firstRow, place === null ? null : door);
   for (let floor = 1; floor < floors; floor++) k.windows(w, storey * floor + 3, storey * floor + high, firstRow + floor + 1, { ...HOME_WINDOWS, ...look });
 }
@@ -413,12 +429,13 @@ function frontGableWindows(k: BuildingKit, wall: Wall, sills: number[], unit: nu
 // ---- level 5 and denser ----
 
 /** Terrace: each home gets its own gable and wall colour. */
-function terrace(k: BuildingKit, w: number, h: number, { top, wall, second, roof, door, flip }: HomeStyle): void {
+function terrace(k: BuildingKit, w: number, h: number, style: HomeStyle): void {
+  const { top, wall, second, roof, door, flip } = style;
   const axis = longAxis(w, h, flip);
   const long = Math.max(w, h);
   const short = Math.min(w, h);
   const along: Span = [0.1, long - 0.1];
-  const across: Span = [short * 0.14, short * 0.86];
+  const across: Span = [MARGIN, 0.57];
   const rise = 13;
   const eave = top - rise;
   const r = rectOnAxis(axis, along, across);
@@ -434,10 +451,69 @@ function terrace(k: BuildingKit, w: number, h: number, { top, wall, second, roof
     k.frontGable(r, axis, { eave, mainRise: rise, roof, from, to, out: 0.001, rise: 10, wall: i % 2 ? second : wall });
     frontGableWindows(k, gableWall(k, r, axis, { from, to, out: 0.001 }), [0, 1, 2, 3].map((floor) => 3 + floor * storey), i, door);
   }
+  frontCourt(k, axis, long, [across[1], short], style);
 }
 
-/** A block of flats on `r`, from `z0` to the top. `step` is how far its lower parts stay behind, in storeys of 4 px. */
-function flats(k: BuildingKit, r: FracRect, z0: number, style: HomeStyle, step: number): void {
+/** Of a block of flats from the edge of its lot. */
+const MARGIN = 0.09;
+/** Depth of the garden before the wall of one on a single tile, by form. One stays close to the street, so that a row has walls and gaps. */
+const COURT = [0.42, 0.42, 0.15, 0.42, 0.32];
+/** Of a longer lot, the part that is a garden. */
+const LONG_COURT = 0.4;
+
+/** A block of flats at the back of its lot: all the room that is left is one garden, where it is seen. */
+function courtFlats(k: BuildingKit, w: number, h: number, style: HomeStyle): void {
+  const { form, dense, flip, special } = style;
+  const axis = longAxis(w, h, flip);
+  const long = Math.max(w, h);
+  const step = dense ? 6 : 4;
+  const across: Span = [MARGIN, 1 - MARGIN];
+  if (form === 1 && !special) {
+    const court = long > 1 ? long * LONG_COURT / 2 : COURT[1] - MARGIN;
+    flats(k, rectOnAxis(axis, [MARGIN, long - MARGIN], across), 0, style, step, court);
+    if (long === 1) frontCourt(k, axis, 1, [1 - COURT[1], 1], style, 0.5);
+  } else if (long > 1) {
+    const end = long * (1 - LONG_COURT);
+    flats(k, rectOnAxis(axis, [MARGIN, end], across), 0, style, step);
+    frontCourt(k, other(axis), 1, [end, long], style);
+  } else {
+    const end = 1 - COURT[form];
+    flats(k, rectOnAxis(axis, form === 2 ? [MARGIN, end] : across, [MARGIN, end]), 0, style, step);
+    if (form !== 2) frontCourt(k, axis, 1, [end, 1], style);
+  }
+}
+
+/**
+ * The garden before a wall along `axis`, `from` there on. What stands in it keeps to the edges of the tiles: the doors are in their
+ * middle. On the screen a thing hides what is as far back along the wall as it stands from it, so a tree at the last edge is near the wall or far from it.
+ */
+function frontCourt(k: BuildingKit, axis: Axis, long: number, [wall, edge]: Span, { variant, dense }: HomeStyle, from = 0): void {
+  const isWide = edge - wall > 0.5;
+  const mid = (wall + edge) / 2;
+  const kind = (variant * 7 + (variant >> 2)) % 4;
+  for (let i = 0; i <= long; i++) {
+    const [isFirst, isLast] = [i === 0, i === long];
+    const a = isFirst ? 0.17 : isLast ? long - 0.15 : i;
+    if (a < from) continue;
+    if ((i + kind) % 2 === 0) {
+      const out = isLast ? (isWide ? edge - 0.16 : wall + 0.13) : isWide ? mid - 0.1 : mid;
+      roundTree(k, ...onAxis(axis, a, out), (isWide && !isLast ? 6.5 : 5) + (variant % 3) * 0.5, kind < 2 ? LEAF : LEAF_2);
+      if (isWide && isFirst) k.bush(...onAxis(axis, a, edge - 0.14), 0, 3.6);
+    } else if (isWide && kind < 2) {
+      if (dense) parasol(k, ...onAxis(axis, a, mid + 0.06), PARASOLS[variant % 3]);
+      else pool(k, rectOnAxis(axis, isFirst ? [0.05, 0.2] : [long - 0.2, long - 0.05], [mid - 0.18, mid + 0.18]));
+    } else {
+      for (const d of [-0.08, 0.08]) {
+        const at = isWide ? onAxis(axis, a, mid + 2 * d) : onAxis(axis, a + d, mid + 0.04);
+        k.bush(...at, 0, 3);
+        flower(k, ...at, FLOWERS[(variant + i + (d < 0 ? 0 : 1)) % 4]);
+      }
+    }
+  }
+}
+
+/** A block of flats on `r`, from `z0` to the top. `step` is how far its lower parts stay behind, in storeys of 4 px, and `court` how far the lower one of two houses does, in tiles. */
+function flats(k: BuildingKit, r: FracRect, z0: number, style: HomeStyle, step: number, court = 0): void {
   const { top, wall, second, roof, form, flip } = style;
   const axis = longAxis(r.x1 - r.x0, r.y1 - r.y0, flip);
   const storeys = (walls: Walls, h: number, row: number, color = wall) => homeStoreys(k, walls, row, Math.max(1, Math.round(h / STOREY)), { ...style, wall: color });
@@ -458,7 +534,10 @@ function flats(k: BuildingKit, r: FracRect, z0: number, style: HomeStyle, step: 
     k.mansard(r, top - 12, 12, 0.16, roof, inShade(roof, 0.8));
   } else if (form === 1) {
     // Two houses, the one in front a few storeys lower.
-    const [back, front] = split(r, axis, 0.52);
+    const [back, beside] = split(r, axis, 0.48);
+    const stepsBack = Math.max(r.x1 - r.x0, r.y1 - r.y0) < 1;
+    const [start, side] = stepsBack ? [0, court] : [court, 0];
+    const front = axis === 'x' ? { ...beside, x0: beside.x0 + start, y1: beside.y1 - side } : { ...beside, y0: beside.y0 + start, x1: beside.x1 - side };
     const lower = top - step * 4;
     body(back, top, 11, wall);
     k.hip(back, top - 11, 11, roof, 0.03);
@@ -513,42 +592,49 @@ function dormers(k: BuildingKit, r: FracRect, eave: number, rise: number, axis: 
   }
 }
 
-/** An L of two wings round a garden at the front corner. Painted gables look at the garden, not at the street: from there a house as deep as a wing is a bare grid of windows. */
+/**
+ * An L of two wings round a garden at the front corner. The second wing is lower and shorter, or the block would hide its garden and
+ * all behind it. Painted gables look at the garden, not at the street: from there a house as deep as a wing is a bare grid of windows.
+ */
 function courtyardFlats(k: BuildingKit, w: number, h: number, look: HomeStyle): void {
   const style = { ...look, street: undefined };
-  const r = lot(w, h, 0.11);
-  const depth = 0.88;
-  // One form for the high wing; a plain lower wing beside it.
-  const wing = { ...style, form: 0, top: style.top - 10, wall: style.second };
-  if (style.flip) {
-    flats(k, { ...r, y1: r.y0 + depth }, 0, { ...style, form: style.form === 2 ? 0 : style.form }, 6);
-    flats(k, { ...r, x1: r.x0 + depth, y0: r.y0 + depth }, 0, wing, 6);
+  const { flip, top, dense, variant } = style;
+  const r = lot(w, h, MARGIN);
+  const depth = 0.74;
+  const inner = MARGIN + depth;
+  const step = dense ? 6 : 4;
+  const wing = { ...style, form: 0, top: top - (dense ? 2.5 : 1) * STOREY, wall: style.second };
+  if (flip) {
+    flats(k, { ...r, y1: inner }, 0, { ...style, form: style.form === 2 ? 0 : style.form }, step);
+    flats(k, { ...r, x1: inner, y0: inner, y1: h - 0.5 }, 0, wing, step);
   } else {
-    flats(k, { ...r, y1: r.y0 + depth, x0: r.x0 + depth }, 0, wing, 6);
-    flats(k, { ...r, x1: r.x0 + depth }, 0, style, 6);
+    flats(k, { ...r, x1: inner }, 0, style, step);
+    flats(k, { ...r, y1: inner, x0: inner, x1: w - 0.5 }, 0, wing, step);
   }
-  k.bush(w - 0.45, h - 0.45, 0, 7);
-  k.bush(w - 0.8, h - 0.3, 0, 7);
-  k.bush(w - 0.3, h - 0.85, 0, 7);
+  if (dense) parasol(k, w - 0.5, h - 0.5, PARASOLS[variant % 3]);
+  else pool(k, { x0: w - 0.68, x1: w - 0.32, y0: h - 0.6, y1: h - 0.38 });
+  roundTree(k, w - 0.2, h - 0.8, 5.5, LEAF_2);
+  roundTree(k, w - 0.8, h - 0.2, 6.5, LEAF_2);
+  k.bush(w - 0.24, h - 0.24, 0, 4.5);
 }
 
-/** High homes on one tile, where no tower with a garden fits: on a base with a roof garden, or straight on the grass of the lot, which no lawn may cover: shadows lie below everything drawn here. */
+/** High homes on one tile, where no tower with a lawn of its own fits: on a base with a roof garden, or straight on the grass. Both have a garden before them. */
 function smallTower(k: BuildingKit, style: HomeStyle): void {
-  const { wall, form } = style;
+  const { wall, form, flip } = style;
   const onBase = form === 0 || form === 1 || form === 4;
-  const base = lot(1, 1, 0.09);
+  const axis: Axis = flip ? 'x' : 'y';
+  // A round tower on the corner takes so much of the wall that a shorter one has no place for a door.
+  const court = onBase ? 0.72 : form === 2 ? 0.8 : 0.74;
+  const base = rectOnAxis(axis, [MARGIN, 1 - MARGIN], [MARGIN, court]);
   const baseH = onBase ? 3 * STOREY : 0;
   if (onBase) {
     const color = form === 1 ? style.second : wall;
     homeStoreys(k, k.box(base, 0, baseH, color, LAWN), 0, 3, { ...style, wall: color });
     parapet(k, base, baseH, CREAM, LAWN);
   }
-  flats(k, { x0: 0.14, y0: 0.14, x1: 0.8, y1: 0.8 }, baseH, style, 6);
-  k.bush(base.x1 - 0.16, base.y1 - 0.16, baseH, 4.5);
-  // On the ground they would hide the doors.
-  if (!onBase) return;
-  k.bush(base.x1 - 0.5, base.y1 - 0.14, baseH, 4.5);
-  k.bush(base.x1 - 0.14, base.y1 - 0.55, baseH, 4.5);
+  flats(k, onBase ? rectOnAxis(axis, [0.13, 0.7], [0.13, 0.66]) : { x0: court - 0.65, y0: court - 0.65, x1: court, y1: court }, baseH, style, 6);
+  if (onBase) for (const across of [0.24, 0.54]) k.bush(...onAxis(axis, 0.81, across), baseH, 3.8);
+  if (form !== 2) frontCourt(k, axis, 1, [court, 1], style);
 }
 
 /** So much of both walls the round tower on the corner of a block hides, in tiles. */
@@ -574,8 +660,7 @@ function homeStoreys(k: BuildingKit, walls: Walls, firstRow: number, count: numb
       const at = place ?? (n + 0.5) / stairs;
       windowsBeside(k, w, z + 4, z + 9, 100 + n, n / stairs, at - 0.1 / stairs, {});
       windowsBeside(k, w, z + 4, z + 9, 110 + n, at + 0.1 / stairs, (n + 1) / stairs, {});
-      // Shadows lie below all that is drawn here, and those of dense homes are large.
-      if (place !== null && !dense) slabs(k, w, place);
+      if (place !== null) slabs(k, w, place);
       doorOrWindow(k, w, at, half, 9, 120 + n, place === null ? null : door);
     }
   };
