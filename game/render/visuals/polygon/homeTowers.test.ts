@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GLASSES, GLASS_LIT, HOME_ROOFS } from '../style/buildingColors';
+import { GLASSES, HOME_ROOFS } from '../style/buildingColors';
 import { LIT_SHARE } from '../style/daylight';
 import { CREAM } from '../style/sharedColors';
 import { SHADOW_COLOR, inShade } from '../style/tone';
@@ -22,7 +22,7 @@ describe('towers of homes', () => {
     const colors = new Set(kit.shapes.map(({ color }) => color));
     expect(HOME_ROOFS[look.quarter].some((roof) => colors.has(roof))).toBe(true);
     // The glass of offices is theirs alone.
-    for (const glass of [...GLASSES.flat(), GLASS_LIT]) expect(colors.has(glass)).toBe(false);
+    for (const glass of GLASSES.flat()) expect(colors.has(glass)).toBe(false);
 
     // A round tower has rings instead, which have no shadow of their own.
     if (look.form === 2) return;

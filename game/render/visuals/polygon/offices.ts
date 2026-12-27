@@ -1,13 +1,13 @@
-/** Recipes for shops, offices and skyscrapers: flat or glass roofs, blue glass, a striped awning at the street. Pure. */
+/** Recipes for shops, offices and skyscrapers: much glass in the colour of the quarter, flat or sloping roofs, a striped awning at the street. Pure. */
 
 import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Wall, type Walls } from './buildingKit';
 import {
-  BINS, COPPER, CROWN_LIGHT, GLASSES, GLASS_FRAMES, GLASS_LIT, GLASS_SKY, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
+  BINS, COPPER, CROWN_LIGHT, DECK, GLASSES, GLASS_FRAMES, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
 } from '../style/buildingColors';
-import { LAWN, METAL_DARK, WHITE, WOOD_DARK } from '../style/sharedColors';
-import { glassInShade, inShade } from '../style/tone';
+import { LAWN, METAL_DARK, POOL, WHITE, WOOD, WOOD_DARK } from '../style/sharedColors';
+import { LIGHT, glassInShade, inShade } from '../style/tone';
 import { SHOP_YARD } from '../style/yardColors';
-import type { FracRect, Point } from './massingGeometry';
+import { massingBoxFaces, type FracRect, type Point } from './massingGeometry';
 import { ROUND_WALLS, longAxis, lot, onAxis, onCircle, parapet, rectOnAxis, split } from './recipeParts';
 import { silhouetteTopPx, skyscraperClass, type ZoneLook } from './zoneLooks';
 
@@ -39,31 +39,47 @@ type Style = {
   roof: number;
   glass: number;
   darkGlass: number;
+  /** Glass that mirrors the sky, and the sky itself in it. */
+  lit: number;
+  sky: number;
   facade: Facade;
   form: number;
   flip: boolean;
   variant: number;
+  quarter: number;
+  deck: Deck;
 };
+
+const [BRONZE, , TEAL] = GLASSES;
+/** The palest warm walls: bronze is as light as brick, and would be lost in it. */
+const [, BRONZE_WALL, , BRONZE_SECOND] = SHOP_WALLS[2];
+const glassOf = ([glass, darkGlass, lit, sky]: (typeof GLASSES)[number]) => ({ glass, darkGlass, lit, sky });
 
 export function shops(k: BuildingKit, look: ZoneLook): void {
   const { level, density, w, h, variant, quarter, form } = look;
-  const [glass, darkGlass] = GLASSES[(variant + quarter) % 4];
+  const facade = QUARTER_FACADES[quarter][(variant >> 2) % 4];
+  // One in four has the glass and the deck of the next quarter, so that no district is of one piece.
+  const taste = variant % 4 === 3 ? (quarter + 1) % 4 : quarter;
+  // Bronze only in the large sheets of a skyscraper: on anything lower it looks like boards.
+  const family = GLASSES[taste] === BRONZE && density < 2 ? TEAL : GLASSES[taste];
+  const isBronze = family === BRONZE;
   const top = silhouetteTopPx(look);
   const style: Style = {
     top,
     // Up to level 5 there is one floor more above the shop at every level.
     storey: density > 0 || level === 1 ? 12.5 : (top - SHOP_FLOOR) / (level - 1),
-    wall: SHOP_WALLS[quarter][variant % 4],
-    second: SHOP_WALLS[quarter][(variant + 1) % 4],
-    steel: GLASS_FRAMES[quarter],
+    wall: isBronze ? BRONZE_WALL : SHOP_WALLS[quarter][variant % 4],
+    second: isBronze ? BRONZE_SECOND : SHOP_WALLS[quarter][(variant + 1) % 4],
+    steel: isBronze ? WHITE : GLASS_FRAMES[quarter],
     sign: SIGNS[(variant >> 2) % 4],
     roof: SHOP_ROOFS[(variant >> 1) % 4],
-    glass,
-    darkGlass,
-    facade: QUARTER_FACADES[quarter][(variant >> 2) % 4],
+    ...glassOf(family),
+    facade,
     form,
     flip: ((variant >> 1) + form) % 2 === 0,
     variant,
+    quarter,
+    deck: DECKS[taste],
   };
   const base = lot(w, h, 0.12);
   if (density === 2) skyscraper(k, w, h, style);
@@ -166,19 +182,16 @@ function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Styl
     if (sign) roofSign(k, r, top, level === 5 ? 11 : 8, s, ['away']);
     roofUnit(k, r, top, s);
     if (sign) roofSign(k, r, top, level === 5 ? 11 : 8, s, ['SW', 'SE']);
-    else if (level === 4) stairHut(k, r, top, s);
+    else if (level === 4 && !hasRoofDeck(s)) stairHut(k, r, top, s);
   } else if (form === 1) {
-    // Steps down towards the street, with a garden on the step.
-    const [back] = split(r, axis, 0.56);
+    // Steps down towards the street, on most with a deck on the step.
+    const [back, front] = split(r, axis, 0.56);
     const step = z0 > 0 ? Math.round(z0 + (top - z0) * 0.6) : Math.round(SHOP_FLOOR + 1 + s.storey * Math.floor((level - 1) / 2));
     block(r, step, s, 1);
-    k.flat(inset(r, 0.07), step, LAWN);
     block(inset(back, 0.02), top, { ...s, wall: second }, 20, step);
-    const [x, y] = [r.x1 - 0.13, r.y1 - 0.13];
-    k.bush(x, y, step, 3.6);
-    k.bush(...(axis === 'x' ? [x, r.y0 + 0.2] as const : [r.x0 + 0.2, y] as const), step, 3.6);
+    if (s.variant % 4 !== 1) roofDeck(k, axis === 'x' ? { ...inset(front, 0.08), x0: front.x0 } : { ...inset(front, 0.08), y0: front.y0 }, step, s);
     if (sign) roofSign(k, inset(back, 0.02), top, level === 5 ? 11 : 8, s);
-    else roofUnit(k, inset(back, 0.02), top, { ...s, variant: 1 });
+    else roofUnit(k, inset(back, 0.02), top, { ...s, variant: s.variant % 2 });
   } else if (form === 2) {
     // A round house on a square ground floor.
     const from = z0 === 0 ? SHOP_FLOOR : z0;
@@ -194,13 +207,15 @@ function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Styl
     k.round(x, y, [[top, radius * 0.45, s.sign], [top + 5, radius * 0.45, 0]], UNIT_ROOF, 8);
     if (level === 5) k.round(x, y, [[top + 5, 0.03, MAST], [top + 17, 0.012, 0]], s.sign, 4);
   } else if (form === 3) {
-    // A glass roof that slopes to the street.
+    // A roof that slopes to the street: painted metal, or in the two quarters with the most glass all of glass.
     const slope = level === 2 ? 8 : level >= 6 ? 18 : 13;
     const low = top - slope - z0;
-    const walls = k.wedge(r, z0, low, top - z0, axis, wall, s.glass);
+    const metal = s.quarter % 2 === 0 ? mix(s.sign, SHOP_ROOFS[0], 0.15) : null;
+    const walls = k.wedge(r, z0, low, top - z0, axis, wall, metal ?? s.glass);
     if (z0 === 0) shopFront(k, walls, SHOP_FLOOR, s);
     floors(k, walls, z0 === 0 ? SHOP_FLOOR : 0, low, 1, s);
-    glassRoof(k, r, z0 + low, top, axis, s);
+    if (metal === null) glassRoof(k, r, z0 + low, top, axis, s);
+    else metalRoof(k, r, z0 + low, top, axis, s, metal);
     const part = (from: number, to: number, a: Axis): number => from + (to - from) * (axis === a ? 0.5 : 1);
     if (sign) {
       roofSign(k, { ...r, y1: r.y0 + 0.2, x1: part(r.x0, r.x1, 'x') }, top - 2, 9, s, ['away', 'SW']);
@@ -214,20 +229,43 @@ function massing(k: BuildingKit, r: FracRect, z0: number, level: number, s: Styl
     block(front, top - gap, { ...s, wall: second, facade: s.facade === 'curtain' ? 'grid' : 'curtain', sign: s.sign }, 40);
     if (sign) roofSign(k, back, top, level === 5 ? 11 : 8, s);
     else roofUnit(k, back, top, s);
-    if (level >= 4) k.flat(inset(front, 0.09), top - gap, LAWN);
+    if (level >= 4 && (sign || !hasRoofDeck(s))) roofDeck(k, inset(front, 0.09), top - gap, s);
+  }
+}
+
+/** Points on a roof that slopes along `axis`, in parts of its length and width, and both in tiles. */
+function slopeOf(k: BuildingKit, r: FracRect, low: number, high: number, axis: Axis) {
+  const [a0, a1, b0, b1] = axis === 'x' ? [r.x0, r.x1, r.y0, r.y1] : [r.y0, r.y1, r.x0, r.x1];
+  const P = (a: number, b: number) => k.point(...onAxis(axis, a0 + (a1 - a0) * a, b0 + (b1 - b0) * b), high + (low - high) * a);
+  return { P, length: a1 - a0, width: b1 - b0 };
+}
+
+/** Seams down a sloping metal roof, and a row of skylights near its ridge. */
+function metalRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis: Axis, { glass, sky }: Style, color: number): void {
+  const light = axis === 'x' ? LIGHT.slopeSE : LIGHT.slopeSW;
+  const { P, width } = slopeOf(k, r, low, high, axis);
+  const strips = Math.max(4, Math.round(width / 0.19));
+  const seam = inShade(color, 0.8 * light);
+  for (let i = 1; i < strips; i++) k.line([P(0.03, i / strips), P(0.97, i / strips)], seam);
+  // Once more, or the seams would lie on the snow as bright stripes.
+  k.snow([P(0, 0), P(1, 0), P(1, 1), P(0, 1)], light);
+  for (const i of [0, 1, 2]) {
+    const [from, to] = [0.16 + i * 0.25, 0.34 + i * 0.25];
+    const quad = (a0: number, a1: number, rim: number) => [P(a0, from - rim), P(a0, to + rim), P(a1, to + rim), P(a1, from - rim)];
+    k.poly(quad(0.16, 0.42, 0.025), WHITE);
+    k.glassPoly(quad(0.2, 0.38, 0), mix(glass, sky, 0.3));
   }
 }
 
 /** Frames on a sloping glass roof. */
-function glassRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis: Axis, { glass, darkGlass }: Style): void {
-  const [a0, a1, b0, b1] = axis === 'x' ? [r.x0, r.x1, r.y0, r.y1] : [r.y0, r.y1, r.x0, r.x1];
-  const P = (a: number, b: number) => k.point(...onAxis(axis, a0 + (a1 - a0) * a, b0 + (b1 - b0) * b), high + (low - high) * a);
-  const rows = Math.max(2, Math.round((a1 - a0) / 0.3));
-  const columns = Math.max(2, Math.round((b1 - b0) / 0.26));
+function glassRoof(k: BuildingKit, r: FracRect, low: number, high: number, axis: Axis, { glass, darkGlass, sky }: Style): void {
+  const { P, length, width } = slopeOf(k, r, low, high, axis);
+  const rows = Math.max(2, Math.round(length / 0.3));
+  const columns = Math.max(2, Math.round(width / 0.26));
   for (let i = 0; i < rows; i++) for (let j = 0; j < columns; j++) {
     const quad = [P((i + 0.12) / rows, (j + 0.1) / columns), P((i + 0.12) / rows, (j + 0.9) / columns), P((i + 0.88) / rows, (j + 0.9) / columns), P((i + 0.88) / rows, (j + 0.1) / columns)];
     // It mirrors the sky, so it is brighter towards the top and calmer than the windows.
-    k.glassPoly(quad, mix(i === rows - 1 ? darkGlass : glass, GLASS_SKY, 0.5 - (0.4 * i) / rows), 1, hash01(k.seed, 12, i, j));
+    k.glassPoly(quad, mix(i === rows - 1 ? darkGlass : glass, sky, 0.5 - (0.4 * i) / rows), 1, hash01(k.seed, 12, i, j));
   }
 }
 
@@ -241,10 +279,10 @@ function skyscraper(k: BuildingKit, w: number, h: number, style: Style): void {
   const baseH = 27;
   const podium = k.box(base, 0, baseH, style.wall, style.roof);
   shopFront(k, podium, SHOP_FLOOR, style);
-  floors(k, podium, SHOP_FLOOR, baseH, 1, style);
-  // Two in three have a garden round the foot of the tower.
-  const isGarden = style.variant % 3 !== 0;
-  parapet(k, base, baseH, WHITE, isGarden ? LAWN : style.roof);
+  floors(k, podium, SHOP_FLOOR, baseH, 1, style.glass === BRONZE[0] ? { ...style, ...glassOf(TEAL) } : style);
+  // Two in three have a deck round the foot of the tower.
+  const hasDeck = style.variant % 3 !== 0;
+  parapet(k, base, baseH, WHITE, hasDeck ? style.deck.floor : style.roof);
 
   const axis = longAxis(w, h, style.flip);
   const long = Math.max(w, h);
@@ -254,9 +292,11 @@ function skyscraper(k: BuildingKit, w: number, h: number, style: Style): void {
   const at = (from: number, length: number) => rectOnAxis(axis, [from, from + length], [side, side + Math.min(across, room - 0.08)]);
   const length = Math.min(along, long - 0.36);
   TOWERS[style.form](k, at(0.18, length), baseH, style.top, axis, style);
+  // Before the tower, up to its neighbour or the end of the lot.
+  const free = [0.18 + length + 0.08, long >= 4 ? long / 2 + 0.12 : long - 0.24] as const;
+  if (hasDeck && free[1] - free[0] > 0.3) style.deck.furnish(k, rectOnAxis(axis, free, [0.24, Math.min(w, h) - 0.24]), baseH, style);
   // The long lot has room for a lower neighbour of another form.
   if (long >= 4) TOWERS[(style.form + 2) % 5](k, at(long / 2 + 0.2, Math.min(length, long / 2 - 0.36)), baseH, Math.round(baseH + (style.top - baseH) * 0.52), axis, { ...style, wall: style.second });
-  if (isGarden) for (const [x, y, r] of [[w - 0.26, h - 0.26, 4.2], [w - 0.26, 0.5, 3.4], [0.5, h - 0.26, 3.4]]) k.bush(x, y, baseH, r);
 }
 
 type Tower = (k: BuildingKit, r: FracRect, z0: number, top: number, axis: Axis, style: Style) => void;
@@ -393,37 +433,37 @@ function sheenAt(x: number, z: number, side: Wall['side']): number {
 }
 
 /** A round body has panes that differ little, so that it reads as one curve. */
-const roundGlass = ({ glass, darkGlass }: Style) => {
+const roundGlass = ({ glass, darkGlass, lit }: Style) => {
   const pane = mix(glass, darkGlass, 0.6);
-  return { glass: pane, dark: mix(pane, darkGlass, 0.35), lit: mix(pane, GLASS_LIT, 0.32) };
+  return { glass: pane, dark: mix(pane, darkGlass, 0.35), lit: mix(pane, lit, 0.32) };
 };
 
 const rollOf = (k: BuildingKit, w: Wall, i: number, row: number): number => hash01(k.seed, w.side === 'SW' ? 1 : 2, i, row);
 
 /** One storey of separate panes. */
-function panes(k: BuildingKit, w: Wall, z0: number, z1: number, row: number, glass: number, pitch: number, fill: number): void {
+function panes(k: BuildingKit, w: Wall, z0: number, z1: number, row: number, glass: number, lit: number, pitch: number, fill: number): void {
   const n = Math.max(1, Math.round((w.tiles * 32 * 0.92) / pitch));
   const du = 0.92 / n;
   for (let i = 0; i < n; i++) {
     const u = 0.04 + du * (i + (1 - fill) / 2);
     const sheen = sheenAt((u + (du * fill) / 2) * w.tiles * 32, (z0 + z1) / 2, w.side);
-    const color = glassInShade(mix(glass, GLASS_LIT, sheen), w.shade);
+    const color = glassInShade(mix(glass, lit, sheen), w.shade);
     const roll = rollOf(k, w, i, row);
     k.glassPoly([w.at(u, z1), w.at(u + du * fill, z1), w.at(u + du * fill, z0), w.at(u, z0)], color, w.shade, roll, k.hasLamp(roll));
   }
 }
 
 /** Lines `width` px high between floors, and posts `pier` px wide every `pitch` px. */
-type Sheet = { glass: number; line: number; post: number; pitch: number; pier: number; width: number };
+type Sheet = { glass: number; lit: number; line: number; post: number; pitch: number; pier: number; width: number };
 
 /** One sheet of glass over all floors, with the sky in it, and the frames on top. Few large shapes, so the tallest towers cost least. */
-function glassSheet(k: BuildingKit, w: Wall, z0: number, storey: number, count: number, row: number, { glass, line, post, pitch, pier, width }: Sheet): void {
+function glassSheet(k: BuildingKit, w: Wall, z0: number, storey: number, count: number, row: number, { glass, lit, line, post, pitch, pier, width }: Sheet): void {
   const [z1, px] = [z0 + storey * count, w.tiles * 32];
   const [u0, u1] = [0.03, 0.97];
   k.pane(w, u0, u1, z0 + 0.8, z1 - 0.8, glass, false);
   const { every, first, wide, narrow, gap, slant } = SHEEN;
   const rise = (u1 - u0) * px * slant;
-  const sky = (part: number) => glassInShade(mix(glass, GLASS_LIT, part), w.shade);
+  const sky = (part: number) => glassInShade(mix(glass, lit, part), w.shade);
   /** Cut off at the top and the bottom of the sheet. */
   const band = (from: number, height: number, color: number): void => {
     let points: [number, number][] = [[u0, from], [u1, from + rise], [u1, from + rise + height], [u0, from + height]];
@@ -474,32 +514,32 @@ const LOW_FLOORS = 4;
 
 const FACADES: Record<Facade, DrawFacade> = {
   // A band of glass per floor. On a tower almost all is glass, with a pale line between two floors.
-  ribbons(k, w, z0, storey, count, row, { glass, darkGlass }) {
+  ribbons(k, w, z0, storey, count, row, { glass, darkGlass, lit }) {
     if (count > LOW_FLOORS) {
       const pane = mix(glass, darkGlass, 0.7);
-      glassSheet(k, w, z0, storey, count, row, { glass: pane, line: mix(pane, WHITE, 0.55), post: mix(pane, WHITE, 0.25), pitch: 26, pier: 1.2, width: 2 });
+      glassSheet(k, w, z0, storey, count, row, { glass: pane, lit, line: mix(pane, WHITE, 0.55), post: mix(pane, WHITE, 0.25), pitch: 26, pier: 1.2, width: 2 });
       cornerPosts(k, w, z0, z0 + storey * count);
       return;
     }
     for (let i = 0; i < count; i++) {
       k.pane(w, 0.04, 0.96, z0 + storey * i + 3, z0 + storey * (i + 1) - 2.5, darkGlass, false);
-      panes(k, w, z0 + storey * i + 3, z0 + storey * (i + 1) - 2.5, row + i, darkGlass, 14, 0.9);
+      panes(k, w, z0 + storey * i + 3, z0 + storey * (i + 1) - 2.5, row + i, darkGlass, lit, 14, 0.9);
     }
   },
   // Single windows in a wall, with a ledge below every other row.
-  grid(k, w, z0, storey, count, row, { darkGlass }) {
+  grid(k, w, z0, storey, count, row, { darkGlass, lit }) {
     for (let i = 0; i < count; i++) {
-      panes(k, w, z0 + storey * i + 2.5, z0 + storey * (i + 1) - 3, row + i, darkGlass, 9, 0.58);
+      panes(k, w, z0 + storey * i + 2.5, z0 + storey * (i + 1) - 3, row + i, darkGlass, lit, 9, 0.58);
       if (count <= LOW_FLOORS && (row + i) % 2) k.patch(w, 0, 1, z0 + storey * i, z0 + storey * i + 1.4, WHITE);
     }
   },
   // Glass from the bottom to the top between piers of the wall.
-  piers(k, w, z0, storey, count, row, { wall, darkGlass }) {
-    glassSheet(k, w, z0, storey, count, row, { glass: darkGlass, line: mix(darkGlass, WHITE, 0.3), post: wall, pitch: 12, pier: 3.2, width: 1.2 });
+  piers(k, w, z0, storey, count, row, { wall, darkGlass, lit }) {
+    glassSheet(k, w, z0, storey, count, row, { glass: darkGlass, lit, line: mix(darkGlass, WHITE, 0.3), post: wall, pitch: 12, pier: 3.2, width: 1.2 });
   },
-  curtain(k, w, z0, storey, count, row, { glass, darkGlass, frame }) {
+  curtain(k, w, z0, storey, count, row, { glass, darkGlass, lit, frame }) {
     const pane = mix(glass, darkGlass, 0.6);
-    glassSheet(k, w, z0, storey, count, row, { glass: pane, line: mix(pane, WHITE, 0.42), post: mix(pane, frame ?? WHITE, frame ? 0.8 : 0.24), pitch: frame ? 16 : 10.5, pier: 1.3, width: 1.3 });
+    glassSheet(k, w, z0, storey, count, row, { glass: pane, lit, line: mix(pane, WHITE, 0.42), post: mix(pane, frame ?? WHITE, frame ? 0.8 : 0.24), pitch: frame ? 16 : 10.5, pier: 1.3, width: 1.3 });
     if (count > LOW_FLOORS) cornerPosts(k, w, z0, z0 + storey * count);
   },
 };
@@ -510,14 +550,85 @@ function cornerPosts(k: BuildingKit, w: Wall, z0: number, z1: number): void {
   for (const u of [0, 1 - post]) k.patch(w, u, u + post, z0, z1, WHITE);
 }
 
-/** Roof garden, water drum or air conditioner, by look. */
-function roofUnit(k: BuildingKit, r: FracRect, z: number, { variant }: Style): void {
-  if (variant % 4 >= 2) {
-    const garden = inset(r, 0.12);
-    k.flat(garden, z, LAWN);
-    k.bush(garden.x1 - 0.14, garden.y1 - 0.14, z, 4);
-    k.bush(garden.x0 + 0.14, garden.y1 - 0.14, z, 4);
-  } else if (variant % 4 === 1) {
+type Deck = { floor: number; furnish: (k: BuildingKit, r: FracRect, z: number, style: Style) => void };
+
+const middle = (r: FracRect) => [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] as const;
+
+const DRUM_LID = mix(WOOD, WOOD_DARK, 0.4);
+
+/** Where people go up for a break, by quarter. */
+const DECKS: readonly Deck[] = [
+  {
+    // A wooden water drum on legs.
+    floor: DECK.gravel,
+    furnish(k, r, z) {
+      const [x, y] = middle(r);
+      const radius = Math.min(0.13, Math.min(r.x1 - r.x0, r.y1 - r.y0) * 0.4);
+      // Any slimmer, and it would look like a bird house.
+      if (radius < 0.1) return;
+      const leg = radius * 0.6;
+      for (const [dx, dy] of [[-leg, -leg], [leg, -leg], [-leg, leg], [leg, leg]]) k.line([k.point(x + dx, y + dy, z), k.point(x + dx, y + dy, z + 5)], WOOD_DARK, 1.4);
+      k.round(x, y, [[z + 4, radius, WOOD], [z + 9, radius * 1.1, DRUM_LID], [z + 13, 0.01, 0]], DRUM_LID, 6);
+    },
+  },
+  {
+    floor: LAWN,
+    furnish(k, r, z) {
+      const [x, y] = [r.x1 - 0.12, r.y1 - 0.12];
+      k.bush(x, y, z, 3.8);
+      k.bush(...(r.x1 - r.x0 > r.y1 - r.y0 ? [r.x0 + 0.13, y] as const : [x, r.y0 + 0.13] as const), z, 3.8);
+    },
+  },
+  {
+    // Joints between the tiles, and a parasol.
+    floor: DECK.tiles,
+    furnish(k, r, z, { sign }) {
+      for (const t of [0.25, 0.5, 0.75]) {
+        const x = r.x0 + (r.x1 - r.x0) * t;
+        k.line([k.point(x, r.y0, z), k.point(x, r.y1, z)], inShade(DECK.tiles, 0.86));
+      }
+      // Over the joints.
+      k.snow(massingBoxFaces(r, z, 0).top, 1);
+      const [x, y] = middle(r);
+      k.line([k.point(x, y, z), k.point(x, y, z + 7)], WOOD_DARK, 1.5);
+      k.round(x, y, [[z + 6, 0.13, sign], [z + 10.5, 0.012, 0]], sign, 6);
+    },
+  },
+  {
+    // A pool in a white rim, and loungers beside it.
+    floor: DECK.planks,
+    furnish(k, r, z) {
+      const axis = longAxis(r.x1 - r.x0, r.y1 - r.y0, false);
+      const [back, front] = split(r, axis, 0.62);
+      const pool = inset(back, Math.min(back.x1 - back.x0, back.y1 - back.y0) * 0.16);
+      k.flat(inset(pool, -0.035), z, WHITE);
+      k.flat(pool, z, POOL);
+      // Its water lies lower than the rim.
+      k.line([k.point(pool.x0, pool.y1, z), k.point(pool.x0, pool.y0, z), k.point(pool.x1, pool.y0, z)], inShade(POOL, 0.6), 1.2);
+      const [from, to] = axis === 'x' ? [r.y0, r.y1] : [r.x0, r.x1];
+      const near = axis === 'x' ? front.x0 : front.y0;
+      for (const t of [0.3, 0.62]) {
+        const across = from + (to - from) * t;
+        k.flat(rectOnAxis(axis, [near + 0.02, near + 0.14], [across, across + 0.055]), z, WHITE);
+      }
+    },
+  },
+];
+
+function roofDeck(k: BuildingKit, r: FracRect, z: number, style: Style): void {
+  const { floor, furnish } = style.deck;
+  if (floor === LAWN) k.flat(r, z, LAWN);
+  else k.topPoly(massingBoxFaces(r, z, 0).top, floor, 1);
+  furnish(k, r, z, style);
+}
+
+const hasRoofDeck = ({ variant }: Style): boolean => variant % 4 >= 2;
+
+/** Roof deck, water tank or air conditioner, by look. */
+function roofUnit(k: BuildingKit, r: FracRect, z: number, style: Style): void {
+  if (hasRoofDeck(style)) {
+    roofDeck(k, inset(r, 0.12), z, style);
+  } else if (style.variant % 4 === 1) {
     k.round(r.x0 + 0.3, r.y0 + 0.22, [[z, 0.11, MAST], [z + 9, 0.11, 0]], UNIT_ROOF);
   } else {
     k.prop({ x0: r.x0 + 0.1, y0: r.y0 + 0.1, x1: r.x0 + 0.34, y1: r.y0 + 0.36 }, z, 5, UNIT_WALL, UNIT_ROOF);
@@ -540,7 +651,7 @@ function roofSign(k: BuildingKit, r: FracRect, z: number, height: number, { sign
   });
 }
 
-/** Stands in the other back corner than `roofUnit`. */
+/** Stands in the other back corner than the tank or the air conditioner of `roofUnit`: a deck would leave it no room. */
 function stairHut(k: BuildingKit, r: FracRect, z: number, { wall }: Style): void {
   const hut = k.prop({ x0: r.x1 - 0.36, y0: r.y0 + 0.12, x1: r.x1 - 0.12, y1: r.y0 + 0.4 }, z, 9, wall, UNIT_ROOF);
   k.patch(hut.sw, 0.3, 0.75, 0, 7, METAL_DARK);

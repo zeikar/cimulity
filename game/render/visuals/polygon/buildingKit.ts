@@ -240,7 +240,8 @@ export class BuildingKit {
     this.snow(points, light);
   }
 
-  private snow(points: Point[], light: number): void {
+  /** Only needed by itself over lines on a roof that has its snow already. */
+  snow(points: Point[], light: number): void {
     if (areaOf(points) >= LEAST_SNOW) this.shapes.push({ points: this.snowOn(points, light === LIGHT.slopeBack), color: snowIn(light), snow: Math.floor(hash01(this.seed, 41) * SNOW_GROUPS) });
   }
 

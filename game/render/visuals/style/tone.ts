@@ -14,7 +14,7 @@ export const LIGHT = { left: 0.74, right: 1, slopeSW: 0.86, slopeSE: 1, slopeBac
 const SHADE_TAKES = [0.24, 0.42, 0.6] as const;
 /** How much richer full shade makes a colour. */
 const SHADE_RICHER = 0.9;
-/** The same for the glass of offices, which goes the other way: to a deep teal. Warm shade would grey it. */
+/** The same for the glass of offices, which goes the other way: to a deeper teal, jade or blue. Warm shade would grey it. */
 const GLASS_TAKES = [0.5, 0.36, 0.42] as const;
 const GLASS_RICHER = 1.7;
 
@@ -27,8 +27,9 @@ const shaded = (color: number, light: number, takes: readonly number[], richer: 
 /** `color` on a surface with `light` 0..1. Shade is darker and also richer: cream turns to peach, white to sand. */
 export const inShade = (color: number, light: number): number => shaded(color, light, SHADE_TAKES, SHADE_RICHER);
 
-/** `inShade` for large panes of blue-green glass. */
-export const glassInShade = (color: number, light: number): number => shaded(color, light, GLASS_TAKES, GLASS_RICHER);
+/** `inShade` for large panes of glass. Bronze takes the warm shade of walls: in that of blue and green glass it would turn to mud. */
+export const glassInShade = (color: number, light: number): number =>
+  ((color >> 16) & 255) > (color & 255) ? inShade(color, light) : shaded(color, light, GLASS_TAKES, GLASS_RICHER);
 
 /** Every outline leans towards this, so that the lines of a building with many colours belong together. */
 const INK = [0x44, 0x32, 0x38].map((c) => c / 255);

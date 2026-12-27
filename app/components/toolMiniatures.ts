@@ -101,7 +101,7 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     const walls = k.box(shop, 0, 36, WHITE, SHOP_ROOFS[0]);
     for (const w of both(walls)) {
       k.patch(w, 0.1, 0.9, 0, 8, SHOP_WINDOWS.lit);
-      for (const z of [17, 28]) k.pane(w, 0.08, 0.92, z, z + 7, GLASSES[1][1], false);
+      for (const z of [17, 28]) k.pane(w, 0.08, 0.92, z, z + 7, GLASSES[2][1], false);
       k.awning(w, 0, 1, 14, SIGNS[0], WHITE);
     }
     k.rim(shop, 36, WHITE, SHOP_ROOFS[0]);

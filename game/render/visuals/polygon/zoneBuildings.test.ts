@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { BINS, HOME_DOORS, NO_POWER_GLASS, SHUTTER, STACKS } from '../style/buildingColors';
-import { CREAM } from '../style/sharedColors';
+import { BINS, DECK, GLASSES, HOME_DOORS, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, STACKS } from '../style/buildingColors';
+import { CREAM, WHITE } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
-import { BuildingKit, type Condition, type Shape } from './buildingKit';
+import { BuildingKit, mix, type Condition, type Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { WAY } from './roadDrawing';
 import {
@@ -129,6 +129,65 @@ describe('the back of shops', () => {
       }
     }
     expect([...problems]).toEqual([]);
+  });
+});
+
+describe('the glass of offices', () => {
+  const [BRONZE, JADE, TEAL, COBALT] = GLASSES;
+  /** A round house shows both panes of its family as they are: [the family, the wall]. */
+  const familyOf = (l: Partial<ZoneLook>) => {
+    const drum = vi.spyOn(BuildingKit.prototype, 'drum');
+    draw({ type: 'commercial', form: 2, ...l });
+    const [, , , , , , , { glass, dark, wall }] = drum.mock.calls[0];
+    drum.mockRestore();
+    const near = (color: number, other: number) => [16, 8, 0].reduce((sum, shift) => sum + Math.abs(((color >> shift) & 255) - ((other >> shift) & 255)), 0);
+    const family = GLASSES.reduce((best, one) => (near(glass, one[0]) + near(dark, one[1]) < near(glass, best[0]) + near(dark, best[1]) ? one : best));
+    return [family, wall] as const;
+  };
+
+  it('is that of the quarter on three buildings in four, and that of the next one on the fourth', () => {
+    for (const [quarter, own, next] of [[1, JADE, TEAL], [2, TEAL, COBALT]] as const) {
+      expect(numbers(8).map((variant) => familyOf({ quarter, variant })[0])).toEqual([own, own, own, next, own, own, own, next]);
+    }
+  });
+
+  it('is bronze only on skyscrapers, and those have a pale wall', () => {
+    let count = 0;
+    for (const { level, density } of STATES) for (const quarter of numbers(QUARTERS)) for (const variant of numbers(LOOK_VARIANTS)) {
+      const [family, wall] = familyOf({ level, density, quarter, variant });
+      if (family !== BRONZE) continue;
+      count++;
+      expect(density).toBe(2);
+      expect(wall).toBe(mix(SHOP_WALLS[2][3], WHITE, 0.4));
+    }
+    expect(count).toBeGreaterThan(0);
+  });
+
+  it('is bronze only in large sheets, never in single panes or on the one floor at the foot of a tower', () => {
+    const dark = [LIGHT.left, LIGHT.right].map((light) => glassInShade(BRONZE[1], light));
+    const heights = numbers(FORMS).flatMap((form) => numbers(LOOK_VARIANTS).flatMap((variant) => [[1, 1], [2, 2], [4, 1]].flatMap(([w, h]) =>
+      draw({ type: 'commercial', density: 2, quarter: 0, form, variant, w, h }).shapes
+        .filter(({ color, line }) => line === undefined && dark.includes(color)).map(({ points }) => Math.abs(points[0].y - points[3].y)))));
+    expect(heights.length).toBeGreaterThan(0);
+    // The floor at the foot has 14 px with its wall.
+    expect(Math.min(...heights)).toBeGreaterThan(14);
+  });
+});
+
+describe('snow on the roofs of shops', () => {
+  it.each([
+    ['the seams of a metal roof', { form: 3, level: 4 }, SIGNS.flatMap((sign) => [LIGHT.slopeSE, LIGHT.slopeSW].map((light) => inShade(mix(sign, SHOP_ROOFS[0], 0.15), 0.8 * light)))],
+    ['the joints of a tiled deck', { form: 1, level: 4 }, [inShade(DECK.tiles, 0.86)]],
+  ] as const)('covers %s', (_, l, colors) => {
+    let count = 0;
+    for (const variant of numbers(LOOK_VARIANTS)) {
+      const { shapes } = draw({ type: 'commercial', quarter: 2, variant, ...l });
+      const last = shapes.findLastIndex(({ color, line }) => line !== undefined && (colors as readonly number[]).includes(color));
+      if (last < 0) continue;
+      count++;
+      expect(shapes[last + 1].snow, `${variant}`).toBeDefined();
+    }
+    expect(count).toBeGreaterThan(0);
   });
 });
 

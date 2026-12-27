@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, GLASS_LIT, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
+  CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
 } from './buildingColors';
 import { LAMPLIGHT, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
 import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
+import { mix } from '../polygon/buildingKit';
 import { GLOW } from '../../StreetGlow';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
@@ -38,6 +39,8 @@ const over = (top: number, alpha: number, under: number) => pack(channels(top).m
 const zone = (type: keyof typeof ZONES) => pack(channels(ZONES[type]).map((c, i) => (c * channels(PLOT.base)[i]) / 255));
 const light = (color: number) => { const [r, g, b] = linear(color); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const glass = GLASSES.map(([pane]) => pane);
+/** Both panes of every family, and those that mirror the sky. */
+const allGlass = GLASSES.flatMap(([pane, dark, lit]) => [pane, dark, lit]);
 const walls = [HOME_WALLS, SHOP_WALLS, PLANT_WALLS].flat(2);
 /** Every quarter hour in which street lamps can be on. */
 const DARK = Array.from({ length: 96 }, (_, i) => i / 4).filter((hour) => daylightAt(hour).street > 0);
@@ -146,7 +149,7 @@ describe('colours that must be told apart, also without red and green', () => {
     ['the roofs of homes and of plants', HOME_ROOFS.flat(), PLANT_ROOFS, 1.5],
     ['the roofs of shops and of others', SHOP_ROOFS, [...HOME_ROOFS.flat(), ...PLANT_ROOFS], 8],
     ['the roofs of police, fire station and school', [POLICE.blue], [FIRE.darkRed, SCHOOL.roof], 5],
-    ['a pane without power and any other', [NO_POWER_GLASS], [...glass, GLASS_LIT, ...[HOME_WINDOWS, SHOP_WINDOWS, CIVIC_WINDOWS].flatMap(({ lit, dark }) => [lit, dark])], 15],
+    ['a pane without power and any other', [NO_POWER_GLASS], [...allGlass, ...[HOME_WINDOWS, SHOP_WINDOWS, CIVIC_WINDOWS].flatMap(({ lit, dark }) => [lit, dark])], 15],
     ['a pane without power and any wall', [NO_POWER_GLASS], walls, 15],
     ['a dusty pane and the glass of an office', [DUSTY_GLASS], glass, 8],
     ['a dusty pane and one without power', [DUSTY_GLASS], [NO_POWER_GLASS], 15],
@@ -155,12 +158,24 @@ describe('colours that must be told apart, also without red and green', () => {
     expect(worst(a, b)).toBeGreaterThan(least);
   });
 
+  it('the glass of the four quarters, and bronze and the cream wall it is in', () => {
+    // Teal and jade are the closest pair without red and green, as seen on the shaded side too.
+    for (const light of [LIGHT.right, LIGHT.left]) glass.forEach((a, i) => { for (const b of glass.slice(i + 1)) expect(apart(glassInShade(a, light), glassInShade(b, light))).toBeGreaterThan(3); });
+    expect(worst(GLASSES[0].slice(0, 2), [SHOP_WALLS[2][1], SHOP_WALLS[2][3]])).toBeGreaterThan(5);
+  });
+
+  it('glass of offices never takes the colour of a season', () => {
+    for (const [pane, dark, lit, sky] of GLASSES) for (const color of [pane, dark, lit, sky, mix(pane, lit, 0.5), mix(dark, lit, 0.5), mix(pane, sky, 0.5)]) {
+      for (const light of [LIGHT.right, LIGHT.left]) expect(isLeafy(glassInShade(color, light)), color.toString(16)).toBe(false);
+    }
+  });
+
   it.each(DARK)('at %d o\'clock', (hour) => {
     const { built, ground } = daylightAt(hour);
     const onWall = (color: number) => times(color, isLeafy(color) ? ground : built);
     // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
     if (hour >= 21 || hour < 5.9) {
-      expect(worst([LAMPLIGHT], [NO_POWER_GLASS, DUSTY_GLASS, ...glass, HOME_WINDOWS.dark, SHOP_WINDOWS.dark, CIVIC_WINDOWS.dark].map(onWall))).toBeGreaterThan(15);
+      expect(worst([LAMPLIGHT], [NO_POWER_GLASS, DUSTY_GLASS, ...GLASSES.flatMap(([pane, dark]) => [pane, dark]), HOME_WINDOWS.dark, SHOP_WINDOWS.dark, CIVIC_WINDOWS.dark].map(onWall))).toBeGreaterThan(15);
       expect(worst([LAMPLIGHT], walls.map(onWall))).toBeGreaterThan(10);
     }
     expect(worst([onWall(NO_POWER_GLASS)], walls.map(onWall))).toBeGreaterThan(11);

@@ -27,7 +27,7 @@ export const HOME_DOORS = [0xa8674a, 0x5c9a86, 0xcf5f52, 0x5f7fae] as const;
 export const HOME_CHIMNEY = [0xc98a6e, 0x8c6458] as const;
 export const HOME_PLINTH = 0xc9a283;
 
-// ---- shops, offices and skyscrapers: warm white frames, one family of teal-blue glass, flat roofs, striped awnings ----
+// ---- shops, offices and skyscrapers: warm white frames, one family of glass for each quarter, flat roofs, striped awnings ----
 
 export const SHOP_WALLS = [
   [0xe59676, 0xf7e6cb, 0xd1806a, 0xf0bf98],
@@ -40,11 +40,17 @@ export const SHOP_ROOFS = [0xe4d8c8, 0xdbd8cb, 0xe8dac0, 0xddd0c2] as const;
 export const SIGNS = [0xe8604c, 0x3fa9a2, 0xf2a840, 0x5d93d4] as const;
 /** Frame of the all-glass tower. */
 export const GLASS_FRAMES = [0xe0a284, 0xfcf8f1, 0xf6e4c0, 0xf4eee2] as const;
-/** [pane, darker pane]: one family, apart in lightness and a little in green. */
-export const GLASSES = [[0x74c0d4, 0x55a6c0], [0x7accc8, 0x55aeb2], [0x86cbdc, 0x5fafc8], [0x6fb8d2, 0x4f9bbb]] as const;
-/** A pane that mirrors the sky. */
-export const GLASS_LIT = 0xa9dfea;
-export const GLASS_SKY = 0xdcf4f8;
+/** [pane, darker pane, pane that mirrors the sky, the sky in a glass roof]: bronze, jade, teal and cobalt. None so green that it would take the colour of a season. */
+export const GLASSES = [
+  [0xedbf95, 0xd89f74, 0xfadfbf, 0xfdf0de],
+  [0x90cfc4, 0x60aca4, 0xbfe8dc, 0xe2f6ef],
+  [0x86cbdc, 0x5fafc8, 0xa9dfea, 0xdcf4f8],
+  [0x82a8dc, 0x5e86c2, 0xb6d0f2, 0xe0ecfb],
+] as const;
+/** The sky in the glass of landmarks. */
+export const GLASS_SKY = GLASSES[2][3];
+/** Floors of roof decks. */
+export const DECK = { gravel: 0xb9aea6, tiles: 0xd98f6a, planks: 0xd9b483 } as const;
 export const SHOP_WINDOWS = { lit: 0xffe6a4, dark: 0x7cb3c4 } as const;
 /** Where goods come in: paler than the doors of a factory, and without their yellow edge. */
 export const SHUTTER = { door: 0xb3bcc0, slat: 0x98a3a9 } as const;
