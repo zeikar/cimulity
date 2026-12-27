@@ -59,7 +59,7 @@ export const CROWN_LIGHT = 0xffe27a;
 export const COPPER = 0x6cb5ae;
 export const ROOF_UNIT = [0xc6c8d0, 0xf2f0ec] as const;
 
-// ---- factories: brick and ochre halls, violet-grey metal roofs, red and white stacks ----
+// ---- factories: brick and ochre halls, sheds with violet-grey roofs, halls with the roof of their trade, ringed stacks ----
 
 export const PLANT_WALLS = [
   [0xd97f58, 0xe59a66, 0xc56c50, 0xdfa678],
@@ -67,7 +67,14 @@ export const PLANT_WALLS = [
   [0xefbb60, 0xe08f58, 0xd8b87e, 0xe8a25c],
   [0xb0bd9c, 0xe8a662, 0xa2b3b8, 0xdcbd70],
 ] as const;
+/** Of the sheds at level 1, by quarter. */
 export const PLANT_ROOFS = [0x8f8b9d, 0xb0adb8, 0xa19daa, 0x929fab] as const;
+/** From level 2, by form: rust on the machine works, patina on the brewery, slate-blue on the sawmill, straw on the grain mill, pale steel on the assembly hall. */
+export const HALL_ROOFS = [0xb57464, 0x74a698, 0x8495ad, 0xcca96a, 0xb0b8c4] as const;
+export const KETTLE = { body: 0xd08a56, lid: 0xe5a878, band: 0xa8683f } as const;
+export const LOG = { bark: 0x9a6a45, end: 0xf0cf98 } as const;
+export const WHEAT = 0xd8952f;
+export const ASSEMBLY_WALL = 0xe9e6de;
 export const SKYLIGHT = 0xb5e6f0;
 /** [shaft, one ring, the other ring] of each kind of stack: red and white, brick, steel, and a column. Only the first is loud: a block of nothing else flickers. */
 export const STACKS = [[0xe0d8ce, 0xe06a55, 0xfcf4ea], [0xcb8a6e, 0xae6f5a, 0xd79a7d], [0xbcc3ca, 0x959eab, 0xcdd3d8], [0xeee6d8, 0xa0b2bb, 0xf4efe6]] as const;

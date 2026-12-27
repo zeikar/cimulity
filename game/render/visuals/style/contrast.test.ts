@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
+  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
 } from './buildingColors';
 import { LAMPLIGHT, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
 import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
@@ -160,8 +160,8 @@ describe.each(SEASONS)('the ground in %s', (season) => {
 describe('colours that must be told apart, also without red and green', () => {
   it.each<[string, readonly number[], readonly number[], number]>([
     // Closer still: homes have pitched roofs and small windows, plants flat or round ones and stacks.
-    ['the roofs of homes and of plants', HOME_ROOFS.flat(), PLANT_ROOFS, 1.5],
-    ['the roofs of shops and of others', SHOP_ROOFS, [...HOME_ROOFS.flat(), ...PLANT_ROOFS], 8],
+    ['the roofs of homes and of plants', HOME_ROOFS.flat(), [...PLANT_ROOFS, ...HALL_ROOFS], 1.5],
+    ['the roofs of shops and of others', SHOP_ROOFS, [...HOME_ROOFS.flat(), ...PLANT_ROOFS, ...HALL_ROOFS], 8],
     ['the roofs of police, fire station and school', [POLICE.blue], [FIRE.darkRed, SCHOOL.roof], 5],
     ['a pane without power and any other', [NO_POWER_GLASS], [...allGlass, ...[HOME_WINDOWS, SHOP_WINDOWS, CIVIC_WINDOWS].flatMap(({ lit, dark }) => [lit, dark])], 15],
     ['a pane without power and any wall', [NO_POWER_GLASS], walls, 15],
@@ -184,6 +184,10 @@ describe('colours that must be told apart, also without red and green', () => {
     }
   });
 
+  it('the roofs and walls of factories never take the colour of a season', () => {
+    for (const color of [...HALL_ROOFS, ASSEMBLY_WALL]) for (const shade of [1, ...Object.values(LIGHT)]) expect(isLeafy(inShade(color, shade)), color.toString(16)).toBe(false);
+  });
+
   it.each(DARK)('at %d o\'clock', (hour) => {
     const { built, ground } = daylightAt(hour);
     const onWall = (color: number) => times(color, isLeafy(color) ? ground : built);
@@ -201,7 +205,7 @@ describe('colours that must be told apart, also without red and green', () => {
   });
 
   it('an outline and its own face, by lightness alone', () => {
-    for (const face of [...walls, ...HOME_ROOFS.flat(), ...PLANT_ROOFS]) {
+    for (const face of [...walls, ...HOME_ROOFS.flat(), ...PLANT_ROOFS, ...HALL_ROOFS]) {
       expect((light(face) + 0.05) / (light(over(ink(face), OUTLINE_ALPHA, face)) + 0.05)).toBeGreaterThan(1.6);
     }
   });

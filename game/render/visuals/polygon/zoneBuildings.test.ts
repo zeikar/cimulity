@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { BINS, DECK, GLASSES, HOME_DOORS, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, STACKS } from '../style/buildingColors';
-import { CREAM, WHITE } from '../style/sharedColors';
+import { BINS, DECK, GLASSES, HOME_DOORS, KETTLE, LOADING_DOOR, LOG, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
+import { CREAM, METAL_DARK, WHITE } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
 import { BuildingKit, mix, type Condition, type Shape } from './buildingKit';
@@ -371,16 +371,18 @@ describe('every size, state, form and condition', () => {
     for (const type of TYPES) expect(draw({ type, condition: 'derelict' }).shapes.some(({ color }) => color === WILD.light)).toBe(true);
   });
 
-  it('a badge stands on a roof, clear of every stack and silo', () => {
+  it('a badge stands on a roof, clear of every stack, silo and kettle', () => {
     const problems = new Set<string>();
-    const chimney = vi.spyOn(BuildingKit.prototype, 'chimney');
+    const [round, chimney] = (['round', 'chimney'] as const).map((part) => vi.spyOn(BuildingKit.prototype, part));
     for (const type of TYPES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of STATES) {
       for (const form of numbers(FORMS)) for (const variant of [0, 3, 6, 13]) {
+        round.mockClear();
         chimney.mockClear();
         const { badge, shapes } = draw({ type, w, h, ...state, form, variant });
         const name = `${type} ${w}x${h} L${state.level} D${state.density} form ${form} look ${variant}`;
         const stacks = new BuildingKit('normal', 0);
-        for (const args of [...chimney.mock.calls]) stacks.round(args[0], args[1], args[2], args[3], args[4]);
+        // The round parts of offices are houses, and a badge may stand on those.
+        for (const args of [...(type === 'industrial' ? round : chimney).mock.calls]) stacks.round(args[0], args[1], args[2], args[3], args[4]);
         const stackShapes = new Set(stacks.shapes.map((s) => JSON.stringify(s.points)));
         const seenAt = (x: number, y: number) => shapes.findLast((s) => s.line === undefined && contains(s.points, { x, y }));
         if (!seenAt(badge.x, badge.y + 1.5)) problems.add(`${name}: off the building`);
@@ -391,8 +393,39 @@ describe('every size, state, form and condition', () => {
         }
       }
     }
+    round.mockRestore();
     chimney.mockRestore();
     expect([...problems]).toEqual([]);
+  });
+});
+
+describe('factories of five trades', () => {
+  const GROWN = STATES.filter(({ level }) => level >= 4);
+  const SIZES = [1, 2, 3, 4].flatMap((w) => [1, 2, 3, 4].map((h) => [w, h] as const));
+
+  it('from level 4 each has the thing that tells what it makes, on every lot, and none has that of another', () => {
+    const things = [METAL_DARK, KETTLE.body, LOG.end, WHEAT, SOLAR.cell];
+    for (const state of GROWN) for (const [w, h] of SIZES) for (const form of numbers(FORMS)) for (const variant of [0, 5]) {
+      const { shapes } = draw({ type: 'industrial', ...state, w, h, form, variant });
+      const found = things.map((color, i) => shapes.some((shape) => [color, inShade(color, LIGHT.left)].includes(shape.color) && shape.line === undefined && (i > 0 || shape.points.length === 20)));
+      expect(found, `${JSON.stringify(state)} ${w}x${h}`).toEqual(things.map((_, i) => i === form));
+    }
+  });
+
+  it('a loading door is seen on every street wall, whatever stands before it', () => {
+    const doors = [LOADING_DOOR, inShade(LOADING_DOOR, LIGHT.left)];
+    const hidden: string[] = [];
+    for (const state of GROWN) for (const [w, h] of SIZES) for (const form of numbers(FORMS)) for (const variant of [0, 5]) for (const side of ['SW', 'SE'] as const) {
+      const shapes = draw({ type: 'industrial', ...state, w, h, form, variant }).shapes.filter(({ front }) => !front || front.includes(side));
+      const seen = shapes.map(({ front, color, points }, i) => {
+        if (!front || !doors.includes(color)) return 0;
+        const later = shapes.slice(i + 1).filter((shape) => shape.line === undefined && !shape.alpha);
+        const spots = numbers(64).map((n) => { const [u, v] = [(n % 8 + 0.5) / 8, (Math.floor(n / 8) + 0.5) / 8]; return { x: points[0].x + (points[1].x - points[0].x) * u, y: points[0].y + (points[1].y - points[0].y) * u + (points[3].y - points[0].y) * v }; });
+        return spots.filter((spot) => !later.some((shape) => contains(shape.points, spot))).length / spots.length;
+      });
+      if (Math.max(...seen) < 1 / 3) hidden.push(`L${state.level}D${state.density} form ${form} v${variant} ${w}x${h} ${side}: ${Math.max(...seen).toFixed(2)}`);
+    }
+    expect(hidden).toEqual([]);
   });
 });
 
