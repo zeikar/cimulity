@@ -40,7 +40,7 @@ export function decoHash(...nums: number[]): number {
 }
 
 /** Smooth hills of 0..1 over the map, about `size` tiles wide. */
-function noise(x: number, y: number, size: number, salt: number): number {
+export function noise(x: number, y: number, size: number, salt: number): number {
   const [gx, gy] = [Math.floor(x / size), Math.floor(y / size)];
   const smooth = (t: number) => t * t * (3 - 2 * t);
   const [tx, ty] = [smooth(x / size - gx), smooth(y / size - gy)];

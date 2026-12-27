@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { World } from '../core/World';
+import { seenFrom } from './cityView';
+import { tileToScreen } from './IsoTransform';
+import { Turn } from './turn';
+import { DEEPEST, DEPTH_FILL, WaterDepth, depthColor, depthUv, waterDepth } from './waterDepth';
+
+const [WIDTH, HEIGHT] = [32, 24];
+
+/** Dry land with water on the tiles from `x0`, `y0` up to `x1`, `y1`. */
+function lake(x0: number, y0: number, x1: number, y1: number): World {
+  const world = new World(WIDTH, HEIGHT, { regenerate: false });
+  for (let vy = y0; vy <= y1; vy++) for (let vx = x0; vx <= x1; vx++) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
+  return world;
+}
+
+/** At a point of the map as it is not turned. */
+const depthAt = (world: World, x: number, y: number) => {
+  const depth = waterDepth(world);
+  const dense = Math.sqrt(depth.length / (WIDTH * HEIGHT));
+  return depth[Math.floor(y * dense) * WIDTH * dense + Math.floor(x * dense)];
+};
+
+describe('the depth of water', () => {
+  it('is none on land, little in a pond, and grows to the middle of a lake', () => {
+    const wide = lake(6, 5, 20, 19);
+    expect(depthAt(wide, 3, 12)).toBe(0);
+    expect(depthAt(lake(6, 5, 8, 7), 7, 6)).toBeLessThan(1.5);
+    const across = [6, 8, 10, 13].map((x) => depthAt(wide, x, 12));
+    expect(across[0]).toBeLessThan(1);
+    expect(across).toEqual([...across].sort((a, b) => a - b));
+    expect(across[3]).toBeGreaterThan(DEEPEST - 0.5);
+  });
+
+  it('goes on beyond the edge of the map, which is no shore', () => {
+    const sea = lake(0, 0, 12, HEIGHT);
+    for (const [x, y] of [[0, 0], [0, 12], [0, HEIGHT - 1]]) expect(depthAt(sea, x, y)).toBeGreaterThan(DEEPEST - 0.5);
+  });
+
+  it.each([1, 2, 3] as const)('is the same at every place after %d quarter turns', (direction) => {
+    const world = lake(6, 5, 20, 19);
+    const turn = new Turn(direction, WIDTH, HEIGHT);
+    const [depth, turned] = [waterDepth(world), waterDepth(seenFrom(world, turn))];
+    const dense = Math.sqrt(depth.length / (WIDTH * HEIGHT));
+    turned.forEach((value, i) => {
+      const across = turn.width * dense;
+      const { x, y } = turn.corePoint({ x: ((i % across) + 0.5) / dense, y: (Math.floor(i / across) + 0.5) / dense });
+      expect(value).toBeCloseTo(depth[Math.floor(y * dense) * WIDTH * dense + Math.floor(x * dense)], 5);
+    });
+  });
+
+  it('is pale at the shore, clear further out and dark in the middle', () => {
+    const [shore, , deep] = [0, 1.6, DEEPEST].map((away) => depthColor(away, 0xffffff));
+    const green = (color: number) => (color >> 8) & 255;
+    expect(green(shore.color)).toBeGreaterThan(green(deep.color) + 80);
+    expect(depthColor(1.6, 0xffffff).cover).toBeLessThan(Math.min(shore.cover, deep.cover) / 2);
+  });
+});
+
+describe('the picture of the depth', () => {
+  const { source } = DEPTH_FILL.texture;
+  /** Red, green, blue and cover at a point of the map. */
+  const pixelAt = (x: number, y: number) => {
+    const [i, j] = depthUv({ x, y }).map((part) => Math.floor(part * source.width));
+    return [...(source.resource as Uint8Array).subarray((j * source.width + i) * 4, (j * source.width + i + 1) * 4)];
+  };
+
+  it('lies at the same place for a tile and for the edge of the map', () => {
+    for (const [x, y] of [[0, 0], [WIDTH, 0], [5.5, HEIGHT], [96, 96]]) {
+      const inPicture = DEPTH_FILL.matrix.applyInverse(tileToScreen({ x, y }));
+      const [u, v] = depthUv({ x, y });
+      expect(inPicture.x / source.width).toBeCloseTo(u, 9);
+      expect(inPicture.y / source.height).toBeCloseTo(v, 9);
+    }
+  });
+
+  it('is painted again for new land or a new light only', () => {
+    const world = lake(6, 5, 20, 19);
+    const depth = new WaterDepth();
+    let painted = 0;
+    source.on('update', () => { painted++; });
+    depth.render(world, 0xffffff);
+    depth.render(world, 0xffffff);
+    expect(painted).toBe(1);
+    const [shore, middle] = [pixelAt(6.2, 12.2), pixelAt(13.2, 12.2)];
+    expect(shore[1]).toBeGreaterThan(middle[1]);
+
+    depth.render(world, 0xc8c0a8);
+    expect(painted).toBe(2);
+    expect(pixelAt(13.2, 12.2)[1]).toBeLessThan(middle[1]);
+
+    world.getTerrain().unsafeSetVertexHeight(13, 12, 1);
+    depth.render(world, 0xffffff);
+    expect(painted).toBe(3);
+    expect(pixelAt(13.2, 12.2)).not.toEqual(middle);
+  });
+});

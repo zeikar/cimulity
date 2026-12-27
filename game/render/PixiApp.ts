@@ -38,6 +38,7 @@ import { SeasonClock, seasonAt } from './seasonClock';
 import { SeasonPainter } from './SeasonPainter';
 import { Snowfall } from './life/Snowfall';
 import { StreetGlow } from './StreetGlow';
+import { WaterDepth } from './waterDepth';
 import type { Daytime, SeasonChoice } from '../storedChoice';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
@@ -145,6 +146,7 @@ export class PixiApp {
   private phase: Phase | null = null;
   private backdrop: Backdrop | null = null;
   private streetGlow: StreetGlow | null = null;
+  private readonly waterDepth = new WaterDepth();
   private readonly year = new SeasonClock();
   private seasonPainter: SeasonPainter | null = null;
   private snowfall: Snowfall | null = null;
@@ -346,6 +348,7 @@ export class PixiApp {
       const colorOf = this.buildingColors.of(this.dataView, this.world);
       if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) this.groundContainer.filters = viewing ? [this.groundFilter] : [];
       this.renderDaylight((this.app?.ticker.deltaMS ?? 0) / 1000);
+      this.waterDepth.render(this.city, this.light.water);
       if (this.tileRenderer && this.world) {
         const reached = this.reachRenderer?.tints();
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : reached;

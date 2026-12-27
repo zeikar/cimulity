@@ -3,11 +3,12 @@ import {
   CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS,
 } from './buildingColors';
 import { LAMPLIGHT, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
-import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
+import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
 import { mix } from '../polygon/buildingKit';
 import { GLOW } from '../../StreetGlow';
+import { DEEPEST, depthColor } from '../../waterDepth';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
 
@@ -54,11 +55,17 @@ function groundIn(season: Season, daylight: Daylight) {
   const { flat, slope } = LOOKS[season];
   const lit = (color: number) => times(color, ground);
   const paint = (color: number) => lit(flat.get(color) ?? color);
+  /** At the shore and far out. Between them the water passes the blue of a shop zone, but there it has water on all sides. */
+  const lakes = [0, 2 * DEEPEST].map((away) => {
+    const { color, cover } = depthColor(away, water);
+    return lit(over(color, cover, times(WATER.base, water)));
+  });
   return {
     grass: lit(pictures.GRASS.base), park: lit(pictures.PARK.base), sand: lit(pictures.SAND.base), dirt: lit(pictures.DIRT.base),
     rock: times(lit(pictures.ROCK.base), rock), rocks: Object.values(pictures.ROCK).map((color) => times(lit(color), rock)),
     homeYard: lit(pictures.HOME_YARD.base), shopYard: lit(pictures.SHOP_YARD.base), plantYard: lit(pictures.PLANT_YARD.base),
-    road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), lake: times(lit(WATER.base), water),
+    road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), lakes,
+    under: [BRIDGE, LONG_BRIDGE].map(({ under }) => paint(under)),
     home: lit(zone('zone_residential')), shop: lit(zone('zone_commercial')), plant: lit(zone('zone_industrial')), line: lit(ZONE_MARK.color),
     // As dark as the north side of a hill one step high.
     slope: lit(over(slope.shade, 0.36, pictures.GRASS.base)),
@@ -72,7 +79,7 @@ const GROUND_PAIRS: readonly (readonly [string, (g: Ground) => readonly [readonl
   ['road and its marks', (g) => [[g.road], [g.mark]], 20, 20],
   ['road and open ground', (g) => [[g.road], [g.grass, g.dirt, g.sand, g.rock, g.plantYard]], 5, null],
   ['pavement and grass', (g) => [[g.pavement], [g.grass]], 10, 9.9],
-  ['water and land', (g) => [[g.lake], [g.grass, g.sand]], 10, 10],
+  ['water and land', (g) => [g.lakes, [g.grass, g.sand]], 10, 10],
   ['grass and other ground', (g) => [[g.grass], [g.sand, g.rock, g.dirt]], 5, 5],
   ['a park and grass', (g) => [[g.park], [g.grass]], 2, 2],
   ['an empty zone and grass', (g) => [[g.home, g.shop, g.plant], [g.grass]], 5, 5],
@@ -80,7 +87,7 @@ const GROUND_PAIRS: readonly (readonly [string, (g: Ground) => readonly [readonl
   ['a shop zone and a plant zone', (g) => [[g.shop], [g.plant]], 5, null],
   ['an empty zone and its line and signs', (g) => [[g.home, g.shop, g.plant], [g.line]], 10, 10],
   // Close: the line round a zone and its signs tell them apart.
-  ['a shop zone and water', (g) => [[g.shop], [g.lake]], 2, 2],
+  ['a shop zone and water', (g) => [[g.shop], g.lakes], 2, 2],
   ['the yards of homes and of others', (g) => [[g.homeYard], [g.shopYard, g.plantYard]], 10, null],
   ['the yards of shops and of plants', (g) => [[g.shopYard], [g.plantYard]], 10, null],
   ['a slope and level ground', (g) => [[g.slope], [g.grass]], 4.9, 4.9],
@@ -117,11 +124,18 @@ describe.each(SEASONS)('the ground in %s', (season) => {
 
   it('a hilltop of rock and a lake: rock stays a warm grey', () => {
     for (const hour of DARK) {
-      const { rocks, lake } = groundIn(season, daylightAt(hour));
+      const { rocks, lakes } = groundIn(season, daylightAt(hour));
       // In the dusk both are as light as each other, so without red and green they are close.
-      expect(worst(rocks, [lake]), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season === 'winter' ? 2.7 : 3.7);
+      expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season === 'winter' ? 2.7 : 3.7);
       const [r, , b] = channels(rocks[0]);
       expect(r, `at ${hour}`).toBeGreaterThan(b);
+    }
+  });
+
+  it('the water below a bridge is darker than any other', () => {
+    for (const hour of [12, ...DARK]) {
+      const { under, lakes } = groundIn(season, daylightAt(hour));
+      expect(Math.max(...under.map(light)), `at ${hour}`).toBeLessThan(0.95 * Math.min(...lakes.map(light)));
     }
   });
 

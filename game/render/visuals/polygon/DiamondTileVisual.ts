@@ -9,6 +9,7 @@ import { projectTileCornerScreen } from '@/game/render/IsoTransform';
 import type { ScreenCoord } from '@/game/types/coordinates';
 import { tileFillColor, WATER_COLOR, cornersRenderAsWater, TILE_COLORS } from '../palette';
 import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
+import { DEPTH_FILL } from '../../waterDepth';
 import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { TileType } from '@/game/core/Tile';
@@ -162,6 +163,8 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isShaded = strip !== null && !isWater && !isStructureType(input.type);
   const meanLight = light ? (light[0] + light[1] + light[2] + light[3]) / 4 : 1;
 
+  if (isWater && !shore) gfx.poly(around.flatMap(({ x, y }) => [x, y])).fill(DEPTH_FILL);
+
   if (!isCovered) for (const tri of halves) {
     if (groundTexture && !isWhole) fillTextured(gfx, tri, groundTexture, landTint);
     if (isShaded) shadeTri(gfx, tri, strip);
@@ -181,6 +184,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     fill(sand, getSandTexture(), SAND.base, slopeTint(0xffffff, meanLight, SAND_SHADE));
     for (const loop of foam) fillPoly(gfx, loop.map(onTile), FOAM);
     fill(water, getWaterTexture(), WATER_COLOR);
+    for (const loop of water) gfx.poly(loop.map(onTile).flatMap(({ x, y }) => [x, y])).fill(DEPTH_FILL);
   }
 
   if (zone && input.sameZone) {

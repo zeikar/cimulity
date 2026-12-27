@@ -4,10 +4,12 @@
 
 import type { Container, Mesh } from 'pixi.js';
 import type { TerrainView } from './cityView';
+import { screenToTileRaw } from './IsoTransform';
 import { edgeFaces, type EdgeFace } from './mapEdge';
 import { destroyQuadMesh, quadMesh } from './quadMesh';
-import { times } from './visuals/style/daylight';
+import { lightBetween, times } from './visuals/style/daylight';
 import { EARTH, TURF, WATER_CUT } from './visuals/style/groundColors';
+import { DEPTH_FILL, depthUv } from './waterDepth';
 
 /** World px from the upper edge of the cut down to where the roots and dark soil end. */
 const TURF_DEPTH = 4;
@@ -30,6 +32,8 @@ const LAYERS = ([['south', 'light'], ['east', 'dark']] as const).flatMap(([side,
 
 export class MapEdgeRenderer {
   private meshes: Mesh[] = [];
+  /** Over the water of each side: as deep as the water above it. */
+  private depths: Mesh[] = [];
   private lastRev = -1;
   /** The light on water, over that of the ground. */
   private water = 0xffffff;
@@ -45,7 +49,15 @@ export class MapEdgeRenderer {
     const faces = edgeFaces(terrain);
     this.meshes = LAYERS.map(({ side, ground, color, part }) =>
       quadMesh(faces.filter((face) => face.side === side && face.ground === ground).map((face) => part(face.points)), color));
-    this.container.addChild(...this.meshes);
+    this.depths = (['south', 'east'] as const).map((side) => {
+      const wet = faces.filter((face) => face.side === side && face.ground === 'water').map(({ points }) => points);
+      const uvs = new Float32Array(wet.flatMap(([a, b]) => {
+        const [from, to] = [a, b].map(({ x, y }) => depthUv(screenToTileRaw(x, y)));
+        return [...from, ...to, ...to, ...from];
+      }));
+      return quadMesh(wet, side === 'south' ? 0xffffff : lightBetween(WATER_CUT.light, WATER_CUT.dark), { texture: DEPTH_FILL.texture, uvs });
+    });
+    this.container.addChild(...this.meshes, ...this.depths);
     this.showWaterLight(this.water);
     this.showSeason(this.colorOf);
   }
@@ -62,7 +74,8 @@ export class MapEdgeRenderer {
   }
 
   destroy(): void {
-    this.meshes.forEach(destroyQuadMesh);
+    [...this.meshes, ...this.depths].forEach(destroyQuadMesh);
     this.meshes = [];
+    this.depths = [];
   }
 }
