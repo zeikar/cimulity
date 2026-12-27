@@ -1,7 +1,7 @@
 /** Draws every player-placed structure. Trees and benches in parks are DecorationRenderer's. */
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import type { CityView } from './cityView';
+import { coreOf, type CityView } from './cityView';
 import { isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import type { DepthOrder } from './depthOrder';
@@ -157,7 +157,7 @@ export class StructureRenderer {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
     const placed: Entry[] = [];
-    const parksFor = [depth, depth.revision, world.getTerrainRevision()];
+    const parksFor = [depth, depth.revision, world.getTerrainRevision(), coreOf(world).getStructureMap().getNextId()];
     if (parksFor.some((value, i) => value !== this.parksFor[i])) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
 
     for (const structure of world.getStructureMap().iterStructures()) {
