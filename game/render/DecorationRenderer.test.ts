@@ -111,7 +111,7 @@ describe('DecorationRenderer', () => {
       const turn = new Turn(direction, SIZE, SIZE);
       const describeAll = (sprites: Sprite[], from = { x: 0, y: 0 }) =>
         sprites.map(({ texture, x, y, scale }) => `${texture.label} ${(x - from.x).toFixed(3)} ${(y - from.y).toFixed(3)} ${scale.x} ${scale.y}`).sort();
-      const [{ id, park }] = ghostsOf(seenFrom(world, turn), { type: 'park', footprints: [[at]], refused: false });
+      const [{ id, park }] = ghostsOf(seenFrom(world, turn), { type: 'park', anchors: [at], refused: false });
       const spritesIn = (color: number | null) => new DecorationRenderer(new Container()).parkSprites(id, park!, turn, color);
       const planned = describeAll(spritesIn(null));
       expect(planned.length).toBeGreaterThan(1);

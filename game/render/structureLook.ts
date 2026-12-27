@@ -1,33 +1,28 @@
 /** Which of its drawings a structure gets, for those that stand and for those that a tool would build. Pure. */
 
-import { SEA_LEVEL } from '../core/Terrain';
 import { TileType } from '../core/Tile';
 import { hasPowerBeside } from '../core/PowerMap';
-import { isLandmark, structureRect, type Structure, type StructureType } from '../core/StructureMap';
+import { isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
 import { towerOf } from './stationTowers';
 import { frontOf, streetOf, type Street } from './streetSides';
 import type { StationTower } from './visuals/polygon/centralStationGeometry';
 import type { ParkGround } from './visuals/polygon/civicBuildings';
-import type { DamShape } from './visuals/polygon/hydroDam';
 import type { LandmarkLook } from './visuals/polygon/landmarks';
 import { parkJoins, parkPlan, type ParkPlan } from './visuals/polygon/decorationPlacement';
 
-/** What of a structure its look depends on. The tiles are those of the picture. */
-export type Placed = Pick<Structure, 'id' | 'type' | 'anchor' | 'footprint'>;
+/** What of a structure its look depends on. The anchor is in the picture. */
+export type Placed = Pick<Structure, 'id' | 'type' | 'anchor'>;
 
 /** What the look depends on beside the type and the variant. */
-export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower; dam?: DamShape }
+export interface Place { street: Street; ground?: ParkGround; landmark?: LandmarkLook; tower?: StationTower }
 
 /** Which windows are lit is all that differs within a type and a street, so a few drawings serve a whole city. */
 const VARIANTS = 4;
 
-export const lookOf = ({ street, ground, landmark, tower, dam }: Place): string =>
-  (ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : dam ? `${dam.along}${dam.length}` : street);
-
-/** The height that a structure is drawn at, on ground `height` steps high. A dam stands in the water, however high its banks are. */
-export const baseOf = (type: StructureType, height: number): number => (type === 'hydro_dam' ? SEA_LEVEL : height);
+export const lookOf = ({ street, ground, landmark, tower }: Place): string =>
+  (ground ? [ground.look, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : street);
 
 /** A landmark has the lamps of the first one, which stay on until the morning. */
 export const variantOf = ({ id }: Placed, { ground, landmark }: Place): number => (ground || landmark ? 0 : id % VARIANTS);
@@ -44,8 +39,7 @@ const SAME_FROM_ALL_SIDES: ReadonlySet<StructureType> = new Set(['water_tower', 
 
 export function placeOf(world: CityView, structure: Placed, isPark = standingParks(world)): Place {
   if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure, isPark) };
-  const rect = structureRect(structure);
-  if (structure.type === 'hydro_dam') return { street: 'away', dam: { along: rect.w > rect.h ? 'x' : 'y', length: Math.max(rect.w, rect.h) } };
+  const rect = { ...structure.anchor, ...structureFootprintSize(structure.type) };
   if (isLandmark(structure.type)) return { street: 'away', landmark: { front: frontOf(world, rect), dark: !hasPowerBeside(world.getPowerMap(), rect) } };
   if (structure.type === 'central_station') return { street: streetOf(world, rect), tower: towerOf(structure, world.getStructureMap().iterStructures()) };
   return { street: SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect) };
@@ -61,8 +55,8 @@ function parkGround(world: CityView, { id, anchor }: Placed, isPark: IsPark): Pa
 /** What a plan would put up. */
 export interface PlannedBuildings {
   readonly type: StructureType;
-  /** The ground of each in core, in the order in which they get their ids. */
-  readonly footprints: readonly (readonly TileCoord[])[];
+  /** In core, in the order in which they get their ids. */
+  readonly anchors: readonly TileCoord[];
   /** Nothing would be built, for want of a place or of money. */
   readonly refused: boolean;
 }
@@ -77,18 +71,16 @@ export interface Ghost extends Placed {
 /** Of a drag with more parks none is shown: some of them would seem to be all that it builds. The coloured area says it still. */
 export const MOST_GHOSTS = 400;
 
-export function ghostsOf(world: CityView, { type, footprints }: PlannedBuildings): Ghost[] {
-  if (footprints.length > MOST_GHOSTS) return [];
+export function ghostsOf(world: CityView, { type, anchors }: PlannedBuildings): Ghost[] {
+  if (anchors.length > MOST_GHOSTS) return [];
   const turn = turnOf(world);
   const nextId = coreOf(world).getStructureMap().getNextId();
   const stands = standingParks(world);
-  const planned = new Set(footprints.map(([{ x, y }]) => `${x},${y}`));
+  const planned = new Set(anchors.map(({ x, y }) => `${x},${y}`));
   const isPark: IsPark = (x, y) => stands(x, y) || planned.has(`${x},${y}`);
-  return footprints.map((cells, i) => {
-    const [tile] = cells;
-    const footprint = cells.map((cell) => turn.tile(cell));
-    const { x, y } = structureRect({ footprint });
-    const structure = { id: nextId + i, type, anchor: { x, y }, footprint };
+  return anchors.map((tile, i) => {
+    const { x, y } = turn.rect({ ...tile, ...structureFootprintSize(type) });
+    const structure = { id: nextId + i, type, anchor: { x, y } };
     return { ...structure, place: placeOf(world, structure, isPark), park: type === 'park' ? parkPlan(tile.x, tile.y, structure.id, isPark) : undefined };
   });
 }

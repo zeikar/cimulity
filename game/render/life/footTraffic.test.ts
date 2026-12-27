@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BuildingType } from '../../core/Building';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
-import { structureFootprintSize, type SizedType } from '../../core/StructureMap';
+import { structureFootprintSize, type StructureType } from '../../core/StructureMap';
 import { createRng } from '../../core/prng';
 import { DayClock } from '../dayClock';
 import { tileToScreen } from '../IsoTransform';
@@ -368,7 +368,7 @@ describe('pavementsOf', () => {
     const place = (x: number, type: BuildingType) => map.getBuildings().addBuilding({
       type, anchor: { x, y: 1 }, footprint: [{ x, y: 1 }], level: 1, density: 0, age: 0, frontage: 'S', structureRect: { x, y: 1, w: 1, h: 1 }, abandoned: false,
     });
-    const build = (type: SizedType, x: number, y: number) => {
+    const build = (type: StructureType, x: number, y: number) => {
       const { w, h } = structureFootprintSize(type);
       world.getStructureMap().addStructure({ type, anchor: { x, y }, footprint: Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) })) });
     };

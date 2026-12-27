@@ -6,11 +6,10 @@ export function isFrontage(v: unknown): v is Frontage {
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-/** Full WxH rect, anchor at NW corner, W,H ∈ {1..longest}, no holes/dupes/extras. */
+/** Full WxH rect, anchor at NW corner, W,H ∈ {1..4}, no holes/dupes/extras. */
 export function isCanonicalFootprintRect(
   footprint: ReadonlyArray<{ x: number; y: number }>,
   anchor: { x: number; y: number },
-  longest = 4,
 ): boolean {
   if (footprint.length === 0) return false;
 
@@ -29,7 +28,7 @@ export function isCanonicalFootprintRect(
   const W = maxX - minX + 1;
   const H = maxY - minY + 1;
 
-  if (W < 1 || W > longest || H < 1 || H > longest) return false;
+  if (W < 1 || W > 4 || H < 1 || H > 4) return false;
   if (anchor.x !== minX || anchor.y !== minY) return false;
   if (footprint.length !== W * H) return false;
 

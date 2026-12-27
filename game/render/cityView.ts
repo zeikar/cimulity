@@ -11,7 +11,7 @@
 import type { Building } from '../core/Building';
 import type { GameMap } from '../core/Map';
 import type { RailMap } from '../core/railway';
-import { structureRect, type Structure, type StructureMap } from '../core/StructureMap';
+import { structureFootprintSize, type Structure, type StructureMap } from '../core/StructureMap';
 import { roadHeight, type Terrain } from '../core/Terrain';
 import { TileType, type Tile } from '../core/Tile';
 import type { World } from '../core/World';
@@ -198,7 +198,7 @@ class TurnedCity implements CityView {
     if (structure === null) return null;
     let view = this.structureViews.get(structure);
     if (view === undefined) {
-      const { x, y } = this.turn.rect(structureRect(structure));
+      const { x, y } = this.turn.rect({ ...structure.anchor, ...structureFootprintSize(structure.type) });
       view = { ...structure, anchor: { x, y }, footprint: structure.footprint.map((cell) => this.turn.tile(cell)) };
       this.structureViews.set(structure, view);
     }

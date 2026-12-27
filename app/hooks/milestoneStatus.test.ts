@@ -423,7 +423,7 @@ describe('milestoneMessage', () => {
   it.each([
     [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', /^Build all five near your homes\..*at least 25% of all four services reach them\.$/],
     [2, 'Your village is now a', 'Town!', [Tool.WIND_TURBINE, Tool.PARK], 'Unlocked: Wind Turbine and Park.', /^Put a park on a garden in the middle of a built-up block\..* Shops within 4 tiles help homes too, and industry that close holds them back\.$/],
-    [3, 'Your town is now a', 'City!', [Tool.SOLAR_FARM, Tool.HYDRO_DAM, Tool.CENTRAL_STATION, Tool.RAIL], 'Unlocked: Solar Farm, Hydro Dam, Central Station and Rail.', /^Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Join two with Rail, one near homes and one near jobs: people leave the roads for the train and pay a fare\. Tall buildings cost more to serve\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
+    [3, 'Your town is now a', 'City!', [Tool.SOLAR_FARM, Tool.CENTRAL_STATION, Tool.RAIL], 'Unlocked: Solar Farm, Central Station and Rail.', /^Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further station costs three times as much\. Join two with Rail, one near homes and one near jobs: people leave the roads for the train and pay a fare\. Tall buildings cost more to serve\. Stats now lets you choose the tax: Low grows the city faster, High saves money faster\. Shaping land now costs 60 a tile\.$/],
     [4, 'Your city is now a', 'Metropolis!', [Tool.NUCLEAR_PLANT, ...LANDMARKS], 'Unlocked: Nuclear Plant, Botanical Garden and Sky Tower.', /^Earn a landmark and its button appears\. The Garden asks for parks near 2,000 residents, and then every park reaches 6 tiles instead of 4\. The Sky Tower asks for 400 jobs in skyscrapers, and buildings near it grow denser\. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations\. Services now reach 27 tiles along the road instead of 18\. Shaping land now costs 150 a tile\.$/],
     [5, 'Your metropolis is now a', 'Megacity!', [Tool.FUSION_PLANT], 'Unlocked: Fusion Plant.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
   ])('tier %i', (to, lead, tier, unlocks, gives, body) => {
@@ -554,7 +554,7 @@ describe('locked tools', () => {
   it('toolLockedUntil names the tier until it is reached', () => {
     expect(toolLockedUntil(Tool.POLICE_STATION, 0)).toBe('Village');
     expect(toolLockedUntil(Tool.POLICE_STATION, 1)).toBeNull();
-    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(15);
+    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(14);
     expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, CITY) !== null)).toEqual([Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, ...LANDMARKS]);
   });
 });

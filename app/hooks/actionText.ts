@@ -5,13 +5,12 @@ import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
 import { LANDMARKS } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import type { Reach } from '@/game/core/reach';
-import { DAM_GAP, DAM_LENGTH } from '@/game/core/dam';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { StructureType } from '@/game/core/StructureMap';
 import { BRIDGE_COST, BRIDGE_UPKEEP, RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
-import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, powerText, priceText, standsAlready, tooDear, unitOf } from './toolInfo';
+import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, powerText, priceText, standsAlready, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
 type Reason = NonNullable<ActionPlan['reason']>;
@@ -70,10 +69,6 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
     case 'one-station': return 'Drag from this station to another one.';
     case 'lone': return 'Drag from one Central Station to another.';
     case 'water': return 'There is water here. Use Raise first.';
-    case 'dry': return 'A dam stands in water. Click a river.';
-    case 'banks': return `No two banks here. A dam spans water ${DAM_LENGTH.min} to ${DAM_LENGTH.max} tiles wide.`;
-    case 'still': return 'There is too little water on one side. A dam needs a river or a lake on both.';
-    case 'near': return `Another dam is too near. Leave ${DAM_GAP} tiles between them.`;
     case 'slope':
       // Level is no help to a single tile: it could not make flat what the click itself could not.
       if ((TOOL_INFO[tool].group === 'Zones' || tool === Tool.PARK) && tiles === 1) return 'What stands beside this slope holds it, so it stays empty.';
@@ -215,7 +210,7 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
     const lit = reach !== null && !offRoad && reach.buildings.size > 0 ? ` ${gainText(reach)}` : '';
     // Two lines at 390 px have no room for all of it. What stops the plant from working at all counts most.
     const makes = offRoad ? ` ${OFF_ROAD}` : ` Makes ${formatNumber(plan.output)} MW${city.power.supply === 0 ? '' : `; the city uses ${powerText(city.power)}`}.${lit}`;
-    return `${name} ${priceText(cost, upkeep * (tool === Tool.HYDRO_DAM ? plan.preview.pathTiles.length : 1), earth)}.${left}${makes}`;
+    return `${name} ${priceText(cost, upkeep, earth)}.${left}${makes}`;
   }
   const gain = reach !== null && !offRoad && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
   if (gain !== '' && groundCost === 0 && left === '') {
@@ -262,7 +257,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
     const full = city.milestone === METROPOLIS - 1 && city.missingForNext.length > 0;
     return { tone: 'warn', text: full || standsAlready(tool, city) ? lockedText : `${lockedText} Costs ${description(city)}` };
   }
-  if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, unitOf(tool))}.` };
+  if (lockedText !== null) return { tone: 'warn', text: `${lockedText} Costs ${priceText(cost(city), upkeep, tool === Tool.RAIL ? ' a tile' : '')}.` };
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan, city, view, reach) : null;
@@ -272,10 +267,10 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
     const idle = plan.tiles > 1 && (plan.reason === 'ground' || plan.reason === 'occupied');
     const refusal = plan.reason === null || (ONLY_AFTER_THE_CLICK.has(plan.reason) && !idle) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: idle ? 'warn' : 'bad', text: `${name} ${refusal}` };
-    if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep, unitOf(tool))}. ${OFF_ROAD}` };
+    if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };
   }
-  if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${isLandmark(tool) ? description(city) : `${priceText(cost(city), upkeep, unitOf(tool))}.`} You have ${formatNumber(city.money)}.`, touchHint: isPlaced(tool) ? undefined : touchHint(tool) };
-  if (more) return { tone: 'plain', text: `${name} ${priceText(cost(city), upkeep, unitOf(tool))}. ${gives!(city)}`, mouseText: more(city), touchHint: touchHint(tool) };
+  if (tooDear(tool, city, city.money)) return { tone: 'warn', text: `${name} ${isLandmark(tool) ? description(city) : `${priceText(cost(city), upkeep)}.`} You have ${formatNumber(city.money)}.`, touchHint: isPlaced(tool) ? undefined : touchHint(tool) };
+  if (more) return { tone: 'plain', text: `${name} ${priceText(cost(city), upkeep)}. ${gives!(city)}`, mouseText: more(city), touchHint: touchHint(tool) };
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };
 }
 

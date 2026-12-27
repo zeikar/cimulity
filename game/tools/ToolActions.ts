@@ -13,9 +13,7 @@ import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
 import type { World } from '../core/World';
 import type { ToolCommand } from './ToolCommand';
-import { damThrough } from '../core/dam';
-import type { DamRefusal } from '../core/dam';
-import type { SizedType, StructureType } from '../core/StructureMap';
+import type { StructureType } from '../core/StructureMap';
 import { isLandmark, isStructureType, landmarksIn, structureFootprintSize } from '../core/StructureMap';
 import { landmarkProgress, landmarkReady } from '../core/landmarks';
 import { requiredMilestone } from '../core/milestones';
@@ -32,8 +30,8 @@ function wouldBreakStructuredTile(
   for (const [tx, ty] of tilesTouchingVertex(vx, vy, terrain.getWidth(), terrain.getHeight())) {
     const tile = map.getTile(tx, ty);
     if (!tile || !isStructuredCell(world, tile, tx, ty)) continue;
-    // One corner more could lift a bridge or a dam out of the water.
-    if (world.isWater(tx, ty)) return true;
+    // One corner more could lift a bridge out of the water.
+    if (world.isBridge(tx, ty)) return true;
     const heights = tileVertices(tx, ty).map(([cx, cy]) =>
       cx === vx && cy === vy ? newHeight : terrain.getVertexHeight(cx, cy)
     );
@@ -47,7 +45,7 @@ function wouldBreakStructuredTile(
 type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
 
 /** Why a tile cannot take what the tool would put there. */
-export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | TrackRefusal | DamRefusal;
+export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | TrackRefusal;
 /** Only trackWay (RailTool.ts) gives these: no way for a track, and not one tile, is refused. */
 type TrackRefusal = 'branch' | 'no-way' | 'one-station' | 'lone';
 
@@ -120,8 +118,7 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
     return { refused, ground: writes };
   }
   // A whole that fits or does not: a street, or one building, zone tile or park.
-  if (tool === Tool.HYDRO_DAM) return { refused, ground: [] };
-  const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? plannedFootprint(world, open[0], tool) : open);
+  const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? structureFootprint(open[0], tool) : open);
   if (misfit) refused.set(tool === Tool.ROAD ? misfit : open[0], 'slope');
   return { refused, ground: writes };
 }
@@ -188,7 +185,7 @@ export function buildToolPreview(tool: Tool, tiles: TileCoord[], world: World, l
     return { pathTiles: expandedPathTiles, rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds };
   }
 
-  // For a placed building other than a park `tiles` is the tile of the click alone; planAction draws the footprint.
+  // For a placed building other than a park `tiles` is its NW anchor alone; planAction draws the footprint.
   const { refused } = layout;
   const rejected = tiles.filter((tile) => refused.has(tile));
   for (const tile of tiles) {
@@ -295,7 +292,7 @@ function buildBulldozeCommands(tiles: TileCoord[], world: World): ToolCommand[] 
  * Reads the canonical footprint dimensions from `structureFootprintSize` so this
  * function and the serialization layer can never drift apart.
  */
-export function structureFootprint(anchor: TileCoord, type: SizedType): TileCoord[] {
+export function structureFootprint(anchor: TileCoord, type: StructureType): TileCoord[] {
   const { w, h } = structureFootprintSize(type);
   const cells: TileCoord[] = [];
   for (let dy = 0; dy < h; dy++) {
@@ -304,13 +301,6 @@ export function structureFootprint(anchor: TileCoord, type: SizedType): TileCoor
     }
   }
   return cells;
-}
-
-/** The ground of a structure that a click on `at` would build: that tile is its first one, or any one of a dam. Of a dam that cannot stand there only the tile itself. */
-export function plannedFootprint(world: World, at: TileCoord, type: StructureType): readonly TileCoord[] {
-  if (type !== 'hydro_dam') return structureFootprint(at, type);
-  const dam = damThrough(world, at);
-  return typeof dam === 'string' ? [at] : dam;
 }
 
 /**
@@ -322,7 +312,7 @@ export function powerPlantFootprint(anchor: TileCoord): TileCoord[] {
 
 /**
  * Shared placement validator for any service structure (power plant, water
- * tower, police station). Identical rules for every structure type but the dam (core/dam.ts) — only the
+ * tower, police station). Identical rules for every structure type — only the
  * footprint size, the unlocking milestone (via the type) and what a city must have earned for a landmark
  * differ — so all structure tools share one body to prevent drift. Only a park, and only one placed `alone`, takes zoned
  * land that no building stands on: a drag over a block must not eat its gardens by accident.
@@ -339,10 +329,6 @@ function classifyStructurePlacement(
   const structures = world.getStructureMap();
   // Before any look at the ground, or its price would be named for what cannot be built.
   if (isLandmark(type) && (landmarksIn(structures.iterStructures()).includes(type) || !landmarkReady(type, landmarkProgress(map, structures)))) return 'locked';
-  if (type === 'hydro_dam') {
-    const dam = damThrough(world, { x, y });
-    return typeof dam === 'string' ? dam : 'emit';
-  }
   const cells = structureFootprint({ x, y }, type);
   if (cells.some((c) => !map.getTile(c.x, c.y))) return 'off-map';
   const takesZones = alone && type === 'park';

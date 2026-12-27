@@ -120,7 +120,7 @@ export function emptyZoneLetter(map: MapView, x: number, y: number): 'R' | 'C' |
 // ---------------------------------------------------------------------------
 
 const SOURCES: Partial<Record<DataView, readonly StructureType[]>> = {
-  utilities: ['power_plant', 'wind_turbine', 'solar_farm', 'nuclear_plant', 'fusion_plant', 'hydro_dam', 'water_tower'],
+  utilities: ['power_plant', 'wind_turbine', 'solar_farm', 'nuclear_plant', 'fusion_plant', 'water_tower'],
   services: ['police_station', 'fire_station', 'hospital', 'school'],
 };
 

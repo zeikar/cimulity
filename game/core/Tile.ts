@@ -15,7 +15,6 @@ export enum TileType {
   POWER_PLANT = 'power_plant',
   WIND_TURBINE = 'wind_turbine',
   SOLAR_FARM = 'solar_farm',
-  HYDRO_DAM = 'hydro_dam',
   NUCLEAR_PLANT = 'nuclear_plant',
   FUSION_PLANT = 'fusion_plant',
   WATER_TOWER = 'water_tower',

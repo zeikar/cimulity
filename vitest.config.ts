@@ -21,7 +21,6 @@ export default defineConfig({
       include: [
         'game/core/buildingFootprint.ts',
         'game/core/PowerMap.ts',
-        'game/core/dam.ts',
         'game/core/powerPlants.ts',
         'game/core/StructureMap.ts',
         'game/core/zoneGrowth.ts',
@@ -118,7 +117,6 @@ export default defineConfig({
         'game/render/visuals/polygon/buildingKit.ts',
         'game/render/visuals/polygon/streetFront.ts',
         'game/render/visuals/polygon/civicBuildings.ts',
-        'game/render/visuals/polygon/hydroDam.ts',
         'game/render/visuals/polygon/plantBuildings.ts',
         'game/render/visuals/polygon/landmarks.ts',
         'game/render/visuals/polygon/zoneBuildings.ts',

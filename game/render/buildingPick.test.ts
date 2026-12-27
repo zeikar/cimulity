@@ -3,7 +3,7 @@ import { Container } from 'pixi.js';
 import { ELEVATION_HEIGHT } from '../core';
 import { World } from '../core/World';
 import type { Building } from '../core/Building';
-import { structureFootprintSize, type SizedType } from '../core/StructureMap';
+import { structureFootprintSize, type StructureType } from '../core/StructureMap';
 import type { ScreenCoord } from '../types/coordinates';
 import { frontmostAt, silhouetteOf, type PickTarget } from './buildingPick';
 import { StructureRenderer } from './StructureRenderer';
@@ -93,7 +93,7 @@ describe('picking what the renderers have drawn', () => {
         ...over, structureRect: over.structureRect!,
       })!;
     };
-    const addStructure = (type: SizedType, x: number, y: number) => {
+    const addStructure = (type: StructureType, x: number, y: number) => {
       const { w, h } = structureFootprintSize(type);
       const footprint = Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) }));
       return world.getStructureMap().addStructure({ type, footprint, anchor: { x, y } })!;

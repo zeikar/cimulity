@@ -2227,7 +2227,7 @@ describe('planAction reasons', () => {
   });
 
   it('a drag with any other placed building is one building at its start', () => {
-    for (const tool of Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.PARK && tool !== Tool.HYDRO_DAM)) {
+    for (const tool of Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.PARK)) {
       const world = makeWorld(16);
       world.setMoney(1_000_000);
       // Afterwards, because that sets the tier too.
@@ -2381,22 +2381,21 @@ describe('Rail', () => {
 });
 
 describe('planAction agrees with what then happens', () => {
-  it('over 4,000 random clicks and drags with random money', () => {
+  it('over 3,600 random clicks and drags with random money', () => {
     const size = 24;
     const world = unlocked(new World(size, size));
     const next = createRng(7);
     const pick = (n: number) => Math.floor(next() * n);
     // This city earns no landmark; landmarks.test.ts places them.
-    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && tool !== Tool.HYDRO_DAM && !isLandmark(tool));
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
     const structures = () => world.getStructureMap().getAllStructures().length;
     const reasons = new Set<string | null>();
     const landPrices = new Set<number>();
     const waterTiles = () => [...world.getMap().iterateTiles()].filter(({ x, y }) => world.isWater(x, y)).map(({ x, y }) => `${x},${y}`);
     let removed = 0, drowned = 0, drained = 0;
 
-    for (let i = 0; i < 4000; i++) {
-      // Dams come last and often, because few places are right for one.
-      const tool = i >= 3600 && i % 4 < 2 ? Tool.HYDRO_DAM : tools[pick(tools.length)];
+    for (let i = 0; i < 3600; i++) {
+      const tool = tools[pick(tools.length)];
       const start = { x: pick(size), y: pick(size) };
       const end = i % 2 === 0 ? start : { x: Math.min(size - 1, start.x + pick(5)), y: Math.min(size - 1, start.y + pick(5)) };
       const money = [0, 40, 900, 100_000][pick(4)];
@@ -2445,7 +2444,7 @@ describe('planAction agrees with what then happens', () => {
     expect(removed).toBeGreaterThan(20);
     expect(Math.min(drowned, drained)).toBeGreaterThan(100);
     expect([...landPrices].sort((a, b) => a - b)).toEqual([...new Set(TERRAIN_COST)]);
-    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'lone', 'no-way', 'branch', 'dry', 'banks', 'still', 'near'].sort());
+    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'lone', 'no-way', 'branch'].sort());
   });
 
   it('says which land a terrain tool drowns and which water it fills, and nothing when it is refused', () => {
@@ -2630,7 +2629,7 @@ describe('landmarks', () => {
 });
 
 describe('placed buildings on cleared ground', () => {
-  it.each(Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.HYDRO_DAM))('%s stands where a building was just bulldozed, saves, loads and stays', (type) => {
+  it.each(Object.values(Tool).filter((tool) => isStructureType(tool)))('%s stands where a building was just bulldozed, saves, loads and stays', (type) => {
     const world = makeWorld(16);
     if (!isStructureType(type)) throw new Error('unreachable');
     world.setMoney(1_000_000);

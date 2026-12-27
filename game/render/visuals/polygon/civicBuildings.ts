@@ -12,7 +12,7 @@ import { fracToLocal, massingBoxFaces, type FracRect } from './massingGeometry';
 import { fusionPlant, nuclearPlant, solarFarm, windTurbine } from './plantBuildings';
 
 /** Every structure but the central station and the landmarks, which have drawings of their own. */
-export type CivicType = Exclude<StructureType, 'central_station' | 'hydro_dam' | LandmarkType>;
+export type CivicType = Exclude<StructureType, 'central_station' | LandmarkType>;
 
 /** Rect around a middle point. */
 const around = (cx: number, cy: number, halfX: number, halfY: number): FracRect => ({

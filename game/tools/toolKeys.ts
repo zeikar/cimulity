@@ -12,7 +12,6 @@ export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.POWER_PLANT]: 'P',
   [Tool.WIND_TURBINE]: 'P',
   [Tool.SOLAR_FARM]: 'P',
-  [Tool.HYDRO_DAM]: 'P',
   [Tool.NUCLEAR_PLANT]: 'P',
   [Tool.FUSION_PLANT]: 'P',
   [Tool.WATER_TOWER]: 'A', // aqua

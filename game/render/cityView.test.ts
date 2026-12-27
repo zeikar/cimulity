@@ -7,7 +7,7 @@ import type { Building } from '../core/Building';
 import { createRng } from '../core/prng';
 import { centralStations } from '../core/downtown';
 import { railLines } from '../core/railway';
-import { structureFootprintSize, type SizedType } from '../core/StructureMap';
+import { structureFootprintSize, type StructureType } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
@@ -51,7 +51,7 @@ function randomCity(seed: number): World {
       frontage: (['N', 'E', 'S', 'W'] as const)[below(4)], structureRect: { ...anchor, w: last.x - anchor.x + 1, h: last.y - anchor.y + 1 },
     });
   }
-  for (const type of ['central_station', 'park', 'school', 'central_station', 'water_tower', 'sky_tower'] as SizedType[]) {
+  for (const type of ['central_station', 'park', 'school', 'central_station', 'water_tower', 'sky_tower'] as StructureType[]) {
     const { w, h } = structureFootprintSize(type);
     const footprint = cellsOf(below(WIDTH), below(HEIGHT), w, h);
     if (take(footprint)) world.getStructureMap().addStructure({ type, footprint, anchor: footprint[0] });

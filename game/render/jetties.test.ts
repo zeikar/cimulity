@@ -52,17 +52,15 @@ describe('jettiesOf', () => {
     expect(count(street)).toBe(count(homesRound(lakeWorld())));
   });
 
-  it('leaves room for bridges, dams and tracks, and stands on no beach that holds something else', () => {
+  it('leaves room for bridges and tracks, and stands on no beach that holds something else', () => {
     const world = homesRound(lakeWorld());
     const all = jettiesIn(world);
     const { x, y, way } = all[0];
     const beside = { x: x - way.y, y: y + way.x };
     const others = all.slice(1);
     for (const tile of [beside, { x: beside.x + way.x, y: beside.y + way.y }]) {
-      for (const type of [TileType.ROAD, TileType.HYDRO_DAM]) {
-        world.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, type));
-        expect(jettiesIn(world)).toEqual(others);
-      }
+      world.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, TileType.ROAD));
+      expect(jettiesIn(world)).toEqual(others);
       world.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, TileType.GRASS));
       world.getRails().set(tile.x, tile.y, true);
       expect(jettiesIn(world)).toEqual(others);

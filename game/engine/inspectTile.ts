@@ -15,13 +15,13 @@
  */
 
 import { bridgeSpans, type LongBridge } from '../core/bridgeSpans';
-import { buildingUpkeep, structureUpkeep, type World } from '../core/World';
+import { buildingUpkeep, type World } from '../core/World';
 import { buildingTax } from '../core/taxes';
 import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import { doorOf } from '../core/Building';
 import type { Building, BuildingType } from '../core/Building';
-import { isLandmark, isPowerPlant, paidTiles } from '../core/StructureMap';
+import { isLandmark, isPowerPlant } from '../core/StructureMap';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { parkRadius } from '../core/LandValueMap';
 import { centralStations } from '../core/downtown';
@@ -138,8 +138,6 @@ export interface TileInfo {
     } | null;
     /** Null for everything but a power plant: what it makes beside a road, in MW, and what the whole city uses and has. */
     readonly plant: { readonly output: number; readonly city: PowerUse } | null;
-    /** A month; 0 for a landmark. */
-    readonly upkeep: number;
   } | null;
   /** Null without a track over this tile. */
   readonly rail: {
@@ -284,7 +282,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, upkeep: structureUpkeep(structure.type) * paidTiles(structure.type, structure.footprint) } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null } : null,
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

@@ -2,9 +2,8 @@
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import type { CityView } from './cityView';
-import { isLandmark, structureRect, type Structure, type StructureType } from '../core/StructureMap';
+import { isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import type { TileCoord } from '../types/coordinates';
-import type { Rect } from '../core/buildingFootprint';
 import type { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
 import { silhouetteOf, type Silhouette } from './buildingPick';
@@ -15,12 +14,11 @@ import { isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { hash01, type Mass } from './visuals/polygon/buildingKit';
 import type { Point } from './visuals/polygon/massingGeometry';
 import { drawCivicBuilding } from './visuals/polygon/civicBuildings';
-import { drawHydroDam } from './visuals/polygon/hydroDam';
 import { drawLandmark } from './visuals/polygon/landmarks';
 import { centralStationShapes, stationMasses } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { REJECT_COLOR } from './SelectionRenderer';
-import { baseOf, drawingKey, lookOf, placeOf, variantOf, type Ghost, type Place, type Placed } from './structureLook';
+import { drawingKey, lookOf, placeOf, variantOf, type Ghost, type Place, type Placed } from './structureLook';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow, unlitContext } from './visuals/polygon/paintKit';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
 import { LOW_VIEWS, type DataView } from './dataView';
@@ -54,20 +52,18 @@ interface Entry {
   shadow: Graphics;
   rotor: Graphics | null;
   drawing: Drawing;
-  /** Its ground. Seen from another side it is another one. */
-  rect: Rect;
+  anchor: TileCoord;
   /** It is drawn again when that changes: by a turn, by a road, and a park by another one beside it. */
   look: string;
   resize: Resize;
 }
 
-function entryOf(structure: Structure, drawing: Drawing, look: string): Entry {
-  const { id, type } = structure;
+function entryOf({ id, type, anchor }: Structure, drawing: Drawing, look: string): Entry {
   const rotor = drawing.rotor ? new Graphics(drawing.rotor.faces) : null;
   // Not all in step.
   if (rotor) rotor.rotation = hash01(id, 5) * 2 * Math.PI;
-  const entry = { type, rect: structureRect(structure), look, drawing, rotor, body: new Graphics(drawing.faces), shadow: new Graphics(drawing.shadow) };
-  entry.body.origin = entry.shadow.origin = groundMiddle(entry.rect);
+  const entry = { type, anchor, look, drawing, rotor, body: new Graphics(drawing.faces), shadow: new Graphics(drawing.shadow) };
+  entry.body.origin = entry.shadow.origin = groundMiddle(structureFootprintSize(type));
   return {
     ...entry,
     resize(height, opacity) {
@@ -81,18 +77,19 @@ function entryOf(structure: Structure, drawing: Drawing, look: string): Entry {
   };
 }
 
-function siteOf({ type, rect, body, drawing: { silhouette, masses, faces } }: Entry): Site {
+function siteOf({ type, anchor, body, drawing: { silhouette, masses, faces } }: Entry): Site {
+  const rect = { ...anchor, ...structureFootprintSize(type) };
   return { rect, at: { x: body.x, y: body.y }, top: groundMiddle(rect).y - silhouette.minY, masses, drawings: [faces], silhouette, isLandmark: isLandmark(type) };
 }
 
-function draw(type: StructureType, variant: number, { street, ground, landmark, tower = 'clock', dam }: Place): Drawing {
+function draw(type: StructureType, variant: number, { street, ground, landmark, tower = 'clock' }: Place): Drawing {
   if (type === 'central_station') {
     const faces = new GraphicsContext();
     drawCentralStation(faces, variant, street, tower);
     const masses = stationMasses(tower);
     return { faces, shadow: paintShadow(masses), silhouette: silhouetteOf(centralStationShapes(tower)), masses };
   }
-  const kit = type === 'hydro_dam' ? drawHydroDam(dam!) : isLandmark(type) ? drawLandmark(type, landmark) : drawCivicBuilding(type, variant, street, ground);
+  const kit = isLandmark(type) ? drawLandmark(type, landmark) : drawCivicBuilding(type, variant, street, ground);
   // A landmark draws its shadows on its own ground. Of this one only the far end would be seen, as a strip beside that ground.
   const shadow = paintShadow(isLandmark(type) ? [] : kit.masses);
   const { rotor, shapes } = kit;
@@ -107,8 +104,8 @@ function destroyDrawing({ faces, rotor, grey, block, unlit, refused, shadow }: D
   for (const context of [faces, rotor?.faces, rotor?.still, grey, block?.faces, block?.refused, unlit, refused, shadow]) context?.destroy();
 }
 
-function blockOf(type: Exclude<StructureType, 'park'>, structure: Placed): Block {
-  const { w, h } = structureRect(structure);
+function blockOf(type: Exclude<StructureType, 'park'>): Block {
+  const { w, h } = structureFootprintSize(type);
   const kit = drawLowBlock(w, h, type);
   return { faces: paintFaces(kit), silhouette: silhouetteOf(kit.shapes) };
 }
@@ -138,7 +135,7 @@ export class StructureRenderer {
     for (const { x, y } of tiles) this.changed.add(`${x},${y}`);
   }
 
-  private isChanged({ rect: { x, y } }: Entry): boolean {
+  private isChanged({ anchor: { x, y } }: Entry): boolean {
     return this.changed.has(`${x},${y}`);
   }
 
@@ -161,7 +158,6 @@ export class StructureRenderer {
       let entry = this.byId.get(structure.id);
       const isNew = entry === undefined;
       const place = placeOf(world, structure);
-      const rect = structureRect(structure);
       const look = lookOf(place);
       // World.reset restarts the ids, so an id can come back as another type.
       if (entry !== undefined && entry.type !== structure.type) {
@@ -180,23 +176,21 @@ export class StructureRenderer {
         entry.look = look;
         entry.drawing = this.drawing(structure, place);
         entry.shadow.context = entry.drawing.shadow;
-        // A dam lies the other way after a turn.
-        entry.body.origin = entry.shadow.origin = groundMiddle(rect);
       }
-      // Seen from another side, another tile of it comes first.
-      entry.rect = rect;
       const grey = view !== 'none' && !isSource(view, structure.type);
       // A park is ground.
       const { drawing } = entry;
-      const block = low && structure.type !== 'park' ? (drawing.block ??= blockOf(structure.type, structure)) : null;
+      const block = low && structure.type !== 'park' ? (drawing.block ??= blockOf(structure.type)) : null;
       entry.shadow.visible = block === null;
       const standing = drawing.rotor && !this.rotorsTurn ? drawing.rotor.still : drawing.faces;
       const context = block ? block.faces : grey ? (drawing.grey ??= greyContext(drawing.rotor?.still ?? drawing.faces)) : standing;
       if (entry.body.context !== context) entry.body.context = context;
       // By itself: a low block is the same drawing with and without a data view.
       entry.body.tint = grey ? NO_DATA_COLOR : 0xffffff;
+      // Seen from another side, another tile of it comes first.
+      entry.anchor = structure.anchor;
       const { x, y } = structure.anchor;
-      const screen = tileToScreenWithHeight(structure.anchor, baseOf(structure.type, terrain.getRenderHeight(x, y)));
+      const screen = tileToScreenWithHeight(structure.anchor, terrain.getRenderHeight(x, y));
       entry.body.position.set(screen.x, screen.y);
       entry.shadow.position.set(screen.x, screen.y);
       // A park is ground, so its own trees and benches stand on it.
@@ -229,7 +223,7 @@ export class StructureRenderer {
   /** The drawing of a structure that a tool would build, without lamps: it stands nowhere yet. `refused`: in the red of the preview. */
   ghostFaces(ghost: Ghost, low: boolean, refused: boolean): GraphicsContext {
     const drawing = this.drawing(ghost, ghost.place);
-    const block = low && ghost.type !== 'park' ? (drawing.block ??= blockOf(ghost.type, ghost)) : null;
+    const block = low && ghost.type !== 'park' ? (drawing.block ??= blockOf(ghost.type)) : null;
     if (!refused) return block?.faces ?? (drawing.unlit ??= unlitContext(drawing.rotor?.still ?? drawing.faces));
     return ((block ?? drawing).refused ??= greyContext(block?.faces ?? drawing.rotor?.still ?? drawing.faces, REJECT_COLOR));
   }

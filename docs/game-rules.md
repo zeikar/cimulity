@@ -37,7 +37,7 @@ It is an open-ended sandbox: six population tiers from Settlement to Megacity gi
   | Settlement | 0 | | Coal plant |
   | Village | 60 | A power plant | Water tower, police, fire, hospital, school |
   | Town | 300 | One each of those five | Park, wind turbine |
-  | City | 800 | Park | Central station, rail, solar farm, hydro dam, and the choice of the tax |
+  | City | 800 | Park | Central station, rail, solar farm, and the choice of the tax |
   | Metropolis | 2,500 | Central station | Service cover is enough to grow up to 27 tiles along the road instead of 18; landmarks can be earned; nuclear plant |
   | Megacity | 8,000 | 75% happiness, five central stations, one landmark | Fusion plant. The highest tier; the goal card then counts to 16,000, 24,000, 32,000 and 40,000 people, and on a large map also to 60,000 and 75,000 |
 
@@ -68,18 +68,16 @@ It is an open-ended sandbox: six population tiers from Settlement to Megacity gi
 - Upkeep a month: water tower and each service building 160, central station 600, park 20, a tile of road 2, a tile of bridge 10, a tile of track 15, a landmark nothing
 - Money is monthly tax income and train fares minus the upkeep of structures, roads, tracks and buildings, and placing anything spends from it. A building costs 6 a month per person for every level above the first, against a tax of 30, so a level 5 building earns as much as a level 1 one and income slows as the city grows up. A month that can't pay its upkeep in full freezes building growth (level-up, structure growth, density, merges) until a month is paid in full again; new buildings still spawn, nothing is abandoned over it, and an empty treasury never blocks demolition
 - From City on the player chooses the tax in Stats, and the choice starts with the next month. Low takes 24 a person, buildings grow a third faster and happiness is 10% higher; High takes 36, buildings grow half as fast and happiness is 15% lower; Normal (30) changes neither
-- Six kinds of power plant, and any of them does where a power plant is asked for:
+- Five kinds of power plant, and any of them does where a power plant is asked for:
 
   | Plant | From | Tiles | Price | Upkeep a month | Makes | |
   |---|---|---|---|---|---|---|
   | Coal | Settlement | 2x2 | 1,000 | 200 | 400 MW | Homes within 4 tiles lose land value |
   | Wind | Town | 1x1 | 500 | 20 | 20 MW by the sea, 10 more for every step of height, up to 90 | |
   | Solar | City | 3x3 | 4,000 | 150 | 240 MW | |
-  | Hydro dam | City | 1 wide, 2 to 8 long | 1,500 a tile | 50 a tile | 100 MW a tile | Only across water |
   | Nuclear | Metropolis | 3x3 | 40,000 | 1,500 | 2,000 MW | Homes within 8 tiles lose land value |
   | Fusion | Megacity | 3x3 | 400,000 | 4,000 | 10,000 MW | |
 
-- A hydro dam lies straight across a river from bank to bank, wherever in the river the click is. It needs at least 40 tiles of water on both sides and 12 free tiles to the next dam. Boats do not pass it. Its power needs a road beside it, on a bank or on a bridge
 - One MW is enough for 10 people or jobs in the buildings that have power, so one coal plant carries a city of 4,000. What all plants beside a road make counts for the whole city as one sum. A city that uses more is short of power: nobody goes dark and all tax is paid, but no building starts or grows until another plant stands, and happiness falls by up to 0.20, as if everybody were dark for the missing share. The goal card warns from 90% on, and Stats shows the use (`372 of 400 MW`)
 - A building that lost its power pays half its tax, stops growing, and the people in it make the city less happy (up to −0.20). Nobody leaves over it, and until the power is back every month ends with at least 1,000 in the treasury, the price of a coal plant, so a blackout can always be repaired
 

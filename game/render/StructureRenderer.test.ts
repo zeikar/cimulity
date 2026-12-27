@@ -238,7 +238,7 @@ describe('StructureRenderer', () => {
     const lamps = Array.from({ length: LAMP_GROUPS }, (_, group) => byLamp(0, group).matrix);
     const isLamp = ({ matrix }: { matrix?: Matrix | null }) => lamps.some((lamp) => lamp === matrix);
     for (const type of ['police_station', 'fire_station', 'central_station'] as const) {
-      const [ghost] = ghostsOf(world, { type, footprints: [[{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }]], refused: false });
+      const [ghost] = ghostsOf(world, { type, anchors: [{ x: 3, y: 3 }], refused: false });
       const faces = renderer.ghostFaces(ghost, false, false);
       expect(renderer.ghostFaces({ ...ghost, id: ghost.id + 4 }, false, false)).toBe(faces);
       const block = [{ x: 3, y: 3 }, { x: 4, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }];
@@ -262,7 +262,7 @@ describe('StructureRenderer', () => {
       expect(renderer.ghostFaces(ghost, true, true)).not.toBe(renderer.ghostFaces(ghost, true, false));
       world.getStructureMap().removeStructure(id);
     }
-    const [park] = ghostsOf(world, { type: 'park', footprints: [[{ x: 1, y: 1 }]], refused: false });
+    const [park] = ghostsOf(world, { type: 'park', anchors: [{ x: 1, y: 1 }], refused: false });
     expect(renderer.ghostFaces(park, true, false)).toBe(renderer.ghostFaces(park, false, false));
     renderer.destroy();
   });

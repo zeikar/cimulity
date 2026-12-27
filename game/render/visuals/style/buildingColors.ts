@@ -84,7 +84,6 @@ export const WIND = { mast: 0xf4f1ea, blade: 0xfcfaf4, tip: 0xe8604c, hub: 0xaeb
 export const SOLAR = { cell: 0x4a78b8, cellDark: 0x3a629c, line: 0xb9d2ea, frame: 0xd9e2ea, post: 0x8a929e, gravel: 0xddd2b8, hut: 0xf0e4cf, hutRoof: 0xe0a24a } as const;
 export const NUCLEAR = { dome: 0xe4e8ea, wall: 0xf0ebe0, stripe: 0x4f9d8f, hall: 0xc9d6d6, roof: 0x8fa9a8, sign: 0xffd23f, signInk: 0x3a3f4a, yard: 0xd8d2c6 } as const;
 export const FUSION = { hall: 0xf4f2ee, roof: 0xc9cfe0, ring: 0x8b93b8, ringDark: 0x5d648a, glow: 0x5fd8e8, core: 0xc9fbff, coil: 0xe8a04c, yard: 0xdcdde4 } as const;
-export const DAM = { wall: 0xd2ccc0, crest: 0xe9e3d6, pier: 0xc3bdb2, gate: 0x4a6f8f, fall: 0xc4e8f2, churn: 0x9bd9e6, house: 0xf0ebe0, roof: 0x4f86c6 } as const;
 /** Glass greener than that of the offices, and not so green that it would take the colour of a season. */
 export const LANDMARK = { glass: 0x93d5c8, glassDark: 0x5fb2a8, red: 0xe8604c, gold: 0xf2bf4a, lavender: 0xa78fd8, maple: 0xe2674f, door: 0x4d8f80 } as const;
 export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, leg: 0x98a4ae, slab: 0xd6d0c6 } as const;

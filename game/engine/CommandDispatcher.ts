@@ -12,7 +12,7 @@ import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
-import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, plannedFootprint, structureFootprint } from '../tools';
+import { buildToolCommands, buildToolPreview, isStructuredCell, layOut, structureFootprint } from '../tools';
 import { BRIDGE_COST, BRIDGE_UPKEEP, ROAD_COST, ROAD_UPKEEP, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
@@ -22,7 +22,7 @@ import { plantHarmRadius, plantOutput } from '../core/powerPlants';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
-import { isLandmark, isPowerPlant, isStructureType, landmarksIn, paidTiles } from '../core/StructureMap';
+import { isLandmark, isPowerPlant, isStructureType, landmarksIn } from '../core/StructureMap';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
@@ -64,7 +64,6 @@ function pathForTool(
     case Tool.SOLAR_FARM:
     case Tool.NUCLEAR_PLANT:
     case Tool.FUSION_PLANT:
-    case Tool.HYDRO_DAM:
     case Tool.WATER_TOWER:
     case Tool.POLICE_STATION:
     case Tool.FIRE_STATION:
@@ -98,7 +97,7 @@ function commandCost(cmd: ToolCommand, world: World): number {
   if (cmd.kind === 'place-structure') {
     const standing = world.getStructureMap().getAllStructures();
     const clearing = isZoneType(world.getMap().getTile(cmd.x, cmd.y)!.type) ? BULLDOZE_COST : 0;
-    return structureCost(cmd.structureType, centralStationCount(standing), landmarksIn(standing).length) * paidTiles(cmd.structureType, plannedFootprint(world, cmd, cmd.structureType)) + clearing;
+    return structureCost(cmd.structureType, centralStationCount(standing), landmarksIn(standing).length) + clearing;
   }
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
@@ -250,12 +249,12 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
         }
       }
     } else if (cmd.kind === 'place-structure') {
-      const footprint = plannedFootprint(world, { x: cmd.x, y: cmd.y }, cmd.structureType);
+      const footprint = structureFootprint({ x: cmd.x, y: cmd.y }, cmd.structureType);
       // Invariant: classifier passed, so addStructure must succeed.
       const structure = world.getStructureMap().addStructure({
         type: cmd.structureType,
         footprint,
-        anchor: footprint[0],
+        anchor: { x: cmd.x, y: cmd.y },
       });
       // This branch should never fire: addStructure returned null despite classifier passing.
       // This can only happen if two place-structure commands overlap (the tool layer never produces that).
@@ -309,7 +308,7 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       // Use the structure's stored footprint directly (authoritative; avoids any
       // drift from recomputing it).
       for (const { x: cx, y: cy } of s.footprint) {
-        map.setTileAndReconcile(cx, cy, createTile(cx, cy, world.isWater(cx, cy) ? TileType.GRASS : TileType.DIRT));
+        map.setTileAndReconcile(cx, cy, createTile(cx, cy, TileType.DIRT));
         pushChanged(cx, cy);
       }
       world.getStructureMap().removeStructure(s.id);
@@ -627,10 +626,10 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   let preview = buildToolPreview(tool, tiles, world, layout);
   let offRoad = false;
   // A longer path is one of parks, which stand on one tile each.
-  const footprint = isStructureType(tool) && tiles.length === 1 ? plannedFootprint(world, tiles[0], tool) : null;
+  const footprint = isStructureType(tool) && tiles.length === 1 ? structureFootprint(tiles[0], tool) : null;
   if (footprint !== null && isStructureType(tool)) {
-    // The path is one tile alone, and one refused cell refuses the whole building.
-    preview = { ...preview, pathTiles: [...footprint], rejected: preview.rejected.length > 0 ? [...footprint] : [] };
+    // The path is the anchor alone, and one refused cell refuses the whole building.
+    preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
     offRoad = worksThroughRoad(tool) && !touchesRoad(world.getMap(), footprint);
   }
   const groundwork = commands.filter((c) => c.kind === 'vertex-edit');
@@ -656,7 +655,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   const bridges = commands.filter((c) => c.kind === 'tile' && c.tile.type === TileType.ROAD && world.isWater(c.x, c.y)).length;
   // A landmark comes too late to need the warning: its city has long earned a living.
   let addedUpkeep: number | null = null;
-  if (isStructureType(tool)) addedUpkeep = isLandmark(tool) ? null : builds * structureUpkeep(tool) * (footprint ? paidTiles(tool, footprint) : 1);
+  if (isStructureType(tool)) addedUpkeep = isLandmark(tool) ? null : builds * structureUpkeep(tool);
   else if (tool === Tool.ROAD) addedUpkeep = bridges * BRIDGE_UPKEEP + (builds - bridges) * ROAD_UPKEEP;
 
   return {
@@ -680,7 +679,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
     offRoad,
-    output: isPowerPlant(tool) && footprint !== null ? plantOutput(tool, heightAfter(ground, footprint[0], world)) * paidTiles(tool, footprint) : null,
+    output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool, heightAfter(ground, tiles[0], world)) : null,
     leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep, world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),

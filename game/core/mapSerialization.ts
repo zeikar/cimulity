@@ -3,7 +3,7 @@
  *
  * v21 is native; v20 and earlier are rejected; `worldStore` falls back to a fresh
  * procedural world. `t[]` accepts only
- * the current `TileType` enum; coherence (water ⇒ GRASS, ROAD or HYDRO_DAM && no building footprint) is checked after
+ * the current `TileType` enum; coherence (water ⇒ GRASS or ROAD && no building footprint) is checked after
  * staging validation and before commit. `serializeWorld` does NOT validate coherence —
  * it serializes the in-memory `World` as-is; `devApi.seedScene` is the only legitimate
  * producer of incoherent worlds and the load-side rejection is the safety net.
@@ -18,7 +18,7 @@ import { maxDensityForLot } from './zoneGrowth';
 import type { Frontage, Rect } from './buildingFootprint';
 import type { Building } from './Building';
 import { Terrain, SEA_LEVEL } from './Terrain';
-import { isStructureSize, isStructureType, longestSide, structureRect } from './StructureMap';
+import { isStructureType, structureFootprintSize } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 import { isValidFundingPerMille } from './serviceFunding';
 import { isValidMilestone } from './milestones';
@@ -50,7 +50,6 @@ export function structureTileType(type: StructureType): TileType {
     case 'solar_farm': return TileType.SOLAR_FARM;
     case 'nuclear_plant': return TileType.NUCLEAR_PLANT;
     case 'fusion_plant': return TileType.FUSION_PLANT;
-    case 'hydro_dam': return TileType.HYDRO_DAM;
     case 'water_tower': return TileType.WATER_TOWER;
     case 'police_station': return TileType.POLICE_STATION;
     case 'fire_station': return TileType.FIRE_STATION;
@@ -65,7 +64,7 @@ export function structureTileType(type: StructureType): TileType {
 
 /** All tile types that belong exclusively to a structure footprint; used by orphan-tile sweep.
  *  Must stay in sync with structureTileType() — every StructureType must have its tile here. */
-const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WIND_TURBINE, TileType.SOLAR_FARM, TileType.NUCLEAR_PLANT, TileType.FUSION_PLANT, TileType.HYDRO_DAM, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER]);
+const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WIND_TURBINE, TileType.SOLAR_FARM, TileType.NUCLEAR_PLANT, TileType.FUSION_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER]);
 
 const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
 
@@ -76,7 +75,7 @@ const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
 interface StructureSaveEntry {
   id: number;
   type: string;             // a StructureType
-  foot: [number, number][]; // a rect that isStructureSize accepts
+  foot: [number, number][]; // as many cells as structureFootprintSize has
   anc: [number, number];
 }
 
@@ -332,10 +331,12 @@ function validateStructuresArray(
     if (!Number.isInteger(ax) || !Number.isInteger(ay)) return null;
     if (!footprint.some((c) => c.x === ax && c.y === ay)) return null;
 
-    // Footprint must be canonical NW-anchored rectangle AND a size that this type can have.
-    if (!isCanonicalFootprintRect(footprint, { x: ax, y: ay }, longestSide(e.type))) return null;
-    const { w: sw, h: sh } = lotBboxOf(footprint);
-    if (!isStructureSize(e.type, sw, sh)) return null;
+    // Footprint must be canonical NW-anchored rectangle AND exactly the size for this type.
+    if (!isCanonicalFootprintRect(footprint, { x: ax, y: ay })) return null;
+    const { w: sw, h: sh } = structureFootprintSize(e.type);
+    const maxX = Math.max(...footprint.map((c) => c.x));
+    const maxY = Math.max(...footprint.map((c) => c.y));
+    if (maxX - ax + 1 !== sw || maxY - ay + 1 !== sh) return null;
 
     // Every footprint cell's tile must match the structure type (e.g. POWER_PLANT or WATER_TOWER).
     const expectedTile = structureTileType(e.type);
@@ -388,6 +389,12 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   const data = parsed as WorldSaveData;
 
   if (data.v !== WORLD_SAVE_VERSION) return false;
+
+  // The game had hydro dams for a day. A city with one still opens, with open water in its place.
+  if (Array.isArray(data.t) && Array.isArray(data.s)) {
+    data.t = data.t.map((type) => ((type as string) === 'hydro_dam' ? TileType.GRASS : type));
+    data.s = data.s.filter((structure) => (structure as { type?: unknown } | null)?.type !== 'hydro_dam');
+  }
 
   // Dims must match the target world.
   const map = world.getMap();
@@ -452,7 +459,7 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   }
   if (candidateTerrain.getWidth() !== w || candidateTerrain.getHeight() !== h) return false;
 
-  // Coherence: water cells must be GRASS, ROAD or HYDRO_DAM, which stands on nothing else, and otherwise uncovered; ROAD/zone cells must be
+  // Coherence: water cells must be GRASS and uncovered; ROAD/zone cells must be
   // coplanar (single plane) above sea level; building-footprint cells must additionally
   // be strict-flat (mirrors World.tick spawn — building visuals are not tilted-ready).
   const footprintIndices = new Set<number>();
@@ -462,7 +469,6 @@ export function deserializeWorldInto(world: World, json: string): boolean {
     }
   }
   for (const structure of stagingStructures) {
-    if (structure.type === 'hydro_dam') continue;
     for (const c of structure.footprint) {
       footprintIndices.add(c.y * w + c.x);
     }
@@ -474,9 +480,9 @@ export function deserializeWorldInto(world: World, json: string): boolean {
       const i = y * w + x;
       if (candidateTerrain.getTileMinCornerHeight(x, y) <= SEA_LEVEL) {
         // A road over water is a bridge.
-        if (data.t[i] !== TileType.GRASS && data.t[i] !== TileType.ROAD && data.t[i] !== TileType.HYDRO_DAM) return false;
+        if (data.t[i] !== TileType.GRASS && data.t[i] !== TileType.ROAD) return false;
         if (footprintIndices.has(i)) return false;
-      } else if (data.t[i] === TileType.HYDRO_DAM) return false;
+      }
       if (data.t[i] === TileType.ROAD && !candidateTerrain.canBuildRoadAt(x, y)) return false;
       if (isZoneType(data.t[i]) && !candidateTerrain.isCoplanarTile(x, y, isWater)) return false;
       if (footprintIndices.has(i) && !candidateTerrain.isFlatTile(x, y, isWater)) {
@@ -495,10 +501,10 @@ export function deserializeWorldInto(world: World, json: string): boolean {
 
   // Per-structure terrain check: use isFlatArea (not per-cell isFlatTile) so that
   // four individually-flat cells that don't share vertex heights are also rejected.
+  // structureFootprintSize is the single source of truth — covers both power_plant and water_tower.
   for (const structure of stagingStructures) {
-    if (structure.type === 'hydro_dam') continue;
-    const { x, y, w: sw, h: sh } = structureRect(structure);
-    if (!candidateTerrain.isFlatArea(x, y, sw, sh, isWater)) {
+    const { w: sw, h: sh } = structureFootprintSize(structure.type);
+    if (!candidateTerrain.isFlatArea(structure.anchor.x, structure.anchor.y, sw, sh, isWater)) {
       return false;
     }
   }

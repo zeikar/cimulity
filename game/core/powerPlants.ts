@@ -7,7 +7,7 @@
 import { buildingCapacity } from './buildingCapacity';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
-import { isPowerPlant, paidTiles } from './StructureMap';
+import { isPowerPlant } from './StructureMap';
 import type { PlantType, Structure, StructureType } from './StructureMap';
 import type { World } from './World';
 
@@ -26,7 +26,7 @@ export interface PowerUse { readonly need: number; readonly supply: number }
 /** Per step that a wind turbine stands above the sea, and one more for its own height. */
 export const WIND_OUTPUT_PER_STEP = 10;
 
-/** Of a plant whose ground lies `height` steps above the sea, which only the wind cares about; wherever its road is. Of a dam: of each of its tiles. */
+/** Of a plant whose ground lies `height` steps above the sea, which only the wind cares about; wherever its road is. */
 export function plantOutput(type: PlantType, height: number): number {
   switch (type) {
     case 'power_plant':
@@ -39,8 +39,6 @@ export function plantOutput(type: PlantType, height: number): number {
       return 2000;
     case 'fusion_plant':
       return 10_000;
-    case 'hydro_dam':
-      return 100;
   }
 }
 
@@ -50,8 +48,8 @@ export function plantHarmRadius(type: StructureType): number {
 }
 
 /** Of a plant that stands. */
-export function outputOf(world: World, { type, anchor, footprint }: Structure): number {
-  return isPowerPlant(type) ? plantOutput(type, world.getTerrain().getTileElevation(anchor.x, anchor.y)) * paidTiles(type, footprint) : 0;
+export function outputOf(world: World, { type, anchor }: Structure): number {
+  return isPowerPlant(type) ? plantOutput(type, world.getTerrain().getTileElevation(anchor.x, anchor.y)) : 0;
 }
 
 /** Counted anew on every call, which takes no longer than counting the population. */

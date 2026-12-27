@@ -9,7 +9,7 @@ import { coreOf, turnOf, type CityView } from './cityView';
 import type { DecorationRenderer } from './DecorationRenderer';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { REJECT_COLOR, type DragPreviewInput } from './SelectionRenderer';
-import { baseOf, ghostsOf } from './structureLook';
+import { ghostsOf } from './structureLook';
 import type { StructureRenderer } from './StructureRenderer';
 import { destroySharing } from './visuals/polygon/paintKit';
 import { times } from './visuals/style/daylight';
@@ -49,7 +49,7 @@ export class GhostRenderer {
       const { x, y } = turn.coreTile(ghost.anchor);
       const corners = tileVertices(x, y).map(([vx, vy]) => planned.get(`${vx},${vy}`) ?? terrain.getVertexHeight(vx, vy));
       // The highest one, as in Terrain.getRenderHeight.
-      const at = tileToScreenWithHeight(ghost.anchor, baseOf(ghost.type, Math.max(...corners)));
+      const at = tileToScreenWithHeight(ghost.anchor, Math.max(...corners));
       const body = new Graphics(this.structures.ghostFaces(ghost, low, refused));
       body.position.copyFrom(at);
       this.bodies.push(body);

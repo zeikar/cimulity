@@ -188,16 +188,11 @@ describe('what TileRenderer leaves alone is still right', () => {
     expect(switched).toBeGreaterThan(4 * 20);
   });
 
-  // A dam needs a river, which has no room beside the town.
-  it.each([
-    ['town', 0], ['town', 1], ['river', 0], ['river', 1],
-  ] as const)('while the player builds, tears down and shapes the land in a %s, seen from side %i', (place, direction) => {
+  it.each([0, 1] as const)('while the player builds, tears down and shapes the land, seen from side %i', (direction) => {
     const rand = createRng(6);
     const at = () => ({ x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) });
-    const isTown = place === 'town';
-    const world = isTown ? town() : new World(SIZE, SIZE, { regenerate: false });
-    if (isTown) run(world, 100);
-    else executeDrag(Tool.TERRAIN_DOWN, { x: 12, y: 0 }, { x: 14, y: SIZE - 1 }, world);
+    const world = town();
+    run(world, 100);
     const turn = new Turn(direction, SIZE, SIZE);
     const city = seenFrom(world, turn);
     const view = randomView(rand);
@@ -207,12 +202,10 @@ describe('what TileRenderer leaves alone is still right', () => {
     vi.spyOn(landmarks, 'landmarkReady').mockReturnValue(true);
     world.setMilestone(MILESTONES.length - 1);
     world.setMoney(20_000_000);
-    const tools = isTown
-      ? Object.values(Tool).filter((tool) => tool !== Tool.SELECT && tool !== Tool.HYDRO_DAM)
-      : [Tool.HYDRO_DAM, Tool.HYDRO_DAM, Tool.ROAD, Tool.POWER_PLANT, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN, Tool.BULLDOZE];
+    const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
     const done = new Set<Tool>();
     let switched = 0;
-    for (let frame = 0; frame < (isTown ? 1000 : 300); frame++) {
+    for (let frame = 0; frame < 900; frame++) {
       if (rand() < 0.2) view.move();
       // Often enough to keep land free for the other tools.
       const tool = rand() < 0.45 ? Tool.BULLDOZE : tools[Math.floor(rand() * tools.length)];
@@ -228,8 +221,8 @@ describe('what TileRenderer leaves alone is still right', () => {
       reference.render(view.bounds());
       expect(seen.picture()).toEqual(reference.picture());
     }
-    expect([...done].sort()).toEqual([...new Set(tools)].sort());
-    if (isTown) expect(switched).toBeGreaterThan(20);
+    expect([...done].sort()).toEqual([...tools].sort());
+    expect(switched).toBeGreaterThan(20);
   });
 
   it('while data views open and close over a city that grows, loses power and is rebuilt', () => {

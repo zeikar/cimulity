@@ -3,6 +3,8 @@ import { World } from './World';
 import type { TaxRate } from './taxes';
 import { TileType, createTile } from './Tile';
 import { serializeWorld, deserializeWorldInto, WORLD_SAVE_VERSION } from './mapSerialization';
+import { executeDrag } from '../engine/CommandDispatcher';
+import { Tool } from '../tools/Tool';
 
 describe('WORLD_SAVE_VERSION', () => {
   it('is 21', () => {
@@ -1513,6 +1515,22 @@ describe('v17 park persistence', () => {
     // Break flatness: vertex (6,6) — SE outer corner of the 1×1 slab — to height 3.
     base.terrain.vertexHeights[6][6] = 3;
     expect(deserializeWorldInto(new World(W, W, { regenerate: false }), JSON.stringify(base))).toBe(false);
+  });
+});
+
+describe('a city with a hydro dam, which the game no longer has', () => {
+  it('opens with open water in its place', () => {
+    const world = new World(8, 8, { regenerate: false });
+    executeDrag(Tool.TERRAIN_DOWN, { x: 3, y: 0 }, { x: 3, y: 7 }, world);
+    const plain = serializeWorld(world);
+    const save = JSON.parse(plain);
+    const foot = [[2, 4], [3, 4], [4, 4]];
+    for (const [x, y] of foot) save.t[y * 8 + x] = 'hydro_dam';
+    save.s.push({ id: 0, type: 'hydro_dam', foot, anc: foot[0] });
+    const loaded = new World(8, 8, { regenerate: false });
+    expect(deserializeWorldInto(loaded, JSON.stringify(save))).toBe(true);
+    expect(loaded.isWater(3, 4)).toBe(true);
+    expect(serializeWorld(loaded)).toBe(plain);
   });
 });
 
