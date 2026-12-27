@@ -7,7 +7,7 @@ import { CONCRETE, METAL, METAL_DARK, WHITE } from '../style/sharedColors';
 import { inShade } from '../style/tone';
 import { BuildingKit, both, wallPx, type Wall } from './buildingKit';
 import { bins, looksAt, parkedCar, planFor, shutter, tree, type Plan } from './civicParts';
-import { parkLook } from './decorationPlacement';
+import { PARK_LOOKS } from './decorationPlacement';
 import { hospitalSlab, oldHospital, roundHospital } from './hospitals';
 import { fracToLocal, massingBoxFaces } from './massingGeometry';
 import { park, type ParkGround } from './parkDrawing';
@@ -284,7 +284,7 @@ const RECIPES: Record<Exclude<CivicType, 'park'>, readonly Recipe[]> = {
 export const formCount = (type: StructureType): number => (RECIPES as Partial<Record<StructureType, readonly Recipe[]>>)[type]?.length ?? 1;
 
 /** `street` has no say in a water tower, a park and the plants that look the same from every side. `ground`: only of a park, a lone one if there is none. */
-export function drawCivicBuilding(type: CivicType, seed: number, street: Street, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }, form = 0): BuildingKit {
+export function drawCivicBuilding(type: CivicType, seed: number, street: Street, ground: ParkGround = { look: PARK_LOOKS[seed % PARK_LOOKS.length], joins: [false, false, false, false] }, form = 0): BuildingKit {
   const k = new BuildingKit('normal', seed);
   if (type === 'park') park(k, ground);
   else RECIPES[type][form](k, street);

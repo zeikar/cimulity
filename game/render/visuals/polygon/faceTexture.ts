@@ -31,7 +31,6 @@ const YARD_INDUSTRIAL_URL = `${BASE_PATH}/textures/yard-industrial.png`;
 const TREE_0_URL = `${BASE_PATH}/textures/tree-0.png`;
 const TREE_1_URL = `${BASE_PATH}/textures/tree-1.png`;
 const BENCH_URL = `${BASE_PATH}/textures/bench.png`;
-const FLOWERBED_URL = `${BASE_PATH}/textures/flowerbed.png`;
 /** Decorations of the ground without a getter of their own. */
 const GROUND_SPRITES = ['tree-2', 'tree-oak', 'tree-birch', 'tree-poplar', 'tree-pine', 'tree-willow', 'wood-clump', 'bush', 'tree-street', 'planter', 'boulders', 'reeds', 'lamp'] as const;
 export type GroundSprite = (typeof GROUND_SPRITES)[number];
@@ -53,7 +52,6 @@ let yardIndustrialTexture: Texture | null = null;
 let tree0Texture: Texture | null = null;
 let tree1Texture: Texture | null = null;
 let benchTexture: Texture | null = null;
-let flowerbedTexture: Texture | null = null;
 /** A strip that runs from the darkest slope to the brightest, clear in the middle, to be laid over ground of any colour. */
 const shades = new Map<keyof typeof SLOPE, Texture>();
 /** Pixels of the strip. Both ends stay even for a while: Pixi repeats every texture of a fill, so at an edge the darkest light would take in some of the brightest. */
@@ -247,7 +245,6 @@ export async function preloadFaceTextures(): Promise<void> {
   jobs.push(loadTexture(TREE_0_URL, SPRITE_RESOLUTION).then((t) => { tree0Texture = t; }));
   jobs.push(loadTexture(TREE_1_URL, SPRITE_RESOLUTION).then((t) => { tree1Texture = t; }));
   jobs.push(loadTexture(BENCH_URL, SPRITE_RESOLUTION).then((t) => { benchTexture = t; }));
-  jobs.push(loadTexture(FLOWERBED_URL, SPRITE_RESOLUTION).then((t) => { flowerbedTexture = t; }));
   for (const name of GROUND_SPRITES) jobs.push(loadTexture(`${BASE_PATH}/textures/${name}.png`, SPRITE_RESOLUTION).then((t) => { if (t) groundSprites.set(name, t); }));
   jobs.push(loadTexture(YARD_PROPS_URL).then((t) => {
     if (t) for (const [prop, [x, y, w, h]] of Object.entries(PROP_FRAMES)) yardProps.set(prop as Prop, new Texture({ source: t.source, frame: new Rectangle(x, y, w, h) }));
@@ -260,7 +257,7 @@ export async function preloadFaceTextures(): Promise<void> {
       shades.set(kind, new Texture({ source: new BufferImageSource({ resource, width: SHADE.length, height: SHADE.width, alphaMode: 'premultiplied-alpha', scaleMode: 'linear', addressMode: 'clamp-to-edge' }) }));
     }
   }
-  for (const texture of [tree0Texture, tree1Texture, benchTexture, flowerbedTexture, ...groundSprites.values()]) {
+  for (const texture of [tree0Texture, tree1Texture, benchTexture, ...groundSprites.values()]) {
     if (texture && !grey.has(texture)) addGrey(texture);
   }
   if (waterTexture && waterCanvases.length === 0) {
@@ -363,9 +360,4 @@ export function getGroundSprite(name: GroundSprite): Texture | null {
 /** Park bench decoration texture (COLOUR+alpha), or null until loaded. */
 export function getBenchTexture(): Texture | null {
   return benchTexture;
-}
-
-/** Flowerbed decoration texture (COLOUR+alpha), or null until loaded. */
-export function getFlowerbedTexture(): Texture | null {
-  return flowerbedTexture;
 }

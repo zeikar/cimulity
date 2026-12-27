@@ -36,12 +36,12 @@ export function lookVariant(id: number): number {
   return Math.floor(hash01(id, 77) * LOOK_VARIANTS);
 }
 
-/** Numbers below `FORMS`, each unlike the three before it, in an order that does not repeat: streets five tiles apart would all look the same with one that does. */
-function shuffled(salt: number): (i: number) => number {
+/** Numbers below `count`, each unlike the `count - 2` before it, in an order that does not repeat: streets five tiles apart would all look the same with one that does. */
+export function shuffled(salt: number, count = FORMS): (i: number) => number {
   const numbers: number[] = [];
   return (i) => {
     for (let n = numbers.length; n <= i; n++) {
-      const free = Array.from({ length: FORMS }, (_, form) => form).filter((form) => !numbers.slice(-3).includes(form));
+      const free = Array.from({ length: count }, (_, form) => form).filter((form) => !numbers.slice(2 - count).includes(form));
       numbers.push(free[Math.floor(hash01(n, salt) * free.length)]);
     }
     return numbers[i];

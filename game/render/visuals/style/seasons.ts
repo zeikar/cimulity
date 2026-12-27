@@ -6,7 +6,7 @@
 
 import { lightBetween, mixColor, times, type Daylight } from './daylight';
 import { FOAM, LONG_BRIDGE, PAVEMENT, BRIDGE, ROAD, SLOPE, TUFT, TURF, WATER } from './groundColors';
-import { LAWN, POOL } from './sharedColors';
+import { LAWN, PARK_COLORS, POOL } from './sharedColors';
 import { PARKING, TERRACE, WILD_GROUND } from './yardColors';
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
@@ -20,6 +20,7 @@ export const SUMMER: SeasonNow = { from: 'summer', to: 'summer', t: 0 };
 export const FLATS: readonly number[] = [
   LAWN, TUFT.color, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, FOAM, BRIDGE.cap, LONG_BRIDGE.cap,
   TERRACE.base, TERRACE.joint, WILD_GROUND.lawn, PARKING.base, PARKING.bay, POOL,
+  PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
 ];
 
 /** Pools, ponds and fountains that are drawn with a building. They freeze; lakes and the sea do not: water has to be water at a glance. */
@@ -36,13 +37,16 @@ interface Look {
   grid: { color: number; alpha: number };
 }
 
+const { mown, surround, yew } = PARK_COLORS;
+const EVERGREEN = Object.values(yew).map((color) => [color, color] as const);
+
 const GRID = { color: 0xffffff, alpha: 0.45 };
 
 export const LOOKS: Record<Season, Look> = {
-  spring: { flat: new Map([[LAWN, 0xaed162], [TUFT.color, 0x8fb54a]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
+  spring: { flat: new Map([[LAWN, 0xaed162], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
   summer: { flat: new Map(), slope: SLOPE.grass, leaf: null, grid: GRID },
   autumn: {
-    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0x94794a], [TURF.dark, 0x7d653a]]),
+    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0x94794a], [TURF.dark, 0x7d653a], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN]),
     slope: { shade: 0x6b7a34, sun: 0xeee08a }, leaf: [0x8f3d1a, 0xe9a63c], grid: GRID,
   },
   winter: {
@@ -50,6 +54,7 @@ export const LOOKS: Record<Season, Look> = {
       [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
       [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, 0xe9e0d8], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
       [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, 0xcfe4ef], [WATER.base, 0xc3dcea],
+      [mown, 0xd9dfec], [surround, 0xc6d0dc], [yew.light, 0xf6f5f4], [yew.shade, 0x7d9c84], [yew.dark, 0x6c8a78],
     ]),
     slope: { shade: 0x7f9bd0, sun: 0xfff1da }, leaf: [0x6f8474, 0xf8f5ef], grid: { color: 0x3d4a66, alpha: 0.3 },
   },

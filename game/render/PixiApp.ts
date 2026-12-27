@@ -872,7 +872,7 @@ export class PixiApp {
     this.dataViewContainer?.destroy({ children: true });
     this.overlayContainer?.destroy({ children: true });
     this.selectionContainer?.destroy({ children: true });
-    // Decoration sprite textures (tree/bench/flowerbed) are shared Assets.load
+    // Decoration sprite textures (tree/bench) are shared Assets.load
     // textures held by faceTexture for the process lifetime — intentionally not
     // destroyed here (matches all other face textures; keeps HMR re-init safe).
 

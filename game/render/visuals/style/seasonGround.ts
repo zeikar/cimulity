@@ -67,7 +67,7 @@ export const SEASON_GROUND = {
   },
 } as const;
 
-const PLANTS = ['grass', 'park', 'yard-residential', 'yard-props', 'tree-0', 'tree-1', 'tree-oak', 'tree-birch', 'tree-poplar', 'tree-willow', 'wood-clump', 'tree-street', 'bush', 'planter', 'flowerbed', 'reeds'] as const;
+const PLANTS = ['grass', 'park', 'yard-residential', 'yard-props', 'tree-0', 'tree-1', 'tree-oak', 'tree-birch', 'tree-poplar', 'tree-willow', 'wood-clump', 'tree-street', 'bush', 'planter', 'reeds'] as const;
 /** Files in public/textures/<season>; anything else looks as in summer. */
 export const SEASON_FILES: Record<keyof typeof SEASON_GROUND, readonly string[]> = {
   spring: PLANTS,

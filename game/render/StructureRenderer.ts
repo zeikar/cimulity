@@ -1,4 +1,4 @@
-/** Draws every player-placed structure. Trees, benches and flowerbeds in parks are DecorationRenderer's. */
+/** Draws every player-placed structure. Trees and benches in parks are DecorationRenderer's. */
 
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import type { CityView } from './cityView';
@@ -21,7 +21,8 @@ import { drawLandmark } from './visuals/polygon/landmarks';
 import { centralStationShapes, stationMasses } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { REJECT_COLOR } from './SelectionRenderer';
-import { drawingKey, lookOf, placeOf, variantOf, type Ghost, type Place, type Placed } from './structureLook';
+import { drawingKey, lookOf, parksOf, placeOf, variantOf, type Ghost, type Place, type Placed } from './structureLook';
+import type { ParkPlans } from './visuals/polygon/decorationPlacement';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow, unlitContext } from './visuals/polygon/paintKit';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
 import { LOW_VIEWS, type DataView } from './dataView';
@@ -130,6 +131,10 @@ export class StructureRenderer {
   /** What a tool changed since the last frame. */
   private readonly changed = new Set<string>();
   private rotorsTurn = false;
+  private hidden: ReadonlySet<number> = new Set();
+  private parks: ParkPlans = new Map();
+  /** Everything that `parks` depends on. */
+  private parksFor: readonly unknown[] = [];
 
   constructor(private readonly buildingContainer: Container, private readonly construction = new Construction()) {}
 
@@ -152,6 +157,8 @@ export class StructureRenderer {
     const terrain = world.getTerrain();
     const visibleIds = new Set<number>();
     const placed: Entry[] = [];
+    const parksFor = [depth, depth.revision, world.getTerrainRevision()];
+    if (parksFor.some((value, i) => value !== this.parksFor[i])) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
 
     for (const structure of world.getStructureMap().iterStructures()) {
       // Two at most, and the Sky Tower is higher than the bounds allow for.
@@ -160,7 +167,7 @@ export class StructureRenderer {
 
       let entry = this.byId.get(structure.id);
       const isNew = entry === undefined;
-      const place = placeOf(world, structure);
+      const place = placeOf(world, structure, this.parks);
       const look = lookOf(place);
       // World.reset restarts the ids, so an id can come back as another type.
       if (entry !== undefined && entry.type !== structure.type) {
@@ -180,6 +187,7 @@ export class StructureRenderer {
         entry.drawing = this.drawing(structure, place);
         entry.shadow.context = entry.drawing.shadow;
       }
+      entry.body.visible = !this.hidden.has(structure.id);
       const grey = view !== 'none' && !isSource(view, structure.type);
       // A park is ground.
       const { drawing } = entry;
@@ -196,8 +204,8 @@ export class StructureRenderer {
       const screen = tileToScreenWithHeight(structure.anchor, terrain.getRenderHeight(x, y));
       entry.body.position.set(screen.x, screen.y);
       entry.shadow.position.set(screen.x, screen.y);
-      // A park is ground, so its own trees and benches stand on it.
-      entry.body.zIndex = structure.type === 'park' ? SHADOW_Z + 1 : depth.zIndexAt(x, y);
+      // A park is ground, so its own trees and benches stand on it. What rises over one behind it is drawn after that one.
+      entry.body.zIndex = structure.type === 'park' ? SHADOW_Z + 1 + (x + y) * 1e-4 : depth.zIndexAt(x, y);
       if (entry.rotor && drawing.rotor) {
         entry.rotor.visible = this.rotorsTurn && context === drawing.faces;
         entry.rotor.position.set(screen.x + drawing.rotor.hub.x, screen.y + drawing.rotor.hub.y);
@@ -229,6 +237,12 @@ export class StructureRenderer {
     const block = low && ghost.type !== 'park' ? (drawing.block ??= blockOf(ghost.type)) : null;
     if (!refused) return block?.faces ?? (drawing.unlit ??= unlitContext(drawing.rotor?.still ?? drawing.faces));
     return ((block ?? drawing).refused ??= greyContext(block?.faces ?? drawing.rotor?.still ?? drawing.faces, REJECT_COLOR));
+  }
+
+  /** Parks that a preview shows as they will be, until it is called without them. At once, or for one frame both would be seen, or none. */
+  hide(ids: ReadonlySet<number>): void {
+    this.hidden = ids;
+    for (const [id, { body }] of this.byId) body.visible = !ids.has(id);
   }
 
   /** The structures as they are drawn now, for picking and for seeing through. */

@@ -13,7 +13,7 @@ import { colors, fileOf, season } from './season.mjs';
 
 const {
   BIRCH, BIRCH_BARK, CAP, DIRT, FIR_LAMP_GLINT, FIR_LIGHTS, FIR_STAR, FLOWERS, GRASS, HOME_YARD, LAMP_GLASS, LAMP_POST, LEAF, LEAF_2, LEAF_LINE_ALPHA, OAK, PARK, PINE, PINE_BARK, PLANT_YARD,
-  PLOT, POPLAR, ROCK, SAND, SHOP_YARD, SNOW, SOIL, TEXTURE_PX_PER_TILE: TILE, TRUNK, WATER, WILLOW, WHITE, WOOD, WOOD_DARK, CROWN = LEAF, TALL_CROWN = LEAF_2,
+  PLOT, POPLAR, ROCK, SAND, SHOP_YARD, SNOW, SOIL, TEXTURE_PX_PER_TILE: TILE, TRUNK, WATER, WILLOW, WOOD, WOOD_DARK, CROWN = LEAF, TALL_CROWN = LEAF_2,
 } = colors;
 const hex = (color) => `#${color.toString(16).padStart(6, '0')}`;
 
@@ -304,8 +304,6 @@ const boulder = (x, y, r, h) => {
   ].join('');
 };
 
-const petals = (x, y, color) => `<circle cx="${x}" cy="${y}" r="1.7" fill="${hex(color)}"/>`;
-
 /** A leaf here and there round a tree in autumn. */
 const fallen = ({ light, shade }) => (season !== 'autumn' ? [] : [[14, 53.6], [18.5, 55.4], [31, 55.6], [35, 53], [39, 54.6], [22, 57], [27.5, 57.4], [11, 51.6]].map(([x, y], i) =>
   `<ellipse cx="${x}" cy="${y}" rx="1.3" ry="0.8" fill="${hex(i % 3 ? light : shade)}"/>`));
@@ -387,12 +385,6 @@ const SPRITES = {
     `<path d="M20 40.5L32 46.5L32 50L20 44Z" fill="${hex(WOOD)}"/>`,
     SNOW ? `<path d="M17 45.6L20 44.1L32 50.1L29 51.6Z" fill="${hex(SNOW.light)}"/><path d="M20 40.6L32 46.6" stroke="${hex(SNOW.light)}" stroke-width="1.6"/>` : '',
     '</g>',
-  ]),
-  flowerbed: sprite([
-    `<ellipse cx="25" cy="52.6" rx="12" ry="6" fill="${hex(SHADOW_COLOR)}" fill-opacity="0.17"/>`,
-    `<ellipse cx="24" cy="51.6" rx="11" ry="5.5" fill="${hex(SOIL)}" ${line(SOIL)}/>`,
-    `<ellipse cx="24" cy="50.2" rx="9.4" ry="4.5" fill="${hex(LEAF.light)}"/>`,
-    ...[[17.5, 50], [20.6, 47.9], [24.3, 47.3], [28, 48.2], [30.6, 50.2], [27.3, 52], [23.6, 52.7], [20, 51.9], [24, 50]].map(([x, y], i) => petals(x, y, [FLOWERS[0], FLOWERS[1], FLOWERS[2], WHITE][i % 4])),
   ]),
   ...(FIR_LIGHTS && { 'fir-lights': sprite(firLights()) }),
 };

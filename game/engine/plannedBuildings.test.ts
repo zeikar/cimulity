@@ -13,7 +13,7 @@ import { DecorationRenderer } from '../render/DecorationRenderer';
 import { DepthOrder } from '../render/depthOrder';
 import { GhostRenderer } from '../render/GhostRenderer';
 import { REJECT_COLOR } from '../render/SelectionRenderer';
-import { MOST_GHOSTS, drawingKey, ghostsOf, placeOf } from '../render/structureLook';
+import { MOST_GHOSTS, drawingKey, ghostsOf, parksOf, placeOf } from '../render/structureLook';
 import { StructureRenderer } from '../render/StructureRenderer';
 import { Turn, type Direction } from '../render/turn';
 import { times } from '../render/visuals/style/daylight';
@@ -54,8 +54,9 @@ function town(random: () => number): World {
 
 const looksOf = (world: World, direction: Direction) => {
   const city = seenFrom(world, new Turn(direction, SIZE, SIZE));
+  const parks = parksOf(city);
   return new Map(Array.from(city.getStructureMap().iterStructures(), (structure) =>
-    [structure.id, { id: structure.id, anchor: structure.anchor, look: drawingKey(structure, placeOf(city, structure)) }] as const));
+    [structure.id, { id: structure.id, anchor: structure.anchor, look: drawingKey(structure, placeOf(city, structure, parks)) }] as const));
 };
 
 afterEach(() => {
@@ -72,6 +73,7 @@ describe('plannedBuildings', () => {
     const seen = new Set<string>();
     let built = 0;
     let joined = 0;
+    let grown = 0;
     for (let round = 0; round < 60; round++) {
       const world = town(random);
       for (let i = 0; i < 12; i++) {
@@ -81,13 +83,18 @@ describe('plannedBuildings', () => {
         const direction = Math.floor(random() * 4) as Direction;
         const plan = planAction(tool, start, end, world);
         const planned = plannedBuildings(plan)!;
-        const ghosts = ghostsOf(seenFrom(world, new Turn(direction, SIZE, SIZE)), planned);
-        const before = new Set(looksOf(world, direction).keys());
+        const ghosts = ghostsOf(seenFrom(world, new Turn(direction, SIZE, SIZE)), planned, plan.ground);
+        const before = looksOf(world, direction);
         executeDrag(tool, start, end, world);
-        const placed = [...looksOf(world, direction).values()].filter(({ id }) => !before.has(id));
+        const after = [...looksOf(world, direction).values()];
+        const placed = after.filter(({ id }) => !before.has(id));
         expect(planned.refused).toBe(placed.length === 0);
         if (planned.refused) continue;
-        expect(ghosts.map((ghost) => ({ id: ghost.id, anchor: ghost.anchor, look: drawingKey(ghost, ghost.place) }))).toEqual(placed);
+        // Parks that stand already and are now a part of a large one.
+        const theme = (look: string | undefined) => look?.split(',')[0];
+        const changed = after.filter(({ id, look }) => before.has(id) && theme(before.get(id)!.look) !== theme(look));
+        expect(ghosts.map((ghost) => ({ id: ghost.id, anchor: ghost.anchor, look: drawingKey(ghost, ghost.place) }))).toEqual([...changed, ...placed]);
+        grown += changed.length;
         built += placed.length;
         for (const { look } of placed) seen.add(look);
         joined += ghosts.filter(({ place }) => place.ground?.joins.includes(true)).length;
@@ -95,6 +102,7 @@ describe('plannedBuildings', () => {
     }
     expect(built).toBeGreaterThan(200);
     expect(joined).toBeGreaterThan(50);
+    expect(grown).toBeGreaterThan(3);
     // Types, streets and variants in many pairs, and many kinds of parks.
     expect(seen.size).toBeGreaterThan(80);
   });

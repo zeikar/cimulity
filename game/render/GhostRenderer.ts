@@ -1,11 +1,10 @@
 /**
  * The buildings that a click would put up, half clear on the previewed area: in the look they will have, or in red where nothing would
- * be built. They are only a picture: nothing can point at them, and nothing makes way for them.
+ * be built. They are only a picture: nothing can point at them, and only parks that become part of a large one make way for them.
  */
 
 import { AlphaFilter, Graphics, type Container, type Sprite } from 'pixi.js';
-import { tileVertices } from '../core/Terrain';
-import { coreOf, turnOf, type CityView } from './cityView';
+import { turnOf, type CityView } from './cityView';
 import type { DecorationRenderer } from './DecorationRenderer';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { REJECT_COLOR, type DragPreviewInput } from './SelectionRenderer';
@@ -40,16 +39,14 @@ export class GhostRenderer {
     if (drawnFor.every((value, i) => value === this.drawnFor[i])) return;
     this.drawnFor = drawnFor;
     this.clear();
-    if (preview.buildings === null) return;
-    const { refused } = preview.buildings;
+    const ghosts = preview.buildings === null ? [] : ghostsOf(world, preview.buildings, preview.ground);
+    const replaced = new Set(ghosts.filter(({ id }) => world.getStructureMap().getStructure(id) !== null).map(({ id }) => id));
+    this.structures.hide(replaced);
+    this.decorations.hide(replaced);
+    const refused = preview.buildings?.refused ?? false;
     const turn = turnOf(world);
-    const terrain = coreOf(world).getTerrain();
-    const planned = new Map(preview.ground.map(({ vx, vy, height }) => [`${vx},${vy}`, height]));
-    for (const ghost of ghostsOf(world, preview.buildings)) {
-      const { x, y } = turn.coreTile(ghost.anchor);
-      const corners = tileVertices(x, y).map(([vx, vy]) => planned.get(`${vx},${vy}`) ?? terrain.getVertexHeight(vx, vy));
-      // The highest one, as in Terrain.getRenderHeight.
-      const at = tileToScreenWithHeight(ghost.anchor, Math.max(...corners));
+    for (const ghost of ghosts) {
+      const at = tileToScreenWithHeight(ghost.anchor, ghost.height);
       const body = new Graphics(this.structures.ghostFaces(ghost, low, refused));
       body.position.copyFrom(at);
       this.bodies.push(body);
@@ -60,7 +57,7 @@ export class GhostRenderer {
       }
     }
     // What is farther down the screen stands in front.
-    this.trees.sort((a, b) => a.y - b.y);
+    for (const things of [this.bodies, this.trees]) things.sort((a, b) => a.y - b.y);
     if (this.bodies.length > 0) this.container.addChild(...this.bodies, ...this.trees);
   }
 

@@ -28,6 +28,14 @@ export const WHITE = 0xfdf5e2;
 export const CREAM = 0xfdedcb;
 export const POOL = 0x6fcbe4;
 
+/** Of what stands and lies in parks. */
+export const PARK_COLORS = {
+  roses: [0xd9485a, 0xf5a3bd, 0xf7c95a, 0xfdf3e2], play: 0xf2d79a, slide: 0x4f8fd0, climb: 0xf2b632, roof: 0xe0574a,
+  court: 0xc9694f, track: 0xc8705c, tile: 0xe0a888, gravel: 0xeadbb8,
+  // Mown grass and clipped yew do not turn in autumn, as the leaves of trees do.
+  mown: 0x8dbb42, surround: 0x5e9038, yew: { light: 0x77ab48, shade: 0x4d8238, dark: 0x416f31 },
+} as const;
+
 /** On the roads and in the bays behind shops. */
 export const CAR_COLORS = [0xfcf8f1, 0xe8604c, 0x5d93d4, 0xf6bf4a, 0x4fb0a8, 0x9a9fae] as const;
 export const CAR_GLASS = 0x5f7f98;

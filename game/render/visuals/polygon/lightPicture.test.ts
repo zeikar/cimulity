@@ -2,12 +2,13 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Matrix, Rectangle, generateTextureMatrix, type Texture } from 'pixi.js';
 import { BINS, HOME_DOORS, HOME_WALLS } from '../style/buildingColors';
 import { ROAD, WATER } from '../style/groundColors';
-import { LAWN, LEAF, LEAF_2, POOL } from '../style/sharedColors';
+import { LAWN, LEAF, LEAF_2, PARK_COLORS, POOL } from '../style/sharedColors';
 import { LAMP_GROUPS, NOON, isLeafy, times } from '../style/daylight';
 import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, ink, inShade } from '../style/tone';
 import type { Shape } from './buildingKit';
 import { drawCivicBuilding, formCount } from './civicBuildings';
+import { BLOCK_LOOKS } from './decorationPlacement';
 import { drawLandmark } from './landmarks';
 import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, showDaylight, showSeason, summerFill } from './lightPicture';
 import { SIDES } from '../../streetSides';
@@ -67,8 +68,9 @@ it('gives a pixel to the plants of all buildings, in every condition, and to not
         add(drawZoneBuilding({ type, level, density, w, h, form, variant, quarter: variant % QUARTERS, condition, trade }));
   for (const type of ['police_station', 'fire_station', 'hospital', 'school', 'power_plant', 'water_tower', 'park'] as const) for (let form = 0; form < formCount(type); form++) for (const street of ['SW+SE', 'away'] as const)
     for (let variant = 0; variant < 16; variant++) add(drawCivicBuilding(type, variant, street, undefined, form));
+  for (const look of BLOCK_LOOKS) for (let i = 0; i < 4; i++) add(drawCivicBuilding('park', 0, 'away', { look, joins: [false, false, false, false], quarter: { x: i & 1, y: i >> 1 } }));
   for (const type of ['botanical_garden', 'sky_tower'] as const) for (const front of SIDES) for (const dark of [false, true]) add(drawLandmark(type, { front, dark }));
-  const plants = [LAWN, LEAF.light, LEAF.shade, LEAF.line, inShade(LEAF.shade, 0.85), LEAF_2.light, LEAF_2.shade, LEAF_2.line];
+  const plants = [LAWN, LEAF.light, LEAF.shade, LEAF.line, inShade(LEAF.shade, 0.85), LEAF_2.light, LEAF_2.shade, LEAF_2.line, PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew)];
   const withPixel = [...colors].filter((color) => isLeafy(color) && inDaylight(color).color === 0xffffff);
   expect(withPixel.sort()).toEqual(plants.sort());
 });

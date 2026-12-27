@@ -33,7 +33,7 @@ vi.mock('./visuals/polygon/faceTexture', async (importOriginal) => {
   return {
     ...await importOriginal<object>(),
     getTreeTexture: (variant: number) => named(`tree-${variant}`), getGroundSprite: named, getBenchTexture: () => named('bench'),
-    getGlowTexture: () => named('glow'), getFlowerbedTexture: () => named('flowerbed'), getGreyTexture: (texture: Texture) => named(`grey-${texture.label}`),
+    getGlowTexture: () => named('glow'), getGreyTexture: (texture: Texture) => named(`grey-${texture.label}`),
     drawYardProp: (on: GraphicsContext, prop: string, { x, y }: { x: number; y: number }) => on.rect(x, y, prop.length, 1).fill({ color: 0x00ff01 }),
   };
 });

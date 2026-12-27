@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NOON, daylightAt, mixColor, times } from './daylight';
 import { TURF } from './groundColors';
 import { FLATS, LOOKS, POOLS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
-import { LEAF } from './sharedColors';
+import { LAWN, LEAF, PARK_COLORS } from './sharedColors';
 
 const only = (season: Season) => ({ from: season, to: season, t: 0 });
 const passages = SEASONS.map((from, i) => ({ from, to: SEASONS[(i + 1) % 4] }));
@@ -19,6 +19,13 @@ describe('looks of the seasons', () => {
     // The cut at the edge of the map takes its colours as tints.
     const all = [...FLATS, ...POOLS, ...Object.values(TURF)];
     for (const { flat } of Object.values(LOOKS)) for (const color of flat.keys()) expect(all).toContain(color);
+  });
+
+  it('keeps yew and mown grass green in autumn, with the stripes of a pitch darker than the lawn', () => {
+    const { leaf } = lookOf(only('autumn'));
+    const [red, green] = [(color: number) => color >> 16, (color: number) => (color >> 8) & 255];
+    for (const color of [PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew)]) expect(green(leaf(color))).toBeGreaterThan(red(leaf(color)));
+    expect(green(leaf(PARK_COLORS.mown))).toBeLessThan(green(leaf(LAWN)));
   });
 
   it('freezes pools in winter only, also those on buildings', () => {

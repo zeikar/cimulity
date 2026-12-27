@@ -6,6 +6,7 @@ import { seenFrom } from './cityView';
 import { DecorationRenderer } from './DecorationRenderer';
 import { DepthOrder } from './depthOrder';
 import { ghostsOf } from './structureLook';
+import { parkLookAt } from './visuals/polygon/decorationPlacement';
 import { LitPictures } from './LitPictures';
 import { screenToTileRaw, tileToScreenWithHeight } from './IsoTransform';
 import { Turn, type Direction } from './turn';
@@ -21,7 +22,7 @@ vi.mock('./visuals/polygon/faceTexture', () => {
   };
   return {
     getTreeTexture: (variant: number) => named(`tree-${variant}`), getGroundSprite: named, getBenchTexture: () => named('bench'),
-    getFlowerbedTexture: () => named('flowerbed'), getGreyTexture: (texture: Texture) => texture, getGlowTexture: () => named('glow'), getGrassTexture: () => named('grass'), getParkTexture: () => named('park'),
+    getGreyTexture: (texture: Texture) => texture, getGlowTexture: () => named('glow'), getGrassTexture: () => named('grass'), getParkTexture: () => named('park'),
     getDirtTexture: () => named('dirt'), getRockTexture: () => named('rock'), getSandTexture: () => named('sand'), getYardTexture: named, getYardPropsTexture: () => named('yard-props'), SPRITE_OPTIONS: {},
   };
 });
@@ -105,7 +106,8 @@ describe('DecorationRenderer', () => {
   });
 
   it('gives the preview of a park what will stand on it, from every side', () => {
-    const at = { x: 1, y: 6 };
+    // A grove, which has the most on it.
+    const at = [1, 2, 3].flatMap((x) => [5, 6, 7, 8].map((y) => ({ x, y }))).find(({ x, y }) => parkLookAt(x, y) === 'grove')!;
     for (const direction of [0, 1, 2, 3] as const) {
       const world = town();
       const turn = new Turn(direction, SIZE, SIZE);

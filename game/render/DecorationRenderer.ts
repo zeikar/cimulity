@@ -1,6 +1,6 @@
 /**
- * Render-only renderer for what stands on the ground: trees on open land, along roads and in parks, benches, flowerbeds, street
- * lamps, and boulders and reeds on beaches.
+ * Render-only renderer for what stands on the ground: trees on open land, along roads and in parks, benches, street lamps,
+ * and boulders and reeds on beaches.
  *
  * Keyed by stable slot key (string) — one Sprite per decoration. Everything is placed again when the city, the land, the part of
  * the map in view or the side it is seen from changes, and all in one pass, so removal is automatic.
@@ -32,14 +32,15 @@ import { frontAt } from './TileRenderer';
 import { endlessHeights } from './terrain/tileCornerHeights';
 import { bridges, isDevelopedLand, isPaved } from './visuals/polygon/roadDrawing';
 import { roadAutoTile } from './roadAutoTile';
+import { parksOf } from './structureLook';
 import { clamp01 } from './life/quadWriter';
 import {
-  STREET_TREE_SCALE, beachObject, landTreesForCell, parkObjectsForCell, parkPlan, pavementObjects, streetTreeForCell, type DecoKind, type ParkPlan,
+  STREET_TREE_SCALE, beachObject, landTreesForCell, parkKey, parkObjectsForCell, pavementObjects, streetTreeForCell, type DecoKind, type ParkPlan,
 } from './visuals/polygon/decorationPlacement';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
 import type { Daylight } from './visuals/style/daylight';
 import { LitPictures } from './LitPictures';
-import { getBenchTexture, getFlowerbedTexture, getGlowTexture, getGreyTexture, getGroundSprite, getTreeTexture } from './visuals/polygon/faceTexture';
+import { getBenchTexture, getGlowTexture, getGreyTexture, getGroundSprite, getTreeTexture } from './visuals/polygon/faceTexture';
 import { getFirLights, getSeasonSprite, type SpriteFile } from './visuals/polygon/seasonPictures';
 import { partOf, shareOf, type Season, type SeasonNow } from './visuals/style/seasons';
 
@@ -62,7 +63,6 @@ function resolveTexture(kind: DecoKind): Texture | null {
     case 'reeds':
     case 'lamp': return getGroundSprite(kind);
     case 'bench': return getBenchTexture();
-    case 'flowerbed': return getFlowerbedTexture();
   }
 }
 
@@ -88,13 +88,13 @@ const HALO = { x: 0.6, y: 0.6 };
 const POOL = { x: 2, y: 1 };
 const POOL_Z = SHADOW_Z + 2;
 
-const KINDS = ['tree0', 'tree1', 'tree2', 'oak', 'birch', 'poplar', 'pine', 'willow', 'clump', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'flowerbed', 'lamp', 'fir'] as const satisfies readonly DecoKind[];
+const KINDS = ['tree0', 'tree1', 'tree2', 'oak', 'birch', 'poplar', 'pine', 'willow', 'clump', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'lamp', 'fir'] as const satisfies readonly DecoKind[];
 
 /** Trees turn in so many steps, one after the other. */
 const TREE_GROUPS = 4;
 const TURNING: Partial<Record<DecoKind, SpriteFile>> = { tree0: 'tree-0', tree1: 'tree-1', tree2: 'tree-2', oak: 'tree-oak', birch: 'tree-birch', poplar: 'tree-poplar', pine: 'tree-pine', willow: 'tree-willow', clump: 'wood-clump', bush: 'bush', 'street-tree': 'tree-street' };
 /** These change as one. */
-const OTHERS: Partial<Record<DecoKind, SpriteFile>> = { fir: 'tree-2', planter: 'planter', flowerbed: 'flowerbed', reeds: 'reeds', boulders: 'boulders', bench: 'bench' };
+const OTHERS: Partial<Record<DecoKind, SpriteFile>> = { fir: 'tree-2', planter: 'planter', reeds: 'reeds', boulders: 'boulders', bench: 'bench' };
 const GROUPS = Array.from({ length: TREE_GROUPS }, (_, group) => group);
 /** Those with blossom in spring. All others are in two groups, for the sheet of their pictures would be a third larger. */
 const BLOSSOM: readonly string[] = ['tree0', 'tree1', 'street-tree'] satisfies DecoKind[];
@@ -134,6 +134,7 @@ export class DecorationRenderer {
   private lamps: Sprite[] = [];
   private lampAlpha = 1;
   private grey = false;
+  private hidden: ReadonlySet<number> = new Set();
   private readonly pictures: LitPictures<string> | null;
   /** Everything that the sprites depend on. */
   private drawnFor = '';
@@ -193,6 +194,16 @@ export class DecorationRenderer {
       sprite.position.copyFrom(leanOf(turn, dx, dy));
       return [sprite];
     });
+  }
+
+  /** What stands on these parks, as `StructureRenderer.hide`. */
+  hide(parks: ReadonlySet<number>): void {
+    this.hidden = parks;
+    this.showOthers();
+  }
+
+  private showOthers(): void {
+    for (const [key, sprite] of this.byKey) sprite.visible = !(key.startsWith('park:') && this.hidden.has(Number(key.split(':')[1])));
   }
 
   /** Skips silently when the texture did not load: all are asked for before the first frame, so it will not come later. */
@@ -301,7 +312,6 @@ export class DecorationRenderer {
     const map = core.getMap();
     const heightAt = endlessHeights(core.getTerrain());
     const typeAt = (x: number, y: number) => map.getTile(x, y)?.type;
-    const isPark = (x: number, y: number) => typeAt(x, y) === TileType.PARK;
     const isRoad = (x: number, y: number) => typeAt(x, y) === TileType.ROAD;
     // A tree would grow through the deck of a track.
     const isWild = (x: number, y: number) => typeAt(x, y) === TileType.GRASS && core.getStructureMap().getStructureAt(x, y) === null && !rails.has(x, y);
@@ -320,12 +330,13 @@ export class DecorationRenderer {
       return building !== null && !rails.has(x, y) && !contains(building.structureRect, { x, y });
     };
 
+    const parks = parksOf(world);
     for (const structure of world.getStructureMap().iterStructures()) {
       if (structure.type !== 'park' || !isBuildingVisible(structure.footprint, visibleBounds.buildings)) continue;
       const { x, y } = turn.coreTile(structure.anchor);
       // Its lights hang on the street beside it, as a lamp does.
       const hasPower = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => core.getPowerMap().isPowered(x + dx, y + dy));
-      for (const { key, kind, scale, dx, dy, mirrored } of parkObjectsForCell(structure.id, parkPlan(x, y, structure.id, isPark))) {
+      for (const { key, kind, scale, dx, dy, mirrored } of parkObjectsForCell(structure.id, parks.get(parkKey(x, y))!)) {
         standBeside(key, kind, structure.anchor, dx, dy, scale, isMirrored(kind, mirrored, turn), kind === 'fir' && hasPower);
       }
     }
@@ -374,6 +385,7 @@ export class DecorationRenderer {
         this.byKey.delete(key);
       }
     }
+    this.showOthers();
   }
 
   destroy(): void {

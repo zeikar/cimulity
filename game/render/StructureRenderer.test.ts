@@ -267,29 +267,62 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('hides the parks that a preview shows as part of a large one, also through a redraw, and brings them back', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const ids = [[1, 1], [2, 1], [1, 2], [5, 5]].map(([x, y]) => {
+      world.getMap().setTile(x, y, createTile(x, y, TileType.PARK));
+      return world.getStructureMap().addStructure({ type: 'park', footprint: [{ x, y }], anchor: { x, y } })!.id;
+    });
+    const renderer = new StructureRenderer(new Container());
+    const shown = () => {
+      const now = ids.map((id) => renderer.drawn(id)!.body.visible);
+      const depth = new DepthOrder();
+      depth.update(world);
+      renderer.render(world, depth);
+      expect(ids.map((id) => renderer.drawn(id)!.body.visible)).toEqual(now);
+      return now;
+    };
+    const depth = new DepthOrder();
+    depth.update(world);
+    renderer.render(world, depth);
+    const standing = ghostsOf(world, { type: 'park', anchors: [{ x: 2, y: 2 }], refused: false }).filter(({ id }) => ids.includes(id));
+    renderer.hide(new Set(standing.map(({ id }) => id)));
+    expect(shown()).toEqual([false, false, false, true]);
+    renderer.hide(new Set());
+    expect(shown()).toEqual([true, true, true, true]);
+    renderer.destroy();
+  });
+
   it('draws a park again when another one comes beside it, and gives it the same look from every side', () => {
     const world = new World(8, 8, { regenerate: false });
     const place = (x: number, y: number) => {
       world.getMap().setTile(x, y, createTile(x, y, TileType.PARK));
       return world.getStructureMap().addStructure({ type: 'park', footprint: [{ x, y }], anchor: { x, y } })!.id;
     };
-    /** Shapes of each park, by id. */
+    /** Shapes of each park, by its place in the picture. */
     const draw = (direction: Direction, renderer = new StructureRenderer(new Container())) => {
       const city = seenFrom(world, new Turn(direction, 8, 8));
       const depth = new DepthOrder();
       depth.update(city);
       renderer.render(city, depth);
-      return ids.map((id) => (renderer.drawn(id)!.body as Graphics).context.instructions.length);
+      return Array.from(city.getStructureMap().iterStructures()).sort((a, b) => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x)
+        .map(({ id }) => (renderer.drawn(id)!.body as Graphics).context);
     };
-    const ids = [place(2, 2)];
+    const shapes = (contexts: ReturnType<typeof draw>) => contexts.map(({ instructions }) => instructions.length);
+    // One alone, then a row, then a large park, whose scene is the same from every side.
+    place(2, 2);
     const renderer = new StructureRenderer(new Container());
-    const alone = draw(0, renderer);
-    ids.push(place(3, 2));
-    expect(draw(0, renderer)[0]).not.toEqual(alone[0]);
-    // Every other place in the block is a grove, which has fewer shapes than any centre.
-    ids.push(place(2, 3), place(3, 3));
-    const centres = ([0, 1, 2, 3] as const).map((direction) => draw(direction)).map((shapes) => shapes.indexOf(Math.max(...shapes)));
-    expect(new Set(centres).size).toBe(1);
+    const [alone] = draw(0, renderer);
+    for (const direction of [1, 2, 3] as const) expect(shapes(draw(direction))).toEqual(shapes([alone]));
+    place(3, 2);
+    const [joined] = draw(0, renderer);
+    expect(joined).not.toBe(alone);
+    place(2, 3);
+    place(3, 3);
+    const large = draw(0, renderer);
+    expect(large[0]).not.toBe(joined);
+    expect(new Set(large).size).toBe(4);
+    for (const direction of [1, 2, 3] as const) expect(shapes(draw(direction))).toEqual(shapes(large));
   });
 
   it('greys every structure in a data view except those it is about', () => {
@@ -388,6 +421,7 @@ describe('StructureRenderer', () => {
       world.getStructureMap().addStructure({ type, footprint: [{ x: at, y: at }], anchor: { x: at, y: at } });
     add('water_tower', 1);
     add('water_tower', 3);
+    add('park', 4);
     add('park', 5);
     const container = new Container();
     const renderer = new StructureRenderer(container);
@@ -395,10 +429,13 @@ describe('StructureRenderer', () => {
     depth.update(world);
     renderer.render(world, depth);
 
-    const [back, front, park] = container.children.filter((c) => c.zIndex !== SHADOW_Z).map((c) => c.zIndex);
+    const [back, front, ...parks] = container.children.filter((c) => c.zIndex !== SHADOW_Z).map((c) => c.zIndex);
     expect([back, front]).toEqual([depth.zIndexAt(1, 1), depth.zIndexAt(3, 3)]);
     expect(front).toBeGreaterThan(back);
-    expect(park).toBe(SHADOW_Z + 1);
+    // Back to front, and all below the light of street lamps.
+    expect(parks[0]).toBeGreaterThan(SHADOW_Z + 1);
+    expect(parks[1]).toBeGreaterThan(parks[0]);
+    expect(parks[1]).toBeLessThan(SHADOW_Z + 2);
     renderer.destroy();
   });
 });

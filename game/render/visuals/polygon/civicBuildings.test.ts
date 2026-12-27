@@ -5,6 +5,8 @@ import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { HOSPITAL } from '../style/buildingColors';
 import { LIGHT, inShade } from '../style/tone';
 import { drawCivicBuilding, formCount, type CivicType } from './civicBuildings';
+import { BLOCK_LOOKS, PARK_LOOKS } from './decorationPlacement';
+import type { ParkGround } from './parkDrawing';
 
 const TYPES: CivicType[] = [
   'power_plant', 'wind_turbine', 'solar_farm', 'nuclear_plant', 'fusion_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school', 'park',
@@ -26,6 +28,33 @@ describe('drawCivicBuilding', () => {
       expect(x / 2 + y).toBeLessThanOrEqual(w * 32 + 0.5);
       expect(y - x / 2).toBeLessThanOrEqual(h * 32 + 0.5);
     }
+  });
+
+  it('keeps every park on its tile and lower than a house, alone, joined and as each quarter of a large one', () => {
+    const joins = Array.from({ length: 16 }, (_, i) => [(i & 1) > 0, (i & 2) > 0, (i & 4) > 0, (i & 8) > 0] as const);
+    const single: ParkGround[] = PARK_LOOKS.flatMap((look) => joins.map((open) => ({ look, joins: open })));
+    const quarters: ParkGround[] = BLOCK_LOOKS.flatMap((look) => [0, 1, 2, 3].flatMap((i) => [false, true].flatMap((dark) => joins.map((open) => {
+      const quarter = { x: i & 1, y: i >> 1 };
+      const [north, east, south, west] = open;
+      return { look, quarter, dark, joins: [north || quarter.y === 1, east || quarter.x === 0, south || quarter.y === 0, west || quarter.x === 1] as const };
+    }))));
+    const drawn = new Set<string>();
+    for (const ground of [...single, ...quarters]) {
+      const kit = drawCivicBuilding('park', 0, 'away', ground);
+      drawn.add(JSON.stringify([ground.look, ground.quarter, kit.shapes.length]));
+      expect(kit.masses).toEqual([]);
+      expect(kit.top).toBeLessThanOrEqual(36);
+      // What is in the middle of a large one is drawn whole by its front quarter.
+      const reach = ground.quarter && ground.quarter.x + ground.quarter.y === 2 ? 1 : 0;
+      for (const { x, y } of kit.shapes.flatMap((s) => s.points)) {
+        expect(x / 32).toBeLessThanOrEqual(1);
+        expect(x / 32).toBeGreaterThanOrEqual(-1);
+        expect(x / 2 + y).toBeLessThanOrEqual(32 + 0.5);
+        expect(y - x / 2).toBeLessThanOrEqual(32 + 0.5);
+        expect(y).toBeGreaterThanOrEqual(-36 - 16 * reach);
+      }
+    }
+    expect(drawn.size).toBeGreaterThanOrEqual(PARK_LOOKS.length + 4 * BLOCK_LOOKS.length);
   });
 
   it('every one is drawn differently, also from behind', () => {
