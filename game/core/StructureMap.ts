@@ -9,8 +9,8 @@ import { isCanonicalFootprintRect } from './buildingFootprint';
 
 /** A city can have one of each; see landmarks.ts. */
 export type LandmarkType = 'botanical_garden' | 'sky_tower';
-/** `power_plant` is the one that burns coal. */
-export type PlantType = 'power_plant';
+/** `power_plant` is the one that burns coal: the first, and for long the only one. */
+export type PlantType = 'power_plant' | 'wind_turbine' | 'solar_farm' | 'nuclear_plant' | 'fusion_plant';
 export type StructureType = PlantType | 'water_tower' | 'police_station' | 'fire_station' | 'hospital' | 'school' | 'park' | 'central_station' | LandmarkType;
 
 export function isStructureType(s: string): s is StructureType {
@@ -18,7 +18,7 @@ export function isStructureType(s: string): s is StructureType {
 }
 
 export function isPowerPlant(s: string): s is PlantType {
-  return s === 'power_plant';
+  return s === 'power_plant' || s === 'wind_turbine' || s === 'solar_farm' || s === 'nuclear_plant' || s === 'fusion_plant';
 }
 
 export function isLandmark(s: string): s is LandmarkType {
@@ -40,7 +40,7 @@ export function landmarksIn(structures: Iterable<Structure>): LandmarkType[] {
 export type Structures = Pick<StructureMap, 'iterStructures'>;
 
 /** Single source of truth for footprint dimensions per structure type.
- *  Power plants are a broad 2×2 industrial block; water towers are a compact 1×1
+ *  Coal plants are a broad 2×2 industrial block, wind turbines take 1×1 and the other plants 3×3; water towers are a compact 1×1
  *  tall tank; police stations are a 2×2 service block; fire stations are a 2×2
  *  service block; hospitals are a 2×2 service block; schools are a 2×2 service block;
  *  parks are a compact 1×1 amenity; central stations are a 2×2 block.
@@ -49,6 +49,7 @@ export function structureFootprintSize(type: StructureType): { w: number; h: num
   switch (type) {
     case 'power_plant':
       return { w: 2, h: 2 };
+    case 'wind_turbine':
     case 'water_tower':
       return { w: 1, h: 1 };
     case 'police_station':
@@ -63,6 +64,9 @@ export function structureFootprintSize(type: StructureType): { w: number; h: num
       return { w: 1, h: 1 };
     case 'central_station':
       return { w: 2, h: 2 };
+    case 'solar_farm':
+    case 'nuclear_plant':
+    case 'fusion_plant':
     case 'botanical_garden':
     case 'sky_tower':
       return { w: 3, h: 3 };

@@ -9,6 +9,7 @@ import { TOOL_KEYS } from '../tools/toolKeys';
 type SpeedTier = 1 | 2 | 3;
 
 export interface KeyboardCallbacks {
+  /** Of tools that share a key, the first. */
   onToolChange: (tool: Tool) => void;
   /** Called before Escape chooses Select. */
   onEscape?: () => void;
@@ -22,7 +23,7 @@ export interface KeyboardCallbacks {
 }
 
 const KEY_TO_TOOL: Record<string, Tool> = {
-  ...Object.fromEntries(Object.values(Tool).map((tool) => [TOOL_KEYS[tool].toLowerCase(), tool])),
+  ...Object.fromEntries(Object.values(Tool).reverse().map((tool) => [TOOL_KEYS[tool].toLowerCase(), tool])),
   Escape: Tool.SELECT,
 };
 
@@ -130,7 +131,8 @@ export class KeyboardHandler {
     if (tool) {
       event.preventDefault();
       if (key === 'Escape') this.callbacks.onEscape?.();
-      this.callbacks.onToolChange(tool);
+      // Holding the key of the plants would run through all of them.
+      if (!event.repeat) this.callbacks.onToolChange(tool);
     }
   };
 

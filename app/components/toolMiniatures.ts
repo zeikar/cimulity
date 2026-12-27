@@ -8,11 +8,13 @@ import { Tool } from '@/game/tools';
 import { BuildingKit, both } from '@/game/render/visuals/polygon/buildingKit';
 import type { Shape, Wall } from '@/game/render/visuals/polygon/buildingKit';
 import { fracToLocal } from '@/game/render/visuals/polygon/massingGeometry';
+import { bladeShapes } from '@/game/render/visuals/polygon/plantBuildings';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  CIVIC_WINDOWS, FIRE, GLASSES, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
-  PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, STACKS, STATION, VENT, WATER_TOWER,
+  CIVIC_WINDOWS, FIRE, FUSION, GLASSES, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
+  NUCLEAR, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
+  STATION, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
 import { EARTH, PAVEMENT, ROAD } from '@/game/render/visuals/style/groundColors';
 import { CONCRETE, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
@@ -125,6 +127,39 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     k.patch(hall.sw, 0, 1, 0, 17, panel);
     k.patch(hall.se, 0, 1, 13, 17, bolt);
     sign(k, hall.sw, 0.5, 8.5, [[3, 8], [-7, -1], [-1, -1], [-3, -8], [7, 1], [1, 1]], bolt);
+  },
+  [Tool.WIND_TURBINE](k) {
+    ground(k, TILE_COLORS.grass);
+    k.round(0.5, 0.5, [[0, 0.09, WIND.mast], [27, 0.05, 0]], WIND.mast, 4);
+    const { x, y } = fracToLocal(0.5, 0.5, 28);
+    for (const { points, color, outline } of bladeShapes(21, 3)) k.poly(points.map((p) => at(x + p.x, y + p.y)), color, outline);
+  },
+  [Tool.SOLAR_FARM](k) {
+    ground(k, SOLAR.gravel);
+    for (const y0 of [0.08, 0.54]) {
+      const P = (x: number, end: number) => fracToLocal(x, y0 + 0.38 * end, 18 - 14 * end);
+      k.poly([fracToLocal(0.94, y0, 0), P(0.94, 0), P(0.94, 1), fracToLocal(0.94, y0 + 0.38, 0)], SOLAR.post);
+      k.poly([P(0.06, 0), P(0.94, 0), P(0.94, 1), P(0.06, 1)], SOLAR.cell, true);
+      for (const x of [0.28, 0.5, 0.72]) k.line([P(x, 0), P(x, 1)], SOLAR.line, 1.4);
+      k.line([P(0.06, 0.5), P(0.94, 0.5)], SOLAR.line, 1.4);
+    }
+  },
+  [Tool.NUCLEAR_PLANT](k) {
+    ground(k, PAVING);
+    const { tower, mouth } = POWER_PLANT;
+    k.round(0.32, 0.32, [[0, 0.27, tower], [17, 0.2, tower], [28, 0.18, tower], [34, 0.2, NUCLEAR.stripe], [40, 0.21, 0]], mouth, 8);
+    k.round(0.68, 0.68, [[0, 0.26, NUCLEAR.wall], [9, 0.26, NUCLEAR.stripe], [13, 0.26, NUCLEAR.dome], [20, 0.22, NUCLEAR.dome], [26, 0.12, NUCLEAR.dome], [28, 0.03, 0]], WHITE, 9);
+  },
+  [Tool.FUSION_PLANT](k) {
+    ground(k, PAVING);
+    k.round(0.5, 0.5, [[0, 0.46, FUSION.hall], [10, 0.46, 0]], FUSION.roof, 12);
+    k.disc(0.5, 0.5, 10, 0.4, FUSION.glow);
+    k.round(0.5, 0.5, [[10, 0.36, FUSION.ringDark], [21, 0.35, 0]], FUSION.ring, 12);
+    for (let i = 0; i < 8; i++) {
+      const [x, y] = [Math.cos(((i + 0.5) * Math.PI) / 4), Math.sin(((i + 0.5) * Math.PI) / 4)];
+      k.line([fracToLocal(0.5 + 0.34 * x, 0.5 + 0.34 * y, 21), fracToLocal(0.5 + 0.18 * x, 0.5 + 0.18 * y, 21)], FUSION.coil, 3);
+    }
+    k.round(0.5, 0.5, [[21, 0.17, FUSION.glow], [28, 0.14, FUSION.core], [33, 0.05, 0]], WHITE, 8);
   },
   [Tool.WATER_TOWER](k) {
     const { leg, tank, tankDark, top } = WATER_TOWER;

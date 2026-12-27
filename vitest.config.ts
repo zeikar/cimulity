@@ -117,6 +117,7 @@ export default defineConfig({
         'game/render/visuals/polygon/buildingKit.ts',
         'game/render/visuals/polygon/streetFront.ts',
         'game/render/visuals/polygon/civicBuildings.ts',
+        'game/render/visuals/polygon/plantBuildings.ts',
         'game/render/visuals/polygon/landmarks.ts',
         'game/render/visuals/polygon/zoneBuildings.ts',
         'game/render/visuals/polygon/zoneLooks.ts',

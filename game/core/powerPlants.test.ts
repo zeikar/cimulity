@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { executeClick, executeDrag } from '../engine/CommandDispatcher';
+import { executeClick, executeDrag, planAction } from '../engine/CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { BLACKOUT_HAPPINESS } from './blackout';
 import { buildingCapacity } from './buildingCapacity';
-import { COAL_OUTPUT, isNearlyShort, isShort, PEOPLE_PER_MW, powerUse } from './powerPlants';
+import { MILESTONES } from './milestones';
+import { COAL_OUTPUT, isNearlyShort, isShort, outputOf, PEOPLE_PER_MW, plantOutput, powerUse } from './powerPlants';
 import { World, ZONE_GROWTH_INTERVAL } from './World';
 import { footprintCells } from './zoneGrowth';
 
@@ -48,6 +49,32 @@ describe('powerUse', () => {
     executeClick(Tool.BULLDOZE, { x: 0, y: 3 }, world);
     executeClick(Tool.BULLDOZE, { x: 20, y: 3 }, world);
     expect(powerUse(world), 'buildings in the dark need none').toEqual({ need: 0, supply: 0 });
+  });
+
+  it('adds up every kind, and a wind turbine makes more the higher it stands, as its plan says on a slope too', () => {
+    const world = new World(24, 24, { regenerate: false });
+    world.setMoney(1_000_000);
+    world.setMilestone(MILESTONES.length - 1);
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 23, y: 5 }, world);
+    const low = plantOutput('wind_turbine', world.getTerrain().getTileElevation(10, 4));
+    executeClick(Tool.WIND_TURBINE, { x: 10, y: 4 }, world);
+    expect(powerUse(world).supply).toBe(low);
+    for (let i = 0; i < 3; i++) executeClick(Tool.TERRAIN_UP, { x: 16, y: 10 }, world);
+    let onSlopes = 0;
+    // The top first: a turbine levels its tile, and would take the hill from under the next one.
+    for (const x of [16, 15, 17, 14, 18, 13, 19]) {
+      const at = { x, y: 10 };
+      const plan = planAction(Tool.WIND_TURBINE, at, at, world);
+      if (plan.reason !== null) continue;
+      if (plan.ground.length > 0) onSlopes++;
+      executeClick(Tool.WIND_TURBINE, at, world);
+      expect(outputOf(world, world.getStructureMap().getStructureAt(x, 10)!)).toBe(plan.output);
+    }
+    expect(onSlopes).toBeGreaterThan(0);
+    const [top] = [...world.getStructureMap().iterStructures()].map((s) => outputOf(world, s)).sort((a, b) => b - a);
+    expect(top).toBeGreaterThan(low);
+    executeClick(Tool.SOLAR_FARM, { x: 0, y: 2 }, world);
+    expect(powerUse(world).supply).toBe(low + 240);
   });
 
   it('is nearly short from nine tenths on, and short only when more is needed than made', () => {

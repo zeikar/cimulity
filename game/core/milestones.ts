@@ -6,7 +6,7 @@
 import { centralStationCount } from './downtown';
 import type { GameMap } from './Map';
 import { touchesRoad } from './roadGraph';
-import { isLandmark, landmarksIn } from './StructureMap';
+import { isLandmark, isPowerPlant, landmarksIn } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 
 export interface Milestone {
@@ -18,13 +18,17 @@ export interface Milestone {
   readonly centralStations?: number;
   /** Least number of landmarks standing to rise to this tier, of either kind. */
   readonly landmarks?: number;
-  /** The next tier waits for all of these. No landmark is among them, or it would wait for both. */
+  /** The next tier waits for all of these. No landmark is among them, or it would wait for both, and no plant but the first: any other kind serves a city as well. */
   readonly unlocks: readonly StructureType[];
 }
 
 /** Index into MILESTONES at which each type unlocks. A Record, so a new StructureType does not compile without a tier. */
 const REQUIRED_MILESTONE: Record<StructureType, number> = {
   power_plant: 0,
+  wind_turbine: 2,
+  solar_farm: 3,
+  nuclear_plant: 4,
+  fusion_plant: 5,
   water_tower: 1,
   police_station: 1,
   fire_station: 1,
@@ -35,6 +39,9 @@ const REQUIRED_MILESTONE: Record<StructureType, number> = {
   botanical_garden: 4,
   sky_tower: 4,
 };
+
+/** What a building counts as where a city needs one of a kind: every plant makes power. */
+const kindOf = (type: StructureType): StructureType => (isPowerPlant(type) ? 'power_plant' : type);
 
 export function requiredMilestone(type: StructureType): number {
   return REQUIRED_MILESTONE[type];
@@ -65,18 +72,22 @@ export const MILESTONES: readonly Milestone[] = [
   { name: 'Megacity', population: 8000, happiness: 0.75, centralStations: 5, landmarks: 1 },
 ].map((tier, index) => ({
   ...tier,
-  unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index && !isLandmark(type)),
+  unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index && !isLandmark(type) && !(isPowerPlant(type) && kindOf(type) !== type)),
 }));
 
 export function isValidMilestone(n: unknown): n is number {
   return Number.isInteger(n) && (n as number) >= 0 && (n as number) < MILESTONES.length;
 }
 
+const kindsOf = (structures: Iterable<Structure>): ReadonlySet<StructureType> => new Set([...structures].map(({ type }) => kindOf(type)));
+
+/** Whether a building like this gives nothing until a road touches it. */
+export const worksThroughRoad = (type: StructureType): boolean => NEEDED_TO_GROW.includes(kindOf(type));
+
 /** Buildings the current tier unlocked that are not standing; the next tier waits for them. Empty at the last tier. */
 export function missingForNext(milestone: number, structures: Iterable<Structure>): StructureType[] {
   if (milestone >= MILESTONES.length - 1) return [];
-  const standing = new Set<StructureType>();
-  for (const s of structures) standing.add(s.type);
+  const standing = kindsOf(structures);
   return MILESTONES[milestone].unlocks.filter((type) => !standing.has(type));
 }
 
@@ -88,15 +99,14 @@ export const NEEDED_TO_GROW: readonly StructureType[] = [...MILESTONES[0].unlock
  * `missingForNext`, because a city of any later tier can lose them again.
  */
 export function missingForGrowth(structures: Iterable<Structure>): StructureType[] {
-  const standing = new Set<StructureType>();
-  for (const s of structures) standing.add(s.type);
+  const standing = kindsOf(structures);
   return NEEDED_TO_GROW.filter((type) => !standing.has(type));
 }
 
 /** Those of the same buildings that stand but do nothing, because no road touches any of their kind. They still count for the next tier. */
 export function offRoad(map: GameMap, structures: readonly Structure[]): StructureType[] {
   return NEEDED_TO_GROW.filter((type) => {
-    const standing = structures.filter((s) => s.type === type);
+    const standing = structures.filter((s) => kindOf(s.type) === type);
     return standing.length > 0 && !standing.some(({ footprint }) => touchesRoad(map, footprint));
   });
 }

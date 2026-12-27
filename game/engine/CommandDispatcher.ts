@@ -17,8 +17,8 @@ import { BRIDGE_COST, BRIDGE_UPKEEP, ROAD_COST, ROAD_UPKEEP, RAIL_COST, ZONE_COS
 import { centralStationCount, centralStations } from '../core/downtown';
 import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
-import { NEEDED_TO_GROW } from '../core/milestones';
-import { plantOutput } from '../core/powerPlants';
+import { worksThroughRoad } from '../core/milestones';
+import { plantHarmRadius, plantOutput } from '../core/powerPlants';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
@@ -60,6 +60,10 @@ function pathForTool(
     case Tool.PARK:
       return rectDragPath(start, end);
     case Tool.POWER_PLANT:
+    case Tool.WIND_TURBINE:
+    case Tool.SOLAR_FARM:
+    case Tool.NUCLEAR_PLANT:
+    case Tool.FUSION_PLANT:
     case Tool.WATER_TOWER:
     case Tool.POLICE_STATION:
     case Tool.FIRE_STATION:
@@ -103,9 +107,9 @@ function commandCost(cmd: ToolCommand, world: World): number {
   return BULLDOZE_COST;
 }
 
-/** Parks and stations raise land value themselves, the Botanical Garden through every park. */
+/** Parks and stations raise land value themselves, the Botanical Garden through every park; some plants lower it. */
 function changesLandValue(type: StructureType): boolean {
-  return type === 'park' || type === 'central_station' || type === 'botanical_garden';
+  return type === 'park' || type === 'central_station' || type === 'botanical_garden' || plantHarmRadius(type) > 0;
 }
 
 function tileKey(x: number, y: number): string {
@@ -501,6 +505,11 @@ function shoreChanges(ground: readonly VertexWrite[], reshaped: readonly TileCoo
   return { toWater: changing.filter(willBeWater), toLand: changing.filter((tile) => !willBeWater(tile)) };
 }
 
+/** Of the ground under a building at `anchor`, once it is flat. */
+function heightAfter(ground: readonly VertexWrite[], { x, y }: TileCoord, world: World): number {
+  return ground.find(({ vx, vy }) => vx === x && vy === y)?.height ?? world.getTerrain().getVertexHeight(x, y);
+}
+
 /** Why a path gives no commands. */
 function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], refusals: readonly Refusal[], world: World): ActionPlan['reason'] {
   const map = world.getMap();
@@ -621,7 +630,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
   if (footprint !== null && isStructureType(tool)) {
     // The path is the anchor alone, and one refused cell refuses the whole building.
     preview = { ...preview, pathTiles: footprint, rejected: preview.rejected.length > 0 ? footprint : [] };
-    offRoad = NEEDED_TO_GROW.includes(tool) && !touchesRoad(world.getMap(), footprint);
+    offRoad = worksThroughRoad(tool) && !touchesRoad(world.getMap(), footprint);
   }
   const groundwork = commands.filter((c) => c.kind === 'vertex-edit');
   const ground = groundwork.flatMap((c) => c.writes);
@@ -670,7 +679,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
     offRoad,
-    output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool) : null,
+    output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool, heightAfter(ground, tiles[0], world)) : null,
     leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep, world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),

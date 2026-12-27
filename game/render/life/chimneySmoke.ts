@@ -1,5 +1,5 @@
 /**
- * Smoke from factories at work and steam from the power plants. A factory that is dark, abandoned or without a single
+ * Smoke from factories at work and steam from the coal and nuclear plants. A factory that is dark, abandoned or without a single
  * worker has none, so the smoke says something about it. Nothing is remembered: the puffs follow from the clock.
  */
 
@@ -80,7 +80,7 @@ export function smokingChimneys(world: CityView, depth: DepthOrder, view: View):
   };
   // First, so the few big ones never fall to the cap.
   for (const { type, id, anchor } of world.getStructureMap().iterStructures()) {
-    if (type === 'power_plant') add(anchor, id, chimneysOf(type, () => drawCivicBuilding(type, id, 'away')));
+    if (type === 'power_plant' || type === 'nuclear_plant') add(anchor, id, chimneysOf(type, () => drawCivicBuilding(type, id, 'away')));
   }
   // The flows name cells of core.
   const employment = employmentOf(coreOf(world));

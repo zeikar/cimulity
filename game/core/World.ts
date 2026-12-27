@@ -157,6 +157,11 @@ export const BULLDOZE_COST = 2;
  * least while a building has no power, so that a blackout can always be repaired; see the settlement in `World.tick`.
  */
 export const POWER_PLANT_COST = 1000;
+/** Cost to place one of the plants that a city can do without. Per MW they are dearer than coal: what they save is land value or land. */
+export const WIND_TURBINE_COST = 500;
+export const SOLAR_FARM_COST = 4000;
+export const NUCLEAR_PLANT_COST = 40_000;
+export const FUSION_PLANT_COST = 400_000;
 /**
  * Cost to place a water tower (1×1). It and the four 2×2 services below unlock together at
  * Village (milestones.ts) and share one price. A Village's 60 residents pay 1,800/month in
@@ -208,6 +213,11 @@ export const SETTLEMENT_RESERVE = 3000;
  * fully paid again.
  */
 export const POWER_PLANT_UPKEEP = 200;
+/** Monthly upkeep of the other plants: less than the ratio above, because nobody needs them. */
+export const WIND_TURBINE_UPKEEP = 20;
+export const SOLAR_FARM_UPKEEP = 150;
+export const NUCLEAR_PLANT_UPKEEP = 1500;
+export const FUSION_PLANT_UPKEEP = 4000;
 /** Monthly upkeep for a water tower: WATER_TOWER_COST=800 / 5. */
 export const WATER_TOWER_UPKEEP = 160;
 /** Monthly upkeep for a police station: POLICE_STATION_COST=800 / 5. */
@@ -254,6 +264,14 @@ export function structureCost(type: StructureType, centralStations: number, land
   switch (type) {
     case 'power_plant':
       return POWER_PLANT_COST;
+    case 'wind_turbine':
+      return WIND_TURBINE_COST;
+    case 'solar_farm':
+      return SOLAR_FARM_COST;
+    case 'nuclear_plant':
+      return NUCLEAR_PLANT_COST;
+    case 'fusion_plant':
+      return FUSION_PLANT_COST;
     case 'water_tower':
       return WATER_TOWER_COST;
     case 'police_station':
@@ -297,6 +315,14 @@ export function structureUpkeep(type: StructureType): number {
   switch (type) {
     case 'power_plant':
       return POWER_PLANT_UPKEEP;
+    case 'wind_turbine':
+      return WIND_TURBINE_UPKEEP;
+    case 'solar_farm':
+      return SOLAR_FARM_UPKEEP;
+    case 'nuclear_plant':
+      return NUCLEAR_PLANT_UPKEEP;
+    case 'fusion_plant':
+      return FUSION_PLANT_UPKEEP;
     case 'water_tower':
       return WATER_TOWER_UPKEEP;
     case 'police_station':

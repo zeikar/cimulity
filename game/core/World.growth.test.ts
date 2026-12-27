@@ -114,8 +114,8 @@ const SERVED_I = { x: 5, y: 1 };
  * SERVED_C / SERVED_I (frontage 'S', road to the south at y=2) and leave all
  * gating to this single served layout.
  *
- * Layout on a ≥12×6 world: a road ROW at y=2; a power plant and water tower
- * hung off road spurs; all four 2×2 stations one row below the road (y=3); a
+ * Layout on a ≥12×6 world: a road ROW at y=2; a power plant beside it and a water
+ * tower on a road spur; all four 2×2 stations one row below the road (y=3); a
  * park near the R anchor (default (3,0), directly north) for the final land-value boost.
  * Recomputes power/water/coverage/land value before returning, and asserts the
  * cluster is powered, watered, covered, and supports level 5.
@@ -135,15 +135,15 @@ function seedServedCluster(world: World, park: { x: number; y: number } = { x: S
   map.setTile(SERVED_I.x, SERVED_I.y, createTile(SERVED_I.x, SERVED_I.y, TileType.ZONE_INDUSTRIAL));
   // Road row beneath the cluster (cluster is frontage 'S' onto this road).
   for (let x = 0; x < W; x++) map.setTile(x, 2, createTile(x, 2, TileType.ROAD));
-  // Power: plant at (0,3)-(1,4); cell (0,3) adj road (0,2) → powers the road row.
-  seedPower(world, 0, 3);
+  // Power: plant at (9,3)-(10,4); cell (9,3) adj road (9,2) → powers the road row, too far from R to take land value.
+  seedPower(world, 9, 3);
   // Water: road spur (W-1,1) up from the road row, tower at (W-1,0) feeding it,
   // so the watered road row reaches every cluster cell adjacent to it.
   map.setTile(W - 1, 1, createTile(W - 1, 1, TileType.ROAD));
   seedWater(world, W - 1, 0); // tower (W-1,0) adj road (W-1,1) → waters spur → road row
   // Four services adjacent to the road row → coverage chains to the cluster anchors.
   seedPolice(world, 7, 3);
-  seedFire(world, 9, 3);
+  seedFire(world, 0, 3);
   seedHospital(world, 0, 0);
   seedSchool(world, 7, 0);
   // Park near the R anchor for the additive land-value boost.
@@ -2264,7 +2264,7 @@ function seedCongestionSeamFixture(world: World, probeLevel: number): {
     structureRect: { x: 15, y: 1, w: 2, h: 1 },
   })).toBe(true);
 
-  seedPower(world, 0, 3); // plant (0,3)-(1,4); (0,3) adj road (0,2) → powers the road row
+  seedPower(world, 10, 3); // plant (10,3)-(11,4); (10,3) adj road (10,2) → powers the road row, too far from the probe to take land value
   seedWater(world, W - 1, 0); // tower (W-1,0) adj spur (W-1,1) → waters the whole road row
   // Stations hang off the road row east of the probe. Police/fire nearest seed is (20,2),
   // 15 road hops from the probe's frontage (5,2) → round(255·(1−15/SERVICE_RANGE_TILES))

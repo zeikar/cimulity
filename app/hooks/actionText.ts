@@ -225,7 +225,7 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
   }
   // The description has the price of a building or of one tile, but not that of the ground.
   if (groundCost === 0 && left === '' && ((group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
-  if (group === 'Buildings' && tool !== Tool.PARK) return `${name} ${priceText(cost, upkeep, earth)}.${left}${gain}${offRoad ? ` ${OFF_ROAD}` : ''}${isLandmark(tool) ? ` ${TOOL_INFO[tool].effect!(city)}` : ''}`;
+  if (isPlaced(tool)) return `${name} ${priceText(cost, upkeep, earth)}.${left}${gain}${offRoad ? ` ${OFF_ROAD}` : ''}${isLandmark(tool) ? ` ${TOOL_INFO[tool].effect!(city)}` : ''}`;
   if (sloped > 0) {
     // Two lines at 390 px have no room for the size of the box. The red on the map says where the slopes are.
     return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'} empty.`;
@@ -275,7 +275,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
 }
 
 /** A building that a tap places, and not a drag. */
-const isPlaced = (tool: Tool) => TOOL_INFO[tool].group === 'Buildings' && tool !== Tool.PARK;
+const isPlaced = (tool: Tool) => ['Buildings', 'Power'].includes(TOOL_INFO[tool].group) && tool !== Tool.PARK;
 
 /** Two fingers move the map with every tool, but only where one finger builds is it hard to guess. */
 function touchHint(tool: Tool): string {

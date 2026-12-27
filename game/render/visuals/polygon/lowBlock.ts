@@ -25,7 +25,37 @@ const SIGNS: Record<Exclude<StructureType, 'park'>, Sign> = {
     { points: ring(13), light: true },
     { points: [[-1.6, -10], [1.6, -10], [1.6, 0], [8, 3], [6.6, 5.8], [-1.6, 2]] },
   ],
+  // A bolt, for the plant that a city starts with.
   power_plant: [{ points: [[5, -16], [-9, 2], [-1.5, 2], [-5, 16], [9, -3], [1.5, -3]] }],
+  // Three blades on a mast.
+  wind_turbine: [
+    { points: [[-1.3, 0], [1.3, 0], [1.8, 13], [-1.8, 13]] },
+    ...[-90, 30, 150].map((angle) => { const a = (angle * Math.PI) / 180; const at = (r: number, side: number) => [r * Math.cos(a) - side * Math.sin(a), r * Math.sin(a) + side * Math.cos(a) - 2] as const; return { points: [at(0, -1.2), at(4, -2.2), at(13, 0), at(0, 1.2)] }; }),
+  ],
+  // The sun over a panel.
+  solar_farm: [
+    { points: ring(7).map(([x, y]) => [x, y - 11] as const) },
+    ...[180, 225, 270, 315, 360].map((angle) => { const a = (angle * Math.PI) / 180; const at = (r: number, side: number) => [r * Math.cos(a) - side * Math.sin(a), r * Math.sin(a) + side * Math.cos(a) - 11] as const; return { points: [at(9.5, -1.4), at(14.5, -1.4), at(14.5, 1.4), at(9.5, 1.4)] }; }),
+    { points: [[-15, 2], [15, 2], [20, 17], [-20, 17]] },
+    { points: [[-18, 8.5], [18, 8.5], [18.5, 10.5], [-18.5, 10.5]], light: true },
+    { points: [[-6, 2], [-4.5, 2], [-5.8, 17], [-7.8, 17]], light: true },
+    { points: [[4.5, 2], [6, 2], [7.8, 17], [5.8, 17]], light: true },
+  ],
+  nuclear_plant: [
+    { points: ring(20) },
+    { points: ring(17), light: true },
+    { points: ring(3.2) },
+    ...[-90, 30, 150].map((angle) => { const a = (angle * Math.PI) / 180, half = Math.PI / 6; return { points: [...ring(14.5, a - half, a + half + 0.05, 9), ...[...ring(5.2, a - half, a + half + 0.05, 9)].reverse()] }; }),
+  ],
+  // An atom.
+  fusion_plant: [
+    ...[0, 60, 120].flatMap((angle) => {
+      const a = (angle * Math.PI) / 180, orbit = (rx: number, ry: number) => ring(1, 0, 2 * Math.PI, 28).map(([x, y]) => [x * rx * Math.cos(a) - y * ry * Math.sin(a), x * rx * Math.sin(a) + y * ry * Math.cos(a)] as const);
+      const outer = orbit(20, 8.5), inner = orbit(17.6, 6.1);
+      return outer.map((from, i) => { const j = (i + 1) % outer.length; return { points: [from, outer[j], inner[j], inner[i]] }; });
+    }),
+    { points: ring(4.2) },
+  ],
   water_tower: [{ points: [[0, -11], ...ring(6.2, -0.35, Math.PI + 0.35, 12).map(([x, y]) => [x, y + 3] as const)] }],
   hospital: [{ points: [[-4, -13], [4, -13], [4, -4], [13, -4], [13, 4], [4, 4], [4, 13], [-4, 13], [-4, 4], [-13, 4], [-13, -4], [-4, -4]] }],
   // A badge with a star.

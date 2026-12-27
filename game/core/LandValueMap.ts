@@ -16,7 +16,9 @@
  *                         distance-weighted congestion among ROAD tiles within radius 6).
  *   - shop proximity     (additive +WORKPLACE_EFFECT_MAX = 0.10) and industry proximity
  *                        (subtractive, the same), Chebyshev distance to the nearest building of
- *                         that kind within radius 4; 0 on commercial and industrial zone tiles.
+ *                         that kind within radius 4; 0 on commercial and industrial zone tiles. A coal or
+ *                        nuclear plant harms as industry does, as far as plantHarmRadius says; the
+ *                        stronger of the two counts, never a sum.
  *   Final: clamp(0.40 * road + 0.10 * diversity + 0.50 * service + 0.25 * amenity + 0.10 * shop
  *                − 0.20 * congestion − 0.10 * industry, 0, 1).
  *   The two subtractive terms are the losses. The abandonment sweep reads the value before them.
@@ -37,6 +39,7 @@ import type { BuildingType } from './Building';
 import { lotBboxOf } from './buildingFootprint';
 import type { Rect } from './buildingFootprint';
 import { CENTRAL_STATION_RADIUS } from './downtown';
+import { plantHarmRadius } from './powerPlants';
 import { TileType, isZoneType } from './Tile';
 
 const ROAD_RADIUS = 6;
@@ -105,6 +108,16 @@ export function workplaceScores(lots: Iterable<Rect>, w: number, h: number): Flo
   return scores;
 }
 
+/** The same of the plants that harm, each as far as plantHarmRadius says. */
+export function plantHarmScores(structures: Iterable<Structure>, w: number, h: number): Float32Array {
+  const scores = new Float32Array(w * h);
+  for (const { type, footprint } of structures) {
+    const radius = plantHarmRadius(type);
+    if (radius > 0) spread(scores, lotBboxOf(footprint), radius, w, h);
+  }
+  return scores;
+}
+
 /** How far every park of a city with these structures reaches. */
 export function parkRadius(structures: Iterable<Structure>): number {
   for (const { type } of structures) if (type === 'botanical_garden') return GARDEN_PARK_RADIUS;
@@ -135,6 +148,7 @@ export class LandValueMap {
   private readonly values: Float32Array;
   private readonly congestionPenalties: Float32Array;
   private readonly industryLosses: Float32Array;
+  private readonly plantLosses: Float32Array;
   private readonly shopGains: Float32Array;
   private readonly amenityGains: Float32Array;
   private readonly waterGains: Float32Array;
@@ -146,6 +160,7 @@ export class LandValueMap {
     this.values = new Float32Array(width * height);
     this.congestionPenalties = new Float32Array(width * height);
     this.industryLosses = new Float32Array(width * height);
+    this.plantLosses = new Float32Array(width * height);
     this.shopGains = new Float32Array(width * height);
     this.amenityGains = new Float32Array(width * height);
     this.waterGains = new Float32Array(width * height);
@@ -227,6 +242,7 @@ export class LandValueMap {
 
     const shopScores = workplaceScores(workplaceLots(map, 'commercial'), w, h);
     const industryScores = workplaceScores(workplaceLots(map, 'industrial'), w, h);
+    const plantScores = plantHarmScores(structures.iterStructures(), w, h);
 
     // Stage 2: zone-mix diversity score per tile.
     // Count distinct zone types within 3×3 neighbourhood, divide by 3.
@@ -258,7 +274,8 @@ export class LandValueMap {
         const type = map.getTile(tx, ty)?.type;
         const forHomes = type !== TileType.ZONE_COMMERCIAL && type !== TileType.ZONE_INDUSTRIAL;
         const shop = forHomes ? WORKPLACE_EFFECT_MAX * shopScores[ty * w + tx] : 0;
-        const industry = forHomes ? WORKPLACE_EFFECT_MAX * industryScores[ty * w + tx] : 0;
+        const byPlant = plantScores[ty * w + tx] > industryScores[ty * w + tx];
+        const harm = forHomes ? WORKPLACE_EFFECT_MAX * Math.max(industryScores[ty * w + tx], plantScores[ty * w + tx]) : 0;
 
         const amenity = PARK_BOOST_MAX * Math.max(amenities[ty * w + tx], shores[ty * w + tx]);
         const base = ROAD_WEIGHT * roadScore + DIVERSITY_WEIGHT * diversityScore + SERVICE_WEIGHT * serviceScore + amenity + shop;
@@ -269,10 +286,11 @@ export class LandValueMap {
         // absorbs part (or all) of a nominal term, and only the remainder is real.
         const beforeLosses = clamp01(base);
         const afterTraffic = clamp01(congested);
-        const combined = clamp01(congested - industry);
+        const combined = clamp01(congested - harm);
         this.values[ty * w + tx] = combined;
         this.congestionPenalties[ty * w + tx] = beforeLosses - afterTraffic;
-        this.industryLosses[ty * w + tx] = afterTraffic - combined;
+        this.industryLosses[ty * w + tx] = byPlant ? 0 : afterTraffic - combined;
+        this.plantLosses[ty * w + tx] = byPlant ? afterTraffic - combined : 0;
         this.shopGains[ty * w + tx] = beforeLosses - clamp01(base - shop);
         this.amenityGains[ty * w + tx] = amenity;
         this.waterGains[ty * w + tx] = beforeLosses - clamp01(base - byWater);
@@ -308,11 +326,17 @@ export class LandValueMap {
 
   /**
    * The land-value points that nearby industry actually takes at (x, y), after traffic has taken
-   * its own. The applied loss, like getCongestionPenalty, and 0 out of bounds.
+   * its own; 0 where a plant takes more. The applied loss, like getCongestionPenalty, and 0 out of bounds.
    */
   getIndustryLoss(x: number, y: number): number {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
     return this.industryLosses[y * this.width + x];
+  }
+
+  /** The same of a coal or nuclear plant, where it takes more than industry does. */
+  getPlantLoss(x: number, y: number): number {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return 0;
+    return this.plantLosses[y * this.width + x];
   }
 
   /** The land-value points that nearby shops actually add at (x, y), before any loss. 0 out of bounds. */
@@ -335,7 +359,7 @@ export class LandValueMap {
 
   /**
    * Returns the land value at (x, y) with the congestion and industry terms REMOVED — the value
-   * the abandonment sweep reads. Why the sweep must not read the losses is documented
+   * the abandonment sweep reads. The harm of plants is not in it either. Why the sweep must not read the losses is documented
    * once at the sweep in World.tick; do not restate it here.
    *
    * Stored separately rather than derived as the sum of `getValue(x, y)` and the two losses:

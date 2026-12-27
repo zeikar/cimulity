@@ -10,7 +10,7 @@
 import type { World } from '../../core/World';
 import type { Building } from '../../core/Building';
 import { hasPowerBeside, isBuildingPowered } from '../../core/PowerMap';
-import { structureFootprintSize, type StructureType } from '../../core/StructureMap';
+import { isPowerPlant, structureFootprintSize, type StructureType } from '../../core/StructureMap';
 import { TileType } from '../../core/Tile';
 import { createRng } from '../../core/prng';
 import type { ScreenCoord } from '../../types/coordinates';
@@ -88,7 +88,7 @@ export function pavementsOf(world: World): Pavements {
       if (building !== null) return building.abandoned || !isBuildingPowered(building, power) ? null : appealOf(building);
       const structure = structures.getStructureAt(x, y);
       if (structure === null) return 0;
-      const isLit = structure.type === 'power_plant' || hasPowerBeside(power, { ...structure.anchor, ...structureFootprintSize(structure.type) });
+      const isLit = isPowerPlant(structure.type) || hasPowerBeside(power, { ...structure.anchor, ...structureFootprintSize(structure.type) });
       // Nobody needs light in a park.
       return isLit || structure.type === 'park' ? PLACES[structure.type] ?? OTHER_PLACE : null;
     },

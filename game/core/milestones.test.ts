@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { LANDMARKS } from './landmarks';
-import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone } from './milestones';
+import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone, worksThroughRoad } from './milestones';
 import { TileType } from './Tile';
-import { isLandmark, isStructureType } from './StructureMap';
+import { isLandmark, isPowerPlant, isStructureType } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 
 const ALL_TYPES = (Object.values(TileType) as string[]).filter(isStructureType).filter((type) => !isLandmark(type));
+/** Everything but `missing`, of plants every kind. */
+const without = (missing: StructureType) => ALL_TYPES.filter((type) => type !== missing && !(missing === 'power_plant' && isPowerPlant(type)));
 const LAST = MILESTONES.length - 1;
 const HAPPY = 1;
 
@@ -14,9 +16,10 @@ function standing(types: readonly StructureType[]): Structure[] {
 }
 
 describe('MILESTONES', () => {
-  it('unlocks every StructureType in exactly one tier, but no landmark', () => {
-    expect(MILESTONES.flatMap((m) => m.unlocks).sort()).toEqual([...ALL_TYPES].sort());
-    for (const type of ALL_TYPES) expect(MILESTONES[requiredMilestone(type)].unlocks).toContain(type);
+  it('unlocks every StructureType in exactly one tier, but no landmark and no plant after the first', () => {
+    const needed = ALL_TYPES.filter((type) => !isPowerPlant(type) || type === 'power_plant');
+    expect(MILESTONES.flatMap((m) => m.unlocks).sort()).toEqual([...needed].sort());
+    for (const type of needed) expect(MILESTONES[requiredMilestone(type)].unlocks).toContain(type);
     // The next tier would wait for both.
     for (const type of LANDMARKS) expect(requiredMilestone(type)).toBe(METROPOLIS);
   });
@@ -38,7 +41,7 @@ describe('nextMilestone', () => {
   it('does not rise while any one building the tier unlocked is missing', () => {
     for (let tier = 0; tier < LAST; tier++) {
       for (const missing of MILESTONES[tier].unlocks) {
-        const built = standing(ALL_TYPES.filter((type) => type !== missing));
+        const built = standing(without(missing));
         expect(nextMilestone(tier, 1_000_000, HAPPY, built)).toBe(tier);
       }
     }
@@ -88,7 +91,16 @@ describe('missingForGrowth', () => {
     const needed: StructureType[] = ['power_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school'];
     expect(missingForGrowth(standing(needed))).toEqual([]);
     expect(missingForGrowth([])).toEqual(needed);
-    for (const missing of needed) expect(missingForGrowth(standing(ALL_TYPES.filter((type) => type !== missing)))).toEqual([missing]);
+    for (const missing of needed) expect(missingForGrowth(standing(without(missing)))).toEqual([missing]);
+  });
+
+  it('takes any plant for the power plant, here and for the next tier, and it needs a road as that one does', () => {
+    for (const plant of ALL_TYPES.filter(isPowerPlant)) {
+      expect(missingForGrowth(standing([plant]))).not.toContain('power_plant');
+      expect(missingForNext(0, standing([plant]))).toEqual([]);
+      expect(worksThroughRoad(plant)).toBe(true);
+    }
+    expect((['park', 'central_station', 'sky_tower'] as const).map(worksThroughRoad)).toEqual([false, false, false]);
   });
 });
 

@@ -22,6 +22,7 @@ import { PointerHandler } from '../input/PointerHandler';
 import { CameraController } from '../input/CameraController';
 import { ToolManager } from '../input/ToolManager';
 import { Tool } from '../tools/Tool';
+import { plantForKey } from '../tools/toolKeys';
 import { KeyboardHandler } from '../input/KeyboardHandler';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import type { ActionPlan } from './CommandDispatcher';
@@ -58,7 +59,7 @@ import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
 import { NO_LANDMARK_PROGRESS, landmarkProgress } from '../core/landmarks';
 import type { LandmarkProgress } from '../core/landmarks';
-import { isLandmark, isStructureType, landmarksIn } from '../core/StructureMap';
+import { isLandmark, isPowerPlant, isStructureType, landmarksIn } from '../core/StructureMap';
 import type { LandmarkType, StructureType } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
 
@@ -71,6 +72,10 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.TERRAIN_UP]: 0x6dd06d,
   [Tool.TERRAIN_DOWN]: 0x6db0e0,
   [Tool.POWER_PLANT]: TILE_COLORS['power_plant'],
+  [Tool.WIND_TURBINE]: TILE_COLORS['wind_turbine'],
+  [Tool.SOLAR_FARM]: TILE_COLORS['solar_farm'],
+  [Tool.NUCLEAR_PLANT]: TILE_COLORS['nuclear_plant'],
+  [Tool.FUSION_PLANT]: TILE_COLORS['fusion_plant'],
   [Tool.WATER_TOWER]: TILE_COLORS['water_tower'],
   [Tool.POLICE_STATION]: TILE_COLORS['police_station'],
   [Tool.FIRE_STATION]: TILE_COLORS['fire_station'],
@@ -173,6 +178,10 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
   [Tool.TERRAIN_DOWN]: 'place',
   [Tool.TERRAIN_LEVEL]: 'place',
   [Tool.POWER_PLANT]: 'structure',
+  [Tool.WIND_TURBINE]: 'structure',
+  [Tool.SOLAR_FARM]: 'structure',
+  [Tool.NUCLEAR_PLANT]: 'structure',
+  [Tool.FUSION_PLANT]: 'structure',
   [Tool.WATER_TOWER]: 'structure',
   [Tool.POLICE_STATION]: 'structure',
   [Tool.FIRE_STATION]: 'structure',
@@ -408,6 +417,8 @@ export class GameSession {
   /** Not saved: a city that is loaded with one has it, and says nothing. */
   private hasSkyscraper = false;
   private cityNotes: CityNotes | null = null;
+  /** The one last in hand, for its key. */
+  private lastPlant: Tool = Tool.POWER_PLANT;
 
   constructor(callbacks: GameSessionCallbacks) {
     this.callbacks = callbacks;
@@ -417,6 +428,7 @@ export class GameSession {
     // React hands back a tool chosen by keyboard, and by then a drag with it may have begun.
     if (tool === this.toolManager.getCurrentTool()) return;
     this.toolManager.setTool(tool);
+    if (isPowerPlant(tool)) this.lastPlant = tool;
     this.deckHold.forget();
     this.pixiApp?.setGrid(gridFor(tool));
     this.pointerHandler?.dropAction();
@@ -794,7 +806,8 @@ export class GameSession {
     // Attach keyboard FIRST so early key presses during async Pixi init are captured.
     // GameSession.setSpeedMultiplier/togglePaused queue when gameLoop is still null.
     const keyboardHandler = new KeyboardHandler({
-      onToolChange: (tool) => {
+      onToolChange: (key) => {
+        const tool = isPowerPlant(key) ? plantForKey(this.toolManager.getCurrentTool(), this.lastPlant, this.world?.getMilestone() ?? 0) : key;
         this.setTool(tool);
         this.callbacks.onToolChange?.(tool);
       },

@@ -2230,7 +2230,9 @@ describe('planAction reasons', () => {
     for (const tool of Object.values(Tool).filter((tool) => isStructureType(tool) && tool !== Tool.PARK)) {
       const world = makeWorld(16);
       world.setMoney(1_000_000);
+      // Afterwards, because that sets the tier too.
       earnLandmarks(world, 0, 8);
+      unlocked(world);
       expect(planAction(tool, at, { x: 6, y: 6 }, world)).toMatchObject({ tiles: 1, changes: 1 });
       executeDrag(tool, at, { x: 6, y: 6 }, world);
       expect(world.getStructureMap().getAllStructures().filter(({ type }) => type !== 'park').map((s) => s.anchor), tool).toEqual([at]);
@@ -2379,10 +2381,10 @@ describe('Rail', () => {
 });
 
 describe('planAction agrees with what then happens', () => {
-  it('over 3,000 random clicks and drags with random money', () => {
+  it('over 3,600 random clicks and drags with random money', () => {
     const size = 24;
     const world = unlocked(new World(size, size));
-    const next = createRng(6);
+    const next = createRng(7);
     const pick = (n: number) => Math.floor(next() * n);
     // This city earns no landmark; landmarks.test.ts places them.
     const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT && !isLandmark(tool));
@@ -2392,7 +2394,7 @@ describe('planAction agrees with what then happens', () => {
     const waterTiles = () => [...world.getMap().iterateTiles()].filter(({ x, y }) => world.isWater(x, y)).map(({ x, y }) => `${x},${y}`);
     let removed = 0, drowned = 0, drained = 0;
 
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < 3600; i++) {
       const tool = tools[pick(tools.length)];
       const start = { x: pick(size), y: pick(size) };
       const end = i % 2 === 0 ? start : { x: Math.min(size - 1, start.x + pick(5)), y: Math.min(size - 1, start.y + pick(5)) };
@@ -2442,7 +2444,7 @@ describe('planAction agrees with what then happens', () => {
     expect(removed).toBeGreaterThan(20);
     expect(Math.min(drowned, drained)).toBeGreaterThan(100);
     expect([...landPrices].sort((a, b) => a - b)).toEqual([...new Set(TERRAIN_COST)]);
-    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'lone', 'no-way'].sort());
+    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'lone', 'no-way', 'branch'].sort());
   });
 
   it('says which land a terrain tool drowns and which water it fills, and nothing when it is refused', () => {
@@ -2630,10 +2632,8 @@ describe('placed buildings on cleared ground', () => {
   it.each(Object.values(Tool).filter((tool) => isStructureType(tool)))('%s stands where a building was just bulldozed, saves, loads and stays', (type) => {
     const world = makeWorld(16);
     if (!isStructureType(type)) throw new Error('unreachable');
-    if (isLandmark(type)) {
-      world.setMoney(1_000_000);
-      earnLandmarks(world, 0, 8);
-    }
+    world.setMoney(1_000_000);
+    if (isLandmark(type)) earnLandmarks(world, 0, 8);
     const { w, h } = structureFootprintSize(type);
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 2 }, { x: 3, y: 3 }, world);
     executeDrag(Tool.BULLDOZE, { x: 2, y: 2 }, { x: 3, y: 3 }, world);

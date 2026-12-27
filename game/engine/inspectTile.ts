@@ -30,7 +30,7 @@ import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
 import { JOINED_MAX_TILES } from '../core/growthConstants';
 import { hasPowerBeside, isBuildingPowered } from '../core/PowerMap';
-import { isShort, plantOutput, powerUse } from '../core/powerPlants';
+import { isShort, outputOf, powerUse } from '../core/powerPlants';
 import type { PowerUse } from '../core/powerPlants';
 import { isBuildingWatered } from '../core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
@@ -70,7 +70,7 @@ export type EmptyZoneState = 'road' | 'power' | 'slope' | 'shortage' | 'demand' 
  * Readout for the SELECT-tool panel.
  *
  * WHICH CELL a field describes depends on its kind, mirroring the split World.tick gates on.
- * The GRADED fields (`landValue`, `congestionPenalty`, `industryLoss`, `shopGain`, `waterGain`, `amenityGain`, and the four
+ * The GRADED fields (`landValue`, `congestionPenalty`, `industryLoss`, `plantLoss`, `shopGain`, `waterGain`, `amenityGain`, and the four
  * `*Coverage` / `*Covered` pairs) are read at the STREET CORNER of the building (`doorOf`) when one occupies the tile,
  * because that is the cell the growth gates evaluate, and at the clicked cell otherwise. `powered` / `watered`
  * do NOT follow that rule: a building has them if any footprint cell does, everything else
@@ -104,6 +104,8 @@ export interface TileInfo {
   readonly congestionPenalty: number;
   /** Land value that nearby industry takes, and that nearby shops add; same unit, 0 on commercial and industrial zones. */
   readonly industryLoss: number;
+  /** The same of a coal or nuclear plant; only the stronger of the two takes any. */
+  readonly plantLoss: number;
   readonly shopGain: number;
   /** Land value that water nearby adds to what parks and stations give. */
   readonly waterGain: number;
@@ -270,6 +272,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     landValue: world.getLandValue().getValue(gradedCoord.x, gradedCoord.y),
     congestionPenalty: world.getLandValue().getCongestionPenalty(gradedCoord.x, gradedCoord.y),
     industryLoss: world.getLandValue().getIndustryLoss(gradedCoord.x, gradedCoord.y),
+    plantLoss: world.getLandValue().getPlantLoss(gradedCoord.x, gradedCoord.y),
     shopGain: world.getLandValue().getShopGain(gradedCoord.x, gradedCoord.y),
     waterGain: world.getLandValue().getWaterGain(gradedCoord.x, gradedCoord.y),
     amenityGain: world.getLandValue().getAmenityGain(gradedCoord.x, gradedCoord.y),
@@ -279,7 +282,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: plantOutput(structure.type), city: powerUse(world) } : null } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null } : null,
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

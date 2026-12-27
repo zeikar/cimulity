@@ -9,6 +9,7 @@ import { inShade } from '../style/tone';
 import { BuildingKit, both, wallPx, type Side, type Wall, type Walls } from './buildingKit';
 import { parkLook, type ParkJoins, type ParkLook } from './decorationPlacement';
 import { fracToLocal, massingBoxFaces, type FracRect } from './massingGeometry';
+import { fusionPlant, nuclearPlant, solarFarm, windTurbine } from './plantBuildings';
 
 /** Every structure but the central station and the landmarks, which have drawings of their own. */
 export type CivicType = Exclude<StructureType, 'central_station' | LandmarkType>;
@@ -462,10 +463,14 @@ const RECIPES: Record<Exclude<CivicType, 'park'>, (k: BuildingKit, street: Stree
   hospital,
   school,
   power_plant: powerPlant,
+  wind_turbine: windTurbine,
+  solar_farm: solarFarm,
+  nuclear_plant: nuclearPlant,
+  fusion_plant: fusionPlant,
   water_tower: waterTower,
 };
 
-/** `street` has no say in a water tower and a park. `ground`: only of a park, a lone one if there is none. */
+/** `street` has no say in a water tower, a park and the plants that look the same from every side. `ground`: only of a park, a lone one if there is none. */
 export function drawCivicBuilding(type: CivicType, seed: number, street: Street, ground: ParkGround = { look: parkLook(seed), joins: [false, false, false, false] }): BuildingKit {
   const k = new BuildingKit('normal', seed);
   if (type === 'park') park(k, ground);

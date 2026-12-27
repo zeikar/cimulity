@@ -5,7 +5,7 @@ import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { drawCivicBuilding, type CivicType } from './civicBuildings';
 
 const TYPES: CivicType[] = [
-  'power_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school', 'park',
+  'power_plant', 'wind_turbine', 'solar_farm', 'nuclear_plant', 'fusion_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school', 'park',
 ];
 
 const STREETS: Street[] = ['away', 'SW', 'SE', 'SW+SE'];
@@ -27,10 +27,10 @@ describe('drawCivicBuilding', () => {
     for (const street of STREETS) expect(new Set(TYPES.map((type) => JSON.stringify(drawCivicBuilding(type, 1, street).shapes))).size).toBe(TYPES.length);
   });
 
-  it('has a front for each street and a back, but a water tower and a park are the same from every side', () => {
+  it('has a front for each street and a back, but some are the same from every side', () => {
     for (const type of TYPES) {
       const looks = new Set(STREETS.map((street) => JSON.stringify(drawCivicBuilding(type, 1, street).shapes)));
-      expect(looks.size, type).toBe(type === 'water_tower' || type === 'park' ? 1 : STREETS.length);
+      expect(looks.size, type).toBe(['water_tower', 'park', 'wind_turbine', 'solar_farm', 'fusion_plant'].includes(type) ? 1 : STREETS.length);
     }
   });
 

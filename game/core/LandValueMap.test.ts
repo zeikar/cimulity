@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { LandValueMap } from './LandValueMap';
 import { GameMap } from './Map';
 import { World } from './World';
-import { StructureMap } from './StructureMap';
+import { StructureMap, type StructureType } from './StructureMap';
 import { ServiceCoverageMap } from './ServiceCoverageMap';
 import { FireCoverageMap } from './FireCoverageMap';
 import { HospitalCoverageMap } from './HospitalCoverageMap';
@@ -684,6 +684,26 @@ describe('LandValueMap', () => {
       const structures = new StructureMap(W, H);
       structures.addStructure({ type: 'park', anchor: { x: 7, y: 5 }, footprint: [{ x: 7, y: 5 }] });
       expect(valuesOf(map, structures).getValue(8, 5)).toBeCloseTo(0.5 + 0.25 * (4 / 5) + 0.06, 6);
+    });
+
+    it('a coal and a nuclear plant take as much as industry does, each as far as it reaches, and only the stronger one counts', () => {
+      const map = makeMap(W, H, [{ x: 11, y: 5, type: TileType.ZONE_COMMERCIAL }]);
+      const structures = new StructureMap(W, H);
+      const add = (type: StructureType, x: number, y: number, size: number) => expect(structures.addStructure({ type, anchor: { x, y }, footprint: Array.from({ length: size * size }, (_, i) => ({ x: x + (i % size), y: y + Math.floor(i / size) })) })).not.toBeNull();
+      add('nuclear_plant', 12, 4, 3);
+      add('solar_farm', 0, 4, 3);
+      const lv = valuesOf(map, structures);
+      expect([1, 4, 8, 9].map((d) => lv.getPlantLoss(14 + d, 5))).toEqual([0.8 / 9, 0.5 / 9, 0.1 / 9, 0].map((loss) => expect.closeTo(loss, 6)));
+      expect(lv.getValue(15, 5)).toBeCloseTo(0.5 - 0.8 / 9, 6);
+      // A shop does not mind, and a clean plant takes nothing.
+      expect([lv.getPlantLoss(11, 5), lv.getPlantLoss(3, 5)]).toEqual([0, 0]);
+
+      add('power_plant', 20, 4, 2);
+      build(map, 'industrial', 24, 5);
+      const both = valuesOf(map, structures);
+      expect(both.getPlantLoss(19, 5)).toBeCloseTo(0.08, 6);
+      expect([both.getPlantLoss(23, 5), both.getIndustryLoss(23, 5)]).toEqual([0, expect.closeTo(0.08, 6)]);
+      expect(both.getValueBeforeLosses(23, 4) - both.getValue(23, 4)).toBeCloseTo(0.08, 6);
     });
 
     it('the losses never add to the value, and together are what is missing, also where the value is cut off at 100%', () => {

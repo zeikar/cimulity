@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { KeyboardHandler } from './KeyboardHandler';
+import { isPowerPlant } from '../core/StructureMap';
 import { Tool } from '../tools/Tool';
 import { TOOL_KEYS } from '../tools/toolKeys';
 
@@ -174,19 +175,29 @@ describe('KeyboardHandler', () => {
     }
   });
 
+  /** The plants share a key. */
+  const first = (tool: Tool) => (isPowerPlant(tool) ? Tool.POWER_PLANT : tool);
+
   it('answers the letter that the toolbar shows for each tool', () => {
     new KeyboardHandler({ onToolChange, onSpeedChange, onPauseToggle });
     const tools = Object.values(Tool);
     for (const tool of tools) fire(TOOL_KEYS[tool]);
-    // In order, so no letter is used twice or taken by pause, speed or mute.
-    expect(onToolChange.mock.calls.flat()).toEqual(tools);
+    // In order, so no letter is used twice but by the plants, or taken by pause, speed or mute.
+    expect(onToolChange.mock.calls.flat()).toEqual(tools.map(first));
+  });
+
+  it('gives a tool once however long its key is held', () => {
+    new KeyboardHandler({ onToolChange, onSpeedChange });
+    fire('p');
+    fire('p', null, { repeat: true });
+    expect(onToolChange).toHaveBeenCalledOnce();
   });
 
   it('takes the place of the key where the layout types no Latin letter', () => {
     const onMuteToggle = vi.fn<() => void>();
     new KeyboardHandler({ onToolChange, onSpeedChange, onMuteToggle });
     for (const tool of Object.values(Tool)) fire('\u3145', null, { code: `Key${TOOL_KEYS[tool]}` });
-    expect(onToolChange.mock.calls.flat()).toEqual(Object.values(Tool));
+    expect(onToolChange.mock.calls.flat()).toEqual(Object.values(Tool).map(first));
     fire('\u044c', null, { code: 'KeyM' });
     expect(onMuteToggle).toHaveBeenCalledOnce();
     fire('Process', null, { code: 'KeyT' });

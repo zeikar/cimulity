@@ -20,7 +20,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, plantLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
 };
 
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
@@ -131,6 +131,7 @@ describe('tileText on a building', () => {
     const hint = (tile: Partial<TileInfo>, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], building, tile)).text;
     expect(hint({ landValue: 0.58, congestionPenalty: 0.08, industryLoss: 0.08 })).toMatch(/Traffic takes 8% of it: add a second road\.$/);
     expect(hint({ landValue: 0.61, congestionPenalty: 0.03, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: zone that land for homes, or drag Bulldoze over all of it.');
+    expect(hint({ landValue: 0.61, plantLoss: 0.05 })).toMatch(/ A coal or nuclear plant nearby takes 5% of it: build a clean one instead\.$/);
     expect(hint({ landValue: 0.58, industryLoss: 0.06 })).toBe('Not growing. Level 4 needs 65% land value. A shop right beside it raises it.');
     expect(hint({ landValue: 0.62, shopGain: 0.04 })).toMatch(/A shop right beside it raises it\.$/);
     // The four points that a nearer shop would add, or all eight, are not enough here.
@@ -363,7 +364,10 @@ describe('tileText on everything else', () => {
 
   it('quotes the reach of each structure', () => {
     const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true, rail: null, plant: null } }, milestone).lines[0].text;
-    expect(effect('power_plant')).toBe('Powers buildings beside every road connected to it.');
+    expect(effect('power_plant')).toBe('Powers buildings beside every road connected to it. Homes within 4 tiles lose land value, most right beside it.');
+    expect(effect('nuclear_plant')).toMatch(/ Homes within 8 tiles lose land value, most right beside it\.$/);
+    expect(effect('solar_farm')).toBe('Powers buildings beside every road connected to it.');
+    expect(effect('wind_turbine')).toMatch(/ The higher it stands, the more it makes\.$/);
     expect(effect('water_tower')).toBe('Brings water to buildings beside every road connected to it.');
     for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away.');
     expect(effect('hospital', 4)).toMatch(/enough up to 27 tiles away\.$/);

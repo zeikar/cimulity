@@ -39,6 +39,33 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('turns the blades of a wind turbine at the pace it is given, and lets them stand in the drawing itself where nothing moves', () => {
+    const world = new World(8, 8, { regenerate: false });
+    const { id } = world.getStructureMap().addStructure({ type: 'wind_turbine', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } })!;
+    const container = new Container();
+    const renderer = new StructureRenderer(container);
+    const depth = new DepthOrder();
+    const draw = (seconds: number | null, low = false) => {
+      renderer.turnRotors(seconds);
+      depth.update(world);
+      renderer.render(world, depth, undefined, 'none', low);
+      const [, body, rotor] = container.children as Graphics[];
+      return { rotor, context: body.context, angle: rotor.rotation, turns: rotor.visible };
+    };
+    const [still, before] = [draw(null), draw(0)];
+    expect([still.turns, before.turns]).toEqual([false, true]);
+    expect(still.context.instructions.length).toBeGreaterThan(before.context.instructions.length);
+    expect(draw(0.1).angle).not.toBe(before.angle);
+    expect(draw(0).angle).toBe(draw(0).angle);
+    expect(draw(0, true).turns).toBe(false);
+    const { rotor } = draw(0);
+    world.getStructureMap().removeStructure(id);
+    depth.update(world);
+    renderer.render(world, depth);
+    expect(rotor.destroyed).toBe(true);
+    renderer.destroy();
+  });
+
   it('shares a drawing among structures of one type and variant, and keeps it when one of them goes', () => {
     const world = new World(8, 8, { regenerate: false });
     const map = world.getStructureMap();

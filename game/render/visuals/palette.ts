@@ -7,7 +7,7 @@ import type { TileType } from '@/game/core/Tile';
 import { isZoneType } from '@/game/core/Tile';
 import { ZONE_MAX_LEVEL } from '@/game/core/World';
 import { SEA_LEVEL } from '@/game/core/Terrain';
-import { FIRE, HOSPITAL, POLICE, STATION, WATER_TOWER } from './style/buildingColors';
+import { FIRE, FUSION, HOSPITAL, NUCLEAR, POLICE, SOLAR, STATION, WATER_TOWER, WIND } from './style/buildingColors';
 import { BACKGROUND, DIRT, GRASS, ROAD, WATER, ZONES } from './style/groundColors';
 
 /** Canonical water color — single source of truth for elevation-derived water rendering. */
@@ -22,6 +22,10 @@ export const TILE_COLORS: Record<TileType, number> = {
   dirt: DIRT.base,
   road: ROAD.asphalt,
   power_plant: 0x8d92a0,
+  wind_turbine: WIND.blade,
+  solar_farm: SOLAR.cell,
+  nuclear_plant: NUCLEAR.dome,
+  fusion_plant: FUSION.glow,
   water_tower: WATER_TOWER.tankDark,
   police_station: POLICE.blue,
   fire_station: FIRE.red,

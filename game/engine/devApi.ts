@@ -24,6 +24,7 @@
 import type { World } from '../core/World';
 import type { MapKind } from '../core/mapKinds';
 import type { PixiApp } from '../render/PixiApp';
+import { isStructureType } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import type { Building, BuildingType } from '../core/Building';
 import { lotBboxOf } from '../core/buildingFootprint';
@@ -119,33 +120,8 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
     dev: {
       seedScene(spec: SeedSceneSpec): { tilesPlaced: number; buildingsAdded: number; elevationsApplied: number } {
         for (const t of spec.tiles ?? []) {
-          if (t.type === TileType.POWER_PLANT) {
-            throw new Error('seedScene cannot seed POWER_PLANT tiles directly — place plants via executeClick(Tool.POWER_PLANT, ...).');
-          }
-          if (t.type === TileType.WATER_TOWER) {
-            throw new Error('seedScene cannot seed WATER_TOWER tiles directly — place water towers via the water tower placement tool.');
-          }
-          if (t.type === TileType.POLICE_STATION) {
-            throw new Error('seedScene cannot seed POLICE_STATION tiles directly — place police stations via the police station placement tool.');
-          }
-          if (t.type === TileType.FIRE_STATION) {
-            throw new Error('seedScene cannot seed FIRE_STATION tiles directly — place fire stations via the fire station placement tool.');
-          }
-          if (t.type === TileType.HOSPITAL) {
-            throw new Error('seedScene cannot seed HOSPITAL tiles directly — place hospitals via the hospital placement tool.');
-          }
-          if (t.type === TileType.SCHOOL) {
-            throw new Error('seedScene cannot seed SCHOOL tiles directly — place schools via the school placement tool.');
-          }
-          if (t.type === TileType.PARK) {
-            throw new Error('seedScene cannot seed PARK tiles directly — PARK tiles must be placed through structure placement.');
-          }
-          if (t.type === TileType.CENTRAL_STATION) {
-            throw new Error('seedScene cannot seed CENTRAL_STATION tiles directly — place central stations through structure placement.');
-          }
-          if (t.type === TileType.BOTANICAL_GARDEN || t.type === TileType.SKY_TOWER) {
-            throw new Error(`seedScene cannot seed ${t.type === TileType.SKY_TOWER ? 'SKY_TOWER' : 'BOTANICAL_GARDEN'} tiles directly — landmarks stand in the structure map.`);
-          }
+          // They stand in the structure map, which a tile alone does not change.
+          if (isStructureType(t.type)) throw new Error(`seedScene cannot seed ${t.type} tiles directly — place it with its tool.`);
         }
         const map = world.getMap();
         const buildings = map.getBuildings();

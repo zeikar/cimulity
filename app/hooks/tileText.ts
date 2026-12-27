@@ -6,8 +6,9 @@ import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
 import { GARDEN_PARK_RADIUS, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN, parkEffectBeside } from '@/game/core/LandValueMap';
+import { plantHarmRadius } from '@/game/core/powerPlants';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
-import { isLandmark, type StructureType } from '@/game/core/StructureMap';
+import { isLandmark, type PlantType, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
 import { BRIDGE_UPKEEP, ROAD_UPKEEP, structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
@@ -66,9 +67,18 @@ function serviceEffect(milestone: number): string {
   return `Buildings need ${NEEDED_COVER} cover from it to grow. Cover runs along roads and fades: it is enough up to ${serviceReach(milestone)} tiles away.`;
 }
 
+const plantEffect = (type: PlantType) => (): string => {
+  const harm = plantHarmRadius(type);
+  return `Powers buildings beside every road connected to it.${harm === 0 ? '' : ` Homes within ${harm} tiles lose land value, most right beside it.`}`;
+};
+
 /** `parks` is TileInfo.parkRadius. */
 const STRUCTURE_EFFECTS: Record<StructureType, (milestone: number, parks: number) => string> = {
-  power_plant: () => 'Powers buildings beside every road connected to it.',
+  power_plant: plantEffect('power_plant'),
+  wind_turbine: () => 'Powers buildings beside every road connected to it. The higher it stands, the more it makes.',
+  solar_farm: plantEffect('solar_farm'),
+  nuclear_plant: plantEffect('nuclear_plant'),
+  fusion_plant: plantEffect('fusion_plant'),
   water_tower: () => 'Brings water to buildings beside every road connected to it.',
   police_station: serviceEffect,
   fire_station: serviceEffect,
@@ -91,11 +101,12 @@ function trafficLoss({ congestionPenalty }: TileInfo): string | null {
 /** What workplaces and water nearby do to this land, rounded to nearest: stored as 32-bit floats, a full step can be just below its percent. */
 const nearbyPercent = (share: number): string => neededPercent(Math.max(0.01, share));
 
-function nearbyFacts({ waterGain, shopGain, industryLoss }: TileInfo): TileText['facts'] {
+function nearbyFacts({ waterGain, shopGain, industryLoss, plantLoss }: TileInfo): TileText['facts'] {
   return [
     ...(waterGain > 0 ? [{ label: 'Gained from the shore', value: nearbyPercent(waterGain) }] : []),
     ...(shopGain > 0 ? [{ label: 'Gained from shops', value: nearbyPercent(shopGain) }] : []),
     ...(industryLoss > 0 ? [{ label: 'Lost to industry', value: nearbyPercent(industryLoss) }] : []),
+    ...(plantLoss > 0 ? [{ label: 'Lost to a power plant', value: nearbyPercent(plantLoss) }] : []),
   ];
 }
 
@@ -114,6 +125,7 @@ function landValueHint(info: TileInfo, { type, lotWidth, roomForShop }: TileBuil
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
   if (info.landValue + info.industryLoss - lostMix >= needed) return `Industry within ${WORKPLACE_RADIUS} tiles takes ${nearbyPercent(info.industryLoss)} of it: zone that land for homes, or drag Bulldoze over all of it.`;
+  if (info.landValue + info.plantLoss >= needed) return `A coal or nuclear plant nearby takes ${nearbyPercent(info.plantLoss)} of it: build a clean one instead.`;
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
   if (type === 'residential' && lotWidth === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';

@@ -46,6 +46,10 @@ export const WORLD_SAVE_VERSION = 21;
 export function structureTileType(type: StructureType): TileType {
   switch (type) {
     case 'power_plant': return TileType.POWER_PLANT;
+    case 'wind_turbine': return TileType.WIND_TURBINE;
+    case 'solar_farm': return TileType.SOLAR_FARM;
+    case 'nuclear_plant': return TileType.NUCLEAR_PLANT;
+    case 'fusion_plant': return TileType.FUSION_PLANT;
     case 'water_tower': return TileType.WATER_TOWER;
     case 'police_station': return TileType.POLICE_STATION;
     case 'fire_station': return TileType.FIRE_STATION;
@@ -60,7 +64,7 @@ export function structureTileType(type: StructureType): TileType {
 
 /** All tile types that belong exclusively to a structure footprint; used by orphan-tile sweep.
  *  Must stay in sync with structureTileType() — every StructureType must have its tile here. */
-const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER]);
+const STRUCTURE_TILE_TYPES = new Set([TileType.POWER_PLANT, TileType.WIND_TURBINE, TileType.SOLAR_FARM, TileType.NUCLEAR_PLANT, TileType.FUSION_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION, TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK, TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER]);
 
 const VALID_TILE_TYPES = new Set<string>(Object.values(TileType));
 

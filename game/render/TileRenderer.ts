@@ -86,25 +86,7 @@ const BUILDING_TYPES: readonly BuildingType[] = ['residential', 'commercial', 'i
  */
 export function buildPixiAppRegistry(): VisualRegistry {
   const registry = new VisualRegistry();
-  const allTypes: TileType[] = [
-    TileType.DIRT,
-    TileType.GRASS,
-    TileType.ROAD,
-    TileType.ZONE_RESIDENTIAL,
-    TileType.ZONE_COMMERCIAL,
-    TileType.ZONE_INDUSTRIAL,
-    TileType.POWER_PLANT,
-    TileType.WATER_TOWER,
-    TileType.POLICE_STATION,
-    TileType.FIRE_STATION,
-    TileType.HOSPITAL,
-    TileType.SCHOOL,
-    TileType.PARK,
-    TileType.CENTRAL_STATION,
-    TileType.BOTANICAL_GARDEN,
-    TileType.SKY_TOWER,
-  ];
-  for (const type of allTypes) {
+  for (const type of Object.values(TileType)) {
     registry.registerTerrain(type, DiamondTileVisual);
   }
 

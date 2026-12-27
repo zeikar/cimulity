@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { TOOL_GROUPS, TOOL_INFO, formatNumber, percentDown, serviceReach, shortPrice, toolLabel } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
-import { isLandmark } from '@/game/core/StructureMap';
+import { requiredMilestone } from '@/game/core/milestones';
+import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { World } from '@/game/core/World';
 import { planAction, executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
@@ -11,11 +12,11 @@ const NEW = { centralStations: 0, milestone: 0, population: 0, landmarks: [], la
 
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {
-    expect(TOOL_GROUPS.map(({ name }) => name)).toEqual(['Select', 'Road', 'Zones', 'Buildings', 'Terrain', 'Bulldoze']);
+    expect(TOOL_GROUPS.map(({ name }) => name)).toEqual(['Select', 'Road', 'Zones', 'Power', 'Buildings', 'Terrain', 'Bulldoze']);
     const tools = TOOL_GROUPS.flatMap((group) => group.tools);
     expect(tools).toEqual(Object.keys(TOOL_INFO));
     expect([...tools].sort()).toEqual(Object.values(Tool).sort());
-    expect(new Set(tools.map((tool) => TOOL_INFO[tool].name)).size).toBe(20);
+    expect(new Set(tools.map((tool) => TOOL_INFO[tool].name)).size).toBe(tools.length);
   });
 
   it('quotes the price one click really costs', () => {
@@ -23,12 +24,13 @@ describe('TOOL_INFO', () => {
       // No click builds a landmark that is not earned; landmarks.test.ts compares its price.
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
       const world = new World(8, 8, { regenerate: false });
-      world.setMilestone(3);
+      const milestone = Math.max(3, isStructureType(tool) ? requiredMilestone(tool) : 0);
+      world.setMilestone(milestone);
       // One tile of track is built only where it adds to a line.
       if (tool === Tool.RAIL) world.getRails().set(1, 2, true);
       const { cost, changes } = planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world);
       // Level changes nothing on this flat map.
-      if (tool !== Tool.TERRAIN_LEVEL) expect(cost / changes, tool).toBe(TOOL_INFO[tool].cost({ ...NEW, milestone: 3 }));
+      if (tool !== Tool.TERRAIN_LEVEL) expect(cost / changes, tool).toBe(TOOL_INFO[tool].cost({ ...NEW, milestone }));
     }
   });
 
@@ -81,7 +83,11 @@ describe('TOOL_INFO', () => {
     [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Drag to fill a block. Needs a road and power.'],
     [Tool.ZONE_COMMERCIAL, '5 a tile. Jobs. Homes within 4 tiles gain land value. Needs a road and power.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Homes within 4 tiles lose land value. Needs a road and power.'],
-    [Tool.POWER_PLANT, '1,000, then 200 a month. Makes 400 MW, enough for 4,000 people.'],
+    [Tool.POWER_PLANT, '1,000, then 200 a month. Makes 400 MW for 4,000 people. Homes within 4 tiles lose land value.'],
+    [Tool.WIND_TURBINE, '500, then 20 a month. Makes 20 MW by the sea, 90 on the highest hill. Homes do not mind it.'],
+    [Tool.SOLAR_FARM, '4,000, then 150 a month. Makes 240 MW for 2,400 people. Homes do not mind it.'],
+    [Tool.NUCLEAR_PLANT, '40,000, then 1,500 a month. Makes 2,000 MW for 20,000 people. Homes within 8 tiles lose land value.'],
+    [Tool.FUSION_PLANT, '400,000, then 4,000 a month. Makes 10,000 MW for 100,000 people. Homes do not mind it.'],
     [Tool.SCHOOL, '800, then 160 a month. Buildings need it to grow past level 1. Reaches 18 tiles along the road.'],
     [Tool.PARK, '100, then 20 a month. Raises land value within 4 tiles.'],
     [Tool.CENTRAL_STATION, '4,000, then 600 a month. Halves traffic within 8 tiles. Fully grown buildings there can grow denser.'],

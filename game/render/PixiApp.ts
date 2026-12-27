@@ -358,6 +358,8 @@ export class PixiApp {
       this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
       if (this.camera) this.reachRenderer?.render(surfaceOf(this.city), this.city.getTerrainRevision() + depth.revision, 1 / Math.min(1, this.camera.getZoom()), this.turn, this.dataView);
       if (this.structureRenderer && this.world) {
+        const turns = !viewing && !low && !this.reducedMotion.matches && this.camera && this.camera.getZoom() > FADE_ZOOM[0];
+        this.structureRenderer.turnRotors(turns ? ((this.app?.ticker.deltaMS ?? 0) / 1000) * PACE[this.callbacks.gameSpeed()] : null);
         this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }
       this.bridgeRenderer?.render(this.tileRenderer?.getSpans() ?? [], this.turn, depth, viewing);

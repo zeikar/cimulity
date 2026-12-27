@@ -8,10 +8,12 @@ import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
 import { centralStations, isDowntown } from './downtown';
-import { amenityScores, parkRadius, waterScores, workplaceLots, workplaceScores } from './LandValueMap';
+import { amenityScores, parkRadius, plantHarmScores, waterScores, workplaceLots, workplaceScores } from './LandValueMap';
 import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from './ServiceCoverageMap';
 import { propagateServiceCoverage } from './serviceCoveragePropagation';
+import { plantHarmRadius } from './powerPlants';
+import { isPowerPlant } from './StructureMap';
 import type { Structure } from './StructureMap';
 import { TileType } from './Tile';
 import type { World } from './World';
@@ -34,7 +36,7 @@ export interface Reach {
   readonly served: ReadonlySet<number>;
   /** Only of a central station and the Sky Tower; see stationLand. */
   readonly fresh?: readonly Cell[];
-  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone. */
+  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone; round a coal or nuclear plant, where homes lose land value. */
   readonly around?: readonly Cell[];
 }
 
@@ -91,7 +93,7 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
   const others = world.getStructureMap().getAllStructures().filter(({ id }) => id !== own.id);
   const groups = [[own], others];
   const all = { iterStructures: () => [...others, own] };
-  const sources = [(s: Structure) => s === own, (s: Structure) => s !== own && s.type === type];
+  const sources = [(s: Structure) => s === own, (s: Structure) => s !== own && (s.type === type || (isPowerPlant(type) && isPowerPlant(s.type)))];
   switch (type) {
     case 'botanical_garden':
       return null;
@@ -100,12 +102,18 @@ export function reachOfStructure(world: World, own: Structure): Reach | null {
       return { ...compare(world, mine, theirs), fresh: stationLand(world, own).fresh };
     }
     case 'power_plant':
+    case 'wind_turbine':
+    case 'solar_farm':
+    case 'nuclear_plant':
+    case 'fusion_plant':
     case 'water_tower': {
       const [mine, theirs] = sources.map((isSource) => {
         const supplied = propagateThroughRoadNetwork(map, all, isRoad, isSource);
         return (x: number, y: number) => supplied[y * width + x];
       });
-      return compare(world, mine, theirs, false, ({ footprint }) => footprint);
+      const harm = plantHarmRadius(type) === 0 ? null : plantHarmScores([own], width, map.getHeight());
+      const around = harm && [...map.iterateTiles()].filter(({ x, y }) => harm[y * width + x] > 0 && !isOpenWater(world, x, y));
+      return { ...compare(world, mine, theirs, false, ({ footprint }) => footprint), ...(around && { around }) };
     }
     case 'park':
     case 'central_station': {

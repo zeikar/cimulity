@@ -124,7 +124,8 @@ export type MilestoneStatus = {
 export type MilestoneMessage = { lead: string; tier: string; unlocks: readonly Tool[]; gives: string; body: string; at?: TileCoord };
 
 function buildingList(types: readonly StructureType[]): string {
-  return types.map((type) => TOOL_INFO[type].name).join(', ');
+  // Any plant will do.
+  return types.map((type) => (type === 'power_plant' ? 'Power Plant' : TOOL_INFO[type].name)).join(', ');
 }
 
 /** Null when nothing is missing. */
@@ -415,8 +416,7 @@ export function milestoneMessage(to: number, population: number, largeMap: boole
     lead: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a`,
     tier: `${name}!`,
     unlocks,
-    // Every other tier unlocks something.
-    gives: unlocks.length === 0 ? 'This is the highest tier.' : `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
+    gives: `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
     body: (REWARD[to - 1] ?? farCity(population, largeMap)) + land,
   };
 }

@@ -5,6 +5,7 @@ import { Container, Sprite, type Graphics } from 'pixi.js';
 import * as landmarks from '../core/landmarks';
 import { METROPOLIS } from '../core/milestones';
 import { createRng } from '../core/prng';
+import { isStructureType } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { seenFrom } from '../render/cityView';
@@ -25,7 +26,7 @@ import { plannedBuildings } from './plannedBuildings';
 vi.mock('pixi.js', async (load) => ({ ...(await load<typeof import('pixi.js')>()), AlphaFilter: class {} }));
 
 const SIZE = 24;
-const TOOLS = [Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.PARK, Tool.CENTRAL_STATION, Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER] as const;
+const TOOLS = Object.values(Tool).filter((tool) => isStructureType(tool));
 const NO_TILES = { standardTiles: [], rejectedTiles: [], affectedFootprintTiles: [], toWater: [], toLand: [], ground: [], isRoad: false, muted: false, standardColor: 0 };
 
 function rich(size = SIZE): World {
@@ -165,7 +166,7 @@ describe('plannedBuildings', () => {
     const at = { x: 5, y: 5 };
     for (const tool of Object.values(Tool)) {
       if (tool === Tool.SELECT) continue;
-      expect([tool, plannedBuildings(planAction(tool, at, at, world)) !== null]).toEqual([tool, (TOOLS as readonly Tool[]).includes(tool)]);
+      expect([tool, plannedBuildings(planAction(tool, at, at, world)) !== null]).toEqual([tool, isStructureType(tool)]);
       expect(plannedBuildings(planAction(tool, { x: -3, y: 5 }, { x: -3, y: 5 }, world))).toBeNull();
     }
   });

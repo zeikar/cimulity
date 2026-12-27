@@ -8,7 +8,7 @@ import { buildingCapacity } from './buildingCapacity';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
 import { isPowerPlant } from './StructureMap';
-import type { PlantType } from './StructureMap';
+import type { PlantType, Structure, StructureType } from './StructureMap';
 import type { World } from './World';
 
 /** People and jobs, as the population counts them, that one MW is enough for. */
@@ -23,12 +23,33 @@ const NEARLY_SHORT = 0.9;
 /** In MW: what the buildings with power use, and what the plants beside a road make. */
 export interface PowerUse { readonly need: number; readonly supply: number }
 
-/** Of a plant that stands or is only planned, wherever its road is. */
-export function plantOutput(type: PlantType): number {
+/** Per step that a wind turbine stands above the sea, and one more for its own height. */
+export const WIND_OUTPUT_PER_STEP = 10;
+
+/** Of a plant whose ground lies `height` steps above the sea, which only the wind cares about; wherever its road is. */
+export function plantOutput(type: PlantType, height: number): number {
   switch (type) {
     case 'power_plant':
       return COAL_OUTPUT;
+    case 'wind_turbine':
+      return WIND_OUTPUT_PER_STEP * (1 + height);
+    case 'solar_farm':
+      return 240;
+    case 'nuclear_plant':
+      return 2000;
+    case 'fusion_plant':
+      return 10_000;
   }
+}
+
+/** How far a plant takes land value from homes, as industry does; 0 for a clean one. */
+export function plantHarmRadius(type: StructureType): number {
+  return type === 'power_plant' ? 4 : type === 'nuclear_plant' ? 8 : 0;
+}
+
+/** Of a plant that stands. */
+export function outputOf(world: World, { type, anchor }: Structure): number {
+  return isPowerPlant(type) ? plantOutput(type, world.getTerrain().getTileElevation(anchor.x, anchor.y)) : 0;
 }
 
 /** Counted anew on every call, which takes no longer than counting the population. */
@@ -37,7 +58,7 @@ export function powerUse(world: World): PowerUse {
   let people = 0;
   for (const building of map.getBuildings().iterBuildings()) if (!building.abandoned && isBuildingPowered(building, power)) people += buildingCapacity(building);
   let supply = 0;
-  for (const { type, footprint } of world.getStructureMap().iterStructures()) if (isPowerPlant(type) && touchesRoad(map, footprint)) supply += plantOutput(type);
+  for (const structure of world.getStructureMap().iterStructures()) if (isPowerPlant(structure.type) && touchesRoad(map, structure.footprint)) supply += outputOf(world, structure);
   return { need: Math.ceil(people / PEOPLE_PER_MW), supply };
 }
 

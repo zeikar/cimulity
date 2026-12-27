@@ -3,6 +3,7 @@
  * round in a quarter ring, end in a half circle and have round corners where they meet. Pure.
  */
 
+import { isStructureType } from '@/game/core/StructureMap';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 import { TileType, isZoneType } from '@/game/core/Tile';
 import type { TileCoord } from '@/game/types/coordinates';
@@ -166,15 +167,9 @@ export function bridgeSides(road: RoadDescriptor, isRoad: Probe, height: (dx: nu
   });
 }
 
-const PLACED: ReadonlySet<TileType> = new Set([
-  TileType.POWER_PLANT, TileType.WATER_TOWER, TileType.POLICE_STATION,
-  TileType.FIRE_STATION, TileType.HOSPITAL, TileType.SCHOOL, TileType.PARK,
-  TileType.CENTRAL_STATION, TileType.BOTANICAL_GARDEN, TileType.SKY_TOWER,
-]);
-
 /** A zone, or anything the player placed: roads beside it have pavements. */
 export function isDevelopedLand(type: TileType): boolean {
-  return isZoneType(type) || PLACED.has(type);
+  return isZoneType(type) || isStructureType(type);
 }
 
 /** Is any of the eight tiles round a road developed? Then it has pavements; at a junction only the corners may be. */

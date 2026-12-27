@@ -8,7 +8,7 @@ import { Container, Graphics } from 'pixi.js';
 import { World } from '../core/World';
 import * as landmarks from '../core/landmarks';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
-import { METROPOLIS } from '../core/milestones';
+import { MILESTONES } from '../core/milestones';
 import { isBuildingPowered } from '../core/PowerMap';
 import { createRng } from '../core/prng';
 import { StructureRenderer } from '../render/StructureRenderer';
@@ -189,7 +189,7 @@ describe('what TileRenderer leaves alone is still right', () => {
   });
 
   it.each([0, 1] as const)('while the player builds, tears down and shapes the land, seen from side %i', (direction) => {
-    const rand = createRng(2);
+    const rand = createRng(6);
     const at = () => ({ x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) });
     const world = town();
     run(world, 100);
@@ -200,14 +200,15 @@ describe('what TileRenderer leaves alone is still right', () => {
     const reference = viewer(city);
     // This town is too small to earn a landmark.
     vi.spyOn(landmarks, 'landmarkReady').mockReturnValue(true);
-    world.setMilestone(METROPOLIS);
+    world.setMilestone(MILESTONES.length - 1);
+    world.setMoney(20_000_000);
     const tools = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
     const done = new Set<Tool>();
     let switched = 0;
-    for (let frame = 0; frame < 700; frame++) {
+    for (let frame = 0; frame < 900; frame++) {
       if (rand() < 0.2) view.move();
       // Often enough to keep land free for the other tools.
-      const tool = rand() < 0.4 ? Tool.BULLDOZE : tools[Math.floor(rand() * tools.length)];
+      const tool = rand() < 0.45 ? Tool.BULLDOZE : tools[Math.floor(rand() * tools.length)];
       const start = at();
       const end = { x: Math.min(SIZE - 1, start.x + Math.floor(rand() * 4)), y: Math.min(SIZE - 1, start.y + Math.floor(rand() * 4)) };
       switched += act(world, seen, () => {

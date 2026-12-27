@@ -84,7 +84,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [action, setAction] = useState<PlannedAction | null>(null);
   const [refused, setRefused] = useState<{ plan: ActionPlan; screen: ScreenCoord } | null>(null);
   /** The tool last used in each toolbar group. */
-  const lastToolsRef = useRef<Partial<Record<ToolGroup, Tool>>>({});
+  const [lastTools, setLastTools] = useState<Partial<Record<ToolGroup, Tool>>>({});
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 3>(1);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -185,7 +185,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // build tool (even without clicking) hides stale tile info. Shared by the
   // Toolbar and the keyboard tool-change path.
   const handleToolChange = useCallback((tool: Tool) => {
-    lastToolsRef.current[TOOL_INFO[tool].group] = tool;
+    setLastTools((prev) => ({ ...prev, [TOOL_INFO[tool].group]: tool }));
     setCurrentTool(tool);
     setRefused(null);
     setFresh((prev) => prev && { ...prev, tools: prev.tools.filter((other) => other !== tool) });
@@ -196,7 +196,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     // A key can take a tool in hand that the toolbar does not show yet, and then the group must still lead to the ones it has.
     const shown = TOOL_GROUPS.find(({ name }) => name === group)!.tools.filter((tool) => onToolbar(tool, sim, currentTool));
     if (shown.includes(currentTool)) return;
-    handleToolChange(shown.find((tool) => tool === lastToolsRef.current[group]) ?? shown[0]);
+    handleToolChange(shown.find((tool) => tool === lastTools[group]) ?? shown[0]);
   };
 
   const handleSpeedSync = useCallback((m: 1 | 2 | 3) => setSpeedMultiplier(m), []);
@@ -390,7 +390,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         </div>
         <div className="flex shrink-0 flex-col items-center sm:gap-2.5 sm:px-2 sm:pb-2">
           <ToolStrip tool={currentTool} city={sim} action={action} lockedText={lockedText} view={dataView} services={services} />
-          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
+          <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} lastPlant={lastTools.Power ?? Tool.POWER_PLANT} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
         </div>
         <RefusalBubble refused={refused} lockedText={lockedText} onDone={clearRefused} />
       </div>

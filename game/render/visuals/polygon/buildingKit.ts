@@ -30,6 +30,8 @@ export type Shape = {
 };
 /** A ground rect and the height of what stands on it. */
 export type Mass = { rect: FracRect; top: number };
+/** What turns round `hub`, a point in anchor-local px; the shapes are round their own middle, as they stand still. */
+export type Rotor = { hub: Point; shapes: Shape[] };
 /** Middle of the opening in anchor-local px, and half its width. */
 export type Chimney = Point & { radius: number };
 export type Condition = 'normal' | 'unpowered' | 'derelict';
@@ -160,6 +162,8 @@ export class BuildingKit {
   badge: Point = { x: 0, y: 0 };
   /** Mouths of the chimneys, for the smoke. */
   readonly chimneys: Chimney[] = [];
+  /** Not among the `shapes`. Null for nearly all: only a wind turbine has one. */
+  rotor: Rotor | null = null;
   private roofZ = 0;
   private hasLamps = false;
   private isMouth = false;

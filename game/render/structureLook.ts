@@ -35,13 +35,14 @@ type IsPark = (x: number, y: number) => boolean;
 
 const standingParks = (world: CityView): IsPark => (x, y) => coreOf(world).getMap().getTile(x, y)?.type === TileType.PARK;
 
+const SAME_FROM_ALL_SIDES: ReadonlySet<StructureType> = new Set(['water_tower', 'wind_turbine', 'solar_farm', 'fusion_plant']);
+
 export function placeOf(world: CityView, structure: Placed, isPark = standingParks(world)): Place {
   if (structure.type === 'park') return { street: 'away', ground: parkGround(world, structure, isPark) };
   const rect = { ...structure.anchor, ...structureFootprintSize(structure.type) };
   if (isLandmark(structure.type)) return { street: 'away', landmark: { front: frontOf(world, rect), dark: !hasPowerBeside(world.getPowerMap(), rect) } };
   if (structure.type === 'central_station') return { street: streetOf(world, rect), tower: towerOf(structure, world.getStructureMap().iterStructures()) };
-  // A water tower is the same from every side.
-  return { street: structure.type === 'water_tower' ? 'away' : streetOf(world, rect) };
+  return { street: SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect) };
 }
 
 /** The look follows the place in core; the open sides are those of the picture. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { afterText, refusalText, stripText } from './actionText';
 import { TOOL_INFO } from './toolInfo';
 import { World } from '@/game/core/World';
-import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
+import { isStructureType, type LandmarkType, type StructureType } from '@/game/core/StructureMap';
 import { executeClick, executeDrag, planAction } from '@/game/engine';
 import type { ActionPlan } from '@/game/engine';
 import type { Reach } from '@/game/core/reach';
@@ -154,7 +154,7 @@ describe('stripText', () => {
     [plan(Tool.ROAD, { cost: 90, groundCost: 80, money: 20_000 }), 'Road, 1 tile, 90 (80 for the ground), then 2 a month.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 tiles, 1,160 (1,020 for the ground). 11 slopes stay empty.'],
     [plan(Tool.PARK, { cost: 180, groundCost: 80, money: 20_000 }), 'Park, 1 tile, 180 (80 for the ground).'],
-    [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000, output: 400 }), 'Power Plant 1,120 (120 for the ground), then 200 a month. Makes 400 MW; the city uses 120 of 400 MW.'],
+    [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000, output: 400 }), 'Coal Plant 1,120 (120 for the ground), then 200 a month. Makes 400 MW; the city uses 120 of 400 MW.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, money: 20_000, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
   ])('says what a drag or a removal will cost: $1', (p, text) => {
     expect(strip(p)).toEqual({ tone: 'plain', text });
@@ -244,7 +244,7 @@ describe('stripText', () => {
   });
 
   it('names the ground also in amber, over a building that no road touches', () => {
-    expect(strip(plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, offRoad: true }))).toEqual({ tone: 'warn', text: 'Power Plant 1,120 (120 for the ground), then 200 a month. No road touches it here.' });
+    expect(strip(plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, offRoad: true }))).toEqual({ tone: 'warn', text: 'Coal Plant 1,120 (120 for the ground), then 200 a month. No road touches it here.' });
   });
 
   it('says of a held drag of a terrain tool that nothing would change, as the bubble does after it, and nothing of a pointer that only passes', () => {
@@ -278,15 +278,15 @@ describe('stripText', () => {
 
   it('says in amber that no road touches a building that works only through one, and still places it', () => {
     const world = new World(12, 12, { regenerate: false });
-    world.setMilestone(3);
-    world.setMoney(100_000);
+    world.setMilestone(5);
+    world.setMoney(1_000_000);
     executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 11, y: 5 }, world);
     const look = (tool: Tool, y: number) => {
       const at = { x: 4, y };
       return strip(planAction(tool, at, at, world));
     };
     const throughRoads = TOOLS.filter((tool) => look(tool, 7)?.text.endsWith('No road touches it here.'));
-    expect(throughRoads).toEqual([Tool.POWER_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
+    expect(throughRoads).toEqual([Tool.POWER_PLANT, Tool.WIND_TURBINE, Tool.SOLAR_FARM, Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
     for (const tool of throughRoads) expect(look(tool, 6)?.tone, tool).toBe('plain');
     // Its south edge touches the road from here, although the tile under the pointer does not.
     expect(look(Tool.POLICE_STATION, 3)?.tone).toBe('plain');
@@ -298,8 +298,8 @@ describe('stripText', () => {
   });
 
   it.each([
-    [Tool.POWER_PLANT, { cost: 1000, output: 400 }, 'Power Plant 1,000, then 200 a month. This leaves 200. Makes 400 MW; the city uses 120 of 400 MW.'],
-    [Tool.POWER_PLANT, { cost: 1120, groundCost: 120, output: 400, offRoad: true }, 'Power Plant 1,120 (120 for the ground), then 200 a month. This leaves 200. No road touches it here.'],
+    [Tool.POWER_PLANT, { cost: 1000, output: 400 }, 'Coal Plant 1,000, then 200 a month. This leaves 200. Makes 400 MW; the city uses 120 of 400 MW.'],
+    [Tool.POWER_PLANT, { cost: 1120, groundCost: 120, output: 400, offRoad: true }, 'Coal Plant 1,120 (120 for the ground), then 200 a month. This leaves 200. No road touches it here.'],
     [Tool.WATER_TOWER, { cost: 800, offRoad: true }, 'Water Tower 800, then 160 a month. This leaves 200. No road touches it here.'],
     [Tool.PARK, { cost: 100 }, 'Park, 1 tile, 100. This leaves 200.'],
     [Tool.ROAD, { cost: 10 }, 'Road, 1 tile, 10, then 2 a month. This leaves 200.'],
@@ -327,9 +327,9 @@ describe('stripText', () => {
 
     it('says of a plant what it makes and whether the city needs it, and which buildings it would be the first to reach', () => {
     const over = (gain: number, have: number, city = NEW) => stripText(Tool.POWER_PLANT, city, plan(Tool.POWER_PLANT, { cost: 1000, output: 400 }), null, 'none', reach(gain, have))?.text;
-    expect(over(0, 30)).toBe('Power Plant 1,000, then 200 a month. Makes 400 MW; the city uses 120 of 400 MW.');
-    expect(over(12, 30)).toBe('Power Plant 1,000, then 200 a month. Makes 400 MW; the city uses 120 of 400 MW. 12 buildings gain.');
-    expect(over(0, 0, { ...NEW, power: { need: 0, supply: 0 } })).toBe('Power Plant 1,000, then 200 a month. Makes 400 MW.');
+    expect(over(0, 30)).toBe('Coal Plant 1,000, then 200 a month. Makes 400 MW; the city uses 120 of 400 MW.');
+    expect(over(12, 30)).toBe('Coal Plant 1,000, then 200 a month. Makes 400 MW; the city uses 120 of 400 MW. 12 buildings gain.');
+    expect(over(0, 0, { ...NEW, power: { need: 0, supply: 0 } })).toBe('Coal Plant 1,000, then 200 a month. Makes 400 MW.');
   });
 
   it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
@@ -420,7 +420,7 @@ describe('touch hint', () => {
   const hint = (tool: Tool) => stripText(tool, NEW, null, null)?.touchHint;
 
   it('names the two-finger move for the tools that build by dragging, and for the others how to look before the finger builds', () => {
-    for (const tool of TOOLS) expect(hint(tool), tool).toMatch(TOOL_INFO[tool].group === 'Buildings' && tool !== Tool.PARK ? /^Hold to look, slide away to cancel\.$/ : /Two fingers move the map\.$/);
+    for (const tool of TOOLS) expect(hint(tool), tool).toMatch(isStructureType(tool) && tool !== Tool.PARK ? /^Hold to look, slide away to cancel\.$/ : /Two fingers move the map\.$/);
     expect(hint(Tool.ROAD)).toBe('Two fingers move the map.');
     expect(hint(Tool.TERRAIN_UP)).toBe('A tap changes up to 9 tiles. Two fingers move the map.');
     expect(hint(Tool.BULLDOZE)).toBe('Drag clears a box. Two fingers move the map.');
@@ -428,7 +428,7 @@ describe('touch hint', () => {
 
   it('of a building fits two lines of a phone, because it takes the place of the last sentence', () => {
     const rich = { ...NEW, centralStations: 4, milestone: 4, money: 10_000_000 };
-    for (const tool of TOOLS.filter((tool) => TOOL_INFO[tool].group === 'Buildings')) {
+    for (const tool of TOOLS.filter((tool) => isStructureType(tool))) {
       const { text, touchHint } = stripText(tool, rich, null, null)!;
       expect(`${text} ${touchHint}`.length, tool).toBeLessThanOrEqual(119);
     }

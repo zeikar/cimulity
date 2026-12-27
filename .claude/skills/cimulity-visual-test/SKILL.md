@@ -79,7 +79,7 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 
 `seedScene` calls `BuildingMap.clear()` first (unless `clearExisting: false`), then `setTile` per tile + `addExistingBuilding` per building, then sets `nextIdFloor` above the max seeded id, then `markDirty()`. Returns `{ tilesPlaced, buildingsAdded }` for verification.
 
-**Unlock the buildings if the scene needs them.** `seedScene` refuses structure tiles, so power plants, services, parks and the central station are placed with their tools, and a new city has all of them locked except the power plant. Call `window.__cimulity.world.setMilestone(3)` first (4 is Metropolis, 5 Megacity; they unlock no more buildings, because a landmark has to be earned):
+**Unlock the buildings if the scene needs them.** `seedScene` refuses structure tiles, so power plants, services, parks and the central station are placed with their tools, and a new city has all of them locked except the coal plant. Call `window.__cimulity.world.setMilestone(3)` first (4 is Metropolis and adds the nuclear plant, 5 Megacity and adds the fusion plant; a landmark has to be earned):
 
 - **A landmark** is quicker to put into the structure map than to earn. On nine free tiles of flat land, here for the Botanical Garden at 20, 20 (`sky_tower` in the same way):
 

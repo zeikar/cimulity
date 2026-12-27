@@ -13,7 +13,7 @@ import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { TileType, createTile } from '../core/Tile';
 import { isBuildingPowered } from '../core/PowerMap';
 import { isBuildingWatered } from '../core/WaterMap';
-import { METROPOLIS } from '../core/milestones';
+import { METROPOLIS, MILESTONES } from '../core/milestones';
 import { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import type { TileCoord } from '../types/coordinates';
@@ -193,6 +193,20 @@ describe('a power plant', () => {
     expect(second.served.size).toBe(buildings(world).length);
     expect(second.shared.length).toBeGreaterThan(100);
     expect(reachAt(world, { x: 22, y: 10 })!.buildings.size).toBe(buildings(world).length);
+  });
+});
+
+describe('a plant of another kind', () => {
+  it('shares what any plant powers already, and has a line round the homes it harms', () => {
+    const world = town();
+    world.setMilestone(MILESTONES.length - 1);
+    world.setMoney(1_000_000);
+    const nuclear = planned(world, Tool.NUCLEAR_PLANT, NEAR)!;
+    expect(nuclear.gains).toEqual([]);
+    expect(nuclear.served.size).toBe(buildings(world).length);
+    const far = (tiles: Iterable<TileCoord>) => Math.max(...[...tiles].map(({ x, y }) => Math.max(NEAR.x - x, NEAR.y - y, x - NEAR.x - 2, y - NEAR.y - 2)));
+    expect(far(nuclear.around!)).toBe(8);
+    expect(planned(world, Tool.SOLAR_FARM, NEAR)!.around).toBeUndefined();
   });
 });
 
