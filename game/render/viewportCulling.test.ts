@@ -76,7 +76,7 @@ describe('visibleTileBounds', () => {
 
   it('reaches as far as the shadow of the highest building', () => {
     const points = shadowPolygons([{ rect: { x0: 0, y0: 0, x1: 1, y1: 1 }, top: MAX_BUILDING_LIFT_PX }], 4).flat();
-    expect(Math.max(...points.map(({ x }) => x))).toBeLessThanOrEqual(32 + BESIDE_PX);
+    expect(Math.max(...points.map(({ x }) => Math.abs(x)))).toBeLessThanOrEqual(32 + BESIDE_PX);
     expect(Math.max(...points.map(({ y }) => y))).toBeLessThanOrEqual(32 + BELOW_PX);
   });
 });

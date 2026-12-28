@@ -1,6 +1,7 @@
 /** What a plane looks like: a white body with a coloured tail, in the flat colours, shades and outline of the cars. */
 
 import type { ScreenCoord } from '../../types/coordinates';
+import { shadowBeside } from '../visuals/lighting';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { AIRPORT, TRAIN } from '../visuals/style/buildingColors';
 import { CAR_GLASS, METAL, WHITE } from '../visuals/style/sharedColors';
@@ -61,7 +62,8 @@ export function drawPlane(out: QuadWriter, { x, y, dir, z: height, pitch }: Plan
 
   const shade = 0.28 * opacity * Math.max(0, 1 - height / SHADOW_PX);
   if (shade > 0) {
-    const flat = (spots: readonly (readonly [number, number])[]) => out.quad(spots.map(([along, right]) => { const p = ground(along, right, 0); return { x: p.x + 3, y: p.y + 1.5 }; }), DARK_INK, 1, shade);
+    const { dx, dy } = shadowBeside(3);
+    const flat = (spots: readonly (readonly [number, number])[]) => out.quad(spots.map(([along, right]) => { const p = ground(along, right, 0); return { x: p.x + dx, y: p.y + dy }; }), DARK_INK, 1, shade);
     flat([[length, -0.03], [length, 0.03], [-length, 0.05], [-length, -0.05]]);
     for (const side of [-1, 1]) flat([[0.14, side * 0.04], [-0.16, side * wing], [-0.27, side * wing], [-0.12, side * 0.04]]);
   }

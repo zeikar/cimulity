@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  LIGHT_DIR_WORLD,
+  SLOPE_LIGHT,
+  SUN_DIR_WORLD,
   BRIGHTEST,
   DARKEST,
   SHADOW_LENGTH_SCALE,
@@ -9,24 +10,27 @@ import {
   normalize,
   upwardTriangleNormal,
   faceBrightness,
+  shadowBeside,
   shadowOffsetScreen,
 } from './lighting';
-import { SHADOW_ALPHA } from './style/tone';
+import { LIGHT, SHADOW_ALPHA } from './style/tone';
 
-describe('LIGHT_DIR_WORLD', () => {
-  it('x component is negative (light from the west, screen ~10 o\'clock)', () => {
-    expect(LIGHT_DIR_WORLD[0]).toBeLessThan(0);
+describe('SUN_DIR_WORLD', () => {
+  it('is to the right on the screen, a little behind what it shines on, and above', () => {
+    const [east, south, up] = SUN_DIR_WORLD;
+    // On the screen x is east minus south, and what lies farther back has less of both.
+    expect(east - south).toBeGreaterThan(0);
+    expect(east + south).toBeLessThan(0);
+    expect(up).toBeGreaterThan(0);
   });
-  it('y component is zero (no N/S bias — screen 10 o\'clock projects to pure-west world)', () => {
-    expect(LIGHT_DIR_WORLD[1]).toBe(0);
+  it('is on the side of the bright walls', () => {
+    const [east, south] = SUN_DIR_WORLD;
+    expect(Math.sign(east - south)).toBe(Math.sign(LIGHT.right - LIGHT.left));
   });
-  it('z component is positive (light from above)', () => {
-    expect(LIGHT_DIR_WORLD[2]).toBeGreaterThan(0);
-  });
-  it('magnitude is 1 within 1e-9', () => {
-    const [x, y, z] = LIGHT_DIR_WORLD;
-    const mag = Math.sqrt(x * x + y * y + z * z);
-    expect(Math.abs(mag - 1)).toBeLessThan(1e-9);
+  it('is where the light on slopes comes from, but for a few degrees, so that a hill and the house on it agree', () => {
+    const [east, south] = SUN_DIR_WORLD;
+    const between = (east * SLOPE_LIGHT[0] + south * SLOPE_LIGHT[1]) / Math.hypot(east, south);
+    expect(between).toBeGreaterThan(Math.cos(Math.PI / 18));
   });
 });
 
@@ -90,12 +94,17 @@ describe('faceBrightness', () => {
     expect(faceBrightness([0, 0, 1])).toBe(1);
   });
   it('grows with the slope towards the light and falls away from it, within its limits', () => {
-    const slope = (rise: number) => faceBrightness(normalize([-rise, 0, 1]));
+    // North is where most of the light comes from.
+    const slope = (rise: number) => faceBrightness(normalize([0, -rise, 1]));
     expect(slope(0.05)).toBeGreaterThan(1);
     expect(slope(0.1)).toBeGreaterThan(slope(0.05));
     expect(slope(-0.1)).toBeLessThan(slope(-0.05));
     expect(slope(5)).toBe(BRIGHTEST);
     expect(slope(-5)).toBe(DARKEST);
+  });
+  it('takes less from a slope in the shade than it gives to the same slope in the sun', () => {
+    const slope = (rise: number) => faceBrightness(normalize([0, -rise, 1]));
+    for (const rise of [0.05, 0.1, 0.2]) expect(1 - slope(-rise)).toBeLessThan(slope(rise) - 1);
   });
   it('stays lighter than the shadow of a building', () => {
     expect(DARKEST).toBeGreaterThan(1 - SHADOW_ALPHA);
@@ -115,15 +124,23 @@ describe('shadowOffsetScreen', () => {
     expect(b.dx).toBeCloseTo(a.dx * 2, 9);
     expect(b.dy).toBeCloseTo(a.dy * 2, 9);
   });
-  it('preserves iso 2:1 aspect (dy = dx/2) for the current pure-west light', () => {
-    // LIGHT = (-1, 0, 1)/√2 produces shadow direction = world (+1, 0), which iso-projects
-    // to screen (TILE_W/2, TILE_H/2) = (32, 16) — the canonical 2:1 ratio.
+  it('is the way away from the sun in the 2:1 picture of the map', () => {
+    // SUN = (0.3, -1.05, 1): the shadow goes to world (-0.3, +1.05), which is on the screen
+    // ((-0.3 - 1.05) · TILE_W/2, (-0.3 + 1.05) · TILE_H/2) = (-43.2, 12).
     const { dx, dy } = shadowOffsetScreen(3);
-    expect(dy).toBeCloseTo(dx / 2, 9);
+    expect(dy / dx).toBeCloseTo(12 / -43.2, 9);
   });
-  it('z=1 magnitude matches stylized scale (32 · SHADOW_LENGTH_SCALE pixels east)', () => {
+  it('z=1 magnitude matches stylized scale (43.2 · SHADOW_LENGTH_SCALE pixels to the left)', () => {
     // Hard-coded literal anchors the contract: changing SHADOW_LENGTH_SCALE or the iso
     // tile size should trip this assertion.
-    expect(shadowOffsetScreen(1).dx).toBeCloseTo(32 * SHADOW_LENGTH_SCALE, 9);
+    expect(shadowOffsetScreen(1).dx).toBeCloseTo(-43.2 * SHADOW_LENGTH_SCALE, 9);
+  });
+});
+
+describe('shadowBeside', () => {
+  it('goes the same way as the shadow of a building, and so many px to the side', () => {
+    const [small, building] = [shadowBeside(3), shadowOffsetScreen(5)];
+    expect(small.dx).toBeCloseTo(-3, 9);
+    expect(small.dy / small.dx).toBeCloseTo(building.dy / building.dx, 9);
   });
 });

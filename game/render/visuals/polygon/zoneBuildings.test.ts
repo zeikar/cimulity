@@ -307,16 +307,14 @@ describe('the back of homes', () => {
 
 describe('the gardens of homes', () => {
   it('have pools and slabs with a colour for the winter, also in the shadow of the home', () => {
-    const flat = vi.spyOn(BuildingKit.prototype, 'flat');
-    const slabs = [TERRACE.base, inShade(TERRACE.base, LIGHT.inShadow)];
+    const inBoth = (color: number) => [color, inShade(color, LIGHT.inShadow)];
     const found = new Set<number>();
     for (const state of STATES) for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) for (const [w, h] of [[1, 1], [2, 1], [1, 2]]) {
-      for (const { color } of draw({ ...state, form, variant, w, h }).shapes) if (slabs.includes(color)) found.add(color);
+      for (const { color } of draw({ ...state, form, variant, w, h }).onGround) found.add(color);
     }
-    // Only water is so blue.
-    for (const [, , color] of flat.mock.calls) if ((color & 255) - (color >> 16) > 60) found.add(color);
-    flat.mockRestore();
-    expect([...found].sort()).toEqual([...slabs, POOL, inShade(POOL, LIGHT.inShadow)].sort());
+    // The rim of a pool is as white as snow already.
+    for (const color of inBoth(WHITE)) found.delete(color);
+    expect([...found].sort()).toEqual([TERRACE.base, POOL].flatMap(inBoth).sort());
     for (const color of found) expect(LOOKS.winter.flat.has(color), color.toString(16)).toBe(true);
   });
 });

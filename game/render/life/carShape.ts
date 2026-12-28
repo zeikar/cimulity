@@ -1,6 +1,7 @@
 /** What a car looks like: a few boxes in the flat colours, shades and outline of the buildings, turned any way. */
 
 import type { ScreenCoord } from '../../types/coordinates';
+import { shadowBeside } from '../visuals/lighting';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { CAR_COLORS, CAR_GLASS } from '../visuals/style/sharedColors';
 import { DARK_INK } from '../visuals/style/tone';
@@ -92,9 +93,9 @@ export function drawCar(out: QuadWriter, kind: number, color: number, pose: CarP
     out.quad([at(a0, -w, z1), at(a1, -w, z1), at(a1, w, z1), at(a0, w, z1)], roof, 1, solid);
   };
 
-  // The shadow falls to the right of the screen, as those of the buildings do.
   const shadow = [at(-length, -width, 0), at(length, -width, 0), at(length, width, 0), at(-length, width, 0)];
-  out.quad(shadow.map(({ x, y }) => ({ x: x + 2, y: y + 1 })), OUTLINE, 1, 0.35 * opacity);
+  const { dx, dy } = shadowBeside(2);
+  out.quad(shadow.map(({ x, y }) => ({ x: x + dx, y: y + dy })), OUTLINE, 1, 0.35 * opacity);
 
   // What is farther from the viewer first.
   const ordered = front === 1 || boxes[1].bottom > boxes[0].bottom ? boxes : [...boxes].reverse();

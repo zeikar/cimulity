@@ -136,8 +136,9 @@ function limb(out: QuadWriter, x0: number, y0: number, half0: number, x1: number
 /** For a way in the tiles of the picture: to the right of the screen, towards the viewer. On a diagonal street one of the two is 0 but for rounding, which must not turn anybody round. */
 export const facing = ({ x, y }: ScreenCoord) => ({ right: x - y > 1e-3, near: x + y > 1e-3 });
 
+/** To the left, as that of a building (`SUN_DIR_WORLD`). */
 function shadow(out: QuadWriter, { x, y }: ScreenCoord, k: number, opacity: number): void {
-  out.quad([{ x: x - 1.6 * k, y: y - 0.6 }, { x: x + 2.8 * k, y: y - 0.5 }, { x: x + 3.6 * k, y: y + 0.7 }, { x: x - k, y: y + 0.9 }], DARK_INK, 1, 0.3 * opacity);
+  out.quad([{ x: x + 1.6 * k, y: y - 0.6 }, { x: x - 2.8 * k, y: y - 0.5 }, { x: x - 3.6 * k, y: y + 0.7 }, { x: x + k, y: y + 0.9 }], DARK_INK, 1, 0.3 * opacity);
 }
 
 /** Whole, round their place on the ground. `s`, `t`: 1 or -1, for the way along the axes of the screen; `phase`: as for drawWalker. */

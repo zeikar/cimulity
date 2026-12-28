@@ -3,7 +3,7 @@ import type { VertexHeight } from './shoreLine';
 import { cornerShade, slopeTufts } from './slopeShade';
 
 const from = (height: VertexHeight, x: number, y: number): VertexHeight => (dx, dy) => height(x + dx, y + dy);
-/** Flat, one slope from x = 3 to 4 that falls to the east, and flat again. */
+/** Flat, one slope from x = 3 to 4 that falls to the east, towards the light, and flat again. */
 const step: VertexHeight = (x) => (x <= 3 ? 2 : 1);
 /** The other way round. */
 const rise: VertexHeight = (x) => (x <= 3 ? 1 : 2);
@@ -15,9 +15,9 @@ describe('cornerShade', () => {
 
   it('is darker away from the light and brighter towards it, on the slope most of all', () => {
     const mean = (shade: readonly number[] | null) => shade!.reduce((sum, light) => sum + light, 0) / 4;
-    expect(mean(cornerShade(from(step, 3, 3)))).toBeLessThan(mean(cornerShade(from(step, 2, 3))));
-    expect(mean(cornerShade(from(step, 2, 3)))).toBeLessThan(1);
-    expect(mean(cornerShade(from(rise, 3, 3)))).toBeGreaterThan(1);
+    expect(mean(cornerShade(from(rise, 3, 3)))).toBeLessThan(mean(cornerShade(from(rise, 2, 3))));
+    expect(mean(cornerShade(from(rise, 2, 3)))).toBeLessThan(1);
+    expect(mean(cornerShade(from(step, 3, 3)))).toBeGreaterThan(1);
   });
 
   it('jumps less from one tile to the next than the slope differs from the flat', () => {

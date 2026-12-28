@@ -33,6 +33,12 @@ describe('drawShip', () => {
     expect(BOAT_SWATCHES).toContain(FOAM);
   });
 
+  it('has its shadow on the left, as everything else, whichever way it sails', () => {
+    // The shadow is drawn first. Of two ships that sail opposite ways the shapes lie the same way round, so what is left is the way of the shadow.
+    const middle = (angle: number) => draw(angle)[0].xs.reduce((sum, x) => sum + x, 0) / 4;
+    for (const angle of HEADINGS) expect(middle(angle) + middle(angle + Math.PI)).toBeLessThan(-4);
+  });
+
   it('has a wake only while it moves', () => {
     const foam = (wake: number) => draw(1, 0, wake, 'ferry').filter(({ color }) => color === FOAM).length;
     expect(foam(0)).toBe(0);

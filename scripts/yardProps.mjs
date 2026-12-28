@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { shadowOffsetScreen } from '../game/render/visuals/lighting.ts';
 import { LIGHT, SHADOW_COLOR, inShade, ink } from '../game/render/visuals/style/tone.ts';
 import { colors, fileOf, season } from './season.mjs';
 
@@ -53,18 +54,19 @@ const grow = ({ x0, y0, x1, y1 }, d) => ({ x0: x0 - d, y0: y0 - d, x1: x1 + d, y
 /** A flat rect with a line round it. */
 const slab = (r, color, corner = 0.03) => onGround(tileRect(grow(r, 0.02), ink(color), corner + 0.02, 0.8), tileRect(r, color, corner));
 
-/** Away from the light, as long as `h` px high things have it in the game. */
+/** Away from the sun, to the left, as long as `h` px high things have it in the game. */
 const shadowOf = (r, h) => {
-  const d = h * 0.22;
-  const { x0, y0, x1, y1 } = r;
+  // 12 px are one step of height.
+  const { dx, dy } = shadowOffsetScreen(h / 12);
+  const away = ([x, y]) => [x + dx, y + dy];
   const hull = (g) => {
     const q = grow(r, g);
-    return [P(q.x0, q.y1), P(q.x0, q.y0), P(q.x1, q.y0), [P(x1, y0)[0] + g * 32 + d, P(x1, y0)[1] + d * 0.5], [P(x1, y1)[0] + d, P(x1, y1)[1] + g * 32 + d * 0.5], [P(x0, y1)[0] - g * 32, P(x0, y1)[1]]];
+    return [P(q.x0, q.y0), P(q.x1, q.y0), P(q.x1, q.y1), away(P(q.x1, q.y1)), away(P(q.x0, q.y1)), away(P(q.x0, q.y0))];
   };
   return [[0.05, 0.11], [0, 0.17]].map(([g, alpha]) => poly(hull(g), SHADOW_COLOR, 0, alpha)).join('');
 };
 const shadowUnder = (x, y, rx, ry = rx * 0.45) =>
-  [[1.6, 0.11], [0, 0.17]].map(([g, alpha]) => oval([P(x, y)[0] + rx * 0.35, P(x, y)[1] + ry * 0.2], rx + g, ry + g / 2, SHADOW_COLOR, 0, alpha)).join('');
+  [[1.6, 0.11], [0, 0.17]].map(([g, alpha]) => oval([P(x, y)[0] - rx * 0.35, P(x, y)[1] + ry * 0.2], rx + g, ry + g / 2, SHADOW_COLOR, 0, alpha)).join('');
 
 const box = ({ x0, y0, x1, y1 }, z, h, wall, roof = wall, width = LINE) => [
   poly([P(x0, y1, z), P(x1, y1, z), P(x1, y1, z + h), P(x0, y1, z + h)], inShade(wall, LIGHT.left), width),
@@ -109,7 +111,7 @@ const balls = (list, { light, shade, glow, line: outline = ink(shade) }, width =
   `<g opacity="${LEAF_LINE_ALPHA}">${list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r + width / 2)}" fill="${hex(outline)}"/>`).join('')}</g>`,
   ...list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r - width / 2)}" fill="${hex(shade)}"/>`),
   ...list.map(([x, y, r]) => `<circle cx="${round(x + r * 0.08)}" cy="${round(y - r * 0.2)}" r="${round(r * 0.8 - width / 2)}" fill="${hex(light)}"/>`),
-  ...list.map(([x, y, r]) => `<ellipse cx="${round(x - r * 0.22)}" cy="${round(y - r * 0.44)}" rx="${round(r * 0.32)}" ry="${round(r * 0.22)}" fill="${hex(glow)}"/>`),
+  ...list.map(([x, y, r]) => `<ellipse cx="${round(x + r * 0.22)}" cy="${round(y - r * 0.44)}" rx="${round(r * 0.32)}" ry="${round(r * 0.22)}" fill="${hex(glow)}"/>`),
 ].join('');
 
 const petals = (points, colors, r = 1.15) => points.map((at, i) => oval(at, r, r, colors[i % colors.length])).join('');
@@ -128,12 +130,12 @@ const hedge = (axis, leaf, length, sizes) => {
     return [x, y - r * 0.75, r];
   });
   const [from, to] = [P(...on(axis, 0.02, 0)), P(...on(axis, length, 0))];
-  return line([[from[0] + 1, from[1] + 1.2], [to[0] + 1, to[1] + 1.2]], SHADOW_COLOR, 4, 0.2)
+  return line([[from[0] - 1, from[1] + 1.2], [to[0] - 1, to[1] + 1.2]], SHADOW_COLOR, 4, 0.2)
     // A long line, so a thin and soft one.
     + `<g opacity="${LEAF_LINE_ALPHA}">${list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${r + 0.3}" fill="${hex(leaf.line ?? ink(leaf.shade))}"/>`).join('')}</g>`
     + list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${r - 0.3}" fill="${hex(leaf.shade)}"/>`).join('')
     + list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y - r * 0.24)}" r="${round(r * 0.84 - 0.3)}" fill="${hex(leaf.light)}"/>`).join('')
-    + list.filter((_, i) => i % 2 === 0).map(([x, y, r]) => oval([x - 0.4, y - r * 0.5], 0.9, 0.55, leaf.glow)).join('');
+    + list.filter((_, i) => i % 2 === 0).map(([x, y, r]) => oval([x + 0.4, y - r * 0.5], 0.9, 0.55, leaf.glow)).join('');
 };
 const CLIPPED = [2.5, 2.7, 2.5, 2.65, 2.55];
 
@@ -272,7 +274,7 @@ const pipes = (axis) => {
 const wire = (axis) => {
   const at = (a, z) => P(...on(axis, a, 0), z);
   const h = 6.5;
-  return line([at(0, 0), at(0.5, 0)].map(([x, y]) => [x + 0.8, y + 0.8]), SHADOW_COLOR, 2, 0.18) + poly([at(0, 0.4), at(0.5, 0.4), at(0.5, h), at(0, h)], METAL, 0, 0.42)
+  return line([at(0, 0), at(0.5, 0)].map(([x, y]) => [x - 0.8, y + 0.8]), SHADOW_COLOR, 2, 0.18) + poly([at(0, 0.4), at(0.5, 0.4), at(0.5, h), at(0, h)], METAL, 0, 0.42)
     + line([at(0, h), at(0.5, h)], METAL_DARK, 0.9) + [0, 0.25].map((a) => line([at(a, 0), at(a, h + 0.4)], METAL_DARK, 1.1)).join('');
 };
 

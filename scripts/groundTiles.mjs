@@ -150,7 +150,8 @@ const GROUNDS = {
 // ---- sprites: in world px, three pixels each; all 48 by 60, and the foot of each at (24, 52), so that its shadow has room ----
 
 const SPRITE = 3;
-const sprite = (shapes) => picture(48 * SPRITE, 60 * SPRITE, [`<g transform="scale(${SPRITE})">${shapes.flat().join('')}</g>`]);
+/** Drawn with the light on the left and then turned over, because the sun of the city is on the right (`SUN_DIR_WORLD`). `asDrawn`: it lies along an axis of the map. */
+const sprite = (shapes, asDrawn = false) => picture(48 * SPRITE, 60 * SPRITE, [`<g transform="${asDrawn ? '' : `translate(${48 * SPRITE} 0) `}scale(${asDrawn ? '' : '-'}${SPRITE} ${SPRITE})">${shapes.flat().join('')}</g>`]);
 const line = (color) => `stroke="${hex(ink(color))}" stroke-width="1" stroke-opacity="0.85" stroke-linejoin="round"`;
 const groundShadow = (x, y, rx, ry) => [[2.5, 0.11], [0, 0.17]].map(([grow, alpha]) =>
   `<ellipse cx="${x}" cy="${y}" rx="${rx + grow}" ry="${ry + grow / 2}" fill="${hex(SHADOW_COLOR)}" fill-opacity="${alpha}"/>`);
@@ -184,7 +185,7 @@ function snowy(x, y, r, high, { light }, turn) {
   ];
 }
 
-/** Leaves: their own shade at the lower right, the light at the upper left, a spot where the light falls, and two soft lobes. */
+/** Leaves: their own shade on one side below, the light on the other side above, a spot where the light falls, and two soft lobes. */
 function leafy(x, y, r, high, { light, shade, glow }, turn) {
   const id = `crown${crowns++}`;
   const outline = cloud(x, y, r, high, 9, turn);
@@ -294,7 +295,7 @@ function willow({ light, shade, glow, line: edge }) {
 }
 
 const TUB = 0xf1dcc0;
-/** On (x, y), `r` px to each side and `h` high, lit from the upper left. */
+/** On (x, y), `r` px to each side and `h` high. */
 const boulder = (x, y, r, h) => {
   const outline = `M${x - r} ${y - h * 0.18}Q${x - r * 0.95} ${y - h * 0.8} ${x - r * 0.25} ${y - h}Q${x + r * 0.6} ${y - h} ${x + r * 0.92} ${y - h * 0.45}Q${x + r * 1.15} ${y + h * 0.05} ${x + r * 0.5} ${y + h * 0.14}L${x - r * 0.6} ${y + h * 0.14}Q${x - r} ${y + h * 0.1} ${x - r} ${y - h * 0.18}Z`;
   return [
@@ -378,14 +379,15 @@ const SPRITES = {
     `<circle cx="24" cy="34.8" r="2.7" fill="${hex(LAMP_GLASS)}" ${line(WOOD)}/>`,
   ]),
   bench: sprite([
-    groundShadow(25.5, 51, 8, 2.6),
+    // In the middle: along the other axis the bench is this picture mirrored, and its shadow may not lie on the other side then.
+    groundShadow(24, 51.6, 8, 2.6),
     `<g ${line(WOOD)}>`,
     `<path d="M18 45.5L18 49.5M30 51.5L30 54.5" stroke="${hex(WOOD_DARK)}" stroke-width="1.5"/>`,
     `<path d="M17 46L20 44.5L32 50.5L29 52Z" fill="${hex(WOOD)}"/>`,
     `<path d="M20 40.5L32 46.5L32 50L20 44Z" fill="${hex(WOOD)}"/>`,
     SNOW ? `<path d="M17 45.6L20 44.1L32 50.1L29 51.6Z" fill="${hex(SNOW.light)}"/><path d="M20 40.6L32 46.6" stroke="${hex(SNOW.light)}" stroke-width="1.6"/>` : '',
     '</g>',
-  ]),
+  ], true),
   ...(FIR_LIGHTS && { 'fir-lights': sprite(firLights()) }),
 };
 

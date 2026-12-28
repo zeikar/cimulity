@@ -180,13 +180,13 @@ describe('the shapes', () => {
     expect(Math.max(...top.map(({ y }) => y))).toBeCloseTo(Math.max(...deck.map(({ y }) => y)) - 2 * DECK_HALF * 16);
   });
 
-  it('lay the shadow on the ground, to the right of the track', () => {
+  it('lay the shadow on the ground, to the left of the track', () => {
     const [tile] = lay(row(5, 5, 7), [station(1, 3, 5)]).tiles;
     const middle = (points: { x: number; y: number }[]) => points.reduce((sum, { y }) => sum + y, 0) / points.length;
     const deck = plainDeckShapes(tile).at(-1)!.points;
     const shadow = trackShadow(tile);
     expect(middle(shadow) - middle(deck)).toBeGreaterThan(26);
-    expect(shadow[0].x).toBeGreaterThan(deck[0].x);
+    expect(shadow[0].x).toBeLessThan(deck[0].x);
   });
 
   it('open the gatehouse towards the viewer only on the sides that he sees', () => {

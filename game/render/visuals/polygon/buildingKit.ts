@@ -162,6 +162,8 @@ export class BuildingKit {
   top = 0;
   /** Middle of the highest roof in anchor-local px: where a status badge sits. Only `roof` moves it. */
   badge: Point = { x: 0, y: 0 };
+  /** Those of the `shapes` that lie flat on the ground, above the shadow of the building. */
+  readonly onGround: Shape[] = [];
   /** Mouths of the chimneys, for the smoke. */
   readonly chimneys: Chimney[] = [];
   /** The colour of the lamps behind its windows. */

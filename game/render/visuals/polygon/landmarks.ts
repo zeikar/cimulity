@@ -5,6 +5,7 @@
 
 import type { LandmarkType } from '@/game/core/StructureMap';
 import { type PictureSide } from '@/game/render/streetSides';
+import { shadowBeside } from '../lighting';
 import { CROWN_LIGHT, GLASS_SKY, HOME_CHIMNEY, HOME_ROOFS, HOME_WALLS, LANDMARK, NO_POWER_GLASS, SHUTTER } from '../style/buildingColors';
 import { LAMPLIGHT } from '../style/daylight';
 import { PAVEMENT } from '../style/groundColors';
@@ -62,10 +63,11 @@ function hedge(k: BuildingKit, plan: Plan, r: FracRect, h = 5): void {
 }
 
 const hedgePart = (k: BuildingKit, plan: Plan, r: FracRect, h?: number): Part => ({ on: r, draw: () => hedge(k, plan, r, h) });
-/** On its own ground, which would hide the shadow that the city gives to a building: a landmark gets none. The light comes from the left whatever the turn. */
+/** On its own ground, which would hide the shadow that the city gives to a building: a landmark gets none. */
 function shadow(k: BuildingKit, x: number, y: number, r: number, long: number): void {
   const c = fracToLocal(x, y, 0);
-  k.shapes.push({ points: dot({ x: c.x + long, y: c.y + long / 2 }, r * CIRCLE_X, r * CIRCLE_Y, 18), color: ink(PAVEMENT.joint), alpha: 0.16 });
+  const { dx, dy } = shadowBeside(long);
+  k.shapes.push({ points: dot({ x: c.x + dx, y: c.y + dy }, r * CIRCLE_X, r * CIRCLE_Y, 18), color: ink(PAVEMENT.joint), alpha: 0.16 });
 }
 const treePart = (k: BuildingKit, plan: Plan, x: number, y: number, r: number, leaf: typeof LEAF | typeof LEAF_2 = LEAF): Part =>
   ({ on: rect(x - 0.05, y - 0.05, x + 0.05, y + 0.05), draw: () => roundTree(k, ...plan.at(x, y), r, leaf) });

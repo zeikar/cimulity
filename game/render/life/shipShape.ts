@@ -1,6 +1,7 @@
 /** What a ship looks like: a hull with a coloured foot and what stands on its deck, in the flat colours, shades and outline of the cars. */
 
 import type { ScreenCoord } from '../../types/coordinates';
+import { shadowBeside } from '../visuals/lighting';
 import { hash01 } from '../visuals/polygon/buildingKit';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { FERRY, HARBOUR, TRAIN } from '../visuals/style/buildingColors';
@@ -132,7 +133,8 @@ export function drawShip(out: QuadWriter, place: (behind: number) => BoatPlace, 
     for (let i = 1; i < PLAN.length; i++) out.quad([p(left[i - 1]), p(left[i]), p(right[i]), p(right[i - 1])], paint, 1, solid);
   };
 
-  deck(0.02, 0, DARK_INK, 0.22 * opacity, { x: 4, y: 2 });
+  const { dx, dy } = shadowBeside(4);
+  deck(0.02, 0, DARK_INK, 0.22 * opacity, { x: dx, y: dy });
   hull(0.02, -0.8, DECK + 0.6, DARK_INK, lined);
   deck(0.02, DECK + 0.6, DARK_INK, lined);
   hull(0, 0, LOAD_LINE, foot);

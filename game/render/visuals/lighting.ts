@@ -34,17 +34,6 @@ export function normalize(v: Vec3): Vec3 {
   return [v[0] / len, v[1] / len, v[2] / len];
 }
 
-/**
- * Strict normalizer used only for module-level constants. Throws if v is the
- * zero vector so that a future contributor accidentally passing [0,0,0] fails
- * loudly rather than silently becoming a fake flat-up light.
- */
-function normalizeStrict(v: Vec3, label: string): Vec3 {
-  const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-  if (len === 0) throw new Error(`${label} cannot be the zero vector`);
-  return [v[0] / len, v[1] / len, v[2] / len];
-}
-
 // ---------------------------------------------------------------------------
 // Normal helpers
 // ---------------------------------------------------------------------------
@@ -71,18 +60,13 @@ export function upwardTriangleNormal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
 // ---------------------------------------------------------------------------
 
 /**
- * World-space direction FROM the surface TOWARD the light source.
+ * World-space direction from a building TOWARD the sun: to the right on the screen, a little behind and above.
  *
- * Currently `(-1, 0, 1.0)` normalized: world **pure-west and above** — which iso-projects
- * to **screen ~10 o'clock** (visually "upper-left / NW on screen"). The deliberate `y = 0`
- * choice was a design decision: the screen-NW look matched user intuition better than the
- * earlier `[-1, -1, 1.5]` (true world-NW, projected to screen 12 o'clock).
- *
- * Drop-shadow direction derives from it via `shadowOffsetScreen()`. Slopes are lit from
- * SLOPE_LIGHT, close to it. Buildings use the fixed factors of `LIGHT` in `style/tone.ts`,
- * so the brighter wall and the shadow both point right on screen.
+ * It has to agree with the fixed factors of `LIGHT` in `style/tone.ts`, where the right wall is the bright one. So the
+ * shadow falls to the left, beside the dark wall, and a little towards the viewer, because straight to the left the
+ * building itself would hide most of it. Slopes have the light from nearly the same side, see SLOPE_LIGHT.
  */
-export const LIGHT_DIR_WORLD: Vec3 = normalizeStrict([-1, 0, 1.0], 'LIGHT_DIR_WORLD');
+export const SUN_DIR_WORLD: Vec3 = [0.3, -1.05, 1];
 
 /**
  * World-Z-per-elevation-unit. Controls how steep slopes appear to the lighting model.
@@ -98,14 +82,18 @@ export const LIGHTING_Z_SCALE = 0.4;
 
 /**
  * Where the light on slopes comes from on the map, as a unit vector [east, south]: an eighth of a
- * half turn to the south of LIGHT_DIR_WORLD. From exactly west it would leave the north and south
- * slopes as bright as flat ground; from here none of the eight directions a slope or a corner can
- * face is square to it.
+ * half turn to the east of north, 7 degrees beside the sun of SUN_DIR_WORLD. From exactly north it
+ * would leave the west and east slopes as bright as flat ground; from here none of the eight
+ * directions a slope or a corner can face is square to it.
  */
-export const SLOPE_LIGHT: readonly [number, number] = [-Math.cos(Math.PI / 8), Math.sin(Math.PI / 8)];
+export const SLOPE_LIGHT: readonly [number, number] = [Math.sin(Math.PI / 8), -Math.cos(Math.PI / 8)];
 
-/** Brightness that a slope of 45 degrees (in the lighting model) towards the light gains, or loses away from it. */
-export const SLOPE_CONTRAST = 0.55;
+/**
+ * Brightness that a slope of 45 degrees (in the lighting model) towards the light gains, or loses away from it. It loses
+ * less: every shore and bank that faces the lower left is in the shade, and those of one step should stay a green bank and
+ * a sandy beach there.
+ */
+export const SLOPE_CONTRAST = { sun: 0.55, shade: 0.4 } as const;
 
 /** No darker than this, however steep: a hill is a soft swell in the meadow, not folded paper. */
 export const DARKEST = 0.78;
@@ -115,10 +103,9 @@ export const BRIGHTEST = 1.14;
 
 /**
  * Stylized shadow-length scale, applied as a multiplier on the physically-derived
- * screen-space shadow vector. A physically-correct shadow under the current 45°-altitude
- * light would extend `~ z * TILE_WIDTH/2` pixels horizontally — too long for the
- * city-builder aesthetic. The default value (0.0825) gives a building of
- * height `h` px a shadow `h * 0.22` px wide (with `ELEVATION_HEIGHT=12`).
+ * screen-space shadow vector. A physically-correct shadow would reach several tiles, too far for the
+ * city-builder aesthetic. This value gives a building of height `h` px a shadow that reaches
+ * `h * 0.3` px to the left (with `ELEVATION_HEIGHT=12`).
  */
 export const SHADOW_LENGTH_SCALE = 0.0825;
 
@@ -135,13 +122,14 @@ export function faceBrightness([nx, ny, nz]: Vec3): number {
   // Ground that falls to the north-west, away from the viewer, is a strip a few pixels high on the
   // screen: lit it would look like a scratch, dark it looks like the crease behind a ridge.
   const lit = nx < 0 && ny < 0 ? -Math.abs(towardsLight) : towardsLight;
-  return Math.min(BRIGHTEST, Math.max(DARKEST, 1 + SLOPE_CONTRAST * lit));
+  return Math.min(BRIGHTEST, Math.max(DARKEST, 1 + (lit > 0 ? SLOPE_CONTRAST.sun : SLOPE_CONTRAST.shade) * lit));
 }
 
 /** How much of the darkness of a slope each of red, green and blue takes, as powers of its brightness. */
 export type ShadeHue = readonly [number, number, number];
 export const NEUTRAL_SHADE: ShadeHue = [0.95, 1, 0.9];
-export const SAND_SHADE: ShadeHue = [0.62, 0.9, 1.1];
+/** Less of all three than other ground: a beach should look warm and sunny on the side in the shade too. */
+export const SAND_SHADE: ShadeHue = [0.42, 0.62, 0.78];
 
 /** The colour of ground on a slope in the shade. Brightness above 1 leaves it as it is. */
 export function slopeTint(color: number, brightness: number, hue: ShadeHue): number {
@@ -161,22 +149,26 @@ const ISO_HALF_H = 16; // TILE_HEIGHT / 2
 
 /**
  * Screen-space shadow offset for a point at world height `z`, projected onto the
- * `z = 0` ground plane along the LIGHT_DIR_WORLD direction. Direction is physically
+ * `z = 0` ground plane along the SUN_DIR_WORLD direction. Direction is physically
  * derived from the light vector; length is stylized via SHADOW_LENGTH_SCALE so the
- * shadow stays visually subtle (a 45°-altitude light would otherwise produce shadows
- * roughly 12× longer than the city-builder aesthetic calls for).
+ * shadow does not cover the streets.
  *
- * For the current light (-1, 0, 1)/√2 this returns `(z·32, z·16) · 0.0825 ≈ (2.64z, 1.32z)`
- * pixels south-east.
+ * For the sun at (0.3, -1.05, 1) this returns about `(-3.6z, z)`: to the left and a little down.
  *
  * Returns `{dx: 0, dy: 0}` for non-positive z (a ground-level point casts no offset).
  */
 export function shadowOffsetScreen(z: number): { dx: number; dy: number } {
   if (z <= 0) return { dx: 0, dy: 0 };
-  const wx = (-LIGHT_DIR_WORLD[0] * z) / LIGHT_DIR_WORLD[2];
-  const wy = (-LIGHT_DIR_WORLD[1] * z) / LIGHT_DIR_WORLD[2];
+  const wx = (-SUN_DIR_WORLD[0] * z) / SUN_DIR_WORLD[2];
+  const wy = (-SUN_DIR_WORLD[1] * z) / SUN_DIR_WORLD[2];
   return {
     dx: (wx - wy) * ISO_HALF_W * SHADOW_LENGTH_SCALE,
     dy: (wx + wy) * ISO_HALF_H * SHADOW_LENGTH_SCALE,
   };
+}
+
+/** The same way for a thing too small to have a height: its shadow lies `px` beside it. */
+export function shadowBeside(px: number): { dx: number; dy: number } {
+  const { dx, dy } = shadowOffsetScreen(1);
+  return { dx: Math.sign(dx) * px, dy: (dy / Math.abs(dx)) * px };
 }

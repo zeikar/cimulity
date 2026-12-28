@@ -79,7 +79,7 @@ function groundIn(season: Season, daylight: Daylight) {
     road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), concrete: paint(PLANT_PAVEMENT.base), square: [SQUARE.stone, SQUARE.tile].map(paint), lakes,
     under: [BRIDGE, LONG_BRIDGE].map(({ under }) => paint(under)),
     home: lit(zone('zone_residential')), shop: lit(zone('zone_commercial')), plant: lit(zone('zone_industrial')), line: lit(ZONE_MARK.color),
-    // As dark as the north side of a hill one step high.
+    // As dark as the west side of a hill one step high.
     slope: lit(over(slope.shade, 0.36, pictures.GRASS.base)),
   };
 }

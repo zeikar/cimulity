@@ -356,12 +356,12 @@ describe('planDiamondShading', () => {
       }
     });
 
-    it('lights the west and south slopes and shades the north and east ones, each by its own amount', () => {
+    it('lights the north and east slopes and shades the west and south ones, each by its own amount', () => {
       const [west, south, north, east] = shapes.map(([, corners]) => brightness(corners));
-      expect(west / south).toBeGreaterThan(1.01);
-      expect(south).toBeGreaterThan(1.06);
-      expect(north).toBeLessThan(1 / 1.06);
-      expect(north / east).toBeGreaterThan(1.05);
+      expect(north / east).toBeGreaterThan(1.01);
+      expect(east).toBeGreaterThan(1.06);
+      expect(west).toBeLessThan(1 / 1.06);
+      expect(west / south).toBeGreaterThan(1.05);
     });
 
     it('shades a corner that falls away from the viewer, a strip too thin to read as a lit slope', () => {

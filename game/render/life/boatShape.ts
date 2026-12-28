@@ -1,6 +1,7 @@
 /** What a sailing boat looks like: a hull, two sails and someone at the tiller, in the clear colours, shades and outline of the cars. */
 
 import type { ScreenCoord } from '../../types/coordinates';
+import { shadowBeside } from '../visuals/lighting';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { FOAM } from '../visuals/style/groundColors';
 import { CAR_COLORS, WOOD } from '../visuals/style/sharedColors';
@@ -72,9 +73,10 @@ export function drawBoat(out: QuadWriter, place: (behind: number) => BoatPlace, 
   };
 
   const shadow = plan(0, 0);
+  const { dx, dy } = shadowBeside(3);
   for (let i = 1; i < PLAN.length; i++) {
     const quad = [shadow.left[i - 1], shadow.left[i], shadow.right[i], shadow.right[i - 1]];
-    out.quad(quad.map((p) => ({ x: p.x + 3, y: p.y + 1.5 })), DARK_INK, 1, 0.22 * opacity);
+    out.quad(quad.map((p) => ({ x: p.x + dx, y: p.y + dy })), DARK_INK, 1, 0.22 * opacity);
   }
   const lined = LINE * opacity ** 3;
   walls(0.014, -0.6, RIM + 0.5, DARK_INK, lined);

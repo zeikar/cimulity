@@ -20,7 +20,7 @@ export const stepPx = (zoom: number): { x: number; y: number } =>
   zoom < WHOLE_MAP_ZOOM ? { x: Infinity, y: Infinity } : { x: COLUMN_STEP * HALF_W, y: ROW_STEP * HALF_H };
 
 /** World px that a drawing can reach beside and below its tiles: the shadow of a tower, or a tree at the edge of its tile. */
-export const BESIDE_PX = 48;
+export const BESIDE_PX = 56;
 export const BELOW_PX = 32;
 
 // Tallest drawing plus slack: the twins on 3 by 4 tiles reach 332 px. zoneBuildings.test.ts checks it, also with forms that towerForms.ts never gives that land and whose spires would reach 346 px there. The Sky Tower is higher, and StructureRenderer always draws it.

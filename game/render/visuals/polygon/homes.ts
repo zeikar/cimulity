@@ -9,6 +9,7 @@ import { screenToTileRaw } from '@/game/render/IsoTransform';
 import type { FracRect } from './massingGeometry';
 import { BOTH_SIDES, endSide, gardenDoor, longAxis, longSide, lot, onAxis, parapet, rectOnAxis, roundTree, split, type Span } from './recipeParts';
 import { balcony, balconyColor, recess } from './balcony';
+import { isShaded } from './cubeDropShadow';
 import { homeTowers } from './homeTowers';
 import { WAY } from './roadDrawing';
 import { isHomeTower, silhouetteTopPx, type ZoneLook } from './zoneLooks';
@@ -56,6 +57,22 @@ export function homes(k: BuildingKit, look: ZoneLook): void {
   else if (Math.min(w, h) >= 2) courtyardFlats(k, w, h, style);
   else if (density === 0 && form === 0 && !special) terrace(k, w, h, style);
   else courtFlats(k, w, h, style);
+  shadeGround(k);
+}
+
+/** Pools and slabs, which are drawn above the shadow of their home. */
+function layOnGround(k: BuildingKit, draw: () => void): void {
+  const from = k.shapes.length;
+  draw();
+  k.onGround.push(...k.shapes.slice(from));
+}
+
+/** The shadow falls also on what is drawn before the part that casts it, so this waits until the whole home stands. */
+function shadeGround(k: BuildingKit): void {
+  for (const shape of k.onGround) {
+    const [x, y] = (['x', 'y'] as const).map((key) => shape.points.reduce((sum, p) => sum + p[key], 0) / shape.points.length);
+    if (isShaded(k.masses, { x, y })) shape.color = inShade(shape.color, LIGHT.inShadow);
+  }
 }
 
 // ---- houses, levels 1 to 4 ----
@@ -86,9 +103,10 @@ function house(k: BuildingKit, { level, w, h }: ZoneLook, style: HomeStyle): voi
 }
 
 function pool(k: BuildingKit, r: FracRect): void {
-  const light = lightAt(k, r.x0, (r.y0 + r.y1) / 2);
-  k.flat(inset(r, -0.045), 0, inShade(WHITE, light), true);
-  k.flat(r, 0, inShade(POOL, light));
+  layOnGround(k, () => {
+    k.flat(inset(r, -0.045), 0, WHITE, true);
+    k.flat(r, 0, POOL);
+  });
 }
 
 /** On a bush. */
@@ -370,9 +388,6 @@ function doorOrWindow(k: BuildingKit, w: Wall, u: number, half: number, top: num
   k.atStreet(w.side, () => k.patch(w, u - px, u + px, 0, top, door));
 }
 
-/** Light on what lies on the ground at this place: the shadow of the home is drawn below it. That falls along the x axis. */
-const lightAt = (k: BuildingKit, x: number, y: number): number => (k.masses.some(({ rect }) => rect.x1 < x + 0.01 && rect.y0 < y && rect.y1 > y) ? LIGHT.inShadow : 1);
-
 /**
  * Slabs before a door, as far as the edge of its tile: a terrace towards the garden, or the way to the street. The garden itself
  * cannot go on with them: it stays at its place when the city is turned, and the doors of the house do not.
@@ -383,8 +398,7 @@ function slabs(k: BuildingKit, w: Wall, u: number): void {
   const out = Math.ceil(across) - across;
   const half = wallPx(w, 4.5);
   const [from, to] = [Math.max(0, u - half), Math.min(1, u + half)];
-  const light = lightAt(k, x, w.side === 'SW' ? y + out / 2 : y);
-  k.poly([w.at(from, 0, 0.02), w.at(to, 0, 0.02), w.at(to, 0, out), w.at(from, 0, out)], inShade(TERRACE.base, light));
+  layOnGround(k, () => k.poly([w.at(from, 0, 0.02), w.at(to, 0, 0.02), w.at(to, 0, out), w.at(from, 0, out)], TERRACE.base));
 }
 
 /** `look`: of its windows. */

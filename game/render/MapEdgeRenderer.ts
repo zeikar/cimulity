@@ -21,8 +21,8 @@ const whole = (points: Points): Points => points;
 const upTo = (depth: number) => ([a, b]: Points): Points => [a, b, { x: b.x, y: b.y + depth }, { x: a.x, y: a.y + depth }];
 const above = (height: number) => ([, , c, d]: Points): Points => [{ x: d.x, y: d.y - height }, { x: c.x, y: c.y - height }, c, d];
 
-/** Water after the earth it covers. The south side has the light, as slopes that fall to the south do. */
-const LAYERS = ([['south', 'light'], ['east', 'dark']] as const).flatMap(([side, light]) => ([
+/** Water after the earth it covers. The east side has the light, as slopes that fall to the east and the right walls of buildings do. */
+const LAYERS = ([['south', 'dark'], ['east', 'light']] as const).flatMap(([side, light]) => ([
   { side, ground: 'earth', color: EARTH[light], part: whole },
   { side, ground: 'earth', color: EARTH.lower[light], part: above(LOWER) },
   { side, ground: 'earth', color: EARTH.lowest[light], part: above(LOWEST) },
@@ -55,7 +55,7 @@ export class MapEdgeRenderer {
         const [from, to] = [a, b].map(({ x, y }) => depthUv(screenToTileRaw(x, y)));
         return [...from, ...to, ...to, ...from];
       }));
-      return quadMesh(wet, side === 'south' ? 0xffffff : lightBetween(WATER_CUT.light, WATER_CUT.dark), { texture: DEPTH_FILL.texture, uvs });
+      return quadMesh(wet, side === 'east' ? 0xffffff : lightBetween(WATER_CUT.light, WATER_CUT.dark), { texture: DEPTH_FILL.texture, uvs });
     });
     this.container.addChild(...this.meshes, ...this.depths);
     this.showWaterLight(this.water);

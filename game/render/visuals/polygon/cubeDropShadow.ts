@@ -73,6 +73,14 @@ export function shadowPolygons(masses: ReadonlyArray<Mass>, grow = 0): Point[][]
   }));
 }
 
+/** Is the ground at `spot` in the shadow of one of the masses? */
+export function isShaded(masses: ReadonlyArray<Mass>, spot: Point): boolean {
+  return masses.some((mass) => shadowPolygons([mass])[0].every((a, i, all) => {
+    const b = all[(i + 1) % all.length];
+    return (b.x - a.x) * (spot.y - a.y) - (b.y - a.y) * (spot.x - a.x) >= 0;
+  }));
+}
+
 /** Andrew's monotone chain; collinear points are dropped. */
 function convexHull(points: Point[]): Point[] {
   const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
