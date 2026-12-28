@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { World, ZONE_GROWTH_INTERVAL } from './World';
 import type { Building } from './Building';
 import { lotBboxOf } from './buildingFootprint';
-import { ZONE_MAX_LEVEL } from './growthConstants';
+import { GIANT_RADIUS, ZONE_MAX_LEVEL } from './growthConstants';
 import { deserializeWorldInto, serializeWorld } from './mapSerialization';
+import { isGiant } from './mergePolicy';
 import { TileType, createTile } from './Tile';
 import { footprintCells } from './zoneGrowth';
 
@@ -55,8 +56,9 @@ describe('a block with all it needs', () => {
     pass(world, 150);
     const towers = all(world).filter(({ density }) => density === 2);
     expect(towers.length).toBeGreaterThan(0);
-    for (const tower of towers) expect(['3x2', '3x3']).toContain(size(tower));
-    if (w === 4 && h === 4) expect(all(world).length, 'smaller buildings beside them').toBeGreaterThan(towers.length);
+    const isWholeBlock = w === 4 && h === 4;
+    for (const tower of towers) expect(['3x2', '3x3', ...(isWholeBlock ? ['4x3'] : [])]).toContain(size(tower));
+    if (isWholeBlock) expect(all(world).length, 'smaller buildings beside them').toBeGreaterThan(towers.length);
   });
 
   it('keeps land for a high-rise together while one of its buildings still waits', () => {
@@ -99,12 +101,62 @@ describe('a block with all it needs', () => {
   });
 });
 
+describe('a district of shops with all it needs', () => {
+  /** Two skyscrapers back to back in each of four blocks: only the first and the last block are more than 8 tiles apart. */
+  it('lets no two giants come up side by side, in one pass or later', () => {
+    const world = shops([4, 1], [3, 4]);
+    for (const x of [1, 5, 9, 13]) for (const y of [4, 6]) {
+      const structureRect = { x, y, w: 3, h: 2 };
+      expect(world.getMap().getBuildings().addBuilding({
+        type: 'commercial', footprint: footprintCells(structureRect), anchor: { x, y }, level: ZONE_MAX_LEVEL, density: 2, age: 100, abandoned: false, frontage: y === 4 ? 'N' : 'S', structureRect,
+      })).not.toBeNull();
+    }
+    for (const passes of [1, 30]) {
+      pass(world, passes);
+      expect(all(world).filter(isGiant).map(({ anchor }) => anchor.x)).toEqual([1, 13]);
+      expect(all(world).filter((shop) => size(shop) === '3x2')).toHaveLength(4);
+    }
+  });
+
+  const gap = ({ structureRect: a }: Building, { structureRect: b }: Building) =>
+    Math.max(a.x - b.x - b.w, b.x - a.x - a.w, a.y - b.y - b.h, b.y - a.y - a.h) + 1;
+
+  it.each([[4, 4], [4, 6], [6, 6]] as [number, number][])('has a few giants, far apart, and most blocks of %i by %i tiles have none', (w, h) => {
+    const [across, down] = [Math.floor(30 / (w + 1)), Math.floor(30 / (h + 1))];
+    const world = grown(across, down, [w, h], 1, 100);
+    let people = 0;
+    for (let i = 0; i < 60; i++) {
+      pass(world);
+      expect(world.getPopulation()).toBeGreaterThanOrEqual(people);
+      people = world.getPopulation();
+    }
+    const giants = all(world).filter(isGiant);
+    expect(giants.length).toBeGreaterThan(0);
+    expect(giants.length).toBeLessThan((across * down) / 3);
+    for (const giant of giants) {
+      expect(size(giant)).toBe('4x3');
+      for (const other of giants) if (other !== giant) expect(gap(giant, other)).toBeGreaterThan(GIANT_RADIUS);
+    }
+  });
+});
+
 describe('a city where everybody may join at once', () => {
   /** 60 blocks that each could be one high-rise, in 10 rows of 6: 360 shops, so four joins a pass. */
   const waiting = () => grown(6, 10, [3, 2], 1, 100);
   const joined = (world: World) => all(world).filter((shop) => size(shop) !== '1x1');
   /** What stands, wherever it is in memory. */
   const plan = (world: World) => all(world).map(({ footprint, density, id }) => ({ ...lotBboxOf(footprint), density, id })).sort((a, b) => a.y - b.y || a.x - b.x);
+
+  /** The same city from a save, its buildings the other way round in memory. */
+  function reloaded(world: World): World {
+    const copy = new World(world.getMap().getWidth(), world.getMap().getHeight(), { regenerate: false });
+    expect(deserializeWorldInto(copy, serializeWorld(world))).toBe(true);
+    provide(copy, 1);
+    const buildings = copy.getMap().getBuildings();
+    const inOrder = buildings.iterBuildings.bind(buildings);
+    vi.spyOn(buildings, 'iterBuildings').mockImplementation(() => [...inOrder()].reverse().values());
+    return copy;
+  }
 
   it('joins a few at a time, all over the map, and never on smaller land than it would have had', () => {
     const world = waiting();
@@ -133,14 +185,19 @@ describe('a city where everybody may join at once', () => {
   it('goes on the same after saving and loading, and in any order in memory', () => {
     const world = waiting();
     pass(world, 3);
-    const copy = new World(world.getMap().getWidth(), world.getMap().getHeight(), { regenerate: false });
-    expect(deserializeWorldInto(copy, serializeWorld(world))).toBe(true);
-    provide(copy, 1);
-    const buildings = copy.getMap().getBuildings();
-    const inOrder = buildings.iterBuildings.bind(buildings);
-    vi.spyOn(buildings, 'iterBuildings').mockImplementation(() => [...inOrder()].reverse().values());
+    const copy = reloaded(world);
     for (const one of [world, copy]) pass(one, 5);
     expect(joined(world).length).toBeGreaterThan(20);
+    expect(plan(copy)).toEqual(plan(world));
+  });
+
+  it('gives giants the same places after loading and in any order too', () => {
+    const world = grown(5, 5, [4, 4], 1, 100);
+    pass(world, 28);
+    expect(all(world).filter(isGiant)).toEqual([]);
+    const copy = reloaded(world);
+    for (const one of [world, copy]) pass(one, 25);
+    expect(all(world).filter(isGiant).length).toBeGreaterThan(1);
     expect(plan(copy)).toEqual(plan(world));
   });
 });

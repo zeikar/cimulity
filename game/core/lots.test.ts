@@ -266,6 +266,19 @@ describe('lots are measured again at every growth pass', () => {
     expect(buildingsOf(world).map(({ id }) => id)).toEqual([first.id, second.id]);
     expect(lotOfId(world, second.id)).toEqual({ x: 2, y: 4, w: 1, h: 1 });
   });
+
+  it('a building of 4 by 3 tiles takes no land behind it, or it would grow to 4 by 4, and that land asks for a road', () => {
+    const world = draw(['cccc.ccc', 'cccc.ccc', 'cccc.ccc', 'cccc.ccc', '########']);
+    serveFully(world);
+    const skyscraper = { type: 'commercial', level: ZONE_MAX_LEVEL, density: 2 } as const;
+    const giant = putBuilding(world, { x: 0, y: 1, w: 4, h: 3 }, 'S', skyscraper);
+    const other = putBuilding(world, { x: 5, y: 1, w: 3, h: 3 }, 'S', skyscraper);
+    expect(classifyEmptyZoneSpawnBlock({ x: 1, y: 0 }, world, () => true)).toBe('road');
+    passes(world, 40);
+    expect(giant).toMatchObject({ structureRect: { x: 0, y: 1, w: 4, h: 3 } });
+    expect(lotOfId(world, giant.id)).toEqual({ x: 0, y: 1, w: 4, h: 3 });
+    expect(lotOfId(world, other.id)).toEqual({ x: 5, y: 0, w: 3, h: 4 });
+  });
 });
 
 describe.each(['N', 'S', 'W', 'E'] as const)('bulldozing or rezoning behind a house that faces %s', (side) => {

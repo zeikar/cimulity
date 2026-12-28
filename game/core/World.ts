@@ -38,7 +38,7 @@ import { lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, isHomeTurn, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { homeCooldown, migrationPace } from './migrationPace';
 import { maxDensityForLot } from './landAllowance';
-import { joinOn, mayJoin, mayJoinLater, plotsOf, whoseTurn, type Joined } from './mergePolicy';
+import { isGiant, isGiantNear, joinOn, mayJoin, mayJoinLater, plotsOf, whoseTurn, type Joined } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
 import { workingAirports } from './airport';
@@ -1766,6 +1766,8 @@ export class World {
           isBuildingPowered(b, pw) &&
           isBuildingWatered(b, wm)));
         const planned: Joined[] = [];
+        // Those planned in this pass too, or two could come up side by side.
+        const giants = [...buildings.iterBuildings()].filter(isGiant).map(({ structureRect }) => structureRect);
         // Who is on wanted land for High where somebody has not waited yet. They take no smaller land until then, or the block
         // would end in pieces that fit nothing larger. Who gets denser meanwhile waits anew, but nobody can do that for ever.
         const kept = new Set<Building>();
@@ -1776,6 +1778,7 @@ export class World {
           const door = doorOf(shape);
           const isWanted = isFloorWanted(shape.type, door);
           if (addsFloor && !isWanted) continue;
+          if (isGiant(shape) && isGiantNear(shape.structureRect, giants)) continue;
           // The new street corner can lie in a worse place than any of the old ones.
           if (isUnderSupported(shape.type, shape.level, lv.getValueBeforeLosses(door.x, door.y))) continue;
           const isForHigh = maxDensityForLot(plot, shape.frontage) === 2;
@@ -1785,6 +1788,7 @@ export class World {
             continue;
           }
           for (const b of group) grown.delete(b);
+          if (isGiant(shape)) giants.push(shape.structureRect);
           planned.push(joined);
         }
         // The others are planned anew in the next pass, on the same land.

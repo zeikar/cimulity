@@ -101,10 +101,12 @@ describe('tileText on a building', () => {
     const skyscraper = { tone: 'plain', text: `${joins} On land of 3 by 2 tiles or more it can become a skyscraper.` };
     expect(grown({})).toEqual(denser);
     expect(grown({ type: 'commercial' })).toEqual(skyscraper);
-    expect(grown({ type: 'commercial', allowed: HIGH, density: 2 })).toEqual({ tone: 'plain', text: joins });
+    expect(grown({ allowed: HIGH, density: 2 })).toEqual({ tone: 'plain', text: joins });
+    const giant = { tone: 'plain', text: `${joins} Two skyscrapers can become one of 3 by 4 tiles, if no other that large stands within 8 tiles.` };
+    expect(grown({ type: 'commercial', allowed: HIGH, density: 2 })).toEqual(giant);
     // Of an older city: a skyscraper on two tiles.
-    expect(grown({ type: 'commercial', density: 2 })).toEqual({ tone: 'plain', text: joins });
-    expect(grown({ allowed: HIGH, density: 2, largest: true })).toEqual({ tone: 'plain', text: 'Fully grown. It is as large as buildings get.' });
+    expect(grown({ type: 'commercial', density: 2 })).toEqual(giant);
+    for (const type of ['residential', 'commercial'] as const) expect(grown({ type, allowed: HIGH, density: 2, largest: true })).toEqual({ tone: 'plain', text: 'Fully grown. It gets no larger.' });
   });
 
   it('says why a building at High density stands on land that allows only Medium', () => {

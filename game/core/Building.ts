@@ -21,7 +21,7 @@ export type Building = {
   structureRect: Rect;
 };
 
-/** Shops and offices at High density. How they are drawn and what the panels say both follow this rule; nothing in the simulation does. */
+/** Shops and offices at High density. How they are drawn, what the panels say, who can join into a giant and what the Sky Tower asks for all follow this rule. */
 export function isSkyscraper({ type, density }: Pick<Building, 'type' | 'density'>): boolean {
   return type === 'commercial' && density === 2;
 }

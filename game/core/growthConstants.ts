@@ -41,8 +41,17 @@ export const POPULATION_PER_LEVEL = 10;
  */
 export const POPULATION_PER_TILE_LEVEL = POPULATION_PER_LEVEL / 2;
 
-/** Longest side of what neighbours build when they join. A saved building that is larger stays as it is. */
+/** Longest side of what neighbours build when they join, giants aside. A saved building that is larger stays as it is. */
 export const JOINED_MAX_TILES = 3;
+
+/** The largest building, in tiles, either way round: only skyscrapers can join into one. */
+export const GIANT = { short: 3, long: 4 } as const;
+/** No giant comes up within so many tiles of another, or a district of shops would be one beside the other. */
+export const GIANT_RADIUS = 8;
+
+export function isGiantSize({ w, h }: { w: number; h: number }): boolean {
+  return Math.min(w, h) >= GIANT.short && Math.max(w, h) >= GIANT.long;
+}
 
 export function stagger(id: number): number {
   return ((id ^ (id >>> 16)) * 2654435761 >>> 0) % 7;

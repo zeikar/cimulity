@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { isGrownToJoin, joinOn, mayJoin, plotsOf, whoseTurn } from './mergePolicy';
+import { isGiantNear, isGrownToJoin, joinOn, mayJoin, plotsOf, whoseTurn } from './mergePolicy';
 import type { Building } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
 import { isStructureRectInLot } from './buildingFootprint';
 import { buildingCapacity } from './buildingCapacity';
 import { MIGRATION_PRESSURE, WORKPLACE_PRESSURE } from './Demand';
-import { GROWTH_COOLDOWN_INTERVALS, stagger, ZONE_MAX_LEVEL } from './growthConstants';
+import { GIANT_RADIUS, GROWTH_COOLDOWN_INTERVALS, stagger, ZONE_MAX_LEVEL } from './growthConstants';
 import { World } from './World';
 import { TileType, createTile } from './Tile';
 import { footprintCells } from './zoneGrowth';
@@ -164,6 +164,42 @@ describe('joinOn', () => {
     expect(join(['##'], row(2), rect(0, 1, 2, 4))).not.toBeNull();
     expect(join(['##'], row(4), rect(0, 1, 2, 4))).toBeNull();
     expect(join(['####'], [[rect(0, 1, 2, 2), 'N'], [rect(2, 1, 2, 2), 'N']], rect(0, 1, 4, 2))).toBeNull();
+  });
+
+  describe('a giant of 3 by 4 tiles', () => {
+    const SKYSCRAPER = { type: 'commercial', density: 2 } as const;
+    const backToBack = (a: Partial<Building> = SKYSCRAPER, b: Partial<Building> = SKYSCRAPER): Lot[] => [[rect(0, 1, 3, 2), 'N', a], [rect(0, 3, 3, 2), 'S', b]];
+    const STREETS = ['###', '', '', '', '', '###'];
+
+    it('comes of skyscrapers, either way round, and nobody is lost', () => {
+      const { group, shape, addsFloor } = join(STREETS, backToBack(), rect(0, 1, 3, 4))!;
+      expect(shape).toMatchObject({ structureRect: rect(0, 1, 3, 4), density: 2, type: 'commercial' });
+      expect(addsFloor).toBe(false);
+      expect(buildingCapacity({ ...shape, id: 0 })).toBe(people(group));
+      expect(join(['####'], [[rect(0, 1, 2, 3), 'N', SKYSCRAPER], [rect(2, 1, 2, 3), 'N', SKYSCRAPER]], rect(0, 1, 4, 3))).toMatchObject({ shape: { frontage: 'N', structureRect: rect(0, 1, 4, 3) } });
+    });
+
+    it('comes of nothing else', () => {
+      for (const type of ['residential', 'industrial'] as const) expect(join(STREETS, backToBack({ type, density: 2 }, { type, density: 2 }), rect(0, 1, 3, 4)), type).toBeNull();
+      expect(join(STREETS, backToBack(SKYSCRAPER, { type: 'commercial', density: 1 }), rect(0, 1, 3, 4)), 'one that is no skyscraper yet').toBeNull();
+    });
+
+    it('is the largest there is, and leaves no yard on which it would grow', () => {
+      const two = (lot: [number, number], depth: number): Lot[] => [0, 1].map((i) => [rect(i * lot[0], 1, ...lot), 'N', { ...SKYSCRAPER, structureRect: rect(i * lot[0], 1, lot[0], depth) }]);
+      expect(join(['####'], two([2, 4], 4), rect(0, 1, 4, 4)), '4 by 4').toBeNull();
+      expect(join(['####'], two([2, 4], 3), rect(0, 1, 4, 4)), '4 by 3 with a yard').toBeNull();
+      expect(join(['####'], two([2, 3], 2), rect(0, 1, 4, 3)), '4 by 2 with a yard').toBeNull();
+      expect(join(['####'], two([2, 2], 2), rect(0, 1, 4, 2)), '4 by 2').toBeNull();
+    });
+
+    it('is near another one within 8 tiles, from edge to edge, on every side and corner', () => {
+      expect(GIANT_RADIUS).toBe(8);
+      const at = rect(20, 20, 3, 4);
+      const near = (x: number, y: number) => isGiantNear(at, [rect(x, y, 4, 3)]);
+      // To the east, west, south and north, and beyond two corners.
+      expect([[30, 20], [9, 20], [20, 31], [20, 10], [30, 31], [9, 10]].map(([x, y]) => near(x, y))).toEqual(Array(6).fill(true));
+      expect([[31, 20], [8, 20], [20, 32], [20, 9], [31, 31], [8, 10]].map(([x, y]) => near(x, y))).toEqual(Array(6).fill(false));
+    });
   });
 
   it('takes the highest density of the group, so that nobody is lost', () => {

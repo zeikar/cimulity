@@ -3,7 +3,7 @@ import type { Building, BuildingType } from './Building';
 import { TileType } from './Tile';
 import type { Frontage, Rect } from './buildingFootprint';
 import { contains, exactUnion, lotBboxOf } from './buildingFootprint';
-import { landValueNeeded, placeNumber } from './growthConstants';
+import { isGiantSize, landValueNeeded, placeNumber } from './growthConstants';
 
 export function depthAxisFromFrontage(frontage: Frontage): { dx: number; dy: number } {
   switch (frontage) {
@@ -129,6 +129,7 @@ function belongsToAnotherStreet(x: number, y: number, steps: number, own: Fronta
 /**
  * The lot of a building: the ground it stands on (`built`) and the land straight behind it, up to LOT_MAX_DEPTH tiles
  * from the street, as far as it is free or its own already, flat, of the same zone and not the land of another street.
+ * A giant takes no free land: 4 tiles wide, it would grow to 4 by 4.
  */
 export function lotOf(built: Rect, frontage: Frontage, type: TileType, world: World, ownId: number | null = null): Rect {
   const map = world.getMap();
@@ -136,9 +137,10 @@ export function lotOf(built: Rect, frontage: Frontage, type: TileType, world: Wo
   const isWater = (x: number, y: number) => world.isWater(x, y);
   const { dx, dy } = depthAxisFromFrontage(frontage);
   const height = terrain.getRenderHeight(built.x, built.y);
+  const unowned = isGiantSize(built) ? null : ownId;
   const free = (x: number, y: number, steps: number) =>
     map.getTile(x, y)?.type === type &&
-    (map.getBuildings().getBuildingAt(x, y)?.id ?? ownId) === ownId &&
+    (map.getBuildings().getBuildingAt(x, y)?.id ?? unowned) === ownId &&
     terrain.getRenderHeight(x, y) === height &&
     terrain.isFlatTile(x, y, isWater) &&
     !belongsToAnotherStreet(x, y, steps, frontage, type, world);

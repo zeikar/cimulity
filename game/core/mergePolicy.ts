@@ -1,9 +1,9 @@
-import type { Building } from './Building';
+import { isSkyscraper, type Building } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
 import { containsRect, lotBboxOf } from './buildingFootprint';
 import type { DemandVector } from './Demand';
 import { GROWTH_DEMAND_THRESHOLD } from './Demand';
-import { GROWTH_COOLDOWN_INTERVALS, JOINED_MAX_TILES, placeNumber, stagger, ZONE_MAX_LEVEL } from './growthConstants';
+import { GIANT, GIANT_RADIUS, GROWTH_COOLDOWN_INTERVALS, isGiantSize, JOINED_MAX_TILES, placeNumber, stagger, ZONE_MAX_LEVEL } from './growthConstants';
 import { isImpossible, maxDensityForLot } from './landAllowance';
 import type { World } from './World';
 import { LOT_MAX_DEPTH, canExtendStructure, footprintCells, pickFrontage } from './zoneGrowth';
@@ -79,6 +79,22 @@ function builtOn({ x, y, w, h }: Rect, frontage: Frontage, stood: readonly Rect[
   }
 }
 
+function isTooLarge(built: Rect, plot: Rect, group: readonly Building[]): boolean {
+  if (Math.max(built.w, built.h) <= JOINED_MAX_TILES) return false;
+  // With a yard behind it a giant would grow deeper.
+  return !isGiantSize(built) || plot.w * plot.h > GIANT.short * GIANT.long || !group.every(isSkyscraper);
+}
+
+export function isGiant(building: Pick<Building, 'type' | 'density' | 'structureRect'>): boolean {
+  return isGiantSize(building.structureRect) && isSkyscraper(building);
+}
+
+/** Whether one of `giants` stands within GIANT_RADIUS of `built`, from the nearest tile of the one to the nearest of the other. */
+export function isGiantNear(built: Rect, giants: readonly Rect[]): boolean {
+  return giants.some(({ x, y, w, h }) =>
+    Math.max(x - (built.x + built.w - 1), built.x - (x + w - 1), y - (built.y + built.h - 1), built.y - (y + h - 1)) <= GIANT_RADIUS);
+}
+
 export interface Joined {
   readonly group: readonly Building[];
   readonly shape: Omit<Building, 'id'>;
@@ -88,7 +104,8 @@ export interface Joined {
 
 /**
  * What `plot` would carry if the buildings of `grown` on it became one, or null if they cannot. Whether demand is enough
- * where it adds floor, and whether the land at the new street corner carries the level, is asked by World.tick.
+ * where it adds floor, whether the land at the new street corner carries the level, and whether a giant is too near to
+ * another, is asked by World.tick.
  */
 export function joinOn(plot: Rect, grown: ReadonlySet<Building>, world: World): Joined | null {
   const group = groupOn(plot, grown, world);
@@ -99,7 +116,7 @@ export function joinOn(plot: Rect, grown: ReadonlySet<Building>, world: World): 
   const structureRect = builtOn(plot, frontage, group.map((one) => one.structureRect));
   // The highest of the group, so that nobody is lost.
   const density = Math.max(...group.map((one) => one.density)) as Building['density'];
-  if (structureRect.w > JOINED_MAX_TILES || structureRect.h > JOINED_MAX_TILES || isImpossible(density, plot, frontage)) return null;
+  if (isTooLarge(structureRect, plot, group) || isImpossible(density, plot, frontage)) return null;
   return {
     group,
     shape: {

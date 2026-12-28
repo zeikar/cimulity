@@ -59,7 +59,7 @@ export interface TileBuildingInfo {
   readonly land: { readonly width: number; readonly depth: number };
   /** What this land may carry. In an older city a building can be denser. */
   readonly allowed: LandAllowance;
-  /** As wide and as deep as buildings get, so it joins no other. */
+  /** 3 by 3 tiles or more, so it joins no other: a giant would leave only a strip beside it, too small for the second skyscraper. Only one from an older city can stand there. */
   readonly largest: boolean;
   /** Its level and size let it join its neighbours, whatever land value and services say. */
   readonly joins: boolean;

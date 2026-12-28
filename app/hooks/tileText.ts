@@ -8,7 +8,7 @@ import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { VISITOR_SPENDING } from '@/game/core/visitors';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
-import { JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
+import { GIANT, GIANT_RADIUS, JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
 import { GARDEN_PARK_RADIUS, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN, parkEffectBeside } from '@/game/core/LandValueMap';
 import { plantHarmRadius } from '@/game/core/powerPlants';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
@@ -165,7 +165,12 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
     case undefined: return { tone: 'good', text: 'Growing. The next step comes by itself.' };
     case 'abandoned': return warn(`Abandoned. Level ${level} needs ${neededPercent(landValueNeeded(type, level))} land value. It fills again when the value recovers.`);
     // The rule, not whether this one will join: its neighbours can have joined into other shapes.
-    case 'full': return plain(largest ? 'Fully grown. It is as large as buildings get.' : `Fully grown. With fully grown neighbours of the same zone it can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if their lots together fill a rectangle.${density === 2 || allowed.density === 2 ? '' : ` On land of ${HIGH_LAND} it can ${type === 'commercial' ? 'become a skyscraper' : 'grow to High density'}.`}`);
+    case 'full': {
+      if (largest) return plain('Fully grown. It gets no larger.');
+      const next = isSkyscraper(building) ? ` Two skyscrapers can become one of ${GIANT.short} by ${GIANT.long} tiles, if no other that large stands within ${GIANT_RADIUS} tiles.`
+        : density === 2 || allowed.density === 2 ? '' : ` On land of ${HIGH_LAND} it can ${type === 'commercial' ? 'become a skyscraper' : 'grow to High density'}.`;
+      return plain(`Fully grown. With fully grown neighbours of the same zone it can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if their lots together fill a rectangle.${next}`);
+    }
     case 'road': return warn('Not growing. It has no road in front.');
     case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
     case 'shortage': return warn('Not growing. The city is short of power: it needs another plant beside a road.');
