@@ -5,7 +5,7 @@ import { screenToTileRaw, tileToScreen } from '@/game/render/IsoTransform';
 import { Turn, type Direction } from '@/game/render/turn';
 import type { TileCoord } from '@/game/types/coordinates';
 import { PROP_FRAMES, PROP_SCALE, type Prop } from './yardPropFrames';
-import { SLACK, frameOf, planYard, yardSeen, type Beyond, type YardLot, type YardPlan } from './yardPlan';
+import { SLACK, frameOf, planYard, shopYardAt, yardSeen, type Beyond, type ShopYard, type YardLot, type YardPlan } from './yardPlan';
 
 const TYPES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
 const FRONTS: readonly Frontage[] = ['N', 'S', 'E', 'W'];
@@ -149,10 +149,60 @@ describe('planYard', () => {
   });
 
   it('makes one car park of the middle of a block: the lanes meet, the bays lie at the walls', () => {
-    const cells = block(8, 8, 2, 2);
-    for (const cell of cells) {
-      const { things } = planYard(lotOf('commercial'), [cell], (x, y) => (has(cells, x, y) ? 'commercial' : 'built'));
-      for (const { prop, y } of things) if (prop.startsWith('car')) expect(Math.abs(y - 9)).toBeGreaterThan(0.6);
+    let parked = 0;
+    for (const { x, y } of patchesOf('cars')) {
+      const cells = block(x, y, 2, 2);
+      const cars = cells.flatMap((cell) => planYard(lotOf('commercial'), [cell], (bx, by) => (has(cells, bx, by) ? 'commercial' : 'built')).things).filter(({ prop }) => prop.startsWith('car'));
+      parked += cars.length;
+      const fromMiddle = [cars.map((car) => Math.abs(car.x - x - 1)), cars.map((car) => Math.abs(car.y - y - 1))];
+      expect(Math.max(...fromMiddle.map((away) => Math.min(...away)))).toBeGreaterThan(0.6);
+    }
+    expect(parked).toBeGreaterThan(20);
+  });
+});
+
+/** The first corner of each patch behind grown shops that is of this kind. */
+const patchesOf = (kind: ShopYard): TileCoord[] => block(3, 3, 11, 5).map(({ x, y }) => ({ x: x * 2, y: y * 2 })).filter(({ x, y }) => shopYardAt(x, y, 4) === kind);
+
+describe('the land behind shops', () => {
+  const places = block(0, 0, 44, 44);
+  const shares = (level: number) => {
+    const counts = new Map<ShopYard, number>();
+    for (const { x, y } of places) counts.set(shopYardAt(x, y, level), (counts.get(shopYardAt(x, y, level)) ?? 0) + 1 / places.length);
+    return [...counts].sort(([, a], [, b]) => b - a);
+  };
+
+  it('is a car park more often than anything else behind young shops, and nothing is more than a third of it behind grown ones', () => {
+    const [first, second] = shares(1);
+    expect(first[0]).toBe('cars');
+    expect(first[1]).toBeGreaterThan(second[1] * 1.5);
+    const grown = shares(4);
+    expect(grown).toHaveLength(7);
+    expect(grown[0][1]).toBeLessThan(1 / 3);
+  });
+
+  it('is one place on four tiles, and another one on the next four', () => {
+    for (const level of [1, 4]) for (const { x, y } of places) {
+      expect(shopYardAt(x, y, level)).toBe(shopYardAt(x - (x % 2), y - (y % 2), level));
+      for (const [dx, dy] of [[2, 0], [0, 2]]) expect(shopYardAt(x + dx, y + dy, level)).not.toBe(shopYardAt(x, y, level));
+    }
+  });
+
+  it('shows what it is on every tile, also on one alone between walls', () => {
+    const signs: Record<ShopYard, RegExp> = { cars: /^car-/, solar: /^solar/, pond: /^(pond|yew|seat)$/, market: /^stall/, cafe: /^parasol/, square: /^(fountain|flowerbed|tree-seat|seat)$/, nursery: /^pots/ };
+    for (const [kind, sign] of Object.entries(signs) as [ShopYard, RegExp][]) for (const { x, y } of patchesOf(kind)) for (const cell of block(x, y, 2, 2)) {
+      expect(names(planYard(lotOf('commercial'), [cell], () => 'built')).filter((name) => sign.test(name)), `${kind} at ${cell.x},${cell.y}`).not.toEqual([]);
+    }
+  });
+
+  it('stays as it was when the tile beside it is cut off or its shop joins another one', () => {
+    const kinds = ['market', 'cafe', 'square', 'nursery', 'pond', 'solar'] as const;
+    for (const kind of kinds) for (const { x, y } of patchesOf(kind)) {
+      const cells = block(x, y, 2, 2);
+      // A tree needs ground behind it, and a trough or an island depends on what lies beyond the lane.
+      const onTile = (i: number, left: TileCoord[], beyond: Beyond) => planYard(lotOf('commercial'), left, (bx, by) => (has(cells, bx, by) ? beyond : 'built')).things
+        .filter((thing) => left[thing.cell] === cells[i] && !isBorder(thing.prop) && !/^(tree|tree-small|bush|trough)$/.test(thing.prop)).map(({ prop, x: tx, y: ty, way }) => ({ prop, x: tx, y: ty, way }));
+      for (const i of [0, 1, 2, 3]) for (const beyond of ['open', 'commercial'] as const) expect(onTile(i, [cells[i]], beyond), `${kind}, tile ${i}`).toEqual(onTile(i, cells, 'open'));
     }
   });
 });

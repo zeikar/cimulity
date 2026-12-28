@@ -53,6 +53,7 @@ export const SEASON_GROUND = {
     WILLOW: { light: 0xc9ae78, shade: 0xa88a58, glow: 0xf1ece4, line: 0x6b6480 },
     WILD: { light: 0xf1ece4, shade: 0xa5967c, glow: 0xffffff },
     FLOWERS: [0xf4f1ec, 0xe4e9f2, 0xf4f1ec, 0xffffff],
+    YEW: { light: 0xa9c2ab, shade: 0x7d9c84, dark: 0x5f7d6c },
     /** On trees, stones and benches. */
     SNOW: { light: 0xfbf8f2, shade: 0xc3d2ea, line: 0x6b6480 },
     /** The snow on a bare crown, which has twigs in sight below it. */

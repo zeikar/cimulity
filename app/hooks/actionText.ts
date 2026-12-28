@@ -32,14 +32,14 @@ const TRACK_ENDS = 'Drag between stations, roads or open land.';
 
 const YARD_IN_THE_WAY: Record<NonNullable<ActionPlan['yard']>, string> = {
   residential: 'A garden is in the way. Bulldoze it first, the house stays.',
-  commercial: 'A car park is in the way. Bulldoze it first, the building stays.',
+  commercial: 'A yard is in the way. Bulldoze it first, the building stays.',
   industrial: 'A yard is in the way. Bulldoze it first, the building stays.',
 };
 
 /** In 169 gardens of 9 played cities a park on one brought 37 people in 900 days and the lost garden took 6, but nearly a third of the lots ended with fewer. */
 const PARK_TAKES: Record<NonNullable<ActionPlan['takes']>, string> = {
   residential: 'Takes a garden: the house stays, but may grow less.',
-  commercial: 'Takes a car park: the building stays, but may grow less.',
+  commercial: 'Takes a yard: the building stays, but may grow less.',
   industrial: 'Takes a yard: the building stays, but may grow less.',
   empty: 'Takes zoned land.',
 };

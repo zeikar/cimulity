@@ -1,5 +1,5 @@
 /**
- * What stands in the yard of a lot: gardens behind homes, car parks behind shops, stacked goods behind plants. Pure.
+ * What stands in the yard of a lot: gardens behind homes, car parks, markets, cafes and small squares behind shops, stacked goods behind plants. Pure.
  *
  * It is planned once in the tiles of the map, from the lot, its place and what lies round it, and `yardSeen` turns it for the
  * picture. Every tile has a plan of its own, so one that is cut off a lot leaves the others as they were; the tiles of
@@ -13,7 +13,7 @@ import { isBuildingType, type Building, type BuildingType } from '@/game/core/Bu
 import type { TileCoord } from '@/game/types/coordinates';
 import type { Turn } from '@/game/render/turn';
 import { LAWN } from '../style/sharedColors';
-import { PARKING, PLAYGROUND, TERRACE, WILD_GROUND, YARD_MARK } from '../style/yardColors';
+import { DECK, LAMP_STRING, PARKING, PLAYGROUND, PLAZA, TERRACE, WILD_GROUND, YARD_MARK } from '../style/yardColors';
 import { hash01 } from './buildingKit';
 import { PROP_FRAMES, PROP_SCALE, type Prop } from './yardPropFrames';
 import { formAt } from './zoneLooks';
@@ -41,6 +41,23 @@ export interface YardPlan { flats: YardFlat[]; things: YardThing[] }
 export const SLACK = 5;
 /** Of a hedge or fence from the edge of the yard, where nothing beyond shares it. */
 const INSET = 0.075;
+
+/** What the land behind shops can be. */
+export type ShopYard = 'cars' | 'solar' | 'pond' | 'market' | 'cafe' | 'square' | 'nursery';
+
+/** Behind shops of level 1 and 2, and what becomes of it from level 3 on. The same may not come again one or three places on, also round the end: see `shopYardAt`. */
+const SHOP_YARDS: readonly (readonly [ShopYard, ShopYard])[] = [
+  ['cars', 'cars'], ['market', 'market'], ['cars', 'solar'], ['cafe', 'cafe'], ['cars', 'pond'], ['square', 'square'],
+  ['cars', 'cars'], ['market', 'market'], ['cafe', 'cafe'], ['nursery', 'nursery'], ['square', 'square'],
+];
+
+/**
+ * One for each patch of 2 x 2 tiles, so that several lots have one place together, and the next lots another one: patches side by side
+ * never have the same. It follows from the place, so it stays when a building joins its neighbour or a tile is cut off.
+ */
+export function shopYardAt(x: number, y: number, level: number): ShopYard {
+  return SHOP_YARDS[((x >> 1) + 3 * (y >> 1)) % SHOP_YARDS.length][level < 3 ? 0 : 1];
+}
 
 /** The picture of a thing seen from a side `quarters` turns away. */
 export function frameOf(prop: YardThing['prop'], way: Way, quarters = 0): Prop {
@@ -74,7 +91,7 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
           return yardAt(Math.floor(x + cx + sx * away), Math.floor(y + cy + sy * away)) !== null;
         })));
   };
-  /** `along` and `across`: half the ground under it. */
+  /** `along` and `across`: half the ground under it, or of a roof half its ridge. */
   const put = (prop: YardThing['prop'], x: number, y: number, way: Way = 0, along = 0, across = 0): boolean => {
     const ok = way % 2 === 0 ? fits(prop, x, y, along, across) : fits(prop, x, y, across, along);
     if (ok) things.push({ prop, x, y, way, cell: index });
@@ -87,7 +104,11 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
     const pick = (salt: number, count: number) => Math.floor(chance(salt) * count);
     const form = formAt(cell.x, cell.y);
     /** The layout of a tile or one of its mirror images. */
-    const [flipX, flipY, swap] = [1, 2, 3].map((salt) => chance(salt) < 0.5);
+    let [flipX, flipY, swap] = [1, 2, 3].map((salt) => chance(salt) < 0.5);
+    if (own.type === 'commercial' && !own.abandoned) {
+      // Of a patch of four tiles, each begins at its outer corner, so that together they are one place, and each alone is one too.
+      [flipX, flipY, swap] = [cell.x % 2 === 1, cell.y % 2 === 1, hash01(cell.x >> 1, cell.y >> 1, 3, 300) < 0.5];
+    }
     const at = (u: number, v: number): [number, number] => {
       const [a, b] = swap ? [v, u] : [u, v];
       return [cell.x + (flipX ? 1 - a : a), cell.y + (flipY ? 1 - b : b)];
@@ -96,7 +117,7 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
 
     if (own.abandoned) wild();
     else if (own.type === 'residential') garden();
-    else if (own.type === 'commercial') carPark();
+    else if (own.type === 'commercial') shopYard();
     else worksYard();
     borders();
 
@@ -137,13 +158,103 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
       }
     }
 
-    /** Bays along one side and a lane beside them. Where two rows meet, their lanes do, so that a whole block has one car park. */
-    function carPark(): void {
-      const shop = (dx: number, dy: number) => yardAt(cell.x + dx, cell.y + dy) === 'commercial';
-      const [across, down] = [shop(-1, 0) || shop(1, 0), shop(0, -1) || shop(0, 1)];
-      const row = across || !down;
-      const [before, after] = row ? [shop(0, -1), shop(0, 1)] : [shop(-1, 0), shop(1, 0)];
-      const first = before === after ? (row ? cell.y : cell.x) % 2 === 0 : after;
+    function shopYard(): void {
+      const kind = shopYardAt(cell.x, cell.y, own.level);
+      if (kind === 'cars' || kind === 'solar') carPark(kind === 'solar');
+      else ({ pond, market, cafe, square, nursery })[kind]();
+    }
+
+    /** All of the tile, so that the ground goes on through the patch. */
+    function ground(color: number): void {
+      flat(cell.x, cell.y, cell.x + 1, cell.y + 1, color);
+    }
+
+    /** A patch has two tiles of the one kind and two of the other, corner to corner. */
+    function isEven(): boolean {
+      return (cell.x + cell.y) % 2 === 0;
+    }
+
+    function market(): void {
+      const color = pick(13, 3);
+      const stall = (i: number) => `stall-${((color + i) % 3) as 0 | 1 | 2}` as const;
+      put(stall(0), ...at(0.5, 0.28), along, 0.22, 0);
+      put('lamps', ...at(0.5, 0.5), along, LAMP_STRING.half, 0);
+      if (isEven()) put(stall(1), ...at(0.5, 0.73), along, 0.22, 0);
+      else {
+        put('fruit', ...at(0.28, 0.76), 0, 0.12, 0.12);
+        put('tree-small', ...at(0.69, 0.69));
+      }
+    }
+
+    function cafe(): void {
+      ground(DECK.base);
+      const w = 0.018;
+      for (const board of [0.2, 0.4, 0.6, 0.8]) {
+        if (swap) flat(cell.x + board, cell.y, cell.x + board + w, cell.y + 1, DECK.joint);
+        else flat(cell.x, cell.y + board, cell.x + 1, cell.y + board + w, DECK.joint);
+      }
+      const color = pick(14, 3);
+      const parasol = (i: number) => `parasol-${((color + i) % 3) as 0 | 1 | 2}` as const;
+      put(parasol(0), ...at(0.31, 0.69));
+      put(parasol(1), ...at(0.69, 0.31));
+      put('lamps', ...at(0.5, 0.5), along, LAMP_STRING.half, 0);
+      if (isEven()) put('trough', ...at(0.72, 0.8), along, 0.2, 0.06);
+      else plant('tree-small', [[0.8, 0.8]]);
+    }
+
+    /** A place for people: a fountain, flowers or a tree with a bench round it, in a ring of darker stone. */
+    function square(): void {
+      ground(PLAZA.base);
+      const [x, y] = at(0.5, 0.5);
+      const round = (r: number, color: number) => flats.push({ points: Array.from({ length: 16 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 8), y + r * Math.sin((i * Math.PI) / 8)]), color, alpha: 1 });
+      round(0.47, PLAZA.ring);
+      round(0.41, PLAZA.base);
+      // Of a patch, one tile has the fountain and the one across from it a bed of flowers.
+      const place = (cell.x % 2) + 2 * (cell.y % 2);
+      const spout = Math.floor(hash01(cell.x >> 1, cell.y >> 1, 16, 300) * 4);
+      if (place === spout) put('fountain', x, y, 0, 0.28, 0.28);
+      else if (place === 3 - spout) put('flowerbed', x, y, 0, 0.24, 0.24);
+      else {
+        put('tree-seat', x, y);
+        put('seat', ...at(0.24, 0.8), along, 0.17, 0.05);
+        put('seat', ...at(0.8, 0.24), swap ? 0 : 1, 0.17, 0.05);
+      }
+    }
+
+    /** A garden centre. */
+    function nursery(): void {
+      if (isEven()) {
+        put('glasshouse', ...at(0.5, 0.3), along, 0.27, 0);
+        put('pots-0', ...at(0.5, 0.64), along, 0.36, 0.06);
+        put('pots-1', ...at(0.5, 0.84), along, 0.36, 0.06);
+      } else {
+        put('pots-1', ...at(0.5, 0.18), along, 0.36, 0.06);
+        put('pots-0', ...at(0.5, 0.4), along, 0.36, 0.06);
+        for (const u of [0.3, 0.5, 0.7]) put('yew', ...at(u, 0.69));
+      }
+    }
+
+    /** A garden for those who work in the offices. */
+    function pond(): void {
+      ground(LAWN);
+      const [[x0, y0], [x1, y1]] = [at(0, 0.84), at(1, 1)];
+      flat(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), TERRACE.base);
+      if (isEven()) {
+        put('pond', ...at(0.48, 0.5), pick(15, 4) as Way, 0.33, 0.24);
+        put('bush-flowers', ...at(0.14, 0.14));
+      } else {
+        plant('tree', [[0.5, 0.42]]);
+        put('seat', ...at(0.42, 0.73), along, 0.17, 0.05);
+        put('yew', ...at(0.7, 0.67));
+        put('bush-roses', ...at(0.16, 0.2));
+      }
+    }
+
+    /** Bays along the outer side of a patch and a lane beside them: where two rows meet, their lanes do. */
+    function carPark(isRoofed: boolean): void {
+      const row = !swap;
+      const first = row ? !flipY : !flipX;
+      const isShared = yardAt(cell.x + (row ? 0 : first ? 1 : -1), cell.y + (row ? (first ? 1 : -1) : 0)) === 'commercial';
       /** `far`: from the edge with the bays. */
       const place = (a: number, far: number): [number, number] => {
         const b = first ? far : 1 - far;
@@ -156,9 +267,10 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
       strip(0, 0, 1, 1, PARKING.base);
       strip(0, 0, 1, 0.48, PARKING.bay);
       for (const bay of [0, 1, 2, 3]) strip(bay / 4, 0.06, bay / 4 + 0.022, 0.48, PARKING.line);
+      if (isRoofed) put(`solar-${pick(9, 2) as 0 | 1}`, ...place(0.5, 0.34), ((row ? 1 : 0) + (first ? 0 : 2)) as Way, 0.2, 0.37);
       const planted = chance(6) < 0.45 ? pick(7, 4) : -1;
       const inwards = chance(8) < 0.7;
-      for (const bay of [0, 1, 2, 3]) {
+      for (const bay of isRoofed ? [] : [0, 1, 2, 3]) {
         const middle = place((bay + 0.5) / 4, 0.27);
         if (bay === planted) {
           strip(bay / 4 + 0.03, 0.07, (bay + 1) / 4, 0.46, LAWN);
@@ -170,11 +282,11 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
           put(`car-${color}`, ...middle, ((row ? 1 : 0) + (out === first ? 0 : 2)) as Way, 0.17, 0.08);
         }
       }
-      if (before || after) {
+      if (isShared) {
         // An island between the two lanes, one half from each tile, with a tree of the one that comes first.
         strip(0.24, 0.92, 0.76, 1, LAWN);
         if (first) put('tree-small', ...place(0.5, 0.96));
-      } else if (chance(10) < 0.6) {
+      } else if (chance(10) < 0.8) {
         const [x, y] = place(0.5, 1.5);
         const beyond = beyondAt(Math.floor(x), Math.floor(y));
         // Anything else has a hedge or a fence on the edge.

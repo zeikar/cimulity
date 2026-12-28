@@ -211,7 +211,7 @@ export class TileRenderer {
     this.into = { ground: terrainContainer, buildings: buildingContainer };
     this.registry = registry ?? buildRegistry();
     this.groundDetails = new GroundDetails(terrainContainer);
-    this.yardFurniture = new YardFurniture(terrainContainer);
+    this.yardFurniture = new YardFurniture(terrainContainer, buildingContainer);
   }
 
   /**

@@ -58,7 +58,10 @@ const shades = new Map<keyof typeof SLOPE, Texture>();
 /** Pixels of the strip. Both ends stay even for a while: Pixi repeats every texture of a fill, so at an edge the darkest light would take in some of the brightest. */
 export const SHADE = { length: 128, width: 64, end: 16 } as const;
 let glowTexture: Texture | null = null;
-const GLOW = { color: [255, 178, 84], cover: 0.4 } as const;
+/** The same as strong as the street lamps are, 0..1. */
+let lampGlowTexture: Texture | null = null;
+let lampStrength = 0;
+const GLOW = { color: [255, 178, 84], cover: 0.4, size: 64 } as const;
 /** Decoration texture → the same one without colour, for the data views. */
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
@@ -162,14 +165,27 @@ export function showGrassShade(colors: { shade: number; sun: number }): void {
  * below without a blend mode of its own, which would end Pixi's batch at every lamp.
  */
 export function getGlowTexture(): Texture {
-  if (glowTexture) return glowTexture;
-  const size = 64;
+  return (glowTexture ??= newGlow(1));
+}
+
+/** For a light that is part of a drawing: it comes and goes with the street lamps by itself. */
+export function getLampGlowTexture(): Texture {
+  return (lampGlowTexture ??= newGlow(lampStrength));
+}
+
+function newGlow(strength: number): Texture {
+  const { size } = GLOW;
+  return new Texture({ source: new BufferImageSource({ resource: drawGlow(strength), width: size, height: size, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }) });
+}
+
+function drawGlow(strength: number): Uint8Array<ArrayBuffer> {
+  const { size } = GLOW;
   const resource = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const light = Math.max(0, 1 - Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)) ** 2;
+    const light = strength * Math.max(0, 1 - Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)) ** 2;
     [...GLOW.color, 255 * GLOW.cover].forEach((value, k) => { resource[(y * size + x) * 4 + k] = value * light; });
   }
-  return (glowTexture = new Texture({ source: new BufferImageSource({ resource, width: size, height: size, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }) }));
+  return resource;
 }
 
 function addGrey(texture: Texture): void {
@@ -199,11 +215,18 @@ export function showWaterFrame(frame: number): void {
   paintLit(waterTexture, water);
 }
 
-/** The same for a new light on water, rock and empty zones, and for the shade of slopes. */
+/** The same for a new light on water, rock and empty zones, for the shade of slopes and for lamps in drawings. */
 export function showOwnLights({ water: onWater, rock: onRock, plot: onPlot, street }: Pick<Daylight, 'water' | 'rock' | 'plot' | 'street'>): void {
   if (deeper !== deeperShade(street)) {
     deeper = deeperShade(street);
     showGrassShade(grassShade);
+  }
+  if (lampStrength !== street) {
+    lampStrength = street;
+    if (lampGlowTexture) {
+      lampGlowTexture.source.resource = drawGlow(street);
+      lampGlowTexture.source.update();
+    }
   }
   for (const [texture, own, light] of [[waterTexture, water, onWater], [rockTexture, rock, onRock], [plotTexture, plot, onPlot]] as const) {
     if (light === own.light) continue;

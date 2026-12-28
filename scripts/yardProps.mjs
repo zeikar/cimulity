@@ -17,8 +17,9 @@ import { LIGHT, SHADOW_COLOR, SHADOW_LAYERS, inShade, ink } from '../game/render
 import { colors, fileOf, season } from './season.mjs';
 
 const {
-  CAR_COLORS, CAR_GLASS, CONCRETE, CONTAINERS, CRATE, FLOWERS, ICE, LEAF, LEAF_2, LEAF_LINE_ALPHA, METAL, METAL_DARK, PARASOLS, POOL, SOIL, TERRACE, TRUNK, WHITE, WILD, WOOD, WOOD_DARK,
-  LID: SNOW, YARD_CROWN = LEAF, FRUIT = 0xe8604c,
+  CAR_COLORS, CAR_GLASS, CONCRETE, CONTAINERS, CRATE, FLOWERS, ICE, LEAF, LEAF_2, LEAF_LINE_ALPHA, METAL, METAL_DARK, PARASOLS, PARK_COLORS, POOL, SOIL, TERRACE, TRUNK, WHITE, WILD, WOOD, WOOD_DARK,
+  AWNINGS, GLASSHOUSE, LAMP_GLASS, LAMP_STRING, POT, SOLAR,
+  LID: SNOW, YARD_CROWN = LEAF, FRUIT = 0xe8604c, YEW = PARK_COLORS.yew,
 } = colors;
 const OUT_FRAMES = fileURLToPath(new URL('../game/render/visuals/polygon/yardPropFrames.ts', import.meta.url));
 
@@ -30,6 +31,7 @@ const LINE = 0.8;
 
 const hex = (color) => `#${color.toString(16).padStart(6, '0')}`;
 const P = (x, y, z = 0) => [(x - y) * 32, (x + y) * 16 - z];
+const mix = (a, b, t) => [16, 8, 0].reduce((sum, at) => sum + (Math.round(((a >> at) & 255) * (1 - t) + ((b >> at) & 255) * t) << at), 0);
 const flip = (axis) => (axis === 'x' ? 'y' : 'x');
 /** Lengths along and across `axis` as x and y. */
 const on = (axis, along, across) => (axis === 'x' ? [along, across] : [across, along]);
@@ -279,6 +281,143 @@ const wire = (axis) => {
     + line([at(0, h), at(0.5, h)], METAL_DARK, 0.9) + [0, 0.25].map((a) => line([at(a, 0), at(a, h + 0.4)], METAL_DARK, 1.1)).join('');
 };
 
+// ---- squares, markets and what else is behind shops ----
+
+/** Moved along the ground, by tiles. */
+const moved = (svg, x, y) => `<g transform="translate(${P(x, y).map(round).join(' ')})">${svg}</g>`;
+
+const FRUITS = [0xe8604c, 0xf4a043, 0x94b94a];
+/** Open on all sides, below a striped awning that slopes to both. */
+const stall = (axis, color) => {
+  const [l, w, eaves, ridge] = [0.2, 0.12, 8.8, 13];
+  const counter = rectOn(axis, [-l + 0.03, l - 0.03], [-w + 0.025, w - 0.025]);
+  const at = (a, b, z) => P(...on(axis, a, b), z);
+  const post = (a, b) => line([at(a, b, 0), at(a, b, eaves + 0.6)], WOOD_DARK, 1.1);
+  const goods = [-0.13, -0.065, 0, 0.065, 0.13].flatMap((a, i) => [-0.04, 0.045].map((b) => oval(at(a, b, 5.2), 1.5, 1.3, FRUITS[(i + (b > 0 ? 1 : 0)) % 3], 0.4))).join('');
+  /** One side of the awning. */
+  const slope = (b, shade) => {
+    const [a0, a1, count] = [-l - 0.02, l + 0.02, 7];
+    const stripe = (i) => a0 + ((a1 - a0) * i) / count;
+    const paint = (i) => (SNOW ? (i % 2 ? SNOW.light : mix(SNOW.light, color, 0.38)) : i % 2 ? WHITE : color);
+    return Array.from({ length: count }, (_, i) => poly([at(stripe(i), b, eaves), at(stripe(i + 1), b, eaves), at(stripe(i + 1), 0, ridge), at(stripe(i), 0, ridge)], inShade(paint(i), shade), 0)
+      // Below the eaves it hangs down.
+      + poly([at(stripe(i), b, eaves - 1.8), at(stripe(i + 1), b, eaves - 1.8), at(stripe(i + 1), b, eaves), at(stripe(i), b, eaves)], inShade(i % 2 ? WHITE : color, shade * 0.9), 0)).join('')
+      + `<path d="${pathOf([at(a0, b, eaves - 1.8), at(a1, b, eaves - 1.8), at(a1, b, eaves), at(a1, 0, ridge), at(a0, 0, ridge), at(a0, b, eaves)])}Z" fill="none"${edge(inShade(color, 0.8), 0.8)}/>`;
+  };
+  return shadowOf(rectOn(axis, [-l, l], [-w, w]), 13) + post(-l, -w) + post(l, -w) + box(counter, 0, 4.4, WOOD, CRATE, 0.7) + goods + post(-l, w) + post(l, w)
+    + slope(-w - 0.03, LIGHT.slopeBack) + slope(w + 0.03, axis === 'x' ? LIGHT.slopeSW : 1);
+};
+const fruit = () => shadowUnder(0, 0, 9) + [[-0.09, -0.05, 0], [0.06, -0.1, 1], [0.03, 0.08, 2]].map(([x, y, i]) => {
+  const r = { x0: x - 0.065, y0: y - 0.065, x1: x + 0.065, y1: y + 0.065 };
+  return box(r, 0, 3.2, i === 1 ? 0xe6b45a : CRATE, i === 1 ? 0xe6b45a : CRATE, 0.7)
+    + [[-0.032, -0.032], [0.032, -0.032], [-0.032, 0.032], [0.032, 0.032]].map(([dx, dy]) => oval(P(x + dx, y + dy, 4), 1.6, 1.4, SNOW?.light ?? FRUITS[i], 0.4)).join('');
+}).join('');
+/** Without a back, so that it is the same from both sides. */
+const seat = (axis) => {
+  const [l, w] = [0.17, 0.045];
+  return shadowOf(rectOn(axis, [-l, l], [-w, w]), 3) + [-0.12, 0.12].map((a) => box(rectOn(axis, [a - 0.02, a + 0.02], [-w * 0.8, w * 0.8]), 0, 2, CONCRETE, CONCRETE, 0.5)).join('') + box(rectOn(axis, [-l, l], [-w, w]), 2, 1.4, WOOD, WOOD, 0.7);
+};
+
+const fountain = () => {
+  const stone = 0xf0dfc6;
+  const { light, shade } = ICE ?? { light: POOL, shade: inShade(POOL, 0.72) };
+  const jet = (x, y) => `<path d="M0 -15.5Q${x * 0.8} ${-18} ${x} ${y}" fill="none" stroke="#f2fcff" stroke-width="1.1" stroke-opacity="0.95" stroke-linecap="round"/>`;
+  const bowl = (r, z) => oval([0, -z], r, r / 2, stone, 0.7) + oval([0, -z - 0.4], r - 1, r / 2 - 0.6, light);
+  return shadowUnder(0, 0, 13) + drum([0, 0], 12.6, 0, 3.2, stone) + oval([0, -3], 10.6, 5.1, shade) + oval([0.6, -2.6], 9.8, 4.5, light)
+    + (ICE ? '' : [[-5.4, -1.6], [5.8, -2.4], [1, 0.4]].map(([x, y]) => line([[x - 1.6, y], [x + 1.6, y]], 0xe8fbff, 0.8)).join(''))
+    + drum([0, 0], 1.7, 3, 7, stone, stone, 0.7) + bowl(5.4, 9.6) + drum([0, 0], 1, 10, 4.4, stone, stone, 0.6)
+    // In winter they hang there as ice.
+    + jet(-4.4, -9.6) + jet(4.4, -9.6) + jet(-1.8, -7.6) + jet(2, -7.6);
+};
+/** With a bench all round its trunk. */
+const seatTree = () => shadowUnder(0, 0, 10) + drum([0, 0], 8.6, 0, 2.8, WOOD) + oval([0, -2.8], 6.4, 3.2, SNOW ? SNOW.light : SOIL, 0.5)
+  + poly([[-1.2, -12], [1.2, -12], [1.6, -2.8], [0, -2.2], [-1.6, -2.8]], TRUNK, 0.6) + balls([[-3.8, -10.9, 4.8], [3.9, -10.5, 4.6], [0, -13.8, 6]], YARD_CROWN);
+/** A round bed: a ring of flowers and a clipped ball in the middle. */
+const flowerbed = () => shadowUnder(0, 0, 11.5) + drum([0, 0], 11, 0, 2.6, 0xf0dfc6) + oval([0, -2.6], 9.4, 4.5, SNOW?.bed ?? SOIL, 0.5)
+  + [[-6.6, -2.9], [-3.6, -5.3], [0.6, -5.9], [4.6, -4.8], [7, -2.6]].map(([x, y], i) => balls([[x, y - 0.6, 2.2]], i % 2 ? LEAF_2 : LEAF, 0.5) + petals([[x - 0.7, y - 1.7], [x + 1, y - 0.9]], [FLOWERS[i % 3]], 1.1)).join('')
+  + balls([[0, -7, 4.2]], LEAF_2) + [[-4.6, -0.9], [0, 0.2], [4.6, -0.6]].map(([x, y], i) => balls([[x, y - 0.6, 2.2]], i % 2 ? LEAF_2 : LEAF, 0.5) + petals([[x - 1, y - 1.3], [x + 0.6, y - 1.7], [x + 0.8, y - 0.1]], [FLOWERS[i]], 1.1)).join('');
+const cone = () => {
+  const { light, shade, dark } = YEW;
+  const slice = (from, to, r, z0, z1) => [[0, -z1], ...Array.from({ length: 7 }, (_, i) => { const t = to + ((from - to) * i) / 6; return [r * t, -z0 + r * 0.45 * Math.sqrt(1 - t * t)]; })];
+  return shadowUnder(0, 0, 5) + poly(slice(-1, 1, 4.6, 1.4, 14), dark, 0, 0.9) + poly(slice(-1, 1, 3.9, 1.8, 13), shade, 0) + poly(slice(-0.15, 1, 3.9, 1.8, 13), light, 0)
+    + (SNOW ? poly(slice(-0.8, 0.9, 2.9, 7, 13.6), SNOW.light, 0) : '');
+};
+/** Between two posts. The bulbs shine at night, see LAMP_STRING. */
+const lamps = (axis) => {
+  const { half, high, bulbs } = LAMP_STRING;
+  const at = (a, z) => P(...on(axis, a, 0), z);
+  const post = (a) => shadowUnder(...on(axis, a, 0), 1.8) + line([at(a, 0), at(a, high)], ink(WOOD_DARK), 1.9) + line([at(a, 0), at(a, high)], WOOD_DARK, 1.1);
+  return post(-half) + line([at(-half, high), ...bulbs.map(([a, z]) => at(a, z + 1.4)), at(half, high)], 0x5c5668, 0.7) + bulbs.map(([a, z]) => oval(at(a, z), 1.35, 1.45, LAMP_GLASS, 0.6)).join('') + post(half);
+};
+
+const glasshouse = (axis) => {
+  const [l, w, wall, rise] = [0.27, 0.16, 6.4, 4.8];
+  const r = rectOn(axis, [-l, l], [-w, w]);
+  const frame = WHITE;
+  const ribs = [-0.162, -0.054, 0.054, 0.162];
+  const at = (a, b, z) => P(...on(axis, a, b), z);
+  const plants = [-0.21, -0.105, 0, 0.105, 0.21].map((a, i) => { const [x, y] = at(a, w - 0.02, 2.4); return oval([x, y], 2.6, 2, i % 2 ? LEAF_2.light : LEAF.light, 0, 0.8); }).join('');
+  const bars = ribs.map((a) => line([at(a, w, 0.4), at(a, w, wall)], frame, 0.7) + line([at(a, w + 0.02, wall), at(a, 0, wall + rise)], frame, 0.7)).join('');
+  return shadowOf(r, 10) + box(r, 0, wall, GLASSHOUSE.wall) + plants + onWall(r, flip(axis), -0.045, 0.045, 0.2, 5.6, frame, 0.5) + gable(r, wall, rise, axis, GLASSHOUSE.wall, GLASSHOUSE.roof)
+    // The warmth inside melts the snow on some panes.
+    + (SNOW ? [[ribs[0], ribs[1]], [ribs[2], l]].map(([a0, a1]) => poly([at(a0, w + 0.02, wall), at(a1, w + 0.02, wall), at(a1, 0, wall + rise), at(a0, 0, wall + rise)], inShade(GLASSHOUSE.roof, axis === 'x' ? LIGHT.slopeSW : 1), 0)).join('') : '')
+    + bars + line([at(-l - 0.02, 0, wall + rise), at(l + 0.02, 0, wall + rise)], frame, 1.1);
+};
+/** Potted flowers on a low table. */
+const pots = (axis, petalsOf) => {
+  const [l, w] = [0.36, 0.055];
+  return shadowOf(rectOn(axis, [-l, l], [-w, w]), 4) + box(rectOn(axis, [-l, l], [-w, w]), 0, 1.6, WOOD, WOOD, 0.6) + [-0.3, -0.18, -0.06, 0.06, 0.18, 0.3].map((a, i) => {
+    const [x, y] = P(...on(axis, a, 0), 1.6);
+    const color = petalsOf[i === 1 || i === 4 ? 1 : 0];
+    return poly([[x - 1.7, y - 2.6], [x + 1.7, y - 2.6], [x + 1.2, y + 0.3], [x - 1.2, y + 0.3]], POT, 0.5) + balls([[x, y - 4.2, 2.5]], i % 2 ? LEAF_2 : LEAF, 0.6) + petals([[x - 1.1, y - 5], [x + 1.2, y - 4.9], [x, y - 3.6], [x + 0.1, y - 6]], [color], 1.05);
+  }).join('');
+};
+
+/** Four cars side by side below solar panels, their fronts or backs outside. */
+const solar = (axis, ahead, first) => {
+  const side = flip(axis);
+  const [l, w, z] = [0.37, 0.15, 7.3];
+  // The roof ends where the lane begins.
+  const middle = -0.05 * ahead;
+  const roof = rectOn(side, [-l, l], [middle - w, middle + w]);
+  const at = (a, b, up = z + 1.2) => P(...on(side, a, b), up);
+  // From every side in the same order along the row, those in the background first.
+  const order = (axis === 'x') === (ahead > 0) ? [0, 1, 2, 3] : [3, 2, 1, 0];
+  const cars = order.map((i, k) => moved(car(axis, ahead, CAR_COLORS[(first + i * 2) % 5]), ...on(side, -0.273 + k * 0.182, 0))).join('');
+  const post = (a, b) => line([at(a, b, 0), at(a, b, z)], ink(METAL_DARK), 2) + line([at(a, b, 0), at(a, b, z)], METAL, 1.1);
+  const [near, far] = [middle + w - 0.02, middle - w + 0.02];
+  const cells = Array.from({ length: 6 }, (_, i) => {
+    const [a0, a1] = [-l + 0.02 + i * 0.12, -l + 0.02 + (i + 1) * 0.12 - 0.012];
+    return poly([at(a0, far), at(a1, far), at(a1, near), at(a0, near)], SOLAR.cell, 0) + poly([at(a0 + 0.02, far), at(a0 + 0.07, far), at(a1 - 0.03, near), at(a0 + 0.01, near)], SOLAR.glint, 0, 0.5)
+      + line([at(a0, (near + far) / 2), at(a1, (near + far) / 2)], SOLAR.line, 0.6);
+  }).join('');
+  // It slides off the panels: some lies along one edge.
+  const snow = SNOW ? poly([at(-l, far - 0.02), at(l, far - 0.02), at(l, middle + 0.01), at(0.24, middle - 0.03), at(0.05, middle + 0.02), at(-0.2, middle - 0.02), at(-l, middle + 0.02)], SNOW.light, 0) : '';
+  return shadowOf(roof, 9) + post(-l + 0.03, far) + post(l - 0.03, far) + cars + post(-l + 0.03, near) + post(l - 0.03, near)
+    + poly([at(-l, middle + w, z), at(l, middle + w, z), at(l, middle + w), at(-l, middle + w)], inShade(WHITE, side === 'x' ? LIGHT.left : LIGHT.right))
+    + poly([at(l, middle - w, z), at(l, middle + w, z), at(l, middle + w), at(l, middle - w)], inShade(WHITE, side === 'x' ? LIGHT.right : LIGHT.left))
+    + poly([at(-l, middle - w), at(l, middle - w), at(l, middle + w), at(-l, middle + w)], WHITE) + cells + snow;
+};
+
+/** With stones round it, lilies and reeds. */
+const pond = (axis, ahead) => {
+  // Turned, not mirrored: its reeds stay at one end.
+  const turned = (a, b) => (axis === 'x' ? [a * ahead, b * ahead] : [-b * ahead, a * ahead]);
+  const { light, shade } = ICE ?? { light: POOL, shade: inShade(POOL, 0.72) };
+  const rim = (more) => Array.from({ length: 28 }, (_, i) => {
+    const t = (i * Math.PI) / 14;
+    const [a, b] = [(0.3 + more) * Math.cos(t), (0.19 + more) * Math.sin(t) * (1 + 0.28 * Math.cos(t))];
+    return P(...turned(a, b));
+  });
+  const stones = Array.from({ length: 14 }, (_, i) => ({ i, at: rim(0.03)[i * 2] })).sort((one, other) => one.at[1] - other.at[1]).map(({ i, at: [x, y] }) => {
+    return oval([x, y - 0.8], 2.3 - (i % 3) * 0.3, 1.5, SNOW?.light ?? [0xd9d0c8, 0xc9beb4, 0xe6ddd2][i % 3], 0.6);
+  }).join('');
+  const lily = (a, b, flower) => { const [x, y] = P(...turned(a, b)); return oval([x, y], 2.5, 1.3, LEAF_2.light, 0.4) + (flower ? oval([x + 0.4, y - 0.9], 1.1, 0.9, 0xf5b3c4, 0.3) : ''); };
+  const reeds = [-3.2, -1.4, 0.4, 2.2].map((dx, i) => { const [x, y] = P(...turned(-0.27, -0.04)); return line([[x + dx * 0.6, y], [x + dx, y - 6.4 - (i % 2) * 2.4]], SNOW ? 0xb7a793 : i % 2 ? LEAF.shade : LEAF_2.shade, 1.2); }).join('');
+  return poly(rim(0.05), 0xd9d0c8, 0.8) + poly(rim(0), shade, 0) + poly(rim(-0.012).map(([x, y]) => [x * 0.97, y]), light, 0)
+    + (ICE ? line([[-4, 1], [2, -1.4]], 0xffffff, 0.7) : line([[-1, 2.4], [5, 2.4]], 0xd6f3fa, 0.9) + line([[-6, -1], [-2.4, -1]], 0xd6f3fa, 0.8) + lily(0.14, -0.05, true) + lily(0.06, 0.09, false) + lily(0.2, 0.05, false)) + (turned(-0.27, -0.04)[0] + turned(-0.27, -0.04)[1] < 0 ? reeds + stones : stones + reeds);
+};
+
 // ---- abandoned ----
 
 const weeds = () => shadowUnder(0, 0, 3.6)
@@ -311,6 +450,9 @@ const PROPS = Object.fromEntries([
   ...CONTAINERS.flatMap((color, i) => lying(`container-${i}`, (axis) => container(axis, color))),
   ...driven('lorry', (axis, ahead) => lorry(axis, ahead, CONTAINERS[0])),
   ['crates', crates()], ['barrels', barrels()], ['silo', silo()], ...lying('tank', lyingTank), ...lying('pipes', pipes), ...lying('wire', wire),
+  ...AWNINGS.flatMap((color, i) => lying(`stall-${i}`, (axis) => stall(axis, color))), ['fruit', fruit()], ...lying('seat', seat), ['fountain', fountain()], ['tree-seat', seatTree()], ['flowerbed', flowerbed()], ['yew', cone()], ...lying('lamps', lamps),
+  ...lying('glasshouse', glasshouse), ...[[FLOWERS[0], FLOWERS[1]], [FLOWERS[2], FLOWERS[3]]].flatMap((two, i) => lying(`pots-${i}`, (axis) => pots(axis, two))),
+  ...[0, 1].flatMap((first) => driven(`solar-${first}`, (axis, ahead) => solar(axis, ahead, first))), ...driven('pond', pond),
   ['weeds', weeds()], ['wild-bush', wildBush()], ['dead-tree', deadTree()], ['boards', boards()], ...lying('hedge-wild', (axis) => hedge(axis, WILD, 0.5, [2.4, 3.3, 2, 3.6, 2.8])),
 ]);
 

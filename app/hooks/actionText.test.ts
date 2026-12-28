@@ -734,8 +734,7 @@ describe('refusalText', () => {
     const says = (tool: Tool, x: number, y: number, toY = y) => refusalText(planAction(tool, { x, y }, { x, y: toY }, world), null);
     const garden = 'A garden is in the way. Bulldoze it first, the house stays.';
     for (const tool of [Tool.ROAD, Tool.POLICE_STATION]) expect(says(tool, 1, 3), tool).toBe(garden);
-    expect(says(Tool.ROAD, 2, 2)).toBe('A car park is in the way. Bulldoze it first, the building stays.');
-    expect(says(Tool.ROAD, 3, 2)).toBe('A yard is in the way. Bulldoze it first, the building stays.');
+    for (const x of [2, 3]) expect(says(Tool.ROAD, x, 2)).toBe('A yard is in the way. Bulldoze it first, the building stays.');
     expect(says(Tool.ROAD, 1, 1)).toBe('A building is in the way. Bulldoze it first.');
     expect(says(Tool.ROAD, 1, 3, 1)).toBe('A building is in the way. Bulldoze it first.');
     // What the sentence promises.
@@ -759,7 +758,7 @@ describe('refusalText', () => {
     const says = (x: number, y: number) => [strip(plan(x, y))!.text, afterText(plan(x, y))];
     const grows = 'stays, but may grow less.';
     expect(says(1, 3)).toEqual([`Park 102. Takes a garden: the house ${grows}`, `Takes a garden: the house ${grows}`]);
-    expect(says(2, 2)).toEqual([`Park 102. Takes a car park: the building ${grows}`, `Takes a car park: the building ${grows}`]);
+    expect(says(2, 2)).toEqual([`Park 102. Takes a yard: the building ${grows}`, `Takes a yard: the building ${grows}`]);
     expect(says(3, 3)).toEqual([`Park 102. Takes a yard: the building ${grows}`, `Takes a yard: the building ${grows}`]);
     expect(says(1, 4)).toEqual(['Park 102. Takes zoned land.', 'Takes zoned land.']);
     expect(says(1, 5)[0]).toMatch(/^Park 100, then/);

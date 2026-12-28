@@ -22,3 +22,14 @@ export const WILD_GROUND = { lawn: 0xa9a566, paving: 0xb9ab95, apron: 0x9a9184, 
 export const PARASOLS = [0xe8604c, 0xf4b34e, 0x4fb0a8] as const;
 /** Lorries and containers. */
 export const CONTAINERS = [0x5b9bd0, 0xe9834f, 0x5fae8c] as const;
+
+/** Behind shops: the awnings of a market, the planks of a cafe garden, and round the middle of a small square. */
+export const AWNINGS = [0xe8604c, 0x4fb0a8, 0xf4b34e] as const;
+export const DECK = { base: 0xdcb487, joint: 0xc79a6c } as const;
+export const PLAZA = { base: 0xf0c3a2, ring: 0xdb9f7f } as const;
+export const POT = 0xd98458;
+export const GLASSHOUSE = { wall: 0xbfe4de, roof: 0xd3f0ea } as const;
+export const SOLAR = { cell: 0x3f69b0, glint: 0x6f9bd8, line: 0xc9dcf2 } as const;
+
+/** The bulbs between two posts, in tiles from the middle and px above the ground. The pictures hang them there, and at night they shine there. */
+export const LAMP_STRING = { half: 0.28, high: 11, bulbs: [[-0.19, 7.8], [-0.095, 6.7], [0, 6.3], [0.095, 6.7], [0.19, 7.8]] } as const;

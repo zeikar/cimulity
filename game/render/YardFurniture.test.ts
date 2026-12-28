@@ -6,6 +6,9 @@ import { seenFrom } from './cityView';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { TileRenderer } from './TileRenderer';
 import { Turn, type Direction } from './turn';
+import { getLampGlowTexture, showOwnLights } from './visuals/polygon/faceTexture';
+import { NOON, daylightAt } from './visuals/style/daylight';
+import { YardFurniture } from './YardFurniture';
 
 // Without a browser there are no pictures: a dot marks where the foot of a thing is.
 vi.mock('./visuals/polygon/faceTexture', async (original) => ({
@@ -40,6 +43,43 @@ function addShop(world: World, x: number, y: number, h: number): void {
     type: 'commercial', footprint: block(x, y, 1, h), anchor: { x, y }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: y + h - 1, w: 1, h: 1 },
   });
 }
+
+describe('the lamps of a cafe', () => {
+  it('shine above the ground, from its place and only with power', () => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    // The patch from 6, 0 on is a cafe garden.
+    addShop(world, 6, 0, 3);
+    const isPowered = vi.spyOn(world.getPowerMap(), 'isPowered').mockReturnValue(true);
+    const lights = (hidden: boolean, direction: Direction = 0, action = 'texture') => {
+      const buildings = new Container();
+      const furniture = new YardFurniture(new Container(), buildings);
+      furniture.render(seenFrom(world, new Turn(direction, SIZE, SIZE)), 0, undefined, 1, hidden);
+      const parts = buildings.children.map((child) => (child as Graphics).context.instructions.filter((part) => part.action === action).length);
+      furniture.destroy();
+      expect(buildings.children).toEqual([]);
+      return parts.reduce((sum, count) => sum + count, 0);
+    };
+    // On the ground and round the bulbs, on both tiles.
+    expect(lights(false)).toBe(4);
+    // There are ten bulbs. From every side the parasol before one of the strings hides most of it, and the other string is free.
+    for (const direction of [0, 1, 2, 3] as const) {
+      expect(lights(false, direction, 'fill')).toBeGreaterThanOrEqual(5);
+      expect(lights(false, direction, 'fill')).toBeLessThan(8);
+    }
+    expect(lights(true)).toBe(0);
+    isPowered.mockReturnValue(false);
+    expect(lights(false)).toBe(0);
+  });
+
+  it('come and go with the street lamps', () => {
+    const strongest = () => Math.max(...(getLampGlowTexture().source.resource as Uint8Array));
+    expect(strongest()).toBe(0);
+    showOwnLights(daylightAt(23));
+    expect(strongest()).toBeGreaterThan(200);
+    showOwnLights(NOON);
+    expect(strongest()).toBe(0);
+  });
+});
 
 describe.each([0, 1, 2, 3] as const)('what stands in the yards, seen from side %i', (direction) => {
   it('is drawn after all ground, also after higher land behind it and the paving of other yards', () => {

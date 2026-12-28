@@ -68,6 +68,7 @@ function viewer(cityNow: CityView | (() => CityView)) {
         // A zone building has two drawings.
         const parts = child instanceof Graphics ? [child] : (child.children as Graphics[]).filter(({ visible }) => visible);
         const shapes = parts.flatMap(({ context }) => context.instructions).map(({ action, data }) => {
+          if (action === 'texture') return [action, data.dx, data.dy, data.dw, data.dh, data.alpha, data.transform];
           const { style, path } = data as { style: { color: number; alpha: number }; path: { instructions: unknown } };
           return [action, style.color, style.alpha, path.instructions];
         });
