@@ -1,5 +1,5 @@
 /**
- * The subway: which central stations belong to it, who takes it, and what a new entrance would dig and bring.
+ * The subway: which central stations belong to it, who takes it, and what a new entrance would dig.
  * An entrance is a layer over the road tiles, as a bus stop is. All of them are one network, however far apart, so the
  * tunnels only say what an entrance costs and what the map shows: they follow from the entrances and are saved nowhere.
  * Pure: must not import `World` but as a type.
@@ -22,7 +22,7 @@ export const SUBWAY_RIDE = 6;
 /** Entrances go by cell index and stations by structure id, so the ids of the entrances begin below 0. */
 export const entranceId = (cell: number): number => -1 - cell;
 
-const entranceStop = (cell: number, width: number): Stop => ({ id: entranceId(cell), x: cell % width, y: Math.floor(cell / width), w: 1, h: 1 });
+export const entranceStop = (cell: number, width: number): Stop => ({ id: entranceId(cell), x: cell % width, y: Math.floor(cell / width), w: 1, h: 1 });
 
 const tilesBetween = (a: number, b: number, width: number) => distance(entranceStop(a, width), entranceStop(b, width));
 
@@ -101,7 +101,8 @@ const stationsOf = (world: World) => centralStations(world.getStructureMap().ite
 
 const canRideFrom = (here: Stop, stops: readonly Stop[]) => stops.some((stop) => distance(stop, here) >= SUBWAY_RIDE);
 
-const withEntrance = (world: World, x: number, y: number): number[] => {
+/** The entrances of the city and one on this tile. */
+export const withEntrance = (world: World, x: number, y: number): number[] => {
   const layer = world.getEntrances();
   return [...new Set([...layer.cells(), y * layer.width + x])].sort((a, b) => a - b);
 };
@@ -118,27 +119,4 @@ export function isOnSubway(world: World, station: Structure): boolean {
   const stops = stopsOf(world.getEntrances().cells(), stationsOf(world), world.getRails());
   const here = stops.find(({ id }) => id === station.id);
   return here !== undefined && canRideFrom(here, stops);
-}
-
-/** What a new entrance would do, by the rules of the simulation. */
-export interface SubwayForecast {
-  /** 'first': the city has none, and nothing far enough away to ride to. 'near': the same, but it has others. */
-  readonly kind: 'first' | 'near' | 'joined';
-  /** How many more people would take the subway. */
-  readonly more: number;
-  /** What it digs: to the nearest other entrance. Null for the first one. */
-  readonly tunnel: { readonly to: { readonly x: number; readonly y: number }; readonly tiles: number } | null;
-}
-
-/** For a tile that can carry an entrance and has none. */
-export function subwayForecast(world: World, x: number, y: number): SubwayForecast {
-  const layer = world.getEntrances(), { width } = layer;
-  const nearest = nearestEntrance(layer.cells(), y * width + x, width);
-  const after = splitSubway(withEntrance(world, x, y), stationsOf(world), world.getRails(), world.getRiders().drivers);
-  const more = after.riders - world.getSubwayRiders().riders;
-  return {
-    kind: more > 0 || subwayAt(world, x, y).usable ? 'joined' : nearest === null ? 'first' : 'near',
-    more,
-    tunnel: nearest && { to: { x: nearest.entrance % width, y: Math.floor(nearest.entrance / width) }, tiles: nearest.tiles },
-  };
 }

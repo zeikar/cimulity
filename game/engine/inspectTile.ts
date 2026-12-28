@@ -18,6 +18,9 @@ import { bridgeSpans, type LongBridge } from '../core/bridgeSpans';
 import { buildingUpkeep, type World } from '../core/World';
 import { buildingTax } from '../core/taxes';
 import { busNetworkAt } from '../core/buses';
+import { CHANGE_WALK, changePlaces, joinedAt, railSideOf } from '../core/changes';
+import type { Joined } from '../core/changes';
+import { distance } from '../core/riders';
 import { entranceId, isOnSubway, subwayAt } from '../core/subway';
 import type { SubwayNetwork } from '../core/subway';
 import type { TileCoord } from '../types/coordinates';
@@ -74,6 +77,14 @@ export interface TileBuildingInfo {
 
 /** Why no building stands on an empty zone; 'soon' when nothing is in the way. */
 export type EmptyZoneState = 'road' | 'power' | 'slope' | 'shortage' | 'demand' | 'soon';
+
+/** Of an entrance or a station. */
+export interface BusChange {
+  /** The bus stops beside it. */
+  readonly stops: number;
+  /** Who changes here. */
+  readonly changes: number;
+}
 
 /**
  * Readout for the SELECT-tool panel.
@@ -148,6 +159,8 @@ export interface TileInfo {
     } | null;
     /** Null for everything but a central station from which people can ride the subway. */
     readonly subway: { readonly riders: number } | null;
+    /** Null for everything but a central station where one can change to the bus. */
+    readonly bus: BusChange | null;
     /** Null for everything but a power plant: what it makes beside a road, in MW, and what the whole city uses and has. */
     readonly plant: { readonly output: number; readonly city: PowerUse } | null;
     /** Null for everything but a harbour: whether ships can reach it. */
@@ -163,11 +176,13 @@ export interface TileInfo {
     readonly usable: boolean;
     /** Who gets on or off here to go to work. */
     readonly riders: number;
+    /** What it joins, or else another stop of its network, and how many change here; null where they change at that other one. */
+    readonly joins: { readonly line: Joined['line']; readonly changes: number | null } | null;
     /** The road here would be half full if nobody rode, so fewer take the bus. */
     readonly slow: boolean;
   } | null;
   /** Null without a subway entrance on this tile. */
-  readonly entrance: (SubwayNetwork & { readonly riders: number }) | null;
+  readonly entrance: (SubwayNetwork & { readonly riders: number; /** Null where one cannot change. */ readonly bus: BusChange | null }) | null;
   /** Null without a track over this tile. */
   readonly rail: {
     /** Its line has two or more stations. */
@@ -234,12 +249,18 @@ function isConnected(world: World, { type, footprint }: Structure): boolean {
   return isLandmark(type) ? hasPowerBeside(world.getPowerMap(), lotBboxOf(footprint)) : touchesRoad(world.getMap(), footprint);
 }
 
+/** Who gets on or off at this entrance or station, those who come or go on by bus included. */
+function ridersOn(line: 'train' | 'subway', world: World, id: number): number {
+  const { byStop } = line === 'train' ? world.getRiders() : world.getSubwayRiders();
+  return (byStop.get(id) ?? 0) + (world.getBuses().changers.atRail.get(id)?.[line] ?? 0);
+}
+
 function stationRail(world: World, { id, type }: Structure): NonNullable<TileInfo['structure']>['rail'] {
   if (type !== 'central_station') return null;
   const stations = centralStations(world.getStructureMap().iterStructures());
   return {
     joined: railNetworks(railLines(world.getRails(), stations)).has(id),
-    riders: world.getRiders().byStop.get(id) ?? 0,
+    riders: ridersOn('train', world, id),
     others: stations.length > 1,
   };
 }
@@ -256,16 +277,29 @@ function hasTrains(world: World, { x, y }: TileCoord): boolean {
   return lines.some(({ tiles, stops }) => stops.length > 1 && tiles.includes(y * rails.width + x));
 }
 
+/** `id` is that of an entrance or a station on rails. */
+function busChange(world: World, id: number): BusChange | null {
+  const place = changePlaces(railSideOf(world)).find((stop) => stop.id === id);
+  if (place === undefined) return null;
+  const layer = world.getBusStops(), { width } = layer;
+  const stops = layer.cells().filter((cell) => distance(place, { x: cell % width, y: Math.floor(cell / width), w: 1, h: 1 }) <= CHANGE_WALK).length;
+  return { stops, changes: world.getBuses().changers.atRail.get(id)?.change ?? 0 };
+}
+
 function busStopInfo(world: World, { x, y }: TileCoord): TileInfo['busStop'] {
   if (!world.getBusStops().has(x, y)) return null;
   const { others, runs } = busNetworkAt(world, x, y);
-  const cell = y * world.getMap().getWidth() + x;
-  return { joined: others.length, usable: runs, riders: world.getBuses().byStop.get(cell) ?? 0, slow: world.getTrafficMap().getUnrelieved()[cell] >= 128 };
+  const width = world.getMap().getWidth(), cell = y * width + x;
+  const { byStop, changers } = world.getBuses();
+  const own = joinedAt(world, [{ x, y }]), joins = own ?? joinedAt(world, others.map((stop) => ({ x: stop % width, y: Math.floor(stop / width) })));
+  return { joined: others.length, usable: runs, riders: byStop.get(cell) ?? 0, joins: joins && { line: joins.line, changes: own && (changers.atStop.get(cell) ?? 0) }, slow: world.getTrafficMap().getUnrelieved()[cell] >= 128 };
 }
 
 function entranceInfo(world: World, { x, y }: TileCoord): TileInfo['entrance'] {
   const layer = world.getEntrances();
-  return layer.has(x, y) ? { ...subwayAt(world, x, y), riders: world.getSubwayRiders().byStop.get(entranceId(y * layer.width + x)) ?? 0 } : null;
+  if (!layer.has(x, y)) return null;
+  const id = entranceId(y * layer.width + x);
+  return { ...subwayAt(world, x, y), riders: ridersOn('subway', world, id), bus: busChange(world, id) };
 }
 
 /**
@@ -332,7 +366,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), subway: structure.type === 'central_station' && isOnSubway(world, structure) ? { riders: world.getSubwayRiders().byStop.get(structure.id) ?? 0 } : null, plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? hasShips(world, structure, seaLanes(world)) : null, visitors: visitorsOf(world, structure) } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), subway: structure.type === 'central_station' && isOnSubway(world, structure) ? { riders: ridersOn('subway', world, structure.id) } : null, bus: structure.type === 'central_station' ? busChange(world, structure.id) : null, plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? hasShips(world, structure, seaLanes(world)) : null, visitors: visitorsOf(world, structure) } : null,
     busStop: busStopInfo(world, coord),
     entrance: entranceInfo(world, coord),
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,

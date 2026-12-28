@@ -163,11 +163,11 @@ describe('stripText', () => {
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
     [plan(Tool.BULLDOZE, { cost: 2, tracksRemoved: 1 }), 'Bulldoze costs 2. Removes 1 tile of track. What is under it stays.'],
     [plan(Tool.BULLDOZE, { tiles: 40, changes: 15, cost: 30, removes: ['police_station'], tracksRemoved: 13 }), 'Bulldoze costs 30. Removes Police. Removes 13 tiles of track. What is under it stays.'],
-    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 620 more people take the train and pay 1,860 a month.'],
-    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 1, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 1 more person takes the train and pays 3 a month.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 620 more people take the train.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 1, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 1 more person takes the train.'],
     [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 0, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. No more people would take the train.'],
     [plan(Tool.RAIL, { tiles: 5, changes: 5, cost: 2500, rail: { more: 0, joins: false } }), 'Rail, 5 tiles, 2,500, then 75 a month. It joins no two stations yet.'],
-    [plan(Tool.RAIL, { cost: 500, rail: { more: 40, joins: true } }), 'Rail, 1 tile, 500, then 15 a month. 40 more people take the train and pay 120 a month.'],
+    [plan(Tool.RAIL, { cost: 500, rail: { more: 40, joins: true } }), 'Rail, 1 tile, 500, then 15 a month. 40 more people take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 640, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 640 more people would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 1, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 1 more person would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
@@ -450,23 +450,23 @@ describe('a bus stop', () => {
   });
 
   it.each<[NonNullable<ActionPlan['bus']>, string]>([
-    [{ kind: 'first', more: 0 }, 'It needs a second stop, 6 to 12 tiles along the road.'],
-    [{ kind: 'far', more: 0 }, 'No other stop within 12 tiles along the road.'],
-    [{ kind: 'near', more: 0 }, 'Too near the other stop: people walk less than 6 tiles.'],
-    [{ kind: 'joined', more: 62 }, '62 more people take the bus and pay 186 a month.'],
-    [{ kind: 'joined', more: 1234 }, '1,234 more people take the bus and pay 3,702 a month.'],
-    [{ kind: 'joined', more: 1 }, '1 more person takes the bus and pays 3 a month.'],
-    [{ kind: 'joined', more: 0 }, 'No more people would take it. Try other homes or other jobs.'],
+    [{ kind: 'first', more: 0, joins: null }, 'It needs a second stop, 6 to 12 tiles along the road.'],
+    [{ kind: 'far', more: 0, joins: null }, 'No other stop within 12 tiles along the road.'],
+    [{ kind: 'near', more: 0, joins: null }, 'Too near the other stop: people walk less than 6 tiles.'],
+    [{ kind: 'joined', more: 62, joins: null }, '62 more people take the bus and pay 186 a month.'],
+    [{ kind: 'joined', more: 1234, joins: null }, '1,234 more people take the bus and pay 3,702 a month.'],
+    [{ kind: 'joined', more: 1, joins: null }, '1 more person takes the bus and pays 3 a month.'],
+    [{ kind: 'joined', more: 0, joins: null }, 'No more people would take it. Try other homes or other jobs.'],
   ])('says what the place would bring or lacks: %j', (bus, text) => {
     expect(says({ bus })).toEqual({ tone: 'plain', text: `${PRICE} ${text}` });
     expect(says({ bus })!.text.length).toBeLessThanOrEqual(119);
   });
 
   it('says after a tap what a stop lacks that brings nobody, for a finger that saw no strip before', () => {
-    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'first', more: 0 } }))).toBe('It needs a second stop, 6 to 12 tiles along the road.');
-    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'far', more: 0 } }))).toBe('No other stop within 12 tiles along the road.');
-    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 0 } }))).toBe('No more people would take it. Try other homes or other jobs.');
-    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 62 } }))).toBeNull();
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'first', more: 0, joins: null } }))).toBe('It needs a second stop, 6 to 12 tiles along the road.');
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'far', more: 0, joins: null } }))).toBe('No other stop within 12 tiles along the road.');
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 0, joins: null } }))).toBe('No more people would take it. Try other homes or other jobs.');
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 62, joins: null } }))).toBeNull();
   });
 
   it('says why it cannot stand there: at once in red, or in amber where one stands, whose road is not red', () => {

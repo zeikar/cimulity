@@ -24,7 +24,7 @@ import { ToolManager } from '../input/ToolManager';
 import { Tool } from '../tools/Tool';
 import { TOOL_KEYS, toolForKey } from '../tools/toolKeys';
 import { KeyboardHandler } from '../input/KeyboardHandler';
-import { executeClick, executeDrag, planAction } from './CommandDispatcher';
+import { executeClick, executeDrag, lineRidersNow, planAction } from './CommandDispatcher';
 import type { ActionPlan } from './CommandDispatcher';
 import { plannedReach } from './reach';
 import type { Reach } from '../core/reach';
@@ -258,7 +258,7 @@ export interface TickUpdate {
   landmarks: readonly LandmarkType[];
   /** How far the city is with what they ask for. Not counted before Metropolis, when none can be built. */
   landmarkProgress: LandmarkProgress;
-  /** People who take the train to work. */
+  /** People who take the train to work. Whoever changes between it, or the subway, and a bus is in the rows of both; see lineRidersNow. */
   railRiders: number;
   /** People who take the subway to work, and the entrances that stand. */
   subwayRiders: number;
@@ -266,7 +266,7 @@ export interface TickUpdate {
   /** People who take the bus to work, and the stops that stand. */
   busRiders: number;
   busStops: number;
-  /** What all riders pay and what visitors spend for the next settled month; `monthlyIncome` is without either. */
+  /** What all riders pay, each once, and what visitors spend for the next settled month; `monthlyIncome` is without either. */
   monthlyFares: number;
   monthlyVisitorIncome: number;
   /** Both. */
@@ -282,6 +282,7 @@ export interface TickUpdate {
 function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
+  const lines = world ? lineRidersNow(world) : { train: 0, subway: 0 };
   const monthlyFares = world?.monthlyFares() ?? 0, monthlyVisitorIncome = world?.monthlyVisitorIncome() ?? 0;
   return {
     happinessParts: world?.getHappinessParts() ?? null,
@@ -296,8 +297,8 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     centralStations: centralStationCount(structures),
     landmarks: landmarksIn(structures),
     landmarkProgress: world && milestone >= METROPOLIS ? landmarkProgress(world.getMap(), world.getStructureMap()) : NO_LANDMARK_PROGRESS,
-    railRiders: world?.getRiders().riders ?? 0,
-    subwayRiders: world?.getSubwayRiders().riders ?? 0,
+    railRiders: lines.train,
+    subwayRiders: lines.subway,
     subwayEntrances: world?.getEntrances().count() ?? 0,
     busRiders: world?.getBuses().riders ?? 0,
     busStops: world?.getBusStops().count() ?? 0,

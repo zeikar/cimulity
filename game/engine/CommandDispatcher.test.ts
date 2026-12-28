@@ -2403,7 +2403,7 @@ describe('Bus Stop', () => {
     expect(plan).toMatchObject({ reason: null, cost: BUS_STOP_COST, changes: 1, bus: { kind: 'first', more: 0 }, busStopsRemoved: 0, preview: { pathTiles: [at], rejected: [] } });
     expect(executeClick(Tool.BUS_STOP, at, world).changedTiles).toEqual([at]);
     expect([world.getMoney(), world.getBusStops().cells(), roadAt(world, at)]).toEqual([100_000 - BUS_STOP_COST, [4 * 12 + 3], true]);
-    expect(planAction(Tool.BUS_STOP, { x: 10, y: 4 }, { x: 10, y: 4 }, world).bus).toEqual({ kind: 'joined', more: 0 });
+    expect(planAction(Tool.BUS_STOP, { x: 10, y: 4 }, { x: 10, y: 4 }, world).bus).toEqual({ kind: 'joined', more: 0, joins: null });
   });
 
   it('is refused before Town, off the road, on a bridge, where one stands and without the money, for nothing', () => {

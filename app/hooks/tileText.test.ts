@@ -332,13 +332,13 @@ describe('tileText on everything else', () => {
     ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }, { label: 'Upkeep', value: '2 a month' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps, or bus stops where people live and work.' }] }],
     ['a quiet road under a track', { type: TileType.ROAD, rail: { trains: true } }, { title: 'Road', lines: [{ tone: 'plain', text: 'A track runs above it.' }] }],
     ['a busy road under a track', { type: TileType.ROAD, traffic: 0.5, rail: { trains: false } }, { lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps, or bus stops where people live and work.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
-    ['a bus stop alone', { type: TileType.ROAD, busStop: { joined: 0, usable: false, riders: 0, slow: true } }, { title: 'Bus Stop', lines: [{ tone: 'warn', text: 'No bus yet. It needs another stop 6 to 12 tiles along the road.' }], facts: [{ label: 'Take the bus here', value: '0' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '102 a month' }] }],
-    ['a bus stop joined to one', { type: TileType.ROAD, busStop: { joined: 1, usable: true, riders: 1124, slow: false } }, { title: 'Bus Stop', lines: [{ tone: 'good', text: 'Joined to 1 other stop.' }] }],
-    ['a bus stop on a busy road under a track', { type: TileType.ROAD, traffic: 0.6, busStop: { joined: 3, usable: true, riders: 124, slow: true }, rail: { trains: true } }, { lines: [{ tone: 'good', text: 'Joined to 3 other stops.' }, { tone: 'plain', text: 'Traffic keeps people off the bus here.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
-    ['a subway entrance alone', { type: TileType.ROAD, entrance: { entrances: 0, stations: 0, usable: false, riders: 0 } }, { title: 'Subway Entrance', lines: [{ tone: 'warn', text: 'Nobody can ride from here yet. The next entrance must be 6 or more tiles away.' }], facts: [{ label: 'Take the subway here', value: '0' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '502 a month' }] }],
-    ['a subway entrance joined to one', { type: TileType.ROAD, entrance: { entrances: 1, stations: 0, usable: true, riders: 1124 } }, { title: 'Subway Entrance', lines: [{ tone: 'good', text: 'Joined to 1 other entrance.' }] }],
-    ['a subway entrance joined to a station alone', { type: TileType.ROAD, entrance: { entrances: 0, stations: 1, usable: true, riders: 10 } }, { lines: [{ tone: 'good', text: 'Joined to 1 Central Station.' }] }],
-    ['a subway entrance on a busy road under a track', { type: TileType.ROAD, traffic: 0.6, entrance: { entrances: 4, stations: 5, usable: true, riders: 10 }, rail: { trains: true } }, { lines: [{ tone: 'good', text: 'Joined to 4 other entrances and 5 Central Stations.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
+    ['a bus stop alone', { type: TileType.ROAD, busStop: { joined: 0, usable: false, riders: 0, joins: null, slow: true } }, { title: 'Bus Stop', lines: [{ tone: 'warn', text: 'No bus yet. It needs another stop 6 to 12 tiles along the road.' }], facts: [{ label: 'Take the bus here', value: '0' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '102 a month' }] }],
+    ['a bus stop joined to one', { type: TileType.ROAD, busStop: { joined: 1, usable: true, riders: 1124, joins: null, slow: false } }, { title: 'Bus Stop', lines: [{ tone: 'good', text: 'Joined to 1 other stop.' }] }],
+    ['a bus stop on a busy road under a track', { type: TileType.ROAD, traffic: 0.6, busStop: { joined: 3, usable: true, riders: 124, joins: null, slow: true }, rail: { trains: true } }, { lines: [{ tone: 'good', text: 'Joined to 3 other stops.' }, { tone: 'plain', text: 'Traffic keeps people off the bus here.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
+    ['a subway entrance alone', { type: TileType.ROAD, entrance: { entrances: 0, stations: 0, usable: false, riders: 0, bus: null } }, { title: 'Subway Entrance', lines: [{ tone: 'warn', text: 'Nobody can ride from here yet. The next entrance must be 6 or more tiles away.' }], facts: [{ label: 'Take the subway here', value: '0' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '502 a month' }] }],
+    ['a subway entrance joined to one', { type: TileType.ROAD, entrance: { entrances: 1, stations: 0, usable: true, riders: 1124, bus: null } }, { title: 'Subway Entrance', lines: [{ tone: 'good', text: 'Joined to 1 other entrance.' }] }],
+    ['a subway entrance joined to a station alone', { type: TileType.ROAD, entrance: { entrances: 0, stations: 1, usable: true, riders: 10, bus: null } }, { lines: [{ tone: 'good', text: 'Joined to 1 Central Station.' }] }],
+    ['a subway entrance on a busy road under a track', { type: TileType.ROAD, traffic: 0.6, entrance: { entrances: 4, stations: 5, usable: true, riders: 10, bus: null }, rail: { trains: true } }, { lines: [{ tone: 'good', text: 'Joined to 4 other entrances and 5 Central Stations.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
     ['a track with trains over land', { rail: { trains: true } }, { title: 'Rail', lines: [{ tone: 'good', text: 'A train runs here.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a track without trains over water', { ground: 'water', rail: { trains: false } }, { title: 'Rail', lines: [{ tone: 'warn', text: 'No train yet. The track must join two Central Stations.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }, RAISES], facts: [{ label: 'Land value', value: '31%' }] }],
@@ -376,14 +376,14 @@ describe('tileText on everything else', () => {
       ['botanical_garden', 'Botanical Garden', 'Every park in the city reaches 6 tiles instead of 4.'],
       ['sky_tower', 'Sky Tower', 'Within 12 tiles fully grown buildings can grow denser on ordinary demand, shops on 3 by 2 tiles or more even into skyscrapers.'],
     ] as const) {
-      const at = (connected: boolean) => tileText({ ...land, structure: { type, connected, rail: null, subway: null, plant: null, ships: null, visitors: null } }, 4);
+      const at = (connected: boolean) => tileText({ ...land, structure: { type, connected, rail: null, subway: null, bus: null, plant: null, ships: null, visitors: null } }, 4);
       expect(at(true)).toEqual({ note: 'Tile 29, 38', title, lines: [{ tone: 'plain', text: gives }], checks: null, facts: [{ label: 'Upkeep', value: 'none' }] });
       expect(at(false).lines).toEqual([{ tone: 'plain', text: gives }, { tone: 'plain', text: 'Dark at night: no road with power beside it.' }]);
     }
   });
 
   it('says of an airport what it gives and takes, and names it to shops that wait for demand once it can be built', () => {
-    const at = (connected: boolean) => tileText({ ...land, structure: { type: 'airport', connected, rail: null, subway: null, plant: null, ships: null, visitors: null } }, 4).lines.map(({ text }) => text).join(' ');
+    const at = (connected: boolean) => tileText({ ...land, structure: { type: 'airport', connected, rail: null, subway: null, bus: null, plant: null, ships: null, visitors: null } }, 4).lines.map(({ text }) => text).join(' ');
     expect(at(true)).toMatch(/^Fully grown shops in the whole city can grow denser on ordinary demand, on 3 by 2 tiles or more even into skyscrapers\. One airport is enough for all\. Its noise takes land value from homes within 6 tiles, most right beside it\.$/);
     expect(at(false)).toMatch(/road/);
     const shop = (milestone: number) => tileText(home(['density-demand'], { type: 'commercial' }), milestone).lines.map(({ text }) => text).join(' ');
@@ -392,7 +392,7 @@ describe('tileText on everything else', () => {
   });
 
   it('says of a harbour what it gives, and what it still needs', () => {
-    const at = (connected: boolean, ships: boolean) => tileText({ ...land, structure: { type: 'harbour', connected, rail: null, subway: null, plant: null, ships, visitors: null } }, 3).lines.map(({ text }) => text);
+    const at = (connected: boolean, ships: boolean) => tileText({ ...land, structure: { type: 'harbour', connected, rail: null, subway: null, bus: null, plant: null, ships, visitors: null } }, 3).lines.map(({ text }) => text);
     const gives = 'Within 10 tiles fully grown industry can grow denser on ordinary demand.';
     expect(at(true, true)).toEqual([gives]);
     expect(at(true, false)).toEqual(['No ship can reach it, so it does nothing. Open a way for them to the edge of the map, three tiles wide.', gives]);
@@ -400,7 +400,7 @@ describe('tileText on everything else', () => {
   });
 
   it('says of a ferry terminal who comes, and what they spend once it works', () => {
-    const at = (visitors: number | null) => tileText({ ...land, structure: { type: 'ferry_terminal', connected: true, rail: null, subway: null, plant: null, ships: visitors !== null, visitors } }, 3);
+    const at = (visitors: number | null) => tileText({ ...land, structure: { type: 'ferry_terminal', connected: true, rail: null, subway: null, bus: null, plant: null, ships: visitors !== null, visitors } }, 3);
     expect(at(1230)).toMatchObject({
       title: 'Ferry Terminal',
       lines: [{ tone: 'plain', text: 'Ferries bring visitors, and now and then a cruise ship does. Every month they spend 3 for each job in shops with power within 10 tiles. A shop near two terminals counts once.' }],
@@ -412,7 +412,7 @@ describe('tileText on everything else', () => {
 
   it('says of a station whether rail or the subway joins it, once there is another one', () => {
     const at = (rail: NonNullable<TileInfo['structure']>['rail'], subway: NonNullable<TileInfo['structure']>['subway'] = null) => {
-      const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail, subway, plant: null, ships: null, visitors: null } }, 3);
+      const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail, subway, bus: null, plant: null, ships: null, visitors: null } }, 3);
       return { more: lines.slice(1), facts };
     };
     const upkeep = { label: 'Upkeep', value: '600 a month' };
@@ -438,13 +438,13 @@ describe('tileText on everything else', () => {
 
   it('says what a plant makes and what the city uses of all of them', () => {
     const plant = { output: 400, city: { need: 1372, supply: 1600 } };
-    expect(tileText({ ...land, structure: { type: 'power_plant', connected: true, rail: null, subway: null, plant, ships: null, visitors: null } }, 3).facts).toEqual([
+    expect(tileText({ ...land, structure: { type: 'power_plant', connected: true, rail: null, subway: null, bus: null, plant, ships: null, visitors: null } }, 3).facts).toEqual([
       { label: 'Makes', value: '400 MW' }, { label: 'City uses', value: '1,372 of 1,600 MW' }, { label: 'Upkeep', value: '200 a month' },
     ]);
   });
 
   it('quotes the reach of each structure', () => {
-    const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true, rail: null, subway: null, plant: null, ships: null, visitors: null } }, milestone).lines[0].text;
+    const effect = (type: StructureType, milestone = 3) => tileText({ ...land, structure: { type, connected: true, rail: null, subway: null, bus: null, plant: null, ships: null, visitors: null } }, milestone).lines[0].text;
     expect(effect('power_plant')).toBe('Powers buildings beside every road connected to it. Homes within 4 tiles lose land value, most right beside it.');
     expect(effect('nuclear_plant')).toMatch(/ Homes within 8 tiles lose land value, most right beside it\.$/);
     expect(effect('solar_farm')).toBe('Powers buildings beside every road connected to it.');
@@ -453,7 +453,7 @@ describe('tileText on everything else', () => {
     for (const type of ['police_station', 'fire_station', 'hospital', 'school'] as const) expect(effect(type), type).toBe('Buildings need 25% cover from it to grow. Cover runs along roads and fades: it is enough up to 18 tiles away.');
     expect(effect('hospital', 4)).toMatch(/enough up to 27 tiles away\.$/);
     expect(effect('park')).toBe('Raises land value within 4 tiles, most right beside it. Buildings need high land value for levels 4 and 5.');
-    expect(tileText({ ...land, parkRadius: 6, structure: { type: 'park', connected: true, rail: null, subway: null, plant: null, ships: null, visitors: null } }, 4).lines[0].text).toMatch(/^Raises land value within 6 tiles,/);
+    expect(tileText({ ...land, parkRadius: 6, structure: { type: 'park', connected: true, rail: null, subway: null, bus: null, plant: null, ships: null, visitors: null } }, 4).lines[0].text).toMatch(/^Raises land value within 6 tiles,/);
     expect(effect('central_station')).toBe('Within 8 tiles it halves traffic and fully grown buildings can grow denser on ordinary demand, shops on 3 by 2 tiles or more even into skyscrapers. It also raises land value there like a park.');
   });
 });

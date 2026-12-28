@@ -24,6 +24,8 @@ export interface RideRule {
   readonly ride: number;
   /** The part of a commute that rides between two stops, by their ids. */
   readonly share: (a: number, b: number) => number;
+  /** Told of everybody who rides between two stops. */
+  readonly rode?: (a: number, b: number, count: number) => void;
 }
 
 /** Chebyshev distance between the nearest cells of two rectangles. */
@@ -78,6 +80,7 @@ export function splitFlows(stops: readonly Stop[], networks: ReadonlyMap<number,
     if (count === 0) continue;
     riders += count;
     for (const id of pair) byStop.set(id, (byStop.get(id) ?? 0) + count);
+    rule.rode?.(pair[0], pair[1], count);
   }
   return { drivers: riders === 0 ? flows : drivers, riders, byStop };
 }

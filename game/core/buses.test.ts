@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { busNetworks, canCarryStop, splitBus } from './buses';
+import type { RailSide } from './changes';
 import type { CommuteFlow } from './laborMarket';
 import { GameMap } from './Map';
 import { roadNeighbours } from './roadGraph';
@@ -65,9 +66,10 @@ describe('busNetworks', () => {
 
 describe('who takes the bus', () => {
   const flow = (from: number, to: number, count = 40): CommuteFlow => ({ originNode: from, destNode: to, count });
+  const NO_RAIL: RailSide = { stops: [], networks: new Map(), railways: new Map() };
   const NETWORK = busNetworks([10, 20], street).networks;
   const empty = new Uint8Array(W * H);
-  const riders = (flows: CommuteFlow[], congestion = empty, networks = NETWORK) => splitBus(networks, flows, W, congestion).riders;
+  const riders = (flows: CommuteFlow[], congestion = empty, networks = NETWORK) => splitBus(networks, NO_RAIL, flows, W, congestion).riders;
 
   it.each([[6, 24, 20], [5, 24, 0], [6, 25, 0], [24, 6, 20]])('walks 4 tiles and no more: from %i to %i, %i ride', (from, to, count) => {
     expect(riders([flow(from, to)])).toBe(count);
@@ -99,13 +101,13 @@ describe('who takes the bus', () => {
     const counts = [1, 2, 3, 4, 5];
     expect(counts.map((count) => riders([flow(10, 20, count)]))).toEqual([1, 1, 2, 2, 3]);
     expect(counts.map((count) => riders([flow(10, 20, count)], empty.slice().fill(255)))).toEqual([0, 1, 1, 1, 1]);
-    const { drivers, byStop } = splitBus(NETWORK, [flow(10, 20, 5), flow(0, 20, 7)], W, empty);
+    const { drivers, byStop } = splitBus(NETWORK, NO_RAIL, [flow(10, 20, 5), flow(0, 20, 7)], W, empty);
     expect(drivers).toEqual([flow(10, 20, 2), flow(0, 20, 7)]);
     expect([...byStop]).toEqual([[10, 3], [20, 3]]);
   });
 
   it('gives back the very flows when nobody rides', () => {
     const flows = [flow(0, 30)];
-    expect(splitBus(NETWORK, flows, W, empty).drivers).toBe(flows);
+    expect(splitBus(NETWORK, NO_RAIL, flows, W, empty).drivers).toBe(flows);
   });
 });

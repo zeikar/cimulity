@@ -5,11 +5,11 @@ import { canCarryStop } from '../core/buses';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
 import { METROPOLIS } from '../core/milestones';
 import { createRng } from '../core/prng';
-import { subwayAt, subwayForecast } from '../core/subway';
+import { subwayAt } from '../core/subway';
 import { DAYS_PER_MONTH, FARE, SUBWAY_UPKEEP } from '../core/World';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
-import { executeClick, planAction } from './CommandDispatcher';
+import { executeClick, lineRidersNow, planAction, subwayForecast } from './CommandDispatcher';
 import { flatWorld, place, run, servicedTown } from './happinessTestTown';
 
 afterEach(() => {
@@ -139,7 +139,7 @@ describe('one more entrance', () => {
         const [{ x, y }] = roads.splice(Math.floor(rand() * roads.length), 1);
         const { kind, more } = subwayForecast(world, x, y);
         dig(world, true, [x, y]);
-        const now = world.getSubwayRiders().riders;
+        const now = lineRidersNow(world).subway;
         expect(more).toBe(now - riders);
         expect(more).toBeGreaterThanOrEqual(0);
         if (kind !== 'joined') expect(more).toBe(0);

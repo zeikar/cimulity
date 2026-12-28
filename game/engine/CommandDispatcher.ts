@@ -15,10 +15,11 @@ import { trackWay } from '../tools/RailTool';
 import { buildToolCommands, buildToolPreview, harbourSiteNear, isStructuredCell, layOut, structureFootprint } from '../tools';
 import { BRIDGE_COST, BRIDGE_UPKEEP, BUS_STOP_COST, ROAD_COST, ROAD_UPKEEP, RAIL_COST, SUBWAY_COST, TUNNEL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
-import { busForecast, canCarryStop } from '../core/buses';
+import { NO_CHANGERS, busForecast, canCarryStop, splitBus } from '../core/buses';
 import type { BusForecast } from '../core/buses';
-import { nearestEntrance, subwayForecast } from '../core/subway';
-import type { SubwayForecast } from '../core/subway';
+import { railSide } from '../core/changes';
+import type { Riders } from '../core/riders';
+import { nearestEntrance, splitSubway, subwayAt, withEntrance } from '../core/subway';
 import { railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
 import { worksThroughRoad } from '../core/milestones';
@@ -516,7 +517,7 @@ export interface ActionPlan {
   readonly station: StationForecast | null;
   /** For Bus Stop. Null like `rail`. */
   readonly bus: BusForecast | null;
-  /** For Subway. Null like `rail`. */
+  /** For Subway, see subwayForecast. Null like `rail`. */
   readonly subway: SubwayForecast | null;
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
@@ -617,9 +618,48 @@ function railForecast(tool: Tool, tiles: readonly TileCoord[], world: World): Ra
   for (const cell of rails.cells()) after.set(cell % rails.width, Math.floor(cell / rails.width), true);
   for (const { x, y } of tiles) after.set(x, y, true);
   const first = tiles[0].y * rails.width + tiles[0].x;
+  const more = lineRiders(world, world.getEntrances().cells(), after, splitRiders(after, stations, flows)).train - lineRidersNow(world).train;
   return {
-    more: splitRiders(after, stations, flows).riders - world.getRiders().riders,
+    // Fewer where a track gives some of those who change to a train a better way by subway.
+    more: Math.max(0, more),
     joins: railLines(after, stations).some((line) => line.stops.length > 1 && line.tiles.includes(first)),
+  };
+}
+
+/** Who would take the trains and the subway, those who change to a bus included, once `trains` has all who go by train alone. */
+function lineRiders(world: World, entrances: readonly number[], rails: TileLayer, trains: Riders): { train: number; subway: number } {
+  const stations = centralStations(world.getStructureMap().iterStructures());
+  const subway = splitSubway(entrances, stations, rails, trains.drivers);
+  const { networks } = world.getBuses();
+  const changers = networks.size === 0 ? NO_CHANGERS : splitBus(networks, railSide(entrances, stations, rails), subway.drivers, rails.width, world.getTrafficMap().getUnrelieved()).changers;
+  return { train: trains.riders + changers.train, subway: subway.riders + changers.subway };
+}
+
+/** The same as it is, as Stats has it. Whoever changes is a rider of the bus as well, and pays once (World.monthlyFares). */
+export function lineRidersNow(world: World): { train: number; subway: number } {
+  const { changers } = world.getBuses();
+  return { train: world.getRiders().riders + changers.train, subway: world.getSubwayRiders().riders + changers.subway };
+}
+
+/** What a new entrance would do, by the rules of the simulation. */
+export interface SubwayForecast {
+  /** 'first': the city has none, and nothing far enough away to ride to. 'near': the same, but it has others. */
+  readonly kind: 'first' | 'near' | 'joined';
+  /** How many more people would take the subway, those who come by bus included. */
+  readonly more: number;
+  /** What it digs: to the nearest other entrance. Null for the first one. */
+  readonly tunnel: { readonly to: TileCoord; readonly tiles: number } | null;
+}
+
+/** For a tile that can carry an entrance and has none. */
+export function subwayForecast(world: World, x: number, y: number): SubwayForecast {
+  const layer = world.getEntrances(), { width } = layer;
+  const nearest = nearestEntrance(layer.cells(), y * width + x, width);
+  const more = lineRiders(world, withEntrance(world, x, y), world.getRails(), world.getRiders()).subway - lineRidersNow(world).subway;
+  return {
+    kind: more > 0 || subwayAt(world, x, y).usable ? 'joined' : nearest === null ? 'first' : 'near',
+    more,
+    tunnel: nearest && { to: { x: nearest.entrance % width, y: Math.floor(nearest.entrance / width) }, tiles: nearest.tiles },
   };
 }
 

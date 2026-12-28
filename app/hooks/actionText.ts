@@ -127,9 +127,8 @@ function morePeople(n: number): string {
 function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
   if (!joins) return 'It joins no two stations yet.';
   if (more === 0) return 'No more people would take the train.';
-  const one = more === 1;
-  // Not "leave the roads": some of them took the bus before.
-  return `${morePeople(more)} ${one ? 'takes' : 'take'} the train and ${one ? 'pays' : 'pay'} ${formatNumber(more * FARE)} a month.`;
+  // Not "leave the roads", and without the fare: some of them paid it for the bus before.
+  return `${morePeople(more)} ${more === 1 ? 'takes' : 'take'} the train.`;
 }
 
 /** What a new stop does for the buses, or what is missing. */

@@ -434,7 +434,7 @@ describe('inspectTile', () => {
     const world = makeWorld(24);
     for (let x = 0; x < 24; x++) world.getMap().setTile(x, 5, createTile(x, 5, TileType.ROAD));
     const at = (x: number) => inspectTile(world, { x, y: 5 })!.busStop;
-    const alone = { joined: 0, usable: false, riders: 0, slow: false };
+    const alone = { joined: 0, usable: false, riders: 0, joins: null, slow: false };
     expect(at(2)).toBeNull();
     world.getBusStops().set(2, 5, true);
     world.markTrafficDirty();
@@ -464,7 +464,7 @@ describe('inspectTile', () => {
     world.setMoney(10_000_000);
     for (let x = 0; x < 24; x++) world.getMap().setTile(x, 5, createTile(x, 5, TileType.ROAD));
     const at = (x: number) => inspectTile(world, { x, y: 5 })!.entrance;
-    const alone = { entrances: 0, stations: 0, usable: false, riders: 0 };
+    const alone = { entrances: 0, stations: 0, usable: false, riders: 0, bus: null };
     expect(at(2)).toBeNull();
     executeClick(Tool.SUBWAY, { x: 2, y: 5 }, world);
     expect(at(2)).toEqual(alone);
@@ -472,9 +472,11 @@ describe('inspectTile', () => {
     expect(at(2)).toEqual({ ...alone, entrances: 1 });
     executeClick(Tool.SUBWAY, { x: 8, y: 5 }, world);
     expect([2, 7, 8].map((x) => at(x)!.usable)).toEqual([true, false, true]);
+    // Where one can ride, one can change.
+    expect([2, 7, 8].map((x) => at(x)!.bus)).toEqual([{ stops: 0, changes: 0 }, null, { stops: 0, changes: 0 }]);
 
     vi.spyOn(world, 'getSubwayRiders').mockReturnValue({ ...world.getSubwayRiders(), byStop: new Map([[entranceId(5 * 24 + 8), 124]]) });
-    expect(at(8)).toEqual({ ...alone, entrances: 2, usable: true, riders: 124 });
+    expect(at(8)).toEqual({ ...alone, entrances: 2, usable: true, riders: 124, bus: { stops: 0, changes: 0 } });
   });
 
   it('says of a Central Station who takes the subway there, once an entrance is near and another stop is far enough away', () => {
@@ -618,7 +620,7 @@ describe('inspectTile', () => {
       anchor: { x: 1, y: 1 },
     });
     const info = inspectTile(world, { x: 2, y: 2 });
-    expect(info!.structure).toEqual({ type: 'power_plant', connected: false, rail: null, subway: null, plant: { output: 400, city: { need: 0, supply: 0 } }, ships: null, visitors: null });
+    expect(info!.structure).toEqual({ type: 'power_plant', connected: false, rail: null, subway: null, bus: null, plant: { output: 400, city: { need: 0, supply: 0 } }, ships: null, visitors: null });
     expect(info!.building).toBeNull();
   });
 

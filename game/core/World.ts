@@ -45,7 +45,8 @@ import { centralStations, isDowntown } from './downtown';
 import { workingAirports } from './airport';
 import { isNear, workingHarbours } from './harbour';
 import { visitorSpending } from './visitors';
-import { busNetworks, splitBus } from './buses';
+import { NO_CHANGERS, busNetworks, splitBus } from './buses';
+import { railSide } from './changes';
 import type { Buses } from './buses';
 import { splitRiders } from './railway';
 import type { Riders } from './riders';
@@ -443,7 +444,7 @@ export function budgetHealthScore(money: number, monthlyIncome: number, monthlyU
 }
 
 const NO_RIDERS: Riders = { drivers: [], riders: 0, byStop: new Map() };
-const NO_BUSES: Buses = { ...NO_RIDERS, networks: new Map(), ways: [] };
+const NO_BUSES: Buses = { ...NO_RIDERS, networks: new Map(), ways: [], changers: NO_CHANGERS };
 
 export class World {
   private map: GameMap;
@@ -1008,7 +1009,7 @@ export class World {
     if (this.traffic === null) this.traffic = new TrafficMap(this.map.getWidth(), this.map.getHeight());
     const flows = this.getLaborMarket().getFlows();
     this.traffic.recompute(this.map, this.structures, flows, (unrelieved) => {
-      // Trains first, then the subway, then the buses: each gets only those who still drive, so nobody rides twice.
+      // Trains first, then the subway, then the buses with all who change to them: each gets only those who still drive, so nobody is counted twice.
       const stations = centralStations(this.structures.iterStructures());
       this.riders = splitRiders(this.rails, stations, flows);
       this.subwayRiders = this.entrances.count() === 0 ? { ...NO_RIDERS, drivers: this.riders.drivers } : splitSubway(this.entrances.cells(), stations, this.rails, this.riders.drivers);
@@ -1017,7 +1018,7 @@ export class World {
         this.buses = { ...NO_BUSES, drivers };
       } else {
         const joined = busNetworks(this.busStops.cells(), roadNeighbours(this.map, this.structures));
-        this.buses = { ...joined, ...splitBus(joined.networks, drivers, this.map.getWidth(), unrelieved) };
+        this.buses = { ...joined, ...splitBus(joined.networks, railSide(this.entrances.cells(), stations, this.rails), drivers, this.map.getWidth(), unrelieved) };
       }
       return this.buses.drivers;
     });
