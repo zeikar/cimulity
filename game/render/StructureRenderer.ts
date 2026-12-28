@@ -146,6 +146,8 @@ export class StructureRenderer {
   private hidden: ReadonlySet<number> = new Set();
   /** Of the city as it was last drawn. */
   parks?: ParkPlans;
+  /** Those that prepare() has not looked at yet; null after a change of the city. */
+  private unprepared: Structure[] | null = null;
   /** Everything that `parks` depends on. */
   private parksFor: readonly unknown[] = [];
 
@@ -174,7 +176,7 @@ export class StructureRenderer {
     const placed: Entry[] = [];
     const parksFor = [depth, depth.revision, world.getTerrainRevision(), coreOf(world).getStructureMap().getNextId()];
     const isChanged = parksFor.some((value, i) => value !== this.parksFor[i]);
-    if (isChanged) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
+    if (isChanged) [this.parksFor, this.parks, this.unprepared] = [parksFor, parksOf(world), null];
 
     for (const structure of world.getStructureMap().iterStructures()) {
       // Two at most, and the Sky Tower is higher than the bounds allow for.
@@ -244,6 +246,15 @@ export class StructureRenderer {
     this.changed.clear();
     if (isChanged) this.forgetParks();
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
+  }
+
+  /** Paints structures that can come into view until the time is up, as `TileRenderer.prepare`. Not the parks, of which only the looks in view are kept. */
+  prepare(world: CityView, until: number): void {
+    this.unprepared ??= [...world.getStructureMap().iterStructures()].filter(({ type }) => type !== 'park');
+    while (this.unprepared.length > 0 && performance.now() < until) {
+      const structure = this.unprepared.pop()!;
+      this.drawing(structure, placeOf(world, structure, this.parks));
+    }
   }
 
   private drawing(structure: Placed, place: Place): Drawing {

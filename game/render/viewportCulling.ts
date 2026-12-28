@@ -3,7 +3,8 @@
  * the part of the map that is drawn follows the window, a rectangle on the screen and so a diamond of tiles, and moves in steps.
  */
 
-import { ISO_CONFIG } from './IsoTransform';
+import { ISO_CONFIG, tileToScreen } from './IsoTransform';
+import type { View } from './life/carTraffic';
 import { ELEVATION_HEIGHT, MAX_ELEVATION } from '@/game/core';
 
 const HALF_W = ISO_CONFIG.TILE_WIDTH / 2;   // 32 px
@@ -104,4 +105,16 @@ export function* iterateVisibleTiles(bounds: TileBounds): Generator<{ x: number;
 
 export function isBuildingVisible(footprint: ReadonlyArray<{ x: number; y: number }>, bounds: TileBounds): boolean {
   return footprint.some((cell) => isTileVisible(cell, bounds));
+}
+
+/** How far from the middle of the window `view` a tile is, 0.5 at each of its edges: the window of a phone is twice as high as wide, a circle of tiles twice as wide as high. */
+export function farFromMiddle(tile: { x: number; y: number }, { left, top, right, bottom }: View): number {
+  const { x, y } = tileToScreen(tile);
+  return Math.max(Math.abs(x - (left + right) / 2) / (right - left), Math.abs(y - (top + bottom) / 2) / (bottom - top));
+}
+
+/** Can some of the ground of a tile be in the window `view`, whatever its height? */
+export function isInWindow(tile: { x: number; y: number }, { left, top, right, bottom }: View): boolean {
+  const { x, y } = tileToScreen(tile);
+  return x > left - HALF_W - BESIDE_PX && x < right + HALF_W + BESIDE_PX && y > top - ISO_CONFIG.TILE_HEIGHT - BELOW_PX && y < bottom + MAX_TERRAIN_LIFT_PX;
 }

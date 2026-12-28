@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Container, GraphicsContext, type Graphics, type Matrix } from 'pixi.js';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
@@ -13,6 +13,7 @@ import { silhouetteOf } from './buildingPick';
 import { ghostsOf } from './structureLook';
 import { centralStationShapes, stationMasses, type StationTower } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
+import * as paintKit from './visuals/polygon/paintKit';
 import { SHADOW_Z, paintShadow } from './visuals/polygon/paintKit';
 import { byLamp, isOverlay, inDaylight, onLowBlock, summerFill } from './visuals/polygon/lightPicture';
 import { LAMP_GROUPS } from './visuals/style/daylight';
@@ -146,6 +147,26 @@ describe('StructureRenderer', () => {
     expect(shared.destroyed).toBe(false);
     renderer.destroy();
     expect(shared.destroyed).toBe(true);
+  });
+
+  it('paints nothing for a structure that was prepared before it came into view', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.getStructureMap().addStructure({ type: 'water_tower', footprint: [{ x: 6, y: 6 }], anchor: { x: 6, y: 6 } });
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    depth.update(world);
+    const paint = vi.spyOn(paintKit, 'paintFaces');
+    const here = { minX: 0, maxX: 4, minY: 0, maxY: 4 };
+    renderer.render(world, depth, { terrain: here, buildings: here });
+    expect(paint).not.toHaveBeenCalled();
+    renderer.prepare(world, Infinity);
+    expect(paint).toHaveBeenCalled();
+    paint.mockClear();
+    renderer.render(world, depth);
+    expect([...renderer.pickTargets(world)]).toHaveLength(1);
+    expect(paint).not.toHaveBeenCalled();
+    paint.mockRestore();
+    renderer.destroy();
   });
 
   it('gives stations with the same windows and street each their own tower, in the picture, the outline and the shadow, also when it changes', () => {

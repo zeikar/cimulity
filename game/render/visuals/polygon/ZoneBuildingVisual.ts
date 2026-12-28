@@ -170,16 +170,27 @@ export class ZoneBuildingVisual implements BuildingVisual {
     if (--look.users > 0) return;
     this.unused.add(look);
     for (const oldest of this.unused) {
-      // As many as are shown: a blackout and its end each need every drawing of the city again.
-      if (this.unused.size <= Math.max(MAX_UNUSED, this.looks.size - this.unused.size)) break;
+      if (this.unused.size <= this.maxUnused()) break;
       this.drop(oldest);
     }
+  }
+
+  /** As many as are shown: a blackout and its end each need every drawing of the city again. */
+  private maxUnused(): number {
+    return Math.max(MAX_UNUSED, this.looks.size - this.unused.size);
   }
 
   private drop(look: Look): void {
     this.unused.delete(look);
     this.looks.delete(look.key);
     destroyLook(look);
+  }
+
+  prepare(input: BuildingVisualInput): boolean {
+    // One more would go when the next building leaves the view, to be painted again after that.
+    if (this.unused.size >= this.maxUnused()) return false;
+    this.shownFor(this.look(input), input);
+    return true;
   }
 
   mount(input: BuildingVisualInput, parent: Container): Container {

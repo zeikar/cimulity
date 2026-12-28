@@ -44,8 +44,9 @@ import type { TileCoord } from '../types/coordinates';
 import type { BuildingVisual } from './visuals/TileVisual';
 import { isAmongPlants, isDevelopedLand, type Front } from './visuals/polygon/roadDrawing';
 import { hasSlopeMark } from './visuals/polygon/zoneMarks';
+import type { View } from './life/carTraffic';
 import type { VisibleTileBounds } from './viewportCulling';
-import { boundsKey, iterateVisibleTiles, isBuildingVisible, isTileVisible } from './viewportCulling';
+import { boundsKey, farFromMiddle, isInWindow, iterateVisibleTiles, isBuildingVisible, isTileVisible } from './viewportCulling';
 import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
 import { streetOf, type Street } from './streetSides';
 import { towerForms } from './towerForms';
@@ -100,7 +101,17 @@ export function buildPixiAppRegistry(): VisualRegistry {
   return registry;
 }
 
+/** So many portions come into the picture together: whatever comes has all of it packed for the card again, which takes longer than a portion. */
+const PORTIONS_AT_ONCE = 3;
+
 const buildRegistry = buildPixiAppRegistry;
+
+/** Without a portion all of them come in one frame, in any order. */
+function fromMiddle<T>(all: T[], placeOf: (one: T) => TileCoord, portion: Portion | null): T[] {
+  if (portion === null) return all;
+  const far = new Map(all.map((one) => [one, farFromMiddle(placeOf(one), portion.window)]));
+  return all.sort((a, b) => far.get(a)! - far.get(b)!);
+}
 
 interface TileEntry {
   type: TileType;
@@ -126,6 +137,14 @@ interface BuildingEntry {
   resize: Resize;
 }
 
+/** How much a frame may draw of what came into view. */
+export interface Portion {
+  /** Time of `performance.now()` after which nothing more is begun. */
+  until: number;
+  /** What the window shows: from its middle outwards, and the ground in it at once, however long that takes. */
+  window: View;
+}
+
 export class TileRenderer {
   private terrainContainer: Container;
   private buildingContainer: Container;
@@ -142,6 +161,19 @@ export class TileRenderer {
   private pendingTileChanges: { x: number; y: number }[] = [];
   /** Incremental queue populated by markBuildingsChanged(); drained when fullDirty is false. */
   private pendingBuildingChanges: number[] = [];
+  /** In view but not drawn yet, or after a turn not from this side: tile indices and building ids in the order in which they are drawn. */
+  private waitingTiles = new Set<number>();
+  private waitingBuildings = new Set<number>();
+  /** Portions since something began to wait or, after that, since the last arrival; 0 once all is there. */
+  private portions = 0;
+  /** Nobody sees what is in here, so nothing is packed for the card when more of it comes. */
+  private readonly unseen = { ground: new Container(), buildings: new Container() };
+  /** Where new drawings go. */
+  private into: { ground: Container; buildings: Container };
+  /** Ids of the buildings out of view that prepare() has not looked at yet; null after a change of the city or the view. */
+  private unprepared: number[] | null = null;
+  /** That of the last portion. */
+  private lastWindow: string | null = null;
   /** The last visibleBounds passed to render(); undefined means no-bounds (full-map) mode. */
   private lastBounds: VisibleTileBounds | undefined;
   /** Last observed terrain revision; everything in view is redrawn when it changes. */
@@ -169,18 +201,24 @@ export class TileRenderer {
     buildingContainer: Container,
     registry?: VisualRegistry,
     private readonly construction = new Construction(),
+    /** Called with each drawing that comes into view, so that what is left to do for the card is part of its portion. */
+    private readonly makeReady: (drawing: Container) => void = () => {},
   ) {
     this.terrainContainer = terrainContainer;
     this.buildingContainer = buildingContainer;
+    this.into = { ground: terrainContainer, buildings: buildingContainer };
     this.registry = registry ?? buildRegistry();
     this.groundDetails = new GroundDetails(terrainContainer);
     this.yardFurniture = new YardFurniture(terrainContainer);
   }
 
-  /** `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is. */
+  /**
+   * `tintOf`: the colour of each building while a data view is on, or of those that the building in hand reaches; null leaves a building as it is.
+   * `portion`: leaves what comes into view waiting for the next frames once the time is up; without it all of it is drawn now.
+   */
   render(
     world: CityView, visibleBounds?: VisibleTileBounds, tintOf: ((building: BuildingView) => number | null) | null = null, low = false, zoom = 1,
-    view: DataView = 'none',
+    view: DataView = 'none', portion: Portion | null = null,
   ): void {
     const map = world.getMap();
     const mapWidth = map.getWidth();
@@ -189,6 +227,8 @@ export class TileRenderer {
     const currentRev = world.getTerrainRevision();
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
+    // An old and a new picture side by side would not fit together.
+    if (redrawAll) portion = null;
     const lookChanged = low !== this.low;
     if (lookChanged) {
       this.low = low;
@@ -198,7 +238,7 @@ export class TileRenderer {
     this.view = view;
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
     if (cityChanged) this.depth.update(world);
-    if (cityChanged || viewChanged || lookChanged) this.forms = towerForms(world);
+    if (cityChanged || viewChanged || lookChanged) [this.forms, this.unprepared] = [towerForms(world), null];
     const recut = redrawAll || this.pendingTileChanges.length > 0 ? this.updateSpans(world) : [];
 
     // Changes first, in the view of the last frame: what is built or pulled down there must be seen, also if the view moves now.
@@ -252,6 +292,8 @@ export class TileRenderer {
             if (entry) addGround(entry.lot);
             if (building !== null) addGround(lotBboxOf(building.footprint));
           }
+          // Nobody has seen it yet, so nobody sees it change.
+          if (building !== null && this.waitingBuildings.has(id)) continue;
           if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
             const before = entry && { grown: entry.grown, site: this.oldSiteOf(entry) };
             this.syncBuilding(building, world);
@@ -282,35 +324,35 @@ export class TileRenderer {
     if (redrawAll || viewChanged) {
       // ---- Terrain ----
       const bounds = visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() };
-      for (const { x, y } of iterateVisibleTiles(bounds)) {
-        const index = y * mapWidth + x;
-        if (!redrawAll && this.tiles.has(index)) continue;
-        const tile = map.getTile(x, y);
-        if (!tile) continue;
-        this.syncTile(index, x, y, tile.type, tile.level, world);
-      }
+      const tiles = [...iterateVisibleTiles(bounds)].filter(({ x, y }) => redrawAll || !this.tiles.has(y * mapWidth + x) || this.waitingTiles.has(y * mapWidth + x));
+      this.waitingTiles = new Set(fromMiddle(tiles, (tile) => tile, portion).map(({ x, y }) => y * mapWidth + x));
       for (const [idx, entry] of this.tiles) {
         if (!isTileVisible({ x: idx % mapWidth, y: Math.floor(idx / mapWidth) }, bounds)) this.unmountTile(idx, entry);
       }
 
       // ---- Buildings — single visibleIds set ----
       const visibleIds = new Set<number>();
+      const buildings: BuildingView[] = [];
       for (const b of map.getBuildings().iterBuildings()) {
         if (visibleBounds && !isBuildingVisible(b.footprint, visibleBounds.buildings)) continue;
         visibleIds.add(b.id);
-        if (redrawAll || !this.buildingById.has(b.id)) this.syncBuilding(b, world);
+        if (redrawAll || !this.buildingById.has(b.id) || this.waitingBuildings.has(b.id)) buildings.push(b);
       }
+      this.waitingBuildings = new Set(fromMiddle(buildings, ({ structureRect }) => structureRect, portion).map(({ id }) => id));
       for (const [id, entry] of this.buildingById) {
         if (!visibleIds.has(id)) this.unmountBuilding(id, entry);
       }
     }
 
+    const hasNew = this.isWaiting();
+    if (hasNew) this.drawPortion(world, portion);
+
     // One new building can move the rank of every other, and one cut road can take the power of a
     // whole district, so all of them are looked at. A road that comes or goes beside one makes a wall a front or a side.
-    if (cityChanged || viewChanged || lookChanged) {
+    if (cityChanged || viewChanged || lookChanged || hasNew) {
       for (const [id, { displayObject, powered, street }] of this.buildingById) {
         const building = map.getBuildings().getBuilding(id);
-        if (building === null) continue;
+        if (building === null || this.waitingBuildings.has(id)) continue;
         displayObject.zIndex = this.depth.zIndexAt(building.structureRect.x, building.structureRect.y);
         const isStale = isBuildingPowered(building, world.getPowerMap()) !== powered || streetOf(world, building.structureRect, building.frontage) !== street;
         if (lookChanged || isStale) this.syncBuilding(building, world);
@@ -328,9 +370,83 @@ export class TileRenderer {
       this.tinted = tintOf !== null;
     }
 
+    this.lastBounds = visibleBounds;
+    // Small things on the ground, which come when it is all there.
+    if (this.isWaiting()) return;
     this.yardFurniture.render(world, this.depth.revision, visibleBounds, zoom, view !== 'none');
     this.groundDetails.render(world, this.groundRevision, visibleBounds?.terrain ?? { minX: 0, maxX: mapWidth, minY: 0, maxY: map.getHeight() }, zoom, view !== 'none');
-    this.lastBounds = visibleBounds;
+  }
+
+  /** Paints the buildings out of view until the time is up, for a frame that has nothing else to do. True once there is nothing left to do. */
+  prepare(world: CityView, until: number): boolean {
+    const buildings = world.getMap().getBuildings();
+    this.unprepared ??= Array.from(buildings.iterBuildings(), ({ id }) => id).filter((id) => !this.buildingById.has(id));
+    while (performance.now() < until) {
+      const id = this.unprepared.pop();
+      if (id === undefined) return true;
+      const building = buildings.getBuilding(id);
+      if (building !== null && !this.registry.getBuilding(building.type).prepare(this.inputOf(building, world))) return true;
+    }
+    return false;
+  }
+
+  /** True while something in view is not in the picture yet, as before the first render() after markDirty(). */
+  isWaiting(): boolean {
+    return this.fullDirty || this.isDrawing() || this.portions > 0;
+  }
+
+  private isDrawing(): boolean {
+    return this.waitingTiles.size + this.waitingBuildings.size > 0;
+  }
+
+  private drawPortion(world: CityView, portion: Portion | null): void {
+    const [seen, { unseen }] = [this.into, this];
+    const window = portion && Object.values(portion.window).join();
+    const isGround = this.waitingTiles.size > 0;
+    // What has not arrived yet can be in the window now.
+    const isUrgent = isGround && window !== this.lastWindow;
+    this.lastWindow = window;
+    // The frame in which they arrive draws no more: to pack them for the card is work enough.
+    const arrives = portion !== null && !isUrgent && (this.portions > PORTIONS_AT_ONCE || (this.portions > 0 && !this.isDrawing()));
+    if (!arrives) {
+      if (portion !== null) this.into = unseen;
+      this.drawWaiting(world, portion);
+      this.into = seen;
+    }
+    // The first portion does not wait for others, so a short way is seen at once. Nor does ground when the window moves, and it never waits for buildings: where it is missing one sees the sky.
+    const hasArrived = arrives || portion === null || this.portions === 0 || isUrgent || (isGround && this.waitingTiles.size === 0);
+    if (hasArrived) {
+      for (const layer of ['ground', 'buildings'] as const) for (const child of unseen[layer].removeChildren().reverse()) seen[layer].addChild(child);
+      this.portions = this.isDrawing() ? 1 : 0;
+    } else this.portions++;
+  }
+
+  /** The ground first, and all of it that is in the window, so that no hole shows the sky. */
+  private drawWaiting(world: CityView, portion: Portion | null): void {
+    const map = world.getMap();
+    const until = portion?.until ?? Infinity;
+    let isLate = false;
+    const draw = (sync: () => Container) => {
+      const layers = Object.values(this.unseen).map(({ children }) => ({ children, before: children.length }));
+      // The shadow and the yard of a building are children of their own.
+      for (const drawing of new Set([sync(), ...layers.flatMap(({ children, before }) => children.slice(before))])) this.makeReady(drawing);
+    };
+    for (const index of this.waitingTiles) {
+      const [x, y] = [index % map.getWidth(), Math.floor(index / map.getWidth())];
+      isLate ||= performance.now() >= until;
+      // The window may have moved since they were put in order.
+      if (isLate && !isInWindow({ x, y }, portion!.window)) continue;
+      this.waitingTiles.delete(index);
+      const tile = map.getTile(x, y);
+      if (tile) draw(() => this.syncTile(index, x, y, tile.type, tile.level, world));
+    }
+    if (isLate) return;
+    for (const id of this.waitingBuildings) {
+      if (performance.now() >= until) return;
+      this.waitingBuildings.delete(id);
+      const building = map.getBuildings().getBuilding(id);
+      if (building !== null) draw(() => this.syncBuilding(building, world));
+    }
   }
 
   /** Draw order shared by everything in the building container. Valid after render(). */
@@ -419,7 +535,7 @@ export class TileRenderer {
    * Terrain visual is never unmounted when a building is created on that tile —
    * both layers coexist (see file-level comment).
    */
-  private syncTile(index: number, x: number, y: number, type: TileType, level: number, world: CityView): void {
+  private syncTile(index: number, x: number, y: number, type: TileType, level: number, world: CityView): Container {
     const terrain = world.getTerrain();
     const map = world.getMap();
     const existing = this.tiles.get(index);
@@ -451,7 +567,7 @@ export class TileRenderer {
     const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, amongPlants, fronts, sameZone, slopeMark, slimDeck: this.slimDecks.has(index) };
 
     if (!existing) {
-      const displayObject = visual.mount(input, this.terrainContainer);
+      const displayObject = visual.mount(input, this.into.ground);
       this.tiles.set(index, { type, displayObject });
     } else if (existing.type !== type) {
       // Type changed: unmount old, mount new
@@ -462,15 +578,11 @@ export class TileRenderer {
     } else {
       visual.update(input, existing.displayObject);
     }
+    return this.tiles.get(index)!.displayObject;
   }
 
-  /** Mount or update a building's visual. */
-  private syncBuilding(building: BuildingView, world: CityView): void {
-    const terrain = world.getTerrain();
-    const visual = this.registry.getBuilding(building.type);
-    const powered = isBuildingPowered(building, world.getPowerMap());
-    const street = streetOf(world, building.structureRect, building.frontage);
-    const input = {
+  private inputOf(building: BuildingView, world: CityView) {
+    return {
       buildingId: building.id,
       type: building.type,
       level: building.level,
@@ -479,24 +591,31 @@ export class TileRenderer {
       frontage: building.frontage,
       turn: turnOf(world),
       form: this.forms.get(building.id),
-      street,
-      renderHeight: terrain.getRenderHeight(building.structureRect.x, building.structureRect.y),
+      street: streetOf(world, building.structureRect, building.frontage),
+      renderHeight: world.getTerrain().getRenderHeight(building.structureRect.x, building.structureRect.y),
       abandoned: building.abandoned,
-      powered,
+      powered: isBuildingPowered(building, world.getPowerMap()),
     };
+  }
+
+  /** Mount or update a building's visual. */
+  private syncBuilding(building: BuildingView, world: CityView): Container {
+    const visual = this.registry.getBuilding(building.type);
+    const input = this.inputOf(building, world);
 
     const { structureRect: rect, level, density } = building;
-    const state = { powered, street, rect, lot: lotBboxOf(building.footprint), ground: groundLook(building), grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
+    const state = { powered: input.powered, street: input.street, rect, lot: lotBboxOf(building.footprint), ground: groundLook(building), grown: `${level}:${density}:${rect.x},${rect.y}:${rect.w}x${rect.h}` };
     const existing = this.buildingById.get(building.id);
     if (!existing) {
-      const displayObject = visual.mount(input, this.buildingContainer);
+      const displayObject = visual.mount(input, this.into.buildings);
       const resize = (height: number, opacity: number) => visual.setHeight(displayObject, height, opacity);
       this.buildingById.set(building.id, { ...state, displayObject, visual, tint: null, resize });
     } else {
       visual.update(input, existing.displayObject);
       Object.assign(existing, state);
     }
-    this.syncYardCellsForBuilding(building, terrain);
+    this.syncYardCellsForBuilding(building, world.getTerrain());
+    return this.buildingById.get(building.id)!.displayObject;
   }
 
   /** Unmount a building by id and remove from the map. */
@@ -522,7 +641,7 @@ export class TileRenderer {
         updateYardCell(existing.gfx, cell, building.type, terrain);
         existing.type = building.type;
       } else {
-        const gfx = mountYardCell(this.terrainContainer, cell, building.type, terrain);
+        const gfx = mountYardCell(this.into.ground, cell, building.type, terrain);
         this.yardByKey.set(key, { gfx, type: building.type });
       }
     }
@@ -588,6 +707,7 @@ export class TileRenderer {
     // Graphics objects, texture atlases). TileRenderer must not reach into
     // visual internals — that is the registry contract.
     this.registry.disposeAll();
+    for (const container of Object.values(this.unseen)) container.destroy();
     // Containers are owned by PixiApp — destroyed via app.destroy() cascade.
   }
 }

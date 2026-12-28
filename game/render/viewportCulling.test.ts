@@ -7,7 +7,9 @@ import {
   MAX_BUILDING_LIFT_PX,
   MAX_TERRAIN_LIFT_PX,
   boundsKey,
+  farFromMiddle,
   isBuildingVisible,
+  isInWindow,
   isTileVisible,
   iterateVisibleTiles,
   stepPx,
@@ -20,12 +22,12 @@ const WINDOW = { viewportW: 1440, viewportH: 900 };
 const keysOf = (bounds: TileBounds) => new Set(Array.from(iterateVisibleTiles(bounds), ({ x, y }) => `${x},${y}`));
 
 /** All tiles of which something may be seen, when they reach up by `lift`. */
-function seenTiles(cameraX: number, cameraY: number, zoom: number, lift: number): string[] {
+function seenTiles(cameraX: number, cameraY: number, zoom: number, lift: number, { viewportW, viewportH } = WINDOW): string[] {
   const seen: string[] = [];
   for (let y = 0; y < MAP.mapHeight; y++) for (let x = 0; x < MAP.mapWidth; x++) {
     const top = tileToScreen({ x, y });
-    const inWindow = (top.x + 32 + BESIDE_PX) * zoom + cameraX > 0 && (top.x - 32 - BESIDE_PX) * zoom + cameraX < WINDOW.viewportW
-      && (top.y + 32 + BELOW_PX) * zoom + cameraY > 0 && (top.y - lift) * zoom + cameraY < WINDOW.viewportH;
+    const inWindow = (top.x + 32 + BESIDE_PX) * zoom + cameraX > 0 && (top.x - 32 - BESIDE_PX) * zoom + cameraX < viewportW
+      && (top.y + 32 + BELOW_PX) * zoom + cameraY > 0 && (top.y - lift) * zoom + cameraY < viewportH;
     if (inWindow) seen.push(`${x},${y}`);
   }
   return seen;
@@ -106,5 +108,26 @@ describe('isBuildingVisible', () => {
     expect(isBuildingVisible([{ x: 0, y: 0 }, { x: 5, y: 5 }], bounds)).toBe(true);
     expect(isBuildingVisible([{ x: 10, y: 5 }, { x: 3, y: 5 }], bounds)).toBe(false);
     expect(isBuildingVisible([], bounds)).toBe(false);
+  });
+});
+
+describe('the window of a phone', () => {
+  const at = tileToScreen({ x: 32, y: 32 });
+  const [w, h] = [780, 1688];
+  const window = { left: at.x - w / 2, right: at.x + w / 2, top: at.y - h / 2, bottom: at.y + h / 2, zoom: 0.5 };
+
+  it('has every tile of which some ground is seen, however high it lies', () => {
+    const tiles = seenTiles(-window.left * 0.5, -window.top * 0.5, 0.5, MAX_TERRAIN_LIFT_PX, { viewportW: w / 2, viewportH: h / 2 });
+    const all = [...iterateVisibleTiles({ minX: 0, maxX: MAP.mapWidth, minY: 0, maxY: MAP.mapHeight })];
+    expect(all.filter((tile) => isInWindow(tile, window)).map(({ x, y }) => `${x},${y}`)).toEqual(tiles);
+    expect(tiles.length).toBeGreaterThan(100);
+    expect(tiles.length).toBeLessThan(all.length / 2);
+  });
+
+  it('is left at each of its edges as far from the middle', () => {
+    // 12 tiles to the side are 384 px, and 26 down are 832.
+    expect(farFromMiddle({ x: 32, y: 32 }, window)).toBe(0);
+    expect(farFromMiddle({ x: 38, y: 26 }, window)).toBeCloseTo(384 / w);
+    expect(farFromMiddle({ x: 58, y: 58 }, window)).toBeCloseTo(832 / h);
   });
 });

@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Container, Texture, type Graphics, type GraphicsContext } from 'pixi.js';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import type { BuildingVisualInput } from '../TileVisual';
 import { times } from '../style/daylight';
 import { SHADOW_COLOR } from '../style/tone';
+import * as paintKit from './paintKit';
 import { SHADOW_Z } from './paintKit';
 import { ZoneBuildingVisual } from './ZoneBuildingVisual';
 import { TOP_PX } from './zoneBuildings';
@@ -42,6 +43,31 @@ describe('ZoneBuildingVisual', () => {
     expect(layers(a).every((drawing, i) => drawing === layers(b)[i])).toBe(true);
     visual.update({ ...input, powered: false }, a);
     expect(bodyOf(a)).not.toBe(bodyOf(b));
+    visual.dispose();
+  });
+
+  it('paints nothing for a building that was prepared', () => {
+    const visual = new ZoneBuildingVisual();
+    const paint = vi.spyOn(paintKit, 'paintFaces');
+    visual.prepare(input);
+    expect(paint).toHaveBeenCalled();
+    paint.mockClear();
+    visual.mount(input, new Container());
+    expect(paint).not.toHaveBeenCalled();
+    paint.mockRestore();
+    visual.dispose();
+  });
+
+  it('is prepared only while there is room, so that a building that leaves the view has none of them painted again', () => {
+    const visual = new ZoneBuildingVisual();
+    const city = Array.from({ length: 1200 }, (_, i) => ({ ...input, buildingId: i, level: 2 + (i % 4), structureRect: { x: i % 60, y: i >> 5, w: 1, h: 1 } }));
+    expect(city.findIndex((building) => !visual.prepare(building))).toBeGreaterThan(400);
+    const paint = vi.spyOn(paintKit, 'paintFaces');
+    visual.unmount(visual.mount({ ...input, abandoned: true }, new Container()));
+    paint.mockClear();
+    expect(city.some((building) => visual.prepare(building))).toBe(false);
+    expect(paint).not.toHaveBeenCalled();
+    paint.mockRestore();
     visual.dispose();
   });
 

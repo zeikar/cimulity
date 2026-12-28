@@ -16,6 +16,7 @@ import { silhouetteOf } from './buildingPick';
 import { seenFrom } from './cityView';
 import { Turn } from './turn';
 import { Construction } from './life/construction';
+import { farFromMiddle, isInWindow, iterateVisibleTiles } from './viewportCulling';
 import { World } from '../core/World';
 import { TileType, createTile } from '../core/Tile';
 import type { TerrainTileVisual, BuildingVisual, TileVisualInput, BuildingVisualInput } from './visuals/TileVisual';
@@ -87,7 +88,7 @@ function makeStubRegistry(terrainVisual: TerrainTileVisual): VisualRegistry {
 
   const stubBuilding: BuildingVisual = {
     layer: 'building' as const,
-    low: false,
+    low: false, prepare: vi.fn(() => true),
     mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
     update: vi.fn(),
     unmount: vi.fn((o) => o.destroy()),
@@ -130,7 +131,7 @@ describe('TileRenderer — structureRect propagation', () => {
     const mountInputs: BuildingVisualInput[] = [];
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
-      low: false,
+      low: false, prepare: vi.fn(() => true),
       mount: vi.fn((input: BuildingVisualInput, parent: Container) => {
         mountInputs.push(input);
         const o = makeDisplayObject();
@@ -405,6 +406,105 @@ describe('TileRenderer — power and draw order', () => {
   });
 });
 
+describe('TileRenderer — portions', () => {
+  const tileKey = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
+  const all = { minX: 0, maxX: 24, minY: 0, maxY: 24 };
+  /** 200 px to each side of the middle of the map, and 200 up and down. */
+  const window = { left: -200, right: 200, top: 184, bottom: 584, zoom: 1 };
+
+  function zoomedOut() {
+    const world = new World(24, 24, { regenerate: false });
+    const drawn: { x: number; y: number; object: Container }[] = [];
+    const visual = { ...makeStubTerrainVisual(), mount: ({ x, y }: TileVisualInput, parent: Container) => {
+      const object = parent.addChild(new Container());
+      drawn.push({ x, y, object });
+      return object;
+    } };
+    const ready = vi.fn();
+    const ground = new Container();
+    const renderer = new TileRenderer(ground, new Container(), makeStubRegistry(visual), undefined, ready);
+    const none = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    renderer.render(world, { terrain: none, buildings: none });
+    const frame = (until: number, seen = window) => renderer.render(world, { terrain: all, buildings: all }, null, false, 1, 'none', { until, window: seen });
+    const before = ground.children.length;
+    return { renderer, drawn, ready, frame, ground, arrived: () => ground.children.length - before };
+  }
+
+  it('are missing from the picture from the moment that all has to be drawn again', () => {
+    const { renderer, frame } = zoomedOut();
+    while (renderer.isWaiting()) frame(Infinity);
+    renderer.markDirty();
+    expect(renderer.isWaiting()).toBe(true);
+    frame(Infinity);
+    expect(renderer.isWaiting()).toBe(false);
+  });
+
+  it('begin with the ground in the window, all of it whatever the time, and go outwards from there', () => {
+    const { renderer, drawn, ready, frame, arrived } = zoomedOut();
+    frame(-Infinity);
+    const inWindow = [...iterateVisibleTiles(all)].filter((tile) => isInWindow(tile, window)).map(tileKey);
+    expect(drawn.map(tileKey).sort()).toEqual(inWindow.sort());
+    expect([arrived(), renderer.isWaiting()]).toEqual([inWindow.length, true]);
+    frame(Infinity);
+    expect(drawn).toHaveLength(24 * 24);
+    const far = drawn.slice(inWindow.length).map((tile) => farFromMiddle(tile, window));
+    expect(far).toEqual([...far].sort((a, b) => a - b));
+    expect(ready).toHaveBeenCalledTimes(24 * 24);
+  });
+
+  it('gather while the window stands still, but ground that comes into it is there at once', () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now++);
+    const { drawn, ground, frame, arrived } = zoomedOut();
+    frame(-Infinity);
+    const before = arrived();
+    frame(now + 60);
+    expect(drawn.length).toBeGreaterThan(before);
+    expect(arrived()).toBe(before);
+    const moved = { ...window, left: 0, right: 400, top: 300, bottom: 700 };
+    frame(-Infinity, moved);
+    clock.mockRestore();
+    const there = drawn.filter(({ object }) => object.parent === ground).map(tileKey);
+    expect(there).toEqual(expect.arrayContaining([...iterateVisibleTiles(all)].filter((tile) => isInWindow(tile, moved)).map(tileKey)));
+    expect(there.length).toBeLessThan(24 * 24);
+  });
+});
+
+describe('TileRenderer — buildings out of view', () => {
+  it('are prepared one after the other until the time is up, and again only after a change', () => {
+    const world = new World(6, 6, { regenerate: false });
+    for (const x of [0, 1, 4, 5]) world.getMap().getBuildings().addBuilding({
+      type: 'residential', anchor: { x, y: 0 }, footprint: [{ x, y: 0 }], level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 0, w: 1, h: 1 },
+    });
+    const registry = makeStubRegistry(makeStubTerrainVisual());
+    const prepare = vi.mocked(registry.getBuilding('residential').prepare);
+    const renderer = new TileRenderer(makeContainer(), makeContainer(), registry);
+    const here = { minX: 0, maxX: 3, minY: 0, maxY: 6 };
+    renderer.render(world, { terrain: here, buildings: here });
+
+    const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(9);
+    expect(renderer.prepare(world, 3)).toBe(false);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+    expect(renderer.prepare(world, Infinity)).toBe(true);
+    expect(prepare.mock.calls.map(([{ structureRect }]) => structureRect.x).sort()).toEqual([4, 5]);
+    expect(renderer.prepare(world, Infinity)).toBe(true);
+    expect(prepare).toHaveBeenCalledTimes(2);
+
+    renderer.markBuildingsChanged([1]);
+    renderer.render(world, { terrain: here, buildings: here });
+    renderer.prepare(world, Infinity);
+    expect(prepare).toHaveBeenCalledTimes(4);
+
+    // No room for more of them.
+    renderer.markBuildingsChanged([1]);
+    renderer.render(world, { terrain: here, buildings: here });
+    prepare.mockReturnValueOnce(false);
+    expect(renderer.prepare(world, Infinity)).toBe(true);
+    expect(prepare).toHaveBeenCalledTimes(5);
+  });
+});
+
 describe('TileRenderer — low blocks', () => {
   it('redraws every mounted building once when a view about the ground comes or goes', () => {
     const world = new World(6, 6, { regenerate: false });
@@ -568,7 +668,7 @@ describe('road developedNeighbors wiring', () => {
     for (const t of allTypes) registry.registerTerrain(t, visual);
     const stubBuilding: BuildingVisual = {
       layer: 'building' as const,
-      low: false,
+      low: false, prepare: vi.fn(() => true),
       mount: vi.fn((_input, parent) => { const o = makeDisplayObject(); (parent as ReturnType<typeof makeContainer>).addChild(o); return o; }),
       update: vi.fn(),
       unmount: vi.fn((o) => o.destroy()),

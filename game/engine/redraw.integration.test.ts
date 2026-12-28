@@ -14,7 +14,8 @@ import { MILESTONES } from '../core/milestones';
 import { isBuildingPowered } from '../core/PowerMap';
 import { createRng } from '../core/prng';
 import { StructureRenderer } from '../render/StructureRenderer';
-import { TileRenderer } from '../render/TileRenderer';
+import { TileRenderer, type Portion } from '../render/TileRenderer';
+import type { View } from '../render/life/carTraffic';
 import { coreOf, seenFrom, type CityView } from '../render/cityView';
 import { NOT_TURNED, Turn } from '../render/turn';
 import { DataViewOverlay } from '../render/overlays/DataViewOverlay';
@@ -74,10 +75,10 @@ function viewer(world: CityView) {
   return {
     tiles,
     /** As PixiApp does it. */
-    render(bounds: VisibleTileBounds, view: DataView = 'none') {
+    render(bounds: VisibleTileBounds, view: DataView = 'none', portion: Portion | null = null) {
       const viewing = view !== 'none';
       const colorOf = colors.of(view, coreOf(world));
-      tiles.render(world, bounds, viewing ? (building) => colorOf(building) ?? NO_DATA_COLOR : null);
+      tiles.render(world, bounds, viewing ? (building) => colorOf(building) ?? NO_DATA_COLOR : null, false, 1, view, portion);
       structures.render(world, tiles.getDepthOrder(), bounds, view);
       if (viewing) overlay.render(world, view, colorOf, bounds);
       else overlay.clear();
@@ -107,6 +108,10 @@ function randomView(rand: () => number) {
         cameraX: 150 - at.x * zoom, cameraY: 100 - at.y * zoom, zoom,
         viewportW: 300, viewportH: 200, mapWidth: SIZE, mapHeight: SIZE,
       });
+    },
+    window(): View {
+      const { x, y } = tileToScreen(centre);
+      return { left: x - 150 / zoom, right: x + 150 / zoom, top: y - 100 / zoom, bottom: y + 100 / zoom, zoom };
     },
   };
 }
@@ -155,6 +160,43 @@ describe('what TileRenderer leaves alone is still right', () => {
       expect(seen.picture()).toEqual(reference.picture());
     }
     expect(grown).toBeGreaterThan(20);
+  });
+
+  it('when what comes into view is drawn in portions, while the town grows, is rebuilt and the view moves on', () => {
+    // Every look at the clock is a tick of it, and so every tile and building takes one.
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now++);
+    const rand = createRng(5);
+    const world = town();
+    run(world, 100);
+    const view = randomView(rand);
+    const [seen, reference] = [viewer(world), viewer(world)];
+    const tools = [Tool.BULLDOZE, Tool.BULLDOZE, Tool.ROAD, Tool.ZONE_RESIDENTIAL, Tool.POWER_PLANT, Tool.TERRAIN_UP];
+    let [waited, compared, sinceMove] = [0, 0, 0];
+    seen.render(view.bounds());
+    for (let frame = 0; frame < 600; frame++) {
+      if (++sinceMove > 12 || rand() < 0.02) {
+        view.move();
+        sinceMove = 0;
+      }
+      if (rand() < 0.3) {
+        const { changedTiles, changedBuildingIds } = world.tick();
+        seen.tiles.markTilesChanged(changedTiles);
+        seen.tiles.markBuildingsChanged(changedBuildingIds);
+      }
+      if (rand() < 0.2) act(world, seen, () => executeClick(tools[Math.floor(rand() * tools.length)], { x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) }, world));
+      seen.render(view.bounds(), 'none', { until: now + 30, window: view.window() });
+      if (seen.tiles.isWaiting()) {
+        waited++;
+        continue;
+      }
+      reference.tiles.markDirty();
+      reference.render(view.bounds());
+      expect(seen.picture()).toEqual(reference.picture());
+      compared++;
+    }
+    expect(waited).toBeGreaterThan(50);
+    expect(compared).toBeGreaterThan(200);
   });
 
   /** One action, marked as GameSession and PixiApp mark it; how many zone buildings gained or lost power by it. */

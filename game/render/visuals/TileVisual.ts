@@ -93,6 +93,8 @@ export interface BuildingVisual {
   readonly layer: 'building';
   /** Every building as a low block; the next update() of each one shows it. */
   low: boolean;
+  /** Paints what mount() will show, for a building that can come into view. False if there is no room for more of them. */
+  prepare(input: BuildingVisualInput): boolean;
   mount(input: BuildingVisualInput, parent: Container): Container;
   update(input: BuildingVisualInput, displayObject: Container): void;
   /** The whole building in shades of one colour, or as it is for null. Stays through update(). */

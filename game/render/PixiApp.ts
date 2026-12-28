@@ -3,7 +3,7 @@
  * Handles initialization, cleanup, and React integration
  */
 
-import { Application, ColorMatrixFilter, Container, Rectangle, type Batcher, type ColorMatrix, type WebGLRenderer } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, type Batcher, type ColorMatrix, type WebGLRenderer } from 'pixi.js';
 import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { StopRenderer } from './StopRenderer';
@@ -112,6 +112,16 @@ export interface PixiAppCallbacks {
   onContextLost: () => void;
 }
 
+/**
+ * How long a frame may draw what came into view. Every frame that draws some has all of it packed for the card again, so many
+ * short ones would take much longer until the picture is complete.
+ */
+const PORTION_MS = 40;
+
+/** Seconds that the map has to stand still before the buildings out of view are painted, and how long a frame may do that. */
+const STILL_FOR = 0.5;
+const PREPARE_MS = 3;
+
 /** Of the weather in the light. */
 const WEATHER_STEPS = 16;
 /** Puddles are bluer than the horizon until the lamps are on, by a low sun too: gold on brown asphalt would be mud. */
@@ -174,6 +184,14 @@ export class PixiApp {
   private dataView: DataView = 'none';
   /** The player's own choice; some data views draw low whatever it is. */
   private low = false;
+  /** Frames since something in view was still to be drawn by `tileRenderer`. */
+  private completeFor = Infinity;
+  /** What the structures and all that comes after them draw: the last view that was complete, until the new one is. */
+  private structureBounds: VisibleTileBounds | undefined;
+  private drawnBounds: VisibleTileBounds | undefined;
+  /** Seconds since the camera moved or something in view was still to be drawn. */
+  private stillFor = 0;
+  private lastView = '';
   /** Whether the last frame drew low. */
   private drawnLow = false;
   private readonly clock = new DayClock();
@@ -347,7 +365,7 @@ export class PixiApp {
 
     // Initialize renderers, each bound to its own container.
     const construction = (this.construction = new Construction());
-    this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry, construction);
+    this.tileRenderer = new TileRenderer(this.terrainContainer, this.buildingContainer, registry, construction, (drawing) => this.triangulate(drawing));
     this.gridRenderer = new GridRenderer(this.gridContainer);
     this.mapEdgeRenderer = new MapEdgeRenderer(this.mapEdgeContainer);
     this.reachRenderer = new ReachRenderer(this.reachContainer, this.buildingContainer, this.selectionContainer);
@@ -378,6 +396,7 @@ export class PixiApp {
     this.centerOn(startTile(this.world));
     const visibleBounds = this.computeVisibleBounds();
     this.tileRenderer.render(this.city, visibleBounds, null, false, 1, 'none');
+    this.structureBounds = this.drawnBounds = visibleBounds;
     const depth = this.tileRenderer.getDepthOrder();
     this.structureRenderer.render(this.city, depth, visibleBounds, 'none', false);
     if (this.decorationRenderer && this.world && visibleBounds) {
@@ -394,7 +413,7 @@ export class PixiApp {
       // A window moved to a sharper screen keeps its size, so no resize event tells it. The change event of a resolution query can come late or never.
       if (this.app && this.app.renderer.resolution !== (window.devicePixelRatio || 1)) this.resize(this.app.screen.width, this.app.screen.height);
       const turned = this.takeTurn();
-      const visibleBounds = this.computeVisibleBounds();
+      const wantedBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
       const low = this.isLow();
       const lowChanged = low !== this.drawnLow;
@@ -415,8 +434,11 @@ export class PixiApp {
       if (this.tileRenderer && this.world) {
         const reached = this.reachRenderer?.tints();
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : reached;
-        this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom(), this.dataView);
+        this.tileRenderer.render(this.city, wantedBounds, tintOf, low, this.camera?.getZoom(), this.dataView, { until: performance.now() + PORTION_MS, window: this.view() });
       }
+      // Where the ground and the zone buildings took more than a frame, the others follow in the next two.
+      this.completeFor = this.tileRenderer?.isWaiting() ? 0 : this.completeFor + 1;
+      if (this.completeFor > 1) this.structureBounds = wantedBounds;
       if (this.camera && this.app) {
         if (!viewing && !this.reducedMotion.matches && this.callbacks.gameSpeed() > 0) this.cloudsDrifted += cloudDrift(this.app.ticker.deltaMS / 1000, this.app.screen);
         const shown = this.seasonPainter?.shown ?? SUMMER;
@@ -428,8 +450,10 @@ export class PixiApp {
       if (this.structureRenderer && this.world) {
         const turns = !viewing && !this.reducedMotion.matches && this.camera && this.camera.getZoom() > FADE_ZOOM[0];
         this.structureRenderer.turnRotors(turns ? ((this.app?.ticker.deltaMS ?? 0) / 1000) * PACE[this.callbacks.gameSpeed()] : null);
-        this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
+        this.structureRenderer.render(this.city, depth, this.structureBounds, this.dataView, low);
       }
+      if (this.completeFor > 2) this.drawnBounds = wantedBounds;
+      const visibleBounds = this.drawnBounds;
       this.bridgeRenderer?.render(this.tileRenderer?.getSpans() ?? [], this.turn, depth, viewing);
       this.jettyRenderer?.render(this.city, depth, viewing);
       this.railRenderer?.render(this.city, depth, this.dataView, low);
@@ -483,6 +507,11 @@ export class PixiApp {
         );
         this.ghostRenderer?.render(this.city, this.selectionRenderer.getDragPreview(), depth.revision, low, this.light.ground);
       }
+      // So that a step back, or the way to another part of the city, finds them painted.
+      const view = Object.values(this.getView()).join();
+      this.stillFor = view === this.lastView && this.drawnBounds === wantedBounds ? this.stillFor + (this.app?.ticker.deltaMS ?? 0) / 1000 : 0;
+      this.lastView = view;
+      if (this.stillFor > STILL_FOR && this.tileRenderer?.prepare(this.city, performance.now() + PREPARE_MS)) this.structureRenderer?.prepare(this.city, performance.now() + PREPARE_MS);
       if (turned) this.callbacks.onTurn(this.turn.direction);
       if (lowChanged) this.callbacks.onLow();
     });
@@ -496,6 +525,12 @@ export class PixiApp {
         else if (!document.hidden && (this.withoutContext += 0.5) === LONGEST_WITHOUT_CONTEXT) this.callbacks.onContextLost();
       }
     }, 500);
+  }
+
+  /** Pixi would do it for all new drawings at once, in the frame that shows them. */
+  private triangulate(drawn: Container): void {
+    if (drawn instanceof Graphics) (this.app!.renderer as WebGLRenderer).graphicsContext.updateGpuContext(drawn.context);
+    for (const child of drawn.children) this.triangulate(child);
   }
 
   /** Let the time of day and of the year pass and show the light and the season. Nothing is drawn again: a few pictures and the tint of the ground change. */
@@ -697,6 +732,8 @@ export class PixiApp {
   /** Go to what getView() gave; the window can have another size by now. */
   showView({ x, y, zoom, direction }: CameraView): void {
     if (direction !== this.turn.direction) this.seeFrom(direction);
+    // The player waits for the city, which was drawn for another place so far, and must not see it come in portions.
+    this.tileRenderer?.markDirty();
     const { width, height } = this.app!.screen;
     const camera = this.camera!;
     camera.zoomAround(zoom - camera.getZoom(), { x: 0, y: 0 });
@@ -959,10 +996,12 @@ export class PixiApp {
    * The middle of the window as a small JPEG, for the home screen, without the marks of the tool in hand and of what is
    * selected. Null while the map shows an answer and not the city: a data view, low buildings, a reach or what a tool would do.
    * A refused road or track is no such answer: after a touch its red tiles stay, and they are left out like the other marks.
+   * Null too while some of the city is still to be drawn: an older picture is better than half of a new one.
    */
   takePicture(): string | null {
     const { app, gridContainer, selectionContainer } = this;
     if (!app || !gridContainer || !selectionContainer || (app.renderer as WebGLRenderer).context.isLost) return null;
+    if (this.completeFor < 3 || this.tileRenderer?.isWaiting()) return null;
     if (this.wasViewing || this.drawnLow || this.reachRenderer?.tints() || (this.selectionRenderer?.isPreviewing() && !this.selectionRenderer.getDragPreview().muted)) return null;
     const small = document.createElement('canvas');
     small.width = PICTURE.width;
