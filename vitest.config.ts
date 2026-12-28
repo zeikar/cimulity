@@ -89,6 +89,7 @@ export default defineConfig({
         'game/render/waterDepth.ts',
         'game/render/meadows.ts',
         'game/render/WaterLight.ts',
+        'game/render/busStopShapes.ts',
         'game/render/life/boatShape.ts',
         'game/render/life/boatTrips.ts',
         'game/render/life/shipShape.ts',

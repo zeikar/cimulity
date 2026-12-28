@@ -9,6 +9,7 @@ import { executeDrag } from '../engine/CommandDispatcher';
 import { zoneSlopes } from '../engine/zonedSlopes';
 import { Tool } from '../tools';
 import type { TileCoord } from '../types/coordinates';
+import { BusStopRenderer } from './BusStopRenderer';
 import { seenFrom } from './cityView';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { DecorationRenderer } from './DecorationRenderer';
@@ -59,6 +60,8 @@ class Town {
     this.use(Tool.POWER_PLANT, 9, 9);
     this.use(Tool.WATER_TOWER, 12, 12);
     this.use(Tool.PARK, 9, 12, 10, 12);
+    // On a street, a crossing and the end of a road.
+    for (const [x, y] of [[5, 8], [13, 6], [8, 13], [3, 0]]) this.use(Tool.BUS_STOP, x, y);
     [[4, 4], [9, 4], [14, 9], [4, 9], [14, 4]].forEach(([x, y], i) => this.use(ZONES[i % 3], x, y, x + 3, y + 3));
   }
 
@@ -112,6 +115,7 @@ class Picture {
   readonly tiles = new TileRenderer(this.ground, this.buildings, this.registry, this.construction);
   readonly structures = new StructureRenderer(this.buildings, this.construction);
   private readonly decorations = new DecorationRenderer(this.buildings);
+  private readonly busStops = new BusStopRenderer(this.buildings);
   private readonly overlay = new UtilityStatusOverlay(this.badges, this.buildings, this.registry, this.structures);
   private turn = new Turn(0, SIZE, SIZE);
 
@@ -133,6 +137,7 @@ class Picture {
     this.tiles.render(city, bounds, null, low, zoom, view);
     const depth = this.tiles.getDepthOrder();
     this.structures.render(city, depth, bounds, view, low);
+    this.busStops.render(city, depth, view !== 'none');
     this.decorations.render(city, depth, bounds, view !== 'none', zoom);
     this.overlay.render(city, depth, bounds, this.construction, zoom);
   }
@@ -158,6 +163,7 @@ class Picture {
   destroy(): void {
     this.tiles.destroy();
     this.structures.destroy();
+    this.busStops.destroy();
     this.decorations.destroy();
     this.overlay.destroy();
   }
@@ -182,7 +188,7 @@ describe('a city drawn piece by piece', () => {
     let look: Look = { direction: 0, zoom: 1, view: 'none', from: 0, to: SIZE };
     picture.draw(look);
     town.takeChanges();
-    const tools = [Tool.ROAD, Tool.BULLDOZE, Tool.BULLDOZE, Tool.PARK, Tool.POLICE_STATION, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN, ...ZONES];
+    const tools = [Tool.ROAD, Tool.BULLDOZE, Tool.BULLDOZE, Tool.PARK, Tool.BUS_STOP, Tool.POLICE_STATION, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN, ...ZONES];
     for (let step = 0; step < 45; step++) {
       const kind = below(9);
       let name = `${step} tick`;

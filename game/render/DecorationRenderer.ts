@@ -284,7 +284,8 @@ export class DecorationRenderer {
     const core = coreOf(world);
     const turn = turnOf(world);
     const rails = core.getRails();
-    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, grey, lampAlpha > 0].join();
+    const busStops = core.getBusStops();
+    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, busStops.revision, grey, lampAlpha > 0].join();
     if (drawnFor === this.drawnFor) return;
     this.drawnFor = drawnFor;
 
@@ -354,8 +355,8 @@ export class DecorationRenderer {
     for (const tile of iterateVisibleTiles(visibleBounds.buildings)) {
       const [x, y] = [turn.coreX(tile.x, tile.y), turn.coreY(tile.x, tile.y)];
       if (isRoad(x, y)) {
-        // The views colour the roads.
-        if (grey || rails.has(x, y)) continue;
+        // The views colour the roads. A shelter takes the place of what stands on the pavement.
+        if (grey || rails.has(x, y) || busStops.has(x, y)) continue;
         const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
         const isBridge = bridges(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy));
         if (!isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, isBridge)) continue;

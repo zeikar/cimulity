@@ -126,6 +126,18 @@ describe('DecorationRenderer', () => {
     }
   });
 
+  it('leaves the pavements to a bus stop', () => {
+    const world = town();
+    const onPavement = () => drawn(world, 0).filter(({ kind }) => ['lamp', 'planter', 'tree-street'].includes(kind)).map(({ kind, x, y }) => ({ kind, tile: `${Math.floor(x)},${Math.floor(y)}` }));
+    const before = onPavement();
+    const stop = before.find(({ kind }) => kind === 'tree-street')!.tile;
+    const [x, y] = stop.split(',').map(Number);
+    world.getBusStops().set(x, y, true);
+    expect(onPavement()).toEqual(before.filter(({ tile }) => tile !== stop));
+    world.getBusStops().set(x, y, false);
+    expect(onPavement()).toEqual(before);
+  });
+
   it('has no lamps on a small map, and nothing on pavements in a data view', () => {
     const world = town();
     expect(kinds(drawn(world, 0, 0.5)).has('lamp')).toBe(false);

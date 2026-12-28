@@ -31,12 +31,12 @@ export interface PickTarget {
   readonly tile: TileCoord;
 }
 
-/** The deck over one tile of a track. */
+/** The deck over one tile of a track, or a bus stop. */
 export interface DrawnDeck {
   readonly tile: TileCoord;
   /** With its platforms, in world px. */
   readonly silhouette: Silhouette;
-  /** Its middle line there. */
+  /** Its middle line there, or the foot of the stop. */
   readonly line: ReadonlyArray<ScreenCoord>;
 }
 

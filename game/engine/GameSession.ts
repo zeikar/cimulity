@@ -113,12 +113,13 @@ function gridFor(tool: Tool): GridGround | null {
 
 /**
  * The tile that `tool` acts on when `drawn` is the tile of what is drawn under the pointer; null leaves it to the ground there.
- * A deck is drawn almost one tile above its own, so for Bulldoze the ground behind it would be a building that nobody pointed at.
+ * A deck is drawn almost one tile above its own, and a shelter over the land behind its road, so for Bulldoze the ground there would be
+ * a building that nobody pointed at.
  */
 export function meantByDrawn(tool: Tool, drawn: TileCoord | null, world: World): TileCoord | null {
   if (drawn === null || tool === Tool.SELECT) return drawn;
   if (tool !== Tool.RAIL && tool !== Tool.BULLDOZE) return null;
-  if (world.getRails().has(drawn.x, drawn.y)) return drawn;
+  if (world.getRails().has(drawn.x, drawn.y) || (tool === Tool.BULLDOZE && world.getBusStops().has(drawn.x, drawn.y))) return drawn;
   return tool === Tool.RAIL && world.getMap().getTile(drawn.x, drawn.y)?.type === TileType.CENTRAL_STATION ? drawn : null;
 }
 
@@ -126,8 +127,8 @@ export function meantByDrawn(tool: Tool, drawn: TileCoord | null, world: World):
 const SAME_PLACE_PX = 24;
 
 /**
- * Remembers the decks that Bulldoze took. Where one was drawn still means its tile until the pointer has been away from
- * all of them: a double click, or the same drag again, would otherwise also take what is drawn behind the track.
+ * Remembers the decks and bus stops that Bulldoze took. Where one was drawn still means its tile until the pointer has been away from
+ * all of them: a double click, or the same drag again, would otherwise also take what is drawn behind it.
  */
 export class DeckHold {
   private decks: DrawnDeck[] = [];

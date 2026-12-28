@@ -44,6 +44,7 @@ export interface CityView extends Pick<World, 'isWater' | 'getMilestone' | 'getL
   getMap(): MapView;
   getStructureMap(): Pick<StructureMap, 'getStructure' | 'getStructureAt' | 'iterStructures'>;
   getRails(): Pick<TileLayer, 'has'>;
+  getBusStops(): Pick<TileLayer, 'has'>;
   getPowerMap(): { isPowered(x: number, y: number): boolean };
   getWaterMap(): { isWatered(x: number, y: number): boolean };
   getTrafficMap(): { getCongestion(x: number, y: number): number };
@@ -231,12 +232,14 @@ class TurnedCity implements CityView {
   }
 
   private readonly rails = { has: this.at((x, y) => this.core.getRails().has(x, y)) };
+  private readonly busStops = { has: this.at((x, y) => this.core.getBusStops().has(x, y)) };
   private readonly power = { isPowered: this.at((x, y) => this.core.getPowerMap().isPowered(x, y)) };
   private readonly water = { isWatered: this.at((x, y) => this.core.getWaterMap().isWatered(x, y)) };
   private readonly traffic = { getCongestion: this.at((x, y) => this.core.getTrafficMap().getCongestion(x, y)) };
   private readonly landValue = { getValue: this.at((x, y) => this.core.getLandValue().getValue(x, y)) };
 
   getRails() { return this.rails; }
+  getBusStops() { return this.busStops; }
   getPowerMap() { return this.power; }
   getWaterMap() { return this.water; }
   getTrafficMap() { return this.traffic; }
