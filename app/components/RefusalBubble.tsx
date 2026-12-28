@@ -29,10 +29,14 @@ export function RefusalBubble({ refused, lockedText, onDone }: RefusalBubbleProp
     // Whoever goes on has read it, and it can lie over other red tiles. The press that made it is over by now.
     window.addEventListener('pointerdown', onDone, { capture: true, passive: true });
     window.addEventListener('wheel', onDone, { capture: true, passive: true });
+    // Not a key that is still held from before, to move the map: it would take the words away unread.
+    const onKey = ({ repeat }: KeyboardEvent) => { if (!repeat) onDone(); };
+    window.addEventListener('keydown', onKey, { capture: true });
     return () => {
       clearTimeout(timer);
       window.removeEventListener('pointerdown', onDone, { capture: true });
       window.removeEventListener('wheel', onDone, { capture: true });
+      window.removeEventListener('keydown', onKey, { capture: true });
     };
   }, [refused, onDone]);
 

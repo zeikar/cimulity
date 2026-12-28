@@ -34,7 +34,7 @@ Start on lakes, a river, a coast, plains or hills, on a normal or a large map. S
 | | |
 |---|---|
 | Move the map | Arrow keys, the screen edges, or drag with Select |
-| Zoom | Mouse wheel or pinch |
+| Zoom | Mouse wheel, pinch, or `+` and `-` |
 | Turn the map | `,` and `.` |
 | Build | Pick a tool, then click or drag |
 | Low buildings, day or night | `X`, `Z` |

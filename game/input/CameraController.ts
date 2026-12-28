@@ -3,6 +3,7 @@
  */
 
 import type { Camera } from '../render/Camera';
+import type { ScreenCoord } from '../types/coordinates';
 import { isPageZoomed } from './pageZoom';
 
 export interface CameraControlCallbacks {
@@ -18,6 +19,12 @@ const ARROWS: Record<string, { x: number; y: number }> = {
   ArrowUp: { x: 0, y: 1 },
   ArrowDown: { x: 0, y: -1 },
 };
+
+/** Plus also without Shift, and what Shift makes of minus. The number pad types the same signs. */
+const ZOOM_KEYS: Record<string, 1 | -1> = { '+': 1, '=': 1, '-': -1, '_': -1 };
+/** A press zooms as one notch of the wheel does; a held key repeats some 30 times a second. */
+const ZOOM_PRESS = 0.18;
+const ZOOM_REPEAT = 0.05;
 
 /** The side panels, the goal card and the tier message. */
 const PANELS = 'aside, [data-panel]';
@@ -91,17 +98,19 @@ export class CameraController {
     let steps = -event.deltaY * 0.0015;
     // A pinch by the factor f sends -100 * ln(f). It comes in many small parts, so the limit only holds back Ctrl with a mouse wheel.
     if (event.ctrlKey) steps = Math.max(-0.18, Math.min(0.18, -event.deltaY / 100));
-    const factor = Math.exp(steps);
 
     // Get cursor position relative to canvas
     const rect = this.canvas.getBoundingClientRect();
     const pivotX = event.clientX - rect.left;
     const pivotY = event.clientY - rect.top;
 
-    // Zoom around cursor
-    this.camera.zoomAround(this.camera.getZoom() * (factor - 1), { x: pivotX, y: pivotY });
-    this.notifyCameraUpdate();
+    this.zoom(steps, { x: pivotX, y: pivotY });
   };
+
+  private zoom(steps: number, pivot: ScreenCoord): void {
+    this.camera.zoomAround(this.camera.getZoom() * (Math.exp(steps) - 1), pivot);
+    this.notifyCameraUpdate();
+  }
 
   private notifyCameraUpdate(): void {
     const pos = this.camera.getPosition();
@@ -172,6 +181,13 @@ export class CameraController {
   private handleKeyDown = (event: KeyboardEvent): void => {
     // With a modifier the keys belong to the browser, and macOS reports no release of a key while Cmd is down.
     if (event.ctrlKey || event.metaKey || event.altKey) return this.releaseArrows();
+    const zoom = ZOOM_KEYS[event.key];
+    if (zoom !== undefined) {
+      if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+      event.preventDefault();
+      const { width, height } = this.canvas.getBoundingClientRect();
+      return this.zoom(zoom * (event.repeat ? ZOOM_REPEAT : ZOOM_PRESS), { x: width / 2, y: height / 2 });
+    }
     if (!(event.key in ARROWS)) return;
     // Fields and sliders use these keys themselves, and a panel scrolls with them.
     if (event.target instanceof Element && event.target.closest(`input, textarea, select, ${PANELS}`)) return;

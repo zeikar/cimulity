@@ -139,7 +139,7 @@ Three rules that eliminate it:
 2. **Never trust a cached camera — read the live one.** `__kit.screenOf` below derives from `pixiApp.getCamera().getPosition()` each call, so it cannot go stale.
 3. **Park the mouse at the centre when you finish a batch** (`page.mouse.move(centreX, centreY)`), otherwise a pan started by your last click keeps running while you think you are idle.
 
-To move the view on purpose, as a player does, hold an arrow key (600 px/s, with any tool in hand) or turn the wheel (16 to 20% per notch).
+To move the view on purpose, as a player does, hold an arrow key (600 px/s, with any tool in hand) or turn the wheel (16 to 20% per notch); `+` and `-` zoom as much around the middle of the window.
 
 Add these to the kit (they depend only on the live camera):
 

@@ -125,7 +125,7 @@ It is an open-ended sandbox: six population tiers from Settlement to Megacity gi
 ## Controls
 
 - **Pan**: Hold an arrow key, or move cursor to any screen edge to scroll (speed scales with proximity to edge), but not over a button or panel, and over the top bar only right at the edge. With Select or a placed building other than a park (P, A, C, D, H, L, N, I, O, Y) or a bus stop (U) or a subway entrance (J) in hand, drag the map. The view stops where the middle of the window meets the edge of the map
-- **Zoom**: Mouse wheel, or a pinch on a touchpad (zooms around cursor)
+- **Zoom**: Mouse wheel, or a pinch on a touchpad (zooms around cursor), or `+` (also `=`) and `-` (around the middle of the window)
 - **Turn**: `,` or `<` turns the map a quarter to the left, `.` or `>` to the right
 - **Low buildings**: X draws all buildings low, and again as they are; Traffic and Land value draw them low by themselves
 - **Day and night**: Z holds the night (or the day, if it is night), then the other, then lets the time of day pass again. By day it runs on through the sunset to the night, in at most two seconds. Data views are always by day
