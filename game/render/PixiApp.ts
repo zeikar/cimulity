@@ -7,6 +7,8 @@ import { Application, ColorMatrixFilter, Container, Rectangle, type Batcher, typ
 import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { BusStopRenderer } from './BusStopRenderer';
+import { DistrictLight } from './DistrictLight';
+import { farAt } from './districtPixels';
 import { BuildingOutline, type Drawn } from './BuildingOutline';
 import { HOVER_COLOR, SELECTED_COLOR, SelectionRenderer } from './SelectionRenderer';
 import { GhostRenderer } from './GhostRenderer';
@@ -160,6 +162,7 @@ export class PixiApp {
   private phase: Phase | null = null;
   private backdrop: Backdrop | null = null;
   private streetGlow: StreetGlow | null = null;
+  private districtLight: DistrictLight | null = null;
   private waterLight: WaterLight | null = null;
   private readonly waterDepth = new WaterDepth();
   private readonly year = new SeasonClock();
@@ -261,7 +264,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → wet streets → data view → grid → reach → building → rain → snow → selection → overlay.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → wet streets → data view → grid → reach → building → light from afar → rain → snow → selection → overlay.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -301,7 +304,8 @@ export class PixiApp {
     this.app.canvas.style.display = 'block';
     container.appendChild(this.app.canvas);
     this.app.stage.addChild(this.groundContainer);
-    this.streetGlow = new StreetGlow(this.app.stage.addChild(new Container()));
+    const glows = this.app.stage.addChild(new Container());
+    this.streetGlow = new StreetGlow(glows);
     this.waterLight = new WaterLight(this.app.stage.addChild(new Container()));
     this.rings = new Rings(this.app.stage.addChild(new Container()));
     this.wetStreets = new WetStreets(this.app.stage.addChild(new Container()));
@@ -309,6 +313,7 @@ export class PixiApp {
     this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
     this.app.stage.addChild(this.reachContainer);
     this.app.stage.addChild(this.buildingContainer);
+    this.districtLight = new DistrictLight(glows, this.app.stage.addChild(new Container()));
     // Below the previews, the badges and the warnings on roofs: no weather makes them harder to see.
     this.rainfall = new Downfall(this.app.stage.addChild(new Container()), RAIN);
     this.snowfall = new Downfall(this.app.stage.addChild(new Container()), SNOW);
@@ -414,6 +419,9 @@ export class PixiApp {
         const near = Math.min(1, Math.max(0, (this.camera.getZoom() - 0.5) / 0.25));
         // And on wet asphalt, which mirrors more than it scatters.
         this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2) * (1 - 0.45 * this.drawnWeather.wet));
+        // The colours of a data view and of low blocks are answers.
+        const far = viewing || low ? 0 : farAt(this.camera.getZoom());
+        this.districtLight?.render(this.city, depth.revision, far, this.light, shareOf('winter', this.seasonPainter?.shown ?? SUMMER), (this.app?.ticker.deltaMS ?? 0) / 1000);
       }
       // Low blocks have no windows. In the others the lamps come on later than in the streets, and so does their light on the water.
       this.waterLight?.render(this.city, depth.revision, low ? 0 : this.light.street ** 2);
@@ -929,6 +937,7 @@ export class PixiApp {
     this.lifeRenderer?.destroy();
     this.scaffoldRenderer?.destroy();
     this.streetGlow?.destroy();
+    this.districtLight?.destroy();
     this.waterLight?.destroy();
     if (this.seasonPainter) {
       this.seasonPainter.destroy();
@@ -989,6 +998,7 @@ export class PixiApp {
     this.lifeRenderer = null;
     this.scaffoldRenderer = null;
     this.streetGlow = null;
+    this.districtLight = null;
     this.waterLight = null;
     this.seasonPainter = null;
     this.snowfall = null;

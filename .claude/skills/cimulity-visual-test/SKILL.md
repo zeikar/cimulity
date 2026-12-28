@@ -165,6 +165,8 @@ The map can be seen from four sides, so take the picture of a render change from
 
 The time of day passes while the game runs, and the light changes with it all day but from 10.5 to 14 o'clock; the first sunset begins after about four minutes. Before you compare pictures, hold the day: `pixiApp.getClock().choose('day', true)`. For another hour set it while the clock is held: `pixiApp.getClock().hour = 22.6`. Look at a new or changed drawing at 12, 19.3 (sunset), 21 and 22.6 o'clock: a fill that does not go through `paintFaces` or `inDaylight` stays bright at night, and at sunset the walls on the left have to be violet and those on the right gold.
 
+Below zoom 1 the colours of buildings change with the zoom, so compare pictures taken at the same zoom, and look at a new building at 0.25 and 0.5 too.
+
 Seasons pass too, and a new city opens in spring. Before you compare pictures, hold the summer: `pixiApp.getYear().choose('summer', true)`. Look at a new or changed drawing in `'winter'` as well: a roof that does not go through `topPoly` has no snow.
 
 Weather comes by itself, but not in the first minute of an opened city. To hold one, take the step away from the clock and set its four values, each 0 to 1: `Object.assign(pixiApp.getWeather(), { step() {}, cloud: 1, falling: 1, wet: 1, fog: 0 })`; all 0 is fair. Look at a change of streets, lamps or lights with `wet: 1` at 22.6 o'clock, and at new open ground with `fog: 1` at 6. To see a whole shower, leave `step` alone and set `wait` to 0.1.

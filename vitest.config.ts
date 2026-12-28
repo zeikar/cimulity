@@ -88,6 +88,7 @@ export default defineConfig({
         'game/render/gridLines.ts',
         'game/render/mapEdge.ts',
         'game/render/waterDepth.ts',
+        'game/render/districtPixels.ts',
         'game/render/meadows.ts',
         'game/render/WaterLight.ts',
         'game/render/busStopShapes.ts',

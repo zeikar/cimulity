@@ -31,6 +31,27 @@ export function streetLight(world: CityView): Float32Array {
   });
 }
 
+/** A mesh over the land as it is now, with its size as uvs. Pure. */
+export function landMesh(world: CityView, w: number, h: number) {
+  const surface = surfaceOf(world);
+  /** The highest of what meets there: by a bridge, that and not the water. */
+  const heightAt = (x: number, y: number) => Math.max(...([[0, 0, 'topH'], [-1, 0, 'rightH'], [-1, -1, 'bottomH'], [0, -1, 'leftH']] as const)
+    .map(([dx, dy, corner]) => (x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h ? surface.getTileCornerHeights(x + dx, y + dy)[corner] : 0)));
+  const positions = new Float32Array((w + 1) * (h + 1) * 2);
+  const uvs = new Float32Array(positions.length);
+  const indices = new Uint32Array(w * h * 6);
+  for (let y = 0, i = 0; y <= h; y++) for (let x = 0; x <= w; x++, i += 2) {
+    const at = tileToScreenWithHeight({ x, y }, heightAt(x, y));
+    positions.set([at.x, at.y], i);
+    uvs.set([x / w, y / h], i);
+  }
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 6) {
+    const a = y * (w + 1) + x;
+    indices.set([a, a + 1, a + w + 2, a, a + w + 2, a + w + 1], i);
+  }
+  return { positions, uvs, indices };
+}
+
 export class StreetGlow {
   private mesh: Mesh<MeshGeometry> | null = null;
   private texture: Texture | null = null;
@@ -60,22 +81,7 @@ export class StreetGlow {
 
   /** The mesh over the land as it is now. */
   private lay(world: CityView, w: number, h: number): void {
-    const surface = surfaceOf(world);
-    /** The highest of what meets there: by a bridge, that and not the water. */
-    const heightAt = (x: number, y: number) => Math.max(...([[0, 0, 'topH'], [-1, 0, 'rightH'], [-1, -1, 'bottomH'], [0, -1, 'leftH']] as const)
-      .map(([dx, dy, corner]) => (x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h ? surface.getTileCornerHeights(x + dx, y + dy)[corner] : 0)));
-    const positions = new Float32Array((w + 1) * (h + 1) * 2);
-    const uvs = new Float32Array(positions.length);
-    const indices = new Uint32Array(w * h * 6);
-    for (let y = 0, i = 0; y <= h; y++) for (let x = 0; x <= w; x++, i += 2) {
-      const at = tileToScreenWithHeight({ x, y }, heightAt(x, y));
-      positions.set([at.x, at.y], i);
-      uvs.set([x / w, y / h], i);
-    }
-    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 6) {
-      const a = y * (w + 1) + x;
-      indices.set([a, a + 1, a + w + 2, a, a + w + 2, a + w + 1], i);
-    }
+    const { positions, uvs, indices } = landMesh(world, w, h);
     if (this.mesh === null) {
       this.pixels = new Uint8Array(w * h * 4);
       this.texture = new Texture({ source: new BufferImageSource({ resource: this.pixels, width: w, height: h, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }) });
