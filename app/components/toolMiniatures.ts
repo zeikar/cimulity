@@ -44,9 +44,12 @@ function sign(k: BuildingKit, w: Wall, u: number, z: number, points: readonly (r
   k.poly(points.map(([dx, dz]) => w.at(u + dx / (w.tiles * 32), z + dz)), color);
 }
 
-function cross(k: BuildingKit, w: Wall, u: number, z: number, arm: number): void {
+/** The white cross on teal of a hospital; `half` is half the square in px. */
+function cross(k: BuildingKit, w: Wall, u: number, z: number, half: number): void {
+  const arm = half * 0.76;
   const t = arm * 0.38;
-  sign(k, w, u, z, [[-t, arm], [t, arm], [t, t], [arm, t], [arm, -t], [t, -t], [t, -arm], [-t, -arm], [-t, -t], [-arm, -t], [-arm, t], [-t, t]], HOSPITAL.red);
+  sign(k, w, u, z, [[-half, half], [half, half], [half, -half], [-half, -half]], HOSPITAL.sign);
+  sign(k, w, u, z, [[-t, arm], [t, arm], [t, t], [arm, t], [arm, -t], [t, -t], [t, -arm], [-t, -arm], [-t, -t], [-arm, -t], [-arm, t], [-t, t]], WHITE);
 }
 
 /** Mark over the tile with a dark edge, so it shows on grass and on a green button. */
@@ -200,7 +203,7 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     ground(k, PAVING);
     const block = k.box(rect(0.06, 0.06, 0.94, 0.5), 0, 36, wall, roof);
     for (const z of [4, 12, 20, 28]) k.patch(block.se, 0.12, 0.88, z, z + 4, glassDark);
-    cross(k, block.sw, 0.5, 25, 9.5);
+    cross(k, block.sw, 0.5, 25, 10.5);
     const entrance = k.box(rect(0.06, 0.5, 0.94, 0.94), 0, 14, wall, roof);
     for (const w of both(entrance)) k.patch(w, 0, 1, 10, 14, teal);
     k.patch(entrance.sw, 0.3, 0.7, 0, 8, door);

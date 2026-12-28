@@ -1,4 +1,4 @@
-/** Hospitals in three forms. All have white walls with a teal edge, a red cross on the roof and on the walls, and at the street a red canopy with an ambulance. Pure. */
+/** Hospitals in three forms. All have white walls with a teal edge, a white cross on teal on the roof and on the walls, and at the street a red canopy with an ambulance. Pure. */
 
 import type { Street } from '@/game/render/streetSides';
 import { HOSPITAL } from '../style/buildingColors';
@@ -7,7 +7,9 @@ import { both, wallPx, type BuildingKit, type Wall } from './buildingKit';
 import { around, bins, parkedCar, planFor, shutter, tree, type Plan } from './civicParts';
 import { onCircle } from './recipeParts';
 
-const { wall: WALL, roof: ROOF, red: RED, teal: TEAL } = HOSPITAL;
+const { wall: WALL, roof: ROOF, red: RED, teal: TEAL, sign: SIGN } = HOSPITAL;
+/** Of half the square that it stands on: half its length, and half the thickness of its arms. */
+const CROSS = { arm: 0.76, thickness: 0.27 } as const;
 const WINDOWS = { lit: HOSPITAL.glass, dark: HOSPITAL.glassDark, pitch: 8, fill: 0.74 } as const;
 
 /** A high slab with the helipad on it. */
@@ -21,7 +23,7 @@ export function hospitalSlab(k: BuildingKit, street: Street): void {
       k.windows(w, 4 + floor * 12, 10 + floor * 12, floor, { ...WINDOWS, u1: 0.98 });
     }
   }
-  wallCross(k, plan.side(block), 0.5, 44, 9);
+  wallCross(k, plan.side(block), 0.5, 44, 12);
   k.rim(main, 62, TEAL, ROOF);
   roofCross(k, at(0.55, 0.52), 62);
   helipad(k, ...at(1.4, 0.52), 62);
@@ -46,9 +48,9 @@ export function roundHospital(k: BuildingKit, street: Street): void {
   k.poly(Array.from({ length: 20 }, (_, i) => edge(i / 10, 79)), TEAL, true);
   // Nothing on a round roof says which way it is turned, and along the streets it would look like an X.
   k.shining(() => {
-    k.disc(x, y, 79, 0.35, WHITE);
-    for (const [dx, dy] of [[0.2, 0.06], [0.06, 0.2]]) {
-      k.poly([[dx, -dy], [dx, dy], [-dx, dy], [-dx, -dy]].map(([right, down]) => k.point(x + right + down, y - right + down, 79)), RED);
+    k.disc(x, y, 79, 0.36, SIGN);
+    for (const [dx, dy] of [[0.2, 0.065], [0.065, 0.2]]) {
+      k.poly([[dx, -dy], [dx, dy], [-dx, dy], [-dx, -dy]].map(([right, down]) => k.point(x + right + down, y - right + down, 79)), WHITE);
     }
   });
 
@@ -75,18 +77,18 @@ export function oldHospital(k: BuildingKit, street: Street): void {
     for (const w of [front, side]) k.windows(w, 17, 25, row + 17, WINDOWS);
     for (const w of hasDoor ? [front] : [front, side]) k.windows(w, 4, 12, row + 4, WINDOWS);
     if (hasDoor) entrance(k, plan, side, 0.2, 0.8);
-    if (x1 > 1) wallCross(k, side, 0.5, 30, 4);
+    if (x1 > 1) wallCross(k, side, 0.5, 30, 5.6);
     dormer(k, plan, (x0 + x1) / 2, 0.76);
   };
   wing(0.12, 0.72, 20);
   const middle = { x0: 0.68, y0: 0.14, x1: 1.32, y1: 0.7 };
   for (const w of both(k.box(rect(middle), 0, 52, WALL, ROOF))) k.windows(w, 41, 48, 61, WINDOWS);
   k.rim(rect(middle), 52, TEAL, ROOF);
-  roofCross(k, at(1, 0.42), 52, 0.2);
+  roofCross(k, at(1, 0.42), 52, 0.25);
   const head = k.gable(rect({ x0: 0.68, y0: 0.7, x1: 1.32, y1: 1.16 }), 0, 38, 10, axis('y'), WALL, slate);
   wing(1.32, 1.88, 40);
   const front = plan.front(head);
-  wallCross(k, front, 0.5, 32, 5.5);
+  wallCross(k, front, 0.5, 32, 7.4);
   k.windows(front, 16, 23, 60, { ...WINDOWS, ...span(0.08, 0.92) });
   if (view === 'back') {
     shutter(k, front, 0.3, 0.7, 11);
@@ -124,7 +126,7 @@ function lowWing(k: BuildingKit, plan: Plan): void {
   const [front, side] = [plan.front(walls), plan.side(walls)];
   if (plan.isCorner) entrance(k, plan, side, 0.22, 0.78);
   else k.windows(side, 3, 10, 12, WINDOWS);
-  wallCross(k, front, span(0.25, 0.25).u0, 11, 8);
+  wallCross(k, front, span(0.25, 0.25).u0, 11, 10.5);
   if (plan.view === 'back') {
     k.windows(front, 3, 10, 12, { ...WINDOWS, ...span(0.4, 0.64) });
     shutter(k, front, 0.68, 0.9, 11);
@@ -147,23 +149,23 @@ function entrance(k: BuildingKit, { span }: Plan, w: Wall, from: number, to: num
   k.patch(w, canopy.u0, canopy.u1, 11, 13, RED);
 }
 
-/** Red cross on a white square; `arm` is half its size in px. */
+/** White cross on a teal square; `arm` is half the square in px. Never a red cross on white: that is the protected emblem of the Red Cross. */
 function wallCross(k: BuildingKit, w: Wall, u: number, z: number, arm: number): void {
-  const length = wallPx(w, arm);
-  const thickness = wallPx(w, arm / 3);
+  const [half, thickness] = [arm * CROSS.arm, arm * CROSS.thickness];
   k.shining(() => {
-    k.patch(w, u - length * 1.35, u + length * 1.35, z - arm * 1.35, z + arm * 1.35, WHITE);
-    k.patch(w, u - length, u + length, z - arm / 3, z + arm / 3, RED);
-    k.patch(w, u - thickness, u + thickness, z - arm, z + arm, RED);
+    k.patch(w, u - wallPx(w, arm), u + wallPx(w, arm), z - arm, z + arm, SIGN);
+    k.patch(w, u - wallPx(w, half), u + wallPx(w, half), z - thickness, z + thickness, WHITE);
+    k.patch(w, u - wallPx(w, thickness), u + wallPx(w, thickness), z - half, z + half, WHITE);
   });
 }
 
-/** On a white square that shines with it at night, or a hospital would be lost among the roofs; `arm` in tiles. */
-function roofCross(k: BuildingKit, [x, y]: readonly [number, number], z: number, arm = 0.3): void {
+/** The square shines with the cross at night, or a hospital would be lost among the roofs; `arm` in tiles. */
+function roofCross(k: BuildingKit, [x, y]: readonly [number, number], z: number, arm = 0.36): void {
+  const [half, thickness] = [arm * CROSS.arm, arm * CROSS.thickness];
   k.shining(() => {
-    k.flat(around(x, y, arm * 1.07, arm * 1.07), z, WHITE);
-    k.flat(around(x, y, arm, arm / 3), z, RED);
-    k.flat(around(x, y, arm / 3, arm), z, RED);
+    k.flat(around(x, y, arm, arm), z, SIGN);
+    k.flat(around(x, y, half, thickness), z, WHITE);
+    k.flat(around(x, y, thickness, half), z, WHITE);
   });
 }
 

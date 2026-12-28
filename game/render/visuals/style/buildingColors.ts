@@ -109,7 +109,8 @@ export const PLANT_WINDOWS = { lit: 0xffe6a4, dark: 0x7c8092 } as const;
 export const CIVIC_WINDOWS = { lit: 0xffe6a4, dark: 0x83a5c0 } as const;
 export const POLICE = { wall: 0xfbf5e8, tower: 0xf4f0e6, blue: 0x6c93c9, roof: 0x92b2dd, door: 0x4a6190, beacon: 0x5a9cf5, badge: 0xf6cd5c } as const;
 export const FIRE = { red: 0xe0705c, darkRed: 0xb9564a, roof: 0xe2d4c0, stripe: 0xf7d680, shutter: 0xb9bdc4, bay: 0x6a5a62 } as const;
-export const HOSPITAL = { wall: 0xfdf9f0, roof: 0xebe5da, red: 0xe8483a, teal: 0x5fbfc0, door: 0x4f98a6, glass: 0xd2f0f5, glassDark: 0x84b9ca, deck: 0x7d8794, ring: 0xf6d65a, slate: 0x6fa9ad } as const;
+/** `sign`: the square below the white cross, deeper than the edge of the roof, or the cross would be too pale on it. */
+export const HOSPITAL = { wall: 0xfdf9f0, roof: 0xebe5da, red: 0xe8483a, teal: 0x5fbfc0, sign: 0x1f9a9c, door: 0x4f98a6, glass: 0xd2f0f5, glassDark: 0x84b9ca, deck: 0x7d8794, ring: 0xf6d65a, slate: 0x6fa9ad } as const;
 export const SCHOOL = { wall: 0xf7dc98, roof: 0x72abaa, bell: 0xb8965a, door: 0xc8705c, court: 0xe8a177, track: 0xc8705c, panels: [0xe8604c, 0x5d93d4, 0xf6bf4a] } as const;
 export const POWER_PLANT = { tower: 0xf3e9dc, band: 0xe06a55, mouth: 0x857c7c, hall: 0xb4bac4, roof: 0x8d92a0, sign: 0x4a4f60, bolt: 0xffdb4a } as const;
 export const WIND = { mast: 0xf4f1ea, blade: 0xfcfaf4, tip: 0xe8604c, hub: 0xaeb4bd, slab: 0xd6d0c6 } as const;

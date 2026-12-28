@@ -3,6 +3,7 @@ import { structureFootprintSize } from '@/game/core/StructureMap';
 import type { Street } from '@/game/render/streetSides';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { HOSPITAL } from '../style/buildingColors';
+import { WHITE } from '../style/sharedColors';
 import { LIGHT, inShade } from '../style/tone';
 import { drawCivicBuilding, formCount, type CivicType } from './civicBuildings';
 import { BLOCK_LOOKS, PARK_LOOKS } from './decorationPlacement';
@@ -75,10 +76,14 @@ describe('drawCivicBuilding', () => {
     }
   });
 
-  it('has a red cross that shines at night on every hospital, on the roof and on a wall from every side', () => {
-    const reds = [HOSPITAL.red, inShade(HOSPITAL.red, LIGHT.left)];
+  it('has a white cross on teal that shines at night on every hospital, on the roof and on a wall from every side, and never a red one', () => {
+    const both = (color: number) => [color, inShade(color, LIGHT.left)];
     for (let form = 0; form < formCount('hospital'); form++) for (const street of STREETS) {
-      expect(draw('hospital', form, street).shapes.filter(({ lit, color }) => lit && reds.includes(color)).length).toBeGreaterThanOrEqual(4);
+      const shining = draw('hospital', form, street).shapes.filter(({ lit }) => lit);
+      const count = (color: number) => shining.filter((shape) => both(color).includes(shape.color)).length;
+      expect(count(HOSPITAL.sign)).toBeGreaterThanOrEqual(2);
+      expect(count(WHITE)).toBeGreaterThanOrEqual(4);
+      expect(count(HOSPITAL.red)).toBe(0);
     }
   });
 });

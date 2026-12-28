@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
+  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
 import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
+import { WHITE } from './sharedColors';
 import { mix } from '../polygon/buildingKit';
 import { GLOW } from '../../StreetGlow';
 import { DEEPEST, depthColor } from '../../waterDepth';
@@ -229,5 +230,9 @@ describe('colours that must be told apart, also without red and green', () => {
     for (const face of [...walls, ...homeRoofs, ...PLANT_ROOFS, ...HALL_ROOFS]) {
       expect((light(face) + 0.05) / (light(over(ink(face), OUTLINE_ALPHA, face)) + 0.05)).toBeGreaterThan(1.6);
     }
+  });
+
+  it('the white cross of a hospital and the teal below it, by lightness alone', () => {
+    expect((light(WHITE) + 0.05) / (light(HOSPITAL.sign) + 0.05)).toBeGreaterThan(3);
   });
 });
