@@ -18,7 +18,7 @@ import type { DepthOrder } from '../depthOrder';
 import type { Turn } from '../turn';
 import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
 import { TRAIN } from '../visuals/style/buildingColors';
-import { LAMPLIGHT, mixColor, times, type Daylight } from '../visuals/style/daylight';
+import { LAMPLIGHT, lowSun, mixColor, times, type Daylight } from '../visuals/style/daylight';
 import { shareOf, type SeasonNow } from '../visuals/style/seasons';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
@@ -42,14 +42,18 @@ const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN
 const SMOKE_ON_SNOW = 0xc3cadb;
 /**
  * What the light makes of them, in the same order. Cars have their lamps on all day, a train while the streets have. Smoke has the
- * light of its chimney: in that of the ground, white is a bright blue at night. `snow`: how much of it lies, 0..1.
+ * light of its chimney: in that of the ground, white is a bright blue at night. A low sun shines through it: with all of the red of the
+ * walls it would look like fire. `snow`: how much of it lies, 0..1.
  */
-export const swatchesIn = ({ ground, built, street }: Daylight, snow = 0): number[] =>
-  SWATCHES.map((color) => {
+export const swatchesIn = (light: Daylight, snow = 0): number[] => {
+  const { ground, built, street } = light;
+  const onSmoke = times(mixColor(0xffffff, SMOKE_ON_SNOW, snow), mixColor(built, 0xffffff, 0.5 * lowSun(light)));
+  return SWATCHES.map((color) => {
     if (CAR_LAMPS.includes(color)) return color;
     if (color === TRAIN.window && street > 0.5) return LAMPLIGHT;
-    return SMOKE_SWATCHES.includes(color) ? times(times(color, mixColor(0xffffff, SMOKE_ON_SNOW, snow)), built) : times(color, ground);
+    return SMOKE_SWATCHES.includes(color) ? times(color, onSmoke) : times(color, ground);
   });
+};
 
 /** From the place of the cars of a layer. The pillars and the decks lie between, see RailRenderer. */
 const BEHIND_PILLARS = -0.2;

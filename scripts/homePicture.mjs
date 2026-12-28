@@ -157,7 +157,8 @@ function scene() {
 /** Runs in the page. */
 async function build({ spec, structures }, camera) {
   const { world, dev, pixiApp } = window.__cimulity;
-  pixiApp.getYear().choose('summer', true); // A new city opens in spring.
+  pixiApp.getYear().choose('summer', true); // A new city opens in spring,
+  pixiApp.getClock().choose('day', true); // and in the light of the morning, which changes.
   world.tick = () => {}; // Cars and smoke move only while the game runs, but the city must stay as it is laid out.
   dev.resetFlat();
   world.setMilestone(3); // Everything is unlocked.

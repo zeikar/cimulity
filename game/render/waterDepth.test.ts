@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../core/World';
+import { daylightAt, sheenOf } from './visuals/style/daylight';
 import { seenFrom } from './cityView';
 import { tileToScreen } from './IsoTransform';
 import { Turn } from './turn';
@@ -55,6 +56,19 @@ describe('the depth of water', () => {
     expect(green(shore.color)).toBeGreaterThan(green(deep.color) + 80);
     expect(depthColor(1.6, 0xffffff).cover).toBeLessThan(Math.min(shore.cover, deep.cover) / 2);
   });
+
+  it('gives back the low sun, far out more than at the shore, and nothing of it at noon or at night', () => {
+    const covers = (hour: number) => {
+      const { water } = daylightAt(hour);
+      return [0, 1.6, DEEPEST].map((away) => depthColor(away, water, sheenOf(daylightAt(hour))).cover - depthColor(away, water).cover);
+    };
+    expect([covers(12), covers(0)]).toEqual([[0, 0, 0], [0, 0, 0]]);
+    const [shore, clear] = covers(19.5);
+    expect(shore).toBeGreaterThan(0.1);
+    expect(clear).toBeGreaterThan(shore);
+    const red = (away: number) => depthColor(away, 0xffffff, sheenOf(daylightAt(19.5))).color >> 16;
+    expect(red(DEEPEST)).toBeGreaterThan((depthColor(DEEPEST, 0xffffff).color >> 16) + 80);
+  });
 });
 
 describe('the picture of the depth', () => {
@@ -93,5 +107,18 @@ describe('the picture of the depth', () => {
     depth.render(world, 0xffffff);
     expect(painted).toBe(3);
     expect(pixelAt(13.2, 12.2)).not.toEqual(middle);
+  });
+
+  it('has the low sun in streaks', () => {
+    const depth = new WaterDepth();
+    const world = lake(0, 0, WIDTH, HEIGHT);
+    /** What shows of the water along a line far out. */
+    const open = () => Array.from({ length: WIDTH - 12 }, (_, i) => 255 - pixelAt(6 + i, 12)[3]);
+    depth.render(world, 0xffffff);
+    const plain = open();
+    depth.render(world, 0xffffff, sheenOf(daylightAt(19.5)));
+    const left = open().map((now, i) => now / plain[i]);
+    expect(Math.max(...left)).toBeLessThan(0.8);
+    expect(Math.max(...left) - Math.min(...left)).toBeGreaterThan(0.1);
   });
 });

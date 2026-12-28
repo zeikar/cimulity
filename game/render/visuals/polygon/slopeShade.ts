@@ -60,3 +60,6 @@ export function slopeTufts(x: number, y: number, height: VertexHeight): TilePoin
     return [at(0), at(1)];
   });
 }
+
+/** So many times as much as by day the shade of grass slopes covers, with the street lamps at `street`: a dark light leaves less between a hill and level ground. In ten steps, because each paints the strip of shade again. */
+export const deeperShade = (street: number): number => 1 + 0.036 * Math.round(10 * street);

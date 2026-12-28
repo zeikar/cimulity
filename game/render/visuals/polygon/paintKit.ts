@@ -7,7 +7,7 @@ import type { BuildingKit, Mass, Shape } from './buildingKit';
 import { boxed, boxesMeet, type Boxed } from './streetFront';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
-import { byLamp, inDaylight, inSnow, isOverlay, summerFill, unlit } from './lightPicture';
+import { byLamp, inDaylight, inSnow, isOverlay, onLowBlock, summerFill, unlit, type LowBlock } from './lightPicture';
 
 /** Shadows lie on the ground, below every building in the same container. */
 export const SHADOW_Z = -1_000_000;
@@ -20,7 +20,7 @@ const LOOK_BACK = 12;
 const MITER = 2.5;
 
 const isAlike = (a: Shape, b: Shape): boolean =>
-  !a.outline && !b.outline && a.color === b.color && a.line === b.line && a.lit === b.lit && a.lamp === b.lamp && a.snow === b.snow && (a.alpha ?? 1) === (b.alpha ?? 1);
+  !a.outline && !b.outline && a.color === b.color && a.line === b.line && a.lit === b.lit && a.lamp === b.lamp && a.snow === b.snow && a.glass === b.glass && (a.alpha ?? 1) === (b.alpha ?? 1) && isAway(a) === isAway(b);
 
 /**
  * Shapes of one look share a fill or a stroke, because every one keeps more than a kilobyte in memory. One moves back to those
@@ -44,14 +44,28 @@ function fillsOf(shapes: ReadonlyArray<Shape>): Shape[][] {
   return fills.map((fill) => fill.map(({ shape }) => shape));
 }
 
-/** `onGround`: a park, all in the light of the ground. */
-export function paintFaces(kit: Pick<BuildingKit, 'shapes'>, onGround = false): GraphicsContext {
+/** Is it on a wall that faces away from the sun? The foot of those falls to the right on the screen, and only walls have two edges that are upright, or nearly so in a tower that tapers. */
+export function isAway({ points, side }: { points: ReadonlyArray<Point>; side?: Shape['side'] }): boolean {
+  if (side) return side === 'shade';
+  let [upright, lowest, falls] = [0, -Infinity, 0];
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length];
+    const dx = q.x - p.x;
+    if (Math.abs(dx) < 0.2 * Math.abs(q.y - p.y)) upright++;
+    // The top of the end wall of a gable falls to both sides.
+    else if (p.y + q.y > lowest) [lowest, falls] = [p.y + q.y, (q.y - p.y) / dx];
+  });
+  return upright >= 2 && falls > 0.05;
+}
+
+/** `whole`: what lies in one light on all sides, a park in that of the ground. */
+export function paintFaces(kit: Pick<BuildingKit, 'shapes'>, whole?: 'park' | LowBlock): GraphicsContext {
   const ctx = new GraphicsContext();
   // Pixi stops batching a context at 200 vertices, and most buildings have more.
   ctx.batchMode = 'batch';
   for (const shapes of fillsOf(kit.shapes)) {
-    const [{ color, line, outline, alpha = 1, lit, lamp, snow }] = shapes;
-    const light = (of: number) => (lit ? { color: of } : lamp !== undefined ? byLamp(of, lamp) : snow !== undefined ? inSnow(of, snow) : inDaylight(of, onGround));
+    const [{ color, line, outline, alpha = 1, lit, lamp, snow, glass, side }] = shapes;
+    const light = (of: number) => (lit ? { color: of } : lamp !== undefined ? byLamp(of, lamp) : snow !== undefined ? inSnow(of, snow) : whole === 'block' || whole === 'plate' ? onLowBlock(of, whole) : inDaylight(of, whole === 'park', isAway(shapes[0]), glass && side === 'sun'));
     for (const { points } of shapes) ctx.poly(flat(points), line === undefined);
     if (line !== undefined) {
       ctx.stroke({ ...light(color), width: line, alpha, miterLimit: MITER_LIMIT });

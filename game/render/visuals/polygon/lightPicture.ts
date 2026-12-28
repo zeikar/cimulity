@@ -1,25 +1,46 @@
 /**
  * The light of the time of day as a picture of a few pixels. Every fill of a building is multiplied with one of them, so a new
- * light is a new picture and no new drawing: one pixel for what is built, one for what lies on the ground, and one for each group of windows, which
- * goes from clear to white, as does one for the snow on each group of roofs. Lit panes and snow lie as fills of their own over the look of a summer day.
- * What else changes with the season is a white fill that takes all its colour from a pixel: flat paint on the ground, plants, pools and slabs.
+ * light is a new picture and no new drawing: one pixel for what is built, one for walls that face away from the sun, one for what lies on the ground, two for low blocks,
+ * and one for each group of windows, which goes from clear to white, as does one for the snow on each group of roofs. Lit panes and snow lie as fills of
+ * their own over the look of a summer day. What else changes, with the season or by a low sun, is a white fill that takes all its colour from a pixel:
+ * flat paint on the ground, plants, pools, slabs, and glass towards the sun.
  */
 
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
-import { BINS, HOME_DOORS } from '../style/buildingColors';
-import { LAMP_GROUPS, NOON, isLeafy, times, type Daylight } from '../style/daylight';
-import { MEADOW } from '../style/groundColors';
+import { BINS, GLASSES, HOME_DOORS, NO_POWER_GLASS, OFFICE_GLASSES } from '../style/buildingColors';
+import { LAMP_GROUPS, NOON, blockLight, isLeafy, lowSun, mixColor, plateLight, times, type Daylight } from '../style/daylight';
+import { BRIDGE, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
 import { FLATS, LOT_FLATS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, shareOf, type SeasonNow } from '../style/seasons';
-import { LIGHT, inShade } from '../style/tone';
+import { LIGHT, glassInShade, inShade } from '../style/tone';
+import { PARKING } from '../style/yardColors';
 
 const BUILT = 0;
 const GROUND = 1;
-const LAMPS = 2;
+/** Walls that face away from the sun. */
+const SHADE = 2;
+/** Panes without power, which are black holes at night. */
+const DARK_PANE = 3;
+/** Low blocks, and those with the sign of a structure. */
+const LOW = { block: 4, plate: 5 } as const;
+export type LowBlock = keyof typeof LOW;
+const LAMPS = 6;
 const SNOWS = LAMPS + LAMP_GROUPS;
 const FLAT = SNOWS + SNOW_GROUPS;
 const PLANTS = FLAT + FLATS.length;
 const MOST_PLANTS = 64;
-const COUNT = PLANTS + MOST_PLANTS;
+const PANES = PLANTS + MOST_PLANTS;
+const MOST_PANES = 256;
+const COUNT = PANES + MOST_PANES;
+
+/** Flat paint in the lights `road` and `paved`. */
+export const ROADWAY: readonly number[] = [ROAD.asphalt, SQUARE.tile, BRIDGE.under, LONG_BRIDGE.under, PARKING.base, PARKING.bay];
+export const PAVED: readonly number[] = [ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone];
+/** `NO_POWER_GLASS` in every shade that a wall can have. */
+const DARK_GLASS: ReadonlySet<number> = new Set(Array.from({ length: 101 }, (_, i) => glassInShade(NO_POWER_GLASS, i / 100)));
+/** Whole faces of towers are of these, and no part of their recipes says that it is glass. */
+const CURTAINS: ReadonlySet<number> = new Set([...GLASSES, ...OFFICE_GLASSES].flat());
+/** What glass towards the low sun turns to: gold, and amber where the pane is dark, because a dark gold is khaki. */
+const GLINT = { pale: 0xfff0d0, dark: 0xc47c50 } as const;
 
 /** Under the snow they are gone. */
 const BLOOMS: readonly number[] = [...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart];
@@ -41,15 +62,24 @@ const styles = Array.from({ length: COUNT }, (_, i) => ({
 const NO_PLANTS: readonly number[] = [...BINS, ...BINS.map((color) => inShade(color, 0.7)), ...HOME_DOORS].flatMap((color) => [color, inShade(color, LIGHT.left)]);
 /** Colours of plants, pools and slabs on buildings, each with its light, in the order of their pixels. They come as they are first drawn. */
 const plants: { color: number; light: typeof BUILT | typeof GROUND }[] = [];
+/** The same of glass towards the sun: light only takes away, so blue glass turns to gold only in a pixel of its own. */
+const panes: number[] = [];
 let daylight = NOON;
 let season = SUMMER;
 
 const put = (i: number, color: number): void => pixels.set([color >> 16, (color >> 8) & 255, color & 255, 255], i * 4);
 
+function paintPane(i: number): void {
+  const color = panes[i];
+  const gold = mixColor(GLINT.dark, GLINT.pale, ((color >> 8) & 255) / 255);
+  put(PANES + i, times(mixColor(color, gold, 0.85 * Math.min(1, Math.max(0, lowSun(daylight) - 0.3) / 0.4)), daylight.built));
+}
+
 function paint(): void {
   const look = lookOf(season);
-  const lights = [daylight.built, daylight.ground];
+  const lights = [daylight.built, daylight.ground, daylight.shade, times(daylight.built, daylight.pane), blockLight(daylight), plateLight(daylight)];
   lights.forEach((light, i) => put(i, light));
+  panes.forEach((_, i) => paintPane(i));
   daylight.lamps.forEach((on, group) => pixels.fill(Math.round(on * 255), (LAMPS + group) * 4, (LAMPS + group + 1) * 4));
   roofSnow(season).forEach((share, group) => {
     put(SNOWS + group, daylight.ground);
@@ -57,7 +87,7 @@ function paint(): void {
   });
   const blooming = 1 - shareOf('winter', season);
   FLATS.forEach((color, i) => {
-    put(FLAT + i, look.flat(color));
+    put(FLAT + i, times(look.flat(color), ROADWAY.includes(color) ? daylight.road : PAVED.includes(color) ? daylight.paved : 0xffffff));
     if (BLOOMS.includes(color)) for (let k = 0; k < 4; k++) pixels[(FLAT + i) * 4 + k] *= blooming;
   });
   plants.forEach(({ color, light }, i) => put(PLANTS + i, times(look.leaf(color), lights[light])));
@@ -74,8 +104,12 @@ export function showSeason(now: SeasonNow): void {
   paint();
 }
 
-/** For a fill or stroke that takes the light of the day. `onGround`: a park, whose stones lie in the light of the ground too. */
-export function inDaylight(color: number, onGround = false) {
+/**
+ * For a fill or stroke that takes the light of the day. `onGround`: a park, whose stones lie in the light of the ground too.
+ * `away`: a wall that faces away from the sun. `glass`: a pane that faces it.
+ */
+export function inDaylight(color: number, onGround = false, away = false, glass = false) {
+  if (DARK_GLASS.has(color)) return { color, ...styles[DARK_PANE] };
   const leafy = isLeafy(color);
   const light = onGround || leafy ? GROUND : BUILT;
   if (LOT_FLATS.includes(color) || (leafy && !NO_PLANTS.includes(color))) {
@@ -86,8 +120,20 @@ export function inDaylight(color: number, onGround = false) {
     }
     if (i >= 0) return { color: 0xffffff, ...styles[PLANTS + i] };
   }
-  return { color, ...styles[light] };
+  if (light === BUILT && !away && (glass || CURTAINS.has(color))) {
+    let i = panes.indexOf(color);
+    if (i < 0 && panes.length < MOST_PANES) {
+      i = panes.push(color) - 1;
+      paintPane(i);
+      texture.source.update();
+    }
+    if (i >= 0) return { color: 0xffffff, ...styles[PANES + i] };
+  }
+  return { color, ...styles[away && light === BUILT ? SHADE : light] };
 }
+
+/** For all of a low block. */
+export const onLowBlock = (color: number, which: LowBlock) => ({ color, ...styles[LOW[which]] });
 
 /** For flat paint on the ground, whose container has the light. `tint`: that of a slope. */
 export function groundPaint(color: number, tint = 0xffffff) {
@@ -114,7 +160,9 @@ export function unlit<S extends Style>(style: S): S | null {
 
 /** The same fill of a building with its colour of the summer, and in a pixel only its light. */
 export function summerFill<S extends Style>(style: S): S {
-  const plant = plants[pixelOf(style) - PLANTS];
+  const pixel = pixelOf(style);
+  if (pixel >= PANES) return { ...style, color: panes[pixel - PANES], matrix: styles[BUILT].matrix };
+  const plant = plants[pixel - PLANTS];
   return plant ? { ...style, color: plant.color, matrix: styles[plant.light].matrix } : style;
 }
 

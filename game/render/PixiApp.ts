@@ -29,7 +29,7 @@ import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { Backdrop } from './Backdrop';
 import { BACKGROUND_COLOR } from './visuals/palette';
-import { NOON, backdropAt, daylightAt, mixColor, onPaper, type Daylight } from './visuals/style/daylight';
+import { NOON, backdropAt, daylightAt, mixColor, onPaper, sheenOf, type Daylight } from './visuals/style/daylight';
 import { SUMMER, onSnow, shareOf, snowfallOf } from './visuals/style/seasons';
 import { showDaylight } from './visuals/polygon/lightPicture';
 import { loadSeason } from './visuals/polygon/seasonPictures';
@@ -351,14 +351,14 @@ export class PixiApp {
       const colorOf = this.buildingColors.of(this.dataView, this.world);
       if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) this.groundContainer.filters = viewing ? [this.groundFilter] : [];
       this.renderDaylight((this.app?.ticker.deltaMS ?? 0) / 1000);
-      this.waterDepth.render(this.city, this.light.water);
+      this.waterDepth.render(this.city, this.light.water, sheenOf(this.light));
       if (this.tileRenderer && this.world) {
         const reached = this.reachRenderer?.tints();
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : reached;
         this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom(), this.dataView);
       }
       if (this.camera && this.app) {
-        this.backdrop?.render(this.view(), this.turn.width, this.turn.height);
+        this.backdrop?.render(this.view(), this.turn.width, this.turn.height, this.app.screen);
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
@@ -854,7 +854,7 @@ export class PixiApp {
     this.waterLight?.destroy();
     if (this.seasonPainter) {
       this.seasonPainter.destroy();
-      // Water and rock go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
+      // Water, rock, empty zones and the shade of slopes go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
       showOwnLights(NOON);
     }
     this.snowfall?.destroy();

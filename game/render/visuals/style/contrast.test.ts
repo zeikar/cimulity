@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, NO_POWER_GLASS, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
-import { LAMPLIGHT, LAMPLIGHTS, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
+import { LAMPLIGHT, LAMPLIGHTS, NOON, blockLight, daylightAt, isLeafy, plateLight, sheenOf, times, type Daylight } from './daylight';
 import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
 import { WHITE } from './sharedColors';
 import { mix } from '../polygon/buildingKit';
+import { deeperShade } from '../polygon/slopeShade';
+import { PAVED, ROADWAY } from '../polygon/lightPicture';
 import { GLOW } from '../../StreetGlow';
 import { DEEPEST, depthColor } from '../../waterDepth';
+import { ABANDONED_COLOR, USE_COLORS } from '../polygon/ZoneBuildingVisual';
 import { LIGHT, OUTLINE_ALPHA, SHADOW_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from './tone';
 import { HOME_YARD, PLANT_YARD, SHOP_YARD } from './yardColors';
 
@@ -56,7 +59,10 @@ const lamps: [readonly number[], readonly number[], readonly number[]][] = [
   [LAMPLIGHTS.industrial, [PLANT_WINDOWS.dark, SKYLIGHT], PLANT_WALLS.flat()],
 ];
 /** Every quarter hour in which street lamps can be on. */
-const DARK = Array.from({ length: 96 }, (_, i) => i / 4).filter((hour) => daylightAt(hour).street > 0);
+const QUARTERS = Array.from({ length: 96 }, (_, i) => i / 4);
+const DARK = QUARTERS.filter((hour) => daylightAt(hour).street > 0);
+/** The others: morning, noon and most of the sunset. */
+const BRIGHT = QUARTERS.filter((hour) => daylightAt(hour).street === 0);
 
 const SUMMER_GROUND = { GRASS, PARK, SAND, ROCK, DIRT, HOME_YARD, SHOP_YARD, PLANT_YARD };
 
@@ -66,10 +72,13 @@ function groundIn(season: Season, daylight: Daylight) {
   const pictures = { ...SUMMER_GROUND, ...(season === 'summer' ? {} : SEASON_GROUND[season]) };
   const { flat, slope } = LOOKS[season];
   const lit = (color: number) => times(color, ground);
-  const paint = (color: number) => lit(flat.get(color) ?? color);
+  const { road, paved, plot } = daylight;
+  const paint = (color: number) => times(lit(flat.get(color) ?? color), ROADWAY.includes(color) ? road : PAVED.includes(color) ? paved : 0xffffff);
+  const empty = (type: keyof typeof ZONES) => times(lit(zone(type)), plot);
+  const sheen = sheenOf(daylight);
   /** At the shore and far out. Between them the water passes the blue of a shop zone, but there it has water on all sides. */
   const lakes = [0, 2 * DEEPEST].map((away) => {
-    const { color, cover } = depthColor(away, water);
+    const { color, cover } = depthColor(away, water, sheen);
     return lit(over(color, cover, times(WATER.base, water)));
   });
   return {
@@ -80,9 +89,9 @@ function groundIn(season: Season, daylight: Daylight) {
     homeYard: lit(pictures.HOME_YARD.base), shopYard: lit(pictures.SHOP_YARD.base), plantYard: lit(pictures.PLANT_YARD.base),
     road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), concrete: paint(PLANT_PAVEMENT.base), square: [SQUARE.stone, SQUARE.tile].map(paint), lakes,
     under: [BRIDGE, LONG_BRIDGE].map(({ under }) => paint(under)),
-    home: lit(zone('zone_residential')), shop: lit(zone('zone_commercial')), plant: lit(zone('zone_industrial')), line: lit(ZONE_MARK.color),
+    home: empty('zone_residential'), shop: empty('zone_commercial'), plant: empty('zone_industrial'), line: lit(ZONE_MARK.color),
     // As dark as the west side of a hill one step high.
-    slope: lit(over(slope.shade, 0.36, pictures.GRASS.base)),
+    slope: lit(over(slope.shade, 0.36 * deeperShade(daylight.street), pictures.GRASS.base)),
   };
 }
 type Ground = ReturnType<typeof groundIn>;
@@ -144,13 +153,25 @@ describe.each(SEASONS)('the ground in %s', (season) => {
     if (byLamps !== null) for (const hour of DARK) expect(worst(...pair(groundIn(season, daylightAt(hour)))), `at ${hour}`).toBeGreaterThan(byLamps);
   });
 
+  it('all of them by a low sun, which leaves a little less between some', () => {
+    for (const hour of BRIGHT) {
+      const ground = groundIn(season, daylightAt(hour));
+      for (const [name, pair, day, dark] of GROUND_PAIRS) {
+        const byLamps = (CLOSER[season]?.[name] ?? [day, dark])[1];
+        // Zones lie at the shore, not far out.
+        const seen = name === 'a shop zone and water' ? { ...ground, lakes: ground.lakes.slice(0, 1) } : ground;
+        if (byLamps !== null) expect(worst(...pair(seen)), `${name} at ${hour}`).toBeGreaterThanOrEqual(0.85 * byLamps);
+      }
+    }
+  });
+
   it('a hilltop of rock and a lake: rock stays a warm grey', () => {
-    for (const hour of DARK) {
+    for (const hour of QUARTERS) {
       const { rocks, lakes } = groundIn(season, daylightAt(hour));
       // In the dusk both are as light as each other, so without red and green they are close.
-      expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season === 'winter' ? 2.7 : 3.7);
+      expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season !== 'winter' ? 3.7 : DARK.includes(hour) ? 2.7 : 2.6);
       const [r, , b] = channels(rocks[0]);
-      expect(r, `at ${hour}`).toBeGreaterThan(b);
+      if (DARK.includes(hour)) expect(r, `at ${hour}`).toBeGreaterThan(b);
     }
   });
 
@@ -211,16 +232,33 @@ describe('colours that must be told apart, also without red and green', () => {
   });
 
   it.each(DARK)('at %d o\'clock', (hour) => {
-    const { built, ground } = daylightAt(hour);
-    const onWall = (color: number) => times(color, isLeafy(color) ? ground : built);
-    // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
-    if (hour >= 21 || hour < 5.9) {
-      for (const [tones, panes, own] of lamps) {
-        expect(worst(tones, [NO_POWER_GLASS, DUSTY_GLASS, ...panes].map(onWall))).toBeGreaterThan(15);
-        expect(worst(tones, own.map(onWall))).toBeGreaterThan(10);
+    const { built, shade, ground, pane } = daylightAt(hour);
+    // Walls that face the sun, and those that face away from it.
+    for (const [side, face] of [[built, LIGHT.right], [shade, LIGHT.left]] as const) {
+      const onWall = (color: number) => {
+        if (color === NO_POWER_GLASS) return times(times(glassInShade(color, face), built), pane);
+        const own = inShade(color, face);
+        return times(own, isLeafy(own) ? ground : side);
+      };
+      // A window with a lamp and any other, or any wall, but not while the first ones come on; one without power and any wall.
+      if (hour >= 21 || hour < 5.9) {
+        for (const [tones, panes, own] of lamps) {
+          expect(worst(tones, [NO_POWER_GLASS, DUSTY_GLASS, ...panes].map(onWall)), `at ${face}`).toBeGreaterThan(15);
+          expect(worst(tones, own.map(onWall)), `at ${face}`).toBeGreaterThan(10);
+        }
       }
+      expect(worst([onWall(NO_POWER_GLASS)], walls.map(onWall)), `at ${face}`).toBeGreaterThan(11);
     }
-    expect(worst([onWall(NO_POWER_GLASS)], walls.map(onWall))).toBeGreaterThan(11);
+  });
+
+  it('the low blocks of homes, shops, factories and abandoned buildings, and the white ones with a sign, at every hour', () => {
+    const uses = [...Object.values(USE_COLORS), ABANDONED_COLOR];
+    for (const hour of QUARTERS) {
+      const light = daylightAt(hour);
+      const blocks = uses.map((color) => times(color, blockLight(light)));
+      expect(worst([times(WHITE, plateLight(light))], blocks), `a sign at ${hour}`).toBeGreaterThan(12);
+      blocks.forEach((block, i) => expect(worst([block], blocks.slice(i + 1)), `at ${hour}`).toBeGreaterThan(7));
+    }
   });
 
   it('a wall and the same wall in the shade, or abandoned', () => {

@@ -27,6 +27,10 @@ export type Shape = {
   lamp?: number;
   /** Snow over the roof below it: only there while it lies on the roofs of this group. */
   snow?: number;
+  /** A pane, which gives back a low sun. */
+  glass?: true;
+  /** Towards the sun or away from it, for a pane and half of a round body. Those have so many forms that `isAway` cannot tell. */
+  side?: 'sun' | 'shade';
 };
 /** A ground rect and the height of what stands on it. `round`: the radius of its corners in tiles, half its width for a circle; `hangs`: it does not touch the ground. */
 export type Mass = { rect: FracRect; top: number; round?: number; hangs?: true };
@@ -651,13 +655,11 @@ export class BuildingKit {
       const [z1, r1] = sections[i + 1];
       const shaded = [...arc(z0, r0, Math.PI, ROUND_SHADE_ANGLE), ...arc(z1, r1, ROUND_SHADE_ANGLE, Math.PI)];
       const lit = [...arc(z0, r0, ROUND_SHADE_ANGLE, 0), ...arc(z1, r1, 0, ROUND_SHADE_ANGLE)];
-      if (r0 - r1 > 0.08 && !this.isMouth) {
-        this.topPoly(shaded, inShade(color, LIGHT.left), LIGHT.left);
-        this.topPoly(lit, color, 1);
-        continue;
+      const isTop = r0 - r1 > 0.08 && !this.isMouth;
+      for (const [points, own, light, side] of [[shaded, inShade(color, LIGHT.left), LIGHT.left, 'shade'], [lit, color, 1, 'sun']] as const) {
+        this.shapes.push({ points, color: this.tone(own), side });
+        if (isTop) this.snow(points, light);
       }
-      this.poly(shaded, inShade(color, LIGHT.left));
-      this.poly(lit, color);
     }
 
     const [base] = sections[0];
@@ -706,7 +708,8 @@ export class BuildingKit {
 
   /** Glass of any form; see `glass`. `lamp`: one is behind it, which shows at night. */
   glassPoly(points: Point[], color: number, shade = 1, roll = 1, lamp = false): void {
-    this.shapes.push({ points, color: this.glass(color, shade, roll) });
+    const own = this.glass(color, shade, roll);
+    this.shapes.push({ points, color: own, ...(own === color && { glass: true, side: shade > 0.85 ? 'sun' : 'shade' }) });
     if (lamp) this.lampPoly(points, shade, roll);
   }
 

@@ -11,7 +11,7 @@ import { tileToScreenWithHeight } from './IsoTransform';
 import { destroyQuadMesh } from './quadMesh';
 
 /** As the light of a lamp: it covers less than it shines, so it brightens without a blend mode of its own. */
-export const GLOW = { color: [129, 88, 35], cover: 0.17 } as const;
+export const GLOW = { color: [178, 104, 34], cover: 0.18 } as const;
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 /** 0..1 for each tile of the turned map: streets that have power and something built beside them, blurred into their surroundings. Pure. */

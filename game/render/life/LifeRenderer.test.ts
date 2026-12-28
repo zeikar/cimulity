@@ -88,6 +88,12 @@ it('gives smoke the light of its chimney, so that it is not blue at night', () =
   for (const smoke of SMOKE_SWATCHES) expect(swatchesIn(daylightAt(23))[day.indexOf(smoke)]).toBe(times(smoke, built));
 });
 
+it('has paler smoke by a low sun than the walls, or it would look like fire', () => {
+  const day = swatchesIn(NOON);
+  const green = (color: number) => (color >> 8) & 255;
+  for (const smoke of SMOKE_SWATCHES) expect(green(swatchesIn(daylightAt(20.1))[day.indexOf(smoke)])).toBeGreaterThan(1.15 * green(times(smoke, daylightAt(20.1).built)));
+});
+
 it('darkens smoke before snow, and nothing else', () => {
   const [day, onSnow] = [swatchesIn(NOON), swatchesIn(NOON, 1)];
   expect(day.filter((color, i) => color !== onSnow[i])).toEqual([...SMOKE_SWATCHES]);

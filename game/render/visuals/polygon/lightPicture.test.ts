@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Matrix, Rectangle, generateTextureMatrix, type Texture } from 'pixi.js';
-import { BINS, HOME_DOORS, HOME_WALLS } from '../style/buildingColors';
-import { MEADOW, ROAD, WATER } from '../style/groundColors';
+import { BINS, GLASSES, HOME_DOORS, HOME_WALLS, NO_POWER_GLASS } from '../style/buildingColors';
+import { MEADOW, PAVEMENT, ROAD, WATER } from '../style/groundColors';
 import { LAWN, LEAF, LEAF_2, PARK_COLORS, POOL } from '../style/sharedColors';
-import { LAMP_GROUPS, NOON, isLeafy, times } from '../style/daylight';
+import { LAMP_GROUPS, NOON, blockLight, daylightAt, isLeafy, plateLight, times } from '../style/daylight';
 import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, type SeasonNow } from '../style/seasons';
-import { LIGHT, ink, inShade } from '../style/tone';
+import { LIGHT, glassInShade, ink, inShade } from '../style/tone';
 import type { Shape } from './buildingKit';
 import { drawCivicBuilding, formCount } from './civicBuildings';
 import { drawLandmark } from './landmarks';
-import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, showDaylight, showSeason, summerFill } from './lightPicture';
+import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, onLowBlock, showDaylight, showSeason, summerFill, unlit } from './lightPicture';
 import { BLOCK_LOOKS } from './parkPlan';
 import { SIDES } from '../../streetSides';
 import { FORMS, LOOK_VARIANTS, QUARTERS, canHaveTrade, drawZoneBuilding } from './zoneBuildings';
@@ -29,10 +29,10 @@ function lightOn(style: Fill, x: number, y: number): number[] {
 const seen = (style: Fill): number => times(style.color, lightOn(style, 0, 0).slice(0, 3).reduce((sum, c) => sum * 256 + c, 0));
 
 const WALL = 0xffeecc;
-const [BUILT, GROUND] = [0x102030, 0x405060];
+const [BUILT, GROUND, SHADE] = [0x102030, 0x405060, 0x203050];
 const LAMPS = Array.from({ length: LAMP_GROUPS }, (_, group) => (group + 1) / 20);
 
-beforeAll(() => showDaylight({ ...NOON, built: BUILT, ground: GROUND, lamps: LAMPS }));
+beforeAll(() => showDaylight({ ...NOON, built: BUILT, ground: GROUND, shade: SHADE, lamps: LAMPS }));
 afterAll(() => showDaylight(NOON));
 
 it.each([[0, 0], [-400, -900], [400, 300]])('gives every fill the pixel of its own light, at %d, %d of the drawing', (x, y) => {
@@ -52,6 +52,55 @@ it('shows every colour in its light, also of what takes all of it from a pixel',
   for (const color of [...FLATS, WALL]) expect([color, seen(groundPaint(color))]).toEqual([color, color]);
   expect(seen(groundPaint(ROAD.asphalt, 0xc0c0c0))).toBe(times(ROAD.asphalt, 0xc0c0c0));
   expect(seen(groundPaint(WALL, 0xc0c0c0))).toBe(times(WALL, 0xc0c0c0));
+});
+
+it('has a light of its own for walls away from the sun, but not for plants and parks there', () => {
+  expect(seen(inDaylight(WALL, false, true))).toBe(times(WALL, SHADE));
+  expect(seen(inDaylight(LEAF.light, false, true))).toBe(times(LEAF.light, GROUND));
+  expect(seen(inDaylight(WALL, true, true))).toBe(times(WALL, GROUND));
+});
+
+it('turns glass towards a low sun to gold and leaves that in the shade, and has it plain again after it', () => {
+  const [pane, curtain] = [0x4a7a9c, GLASSES[3][0]];
+  const [towards, tower, away] = [inDaylight(pane, false, false, true), inDaylight(curtain), inDaylight(curtain, false, true)];
+  const now = () => [towards, tower, away].map(seen);
+  const blue = (color: number) => (color & 255) - (color >> 16);
+  expect(now()).toEqual([times(pane, BUILT), times(curtain, BUILT), times(curtain, SHADE)]);
+  const before = now();
+  showDaylight(daylightAt(19.3));
+  const [gold, goldTower, shaded] = now();
+  expect([blue(gold) < -50, blue(goldTower) < -50, blue(shaded) > 0]).toEqual([true, true, true]);
+  // One that is first drawn then is right at once.
+  expect(seen(inDaylight(pane + 1, false, false, true)) >> 16).toBeGreaterThan(gold >> 17);
+  showDaylight({ ...NOON, built: BUILT, ground: GROUND, shade: SHADE, lamps: LAMPS });
+  expect(now()).toEqual(before);
+  // In a view without colours, and for one that shines at night but not in a preview.
+  expect(summerFill(towards)).toEqual({ ...inDaylight(WALL), color: pane });
+  expect(unlit(towards)).toEqual(towards);
+});
+
+it('gives panes without power, asphalt and paving the lights that keep them apart at night', () => {
+  const night = daylightAt(0);
+  showDaylight(night);
+  for (const shade of [1, LIGHT.left]) {
+    const pane = glassInShade(NO_POWER_GLASS, shade);
+    for (const away of [false, true]) expect(seen(inDaylight(pane, false, away))).toBe(times(pane, times(night.built, night.pane)));
+  }
+  expect([ROAD.asphalt, PAVEMENT.base, LAWN].map((color) => seen(groundPaint(color)))).toEqual([times(ROAD.asphalt, night.road), times(PAVEMENT.base, night.paved), LAWN]);
+  showDaylight({ ...NOON, built: BUILT, ground: GROUND, shade: SHADE, lamps: LAMPS });
+});
+
+it('gives low blocks the light of the ground by day and that of what is built at night, and more to those with a sign', () => {
+  const [block, plate] = [onLowBlock(WALL, 'block'), onLowBlock(WALL, 'plate')];
+  for (const hour of [12, 19.3, 21, 0]) {
+    const light = daylightAt(hour);
+    showDaylight(light);
+    expect([seen(block), seen(plate)]).toEqual([times(WALL, blockLight(light)), times(WALL, plateLight(light))]);
+    if (light.street === 0) expect([blockLight(light), plateLight(light)]).toEqual([light.ground, light.ground]);
+  }
+  expect(blockLight(daylightAt(0))).toBe(daylightAt(0).built);
+  expect(unlit(block)).toEqual(block);
+  showDaylight({ ...NOON, built: BUILT, ground: GROUND, shade: SHADE, lamps: LAMPS });
 });
 
 it('has the colour of plants, pools and flat ground in pixels, but not that of green paint', () => {

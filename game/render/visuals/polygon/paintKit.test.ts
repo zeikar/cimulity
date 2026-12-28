@@ -3,9 +3,9 @@ import { Texture, type GraphicsContext } from 'pixi.js';
 import { MITER_LIMIT } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
 import { times } from '../style/daylight';
-import type { Shape } from './buildingKit';
-import { byLamp, inDaylight, inSnow } from './lightPicture';
-import { greyContext, paintFaces } from './paintKit';
+import { BuildingKit, type Shape } from './buildingKit';
+import { byLamp, inDaylight, inSnow, onLowBlock } from './lightPicture';
+import { greyContext, isAway, paintFaces } from './paintKit';
 
 const triangle = (x: number) => [{ x, y: 0 }, { x: x + 5, y: 0 }, { x, y: 5 }];
 
@@ -16,6 +16,38 @@ const painted = (contexts: GraphicsContext[]) => contexts.flatMap(({ instruction
   // Pixi moves to the end of the last path before it starts the next one.
   return path.instructions.filter(({ action: step }) => step === 'poly').map(({ data: [points, close] }) => ({ action, points, close, color: style.color, alpha: style.alpha, width: 'width' in style ? style.width : null }));
 }));
+
+/** A face from its corners [x, y]. */
+const face = (...points: [number, number][]) => points.map(([x, y]) => ({ x, y }));
+const [LEFT_WALL, RIGHT_WALL] = [face([0, 0], [20, 10], [20, 40], [0, 30]), face([20, 10], [40, 0], [40, 30], [20, 40])];
+
+it('knows the walls that face away from the sun by their form alone', () => {
+  const away = {
+    'a left wall': LEFT_WALL,
+    'the left end wall of a gable': face([0, 0], [10, -10], [20, 10], [20, 40], [0, 30]),
+    'a left wall of a tower that tapers': face([4, 0], [18, 7], [20, 70], [0, 60]),
+  };
+  const others = {
+    'a right wall': RIGHT_WALL,
+    'the right end wall of a gable': face([20, 10], [30, -10], [40, 0], [40, 30], [20, 40]),
+    'a right wall of a tower that tapers': face([22, 7], [36, 0], [40, 60], [20, 70]),
+    'a flat roof': face([0, 0], [20, -10], [40, 0], [20, 10]),
+    'the left slope of a roof': face([0, 0], [10, -14], [30, -4], [20, 10]),
+    'a window on a front without depth': face([0, 0], [10, 0], [10, 10], [0, 10]),
+  };
+  expect(Object.entries({ ...away, ...others }).filter(([, points]) => isAway({ points })).map(([name]) => name)).toEqual(Object.keys(away));
+  // Glass says it itself.
+  expect([isAway({ points: LEFT_WALL, side: 'sun' }), isAway({ points: RIGHT_WALL, side: 'shade' })]).toEqual([false, true]);
+});
+
+it.each([3, 4, 5, 6, 8, 10])('has a round body with %d edges to each half in the light on the right and in the shade on the left', (n) => {
+  // A chimney, one that tapers and a funnel.
+  for (const [below, above] of [[0.1, 0.1], [0.14, 0.08], [0.08, 0.14]]) {
+    const k = new BuildingKit('normal', 0);
+    k.round(0.5, 0.5, [[0, below, 0xcb8a6e], [40, above, 0xcb8a6e]], 0x333333, n);
+    expect(k.shapes.slice(0, 3).map(isAway), `${below} to ${above}`).toEqual([true, false, false]);
+  }
+});
 
 describe('paintFaces', () => {
   const shapes: Shape[] = [
@@ -54,7 +86,20 @@ describe('paintFaces', () => {
     const [built, leaf, ground] = [inDaylight(0xffeecc), inDaylight(0x84b442), inDaylight(0xffeecc, true)].map(({ matrix }) => matrix);
     expect(new Set([built, leaf, ground]).size).toBe(3);
     expect(lights(paintFaces({ shapes: [wall, plant, sign, pane] }))).toEqual([built, leaf, null, byLamp(0, 3).matrix]);
-    expect(lights(paintFaces({ shapes: [wall] }, true))).toEqual([ground]);
+    expect(lights(paintFaces({ shapes: [wall] }, 'park'))).toEqual([ground]);
+  });
+
+  it('gives the two sides of a building lights of their own, so fills of one colour on both stay apart', () => {
+    const wall = 0xffeecc;
+    const sides = [LEFT_WALL, RIGHT_WALL].map((points) => ({ points, color: wall }));
+    expect(lights(paintFaces({ shapes: sides }))).toEqual([inDaylight(wall, false, true).matrix, inDaylight(wall).matrix]);
+    const panes = (['shade', 'sun'] as const).map((side, i) => ({ points: sides[i].points, color: 0x88aacc, glass: true as const, side }));
+    expect(lights(paintFaces({ shapes: panes }))).toEqual([inDaylight(0x88aacc, false, true).matrix, inDaylight(0x88aacc, false, false, true).matrix]);
+    expect(paintFaces({ shapes: [sides[0], sides[1], ...sides] }).instructions).toHaveLength(2);
+    // A park and a low block lie in one light.
+    for (const [whole, light] of [['park', inDaylight(wall, true)], ['block', onLowBlock(wall, 'block')], ['plate', onLowBlock(wall, 'plate')]] as const) {
+      expect(new Set(lights(paintFaces({ shapes: sides }, whole)))).toEqual(new Set([light.matrix]));
+    }
   });
 
   it('has no light, no lamps and no snow in grey, for a tint that is an answer', () => {

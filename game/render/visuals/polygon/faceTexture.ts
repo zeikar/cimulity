@@ -11,6 +11,7 @@ import { BRIGHTEST, DARKEST } from '../lighting';
 import { NOON, type Daylight } from '../style/daylight';
 import { SLOPE } from '../style/groundColors';
 import { decoHash } from './decorationPlacement';
+import { deeperShade } from './slopeShade';
 import { PROP_FRAMES, PROP_SCALE, type Prop } from './yardPropFrames';
 
 // next.config sets basePath '/cimulity' in production; mirror it here via the
@@ -57,12 +58,12 @@ const shades = new Map<keyof typeof SLOPE, Texture>();
 /** Pixels of the strip. Both ends stay even for a while: Pixi repeats every texture of a fill, so at an edge the darkest light would take in some of the brightest. */
 export const SHADE = { length: 128, width: 64, end: 16 } as const;
 let glowTexture: Texture | null = null;
-const GLOW = { color: [232, 176, 88], cover: 0.4 } as const;
+const GLOW = { color: [255, 178, 84], cover: 0.4 } as const;
 /** Decoration texture → the same one without colour, for the data views. */
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
 let waterCanvases: HTMLCanvasElement[] = [];
-/** The picture that all water or all rock shares, as it is by day; the light on it; and it drawn in that light. By day the picture itself is on the map. */
+/** The picture that all water, all rock or all empty zones share, as it is by day; the light on it; and it drawn in that light. By day the picture itself is on the map. */
 interface OwnLight {
   picture: CanvasImageSource | null;
   light: number;
@@ -71,6 +72,10 @@ interface OwnLight {
 /** Its picture is the step of the swell on the map now. */
 const water: OwnLight = { picture: null, light: 0xffffff, lit: null };
 const rock: OwnLight = { picture: null, light: 0xffffff, lit: null };
+const plot: OwnLight = { picture: null, light: 0xffffff, lit: null };
+/** Shade and sun on grass in this season, and how much deeper the shade is at this hour. */
+let grassShade: { shade: number; sun: number } = SLOPE.grass;
+let deeper = 1;
 
 /** Smooth at every zoom: the pictures are drawn for zoom 2 and get smaller copies of themselves for the zooms below. */
 const SMOOTH = { scaleMode: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 4 } as const;
@@ -114,7 +119,7 @@ function changedPicture({ source: { resource, pixelWidth: width, pixelHeight: he
 
 /**
  * Call it when the browser gives the graphics context back: a reset of its graphics process empties every canvas too, also one in
- * main memory. Water and rock are then in the light of the day, until `showOwnLights` brings another one.
+ * main memory. Water, rock and empty zones are then in the light of the day, until `showOwnLights` brings another one.
  */
 export function repaintPictures(): void {
   for (const draw of changes) draw();
@@ -135,7 +140,7 @@ function drawShade(kind: keyof typeof SLOPE, { shade, sun }: { shade: number; su
   for (let i = 0; i < length; i++) {
     const light = lightAt(i + 0.5);
     const color = light < 1 ? shade : sun;
-    const alpha = light < 1 ? (1 - light) * strength[0] : (light - 1) * strength[1];
+    const alpha = light < 1 ? Math.min(1, (1 - light) * strength[0] * (kind === 'grass' ? deeper : 1)) : (light - 1) * strength[1];
     const rgba = [((color >> 16) & 255) * alpha, ((color >> 8) & 255) * alpha, (color & 255) * alpha, 255 * alpha];
     // Half of the pixels rounded up and half down: with whole steps, a run this soft shows as fine parallel lines.
     for (let j = 0; j < width; j++) rgba.forEach((value, k) => { resource[(j * length + i) * 4 + k] = Math.floor(value + (decoHash(i, j, k, 71) % 1000) / 1000); });
@@ -145,6 +150,7 @@ function drawShade(kind: keyof typeof SLOPE, { shade, sun }: { shade: number; su
 
 /** Shade and sun on grass in the colours of a season. */
 export function showGrassShade(colors: { shade: number; sun: number }): void {
+  grassShade = colors;
   const source = shades.get('grass')?.source;
   if (!source) return;
   source.resource = drawShade('grass', colors);
@@ -193,9 +199,13 @@ export function showWaterFrame(frame: number): void {
   paintLit(waterTexture, water);
 }
 
-/** The same for a new light on water and on rock. */
-export function showOwnLights({ water: onWater, rock: onRock }: Pick<Daylight, 'water' | 'rock'>): void {
-  for (const [texture, own, light] of [[waterTexture, water, onWater], [rockTexture, rock, onRock]] as const) {
+/** The same for a new light on water, rock and empty zones, and for the shade of slopes. */
+export function showOwnLights({ water: onWater, rock: onRock, plot: onPlot, street }: Pick<Daylight, 'water' | 'rock' | 'plot' | 'street'>): void {
+  if (deeper !== deeperShade(street)) {
+    deeper = deeperShade(street);
+    showGrassShade(grassShade);
+  }
+  for (const [texture, own, light] of [[waterTexture, water, onWater], [rockTexture, rock, onRock], [plotTexture, plot, onPlot]] as const) {
     if (light === own.light) continue;
     own.light = light;
     paintLit(texture, own);
@@ -265,6 +275,7 @@ export async function preloadFaceTextures(): Promise<void> {
     water.picture = waterCanvases[0] ?? null;
   }
   rock.picture ??= rockTexture?.source.resource ?? null;
+  plot.picture ??= plotTexture?.source.resource ?? null;
 }
 
 /** Draws a thing of yard-props.png with its place on the ground at `at`: four points. */

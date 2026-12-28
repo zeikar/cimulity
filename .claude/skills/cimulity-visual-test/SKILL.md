@@ -162,7 +162,7 @@ Read /Users/zeikar/Developer/Projects/cimulity/.playwright-mcp/cube-after-<chang
 
 The map can be seen from four sides, so take the picture of a render change from each: `pixiApp.turnBy(1)`, one frame, screenshot, four times. The fourth turn leads back. Every tile you pass to the dev API stays the same tile.
 
-The time of day passes while the game runs, and the first dusk comes after almost five minutes. Before you compare pictures, hold the day: `pixiApp.getClock().choose('day', true)`. For another hour set it while the clock is held: `pixiApp.getClock().hour = 22.6`. Look at a new or changed drawing at 9, 21 and 22.6 o'clock: a fill that does not go through `paintFaces` or `inDaylight` stays bright at night.
+The time of day passes while the game runs, and the light changes with it all day but from 10.5 to 14 o'clock; the first sunset begins after about four minutes. Before you compare pictures, hold the day: `pixiApp.getClock().choose('day', true)`. For another hour set it while the clock is held: `pixiApp.getClock().hour = 22.6`. Look at a new or changed drawing at 12, 19.3 (sunset), 21 and 22.6 o'clock: a fill that does not go through `paintFaces` or `inDaylight` stays bright at night, and at sunset the walls on the left have to be violet and those on the right gold.
 
 Seasons pass too, and a new city opens in spring. Before you compare pictures, hold the summer: `pixiApp.getYear().choose('summer', true)`. Look at a new or changed drawing in `'winter'` as well: a roof that does not go through `topPoly` has no snow.
 

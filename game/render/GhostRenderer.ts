@@ -35,7 +35,9 @@ export class GhostRenderer {
 
   /** `revision`: of the city, whose roads and parks the look depends on. `light`: that of the ground. */
   render(world: CityView, preview: DragPreviewInput, revision: number, low: boolean, light: number): void {
-    const drawnFor = [world, preview, revision, world.getTerrainRevision(), low, light];
+    const refused = preview.buildings?.refused ?? false;
+    // Only the trees of a refused park are drawn in it. All else has it from pictures.
+    const drawnFor = [world, preview, revision, world.getTerrainRevision(), low, refused ? light : null];
     if (drawnFor.every((value, i) => value === this.drawnFor[i])) return;
     this.drawnFor = drawnFor;
     this.clear();
@@ -43,7 +45,6 @@ export class GhostRenderer {
     const replaced = new Set(ghosts.filter(({ id }) => world.getStructureMap().getStructure(id) !== null).map(({ id }) => id));
     this.structures.hide(replaced);
     this.decorations.hide(replaced);
-    const refused = preview.buildings?.refused ?? false;
     const turn = turnOf(world);
     for (const ghost of ghosts) {
       const at = tileToScreenWithHeight(ghost.anchor, ghost.height);

@@ -9,7 +9,7 @@ import { MAP_SIZES } from '../core/mapSizes';
 import { SEA_LEVEL } from '../core/Terrain';
 import { turnOf, type CityView } from './cityView';
 import { noise } from './visuals/polygon/decorationPlacement';
-import { mixColor, times } from './visuals/style/daylight';
+import { mixColor, times, type Sheen } from './visuals/style/daylight';
 import { DEEP, SHALLOW } from './visuals/style/groundColors';
 
 /** Pixels for each tile along a side: with one, a round bay would have corners. */
@@ -52,23 +52,35 @@ export function waterDepth(world: CityView): Float32Array {
 
 const ramp = (from: number, to: number, value: number): number => Math.min(1, Math.max(0, (value - from) / (to - from)));
 
+const CLEAR: Sheen = { shore: 0, far: 0, cover: 0 };
+
 /**
- * What lies over the water `away` tiles from the shore in `light`, that on water over that of the ground: a colour and how much it
- * covers. The dusk takes only brightness from the turquoise: without its blue it would be sand for who cannot tell red from green. Pure.
+ * What lies over the water `away` tiles from the shore in `light`, that on water over that of the ground, with a low sun on it: a colour
+ * and how much it covers. The dusk takes only brightness from the turquoise: without its blue it would be sand for who cannot tell red
+ * from green. Pure.
  */
-export function depthColor(away: number, light: number): { color: number; cover: number } {
+export function depthColor(away: number, light: number, sheen: Sheen = CLEAR): { color: number; cover: number } {
   const shallow = SHALLOW.cover * (1 - ramp(0, SHALLOW.to, away));
   const deep = DEEP.cover * ramp(DEEP.from, DEEPEST + UNEVEN.by, away);
   const cover = 1 - (1 - shallow) * (1 - deep);
   const brightness = (light >> 16) * 0x010101;
-  return { color: mixColor(times(SHALLOW.color, brightness), times(DEEP.color, light), cover === 0 ? 0 : deep / cover), cover };
+  const color = mixColor(times(SHALLOW.color, brightness), times(DEEP.color, light), cover === 0 ? 0 : deep / cover);
+  // Less at the shore, which has to stay water at a glance.
+  const far = ramp(0, 0.7 * DEEPEST, away);
+  const mirrored = sheen.cover * (0.65 + 0.35 * far);
+  const all = 1 - (1 - cover) * (1 - mirrored);
+  return { color: mixColor(color, mixColor(sheen.shore, sheen.far, far), all === 0 ? 0 : mirrored / all), cover: all };
 }
+
+/** The low sun lies on the water in broad soft streaks across the picture, as wind leaves them: its cover comes in so many shares. */
+const STREAKS = 8;
+const STREAK = { along: 9, across: 1.1, least: 0.6, salt: 31 } as const;
 
 /** One more pixel on every side: Pixi repeats every texture of a fill, so at the edge of the map it would take in some of the other edge. */
 const RIM = 1;
 const SIDE = MAP_SIZES.large * DENSE + 2 * RIM;
-/** Shades from the shore to the deepest water: a new light is so many colours to work out and not one for each pixel. */
-const SHADES = 256;
+/** Shades from the shore to the deepest water: a new light is so many colours to work out, times the streaks, and not one for each pixel. */
+const SHADES = 128;
 const pixels = new Uint32Array(SIDE * SIDE);
 /** All water of the map takes from it, and there is one map. */
 const texture = new Texture({
@@ -85,12 +97,17 @@ export const depthUv = ({ x, y }: { x: number; y: number }): [number, number] =>
 export class WaterDepth {
   private revision = -1;
   private paintedFor = '';
-  private readonly shades = new Uint8Array(SIDE * SIDE);
+  private readonly shades = new Uint16Array(SIDE * SIDE);
+  /** They stay where they are on the screen, whatever the land. */
+  private readonly streaks = Uint8Array.from({ length: SIDE * SIDE }, (_, n) => {
+    const [x, y] = [(n % SIDE) / DENSE, Math.floor(n / SIDE) / DENSE];
+    return Math.min(STREAKS - 1, noise((x - y) / STREAK.along + 100, (x + y) / STREAK.across, 1, STREAK.salt) * STREAKS);
+  });
 
-  /** `light`: the one on water, over that of the ground. */
-  render(world: CityView, light: number): void {
+  /** `light`: the one on water, over that of the ground. `sheen`: the low sun on it. */
+  render(world: CityView, light: number, sheen = CLEAR): void {
     const revision = world.getTerrainRevision();
-    const paintedFor = `${revision} ${light}`;
+    const paintedFor = `${revision} ${light} ${Object.values(sheen).join()}`;
     if (paintedFor === this.paintedFor) return;
     this.paintedFor = paintedFor;
     if (revision !== this.revision) {
@@ -99,13 +116,20 @@ export class WaterDepth {
       const [across, down] = [world.getTerrain().getWidth() * DENSE, world.getTerrain().getHeight() * DENSE];
       const inside = (i: number, size: number) => Math.min(size - 1, Math.max(0, i - RIM));
       for (let j = 0, n = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, n++) {
-        this.shades[n] = Math.round((depth[inside(j, down) * across + inside(i, across)] / (DEEPEST + UNEVEN.by)) * (SHADES - 1));
+        this.shades[n] = this.streaks[n] * SHADES + Math.round((depth[inside(j, down) * across + inside(i, across)] / (DEEPEST + UNEVEN.by)) * (SHADES - 1));
       }
     }
-    const colors = new Uint8Array(SHADES * 4);
+    const colors = new Uint8Array(STREAKS * SHADES * 4);
     for (let i = 0; i < SHADES; i++) {
-      const { color, cover } = depthColor((i / (SHADES - 1)) * (DEEPEST + UNEVEN.by), light);
-      colors.set([color >> 16, (color >> 8) & 255, color & 255, 255].map((c) => Math.round(c * cover)), i * 4);
+      // Without the sun and with all of it. What a streak has of it lies between the two.
+      const [clear, full] = [CLEAR, sheen].map((of) => {
+        const { color, cover } = depthColor((i / (SHADES - 1)) * (DEEPEST + UNEVEN.by), light, of);
+        return [color >> 16, (color >> 8) & 255, color & 255, 255].map((c) => c * cover);
+      });
+      for (let streak = 0; streak < STREAKS; streak++) {
+        const share = STREAK.least + ((1 - STREAK.least) * streak) / (STREAKS - 1);
+        for (let k = 0; k < 4; k++) colors[(streak * SHADES + i) * 4 + k] = Math.round(clear[k] + (full[k] - clear[k]) * share);
+      }
     }
     const whole = new Uint32Array(colors.buffer);
     this.shades.forEach((shade, n) => { pixels[n] = whole[shade]; });

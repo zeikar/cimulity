@@ -4,7 +4,7 @@
  * Looks only: no rule asks for the season, and no save knows it. Pure.
  */
 
-import { lightBetween, mixColor, times, type Daylight } from './daylight';
+import { lightBetween, lowSun, mixColor, sunOn, times, type Daylight } from './daylight';
 import { FOAM, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, BRIDGE, ROAD, SLOPE, SQUARE, TUFT, TURF, WATER } from './groundColors';
 import { LAWN, PARK_COLORS, POOL } from './sharedColors';
 import { inGroundShadow } from './tone';
@@ -19,7 +19,7 @@ export const SUMMER: SeasonNow = { from: 'summer', to: 'summer', t: 0 };
 
 /** Flat paint on the ground that has a pixel of its own, so that a season changes it without drawing a tile again. */
 export const FLATS: readonly number[] = [
-  LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone, SQUARE.tile, FOAM, BRIDGE.cap, LONG_BRIDGE.cap,
+  LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone, SQUARE.tile, FOAM, BRIDGE.cap, LONG_BRIDGE.cap, BRIDGE.under, LONG_BRIDGE.under,
   TERRACE.base, TERRACE.joint, WILD_GROUND.lawn, PARKING.base, PARKING.bay, POOL,
   PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
 ];
@@ -119,9 +119,12 @@ export const snowIn = (light: number): number => mixColor(SNOW.shade, SNOW.light
 
 /** Snow gives light back, less red and green being missing then: without it a night on snow is one large strong blue. By day nothing changes. */
 const GIVEN_BACK = [0.36, 0.34, 0] as const;
+/** And it takes this share of the colour of a low sun, or it would be as grey as on a dull day beside glowing walls. Less once street lamps are on, when it has to stay apart from pavement and sand. */
+const SUN_ON_SNOW = 0.32;
 /** The light of an hour with this share of snow. */
 export function onSnow(light: Daylight, share: number): Daylight {
-  const ground = [16, 8, 0].reduce((sum, s, i) => { const c = (light.ground >> s) & 255; return sum * 256 + Math.round(c + (255 - c) * GIVEN_BACK[i] * share); }, 0);
+  const white = [16, 8, 0].reduce((sum, s, i) => { const c = (light.ground >> s) & 255; return sum * 256 + Math.round(c + (255 - c) * GIVEN_BACK[i] * share); }, 0);
+  const ground = mixColor(white, sunOn(light), SUN_ON_SNOW * share * lowSun(light) * (1 - light.street) ** 3);
   return {
     ...light,
     ground,

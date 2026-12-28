@@ -19,7 +19,7 @@
 - **Shape the land.** Raise, lower and level hills, shores and lakes.
 - **Climb six tiers**, from Settlement to Megacity, unlock new buildings on the way, and earn two landmarks. There is no game over.
 
-Day and night take turns over the city: windows and streets light up, and a district without power stays dark.
+Day and night take turns over the city: the sun sets in gold and rose, windows and streets light up, and a district without power stays dark.
 
 ![The same city at night, with lit windows and streets](docs/screenshots/city-night.png)
 

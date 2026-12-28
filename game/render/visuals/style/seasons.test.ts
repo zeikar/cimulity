@@ -67,7 +67,7 @@ describe('looks of the seasons', () => {
     expect([snowIn(0.5), snowIn(1)]).toEqual([0xccd7ec, 0xfbf6ee]);
     expect(onSnow(NOON, 1)).toEqual(NOON);
     const [night, snowy] = [daylightAt(23), onSnow(daylightAt(23), 1)];
-    expect([night.ground, snowy.ground]).toEqual([0x8ca6f4, 0xb5c4f4]);
+    expect([night.ground, snowy.ground]).toEqual([0x4c6ed4, 0x8c9fd4]);
     // Water has no snow on it: it stays as dark.
     const channels = (color: number) => [color >> 16, (color >> 8) & 255, color & 255];
     const [before, after] = [night, snowy].map(({ ground, water }) => channels(times(ground, water)));
@@ -75,5 +75,14 @@ describe('looks of the seasons', () => {
     // Rock needs less of its own light then to stay grey.
     expect(snowy.rock).toBe(mixColor(night.rock, 0xffffff, 1 / 3));
     expect(snowy.rock).not.toBe(night.rock);
+  });
+
+  it('has warm snow by a low sun, and none of that at noon or in summer', () => {
+    const warmth = (hour: number, share = 1) => { const { ground } = onSnow(daylightAt(hour), share); return (ground >> 16) - (ground & 255); };
+    for (const hour of [19.3, 20.1]) {
+      expect(warmth(hour), `at ${hour}`).toBeGreaterThan(20);
+      expect(onSnow(daylightAt(hour), 0)).toEqual(daylightAt(hour));
+    }
+    expect(warmth(12)).toBe(0);
   });
 });

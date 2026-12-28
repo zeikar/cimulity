@@ -55,7 +55,7 @@ const LIVELY = 300;
 
 /** Of the people by day, how many are out at an hour and with this share of snow. */
 export function peopleOut(hour: number, snow: number): number {
-  // The clock can stand at 22.4, see dayClock.ts.
+  // The clock can stand at 22.6, see dayClock.ts.
   const table = [[0, 0.06], [5, 0.06], [7.2, 1], [19.4, 1], [21.2, 0.7], [22.4, 0.12], [24, 0.06]];
   const next = Math.max(1, table.findIndex(([at]) => at > hour));
   const [[h0, n0], [h1, n1]] = [table[next - 1], table[next]];

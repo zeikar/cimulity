@@ -14,7 +14,7 @@ import { ghostsOf } from './structureLook';
 import { centralStationShapes, stationMasses, type StationTower } from './visuals/polygon/centralStationGeometry';
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { SHADOW_Z, paintShadow } from './visuals/polygon/paintKit';
-import { byLamp, isOverlay, inDaylight, summerFill } from './visuals/polygon/lightPicture';
+import { byLamp, isOverlay, inDaylight, onLowBlock, summerFill } from './visuals/polygon/lightPicture';
 import { LAMP_GROUPS } from './visuals/style/daylight';
 import { DATA_VIEW_SHADOW_TINT } from './visuals/style/tone';
 
@@ -414,6 +414,9 @@ describe('StructureRenderer', () => {
       return (renderer.drawn(world.getStructureMap().getStructureAt(1, 1)!.id)!.body as Graphics).tint;
     });
     expect(tints).toEqual([0xffffff, NO_DATA_COLOR, 0xffffff, NO_DATA_COLOR, 0xffffff]);
+    // In a light of its own, or the sunset would take its colours and the night its white.
+    const { instructions } = (renderer.drawn(world.getStructureMap().getStructureAt(1, 1)!.id)!.body as Graphics).context;
+    expect(new Set(instructions.flatMap(({ action, data }) => (action === 'texture' ? [] : [data.style.matrix])))).toEqual(new Set([onLowBlock(0xffffff, 'plate').matrix]));
     renderer.destroy();
   });
 

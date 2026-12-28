@@ -102,7 +102,7 @@ function draw(type: StructureType, variant: number, { street, form, ground, land
   const turning = rotor && { faces: paintFaces(rotor), hub: rotor.hub, still: paintFaces({ shapes: still }) };
   // It turns in every frame, and in a batch with the buildings all of them would go to the card again.
   if (turning) turning.faces.batchMode = 'no-batch';
-  return { faces: paintFaces(kit, type === 'park'), ...(turning && { rotor: turning }), shadow, silhouette: silhouetteOf(still.filter(({ lamp, snow }) => lamp === undefined && snow === undefined)), masses: kit.masses };
+  return { faces: paintFaces(kit, type === 'park' ? type : undefined), ...(turning && { rotor: turning }), shadow, silhouette: silhouetteOf(still.filter(({ lamp, snow }) => lamp === undefined && snow === undefined)), masses: kit.masses };
 }
 
 function destroyDrawing({ faces, rotor, grey, block, unlit, refused, shadow }: Drawing): void {
@@ -112,7 +112,7 @@ function destroyDrawing({ faces, rotor, grey, block, unlit, refused, shadow }: D
 function blockOf(type: Exclude<StructureType, 'park'>): Block {
   const { w, h } = structureFootprintSize(type);
   const kit = drawLowBlock(w, h, type);
-  return { faces: paintFaces(kit), silhouette: silhouetteOf(kit.shapes) };
+  return { faces: paintFaces(kit, 'plate'), silhouette: silhouetteOf(kit.shapes) };
 }
 
 /** What it covers as it is drawn now. */

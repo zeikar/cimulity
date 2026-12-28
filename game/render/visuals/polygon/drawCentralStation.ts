@@ -23,6 +23,7 @@ import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { STATION } from '../style/buildingColors';
 import { LAMPLIGHT } from '../style/daylight';
 import { byLamp, inDaylight, inSnow } from './lightPicture';
+import { isAway } from './paintKit';
 import { snowIn } from '../style/seasons';
 import { inShade, ink, LIGHT, OUTLINE_ALPHA } from '../style/tone';
 
@@ -41,13 +42,13 @@ const LAMPS: ReadonlySet<number> = new Set([GLASS_LIT, PORTAL_GLASS, CLOCK]);
 
 function fill(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
   const outline = points.flatMap(({ x, y }) => [x, y]);
-  ctx.poly(outline).fill(inDaylight(color));
+  ctx.poly(outline).fill(inDaylight(color, false, isAway({ points })));
   if (LAMPS.has(color)) ctx.poly(outline).fill(byLamp(LAMPLIGHT, 0));
 }
 
 function drawPoly(ctx: GraphicsContext, points: ReadonlyArray<Point>, color: number): void {
   fill(ctx, points, color);
-  ctx.stroke({ ...inDaylight(ink(color)), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
+  ctx.stroke({ ...inDaylight(ink(color), false, isAway({ points })), width: OUTLINE_PX, alpha: OUTLINE_ALPHA, miterLimit: MITER_LIMIT });
 }
 
 /** Clear but in winter. It ends above the eave. */

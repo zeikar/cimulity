@@ -8,14 +8,15 @@ import type { BuildingKit, Condition, Mass, Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './paintKit';
 import { DATA_VIEW_SHADOW_TINT } from '../style/tone';
+import type { LowBlock } from './lightPicture';
 import { drawLowBlock } from './lowBlock';
 import type { Street } from '../../streetSides';
 import { splitFronts } from './streetFront';
 import { drawZoneBuilding, lookKey, zoneLookOf } from './zoneBuildings';
 
 /** Of a low block, by what stands there. */
-const USE_COLORS = { residential: TILE_COLORS.zone_residential, commercial: TILE_COLORS.zone_commercial, industrial: TILE_COLORS.zone_industrial };
-const ABANDONED_COLOR = 0x8f8a80;
+export const USE_COLORS = { residential: TILE_COLORS.zone_residential, commercial: TILE_COLORS.zone_commercial, industrial: TILE_COLORS.zone_industrial };
+export const ABANDONED_COLOR = 0x8f8a80;
 
 interface Painted {
   faces: GraphicsContext;
@@ -63,9 +64,9 @@ interface Mounted {
   tint: number | null;
 }
 
-function paint(kit: BuildingKit, body = kit.shapes): Drawing {
+function paint(kit: BuildingKit, body = kit.shapes, whole?: LowBlock): Drawing {
   const silhouette = silhouetteOf(kit.shapes.filter(({ front, lamp, snow }) => front === undefined && lamp === undefined && snow === undefined));
-  return { faces: paintFaces({ shapes: body }), shadow: paintShadow(kit.masses), silhouette, badge: kit.badge, masses: kit.masses };
+  return { faces: paintFaces({ shapes: body }, whole), shadow: paintShadow(kit.masses), silhouette, badge: kit.badge, masses: kit.masses };
 }
 
 /** Drawings kept at least, for buildings out of view that come back. */
@@ -153,7 +154,8 @@ export class ZoneBuildingVisual implements BuildingVisual {
     const key = `${w}x${h}:${color}`;
     let block = this.blocks.get(key);
     if (block === undefined) {
-      const white = paint(drawLowBlock(w, h));
+      const kit = drawLowBlock(w, h);
+      const white = paint(kit, kit.shapes, 'block');
       this.blocks.set(key, (block = { ...white, faces: greyContext(white.faces, color), grey: greyContext(white.faces) }));
       white.faces.destroy();
     }
