@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CommuteFlow } from './laborMarket';
-import { RailMap, canCarryTrack, railLines, railNetworks, ridersIfJoined, splitRiders, tracksBeside, wouldBranch } from './railway';
+import { canCarryTrack, railLines, railNetworks, ridersIfJoined, splitRiders, tracksBeside, wouldBranch } from './railway';
 import type { Structure } from './StructureMap';
 import { TileType } from './Tile';
+import { TileLayer } from './TileLayer';
 
 const W = 60;
 const H = 30;
@@ -14,23 +15,23 @@ const station = (id: number, x: number, y: number): Structure => ({
   id, type: 'central_station', anchor: { x, y },
   footprint: [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }],
 });
-function tracks(...cells: Cell[]): RailMap {
-  const rails = new RailMap(W, H);
+function tracks(...cells: Cell[]): TileLayer {
+  const rails = new TileLayer(W, H);
   for (const [x, y] of cells) rails.set(x, y, true);
   return rails;
 }
 /** The tiles of a row, both ends included. */
 const row = (y: number, from: number, to: number): Cell[] => Array.from({ length: to - from + 1 }, (_, i) => [from + i, y] as const);
 
-const networks = (rails: RailMap, stations: Structure[]) => railNetworks(railLines(rails, stations));
+const networks = (rails: TileLayer, stations: Structure[]) => railNetworks(railLines(rails, stations));
 /** The ids of every network, each in order. */
-function groups(rails: RailMap, stations: Structure[]): number[][] {
+function groups(rails: TileLayer, stations: Structure[]): number[][] {
   const byNetwork = new Map<number, number[]>();
   for (const [id, network] of networks(rails, stations)) byNetwork.set(network, [...(byNetwork.get(network) ?? []), id].sort((a, b) => a - b));
   return [...byNetwork.values()].sort((a, b) => a[0] - b[0]);
 }
 
-describe('RailMap', () => {
+describe('TileLayer', () => {
   it('knows its tracks, their number and their cells in ascending order', () => {
     const rails = tracks([5, 2], [4, 1], [3, 2]);
     expect([rails.has(4, 1), rails.has(4, 2), rails.count(), rails.cells()]).toEqual([true, false, 3, [at(4, 1), at(3, 2), at(5, 2)]]);
@@ -162,7 +163,7 @@ describe('who takes the train', () => {
   const [a, b] = [station(1, 10, 10), station(2, 30, 10)];
   const line = tracks(...row(10, 12, 29));
   const flow = (from: Cell, to: Cell, count = 5): CommuteFlow => ({ originNode: at(...from), destNode: at(...to), count });
-  const riders = (rails: RailMap, stations: Structure[], ...flows: CommuteFlow[]) => splitRiders(rails, stations, flows).riders;
+  const riders = (rails: TileLayer, stations: Structure[], ...flows: CommuteFlow[]) => splitRiders(rails, stations, flows).riders;
 
   it.each<[string, Cell, Cell, boolean]>([
     ['8 left of the first', [2, 10], [30, 9], true],
@@ -181,9 +182,9 @@ describe('who takes the train', () => {
 
   it('is nobody without a track, and the flows stay the same array', () => {
     const all = [flow([10, 9], [30, 9])];
-    const { drivers, riders: count, byStation } = splitRiders(tracks(), [a, b], all);
+    const { drivers, riders: count, byStop } = splitRiders(tracks(), [a, b], all);
     expect(drivers).toBe(all);
-    expect([count, byStation.size]).toEqual([0, 0]);
+    expect([count, byStop.size]).toEqual([0, 0]);
   });
 
   it('is nobody whose home and job are nearer to the same one of the two', () => {
@@ -237,17 +238,17 @@ describe('who takes the train', () => {
 
   it('splits the flows whole: drivers and riders are all of them', () => {
     const all = Array.from({ length: 200 }, (_, i) => flow([(i * 7) % W, (i * 5) % H], [(i * 13 + 3) % W, (i * 11 + 2) % H], 1 + (i % 9)));
-    const { drivers, riders: count, byStation } = splitRiders(line, [a, b], all);
+    const { drivers, riders: count, byStop } = splitRiders(line, [a, b], all);
     const sum = (flows: readonly CommuteFlow[]) => flows.reduce((n, f) => n + f.count, 0);
     expect(count).toBeGreaterThan(0);
     expect(drivers.length).toBeGreaterThan(0);
     expect(drivers.every((f) => all.includes(f))).toBe(true);
     expect(sum(drivers) + count).toBe(sum(all));
-    expect([byStation.get(1), byStation.get(2)]).toEqual([count, count]);
+    expect([byStop.get(1), byStop.get(2)]).toEqual([count, count]);
   });
 
   it('counts a rider at the serving pair with the shortest ways, on a tie at the lowest ids', () => {
-    const at4 = (...stations: Structure[]) => [...splitRiders(tracks(...row(12, 5, 40)), stations, [flow([10, 13], [32, 13])]).byStation].sort((x, y) => x[0] - y[0]);
+    const at4 = (...stations: Structure[]) => [...splitRiders(tracks(...row(12, 5, 40)), stations, [flow([10, 13], [32, 13])]).byStop].sort((x, y) => x[0] - y[0]);
     // Home 1 from station 1 and 3 from station 5, job 1 from station 2.
     expect(at4(station(1, 11, 13), station(5, 13, 13), station(2, 30, 13))).toEqual([[1, 5], [2, 5]]);
     // Stations 3 and 4 both 2 from the home, 6 and 7 both 1 from the job.

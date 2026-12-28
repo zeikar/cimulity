@@ -15,7 +15,7 @@ import { trackWay } from '../tools/RailTool';
 import { buildToolCommands, buildToolPreview, harbourSiteNear, isStructuredCell, layOut, structureFootprint } from '../tools';
 import { BRIDGE_COST, BRIDGE_UPKEEP, ROAD_COST, ROAD_UPKEEP, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
-import { RailMap, railLines, ridersIfJoined, splitRiders } from '../core/railway';
+import { railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
 import { worksThroughRoad } from '../core/milestones';
 import { plantHarmRadius, plantOutput } from '../core/powerPlants';
@@ -28,6 +28,7 @@ import { visitorSpending } from '../core/visitors';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { structureTileType } from '../core/mapSerialization';
 import { TileType, createTile, isZoneType } from '../core/Tile';
+import { TileLayer } from '../core/TileLayer';
 import { SEA_LEVEL, tileVertices, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import type { World } from '../core/World';
@@ -579,7 +580,7 @@ function railForecast(tool: Tool, tiles: readonly TileCoord[], world: World): Ra
     const withNew = [...stations, { id, type: tool, anchor, footprint: structureFootprint(anchor, tool) }];
     return { more: ridersIfJoined(withNew, flows, rails.width) - ridersIfJoined(stations, flows, rails.width), joins: true };
   }
-  const after = new RailMap(rails.width, rails.height);
+  const after = new TileLayer(rails.width, rails.height);
   for (const cell of rails.cells()) after.set(cell % rails.width, Math.floor(cell / rails.width), true);
   for (const { x, y } of tiles) after.set(x, y, true);
   const first = tiles[0].y * rails.width + tiles[0].x;

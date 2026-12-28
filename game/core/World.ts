@@ -5,6 +5,7 @@
 
 import { GameMap } from './Map';
 import { TileType, createTile, isZoneType } from './Tile';
+import { TileLayer } from './TileLayer';
 import { doorOf, tileTypeFromBuildingType } from './Building';
 import type { Building, BuildingType } from './Building';
 import { LandValueMap } from './LandValueMap';
@@ -44,8 +45,8 @@ import { centralStations, isDowntown } from './downtown';
 import { workingAirports } from './airport';
 import { isNear, workingHarbours } from './harbour';
 import { visitorSpending } from './visitors';
-import { RailMap, splitRiders } from './railway';
-import type { Riders } from './railway';
+import { splitRiders } from './railway';
+import type { Riders } from './riders';
 import { CITY, METROPOLIS, MILESTONES, isValidMilestone, nextMilestone } from './milestones';
 import { METROPOLIS_SERVICE_RANGE_TILES, SERVICE_RANGE_TILES } from './serviceCoveragePropagation';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille, isValidFundingPerMille } from './serviceFunding';
@@ -428,7 +429,7 @@ export function budgetHealthScore(money: number, monthlyIncome: number, monthlyU
   return clamp01(BUDGET_W_STOCK * stockScore + BUDGET_W_FLOW * flowScore);
 }
 
-const NO_RIDERS: Riders = { drivers: [], riders: 0, byStation: new Map() };
+const NO_RIDERS: Riders = { drivers: [], riders: 0, byStop: new Map() };
 
 export class World {
   private map: GameMap;
@@ -482,7 +483,7 @@ export class World {
   private traffic: TrafficMap | null = null;
   private trafficDirty: boolean = false;
   /** Persisted, and changed only by the dispatcher (through getRails) and by loading. */
-  private rails!: RailMap;
+  private rails!: TileLayer;
   /** Who takes the train; computed with the traffic, and as fresh as it. */
   private riders: Riders = NO_RIDERS;
   private labor: LaborMarketMap | null = null;
@@ -491,7 +492,7 @@ export class World {
   constructor(mapWidth: number, mapHeight: number, opts?: { regenerate?: boolean }) {
     this.map = new GameMap(mapWidth, mapHeight);
     this.structures = new StructureMap(this.map.getWidth(), this.map.getHeight());
-    this.rails = new RailMap(this.map.getWidth(), this.map.getHeight());
+    this.rails = new TileLayer(this.map.getWidth(), this.map.getHeight());
     // Step 1: install a flat terrain so the field is never null.
     // installTerrain must come AFTER this.map is set so map.getWidth/Height() are available.
     this.installTerrain(new Terrain(this.map.getWidth(), this.map.getHeight()));
@@ -751,7 +752,7 @@ export class World {
   }
 
   /** The tracks. Whoever changes them must call markTrafficDirty(). */
-  getRails(): RailMap {
+  getRails(): TileLayer {
     return this.rails;
   }
 

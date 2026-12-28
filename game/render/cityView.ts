@@ -10,10 +10,10 @@
 
 import type { Building } from '../core/Building';
 import type { GameMap } from '../core/Map';
-import type { RailMap } from '../core/railway';
 import { structureFootprintSize, type Structure, type StructureMap } from '../core/StructureMap';
 import { roadHeight, type Terrain } from '../core/Terrain';
 import { TileType, type Tile } from '../core/Tile';
+import type { TileLayer } from '../core/TileLayer';
 import type { World } from '../core/World';
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { screenToTileWithTerrain } from './IsoTransform';
@@ -43,7 +43,7 @@ export interface CityView extends Pick<World, 'isWater' | 'getMilestone' | 'getL
   getTerrain(): TerrainView;
   getMap(): MapView;
   getStructureMap(): Pick<StructureMap, 'getStructure' | 'getStructureAt' | 'iterStructures'>;
-  getRails(): Pick<RailMap, 'has'>;
+  getRails(): Pick<TileLayer, 'has'>;
   getPowerMap(): { isPowered(x: number, y: number): boolean };
   getWaterMap(): { isWatered(x: number, y: number): boolean };
   getTrafficMap(): { getCongestion(x: number, y: number): number };

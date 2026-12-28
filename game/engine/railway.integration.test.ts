@@ -9,10 +9,11 @@ import { GameMap } from '../core/Map';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
 import * as migration from '../core/migrationPace';
 import { createRng } from '../core/prng';
-import { RailMap, railNetworks, railLines, ridersIfJoined, splitRiders } from '../core/railway';
+import { railNetworks, railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { StructureMap } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
+import { TileLayer } from '../core/TileLayer';
 import { TrafficMap } from '../core/TrafficMap';
 import { DAYS_PER_MONTH, HAPPINESS_W_BUDGET, HAPPINESS_W_TRAFFIC, RAIL_FARE, RAIL_UPKEEP, ZONE_GROWTH_INTERVAL, budgetHealthScore } from '../core/World';
 import type { World } from '../core/World';
@@ -324,7 +325,7 @@ describe('joining a random city line by line', () => {
       const { flows } = computeLaborMarket(map, structures, buildings);
       const stations = [...structures.iterStructures()];
       const roads = new TrafficMap(SIZE, SIZE);
-      const measure = (rails: RailMap) => {
+      const measure = (rails: TileLayer) => {
         const { riders, drivers } = splitRiders(rails, stations, flows);
         roads.recompute(map, structures, flows, drivers);
         return { riders, index: roads.getCongestionIndex(), roads: [...roads.getRaw()] };
@@ -335,7 +336,7 @@ describe('joining a random city line by line', () => {
           const j = int(i + 1);
           [links[i], links[j]] = [links[j], links[i]];
         }
-        const rails = new RailMap(SIZE, SIZE);
+        const rails = new TileLayer(SIZE, SIZE);
         const steps = [measure(rails)];
         for (const link of links) {
           for (const [x, y] of link) rails.set(x, y, true);

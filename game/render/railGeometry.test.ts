@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../core/prng';
-import { RailMap, railLines, tracksBeside } from '../core/railway';
+import { railLines, tracksBeside } from '../core/railway';
 import { ORTHOGONAL } from '../core/roadGraph';
 import type { Structure } from '../core/StructureMap';
 import { ELEVATION_HEIGHT, roadHeight, Terrain } from '../core/Terrain';
+import { TileLayer } from '../core/TileLayer';
 import {
   DECK_HALF, deckShapes, gateShapes, hasPillar, layTrack, pillarShapes, plainDeckShapes, pierShapes, platformShapes, trackShadow, type Track, type TrackPoint, type TrackTile,
 } from './railGeometry';
@@ -20,7 +21,7 @@ const station = (id: number, x: number, y: number): Structure => ({
 });
 /** The one line of these tiles. */
 function lay(cells: readonly Cell[], stations: Structure[] = [], terrain = new Terrain(SIZE, SIZE)): Track {
-  const rails = new RailMap(SIZE, SIZE);
+  const rails = new TileLayer(SIZE, SIZE);
   for (const [x, y] of cells) rails.set(x, y, true);
   const lines = railLines(rails, stations);
   expect(lines).toHaveLength(1);
@@ -35,7 +36,7 @@ function hills(random: () => number): Terrain {
 }
 /** A track that wanders until it is shut in or long enough, and never branches. */
 function wander(random: () => number): Cell[] {
-  const rails = new RailMap(SIZE, SIZE);
+  const rails = new TileLayer(SIZE, SIZE);
   const cells: Cell[] = [[2 + Math.floor(random() * 20), 2 + Math.floor(random() * 20)]];
   rails.set(...cells[0], true);
   while (cells.length < 40) {

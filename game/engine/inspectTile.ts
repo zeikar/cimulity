@@ -221,7 +221,7 @@ function stationRail(world: World, { id, type }: Structure): NonNullable<TileInf
   const stations = centralStations(world.getStructureMap().iterStructures());
   return {
     joined: railNetworks(railLines(world.getRails(), stations)).has(id),
-    riders: world.getRiders().byStation.get(id) ?? 0,
+    riders: world.getRiders().byStop.get(id) ?? 0,
     others: stations.length > 1,
   };
 }

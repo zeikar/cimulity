@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { RailMap, railLines } from '../../core/railway';
+import { railLines } from '../../core/railway';
 import type { Structure } from '../../core/StructureMap';
 import { Terrain } from '../../core/Terrain';
+import { TileLayer } from '../../core/TileLayer';
 import { layTrack } from '../railGeometry';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { QuadWriter } from './quadWriter';
@@ -18,7 +19,7 @@ const station = (id: number, x: number, y: number): Structure => ({
   footprint: [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }],
 });
 function run(cells: readonly Cell[], stations: Structure[]): TrainRun | null {
-  const rails = new RailMap(SIZE, SIZE);
+  const rails = new TileLayer(SIZE, SIZE);
   for (const [x, y] of cells) rails.set(x, y, true);
   const [line] = railLines(rails, stations);
   return trainRun(layTrack(line, SIZE, new Terrain(SIZE, SIZE)));
