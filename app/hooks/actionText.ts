@@ -13,6 +13,7 @@ import type { StructureType } from '@/game/core/StructureMap';
 import { BRIDGE_COST, BRIDGE_UPKEEP, FARE, SETTLEMENT_RESERVE, TUNNEL_COST, isDearGround } from '@/game/core/World';
 import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
+import type { Refusal } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, powerText, priceText, standsAlready, tooDear } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 
@@ -206,6 +207,15 @@ const HOME_COLORS: Partial<Record<Tool, string>> = {
   [Tool.ZONE_INDUSTRIAL]: ' Violet: homes lose land value.',
 };
 
+/** What a drag of zones or parks builds: "14 tiles", or "14 of 21 tiles" where some are refused for more than one reason, and else that `reason` for all of them. Tiles that already are what is drawn count nowhere. */
+function dragged({ changes, preview }: ActionPlan): { size: string; reason: string } {
+  const refused = [...preview.refused.values()].filter((refusal) => refusal !== 'same'), n = refused.length;
+  const all = (...kinds: Refusal[]) => refused.every((refusal) => kinds.includes(refusal));
+  const what = all('water') ? 'water' : all('building', 'zone', 'road', 'track') ? 'taken' : null;
+  if (n === 0 || what !== null) return { size: count(changes, 'tile'), reason: n === 0 ? '' : ` ${count(n, 'tile')} ${n === 1 ? 'is' : 'are'} ${what}.` };
+  return { size: `${formatNumber(changes)} of ${count(changes + n, 'tile')}`, reason: '' };
+}
+
 /** What a terrain tool does to the shore. */
 function shoreText({ toWater, toLand }: ActionPlan): string {
   return [[toWater.length, 'water'] as const, [toLand.length, 'land'] as const]
@@ -287,7 +297,8 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
   // The description has the price of one tile on land.
   if (group === 'Road' && (tiles > 1 || bridges > 0 || groundCost > 0 || left !== '')) {
     const over = bridges === 0 ? '' : tiles === 1 ? ' A bridge.' : ` ${formatNumber(bridges)} over water.`;
-    return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}${left}`;
+    // All or nothing: what it leaves out is road already.
+    return `${name}, ${count(changes, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}${left}`;
   }
   // The description has the price of a building or of one tile, but not that of the ground.
   if (groundCost === 0 && left === '' && ((group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
@@ -298,7 +309,8 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
   }
   const tintsNothing = reach !== null && reach.buildings.size + reach.served.size + reach.gains.length + reach.shared.length === 0;
   const colors = tintsNothing || (removed !== '' && groundCost > 0) ? '' : HOME_COLORS[tool] ?? '';
-  return `${name}, ${changes < tiles ? `${formatNumber(changes)} of ` : ''}${count(tiles, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left}${colors}`;
+  const { size, reason } = dragged(plan);
+  return `${name}, ${size}, ${formatNumber(cost)}${earth}.${removed}${left}${reason}${colors}`;
 }
 
 export interface StripText {

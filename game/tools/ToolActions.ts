@@ -51,8 +51,8 @@ const isQuay = (world: World, x: number, y: number) => world.isWater(x, y) && qu
 /** Narrow union of the three placeable zone tile types. */
 type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
 
-/** Why a tile cannot take what the tool would put there. */
-export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | 'shore' | 'no-road' | 'stop' | TrackRefusal;
+/** Why a tile cannot take what the tool would put there. 'same': a park stands on it already. */
+export type Refusal = 'locked' | 'same' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | 'shore' | 'no-road' | 'stop' | TrackRefusal;
 /** Only trackWay (RailTool.ts) gives these: no way for a track, and not one tile, is refused. */
 type TrackRefusal = 'branch' | 'no-way' | 'one-station' | 'lone';
 
@@ -373,7 +373,8 @@ function classifyStructurePlacement(
   for (const { x: cx, y: cy } of cells) {
     const building = map.getBuildings().getBuildingAt(cx, cy);
     if (building !== null && !(takesZones && !contains(building.structureRect, { x: cx, y: cy }))) return 'building';
-    if (structures.getStructureAt(cx, cy) !== null) return 'building';
+    const standing = structures.getStructureAt(cx, cy);
+    if (standing !== null) return type === 'park' && standing.type === 'park' ? 'same' : 'building';
     if (world.getRails().has(cx, cy)) return 'track';
     const { type: ground } = map.getTile(cx, cy)!;
     if (ground === TileType.ROAD) return 'road';

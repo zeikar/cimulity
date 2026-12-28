@@ -7,6 +7,7 @@ import { executeClick, executeDrag, planAction } from '@/game/engine';
 import type { ActionPlan } from '@/game/engine';
 import type { Reach } from '@/game/core/reach';
 import { Tool } from '@/game/tools';
+import type { Refusal } from '@/game/tools';
 import { lockedToolMessage } from './milestoneStatus';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
@@ -23,6 +24,9 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
 }
 
 const strip = (p: ActionPlan) => stripText(p.tool, NEW, p, null);
+
+/** The preview of a drag that leaves out a tile for each of `reasons`. */
+const without = (...reasons: Refusal[]): Pick<ActionPlan, 'preview'> => ({ preview: { ...plan(Tool.PARK).preview, refused: new Map(reasons.map((reason, x) => [{ x, y: 0 }, reason])) } });
 
 describe('stripText', () => {
   it('has nothing to say about Select', () => {
@@ -146,20 +150,26 @@ describe('stripText', () => {
 
   it.each([
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 12, cost: 60 }), 'Residential, 12 tiles, 60.'],
-    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 of 12 tiles, 45.'],
+    // The rest is residential land already.
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45 }), 'Residential, 9 tiles, 45.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, ...without('water', 'water', 'road') }), 'Residential, 9 of 12 tiles, 45.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 16, changes: 9, cost: 45, ...without('water', 'water', 'road') }), 'Residential, 9 of 12 tiles, 45.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 16, changes: 9, cost: 45, ...without(...Array<Refusal>(7).fill('water')) }), 'Residential, 9 tiles, 45. 7 tiles are water.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 16, changes: 9, cost: 45, ...without('building', 'road', 'track') }), 'Residential, 9 tiles, 45. 3 tiles are taken.'],
+    [plan(Tool.ZONE_COMMERCIAL, { tiles: 1000, changes: 700, cost: 3500, removes: ['residential'], ...without(...Array<Refusal>(300).fill('road')) }), 'Commercial, 700 tiles, 3,500. Removes 1 residential building. 300 tiles are taken. Blue: homes gain land value.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 tiles, 45. 1 slope stays empty.'],
     [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 tiles, 40. Removes 1 residential building. 3 slopes stay empty.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200, then 240 a month.'],
-    [plan(Tool.ROAD, { tiles: 12, changes: 10, cost: 460, bridges: 4 }), 'Road, 10 of 12 tiles, 460, then 52 a month. 4 over water.'],
+    [plan(Tool.ROAD, { tiles: 12, changes: 10, cost: 460, bridges: 4 }), 'Road, 10 tiles, 460, then 52 a month. 4 over water.'],
     [plan(Tool.ROAD, { cost: 100, bridges: 1 }), 'Road, 1 tile, 100, then 10 a month. A bridge.'],
-    [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500 }), 'Park, 5 of 6 tiles, 500.'],
+    [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500, ...without('zone') }), 'Park, 5 tiles, 500. 1 tile is taken.'],
     [plan(Tool.TERRAIN_UP, { changes: 9, cost: 180 }), 'Raise 20 a tile that changes. Lifts the ground one step. Here: 9 tiles, 180.'],
     [plan(Tool.TERRAIN_DOWN, { changes: 1, cost: 20 }), 'Lower 20 a tile that changes. Digs the ground one step; at sea level it becomes water. Here: 1 tile, 20.'],
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 29, cost: 580 }), 'Level, 29 tiles change, 580.'],
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 1, cost: 20 }), 'Level, 1 tile changes, 20.'],
     [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: ['residential'] }), 'Commercial, 1 tile, 5. Removes 1 residential building. Blue: homes gain land value.'],
-    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000 }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Violet: homes lose land value.'],
-    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, removes: ['residential'] }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Removes 1 residential building.'],
+    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, ...without(...Array<Refusal>(12).fill('road'), 'water') }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Violet: homes lose land value.'],
+    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, removes: ['residential'], ...without(...Array<Refusal>(12).fill('road'), 'water') }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Removes 1 residential building.'],
     [plan(Tool.BULLDOZE, { cost: 2, removes: ['police_station'] }), 'Bulldoze costs 2. Removes Police.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: ['residential', 'park'] }), 'Bulldoze costs 12. Removes 2 buildings.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
@@ -301,6 +311,26 @@ describe('stripText', () => {
     for (const reason of ['off-map', 'building', 'zone', 'road', 'water', 'slope'] as const) expect(strip(plan(Tool.PARK, { reason, changes: 0 }))?.tone).toBe('bad');
   });
 
+  it('counts what a drag builds, and names what is in its way but not what stands there already', () => {
+    const world = new World(24, 24, { regenerate: false });
+    world.setMilestone(2);
+    world.setMoney(1_000_000);
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 0, y: 20 }, world);
+    const drag = (tool: Tool, [x, y]: number[], [toX, toY]: number[]) => strip(planAction(tool, { x, y }, { x: toX, y: toY }, world))?.text;
+    // Out of a street that lies.
+    expect(drag(Tool.ROAD, [0, 5], [5, 5])).toBe('Road, 5 tiles, 50, then 10 a month.');
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 1, y: 6 }, { x: 4, y: 7 }, world);
+    expect(drag(Tool.ZONE_RESIDENTIAL, [1, 6], [4, 8])).toBe('Residential, 4 tiles, 20.');
+    expect(drag(Tool.ZONE_RESIDENTIAL, [0, 6], [4, 8])).toBe('Residential, 4 tiles, 20. 3 tiles are taken.');
+    executeDrag(Tool.PARK, { x: 8, y: 6 }, { x: 10, y: 6 }, world);
+    expect(drag(Tool.PARK, [8, 6], [12, 6])).toBe('Park, 2 tiles, 200.');
+    expect(drag(Tool.ZONE_RESIDENTIAL, [8, 6], [12, 7])).toBe('Residential, 7 tiles, 35. 3 tiles are taken.');
+    expect(drag(Tool.PARK, [4, 6], [10, 6])).toBe('Park, 3 tiles, 300. 1 tile is taken.');
+    for (const vx of [15, 16]) for (const vy of [6, 7]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
+    const wet = [14, 15, 16].flatMap((x) => [5, 6, 7].map((y) => world.isWater(x, y))).filter(Boolean).length;
+    expect(drag(Tool.ZONE_RESIDENTIAL, [14, 5], [16, 9])).toBe(`Residential, ${15 - wet} tiles, ${5 * (15 - wet)}. ${wet} tiles are water.`);
+  });
+
   it('says in amber that no road touches a building that works only through one, and still places it', () => {
     const world = new World(12, 12, { regenerate: false });
     world.setMilestone(5);
@@ -328,7 +358,7 @@ describe('stripText', () => {
     [Tool.WATER_TOWER, { cost: 800, offRoad: true }, 'Water Tower 800, then 160 a month. This leaves 200. No road touches it here.'],
     [Tool.PARK, { cost: 100 }, 'Park, 1 tile, 100. This leaves 200.'],
     [Tool.ROAD, { cost: 10 }, 'Road, 1 tile, 10, then 2 a month. This leaves 200.'],
-    [Tool.ROAD, { cost: 1100, tiles: 23, changes: 11, bridges: 11 }, 'Road, 11 of 23 tiles, 1,100, then 110 a month. 11 over water. This leaves 200.'],
+    [Tool.ROAD, { cost: 1100, tiles: 23, changes: 11, bridges: 11 }, 'Road, 11 tiles, 1,100, then 110 a month. 11 over water. This leaves 200.'],
     [Tool.PARK, { cost: 420, groundCost: 120, tiles: 6, changes: 3, sloped: 3 }, 'Park, 3 tiles, 420 (120 for the ground). This leaves 200. 3 slopes stay empty.'],
     [Tool.CENTRAL_STATION, { cost: 12_000, rail: { more: 640, joins: true } }, 'Central Station 12,000, then 600 a month. This leaves 200.'],
   ])('says in amber what the last money leaves: %s %j', (tool, fields, text) => {

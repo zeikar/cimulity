@@ -560,7 +560,7 @@ function whyNoCommands(tool: Tool, tiles: readonly TileCoord[], refusals: readon
   const refusal = refusals[0] ?? null;
   // Zones and parks go around these, so "bulldoze it first" would be bad advice where ground further along the path is hilly or wet,
   // or for a park zoned, and on a block that has them already.
-  if (tool !== Tool.ROAD && (refusal === 'road' || refusal === 'building' || refusal === 'track')) {
+  if (tool !== Tool.ROAD && (refusal === 'same' || refusal === 'road' || refusal === 'building' || refusal === 'track')) {
     const has = tiles.some(({ x, y }) => {
       const { type } = map.getTile(x, y)!;
       return (isZoneType(type) || type === TileType.PARK) && String(type) === tool;
