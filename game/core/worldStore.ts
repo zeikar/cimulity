@@ -126,7 +126,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  *          getLaborMarket, markLaborDirty, recomputeLaborIfDirty, recomputeLabor,
  *          getEmployed, getUnemployed, getJobsCapacity,
  *          getServiceFundingPerMille, setServiceFundingPerMille, monthlyTaxIncome, monthlyUpkeep,
- *          getMilestone, setMilestone, getTaxRate, getRails, getBusStops,
+ *          getMilestone, setMilestone, getTaxRate, getRails, getBusStops, getEntrances,
  *          getStructureMap
  *   GameMap: getBuildings, setTileAndReconcile
  *   BuildingMap: getBuildingAt, getBuilding, iterBuildings, getAllBuildings,
@@ -167,6 +167,8 @@ function hasCurrentWorldApi(world: World): boolean {
   if (typeof world.getRails !== 'function') return false;
   // Bus API: likewise.
   if (typeof world.getBusStops !== 'function') return false;
+  // Subway API: likewise.
+  if (typeof world.getEntrances !== 'function') return false;
   // GameMap (added in Task 10): atomic tile/building reconcile + buildings access.
   if (typeof world.getMap !== 'function') return false;
   const map = world.getMap();

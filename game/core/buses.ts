@@ -141,7 +141,7 @@ export function busForecast(world: World, x: number, y: number): BusForecast {
   if (world.getBusStops().count() === 0) return { kind: 'first', more: 0 };
   const { others, usable, networks } = busNetworkAt(world, x, y);
   if (others.length === 0) return { kind: 'far', more: 0 };
-  const after = splitBus(networks, world.getRiders().drivers, world.getMap().getWidth(), world.getTrafficMap().getUnrelieved());
+  const after = splitBus(networks, world.getSubwayRiders().drivers, world.getMap().getWidth(), world.getTrafficMap().getUnrelieved());
   const more = after.riders - world.getBuses().riders;
   return { kind: more > 0 || usable ? 'joined' : 'near', more };
 }

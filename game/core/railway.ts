@@ -89,7 +89,7 @@ export function railNetworks(lines: readonly RailLine[]): Map<number, number> {
 /** Whoever lives and works in reach of two joined stations takes the train, however near to each other these are. */
 const RIDE: RideRule = { walk: CENTRAL_STATION_RADIUS, ride: 0, share: () => 1 };
 
-const asStop = ({ id, type, anchor }: Structure): Stop => ({ id, ...anchor, ...structureFootprintSize(type) });
+export const asStop = ({ id, type, anchor }: Structure): Stop => ({ id, ...anchor, ...structureFootprintSize(type) });
 
 /** Who takes the train on these tracks. `stations` are the central stations of the city. */
 export function splitRiders(rails: TileLayer, stations: readonly Structure[], flows: readonly CommuteFlow[]): Riders {

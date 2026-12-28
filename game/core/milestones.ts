@@ -62,6 +62,9 @@ export const BUS_FROM = 2;
 /** Index of the tier from which services reach further; see World.serviceRange. */
 export const METROPOLIS = 4;
 
+/** Index of the tier from which subway entrances can be placed. Not in `unlocks` for the same reason as the tracks. */
+export const SUBWAY_FROM = METROPOLIS;
+
 /**
  * Village at 60: enough tax to carry the plant and all five services. Those five unlock
  * together because growth past level 1 needs every one of them, so splitting them would

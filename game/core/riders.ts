@@ -5,6 +5,8 @@ import type { CommuteFlow } from './laborMarket';
 
 export interface Stop extends Rect {
   readonly id: number;
+  /** Tiles that people walk to it; without it those of the rule. */
+  readonly walk?: number;
 }
 
 export interface Riders {
@@ -16,7 +18,7 @@ export interface Riders {
 }
 
 export interface RideRule {
-  /** Tiles from the home or the job to its stop. */
+  /** Tiles from the home or the job to its stop, unless the stop has its own. */
   readonly walk: number;
   /** Tiles between the two stops: a shorter ride is no ride. */
   readonly ride: number;
@@ -25,7 +27,7 @@ export interface RideRule {
 }
 
 /** Chebyshev distance between the nearest cells of two rectangles. */
-const distance = (a: Rect, b: Rect) => Math.max(b.x - (a.x + a.w - 1), a.x - (b.x + b.w - 1), b.y - (a.y + a.h - 1), a.y - (b.y + b.h - 1), 0);
+export const distance = (a: Rect, b: Rect) => Math.max(b.x - (a.x + a.w - 1), a.x - (b.x + b.w - 1), b.y - (a.y + a.h - 1), a.y - (b.y + b.h - 1), 0);
 
 /**
  * A commute rides if some pair of stops serves it: both in one network, the one in reach of the home and nearer to it
@@ -40,7 +42,7 @@ export function splitFlows(stops: readonly Stop[], networks: ReadonlyMap<number,
     let found = known.get(cell);
     if (found === undefined) {
       const node = { x: cell % width, y: Math.floor(cell / width), w: 1, h: 1 };
-      found = { node, near: joined.map((stop) => ({ stop, walk: distance(stop, node) })).filter(({ walk }) => walk <= rule.walk) };
+      found = { node, near: joined.map((stop) => ({ stop, walk: distance(stop, node) })).filter(({ stop, walk }) => walk <= (stop.walk ?? rule.walk)) };
       known.set(cell, found);
     }
     return found;

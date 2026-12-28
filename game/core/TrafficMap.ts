@@ -23,7 +23,7 @@ export class TrafficMap {
   private readonly width: number;
   private readonly height: number;
   private readonly congestion: Uint8Array;
-  /** The congestion if nobody took a bus or a train, with what central stations take off it. */
+  /** The congestion if nobody took a bus, the subway or a train, with what central stations take off it. */
   private readonly unrelieved: Uint8Array;
   /** The sum of `unrelieved`; 0 while nobody rides. */
   private sumWithoutRiders = 0;
@@ -89,7 +89,7 @@ export class TrafficMap {
    * under-weights tiles already saturated at 255. O(width·height); intended to be
    * called once per happiness recompute, not per frame.
    *
-   * Who takes a bus or a train counts as a person who meets no traffic: the mean is taken over the sum without riders.
+   * Who takes a bus, the subway or a train counts as a person who meets no traffic: the mean is taken over the sum without riders.
    * Over the drivers alone the index could rise when a railway empties the quiet roads.
    */
   getCongestionIndex(): number {
@@ -108,7 +108,7 @@ export class TrafficMap {
     return this.congestion;
   }
 
-  /** The congestion if nobody took a bus or a train, by reference like getRaw(). */
+  /** The congestion if nobody took a bus, the subway or a train, by reference like getRaw(). */
   getUnrelieved(): Uint8Array {
     return this.unrelieved;
   }

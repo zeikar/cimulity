@@ -37,8 +37,8 @@ import { canCarryTrack, wouldBranch } from './railway';
  *
  * `tx` (the tax rates) came later without a bump, and that is no migration: there is no old format and no second
  * code path. A save without it means Normal, now and later, and a city on Normal is still written without it.
- * `rl` (the tracks) and `bs` (the bus stops) came the same way: a save without one has none, and a city without any is
- * written without it.
+ * `rl` (the tracks), `bs` (the bus stops) and `se` (the subway entrances) came the same way: a save without one has none,
+ * and a city without any is written without it.
  */
 export const WORLD_SAVE_VERSION = 21;
 
@@ -163,6 +163,7 @@ export function serializeWorld(world: World): string {
     tx: tx.some((rate) => rate !== 'normal') ? tx : undefined,
     rl: world.getRails().count() > 0 ? world.getRails().cells() : undefined,
     bs: world.getBusStops().count() > 0 ? world.getBusStops().cells() : undefined,
+    se: world.getEntrances().count() > 0 ? world.getEntrances().cells() : undefined,
     b,
     s,
     terrain: world.getTerrain().toJSON(),
@@ -183,6 +184,7 @@ interface WorldSaveData {
   tx?: unknown; // [tax rate in force, tax rate chosen for next month] (see taxes.ts); absent when both are normal
   rl?: unknown; // cell indices (y * w + x) of the tiles with a track, ascending; absent without any
   bs?: unknown; // the same of the tiles with a bus stop
+  se?: unknown; // the same of the tiles with a subway entrance
   b: unknown[];
   s: unknown[];
   terrain: unknown;
@@ -569,11 +571,13 @@ export function deserializeWorldInto(world: World, json: string): boolean {
       if (canCarryTrack(data.t[cell]) && !wouldBranch(rails, x, y)) rails.set(x, y, true);
     }
   }
-  if (Array.isArray(data.bs)) {
-    for (const cell of data.bs.filter(isCell)) {
+  // The stops first: a tile has one or an entrance, never both.
+  for (const [cells, layer] of [[data.bs, world.getBusStops()], [data.se, world.getEntrances()]] as const) {
+    if (!Array.isArray(cells)) continue;
+    for (const cell of cells.filter(isCell)) {
       const x = cell % w;
       const y = Math.floor(cell / w);
-      if (canCarryStop(map, isWater, x, y)) world.getBusStops().set(x, y, true);
+      if (canCarryStop(map, isWater, x, y) && !world.getBusStops().has(x, y)) layer.set(x, y, true);
     }
   }
 

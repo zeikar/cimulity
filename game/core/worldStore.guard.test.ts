@@ -102,6 +102,7 @@ function makeFullApiStub() {
     getTaxRate: () => 'normal',
     getRails: () => null,
     getBusStops: () => null,
+    getEntrances: () => null,
     getMap: () => ({
       getBuildings: () => ({
         getBuildingAt: () => null,
@@ -217,7 +218,7 @@ describe('getWorld — sentinel: stub missing getServiceCoverageMap → fresh Wo
 });
 
 describe('getWorld — a stub without a method added later → fresh World', () => {
-  it.each(['getTaxRate', 'getRails', 'getBusStops'] as const)('keeps the full stub and discards it once %s is gone', (method) => {
+  it.each(['getTaxRate', 'getRails', 'getBusStops', 'getEntrances'] as const)('keeps the full stub and discards it once %s is gone', (method) => {
     const stub = makeFullApiStub();
     const stash = globalThis as unknown as { __cimulityWorld: unknown; __cimulityWorldGuard: string };
     stash.__cimulityWorld = stub;

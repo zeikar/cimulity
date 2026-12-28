@@ -572,6 +572,53 @@ describe('v21 serialization', () => {
     });
   });
 
+  describe('the subway entrances', () => {
+    /** Row 0 is a road, on a bridge from 3 to 4, with a bus stop at 1 and an entrance at each of these. */
+    function land(...entrances: number[]): World {
+      const world = new World(8, 6, { regenerate: false });
+      for (let x = 0; x < 8; x++) world.getMap().setTile(x, 0, createTile(x, 0, TileType.ROAD));
+      world.getTerrain().unsafeSetVertexHeight(4, 0, 0);
+      world.getBusStops().set(1, 0, true);
+      for (const x of entrances) world.getEntrances().set(x, 0, true);
+      return world;
+    }
+    /** What a save with this `se` leaves of the entrances. The world had one of its own before. */
+    function load(se: unknown): number[] {
+      const loaded = land(6);
+      expect(deserializeWorldInto(loaded, JSON.stringify({ ...JSON.parse(serializeWorld(land())), se }))).toBe(true);
+      expect(loaded.getBusStops().cells()).toEqual([1]);
+      return loaded.getEntrances().cells();
+    }
+
+    it('are absent from a save without any, and such a save of this version loads with none', () => {
+      const saved = JSON.parse(serializeWorld(land()));
+      expect(saved).toMatchObject({ v: 21 });
+      expect(saved).not.toHaveProperty('se');
+      expect(load(undefined)).toEqual([]);
+    });
+
+    it('come back as they were, also under a track', () => {
+      const world = land(7, 0, 2);
+      world.getRails().set(2, 0, true);
+      const text = serializeWorld(world);
+      expect(JSON.parse(text).se).toEqual([0, 2, 7]);
+      const loaded = land(6);
+      expect(deserializeWorldInto(loaded, text)).toBe(true);
+      expect(serializeWorld(loaded)).toBe(text);
+    });
+
+    it.each<[string, unknown]>([
+      ['text', '5'], ['negative', -1], ['a fraction', 1.5], ['past the map', 48], ['null', null], ['a list', [5]],
+      ['grass', 9], ['a bridge', 4], ['a bus stop', 1], ['there twice', 2],
+    ])('lose a cell that is %s, and only that one', (_, bad) => {
+      expect(load([2, bad, 5])).toEqual([2, 5]);
+    });
+
+    it.each(['1', 1, null, {}, true])('are none when the field is damaged, and the city still loads: %j', (se) => {
+      expect(load(se)).toEqual([]);
+    });
+  });
+
   it('rejects v18 to v20 saves (only v21 is native)', () => {
     const obj = JSON.parse(serializeWorld(new World(4, 4, { regenerate: false })));
     obj.v = 18;
