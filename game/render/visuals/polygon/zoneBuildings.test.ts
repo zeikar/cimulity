@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { landAllowance } from '@/game/core/landAllowance';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, OFFICE_GLASSES, SHIP_HULL, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
+import { BINS, CLAY, COPPER, CROWN_LIGHT, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, OFFICE_GLASSES, SHIP_HULL, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
 import { LAMPLIGHTS } from '../style/daylight';
 import { LOOKS } from '../style/seasons';
 import { CREAM, LEAF, METAL_DARK, POOL, WHITE } from '../style/sharedColors';
@@ -222,8 +222,8 @@ describe('the signature tower of each quarter', () => {
   const outline = (l: Partial<ZoneLook>) => JSON.stringify(tower(l).shapes.map(({ points }) => points));
 
   it('has a drawing of its own, and the same colours in every look', () => {
-    /** Copper on the crown, shrubs on the terraces, tiles on the campanile, and the blue hull of the liner. */
-    const marks = [[COPPER], [LEAF.light], [HOME_ROOFS[2][0]], [SHIP_HULL]];
+    /** Copper on the crown, shrubs on the terraces, clay on the jar, and the blue hull of the liner. */
+    const marks = [[COPPER], [LEAF.light], [CLAY], [SHIP_HULL]];
     for (const [w, h] of SIZES) {
       expect(new Set(numbers(QUARTERS).map((quarter) => outline({ quarter, w, h }))).size).toBe(QUARTERS);
       for (const quarter of numbers(QUARTERS)) for (const variant of numbers(LOOK_VARIANTS)) {
@@ -262,6 +262,18 @@ describe('the signature tower of each quarter', () => {
     const lit = (condition: Condition) => tower({ quarter: 0, condition, w: 2 }).shapes.filter((shape) => shape.lit && golds.includes(shape.color)).length;
     expect(lit('normal')).toBe(2);
     expect(lit('unpowered')).toBe(0);
+  });
+
+  it('the mouth of the jar shines at night and not without power, and no snow lies on its shoulder', () => {
+    const jar = (l: Partial<ZoneLook>) => tower({ quarter: 2, ...l }).shapes;
+    const mouth = (shapes: readonly Shape[]) => shapes.filter(({ color, lit, points }) => lit && color === CROWN_LIGHT && points.length === 16).length;
+    expect([mouth(jar({ w: 2 })), mouth(jar({ w: 2, condition: 'unpowered' }))]).toEqual([1, 0]);
+    for (const [w, h] of SIZES.slice(0, 4)) {
+      const { shapes, top } = tower({ quarter: 2, w, h });
+      const highest = Math.min(...shapes.flatMap(({ points }) => points.map(({ y }) => y)));
+      const onShoulder = shapes.filter(({ snow, points }) => snow !== undefined && points.every(({ y }) => y < highest + top * 0.4 && y > highest + top * 0.14));
+      expect(onShoulder.length, `${w}x${h}`).toBe(0);
+    }
   });
 
   it('losing power changes colours, never the shape', () => {

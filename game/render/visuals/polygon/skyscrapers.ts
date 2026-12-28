@@ -1,6 +1,6 @@
 /** Recipes for skyscrapers, the shops and offices at High density: four forms in the colours of any quarter, and a signature tower for each quarter. Pure. */
 
-import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type RoundSection, type Wall } from './buildingKit';
+import { CIRCLE_X, both, hash01, inset, mix, type Axis, type BuildingKit, type RoundSection, type Wall } from './buildingKit';
 import type { FracRect, Point } from './massingGeometry';
 import { BRONZE_WALL, MAST, SHOP_FLOOR, floors, glassOf, glassRoof, lowWing, roundGlass, shopFront, styleOf, type Style } from './offices';
 import { longAxis, onAxis, onCircle, parapet, rectOnAxis, type Span } from './recipeParts';
@@ -9,7 +9,7 @@ import { archOn, between, crownLight, floorOf, lightAt, shafts } from './towerPa
 import { giantSkyscraper } from './skyscrapersGiant';
 import { largeSkyscraper } from './skyscrapersLarge';
 import { FORMS, LARGE_FORMS, skyscraperClass, type ZoneLook } from './zoneLooks';
-import { COPPER, CROWN_LIGHT, DECK, GLASSES, HOME_ROOFS, LANDMARK, SHIP_HULL, SIGNS } from '../style/buildingColors';
+import { CLAY, COPPER, CROWN_LIGHT, DECK, GLASSES, LANDMARK, SHIP_HULL, SIGNS } from '../style/buildingColors';
 import { LAWN, LEAF, METAL_DARK, WHITE } from '../style/sharedColors';
 import { LIGHT, glassInShade, inShade, ink } from '../style/tone';
 
@@ -127,10 +127,8 @@ const TOWERS: readonly Tower[] = [
 // ---- the signature tower of each quarter, in colours of its own ----
 
 const GOLD = LANDMARK.gold;
-const BRICK = 0xdf8f66;
 /** Of the shaft of brick: bronze ones would vanish in it by day. */
 const BRICK_PANES = { darkGlass: 0xb06f4a, lit: 0xf7bc89 };
-const TILES = HOME_ROOFS[2][0];
 
 const SIGNATURES: readonly Tower[] = [
   // Old brick: a stepped shaft, a high round gable on each side, and a round lantern where their roofs meet.
@@ -179,30 +177,10 @@ const SIGNATURES: readonly Tower[] = [
       z = to;
     });
   },
-  // Terracotta: a campanile, with light in the arches at the top.
+  // Terracotta: a jar of clay as high as a tower, with two handles, and light in its mouth.
   (k, r, z0, top) => {
-    const min = widthOf(r);
-    const [cx, cy] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
-    const at = (half: number): FracRect => ({ x0: cx - half * min, y0: cy - half * min, x1: cx + half * min, y1: cy + half * min });
-    // Never so high that a low one would have no shaft.
-    const eave = Math.round(top - Math.min(min * 44, (top - z0) * 0.26));
-    const shaft = Math.round(eave - 10 - Math.min(min * 20, (top - z0) * 0.1));
-    for (const w of both(k.box(at(0.48), z0, shaft - z0, BRICK, BRICK))) shafts(k, w, glassOf(TEAL), 5, 10, 1);
-    k.prop(at(0.54), shaft, 3, WHITE, WHITE);
-    const height = eave - shaft - 3;
-    const count = Math.max(2, Math.round(min * 3.2));
-    for (const w of both(k.box(at(0.47), shaft + 3, height, WHITE, WHITE))) for (let i = 0; i < count; i++) {
-      const [u, half] = [0.5 + (i - (count - 1) / 2) * (0.84 / count), 0.3 / count];
-      const rise = half * w.tiles * 40;
-      const spring = height - 4.5 - rise;
-      k.poly(archOn(w, u - half, u + half, 0, spring, rise), inShade(BRICK, w.shade * 0.7));
-      // The light is farther in than the wall.
-      const inwards = wallPx(w, w.side === 'SW' ? 1.4 : -1.4);
-      crownLight(k, w, archOn(w, u - half + Math.max(0, inwards), u + half + Math.min(0, inwards), 0, spring - 1, rise - 0.4));
-    }
-    k.prop(at(0.55), eave - 2, 3, WHITE, WHITE);
-    tiledPyramid(k, at(0.52), eave + 1, top);
-    k.round(cx, cy, [[top - 1, 0.03, GOLD], [top + 10, 0.008, 0]], GOLD, 4);
+    const [x, y] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+    jar(k, x, y, widthOf(r) * 0.56, z0, top);
   },
   // Harbour: an ocean liner as high as a tower, with a round bow, decks that step back at the stern, and a funnel.
   (k, r, z0, top, axis) => {
@@ -244,7 +222,7 @@ function gables(k: BuildingKit, r: FracRect, foot: number, spring: number, rise:
     k.poly(rim, inShade(COPPER, w.shade));
     k.line(rim.slice(1, -1), ink(COPPER), 1.4);
     k.shining(() => k.poly(archOn(w, 0.07, 0.93, 0, h, rise * 0.87), inShade(GOLD, w.shade)));
-    k.poly(archOn(w, 0.12, 0.88, 0, h, rise * 0.78), inShade(BRICK, w.shade));
+    k.poly(archOn(w, 0.12, 0.88, 0, h, rise * 0.78), inShade(CLAY, w.shade));
     for (const [u, high] of [[0.26, 0.3], [0.5, 0.52], [0.74, 0.3]]) crownLight(k, w, archOn(w, u - 0.09, u + 0.09, 2, h + rise * high - w.tiles * 3.4, w.tiles * 3.4));
   }
 }
@@ -261,20 +239,6 @@ function bands(k: BuildingKit, w: Wall, height: number, row: number): void {
   }
 }
 
-/** A pointed roof with rows of tiles. */
-function tiledPyramid(k: BuildingKit, r: FracRect, z: number, top: number): void {
-  k.hip(r, z, top - z, TILES);
-  const [x, y, half] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, (r.x1 - r.x0) / 2 + 0.04];
-  const at = (part: number, dx: number, dy: number): Point => k.point(x + dx * half * part, y + dy * half * part, z + (top - z) * (1 - part));
-  for (const part of [0.25, 0.5, 0.75]) {
-    k.line([at(part, -1, 1), at(part, 1, 1)], inShade(TILES, 0.68));
-    k.line([at(part, 1, 1), at(part, 1, -1)], inShade(TILES, 0.8));
-  }
-  // Over the rows.
-  k.snow([at(0, 0, 0), at(1, -1, 1), at(1, 1, 1)], LIGHT.slopeSW);
-  k.snow([at(0, 0, 0), at(1, 1, 1), at(1, 1, -1)], 1);
-}
-
 /** Shrubs along the top of a wall. */
 function hedge(k: BuildingKit, w: Wall): void {
   const n = Math.max(2, Math.round((w.tiles * 32) / 6));
@@ -288,6 +252,68 @@ function hedge(k: BuildingKit, w: Wall): void {
     k.poly(tuft(-1, r * 0.7), LEAF.light);
     k.snowOnPlant(tuft(0, r), LEAF.light);
   }
+}
+
+/** Outline of the jar: part of its height, and part of its greatest radius there. In steps so small that `round` takes none on the shoulder for a roof: rings of snow would look like stripes. */
+const JAR = [[0, 0.64], [0.015, 0.64], [0.04, 0.5], [0.12, 0.64], [0.24, 0.82], [0.36, 0.94], [0.48, 1], [0.58, 0.99], [0.635, 0.93], [0.665, 0.87], [0.69, 0.79], [0.712, 0.71], [0.734, 0.63], [0.756, 0.55], [0.78, 0.46], [0.82, 0.38], [0.92, 0.36]] as const;
+
+function jar(k: BuildingKit, x: number, y: number, radius: number, z0: number, top: number): void {
+  const zOf = (part: number): number => z0 + (top - z0) * part;
+  const at = (turn: number, part: number): Point => {
+    const i = Math.max(1, JAR.findIndex(([high]) => high >= part));
+    const [[low, from], [high, to]] = [JAR[i - 1], JAR[i]];
+    return onCircle(x, y, radius * (from + ((to - from) * (part - low)) / (high - low)))(turn, zOf(part));
+  };
+  // To the left and the right on the screen, so that it has both from every side of the city.
+  for (const side of [-1, 1]) handle(k, k.point(x, y, 0), side * radius * CIRCLE_X, zOf);
+  // White where it stands and where it is painted.
+  k.round(x, y, JAR.map(([part, r], i) => [zOf(part), r * radius, i < 2 || part === 0.58 ? WHITE : CLAY]), CLAY, 10);
+  const [glass, lit] = [TEAL[1], TEAL[2]];
+  const count = Math.max(4, Math.round(radius * 11));
+  const [foot, head] = [0.085, 0.56];
+  const rows = Math.round((zOf(head) - zOf(foot)) / 12.5);
+  const step = (head - foot) / rows;
+  for (let i = 0; i < count; i++) {
+    const [left, right] = [1 - (i + 0.17) / count, 1 - (i + 0.83) / count];
+    const middle = (left + right) / 2;
+    const light = lightAt(Math.PI * (middle - 0.25));
+    for (let row = 0; row < rows; row++) {
+      const [low, high] = [foot + step * (row + 0.06), foot + step * (row + 0.94)];
+      const roll = hash01(k.seed, 46, i, row);
+      // The uppermost ones have round heads.
+      const spring = row === rows - 1 ? high - step * 0.4 : high;
+      const arch = spring < high ? [0.3, 0.5, 0.7].map((part) => at(left + (right - left) * part, high - (part === 0.5 ? 0 : step * 0.08))) : [];
+      k.glassPoly([at(left, spring), ...arch, at(right, spring), at(right, low), at(left, low)], glassInShade(mix(glass, lit, roll < 0.2 ? 0.45 : 0), light), light, roll, k.hasLamp(roll));
+    }
+    // In the white band one for each window below it, and a lit one in the neck for every other.
+    k.shining(() => k.glassPoly([at(middle, 0.628), at(right, 0.608), at(middle, 0.588), at(left, 0.608)], inShade(CROWN_LIGHT, light), light));
+  }
+  const slits = Math.max(3, Math.round(count / 2));
+  for (let i = 0; i < slits; i++) {
+    const [left, right] = [1 - (i + 0.25) / slits, 1 - (i + 0.75) / slits];
+    const light = lightAt(Math.PI * ((left + right) / 2 - 0.25));
+    k.shining(() => k.glassPoly([at(left, 0.895), at((left + right) / 2, 0.908), at(right, 0.895), at(right, 0.825), at(left, 0.825)], inShade(CROWN_LIGHT, light), light));
+  }
+  k.shining(() => k.round(x, y, [[zOf(0.918), radius * 0.42, GOLD], [zOf(0.945), radius * 0.55, GOLD], [top, radius * 0.6, 0]], GOLD, 9));
+  const mouth = onCircle(x, y, radius * 0.46);
+  k.shining(() => k.glassPoly(Array.from({ length: 16 }, (_, i) => mouth(i / 8, top)), CROWN_LIGHT));
+  const belly = radius * 0.94;
+  k.mass({ x0: x - belly, y0: y - belly, x1: x + belly, y1: y + belly }, top, belly);
+}
+
+/** From the shoulder of the jar to its neck; `px` is its greatest half width on the screen, below 0 for the left one. */
+function handle(k: BuildingKit, c: Point, px: number, zOf: (part: number) => number): void {
+  const half = Math.max(1.4, Math.abs(px) * 0.075);
+  const at = (t: number): Point => {
+    const out = Math.sin(Math.PI * t);
+    return { x: c.x + px * (0.8 - 0.46 * t + 0.52 * out ** 0.8), y: c.y - zOf(0.67 + 0.22 * t + 0.025 * out) };
+  };
+  const edge = (side: 1 | -1): Point[] => Array.from({ length: 11 }, (_, i) => {
+    const [p, a, b] = [at(i / 10), at(Math.max(0, i / 10 - 0.02)), at(Math.min(1, i / 10 + 0.02))];
+    const part = (side * half) / Math.hypot(b.x - a.x, b.y - a.y);
+    return { x: p.x + (b.y - a.y) * part, y: p.y - (b.x - a.x) * part };
+  });
+  k.poly([...edge(1), ...edge(-1).reverse()], inShade(CLAY, px < 0 ? LIGHT.left : LIGHT.right), true);
 }
 
 /** Some floors of the liner, from the stern to a bow as round as the ship is wide. The lowest ones, `row` 0, are its blue hull with portholes, and the highest one is lit. */
