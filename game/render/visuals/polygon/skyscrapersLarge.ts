@@ -373,7 +373,8 @@ const LARGE: readonly Large[] = [
       const count = Math.round((rim - PODIUM) / 13);
       const heights = Array.from({ length: count + 1 }, (_, i) => PODIUM + ((rim - PODIUM) * i) / count);
       const arc = (z: number): Point[] => Array.from({ length: 11 }, (_, i) => at(1 - i / 10, z));
-      k.poly([...heights.map((z) => at(1, z)).reverse(), ...arc(PODIUM), ...heights.map((z) => at(0, z)), ...arc(rim).reverse()], WHITE);
+      // Up under the feet of the petals, which have other corners: what is behind the tower would show through between them.
+      k.poly([...heights.map((z) => at(1, z)).reverse(), ...arc(PODIUM), ...heights.map((z) => at(0, z)), ...arc(rim + 2).reverse()], WHITE);
       const floorsOf = (z0: number, z1: number, levels: number, row: number, cellsAt: (up: number) => readonly (readonly [number, number])[]): void => {
         for (let level = 0; level < levels; level++) {
           const [from, to] = [z0 + ((z1 - z0) * level) / levels + 1.4, z0 + ((z1 - z0) * (level + 1)) / levels - 1.6];
