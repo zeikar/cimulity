@@ -36,6 +36,8 @@ export interface Pavements {
   appeal(x: number, y: number): number | null;
   /** All tiles of parks that have something to walk on. */
   parks?: readonly ParkTile[];
+  /** A shelter or a stair of the subway stands on this road tile. */
+  hasStop?(x: number, y: number): boolean;
 }
 
 type Side = 0 | 1 | 2 | 3;
@@ -76,6 +78,7 @@ export function pavementsOf(world: World, parks = parksOf(world)): Pavements {
   const structures = world.getStructureMap();
   const buildings = map.getBuildings();
   const heightAt = endlessHeights(world.getTerrain());
+  const stops = [world.getBusStops(), world.getEntrances()];
   const isRoad = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD;
   const isDeveloped = (x: number, y: number) => {
     const type = map.getTile(x, y)?.type;
@@ -85,6 +88,7 @@ export function pavementsOf(world: World, parks = parksOf(world)): Pavements {
     width: map.getWidth(),
     height: map.getHeight(),
     isRoad,
+    hasStop: (x, y) => stops.some((layer) => layer.has(x, y)),
     parks: [...parks.values()].filter(({ ways, spurs }) => ways.length + spurs.length > 0).map((plan) => ({ ...turnedGround(NOT_TURNED, plan), x: plan.x, y: plan.y })),
     isPaved: (x, y) => {
       const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
@@ -236,7 +240,7 @@ function pushTo<K, V>(lists: Map<K, V[]>, key: K, value: V): void {
 }
 
 /** Adds the ways in parks, but only those that one gets to from a street. */
-function planParks({ parks = [], isRoad }: Pavements, pieces: Map<string, Piece>): void {
+function planParks({ parks = [], isRoad, hasStop }: Pavements, pieces: Map<string, Piece>): void {
   const strolls = strollsOf(parks);
   const byEnd = new Map<string, Stroll[]>();
   const onTile = new Map<string, Stroll[]>();
@@ -263,6 +267,9 @@ function planParks({ parks = [], isRoad }: Pavements, pieces: Map<string, Piece>
       // Only from a straight pavement: round the outside of a bend there is lawn.
       const piece = pieces.get(pieceKey(tile.x, tile.y, turnedBy(side, 1)));
       if (!piece || piece.to !== turnedBy(side, 3)) continue;
+      across.set(end, pieces.get(pieceKey(tile.x, tile.y, piece.to))?.share ?? 0);
+      // The way would lead through it. The park keeps its people, who turn round here.
+      if (hasStop?.(tile.x, tile.y)) continue;
       const to = STEP[piece.to];
       const forward = piece.to !== along;
       const passed = (begin.x - tile.x) * to.x + (begin.y - tile.y) * to.y;
@@ -274,7 +281,6 @@ function planParks({ parks = [], isRoad }: Pavements, pieces: Map<string, Piece>
       });
       Object.assign(lane, { from: piece.from, to: piece.to });
       piece.turns.push({ at, forward, lane });
-      across.set(end, pieces.get(pieceKey(tile.x, tile.y, piece.to))?.share ?? 0);
     }
   }
   /** By each end that one gets to from a gate, the people by day on a tile of path: as many in all of a park. */

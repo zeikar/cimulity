@@ -233,6 +233,21 @@ describe('FootTraffic in parks', () => {
     expect(people.walkers).toEqual([]);
   });
 
+  it('neither comes nor goes through a shelter or a stair before a gate, and still walks inside', () => {
+    const { plans, streets } = town(PARK);
+    const gates = (hasStop: Pavements['hasStop']) => {
+      const people = new FootTraffic();
+      people.plan({ ...streets, hasStop });
+      return new Set([...people.ways()].filter(({ stroll }) => stroll?.pavement).map(({ x, y }) => `${x},${y}`));
+    };
+    const all = [...gates(undefined)];
+    expect(all.length).toBeGreaterThan(2);
+    expect([...gates((x, y) => `${x},${y}` === all[0])]).toEqual(all.slice(1));
+    const inPark = live({ plans, streets: { ...streets, hasStop: () => true } }, 60).walkers.filter(({ piece }) => piece.stroll);
+    expect(inPark.length).toBeGreaterThan(4);
+    expect(inPark.every(isInPark)).toBe(true);
+  });
+
   it('comes past the trees and lamps that stand on the pavement before a gate', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const { streets } = randomTown(seed);

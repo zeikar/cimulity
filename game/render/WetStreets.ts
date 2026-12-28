@@ -373,7 +373,7 @@ export class WetStreets {
   /** `revision` of the city. `seconds` since the last frame, 0 while nothing may move. */
   render(city: CityView, revision: number, { wet, falling, street, sky, low, zoom }: Wetness, seconds: number): void {
     const core = coreOf(city);
-    // Under a track and at a bus stop stands no lamp.
+    // Under a track, at a bus stop and at a subway entrance stands no lamp.
     const drawnFor = [revision, city.getTerrainRevision(), core.getRails().revision, core.getBusStops().revision, core.getEntrances().revision].join();
     if (wet > 0 && drawnFor !== this.drawnFor) {
       this.drawnFor = drawnFor;

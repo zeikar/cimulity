@@ -397,6 +397,14 @@ describe('pavementsOf', () => {
     expect(appeal(1, 15)).toBeGreaterThan(works);
     expect(appeal(20, 20)).toBe(0);
   });
+
+  it('knows where a bus stop or an entrance of the subway stands', () => {
+    const world = new World(24, 24, { regenerate: false });
+    world.getBusStops().set(3, 4, true);
+    world.getEntrances().set(5, 4, true);
+    const { hasStop } = pavementsOf(world);
+    expect([3, 4, 5].map((x) => hasStop?.(x, 4))).toEqual([true, false, true]);
+  });
 });
 
 describe('peopleOut', () => {
