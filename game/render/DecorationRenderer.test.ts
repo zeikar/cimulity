@@ -126,15 +126,15 @@ describe('DecorationRenderer', () => {
     }
   });
 
-  it('leaves the pavements to a bus stop', () => {
+  it.each(['getBusStops', 'getEntrances'] as const)('leaves the pavements to what %s says stands there', (layer) => {
     const world = town();
     const onPavement = () => drawn(world, 0).filter(({ kind }) => ['lamp', 'planter', 'tree-street'].includes(kind)).map(({ kind, x, y }) => ({ kind, tile: `${Math.floor(x)},${Math.floor(y)}` }));
     const before = onPavement();
     const stop = before.find(({ kind }) => kind === 'tree-street')!.tile;
     const [x, y] = stop.split(',').map(Number);
-    world.getBusStops().set(x, y, true);
+    world[layer]().set(x, y, true);
     expect(onPavement()).toEqual(before.filter(({ tile }) => tile !== stop));
-    world.getBusStops().set(x, y, false);
+    world[layer]().set(x, y, false);
     expect(onPavement()).toEqual(before);
   });
 

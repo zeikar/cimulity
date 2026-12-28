@@ -31,10 +31,10 @@ describe('streetFurniture', () => {
     expect(streetFurniture(world)(4, 8)).toBeNull();
   });
 
-  it('leaves the pavement to a bus stop, which is still one', () => {
+  it.each(['getBusStops', 'getEntrances'] as const)('leaves the pavement to what %s has, which is still one', (layer) => {
     const world = street();
     const x = Array.from({ length: 8 }, (_, i) => i + 1).find((at) => streetFurniture(world)(at, 8)?.some(({ kind }) => kind === 'lamp'))!;
-    world.getBusStops().set(x, 8, true);
+    world[layer]().set(x, 8, true);
     expect(streetFurniture(world)(x, 8)).toEqual([]);
   });
 });

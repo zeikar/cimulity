@@ -33,6 +33,8 @@ export interface Streets {
   traffic(x: number, y: number): number;
   /** Someone lives or works on this cell. */
   isAddress(x: number, y: number): boolean;
+  /** Of the subway. */
+  hasEntrance(x: number, y: number): boolean;
   /** Another object whenever anything about them changed. */
   buses: Pick<Buses, 'networks' | 'ways' | 'byStop'>;
 }
@@ -406,9 +408,14 @@ export class CarTraffic {
     return this.buses!.networks.has(y * width + x);
   }
 
-  /** Without those that people walk past now, and none where a car would drive through a shelter. */
+  /** A car that leaves the road there would drive through a shelter or an entrance. */
+  private isFurnished(x: number, y: number, streets: Streets): boolean {
+    return this.isBusStop(x, y, streets) || streets.hasEntrance(x, y);
+  }
+
+  /** Without those that people walk past now. */
   private addressesAt(x: number, y: number, streets: Streets): Side[] {
-    if (this.isBusStop(x, y, streets)) return [];
+    if (this.isFurnished(x, y, streets)) return [];
     return SIDES.filter((side) => streets.isAddress(x + STEP[side].x, y + STEP[side].y) && !this.people.isOnPavement(x, y, side));
   }
 
@@ -546,7 +553,7 @@ export class CarTraffic {
     const { service } = car;
     // Look again: the city may have changed since the turn was chosen.
     const { x: dx, y: dy } = STEP[car.next.to];
-    const stands = car.next.arriving ? streets.isAddress(x + dx, y + dy) && !this.isBusStop(x, y, streets) : streets.isRoad(x + dx, y + dy);
+    const stands = car.next.arriving ? streets.isAddress(x + dx, y + dy) && !this.isFurnished(x, y, streets) : streets.isRoad(x + dx, y + dy);
     const turn = stands || service !== null ? car.next : this.turnAt(x, y, from, car.tilesLeft <= 1, streets);
     car.done -= car.path.length;
     car.tilesLeft = crowded ? 0 : car.tilesLeft - 1;
@@ -679,6 +686,7 @@ export function streetsOf(world: World): Streets {
     isRoad: (x, y) => map.getTile(x, y)?.type === TileType.ROAD,
     traffic: (x, y) => traffic.getCongestion(x, y),
     isAddress: (x, y) => buildings.getBuildingAt(x, y)?.abandoned === false,
+    hasEntrance: (x, y) => world.getEntrances().has(x, y),
     buses: world.getBuses(),
   };
 }

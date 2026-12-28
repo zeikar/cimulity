@@ -128,7 +128,7 @@ export function meantByDrawn(tool: Tool, drawn: TileCoord | null, world: World):
 const SAME_PLACE_PX = 24;
 
 /**
- * Remembers the decks and bus stops that Bulldoze took. Where one was drawn still means its tile until the pointer has been away from
+ * Remembers the decks, bus stops and subway entrances that Bulldoze took. Where one was drawn still means its tile until the pointer has been away from
  * all of them: a double click, or the same drag again, would otherwise also take what is drawn behind it.
  */
 export class DeckHold {

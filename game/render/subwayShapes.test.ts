@@ -1,5 +1,58 @@
 import { describe, expect, it } from 'vitest';
-import { dashes, trainAt } from './subwayShapes';
+import { screenToTileRaw } from './IsoTransform';
+import type { StopDrawing } from './busStopShapes';
+import { roadAutoTile } from './roadAutoTile';
+import { dashes, entranceShapes, trainAt } from './subwayShapes';
+import { Turn } from './turn';
+import { SUBWAY } from './visuals/style/buildingColors';
+import { LAMPLIGHT } from './visuals/style/daylight';
+
+const AT = { x: 6, y: 9 };
+type Step = readonly [number, number];
+const [N, E, S, W]: Step[] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+describe('entranceShapes', () => {
+  const entrance = (roads: readonly Step[], hasPower = false) =>
+    entranceShapes(roadAutoTile((dx, dy) => roads.some(([x, y]) => x === dx && y === dy)), AT, () => 0, hasPower);
+  const signs = ({ far, near }: StopDrawing) => [...far, ...near].filter(({ color, points, lit }) => color === SUBWAY.line && points.length === 4 && !lit
+    && points[0].y === points[1].y).length;
+
+  it('is a stair with a sign on both pavements of a street, one on the closed side of a tee, and else only the sign', () => {
+    for (const roads of [[N, S], [E, W]]) {
+      const drawing = entrance(roads);
+      expect([signs(drawing), drawing.near.length, drawing.shadow.length]).toEqual([2, drawing.far.length, 2]);
+    }
+    for (const [roads, closed] of [[[E, S, W], 'far'], [[N, E, S], 'far'], [[N, E, W], 'near'], [[N, S, W], 'near']] as const) {
+      const drawing = entrance(roads);
+      expect([signs(drawing), drawing[closed === 'far' ? 'near' : 'far'], drawing.shadow.length]).toEqual([1, [], 1]);
+    }
+    const stair = entrance([N, S]).far.length;
+    for (const roads of [[N, E, S, W], [N, E], [E, S], [S, W], [N, W], [N], []]) {
+      const drawing = entrance(roads);
+      expect([signs(drawing), drawing.near, drawing.shadow]).toEqual([1, [], []]);
+      expect(drawing.far.length).toBeLessThan(stair);
+    }
+  });
+
+  it('stands on the same pavement from every side', () => {
+    for (const direction of [0, 1, 2, 3] as const) {
+      const turn = new Turn(direction, 24, 24);
+      const at = turn.tile(AT);
+      const isRoad = (dx: number, dy: number) => { const { x, y } = turn.coreTile({ x: at.x + dx, y: at.y + dy }); return (y === AT.y && Math.abs(x - AT.x) < 2) || (x === AT.x && y === AT.y + 1); };
+      const { far, near } = entranceShapes(roadAutoTile(isRoad), at, () => 0, false);
+      const slab = [...far, ...near][0].points.map(({ x, y }) => turn.corePoint(screenToTileRaw(x, y)));
+      // The road leaves to the south, so it is always the northern one.
+      for (const { y } of slab) expect(y - AT.y).toBeLessThan(0.148);
+    }
+  });
+
+  it('shines only with power', () => {
+    const lights = ({ far, near }: StopDrawing) => [...far, ...near].filter(({ lit, lamp }) => lit === true || lamp !== undefined);
+    expect(lights(entrance([N, S]))).toEqual([]);
+    expect(lights(entrance([N, S], true)).filter(({ color }) => color === LAMPLIGHT).length).toBeGreaterThanOrEqual(2);
+    expect(lights(entrance([N, E, S, W], true)).length).toBeGreaterThan(0);
+  });
+});
 
 describe('trainAt', () => {
   it('waits at the first end, goes to the other, waits there and comes back', () => {

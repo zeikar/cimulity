@@ -20,14 +20,14 @@ export const SHELTER = { from: 0.29, to: 0.71, back: 0.03, front: 0.13 } as cons
 const HEIGHT = 14;
 /** `over`: tiles by which it is larger than the shelter. */
 const ROOF = { thick: 2.4, over: 0.025 } as const;
-const SIGN = { along: 0.81, inwards: 0.09, height: 20, radius: 4.4 } as const;
+export const SIGN = { along: 0.81, inwards: 0.09, height: 20, radius: 4.4 } as const;
 /** Of a sign alone, from both edges of the back corner of its tile: the asphalt of a diagonal road comes as near as this. */
 const CORNER = 0.08;
 
 const SIDES = ['N', 'E', 'S', 'W'] as const;
 
 export interface StopDrawing {
-  /** On the pavement behind the traffic, and on the one before it. */
+  /** Its first shape lies or stands on the ground. On the pavement behind the traffic, and on the one before it. */
   far: Shape[];
   near: Shape[];
   /** On the ground. */
@@ -53,9 +53,12 @@ function signShapes(foot: Point, lit: boolean): Shape[] {
 }
 
 /** From a place at a shelter to the picture: `along` the road as those on its lane come past, `inwards` from the edge of the tile, `z` in px. */
-type Place = (along: number, inwards: number, z?: number) => Point;
+export type Place = (along: number, inwards: number, z?: number) => Point;
 
-/** `isFar`: it is open towards the viewer, and else one looks at its back. `startsNear`: those who come past come from the viewer's side. */
+/** The paving under a shelter and its sign. */
+export const slabShape = (at: Place): Shape => ({ points: [at(0.24, 0.004), at(0.87, 0.004), at(0.87, 0.143), at(0.24, 0.143)], color: TERRACE.base });
+
+/** A far one is open towards the viewer; a near one shows its back. */
 function shelterShapes(at: Place, isFar: boolean, startsNear: boolean, hasPower: boolean): Shape[] {
   const { from, to, back, front } = SHELTER;
   const top = HEIGHT + ROOF.thick;
@@ -85,20 +88,28 @@ function shelterShapes(at: Place, isFar: boolean, startsNear: boolean, hasPower:
     edge([at(short, i0, top), at(short, i1, top), at(short, i1, HEIGHT), at(short, i0, HEIGHT)], shortLight),
   ];
   const sign = signShapes(at(SIGN.along, SIGN.inwards), hasPower);
-  const slab = [[from - 0.05, 0.004], [0.87, 0.004], [0.87, 0.143], [from - 0.05, 0.143]] as const;
-  return [{ points: slab.map(([along, inwards]) => at(along, inwards)), color: TERRACE.base }, ...(startsNear ? [...sign, ...shelter] : [...shelter, ...sign])];
+  return [slabShape(at), ...(startsNear ? [...sign, ...shelter] : [...shelter, ...sign])];
 }
 
-/** `lift`: height of the ground in px at a point of the tile. `hasPower`: its lamps are on at night. */
-export function busStopShapes({ kind, arms }: RoadDescriptor, { x, y }: TileCoord, lift: (at: ScreenCoord) => number, hasPower: boolean): StopDrawing {
+/** What stands on one tile of road. `isFar`: behind the road, as one looks at it. `startsNear`: those who come past come from the viewer's side. */
+interface Furniture {
+  /** Px above the pavement, for its shadow. */
+  height: number;
+  /** On the ground of a shelter. */
+  along(at: Place, isFar: boolean, startsNear: boolean): Shape[];
+  /** Where no pavement is long enough for that. */
+  alone(foot: Point): Shape[];
+}
+
+/**
+ * On both pavements of a street, on the closed side of a tee, and else at the back corner of the tile, which no road covers.
+ * `lift`: height of the ground in px at a point of the tile.
+ */
+export function onPavement({ kind, arms }: RoadDescriptor, { x, y }: TileCoord, lift: (at: ScreenCoord) => number, { height, along, alone }: Furniture): StopDrawing {
   const drawing: StopDrawing = { far: [], near: [], shadow: [] };
   const on = (u: number, v: number, z = 0): Point => fracToLocal(x + u, y + v, lift({ x: u, y: v }) + z);
-  const { dx, dy } = shadowOffsetScreen(HEIGHT / ELEVATION_HEIGHT);
-  const shade = (points: Point[]) => drawing.shadow.push(points.map((point) => ({ x: point.x + dx, y: point.y + dy })));
-  if (kind !== 'straight' && kind !== 'tee') {
-    drawing.far = signShapes(on(CORNER, CORNER), hasPower);
-    return drawing;
-  }
+  if (kind !== 'straight' && kind !== 'tee') return { ...drawing, far: alone(on(CORNER, CORNER)) };
+  const { dx, dy } = shadowOffsetScreen(height / ELEVATION_HEIGHT);
   const places: Record<(typeof SIDES)[number], Place> = {
     N: (along, inwards, z) => on(1 - along, inwards, z),
     E: (along, inwards, z) => on(1 - inwards, 1 - along, z),
@@ -108,9 +119,18 @@ export function busStopShapes({ kind, arms }: RoadDescriptor, { x, y }: TileCoor
   for (const side of SIDES.filter((name) => !arms.includes(name))) {
     const isFar = side === 'N' || side === 'W';
     const at = places[side];
-    drawing[isFar ? 'far' : 'near'].push(...shelterShapes(at, isFar, side === 'N' || side === 'E', hasPower));
+    drawing[isFar ? 'far' : 'near'].push(...along(at, isFar, side === 'N' || side === 'E'));
     const { from, to, back, front } = SHELTER;
-    shade([at(from, back), at(to, back), at(to, front), at(from, front)]);
+    drawing.shadow.push([at(from, back), at(to, back), at(to, front), at(from, front)].map((point) => ({ x: point.x + dx, y: point.y + dy })));
   }
   return drawing;
+}
+
+/** `lift` as for `onPavement`. `hasPower`: its lamps are on at night. */
+export function busStopShapes(road: RoadDescriptor, tile: TileCoord, lift: (at: ScreenCoord) => number, hasPower: boolean): StopDrawing {
+  return onPavement(road, tile, lift, {
+    height: HEIGHT,
+    along: (at, isFar, startsNear) => shelterShapes(at, isFar, startsNear, hasPower),
+    alone: (foot) => signShapes(foot, hasPower),
+  });
 }

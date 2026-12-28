@@ -1,17 +1,19 @@
-/** A deck is drawn almost one tile above its own, and a shelter over the land behind its road: pointing at them must not mean what is behind. */
+/** A deck is drawn almost one tile above its own, and a shelter or an entrance of the subway over the land behind its road: pointing at them must not mean what is behind. */
 
 import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { TileType } from '../core/Tile';
 import { World } from '../core/World';
-import { BusStopRenderer } from '../render/BusStopRenderer';
+import { busStopShapes } from '../render/busStopShapes';
 import { frontmostAt } from '../render/buildingPick';
 import type { DataView } from '../render/dataView';
 import { groundAt, seenFrom } from '../render/cityView';
 import { screenToTileWithTerrain } from '../render/IsoTransform';
 import { RailRenderer } from '../render/RailRenderer';
 import { SeeThrough, pointsToSee } from '../render/seeThrough';
+import { StopRenderer } from '../render/StopRenderer';
 import { StructureRenderer } from '../render/StructureRenderer';
+import { entranceShapes } from '../render/subwayShapes';
 import { TileRenderer } from '../render/TileRenderer';
 import { NOT_TURNED, Turn, type Direction } from '../render/turn';
 import { fracToLocal } from '../render/visuals/polygon/massingGeometry';
@@ -34,18 +36,18 @@ function setup(direction: Direction = 0) {
   const tiles = new TileRenderer(new Container(), built);
   const structures = new StructureRenderer(built);
   const rails = new RailRenderer(built);
-  const stops = new BusStopRenderer(built);
+  const stops = [new StopRenderer(built, 'getBusStops', busStopShapes), new StopRenderer(built, 'getEntrances', entranceShapes)];
   const render = (view: DataView = 'none', low?: boolean) => {
     tiles.markDirty();
     tiles.render(city);
     structures.render(city, tiles.getDepthOrder(), undefined, view, low);
     rails.render(city, tiles.getDepthOrder(), view, low);
-    stops.render(city, tiles.getDepthOrder(), view !== 'none');
+    for (const layer of stops) layer.render(city, tiles.getDepthOrder(), view !== 'none');
   };
   /** The tile that a tool acts on, as PixiApp, GameSession and PointerHandler find it together. */
   const target = (tool: Tool, point: ScreenCoord, hold = new DeckHold(), zoom = 1, see = new SeeThrough()) => {
     const solid = [...tiles.pickTargets(city), ...structures.pickTargets(city)].filter((building) => !see.isFaded(building));
-    const drawn = frontmostAt(point, [...solid, ...rails.pickTargets(city), ...stops.pickTargets(city)]);
+    const drawn = frontmostAt(point, [...solid, ...rails.pickTargets(city), ...stops.flatMap((layer) => [...layer.pickTargets(city)])]);
     const meant = meantByDrawn(tool, drawn && turn.coreTile(drawn), world);
     return hold.pick(tool, meant, point, zoom) ?? groundAt(point, city)!;
   };
@@ -55,7 +57,7 @@ function setup(direction: Direction = 0) {
     hold.press();
     const end = target(Tool.BULLDOZE, to, hold, zoom);
     const result = from === to ? executeClick(Tool.BULLDOZE, start, world) : executeDrag(Tool.BULLDOZE, start, end, world);
-    hold.keep([...rails.goneDecks(city), ...stops.goneStops(city)].map((deck) => ({ ...deck, tile: turn.coreTile(deck.tile) })));
+    hold.keep([...rails.goneDecks(city), ...stops.flatMap((layer) => layer.goneStops(city))].map((deck) => ({ ...deck, tile: turn.coreTile(deck.tile) })));
     render();
     return result.changedTiles.length;
   };
@@ -317,13 +319,13 @@ describe('pointing at a drawn track', () => {
   });
 });
 
-describe('pointing at a bus stop', () => {
-  /** A road from (3, 8) to (9, 8) with a stop on (6, 8), and stations on the land to both sides. */
+describe.each(['getBusStops', 'getEntrances'] as const)('pointing at what stands on a pavement, by %s', (layer) => {
+  /** A road from (3, 8) to (9, 8) with one on (6, 8), and stations on the land to both sides. */
   const street = (direction: Direction = 0) => {
     const town = setup(direction);
     executeDrag(Tool.ROAD, at(3, 8), at(9, 8), town.world);
     for (const y of [6, 9]) place(town.world, Tool.CENTRAL_STATION, 5, y);
-    town.world.getBusStops().set(6, 8, true);
+    town.world[layer]().set(6, 8, true);
     town.render();
     return town;
   };
@@ -332,20 +334,20 @@ describe('pointing at a bus stop', () => {
     for (const direction of [0, 1, 2, 3] as const) {
       const { turn, target, above } = street(direction);
       const seen = turn.tile(at(6, 8));
-      // Through the glass of the far shelter, over the land behind the road.
+      // The far one, seen over the land behind the road.
       const point = above(seen.x + (seen.x === 6 || seen.x === 9 ? 0.5 : 0.08), seen.y + (seen.x === 6 || seen.x === 9 ? 0.08 : 0.5), 9);
       for (const tool of [Tool.BULLDOZE, Tool.SELECT]) expect(target(tool, point), `${tool}, side ${direction}`).toEqual(at(6, 8));
       for (const tool of [Tool.ROAD, Tool.RAIL, Tool.PARK]) expect(target(tool, point), `${tool}, side ${direction}`).not.toEqual(at(6, 8));
     }
   });
 
-  it('takes the stop first, and nothing behind it when the same place is clicked again', () => {
+  it('takes that first, and nothing behind it when the same place is clicked again', () => {
     const { world, target, bulldoze, above } = street();
     const point = above(6.5, 8.08, 9);
     const hold = new DeckHold();
     expect(target(Tool.ROAD, point)).toEqual(at(6, 7));
     expect(bulldoze(point, point, hold)).toBe(1);
-    expect(world.getBusStops().has(6, 8)).toBe(false);
+    expect(world[layer]().has(6, 8)).toBe(false);
     expect(target(Tool.BULLDOZE, point, hold)).toEqual(at(6, 8));
     expect(world.getStructureMap().getStructureAt(6, 7)).not.toBeNull();
   });

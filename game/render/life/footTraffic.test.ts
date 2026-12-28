@@ -276,7 +276,7 @@ describe('FootTraffic', () => {
   it('waits at a crossing for the cars, which wait for it', () => {
     const rows = plan(21, (x, y) => (x % 4 === 0 || y % 4 === 0 ? '#' : 'S'));
     const streets = town(rows);
-    const roads = { width: 21, height: 21, isRoad: streets.isRoad, traffic: (x: number, y: number) => (streets.isRoad(x, y) ? 60 : 0), isAddress: (x: number, y: number) => rows[y]?.[x] === 'S', buses: { networks: new Map(), ways: [], byStop: new Map() } };
+    const roads = { width: 21, height: 21, isRoad: streets.isRoad, traffic: (x: number, y: number) => (streets.isRoad(x, y) ? 60 : 0), isAddress: (x: number, y: number) => rows[y]?.[x] === 'S', hasEntrance: () => false, buses: { networks: new Map(), ways: [], byStop: new Map() } };
     const [people, cars] = [new FootTraffic(), new CarTraffic()];
     people.plan(streets);
     let [crossing, waiting, hit, moving, all, atDoors, hitAtDoors] = [0, 0, 0, 0, 0, 0, 0];

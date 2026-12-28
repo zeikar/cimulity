@@ -1,5 +1,5 @@
 /**
- * Draws the bus stops: per road layer (see depthOrder.ts) one drawing of all that stands on the far pavements, behind the traffic,
+ * Draws the bus stops, or the entrances of the subway: per road layer (see depthOrder.ts) one drawing of all that stands on the far pavements, behind the traffic,
  * per stop one of what stands on the near pavement, before it, and one of all shadows on the ground.
  *
  * The draw order changes with every tick that changes a tile, mostly without any effect here, so it is compared first.
@@ -9,7 +9,7 @@ import { Graphics, GraphicsContext, type Container } from 'pixi.js';
 import { TileType } from '../core/Tile';
 import type { TileCoord } from '../types/coordinates';
 import { silhouetteOf, type DrawnDeck, type PickTarget } from './buildingPick';
-import { busStopShapes } from './busStopShapes';
+import type { busStopShapes } from './busStopShapes';
 import { coreOf, surfaceOf, turnOf, type CityView } from './cityView';
 import type { DepthOrder } from './depthOrder';
 import { groundLift } from './life/carTraffic';
@@ -22,7 +22,7 @@ import { SHADOW_ALPHA, SHADOW_COLOR } from './visuals/style/tone';
 const BEHIND_TRAFFIC = -0.3;
 const BEFORE_TRAFFIC = 0.05;
 
-export class BusStopRenderer {
+export class StopRenderer {
   private drawn: Graphics[] = [];
   private picks: (DrawnDeck & { body: Graphics })[] = [];
   private depthRevision = -1;
@@ -30,23 +30,23 @@ export class BusStopRenderer {
   /** Everything that the drawings depend on. */
   private key = '';
 
-  constructor(private readonly buildingContainer: Container) {}
+  constructor(private readonly buildingContainer: Container, private readonly layer: 'getBusStops' | 'getEntrances', private readonly shapesOf: typeof busStopShapes) {}
 
-  /** What is drawn now, for picking: a shelter covers the land behind its road. */
+  /** What is drawn now, for picking: a far one covers the land behind its road. */
   *pickTargets(world: CityView): Generator<PickTarget> {
     // One bulldozed since the last frame is still drawn, but gone.
-    for (const { silhouette, tile, body } of this.picks) if (world.getBusStops().has(tile.x, tile.y)) yield { silhouette, at: body.position, z: body.zIndex, tile };
+    for (const { silhouette, tile, body } of this.picks) if (world[this.layer]().has(tile.x, tile.y)) yield { silhouette, at: body.position, z: body.zIndex, tile };
   }
 
   /** Those that are still drawn although they are gone: until the next frame, what an action just took. */
   goneStops(world: CityView): DrawnDeck[] {
-    return this.picks.filter(({ tile }) => !world.getBusStops().has(tile.x, tile.y));
+    return this.picks.filter(({ tile }) => !world[this.layer]().has(tile.x, tile.y));
   }
 
   /** Call it once the draw order of the frame is known. `viewing`: a data view is on. */
   render(world: CityView, depth: DepthOrder, viewing: boolean): void {
     const core = coreOf(world);
-    const stops = core.getBusStops();
+    const stops = core[this.layer]();
     const view = viewing ? 'grey' : 'none';
     if (depth.revision === this.depthRevision && stops.revision === this.stopRevision && this.key.startsWith(view)) return;
     this.depthRevision = depth.revision;
@@ -68,7 +68,7 @@ export class BusStopRenderer {
 
     const surface = surfaceOf(world);
     const pieces = places.map(({ tile, layer, z, road, hasPower }) => ({
-      tile, layer, z, ...busStopShapes(road, tile, ({ x, y }) => groundLift(surface, { x: tile.x + x, y: tile.y + y }), hasPower),
+      tile, layer, z, ...this.shapesOf(road, tile, ({ x, y }) => groundLift(surface, { x: tile.x + x, y: tile.y + y }), hasPower),
     }));
     for (const layer of new Set(places.map((place) => place.layer))) {
       const inLayer = pieces.filter((piece) => piece.layer === layer && piece.far.length > 0);

@@ -22,6 +22,7 @@ function city(rows: string[]): Streets {
     isRoad: (x, y) => '#+='.includes(at(x, y)),
     traffic: (x, y) => ({ '#': 200, '+': 20 })[at(x, y)] ?? 0,
     isAddress: (x, y) => at(x, y) === 'B',
+    hasEntrance: () => false,
     buses: NO_BUSES,
   };
 }
@@ -401,6 +402,8 @@ describe('streetsOf', () => {
     expect([streets.width, streets.height]).toEqual([8, 8]);
     expect([streets.isRoad(0, 2), streets.isRoad(0, 1), streets.isRoad(-1, 2)]).toEqual([true, false, false]);
     expect([streets.isAddress(1, 1), streets.isAddress(3, 1), streets.isAddress(5, 1)]).toEqual([true, false, false]);
+    world.getEntrances().set(4, 2, true);
+    expect([streets.hasEntrance(4, 2), streets.hasEntrance(3, 2)]).toEqual([true, false]);
     expect(streets.traffic(1, 2)).toBe(world.getTrafficMap().getCongestion(1, 2));
   });
 });
@@ -456,6 +459,20 @@ describe('a bus', () => {
     expect(passed).toBeGreaterThan(1000);
     // People walk between them.
     expect(nearest).toBeGreaterThan(0.183);
+  });
+
+  it('never leaves or enters the road over an entrance of the subway', () => {
+    const at = ({ x, y }: Pick<Car, 'x' | 'y'>) => (x + y) % 3 === 0;
+    const streets = { ...city(GRID), hasEntrance: (x: number, y: number) => at({ x, y }) };
+    let [parked, over] = [0, 0];
+    drive(streets, 60, (cars) => {
+      for (const car of cars.filter(({ departing, arriving }) => departing || arriving)) {
+        parked++;
+        if (at(car)) over++;
+      }
+    });
+    expect(parked).toBeGreaterThan(1000);
+    expect(over).toBe(0);
   });
 
   it('goes back the way it came only from the last stop', () => {

@@ -63,7 +63,7 @@ function randomCity(seed: number): World {
       else if (random() < 0.3) world.getRails().set(x, y, true);
     }
   }
-  for (const { x, y, type } of world.getMap().iterateTiles()) if (type === TileType.ROAD && random() < 0.2) world.getBusStops().set(x, y, true);
+  for (const { x, y, type } of world.getMap().iterateTiles()) if (type === TileType.ROAD && random() < 0.3) (random() < 0.7 ? world.getBusStops() : world.getEntrances()).set(x, y, true);
   return world;
 }
 
@@ -84,6 +84,7 @@ function builtTurned(world: World): World {
     turned.getMap().setTile(at.x, at.y, { ...createTile(at.x, at.y, type), level });
     turned.getRails().set(at.x, at.y, world.getRails().has(x, y));
     turned.getBusStops().set(at.x, at.y, world.getBusStops().has(x, y));
+    turned.getEntrances().set(at.x, at.y, world.getEntrances().has(x, y));
   }
   for (const building of world.getMap().getBuildings().iterBuildings()) {
     const { x, y, w: rw, h: rh } = building.structureRect;
@@ -102,7 +103,7 @@ function readAt(city: CityView, x: number, y: number): unknown {
   const building = map.getBuildings().getBuildingAt(x, y);
   const structure = city.getStructureMap().getStructureAt(x, y);
   return {
-    tile: [map.getTile(x, y)!.type, map.getTile(x, y)!.level, city.isWater(x, y), city.getRails().has(x, y), city.getBusStops().has(x, y)],
+    tile: [map.getTile(x, y)!.type, map.getTile(x, y)!.level, city.isWater(x, y), city.getRails().has(x, y), city.getBusStops().has(x, y), city.getEntrances().has(x, y)],
     corners: terrain.getTileCornerHeights(x, y),
     heights: [terrain.getVertexHeight(x, y), terrain.getTileElevation(x, y), terrain.getRenderHeight(x, y)],
     flat: [terrain.isFlatTile(x, y, isWater), terrain.isCoplanarTile(x, y, isWater)],
@@ -152,6 +153,7 @@ describe('a turned view', () => {
         expect(city.getStructureMap().getStructureAt(x, y)).toBeNull();
         expect(city.getRails().has(x, y)).toBe(false);
         expect(city.getBusStops().has(x, y)).toBe(false);
+        expect(city.getEntrances().has(x, y)).toBe(false);
       }
     });
   });

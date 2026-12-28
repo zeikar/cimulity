@@ -275,8 +275,8 @@ export class DecorationRenderer {
     const core = coreOf(world);
     const turn = turnOf(world);
     const rails = core.getRails();
-    const busStops = core.getBusStops();
-    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, busStops.revision, grey, lampAlpha > 0].join();
+    const stops = [core.getBusStops(), core.getEntrances()];
+    const drawnFor = [boundsKey(visibleBounds.buildings), turn.direction, depth.revision, world.getTerrainRevision(), rails.revision, ...stops.map(({ revision }) => revision), grey, lampAlpha > 0].join();
     if (drawnFor === this.drawnFor) return;
     this.drawnFor = drawnFor;
 

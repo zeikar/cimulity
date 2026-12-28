@@ -18,7 +18,7 @@ import {
 } from '@/game/render/visuals/style/buildingColors';
 import { EARTH, PAVEMENT, ROAD, WATER } from '@/game/render/visuals/style/groundColors';
 import { CAR_GLASS, CONCRETE, LAWN, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
-import { DARK_INK } from '@/game/render/visuals/style/tone';
+import { DARK_INK, LIGHT, inShade } from '@/game/render/visuals/style/tone';
 
 /** Square that holds every miniature, in kit px: a tile is 64 wide and 32 high, with its back corner at 0, 0. */
 export const MINIATURE_VIEW = { x: -34, y: -35, size: 68 } as const;
@@ -103,15 +103,22 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     for (const [r, color] of [[9, DARK_INK], [7.8, yellow]] as const) k.poly(circle(r, 16).map(([dx, dy]) => at(middle.x + dx, middle.y + dy)), color);
   },
   [Tool.SUBWAY](k) {
-    const P = fracToLocal, { line, step, parapet, stair } = SUBWAY;
+    const P = fracToLocal, { line, step, parapet, stair, flight, roof, post } = SUBWAY;
     ground(k, PAVING);
-    k.box(rect(0.2, 0.4, 0.96, 0.48), 0, 9, parapet, parapet);
-    k.box(rect(0.2, 0.48, 0.28, 0.84), 0, 9, parapet, parapet);
-    k.flat(rect(0.28, 0.48, 0.96, 0.84), 0, stair);
-    for (const x of [0.88, 0.74, 0.6]) k.flat(rect(x, 0.48, x + 0.08, 0.84), 0, step);
-    k.box(rect(0.2, 0.84, 0.96, 0.92), 0, 3, parapet, parapet);
-    k.line([P(0.18, 0.18, 0), P(0.18, 0.18, 16)], DARK_INK, 4);
-    const { x, y } = P(0.18, 0.18, 24);
+    const [x0, x1, y0, y1] = [0.1, 0.94, 0.44, 0.88];
+    // The roof rises towards the mouth, at the right.
+    const top = (x: number, y: number, up = 0) => P(x, y, 15 + (x === x1 ? 6 : 0) + up);
+    k.poly([P(x0, y1, 0), P(x1, y1, 0), top(x1, y1), top(x0, y1)], stair);
+    k.poly([P(x0, y1, 5), P(x1, y1, 5), P(x1, y1, 16)], flight);
+    k.poly([P(x0, y1, 0), P(x1, y1, 0), P(x1, y1, 5), P(x0, y1, 5)], parapet);
+    k.poly([P(x1, y1, 0), P(x1, y0, 0), top(x1, y0), top(x1, y1)], stair);
+    for (const z of [0, 5, 10]) k.poly([P(x1, y1, z), P(x1, y0, z), P(x1, y0, z + 2.5), P(x1, y1, z + 2.5)], step);
+    for (const [x, y] of [[x0, y1], [x1, y1], [x1, y0]]) k.line([P(x, y, 0), top(x, y)], post, 2.5);
+    k.poly([top(x0, y0, 3), top(x1, y0, 3), top(x1, y1, 3), top(x0, y1, 3)], roof, true);
+    k.poly([top(x0, y1, 3), top(x1, y1, 3), top(x1, y1), top(x0, y1)], line);
+    k.poly([top(x1, y1, 3), top(x1, y0, 3), top(x1, y0), top(x1, y1)], inShade(line, LIGHT.right));
+    k.line([P(0.18, 0.18, 0), P(0.18, 0.18, 12)], DARK_INK, 4);
+    const { x, y } = P(0.18, 0.18, 21);
     const flat = (points: readonly (readonly [number, number])[], color: number) => k.poly(points.map(([dx, dy]) => at(x + dx, y + dy)), color);
     const square = (half: number) => [[-half, -half], [half, -half], [half, half], [-half, half]] as const;
     flat(square(15), DARK_INK);

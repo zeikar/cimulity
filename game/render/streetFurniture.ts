@@ -13,7 +13,7 @@ import { bridges, isDevelopedLand, isPaved } from './visuals/polygon/roadDrawing
 export function streetFurniture(core: World): (x: number, y: number) => PavementObject[] | null {
   const map = core.getMap();
   const rails = core.getRails();
-  const busStops = core.getBusStops();
+  const stops = [core.getBusStops(), core.getEntrances()];
   const heightAt = endlessHeights(core.getTerrain());
   const typeAt = (x: number, y: number) => map.getTile(x, y)?.type;
   const isRoad = (x: number, y: number) => typeAt(x, y) === TileType.ROAD;
@@ -35,8 +35,8 @@ export function streetFurniture(core: World): (x: number, y: number) => Pavement
     const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
     const isBridge = bridges(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy));
     if (!isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, isBridge)) return null;
-    // A shelter takes their place.
-    if (busStops.has(x, y)) return [];
+    // A shelter or an entrance of the subway takes their place.
+    if (stops.some((layer) => layer.has(x, y))) return [];
     return pavementObjects(x, y, roadAutoTile(isRoadAt), {
       isRoad: isRoadAt,
       canPlant: (dx, dy) => isOpen(x + dx, y + dy),

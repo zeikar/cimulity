@@ -10,14 +10,16 @@ import { executeDrag } from '../engine/CommandDispatcher';
 import { zoneSlopes } from '../engine/zonedSlopes';
 import { Tool } from '../tools';
 import type { TileCoord } from '../types/coordinates';
-import { BusStopRenderer } from './BusStopRenderer';
+import { busStopShapes } from './busStopShapes';
 import { seenFrom } from './cityView';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { DecorationRenderer } from './DecorationRenderer';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { Construction } from './life/construction';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
+import { StopRenderer } from './StopRenderer';
 import { StructureRenderer } from './StructureRenderer';
+import { entranceShapes } from './subwayShapes';
 import { TileRenderer, buildPixiAppRegistry, frontAt, slopeMarkAt } from './TileRenderer';
 import { TunnelRenderer } from './TunnelRenderer';
 import { Turn, addTurns, type Direction } from './turn';
@@ -119,7 +121,7 @@ class Picture {
   readonly tiles = new TileRenderer(this.ground, this.buildings, this.registry, this.construction);
   readonly structures = new StructureRenderer(this.buildings, this.construction);
   private readonly decorations = new DecorationRenderer(this.buildings);
-  private readonly busStops = new BusStopRenderer(this.buildings);
+  private readonly stops = [new StopRenderer(this.buildings, 'getBusStops', busStopShapes), new StopRenderer(this.buildings, 'getEntrances', entranceShapes)];
   private readonly tunnels = new TunnelRenderer(this.map.addChild(new Container()));
   private readonly overlay = new UtilityStatusOverlay(this.badges, this.buildings, this.registry, this.structures);
   private turn = new Turn(0, SIZE, SIZE);
@@ -142,7 +144,7 @@ class Picture {
     this.tiles.render(city, bounds, null, low, zoom, view);
     const depth = this.tiles.getDepthOrder();
     this.structures.render(city, depth, bounds, view, low);
-    this.busStops.render(city, depth, view !== 'none');
+    for (const stops of this.stops) stops.render(city, depth, view !== 'none');
     this.decorations.render(city, depth, bounds, view !== 'none', zoom);
     this.tunnels.render(city, view === 'subway', 1 / Math.min(1, zoom), 0);
     this.overlay.render(city, depth, bounds, this.construction, zoom);
@@ -169,7 +171,7 @@ class Picture {
   destroy(): void {
     this.tiles.destroy();
     this.structures.destroy();
-    this.busStops.destroy();
+    for (const stops of this.stops) stops.destroy();
     this.decorations.destroy();
     this.overlay.destroy();
     this.tunnels.destroy();

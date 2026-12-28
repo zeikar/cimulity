@@ -6,7 +6,9 @@
 import { Application, ColorMatrixFilter, Container, Rectangle, type Batcher, type ColorMatrix, type WebGLRenderer } from 'pixi.js';
 import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
-import { BusStopRenderer } from './BusStopRenderer';
+import { StopRenderer } from './StopRenderer';
+import { busStopShapes } from './busStopShapes';
+import { entranceShapes } from './subwayShapes';
 import { DistrictLight } from './DistrictLight';
 import { farAt } from './districtPixels';
 import { BuildingOutline, type Drawn } from './BuildingOutline';
@@ -132,7 +134,8 @@ export class PixiApp {
   private bridgeRenderer: BridgeRenderer | null = null;
   private jettyRenderer: JettyRenderer | null = null;
   private railRenderer: RailRenderer | null = null;
-  private busStopRenderer: BusStopRenderer | null = null;
+  /** Of the bus stops and of the subway. */
+  private stopRenderers: StopRenderer[] = [];
   private decorationRenderer: DecorationRenderer | null = null;
   private lifeRenderer: LifeRenderer | null = null;
   private scaffoldRenderer: ScaffoldRenderer | null = null;
@@ -335,7 +338,7 @@ export class PixiApp {
     this.bridgeRenderer = new BridgeRenderer(this.buildingContainer);
     this.jettyRenderer = new JettyRenderer(this.buildingContainer);
     this.railRenderer = new RailRenderer(this.buildingContainer);
-    this.busStopRenderer = new BusStopRenderer(this.buildingContainer);
+    this.stopRenderers = [new StopRenderer(this.buildingContainer, 'getBusStops', busStopShapes), new StopRenderer(this.buildingContainer, 'getEntrances', entranceShapes)];
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
     this.fogBanks = new FogBanks(this.buildingContainer);
     this.scaffoldRenderer = new ScaffoldRenderer(this.buildingContainer);
@@ -411,7 +414,7 @@ export class PixiApp {
       this.bridgeRenderer?.render(this.tileRenderer?.getSpans() ?? [], this.turn, depth, viewing);
       this.jettyRenderer?.render(this.city, depth, viewing);
       this.railRenderer?.render(this.city, depth, this.dataView, low);
-      this.busStopRenderer?.render(this.city, depth, viewing);
+      for (const stops of this.stopRenderers) stops.render(this.city, depth, viewing);
       // onTurn and onLow have the pointer picked again, and a press must not mean what is at its place now.
       if (this.renderSeeThrough() && !turned && !lowChanged) this.callbacks.onSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
@@ -702,13 +705,13 @@ export class PixiApp {
     return { left: -x / zoom, top: -y / zoom, right: (width - x) / zoom, bottom: (height - y) / zoom, zoom };
   }
 
-  /** Tile of the building, structure, track or bus stop drawn at `point` in world px, or null where none is. */
+  /** Tile of the building, structure, track, bus stop or subway entrance drawn at `point` in world px, or null where none is. */
   pickDrawn(point: ScreenCoord): TileCoord | null {
     this.pointedAt = point;
     const buildings = this.pickTargets();
     // With a tool, what one sees through one also points through. Select, which fades nothing, may come a frame before the towers are solid again.
     const solid = this.toolTile === null ? buildings : buildings.filter((target) => !this.seeThrough.isFaded(target));
-    const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? []), ...(this.busStopRenderer?.pickTargets(this.city) ?? [])]);
+    const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => [...stops.pickTargets(this.city)])]);
     if (tile === null) return null;
     // One tile stands for a building from every side: its first one in core.
     const { x, y } = this.turn.coreTile(tile);
@@ -716,9 +719,9 @@ export class PixiApp {
     return { x: ownX, y: ownY };
   }
 
-  /** Decks and bus stops that the action before this frame took, by their tiles of core; see RailRenderer. */
+  /** Decks, bus stops and subway entrances that the action before this frame took, by their tiles of core; see RailRenderer. */
   goneDecks(): DrawnDeck[] {
-    return [...(this.railRenderer?.goneDecks(this.city) ?? []), ...(this.busStopRenderer?.goneStops(this.city) ?? [])].map((deck) => ({ ...deck, tile: this.turn.coreTile(deck.tile) }));
+    return [...(this.railRenderer?.goneDecks(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => stops.goneStops(this.city))].map((deck) => ({ ...deck, tile: this.turn.coreTile(deck.tile) }));
   }
 
   /** Tile of the ground at `point` in world px, whatever stands in front of it, or null beyond the edge of the map. */
@@ -943,7 +946,7 @@ export class PixiApp {
     this.bridgeRenderer?.destroy();
     this.jettyRenderer?.destroy();
     this.railRenderer?.destroy();
-    this.busStopRenderer?.destroy();
+    for (const stops of this.stopRenderers) stops.destroy();
     this.decorationRenderer?.destroy();
     this.lifeRenderer?.destroy();
     this.scaffoldRenderer?.destroy();
@@ -1005,7 +1008,7 @@ export class PixiApp {
     this.bridgeRenderer = null;
     this.jettyRenderer = null;
     this.railRenderer = null;
-    this.busStopRenderer = null;
+    this.stopRenderers = [];
     this.decorationRenderer = null;
     this.lifeRenderer = null;
     this.scaffoldRenderer = null;

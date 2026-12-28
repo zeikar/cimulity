@@ -31,7 +31,7 @@ export interface PickTarget {
   readonly tile: TileCoord;
 }
 
-/** The deck over one tile of a track, or a bus stop. */
+/** The deck over one tile of a track, a bus stop or a subway entrance. */
 export interface DrawnDeck {
   readonly tile: TileCoord;
   /** With its platforms, in world px. */
