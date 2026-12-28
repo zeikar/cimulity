@@ -42,6 +42,8 @@ const HANGER_STEP = 1 / 3;
 const SAG_PX = 7;
 /** Tiles of a tower along and across the road. */
 const POST = { along: 0.11, across: 0.075 } as const;
+/** The coloured head of a tower: from px below the top of its cables to px above it, and tiles wider than the post on each side. */
+const CAP = { below: 11, above: 5, wider: 0.03 } as const;
 
 /** A place on the bridge: tiles from its start, tiles from the middle of the road, and px above the road. */
 type Place = readonly [along: number, across: number, up: number];
@@ -228,11 +230,13 @@ function suspension(frame: Frame): BridgePiece[] {
     }
     for (const along of towers) {
       if (layer === 'front') pier(frame, post, along, POST.along + 0.06);
-      post(layer, along, [on(along, 0), on(along, top + 3)], POST, BRIDGE_STEEL.tower);
+      post(layer, along, [on(along, 0), on(along, top)], POST, BRIDGE_STEEL.tower);
+      post(layer, along, [on(along, top - CAP.below), on(along, top + CAP.above)], { along: POST.along + CAP.wider, across: POST.across + CAP.wider }, BRIDGE_STEEL.cap);
     }
   }
+  // One large X between the legs of a tower, not a ladder of level beams: with those it looks like a famous real bridge.
   for (const along of towers) {
-    for (const up of [CLEAR_PX, (CLEAR_PX + top) / 2 + 2, top - 2]) bar('beams', { a: [along, -edge, up], b: [along, edge, up], color: BRIDGE_STEEL.tower, px: 3.4 });
+    for (const side of SIDES) bar('beams', { a: [along, -side * edge, CLEAR_PX], b: [along, side * edge, top - CAP.below], color: BRIDGE_STEEL.cap, px: 3 });
   }
   return pieces();
 }

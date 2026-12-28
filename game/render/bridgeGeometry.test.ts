@@ -59,8 +59,9 @@ describe('bridgePieces', () => {
     expect([up(straight(6)), beam(straight(6))]).toEqual([2 * 11, 11]);
     for (const count of [8, 9]) expect(beam(straight(count))).toBe(1);
     expect(beam(straight(12))).toBe(2);
-    // Two hangers in every third of a tile but at the ends; three beams at each tower.
-    expect([up(straight(13)), beam(straight(13))]).toEqual([2 * (3 * 13 - 1), 6]);
+    // Two hangers in every third of a tile but at the ends; at each tower an X from leg to leg, and no level beam.
+    const legToLeg = bars(({ x }) => Math.abs(x) > 28);
+    expect([up(straight(13)), beam(straight(13)), legToLeg(straight(13))]).toEqual([2 * (3 * 13 - 1), 0, 4]);
   });
 
   it('is the same from its other end', () => {
