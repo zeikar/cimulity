@@ -256,6 +256,12 @@ describe('tileText on a building', () => {
     });
   });
 
+  it('asks less land value of a shop for level 5 than of a home', () => {
+    const { lines, checks } = tileText(home(['land-value'], { type: 'commercial', level: 4 }, { landValue: 0.74 }), TOWN);
+    expect(checks!.landValue).toEqual({ label: 'Land value, 75% needed', value: '74%', passed: false });
+    expect(lines[0].text).toMatch(/^Not growing\. Level 5 needs 75% land value\./);
+  });
+
   it('tells power from water', () => {
     expect(tileText(home(['power'], {}, { powered: false }), TOWN).checks!.utilities).toEqual([{ label: 'Power', value: 'no', passed: false }, { label: 'Water', value: 'yes', passed: true }]);
   });

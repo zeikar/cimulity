@@ -80,7 +80,8 @@ describe('a city with bus stops', () => {
 
   it('lets the trains take theirs first', () => {
     const world = grown();
-    stop(world, true, ...STOPS, [4, 16], [16, 16], [11, 16]);
+    // None beside a station: who changes there from a car to bus and train would hide what the trains take.
+    stop(world, true, ...STOPS, [11, 16]);
     const bus = world.getBuses().riders;
     joinStations(world);
     const alone = grown();

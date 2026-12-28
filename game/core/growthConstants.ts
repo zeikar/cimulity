@@ -16,8 +16,16 @@ export const ZONE_MAX_LEVEL = 5;
  */
 export const LEVEL_THRESHOLDS = [0, 0.1, 0.25, 0.45, 0.65, 0.85] as const;
 
+/**
+ * What a shop or office needs for level 5. Few of the streets that a late city still builds reach the 0.85 of homes, so
+ * most of its shops would stop at level 4 for good, and it would hardly ever get another skyscraper. Homes keep 0.85:
+ * more people in the same houses would find no work.
+ */
+const SHOP_LEVEL_5 = 0.75;
+
 /** Land value a building needs for `level` (1 or more). Industry needs what the others need one level lower. */
 export function landValueNeeded(type: BuildingType, level: number): number {
+  if (type === 'commercial' && level === 5) return SHOP_LEVEL_5;
   return LEVEL_THRESHOLDS[type === 'industrial' ? level - 1 : level];
 }
 

@@ -252,7 +252,7 @@ describe('World.tick() — a level-5 home beside a workplace', () => {
   const HOME = { x: 12, y: 2 };
 
   /** A served street with a home ready to get denser; without a park its land value is just short of level 5. */
-  function street(park?: { x: number; y: number }): { world: World; home: Building } {
+  function street(park?: { x: number; y: number }, x = HOME.x): { world: World; home: Building } {
     const world = new World(30, 8, { regenerate: false });
     world.setMilestone(3);
     world.setMoney(1_000_000);
@@ -261,7 +261,7 @@ describe('World.tick() — a level-5 home beside a workplace', () => {
       expect(executeClick(tool, { x, y }, world).changedTiles.length).toBeGreaterThan(0);
     }
     if (park) executeClick(Tool.PARK, park, world);
-    return { world, home: stand(world, 'residential', HOME.x, 1) };
+    return { world, home: stand(world, 'residential', x, 1) };
   }
 
   function stand(world: World, type: Building['type'], x: number, depth: number, level = 5): Building {
@@ -291,10 +291,11 @@ describe('World.tick() — a level-5 home beside a workplace', () => {
   });
 
   it('that needs its shop outlives the end of the shop, and is emptied once when the shop is bulldozed', () => {
-    const { world, home } = street();
-    const shop = stand(world, 'commercial', HOME.x + 1, 1);
+    // The park reaches the home and not the shop, which needs less but gains nothing from another shop either.
+    const { world, home } = street({ x: 10, y: 0 }, 14);
+    const shop = stand(world, 'commercial', 15, 1);
     tickOneGrowthInterval(world);
-    expect(shop.abandoned).toBe(true); // Its own land is too poor for level 5, and shops gain nothing.
+    expect(shop.abandoned).toBe(true);
     for (let i = 0; i < 100; i++) {
       world.tick();
       expect(home.abandoned).toBe(false);

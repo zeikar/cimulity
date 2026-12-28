@@ -1629,10 +1629,9 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     const cooldown = GROWTH_COOLDOWN_INTERVALS;
     // Jobs bank, part 1: four level-4 commercials on GRASS at y=4, each a 2-wide 1-deep lot
     // fronting the A road directly below it → buildingCapacity = 2·1·4·5 = 40 each, 160 jobs.
-    // Level 4, not 5: those anchors reach lv ≈ 0.78 (road + service, no park in range), which
-    // clears LEVEL_THRESHOLDS[4] = 0.65 but not [5] = 0.85, so a level-5 bank would abandon on
-    // the first sweep. Grass tiles keep the bank out of the zone loop, so it never ages, levels
-    // or merges. Widening (rather than deepening northward) keeps each anchor's road distance —
+    // Those anchors reach lv ≈ 0.78 (road + service, no park in range), which clears
+    // LEVEL_THRESHOLDS[4] = 0.65. Grass tiles keep the bank out of the zone loop, so it never
+    // ages, levels or merges. Widening (rather than deepening northward) keeps each anchor's road distance —
     // and therefore its land value — unchanged.
     for (const [i, x] of [2, 4, 6, 8].entries()) {
       expect(map.getBuildings().addExistingBuilding({
@@ -1654,8 +1653,7 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     // NEW LOT SHAPE, so its anchor land value is re-derived rather than inherited: (11,6) reads
     // 0.40 · 6/7 (road (11,5) at Chebyshev 1) + 0.10 · 0 (no zone tile in the 3×3) + 0.50 · ~0.79
     // (four A stations, road-hop distances 2/4/6/8) + 0.25 · 2/5 (park (11,3) at Chebyshev 3)
-    // = 0.839 — over LEVEL_THRESHOLDS[4] = 0.65 and under [5] = 0.85, so level 4 survives the
-    // sweep and level 5 would not. Its survival is load-bearing; pinned after the tick below.
+    // = 0.839 — over LEVEL_THRESHOLDS[4] = 0.65, so level 4 survives the sweep. Its survival is load-bearing; pinned after the tick below.
     expect(map.getBuildings().addExistingBuilding({
       id: 910, type: 'commercial',
       footprint: [{ x: 11, y: 6 }, { x: 11, y: 7 }, { x: 11, y: 8 }, { x: 11, y: 9 }],
@@ -1775,9 +1773,8 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     // migration floor hold residential demand positive at all. Each bank lot is 1 wide × 3 deep
     // (rows 4–6) → buildingCapacity = 1·3·4·5 = 60, and five of them (columns 4, 6, 7, 8, 9 —
     // the stations, the plant and the water tower own the rest) give J = 300: employed 135,
-    // reachable 165. Level 4 (not 5)
-    // because those anchors reach lv ≈ 0.80 — over LEVEL_THRESHOLDS[4] = 0.65 but under
-    // [5] = 0.85, so a level-5 bank would abandon on the first sweep and take the demand with it.
+    // reachable 165. Those anchors reach lv ≈ 0.80 — over LEVEL_THRESHOLDS[4] = 0.65, so the
+    // sweep leaves the bank alone, and with it the demand.
     // The lots extend SOUTH (not north), which keeps the frontage-'N' anchor on row 4 and
     // therefore its distance to the y=3 road — and its land value — unchanged.
     for (const x of [4, 6, 7, 8, 9]) {

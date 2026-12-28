@@ -553,7 +553,7 @@ describe('structureRectFillsLotDepth', () => {
 });
 
 describe('the land value each level needs', () => {
-  const NEEDS = { residential: [0.25, 0.45, 0.65, 0.85], commercial: [0.25, 0.45, 0.65, 0.85], industrial: [0.1, 0.25, 0.45, 0.65] } as const;
+  const NEEDS = { residential: [0.25, 0.45, 0.65, 0.85], commercial: [0.25, 0.45, 0.65, 0.75], industrial: [0.1, 0.25, 0.45, 0.65] } as const;
   const TYPES = ['residential', 'commercial', 'industrial'] as const;
 
   it.each(TYPES)('%s: landValueNeeded gives it, and isUnderSupported starts right below it', (type) => {

@@ -96,14 +96,14 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
     note: 'How many of police, fire, hospital and school, which keep their own colours, reach each building.',
   },
   land: {
-    // A second "Level" would touch the first. The marks are those of homes and shops; the note has the ones of industry.
+    // A second "Level" would touch the first. The marks are those of homes; the note has the others too.
     legend: (
       <Ramp stops={LAND_RAMP} from="1%" to="100%" ticks={[{ at: landValueNeeded('residential', 4), label: 'Level 4' }, { at: landValueNeeded('residential', 5), label: '5' }]}>
         <Swatch color={WORKPLACE_COLORS.commercial} label="Shops" />
         <Swatch color={WORKPLACE_COLORS.industrial} label="Industry" />
       </Ramp>
     ),
-    note: `Homes have the colour of their land, or grey if abandoned. Grey land: worth nothing yet, build a road near it. Land gains near parks and water; homes also gain near shops and lose near industry. Level 4 needs ${percent('residential', 4)}, level 5 needs ${percent('residential', 5)}; industry ${percent('industrial', 4)} and ${percent('industrial', 5)}.`,
+    note: `Homes have the colour of their land, or grey if abandoned. Grey land: worth nothing yet, build a road near it. Land gains near parks and water; homes also gain near shops and lose near industry. Level 4 needs ${percent('residential', 4)}, level 5 needs ${percent('residential', 5)}, shops ${percent('commercial', 5)}; industry ${percent('industrial', 4)} and ${percent('industrial', 5)}.`,
   },
   subway: {
     legend: (

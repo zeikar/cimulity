@@ -268,8 +268,8 @@ describe('growthBlockers and World.tick agree', () => {
     const denser = () => [...world.getMap().getBuildings().iterBuildings()].filter(({ density }) => density > 0).map(({ type }) => type);
     expect(denser()).toEqual([]);
     expect(play(world, 40).alone).toContain('land-value');
-    // That is enough for industry, which needs only 65%.
-    expect(new Set(denser())).toEqual(new Set(['industrial']));
+    // That is enough for shops and industry, which need only 75% and 65%.
+    expect(new Set(denser())).toEqual(new Set(['commercial', 'industrial']));
     value.mockReturnValue(0.85);
     expect(play(world, 40, () => void world.setServiceFundingPerMille(999)).alone).toContain('unpaid');
     world.setServiceFundingPerMille(1000);
