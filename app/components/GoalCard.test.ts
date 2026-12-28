@@ -37,6 +37,12 @@ describe('GoalCard', () => {
     expect(card({ status: { ...status, place }, landmark: Tool.SKY_TOWER })).not.toContain('Show');
   });
 
+  it('keeps the way to the next tier above a message', () => {
+    const status = { ...NOTHING_LEFT, goal: { name: 'Town', progress: 0.5, count: '150 / 300' }, needs: 'Town also needs: School.' };
+    expect(card({ status, reached: 1 })).toMatch(/<strong>Next: Town<\/strong><span>150 \/ 300<\/span>.*Village!/);
+    expect(card({ status, reached: 1 })).not.toContain('also needs');
+  });
+
   it('shows one message at a time: a new tier, then the first skyscraper, then a landmark just earned', () => {
     const titles = (props: Partial<GoalCardProps>) => ['Metropolis!', 'Skyscraper!', 'Garden'].filter((title) => card(props).includes(title));
     const landmark = Tool.BOTANICAL_GARDEN, skyscraper = { x: 1, y: 1 };

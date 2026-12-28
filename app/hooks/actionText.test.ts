@@ -58,6 +58,8 @@ describe('stripText', () => {
     const { text, mouseText, touchHint } = stripText(Tool.AIRPORT, { ...NEW, milestone: 4 }, plan(Tool.AIRPORT, { cost: 80_000 }), null)!;
     expect(text).toBe('Airport 80,000, then 2,000 a month. Lets shops in the whole city grow denser.');
     expect(mouseText).toBe('Homes within 6 tiles lose land value.');
+    // On a touch screen only a finger that is held has a place, so the hint to hold it gives way.
+    expect(touchHint).toBe(mouseText);
     expect(`${text} ${touchHint}`.length).toBeLessThanOrEqual(119);
     const second: Reach = { harms: false, gains: [], shared: [], buildings: new Set(), served: new Set([1, 2]) };
     const further = (rest: Partial<ActionPlan>) => stripText(Tool.AIRPORT, { ...NEW, milestone: 4 }, plan(Tool.AIRPORT, { cost: 84_500, groundCost: 4_500, ...rest }), null, 'none', second)!.text;
@@ -512,7 +514,7 @@ describe('a subway entrance', () => {
 
   it('says what the tunnel costs and where the entrances belong, before the pointer is on the map', () => {
     const idle = 'Subway 20,000 and 3,000 a tile of tunnel, then 500 a month. One near homes, one near jobs.';
-    expect(stripText(Tool.SUBWAY, NEW, null, null)).toEqual({ tone: 'plain', text: idle, touchHint: 'Hold to look.' });
+    expect(stripText(Tool.SUBWAY, NEW, null, null)).toEqual({ tone: 'plain', text: idle, mouseText: 'It takes people off the roads.', touchHint: 'Hold to look.' });
     expect(`${idle} Hold to look.`.length).toBeLessThanOrEqual(105);
     expect(stripText(Tool.SUBWAY, { ...NEW, money: 400 }, null, null)).toMatchObject({ tone: 'warn', text: expect.stringContaining('You have 400.') });
   });

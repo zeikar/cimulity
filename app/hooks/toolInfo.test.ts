@@ -85,7 +85,7 @@ describe('TOOL_INFO', () => {
     [Tool.ROAD, '10 a tile, 100 over water. Drag a street; it carries power, water and services.'],
     [Tool.BUS_STOP, '500, then 100 a month. One near homes, one near jobs, 6 to 12 tiles apart by road.'],
     [Tool.RAIL, '500 a tile, then 15 a month. Drag from one Central Station to another, above roads, water and hills.'],
-    [Tool.SUBWAY, '20,000 and 3,000 a tile of tunnel, then 500 a month. One near homes, one near jobs.'],
+    [Tool.SUBWAY, '20,000 and 3,000 a tile of tunnel, then 500 a month. One near homes, one near jobs. It takes people off the roads.'],
     [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Drag to fill a block. Needs a road and power.'],
     [Tool.ZONE_COMMERCIAL, '5 a tile. Jobs. Homes within 4 tiles gain land value. Needs a road and power.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Homes within 4 tiles lose land value. Needs a road and power.'],

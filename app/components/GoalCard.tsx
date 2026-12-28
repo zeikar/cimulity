@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * One slot at the top left: the way to the next tier, or for a while the message for the tier just reached, the first skyscraper or a landmark just earned, below a warning if there is one.
+ * One slot at the top left: the way to the next tier, and for a while below it the message for the tier just reached, the first skyscraper or a landmark just earned, in place of what the next tier needs.
  */
 
 import { besideMessage, landmarkMessage, messageMs, milestoneMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
@@ -44,30 +44,24 @@ export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city,
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel className="flex min-h-0 flex-col">
-      {(goal || unsaved || notice || needs || advice) && (
-        <section aria-label={message ? 'Warning' : 'Goal'} className={`${CARD} ${unsaved || notice?.tone === 'bad' ? 'sheet-bad' : notice ? 'sheet-warn' : ''} ${message ? 'mb-3 shrink-0' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
-          {goal && (
-            <>
-              <div className="flex justify-between gap-2 text-[14px]">
-                <strong>{goal.name === null ? status.tier : `Next: ${goal.name}`}</strong>
-                <span>{goal.count}</span>
-              </div>
-              {goal.progress !== null && (
-                <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border-[1.5px] border-edge bg-well">
-                  <div className="box-content h-full border-r-[1.5px] border-edge bg-zone-r" style={{ width: `${goal.progress * 100}%` }} />
-                </div>
-              )}
-            </>
-          )}
-          {/* The longest that fits in one line. */}
-          {unsaved && <p className="font-medium text-bad not-first:mt-1.5">Not saved: storage full or blocked.</p>}
-          {notice && <p className={`font-medium not-first:mt-1.5 ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
-          {show(notice?.at, notice?.to)}
-          {needs && <p className="not-first:mt-1.5">{needs}</p>}
-          {advice && <p className="text-dim not-first:mt-1.5">{advice}</p>}
-          {show(place)}
-        </section>
-      )}
+      <section aria-label="Goal" className={`${CARD} ${unsaved || notice?.tone === 'bad' ? 'sheet-bad' : notice ? 'sheet-warn' : ''} ${message ? 'mb-3 shrink-0' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
+        <div className="flex justify-between gap-2 text-[14px]">
+          <strong>{goal.name === null ? status.tier : `Next: ${goal.name}`}</strong>
+          <span>{goal.count}</span>
+        </div>
+        {goal.progress !== null && (
+          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border-[1.5px] border-edge bg-well">
+            <div className="box-content h-full border-r-[1.5px] border-edge bg-zone-r" style={{ width: `${goal.progress * 100}%` }} />
+          </div>
+        )}
+        {/* The longest that fits in one line. */}
+        {unsaved && <p className="mt-1.5 font-medium text-bad">Not saved: storage full or blocked.</p>}
+        {notice && <p className={`mt-1.5 font-medium ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
+        {show(notice?.at, notice?.to)}
+        {needs && <p className="mt-1.5">{needs}</p>}
+        {advice && <p className="mt-1.5 text-dim">{advice}</p>}
+        {show(place)}
+      </section>
       {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
           The goal stays outside it: its live population would be read out at every change. */}
       <div role="status" id={MESSAGE_ID} className="flex min-h-0 flex-col">

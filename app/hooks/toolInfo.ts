@@ -118,6 +118,8 @@ function terrain(name: string, effect: string): ToolInfo {
 
 const service = (tool: Tool, name: string) => building(tool, name, () => 'Buildings need it to grow past level 1.', ({ milestone }) => `Reaches ${serviceReach(milestone)} tiles along the road.`);
 
+const OFF_THE_ROADS = 'It takes people off the roads.';
+
 /** In the order of the toolbar. */
 export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.SELECT]: { name: 'Select', group: 'Select', cost: () => 0, upkeep: 0, description: () => '' },
@@ -170,7 +172,8 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     group: 'Transit',
     cost: () => SUBWAY_COST,
     upkeep: SUBWAY_UPKEEP,
-    description: () => `${priceText(SUBWAY_COST, SUBWAY_UPKEEP, ` and ${formatNumber(TUNNEL_COST)} a tile of tunnel`)}. One near homes, one near jobs.`,
+    description: () => `${priceText(SUBWAY_COST, SUBWAY_UPKEEP, ` and ${formatNumber(TUNNEL_COST)} a tile of tunnel`)}. One near homes, one near jobs. ${OFF_THE_ROADS}`,
+    more: () => OFF_THE_ROADS,
   },
   [Tool.HARBOUR]: port(Tool.HARBOUR, 'Harbour', 'Harbour', `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`),
   [Tool.FERRY_TERMINAL]: port(Tool.FERRY_TERMINAL, 'Ferry Terminal', 'Ferry', `Brings visitors to shops within ${HARBOUR_RADIUS} tiles.`),

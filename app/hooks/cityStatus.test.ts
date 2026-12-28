@@ -794,7 +794,7 @@ it('the goal card remembers that it was past the last goal for as long as the vi
   let samples: StatsSample[] = [];
   let tick = 0;
   const goalAt = (population: number, ticks = 1) => {
-    let goal: MilestoneStatus['goal'] = null;
+    let goal: MilestoneStatus['goal'] | null = null;
     for (let i = 0; i < ticks; i++) {
       const sim = { ...now, population, tick: tick++ };
       samples = nextHistory(samples, sampleOf(sim, samples[samples.length - 1]));

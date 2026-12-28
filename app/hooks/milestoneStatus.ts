@@ -1,12 +1,11 @@
 // milestoneStatus: every player-facing sentence about population milestones and locked
 // tools (goal card, toolbar tooltip, strip). Pure, so the wording stays under test.
 
-import { GARDEN_PARK_RADIUS, PARK_RADIUS, WORKPLACE_RADIUS } from '@/game/core/LandValueMap';
 import { LANDMARKS, PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { BUS_FROM, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, requiredMilestone } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
-import { POWER_PLANT_COST, TERRAIN_COST, leastToStart, structureCost, terrainPrice } from '@/game/core/World';
+import { POWER_PLANT_COST, leastToStart, structureCost } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { Unserved } from '@/game/core/growthBlockers';
@@ -20,7 +19,7 @@ import { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import type { HappinessLack } from './happinessText';
 import type { ToolCity } from './toolInfo';
-import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, powerText, serviceReach } from './toolInfo';
+import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDown, powerText } from './toolInfo';
 
 /** While homes, shops and industry are all wanted. The goal card has room for two lines of 35 characters, so keep each hint within that. */
 const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
@@ -49,12 +48,15 @@ const LOWER_TAX_ADVICE = 'High tax halves growth: lower it in Stats to grow fast
 /** First tier whose advice gives way to it, and to the one about services: below Town the card asks for the first of each. */
 const PROBLEM_ADVICE_FROM = 2;
 
-/** What each tier gives; the last one gives nothing, and has farCity. */
+/**
+ * What to do first with what each tier gives; the last one gives nothing, and has farCity. At most 35 words, or nobody reads them.
+ * What a building does beyond that stands in the strip of its tool.
+ */
 const REWARD: readonly string[] = [
-  'Build all five near your homes. Buildings only grow past level 1 where power, water and at least 25% of all four services reach them.',
-  `Put a park on a garden in the middle of a built-up block. Nearby buildings can then reach level 5. Shops within ${WORKPLACE_RADIUS} tiles help homes too, and industry that close holds them back. Put a bus stop near homes and another near jobs, and people leave the car.`,
-  `Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser. Each further one costs three times as much. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare. By the sea a harbour lets industry near it grow denser, and a ferry terminal brings visitors to shops. Tall buildings cost more to serve. Stats now lets you choose the tax: Low for growth, High for money.`,
-  `Earn a landmark and its button appears. The Garden asks for parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents, and then every park reaches ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}. The Sky Tower asks for ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers, and buildings near it grow denser. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations. An airport lets shops grow denser, but is noisy. A subway takes people off full roads and needs no land. Services now reach ${serviceReach(METROPOLIS)} road tiles, not ${serviceReach(METROPOLIS - 1)}.`,
+  'Build all five near your homes. Houses grow taller only where every one of them reaches.',
+  'Put a park on a garden in the middle of a built-up block: buildings near it can reach level 5. A bus stop near homes and one near jobs take people off the roads.',
+  'Put a Central Station by your busiest roads: it halves traffic, and buildings round it can grow denser. In Stats you can now choose the tax.',
+  `A Megacity needs a landmark. Put parks near ${formatNumber(PARK_RESIDENTS_NEEDED)} residents for the Garden, or grow ${SKYSCRAPER_JOBS_NEEDED} jobs in skyscrapers for the Sky Tower.`,
 ];
 
 export type MilestoneInput = {
@@ -110,8 +112,7 @@ export type Goal = { name: string | null; progress: number | null; count: string
 
 export type MilestoneStatus = {
   tier: string;
-  /** Null only beside a message; see besideMessage. */
-  goal: Goal | null;
+  goal: Goal;
   /** The most pressing problem, and its place on the map if there is one to show: with `to` the other end of a road that is missing. */
   notice: { tone: 'bad' | 'warn'; text: string; at?: TileCoord | null; to?: TileCoord | null } | null;
   /** What the first home or else the next tier still waits for, which also explains a full bar that does not advance. At the last tier, what to build next. */
@@ -405,9 +406,9 @@ export function landmarksToAnnounce(earned: readonly Tool[], city: ToolCity): To
   return earned.filter((tool) => onToolbar(tool, city, Tool.SELECT));
 }
 
-/** What stays on the card above the message for a new tier: a blackout or unpaid upkeep must not wait until it goes. */
-export function besideMessage({ tier, notice }: MilestoneStatus): MilestoneStatus {
-  return { tier, goal: null, notice: notice?.tone === 'bad' ? notice : null, needs: null, advice: null };
+/** What stays on the card above a message: the next goal, and a blackout or unpaid upkeep, which must not wait until it goes. */
+export function besideMessage({ tier, goal, notice }: MilestoneStatus): MilestoneStatus {
+  return { tier, goal, notice: notice?.tone === 'bad' ? notice : null, needs: null, advice: null };
 }
 
 /** The first target that is not nearly reached already. */
@@ -416,17 +417,16 @@ function farCity(population: number, largeMap: boolean): string {
   return `Few cities get this far. ${target === undefined ? 'Start' : `Can yours hold ${formatNumber(target)} people? Or start`} another city on a new map from the Menu.`;
 }
 
-/** The message for reaching tier `to` (1 or higher). `population` can already set the land price of a later one. */
+/** The message for reaching tier `to` (1 or higher). */
 export function milestoneMessage(to: number, population: number, largeMap: boolean): MilestoneMessage {
   const { name } = MILESTONES[to];
   const unlocks = toolsUnlockedAt(to);
-  const land = TERRAIN_COST[to] > TERRAIN_COST[to - 1] ? ` Shaping land now costs ${terrainPrice(to, population)} a tile.` : '';
   return {
     lead: `Your ${MILESTONES[to - 1].name.toLowerCase()} is now a`,
     tier: `${name}!`,
     unlocks,
     gives: `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
-    body: (REWARD[to - 1] ?? farCity(population, largeMap)) + land,
+    body: REWARD[to - 1] ?? farCity(population, largeMap),
   };
 }
 

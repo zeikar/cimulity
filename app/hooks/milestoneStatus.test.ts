@@ -427,30 +427,27 @@ describe('milestoneStatus', () => {
 
 describe('milestoneMessage', () => {
   it.each([
-    [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', /^Build all five near your homes\..*at least 25% of all four services reach them\.$/],
-    [2, 'Your village is now a', 'Town!', [Tool.WIND_TURBINE, Tool.PARK, Tool.BUS_STOP], 'Unlocked: Wind Turbine, Park and Bus Stop.', /^Put a park on a garden in the middle of a built-up block\..* Shops within 4 tiles help homes too, and industry that close holds them back\. Put a bus stop near homes and another near jobs, and people leave the car\.$/],
-    [3, 'Your town is now a', 'City!', [Tool.SOLAR_FARM, Tool.CENTRAL_STATION, Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.RAIL], 'Unlocked: Solar Farm, Central Station, Harbour, Ferry Terminal and Rail.', /^Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further one costs three times as much\. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare\. By the sea a harbour lets industry near it grow denser, and a ferry terminal brings visitors to shops\. Tall buildings cost more to serve\. Stats now lets you choose the tax: Low for growth, High for money\. Shaping land now costs 60 a tile\.$/],
-    [4, 'Your city is now a', 'Metropolis!', [Tool.NUCLEAR_PLANT, Tool.AIRPORT, ...LANDMARKS, Tool.SUBWAY], 'Unlocked: Nuclear Plant, Airport, Botanical Garden, Sky Tower and Subway.', /^Earn a landmark and its button appears\. The Garden asks for parks near 2,000 residents, and then every park reaches 6 tiles instead of 4\. The Sky Tower asks for 400 jobs in skyscrapers, and buildings near it grow denser\. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations\. An airport lets shops grow denser, but is noisy\. A subway takes people off full roads and needs no land\. Services now reach 27 road tiles, not 18\. Shaping land now costs 150 a tile\.$/],
-    [5, 'Your metropolis is now a', 'Megacity!', [Tool.FUSION_PLANT], 'Unlocked: Fusion Plant.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
-  ])('tier %i', (to, lead, tier, unlocks, gives, body) => {
-    expect(milestoneMessage(to, MILESTONES[to].population, false)).toEqual({ lead, tier, unlocks, gives, body: expect.stringMatching(body) });
-  });
-
-  it('quotes the land price of a city that already has the people of a later tier', () => {
-    expect(milestoneMessage(3, 2500, false).body).toMatch(/ Shaping land now costs 150 a tile\.$/);
+    [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', 'Build all five near your homes. Houses grow taller only where every one of them reaches.'],
+    [2, 'Your village is now a', 'Town!', [Tool.WIND_TURBINE, Tool.PARK, Tool.BUS_STOP], 'Unlocked: Wind Turbine, Park and Bus Stop.', 'Put a park on a garden in the middle of a built-up block: buildings near it can reach level 5. A bus stop near homes and one near jobs take people off the roads.'],
+    [3, 'Your town is now a', 'City!', [Tool.SOLAR_FARM, Tool.CENTRAL_STATION, Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.RAIL], 'Unlocked: Solar Farm, Central Station, Harbour, Ferry Terminal and Rail.', 'Put a Central Station by your busiest roads: it halves traffic, and buildings round it can grow denser. In Stats you can now choose the tax.'],
+    [4, 'Your city is now a', 'Metropolis!', [Tool.NUCLEAR_PLANT, Tool.AIRPORT, ...LANDMARKS, Tool.SUBWAY], 'Unlocked: Nuclear Plant, Airport, Botanical Garden, Sky Tower and Subway.', 'A Megacity needs a landmark. Put parks near 2,000 residents for the Garden, or grow 400 jobs in skyscrapers for the Sky Tower.'],
+    [5, 'Your metropolis is now a', 'Megacity!', [Tool.FUSION_PLANT], 'Unlocked: Fusion Plant.', 'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.'],
+  ])('tier %i, in at most 35 words below the pictures', (to, lead, tier, unlocks, gives, body) => {
+    expect(milestoneMessage(to, MILESTONES[to].population, false)).toEqual({ lead, tier, unlocks, gives, body });
+    expect(body.split(' ').length).toBeLessThanOrEqual(35);
   });
 
   it('a Megacity aims at the first target of at least 1.25 times its people', () => {
     const body = (population: number, largeMap = false) => milestoneMessage(MEGACITY, population, largeMap).body;
     expect([8000, 12_800, 14_000, 30_000, 32_000].map((population) => body(population).match(/hold ([\d,]+) people/)?.[1])).toEqual(['16,000', '16,000', '24,000', '40,000', '40,000']);
-    expect(body(33_000)).toMatch(/^Few cities get this far\. Start another city on a new map from the Menu\. Shaping/);
+    expect(body(33_000)).toMatch(/^Few cities get this far\. Start another city on a new map from the Menu\.$/);
     expect(body(33_000, true)).toMatch(/hold 60,000 people\?/);
   });
 
-  it('leaves only a warning in red beside it', () => {
+  it('leaves the goal and a warning in red above it, but no needs and no advice', () => {
     const at = { x: 3, y: 4 };
     const dark = status(130, 1, { missingForNext: ALL_SERVICES, blackout: { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at, to: { x: 9, y: 5 } } });
-    expect(besideMessage(dark)).toEqual({ tier: 'Village', goal: null, notice: dark.notice, needs: null, advice: null });
+    expect(besideMessage(dark)).toEqual({ tier: 'Village', goal: { name: 'Town', progress: 130 / MILESTONES[2].population, count: `130 / ${MILESTONES[2].population}` }, notice: dark.notice, needs: null, advice: null });
     expect(dark.notice).toMatchObject({ tone: 'bad', at, to: { x: 9, y: 5 } });
     expect(besideMessage(status(130, 1, { budgetWarning: 'money' })).notice).toEqual({ tone: 'bad', text: 'money' });
     expect(besideMessage(status(130, 1, { laborWarning: 'jobs' })).notice).toBeNull();
