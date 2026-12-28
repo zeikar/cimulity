@@ -35,6 +35,8 @@ export const STEP_COLORS: readonly number[] = [0x6b1238, 0xb8302f, 0xe0702a, 0xe
 export const LAND_RAMP: readonly number[] = [0xf7efa6, 0xb9cf45, 0x4f9a3a, 0x17506b];
 /** Of the buildings in Land value that change the land of homes around them. Not of the ramp, or they would read as a value. */
 export const WORKPLACE_COLORS = { commercial: 0x98dcff, industrial: 0x7a4fd0 } as const;
+/** Of the homes and of all where people work, in the view of the subway: an entrance belongs beside both. */
+export const COMMUTER_COLORS = { homes: 0xf2d088, jobs: 0x98dcff } as const;
 /** Tint of a building that a view has nothing to say about. */
 export const NO_DATA_COLOR = 0xd2d2d0;
 
@@ -122,6 +124,7 @@ export function emptyZoneLetter(map: MapView, x: number, y: number): 'R' | 'C' |
 const SOURCES: Partial<Record<DataView, readonly StructureType[]>> = {
   utilities: ['power_plant', 'wind_turbine', 'solar_farm', 'nuclear_plant', 'fusion_plant', 'water_tower'],
   services: ['police_station', 'fire_station', 'hospital', 'school'],
+  subway: ['central_station'],
 };
 
 /** Whether what `view` shows comes from this type of structure. */
@@ -156,6 +159,7 @@ export class BuildingColors {
     const inCore = ({ id }: BuildingView) => world.getMap().getBuildings().getBuilding(id)!;
     if (view === 'utilities') return (building) => utilityColor(inCore(building), world);
     if (view === 'services') return (building) => serviceColor(inCore(building), world);
+    if (view === 'subway') return ({ type, abandoned }) => (abandoned ? null : type === 'residential' ? COMMUTER_COLORS.homes : COMMUTER_COLORS.jobs);
     if (view === 'land') {
       world.recomputeLandValueIfDirty();
       return (building) => {

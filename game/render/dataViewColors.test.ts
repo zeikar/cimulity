@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   BuildingColors,
+  COMMUTER_COLORS,
   LAND_RAMP,
   NO_DATA_COLOR,
   STEP_COLORS,
@@ -18,6 +19,7 @@ import {
 } from './dataViewColors';
 import type { DataView } from './dataView';
 import { channels, contrast, GROUND, over } from './groundTestColors';
+import { SUBWAY } from './visuals/style/buildingColors';
 import { LOT_ALPHA } from './overlays/DataViewOverlay';
 import type { StructureType } from '@/game/core/StructureMap';
 import { World } from '@/game/core/World';
@@ -128,8 +130,15 @@ describe('the ramps', () => {
     }
   });
 
+  it.each(Object.keys(SIGHT) as Sight[])('homes, jobs and the tunnels of the subway stand apart from each other and from grey, with %s', (sight) => {
+    const colors = [...Object.values(COMMUTER_COLORS), SUBWAY.line];
+    colors.forEach((color, i) => {
+      for (const other of [...colors.slice(i + 1), NO_DATA_COLOR]) expect(apart(color, other, sight)).toBeGreaterThan(20);
+    });
+  });
+
   it.each(Object.keys(SIGHT) as Sight[])('the letter on an empty zone looks like no colour of any view, with %s', (sight) => {
-    const shown = [...along(TRAFFIC_RAMP), ...STEP_COLORS, ...along(LAND_RAMP), ...Object.values(UTILITY_COLORS), ...Object.values(WORKPLACE_COLORS), NO_DATA_COLOR];
+    const shown = [...along(TRAFFIC_RAMP), ...STEP_COLORS, ...along(LAND_RAMP), ...Object.values(UTILITY_COLORS), ...Object.values(WORKPLACE_COLORS), ...Object.values(COMMUTER_COLORS), NO_DATA_COLOR];
     for (const mark of Object.values(ZONE_LETTER_COLORS)) {
       for (const color of shown) expect(apart(mark, color, sight)).toBeGreaterThan(15);
     }
@@ -182,6 +191,12 @@ describe('BuildingColors', () => {
     home.abandoned = true;
     world.markLaborDirty();
     expect(colors.of('jobs', world)(home)).toBeNull();
+  });
+
+  it('tells in the view of the subway where people live and work, and nothing of what stands empty', () => {
+    const world = town();
+    const colorOf = new BuildingColors().of('subway', world);
+    expect(Array.from(world.getMap().getBuildings().iterBuildings(), colorOf)).toEqual([COMMUTER_COLORS.homes, null, COMMUTER_COLORS.jobs]);
   });
 
   it('says nothing about buildings in Traffic', () => {
@@ -238,7 +253,7 @@ describe('emptyZoneLetter', () => {
 describe('isSource', () => {
   const SERVICES: StructureType[] = ['police_station', 'fire_station', 'hospital', 'school'];
   const PLANTS: StructureType[] = ['power_plant', 'water_tower'];
-  it.each<[DataView, StructureType[]]>([['none', []], ['traffic', []], ['jobs', []], ['utilities', PLANTS], ['services', SERVICES], ['land', []]])(
+  it.each<[DataView, StructureType[]]>([['none', []], ['traffic', []], ['jobs', []], ['utilities', PLANTS], ['services', SERVICES], ['land', []], ['subway', ['central_station']]])(
     'in %s is true of %j only', (view, sources) => {
       const types: StructureType[] = [...PLANTS, ...SERVICES, 'park', 'central_station'];
       expect(types.filter((type) => isSource(view, type))).toEqual(sources);

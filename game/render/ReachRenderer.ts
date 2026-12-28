@@ -61,7 +61,8 @@ export class ReachRenderer {
    * `lineScale` widens the line on a map zoomed out. The reach is in tiles of core. A tint would change the colours of a data
    * view, so there nothing shows but in Traffic a line round the land where a station would be the first to halve it. It lies
    * over the buildings: they are low there, and behind them it would be in pieces. So do the lines of `around` and `harmed`, which have no
-   * tint to hold their pieces together. With `around` the line runs round that land alone, and `gains` is tinted below the buildings.
+   * tint to hold their pieces together. With `around` the line runs round that land alone, and `gains` is tinted below the buildings. In the view of the
+   * subway only this line shows, in white: workplaces are as blue there as it is elsewhere.
    */
   render(terrain: TerrainView, rev: number, lineScale: number, turn: Turn, view: DataView): void {
     const { reach } = this;
@@ -71,7 +72,7 @@ export class ReachRenderer {
     this.meshes.forEach(destroyQuadMesh);
     this.meshes = [];
     this.line.clear();
-    if (reach === null || (view !== 'none' && view !== 'traffic')) return;
+    if (reach === null || (view !== 'none' && view !== 'traffic' && view !== 'subway')) return;
 
     const color = reach.harms ? COLORS.harm : COLORS.good;
     const corners = (tile: TileCoord): Quad => {
@@ -84,7 +85,7 @@ export class ReachRenderer {
       ];
     };
     const isTraffic = view === 'traffic';
-    const [gains, shared, around, harmed] = (isTraffic ? [reach.fresh ?? [], [], [], []] : [reach.gains, reach.shared, reach.around ?? [], reach.harmed ?? []]).map((tiles) => tiles.map((tile) => turn.tile(tile)));
+    const [gains, shared, around, harmed] = (isTraffic ? [reach.fresh ?? [], [], [], []] : view === 'subway' ? [[], [], reach.around ?? [], []] : [reach.gains, reach.shared, reach.around ?? [], reach.harmed ?? []]).map((tiles) => tiles.map((tile) => turn.tile(tile)));
     for (const [tiles, alpha] of [[gains, GAINS_ALPHA], [shared, SHARED_ALPHA]] as const) {
       if (isTraffic || tiles.length === 0) continue;
       const mesh = quadMesh(tiles.map(corners), color);
@@ -92,7 +93,7 @@ export class ReachRenderer {
       this.meshes.push(mesh);
     }
     // Each has its own line: the land that is harmed can lie in the middle of the land that gains.
-    for (const [tiles, lineColor] of [[around.length > 0 ? around : [...gains, ...shared], color], [harmed, COLORS.harm]] as const) {
+    for (const [tiles, lineColor] of [[around.length > 0 ? around : [...gains, ...shared], view === 'subway' ? 0xffffff : color], [harmed, COLORS.harm]] as const) {
       const loops = outlineLoops(tiles).map((loop) => loop.map(({ tile, corner }) => corners(tile)[corner]));
       for (const style of [EDGE, { color: lineColor, width: LINE_WIDTH, alpha: 1 }]) {
         for (const loop of loops) this.line.poly(loop).stroke({ ...style, width: style.width * lineScale });

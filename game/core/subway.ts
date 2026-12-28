@@ -62,9 +62,15 @@ export function tunnelCells(from: number, to: number, width: number): number[] {
   return Array.from({ length: Math.max(Math.abs(dx), Math.abs(dy)) + 1 }, (_, i) => (y + at(i, dy)) * width + x + at(i, dx));
 }
 
+/** The entrance from which one walks to this station, the nearest; null if all are too far away. */
+export function entranceNear(station: Structure, entrances: readonly number[], width: number): number | null {
+  const [nearest] = entrances.map((entrance) => ({ entrance, tiles: distance(asStop(station), entranceStop(entrance, width)) })).sort((a, b) => a.tiles - b.tiles);
+  return nearest !== undefined && nearest.tiles <= SUBWAY_WALK ? nearest.entrance : null;
+}
+
 /** The central stations of the subway: those that one walks to from an entrance, and all that tracks join to one of these. */
 export function subwayStations(entrances: readonly number[], stations: readonly Structure[], rails: TileLayer): Structure[] {
-  const near = new Set(stations.filter((station) => entrances.some((cell) => distance(asStop(station), entranceStop(cell, rails.width)) <= SUBWAY_WALK)));
+  const near = new Set(stations.filter((station) => entranceNear(station, entrances, rails.width) !== null));
   if (near.size === 0) return [];
   const networks = railNetworks(railLines(rails, stations));
   const met = new Set([...near].map(({ id }) => networks.get(id)));

@@ -288,7 +288,7 @@ describe('what TileRenderer leaves alone is still right', () => {
     const view = randomView(rand);
     const seen = viewer(world);
     const tools = [Tool.ROAD, Tool.BULLDOZE, Tool.POWER_PLANT, Tool.SCHOOL, Tool.TERRAIN_UP, Tool.TERRAIN_DOWN];
-    const views: DataView[] = ['none', 'traffic', 'jobs', 'utilities', 'services', 'land'];
+    const views: DataView[] = ['none', 'traffic', 'jobs', 'utilities', 'services', 'land', 'subway'];
     const drawn = new Set<DataView>();
     let shown: DataView = 'none';
     for (let frame = 0; frame < 200; frame++) {
@@ -333,7 +333,7 @@ describe('what TileRenderer leaves alone is still right', () => {
     expect(seen.picture()).toEqual(fresh.picture());
   });
 
-  it.each<DataView>(['traffic', 'jobs', 'utilities', 'services', 'land'])('for empty zones, which %s tells apart by their type', (shown) => {
+  it.each<DataView>(['traffic', 'jobs', 'utilities', 'services', 'land', 'subway'])('for empty zones, which %s tells apart by their type', (shown) => {
     const world = town();
     const seen = viewer(world);
     const letters = [null, Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL, Tool.BULLDOZE].map((tool) => {

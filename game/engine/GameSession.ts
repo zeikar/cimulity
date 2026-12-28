@@ -775,6 +775,7 @@ export class GameSession {
     this.pixiApp?.setToolTile(end);
     const reach = plannedReach(this.world!, plan, [start, end]);
     this.pixiApp?.setReach(reach);
+    this.pixiApp?.setTunnelPlan(plan.subway && { at: end, to: plan.subway.tunnel?.to ?? null });
     this.callbacks.onAction?.({ plan, reach });
   }
 
@@ -787,6 +788,7 @@ export class GameSession {
   private clearPlan(): void {
     this.planned = null;
     this.pixiApp?.setToolTile(null);
+    this.pixiApp?.setTunnelPlan(null);
     this.pixiApp?.getSelectionRenderer()?.clearDragPreview();
     this.showSelectedReach();
     this.callbacks.onAction?.(null);

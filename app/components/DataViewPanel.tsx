@@ -10,13 +10,16 @@
 
 import type { BuildingType } from '@/game/core/Building';
 import { landValueNeeded } from '@/game/core/growthConstants';
+import { SUBWAY_WALK } from '@/game/core/subway';
 import type { DataView } from '@/game/render/dataView';
-import { LAND_RAMP, STEP_COLORS, TRAFFIC_RAMP, UTILITY_COLORS, WORKPLACE_COLORS } from '@/game/render/dataViewColors';
+import { COMMUTER_COLORS, LAND_RAMP, STEP_COLORS, TRAFFIC_RAMP, UTILITY_COLORS, WORKPLACE_COLORS } from '@/game/render/dataViewColors';
+import { SUBWAY } from '@/game/render/visuals/style/buildingColors';
 import type { SeasonChoice } from '@/game/storedChoice';
+import { offersView } from '@/app/hooks/dataViews';
 import { BUTTON, ON, Panel } from './ui';
 
 export const DATA_VIEW_LABELS: Record<DataView, string> = {
-  none: 'None', traffic: 'Traffic', jobs: 'Jobs', utilities: 'Utilities', services: 'Services', land: 'Land value',
+  none: 'None', traffic: 'Traffic', jobs: 'Jobs', utilities: 'Utilities', services: 'Services', land: 'Land value', subway: 'Subway',
 };
 
 const SEASON_LABELS: Record<SeasonChoice, string> = {
@@ -101,10 +104,21 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
     ),
     note: `Homes have the colour of their land, or grey if abandoned. Grey land: worth nothing yet, build a road near it. Land gains near parks and water; homes also gain near shops and lose near industry. Level 4 needs ${percent('residential', 4)}, level 5 needs ${percent('residential', 5)}; industry ${percent('industrial', 4)} and ${percent('industrial', 5)}.`,
   },
+  subway: {
+    legend: (
+      <div className="flex justify-between gap-2">
+        <Swatch color={COMMUTER_COLORS.homes} label="Homes" />
+        <Swatch color={COMMUTER_COLORS.jobs} label="Jobs" />
+        <Swatch color={SUBWAY.line} label="Subway" />
+      </div>
+    ),
+    note: `Tunnels join all entrances by the shortest way. A Central Station within ${SUBWAY_WALK} tiles of one belongs to the subway, and so do those that tracks join to it.`,
+  },
 };
 
 interface DataViewPanelProps {
   active: DataView;
+  milestone: number;
   season: SeasonChoice;
   onSelect: (v: DataView) => void;
   onSeason: (season: SeasonChoice) => void;
@@ -112,13 +126,13 @@ interface DataViewPanelProps {
   onClose: () => void;
 }
 
-export function DataViewPanel({ active, season, onSelect, onSeason, className, onClose }: DataViewPanelProps) {
+export function DataViewPanel({ active, milestone, season, onSelect, onSeason, className, onClose }: DataViewPanelProps) {
   return (
     <Panel title="Data" className={className} onClose={onClose}>
-      {/* In a low window beside the map one column would push the legend and the seasons out of sight. */}
-      <div className="grid grid-cols-2 gap-1 sm:grid-cols-1 low-beside:grid-cols-3">
-        {(Object.keys(DATA_VIEW_LABELS) as DataView[]).map((view) => (
-          <button key={view} aria-pressed={active === view} onClick={() => onSelect(view)} className={`${BUTTON} h-11 px-3 text-left text-[14px] lg:h-9 low-beside:px-1 low-beside:text-center ${active === view ? ON : ''}`}>
+      {/* On a phone and in a low window beside the map more rows would push the legend and the seasons out of sight. */}
+      <div className="grid grid-cols-3 gap-1 sm:grid-cols-1 low-beside:grid-cols-3">
+        {(Object.keys(DATA_VIEW_LABELS) as DataView[]).filter((view) => offersView(view, milestone)).map((view) => (
+          <button key={view} aria-pressed={active === view} onClick={() => onSelect(view)} className={`${BUTTON} h-11 px-1 text-center text-[14px] sm:px-3 sm:text-left lg:h-9 low-beside:px-1 low-beside:text-center ${active === view ? ON : ''}`}>
             {DATA_VIEW_LABELS[view]}
           </button>
         ))}

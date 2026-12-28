@@ -13,6 +13,7 @@ import { BuildingOutline, type Drawn } from './BuildingOutline';
 import { HOVER_COLOR, SELECTED_COLOR, SelectionRenderer } from './SelectionRenderer';
 import { GhostRenderer } from './GhostRenderer';
 import { ReachRenderer } from './ReachRenderer';
+import { TunnelRenderer, type TunnelPlan } from './TunnelRenderer';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { DataViewOverlay } from './overlays/DataViewOverlay';
 import { LOW_VIEWS, type DataView } from './dataView';
@@ -143,6 +144,7 @@ export class PixiApp {
   private gridRenderer: GridRenderer | null = null;
   private mapEdgeRenderer: MapEdgeRenderer | null = null;
   private reachRenderer: ReachRenderer | null = null;
+  private tunnelRenderer: TunnelRenderer | null = null;
   /** Holds the terrain and the map edge. */
   private groundContainer: Container | null = null;
   private terrainContainer: Container | null = null;
@@ -264,7 +266,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → wet streets → data view → grid → reach → building → light from afar → rain → snow → selection → overlay.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → wet streets → data view → grid → reach → building → light from afar → rain → snow → selection → tunnels → overlay.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -318,6 +320,8 @@ export class PixiApp {
     this.rainfall = new Downfall(this.app.stage.addChild(new Container()), RAIN);
     this.snowfall = new Downfall(this.app.stage.addChild(new Container()), SNOW);
     this.app.stage.addChild(this.selectionContainer);
+    // Above it, or the tint of the tile in hand would colour the stop that it plans.
+    this.tunnelRenderer = new TunnelRenderer(this.app.stage.addChild(new Container()));
     // Above it, or the building in a preview would hide the warnings on the roofs behind it.
     this.app.stage.addChild(this.overlayContainer);
 
@@ -443,6 +447,7 @@ export class PixiApp {
       if (this.selectionRenderer && this.world && this.camera) {
         const lineScale = 1 / Math.min(1, this.camera.getZoom());
         this.renderMarks(this.selectionRenderer, lineScale);
+        this.tunnelRenderer?.render(this.city, this.dataView === 'subway', lineScale, this.reducedMotion.matches ? 0 : (this.app!.ticker.deltaMS / 1000) * PACE[this.callbacks.gameSpeed()]);
         this.reachRenderer?.renderRims((id) => this.tileRenderer?.drawn(id) ?? null, lineScale, viewing);
         const surface = surfaceOf(this.city);
         this.selectionRenderer.refreshIfDirty(
@@ -846,6 +851,11 @@ export class PixiApp {
     this.gridRenderer?.setGround(ground);
   }
 
+  /** The entrance and the tunnel that a click would build. With them the others show too, whatever the data view. */
+  setTunnelPlan(plan: TunnelPlan | null): void {
+    this.tunnelRenderer?.setPlan(plan);
+  }
+
   /** Mark the bus stops that stand, or no longer. */
   setStopMarks(on: boolean): void {
     this.marksStops = on;
@@ -928,6 +938,7 @@ export class PixiApp {
     this.backdrop?.destroy();
     this.mapEdgeRenderer?.destroy();
     this.reachRenderer?.destroy();
+    this.tunnelRenderer?.destroy();
     this.structureRenderer?.destroy();
     this.bridgeRenderer?.destroy();
     this.jettyRenderer?.destroy();
@@ -989,6 +1000,7 @@ export class PixiApp {
     this.backdrop = null;
     this.mapEdgeRenderer = null;
     this.reachRenderer = null;
+    this.tunnelRenderer = null;
     this.structureRenderer = null;
     this.bridgeRenderer = null;
     this.jettyRenderer = null;
