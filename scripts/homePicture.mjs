@@ -21,7 +21,7 @@ const SIZE = { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false };
 /** The tile in the middle. */
 const CAMERA = { x: 30.25, y: 27.75 };
 const PICTURES = [
-  { file: 'city.avif', crop: '2200x1800+680+0', width: 2200, quality: 44 },
+  { file: 'city.avif', crop: '2200x1800+680+0', width: 2200, quality: 42 },
   // Downtown alone, for the band above the title on a phone, from the top of the view, where the tallest tower ends.
   { file: 'city-phone.avif', crop: '1880x1220+1000+0', width: 1400, quality: 50 },
 ];
@@ -35,21 +35,22 @@ const ROADS = [
 
 /**
  * Buildings that joined: [type, x, y, width, depth, side of the street, level, density]. They fill their lots. As in play,
- * they have at most 3 by 3 tiles, one tile along the street stops at density 1, and only level 5 is denser than 0.
+ * they have at most 3 by 3 tiles, but for one skyscraper of 3 by 4, one tile along the street stops at density 1, and only
+ * level 5 is denser than 0. The place in this list decides the colours, so do not sort it.
  */
 const JOINED = [
   // Downtown
-  ['commercial', 29, 20, 2, 3, 'W', 5, 2],
-  ['commercial', 31, 20, 2, 1, 'N', 5, 1],
-  ['commercial', 31, 21, 2, 3, 'E', 5, 2],
-  ['commercial', 29, 23, 2, 1, 'S', 5, 1],
-  ['commercial', 34, 20, 3, 2, 'N', 5, 2],
-  ['commercial', 37, 20, 1, 2, 'E', 5, 1],
+  ['commercial', 29, 20, 1, 2, 'W', 5, 1],
+  ['commercial', 30, 21, 3, 3, 'S', 5, 2],
+  ['commercial', 29, 22, 1, 2, 'W', 4, 0],
+  ['commercial', 30, 20, 3, 1, 'N', 5, 1],
+  ['commercial', 34, 20, 1, 2, 'W', 5, 1],
+  ['commercial', 35, 20, 3, 4, 'E', 5, 2],
   ['commercial', 34, 22, 1, 2, 'W', 5, 1],
-  ['commercial', 35, 22, 3, 2, 'S', 5, 1],
   ['commercial', 39, 20, 1, 2, 'W', 5, 1],
-  ['commercial', 40, 20, 2, 2, 'N', 5, 2],
-  ['commercial', 42, 20, 1, 2, 'E', 5, 1],
+  ['commercial', 40, 21, 3, 3, 'S', 5, 2],
+  ['commercial', 40, 20, 3, 1, 'N', 5, 1],
+  ['commercial', 39, 22, 1, 2, 'W', 4, 0],
   ['commercial', 29, 25, 1, 2, 'W', 5, 1],
   ['commercial', 30, 25, 2, 2, 'N', 5, 2],
   ['commercial', 32, 25, 1, 2, 'E', 5, 1],
@@ -64,11 +65,8 @@ const JOINED = [
   ['residential', 26, 23, 2, 1, 'S', 5, 2],
   ['residential', 34, 15, 2, 3, 'W', 5, 1],
   ['residential', 36, 15, 2, 1, 'N', 5, 1],
-  ['residential', 36, 16, 2, 3, 'E', 5, 2],
+  ['residential', 36, 16, 2, 3, 'E', 5, 1],
   ['residential', 34, 18, 2, 1, 'S', 5, 1],
-  ['residential', 29, 27, 1, 2, 'W', 5, 1],
-  ['residential', 30, 27, 2, 2, 'S', 5, 1],
-  ['residential', 32, 27, 1, 2, 'E', 5, 1],
   // Factories
   ['industrial', 44, 15, 2, 3, 'W', 5, 1],
   ['industrial', 46, 15, 2, 1, 'N', 5, 0],
@@ -98,7 +96,7 @@ const SMALL = [
 ];
 
 const STRUCTURES = [
-  ['central_station', 41, 27], ['school', 39, 25], ['hospital', 39, 22], ['fire_station', 41, 22], ['police_station', 44, 27],
+  ['central_station', 41, 27], ['school', 39, 25], ['hospital', 29, 27], ['fire_station', 31, 27], ['police_station', 44, 27],
   ['power_plant', 46, 25], ['water_tower', 44, 25], ['water_tower', 28, 35],
   ['park', 41, 25], ['park', 42, 25], ['park', 41, 26], ['park', 42, 26], ['park', 39, 27], ['park', 40, 27], ['park', 39, 28], ['park', 40, 28],
   ['park', 39, 32], ['park', 40, 32], ['park', 41, 32], ['park', 42, 32], ['park', 39, 33], ['park', 40, 33], ['park', 41, 33], ['park', 42, 33],

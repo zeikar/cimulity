@@ -8,7 +8,7 @@
 
 ### [▶ Play now](https://zeikar.dev/cimulity/)
 
-![An isometric city in Cimulity with skyscrapers, homes, shops, factories and central stations](docs/screenshots/city-overview.png)
+![An isometric city in Cimulity with skyscrapers, homes, shops, factories and a central station](docs/screenshots/city-overview.png)
 
 ## What you can do
 
