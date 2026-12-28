@@ -101,7 +101,7 @@ function parkGround(world: CityView, { x, y }: TileCoord, parks: ParkPlans): Par
 export const hasLight = (power: Pick<PowerMap, 'isPowered'>, { beside }: ParkPlan): boolean => beside.some(({ x, y }) => power.isPowered(x, y));
 
 /** The plan is in core, and this is how it lies in the picture. */
-function turnedGround(turn: Turn, { x, y, look, part, joins, ways, spurs }: ParkPlan): ParkGround {
+export function turnedGround(turn: Turn, { x, y, look, part, joins, ways, spurs }: ParkPlan): ParkGround {
   const corner = turn.tile({ x, y });
   const seen = ([u, v]: Spot): Spot => {
     const point = turn.point({ x: x + u, y: y + v });

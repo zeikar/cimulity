@@ -322,8 +322,8 @@ export function parkObjectsForCell(id: number, plan: ParkPlan): ParkSlot[] {
   if (look === 'walk' || look === 'lawn') return placed(greenery(plan));
   const h = decoHash(x, y, PARK_SALT);
   if (joins.includes(true)) {
-    // At the west or north side, as in a park of one tile. Where paths come from both none is: it would stand before what one comes to see.
-    const free = [SIDES_OF_TILE[3], SIDES_OF_TILE[0]].find((side) => !hasWay(plan, side));
+    // At the west or north side, as in a park of one tile. Where paths come from both none is: it would stand before what one comes to see. On a plaza people walk there.
+    const free = look !== 'plaza' && [SIDES_OF_TILE[3], SIDES_OF_TILE[0]].find((side) => !hasWay(plan, side));
     return placed([...(free ? [['fir', 0.5 + free[0] * 0.36, 0.5 + free[1] * 0.36, FIR_SCALE]] as const : []), ...(look === 'pond' ? [['reeds', 0.86, 0.32, 0.5]] as const : [])]);
   }
   const mirrored = (h & 1) === 1;

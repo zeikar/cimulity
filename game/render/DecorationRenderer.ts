@@ -24,7 +24,7 @@ import { contains } from '@/game/core/buildingFootprint';
 import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
 import { coreOf, surfaceOf, turnOf, type CityView } from './cityView';
 import type { Turn } from './turn';
-import { tileToScreen, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
+import { screenToTileRaw, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransform';
 import { boundsKey, isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
@@ -67,13 +67,6 @@ function resolveTexture(kind: DecoKind): Texture | null {
   }
 }
 
-// Within-tile depth tiebreak: objects on the SAME tile sort by their feet
-// screen-Y (iso painter's order). dy is the only within-tile variable in the
-// feet position, so a higher dy (more toward the front/south) gets a higher
-// zIndex and draws on top. The factor keeps the offset a small fraction
-// (|dy|≤16 ⇒ |offset|≤0.16), far inside the whole-number step between ranks, so it
-// never reorders distinct tiles.
-const WITHIN_TILE_DEPTH = 0.01;
 /** From the place of the cars and people of a layer: what stands on the far pavement has all of them in front of it, and all earlier layers behind it. */
 const BEHIND_TRAFFIC = -0.3;
 
@@ -299,7 +292,8 @@ export class DecorationRenderer {
       const corner = tileToScreenWithHeight({ x, y }, terrain.getRenderHeight(x, y));
       const lean = leanOf(turn, dx, dy);
       const at = { x: corner.x + lean.x, y: corner.y + lean.y };
-      this.mountOrUpdate(key, kind, at, depth.zIndexAt(x, y) + (lean.y - ISO_CONFIG.TILE_HEIGHT / 2) * WITHIN_TILE_DEPTH, visibleKeys, scale, mirrored, lit);
+      const { x: u, y: v } = screenToTileRaw(lean.x, lean.y);
+      this.mountOrUpdate(key, kind, at, depth.zIndexOf({ x, y }, { x: x + u, y: y + v }), visibleKeys, scale, mirrored, lit);
     };
     /** On the ground at a point of core on the tile `x`, `y` of the picture, also on a slope. */
     const standAt = (key: string, kind: DecoKind, { x, y }: TileCoord, corePoint: ScreenCoord, scale: number, lit = false, onPavement = false) => {
@@ -309,7 +303,7 @@ export class DecorationRenderer {
       const at = tileToScreenWithHeight(point, (topH * (1 - u) + rightH * u) * (1 - v) + (leftH * (1 - u) + bottomH * u) * v);
       const z = onPavement && u + v < 0.99
         ? depth.roadZIndex(depth.layerAt(x, y)) + BEHIND_TRAFFIC + (x + y) * 1e-4
-        : depth.zIndexAt(x, y) + tileToScreen({ x: u - 0.5, y: v - 0.5 }).y * WITHIN_TILE_DEPTH;
+        : depth.zIndexOf({ x, y }, point);
       this.mountOrUpdate(key, kind, at, z, visibleKeys, scale, false, lit);
     };
 

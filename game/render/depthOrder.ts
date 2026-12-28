@@ -16,6 +16,8 @@ import { turnOf, type CityView } from './cityView';
 import type { Rect } from '../core/buildingFootprint';
 import { isHarbour, structureFootprintSize, type Structure } from '../core/StructureMap';
 import { TileType } from '../core/Tile';
+import type { ScreenCoord, TileCoord } from '../types/coordinates';
+import { ISO_CONFIG, tileToScreen } from './IsoTransform';
 
 /**
  * Rank per cell, row by row: its layer times the number of cells, plus its place among all cells.
@@ -74,6 +76,15 @@ function withQuay(world: CityView, rect: Rect, way: Structure['way']): Rect {
   return { x, y, w: Math.max(...cells.map((cell) => cell.x + cell.w)) - x, h: Math.max(...cells.map((cell) => cell.y + cell.h)) - y };
 }
 
+/**
+ * For each px that something on a tile stands farther down on the screen than the middle of the tile: what stands on one tile sorts by
+ * its feet. That is 0.16 at most, far inside the whole-number step between ranks, so it never reorders distinct tiles.
+ */
+export const WITHIN_TILE_DEPTH = 0.01;
+
+/** The same for a point of the ground, from the rank of its tile. */
+export const depthOfFeet = (tile: TileCoord, { x, y }: ScreenCoord): number => (tileToScreen({ x: x - tile.x, y: y - tile.y }).y - ISO_CONFIG.TILE_HEIGHT / 2) * WITHIN_TILE_DEPTH;
+
 /** The ranks of the current city. TileRenderer updates it; the other renderers read it. */
 export class DepthOrder {
   private width = 0;
@@ -98,6 +109,12 @@ export class DepthOrder {
 
   zIndexAt(x: number, y: number): number {
     return this.ranks[y * this.width + x];
+  }
+
+  /** Of a tree or the like of a tile, at a point of the ground. In the middle of a scene of a park it is on the corner of four tiles and counts to the front one, as all that is drawn there. */
+  zIndexOf(tile: TileCoord, point: ScreenCoord): number {
+    const on = point.x % 1 === 0 && point.y % 1 === 0 ? point : tile;
+    return this.zIndexAt(on.x, on.y) + depthOfFeet(on, point);
   }
 
   layerAt(x: number, y: number): number {

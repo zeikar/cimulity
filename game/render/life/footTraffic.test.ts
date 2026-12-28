@@ -113,6 +113,8 @@ describe('FootTraffic', () => {
       live(streets, 40, (people) => {
         if (frame++ % 8 !== 0) return;
         for (const walker of people) {
+          // Of those in the parks see `parkWalks.test.ts`.
+          if (walker.piece.stroll && !walker.piece.stroll.pavement) continue;
           seen++;
           if (!isOnFoot(walker, streets)) astray++;
           if (walker.crossing?.isWalking) {

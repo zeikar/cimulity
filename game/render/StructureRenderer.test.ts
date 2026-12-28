@@ -67,6 +67,39 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('lets what people walk round in a park stand between those behind it and those before it, and in the drawing itself where nobody walks', () => {
+    for (const direction of [0, 1, 2, 3] as const) {
+      const world = new World(12, 12, { regenerate: false });
+      for (let x = 0; x < 12; x++) world.getMap().setTile(x, 1, createTile(x, 1, TileType.ROAD));
+      const ids = Array.from({ length: 36 }, (_, i) => ({ x: 2 + (i % 6), y: 2 + Math.floor(i / 6) })).map((tile) => world.getStructureMap().addStructure({ type: 'park', footprint: [tile], anchor: tile })!.id);
+      const city = seenFrom(world, new Turn(direction, 12, 12));
+      const container = new Container();
+      const renderer = new StructureRenderer(container);
+      const depth = new DepthOrder();
+      const draw = (seconds: number | null) => {
+        renderer.turnRotors(seconds);
+        depth.update(city);
+        renderer.render(city, depth);
+        return (container.children as Graphics[]).filter((g) => g.visible && !Number.isInteger(g.zIndex) && g.zIndex > 0);
+      };
+      expect(draw(null)).toEqual([]);
+      const standing = draw(0);
+      expect(standing.length).toBeGreaterThan(2);
+      const ranks = Array.from({ length: 144 }, (_, i) => depth.zIndexAt(i % 12, Math.floor(i / 12)));
+      for (const { zIndex, rotation } of standing) {
+        expect(rotation).toBe(0);
+        // On its own tile, and never on a rank itself: that is where trees are.
+        expect(Math.min(...ranks.map((rank) => Math.abs(rank - zIndex)))).toBeLessThan(0.2);
+      }
+      renderer.hide(new Set(ids));
+      expect(standing.some((g) => g.visible)).toBe(false);
+      for (const id of ids) world.getStructureMap().removeStructure(id);
+      draw(0);
+      expect(standing.every((g) => g.destroyed)).toBe(true);
+      renderer.destroy();
+    }
+  });
+
   it('keeps the drawings of parks only as long as they are seen in the city or in a preview', () => {
     const world = new World(12, 12, { regenerate: false });
     const map = world.getStructureMap();

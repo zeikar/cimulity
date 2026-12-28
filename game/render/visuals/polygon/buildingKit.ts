@@ -31,6 +31,8 @@ export type Shape = {
   glass?: true;
   /** Towards the sun or away from it, for a pane and half of a round body. Those have so many forms that `isAway` cannot tell. */
   side?: 'sun' | 'shade';
+  /** From back to front it is where this point of the ground is: see `standing`. */
+  foot?: Point;
 };
 /** A ground rect and the height of what stands on it. `round`: the radius of its corners in tiles, half its width for a circle; `hangs`: it does not touch the ground. */
 export type Mass = { rect: FracRect; top: number; round?: number; hangs?: true };
@@ -222,6 +224,14 @@ export class BuildingKit {
     const from = this.shapes.length;
     draw();
     if (this.condition === 'normal') for (const shape of this.shapes.slice(from)) if (shape.snow === undefined) shape.lit = true;
+  }
+
+  /** What people pass behind in a park. It is drawn by itself, not with the ground below them, and all of it is where this point is from back to front. */
+  standing(x: number, y: number, draw: () => void): void {
+    const from = this.shapes.length;
+    draw();
+    const foot = fracToLocal(x, y, 0);
+    for (const shape of this.shapes.slice(from)) shape.foot = foot;
   }
 
   /** Is there a lamp at night behind a window with this `roll` in 0..1? Behind all that are bright by day, the first `share` of them, and others until `LIT_SHARE` are lit. */

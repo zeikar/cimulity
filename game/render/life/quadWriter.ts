@@ -79,6 +79,10 @@ export class QuadWriter {
     return { positions: this.positions.slice(0, this.used), uvs: this.uvs.slice(0, this.used) };
   }
 
+  get isEmpty(): boolean {
+    return this.used === 0;
+  }
+
   /** Quads left over from the last frame shrink to nothing. */
   end(): void {
     this.positions.fill(0, this.used);

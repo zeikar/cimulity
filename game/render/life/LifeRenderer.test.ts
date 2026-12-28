@@ -1,12 +1,15 @@
-import { Container } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import { expect, it, vi } from 'vitest';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
 import { footprintCells } from '../../core/zoneGrowth';
 import { seenFrom } from '../cityView';
 import { DepthOrder } from '../depthOrder';
+import { screenToTileRaw, tileToScreen } from '../IsoTransform';
+import { parksOf } from '../structureLook';
 import { Turn } from '../turn';
 import { BUS, TRAIN } from '../visuals/style/buildingColors';
+import { parkObjectsForCell } from '../visuals/polygon/parkPlan';
 import { LAMPLIGHT, NOON, daylightAt, times } from '../visuals/style/daylight';
 import { SUMMER } from '../visuals/style/seasons';
 import { BoatTrips } from './boatTrips';
@@ -14,7 +17,7 @@ import { CAR_LAMPS } from './carShape';
 import { CarTraffic } from './carTraffic';
 import { SMOKE_SWATCHES } from './chimneySmoke';
 import { Construction } from './construction';
-import { FootTraffic } from './footTraffic';
+import { FootTraffic, type Walker } from './footTraffic';
 import { LifeRenderer, swatchesIn } from './LifeRenderer';
 
 it('lets no car wait for people who stand still because they are too far away to be seen', () => {
@@ -71,6 +74,70 @@ it('has every layer ready before a plane needs it, whatever side the airport is 
     expect(layers[0]).toBeGreaterThanOrEqual(2);
     life.destroy();
   }
+});
+
+it('has all layers ready before anybody walks into a park, and shows people behind and before the trees from all four sides', () => {
+  const world = new World(24, 24, { regenerate: false });
+  for (let x = 0; x < 24; x++) world.getMap().setTile(x, 8, createTile(x, 8, TileType.ROAD));
+  const parks = footprintCells({ x: 8, y: 9, w: 7, h: 6 });
+  for (const tile of parks) {
+    world.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, TileType.PARK));
+    world.getStructureMap().addStructure({ type: 'park', anchor: tile, footprint: [tile] });
+  }
+  const objects = [...parksOf(world).values()].flatMap((plan) => parkObjectsForCell(1, plan).map(({ dx, dy }) => ({ tile: { x: plan.x, y: plan.y }, dx, dy })));
+  const all = { minX: 0, minY: 0, maxX: 24, maxY: 24 };
+  /** From the middle of a tree to each side, in px. */
+  const REACH = 12;
+  // One at a time, so that the layer that is not empty is theirs.
+  const { step } = FootTraffic.prototype;
+  let alone: Walker | undefined;
+  vi.spyOn(FootTraffic.prototype, 'step').mockImplementation(function (this: FootTraffic, ...args) {
+    step.apply(this, args);
+    alone = this.walkers.find(({ piece }) => piece.stroll && !piece.stroll.pavement);
+    if (alone) this.walkers.splice(0, this.walkers.length, alone);
+  });
+  for (const direction of [0, 1, 2, 3] as const) {
+    const turn = new Turn(direction, 24, 24);
+    const seen = seenFrom(world, turn), depth = new DepthOrder(), container = new Container();
+    depth.update(seen);
+    // As DecorationRenderer puts them there.
+    const trees = objects.map(({ tile, dx, dy }) => {
+      const [at, lean] = [turn.tile(tile), turn.offset({ x: dx, y: dy })];
+      const { x: u, y: v } = screenToTileRaw(lean.x, lean.y);
+      const point = { x: at.x + 0.5 + u, y: at.y + 0.5 + v };
+      return container.addChild(new Sprite({ texture: Texture.WHITE, anchor: { x: 0.5, y: 1 }, width: 2 * REACH, height: 40, ...tileToScreen(point), zIndex: depth.zIndexOf(at, point) }));
+    });
+    const life = new LifeRenderer(container);
+    const render = (zoom: number) => {
+      life.render(seen, depth, () => [], { terrain: all, buildings: all }, { left: -800, right: 800, top: 0, bottom: 900, zoom }, 0.1, 1, new Construction(), [], false, { hour: 12, season: SUMMER });
+      return container.children.length;
+    };
+    const counts = new Set<number>(), wrong = new Set<string>();
+    let met = 0;
+    for (let i = 0; i < 2500; i++) {
+      counts.add(render(1));
+      if (!alone) continue;
+      const theirs = container.children.filter((child) => !(child instanceof Sprite) && child.alpha === 1);
+      expect(theirs.length).toBe(1);
+      const feet = tileToScreen(turn.point(alone.at));
+      for (const { x, y, zIndex } of trees) {
+        // Farther to the side the tree can be on the next tile, which is before or behind this one as a whole: there they hardly touch.
+        if (Math.abs(x - feet.x) > REACH + 3 || Math.abs(y - feet.y) < 1 || Math.abs(y - feet.y) > 24) continue;
+        met++;
+        if (theirs[0].zIndex > zIndex !== feet.y > y) wrong.add(`${direction}: at ${alone.at.x},${alone.at.y}`);
+      }
+    }
+    expect([...wrong]).toEqual([]);
+    expect(met).toBeGreaterThan(300);
+    expect(counts.size).toBe(1);
+    // As few as can be: each one parts the trees for the card. And none where nobody is drawn.
+    const layers = render(1) - trees.length;
+    expect(layers).toBeGreaterThan(5);
+    expect(layers).toBeLessThan(trees.length / 2);
+    expect(render(0.55) - trees.length).toBeLessThan(5);
+    life.destroy();
+  }
+  vi.restoreAllMocks();
 });
 
 it('dims what moves with the ground, but no lamp of a car, and lights the windows of a train and a bus with the streets', () => {

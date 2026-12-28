@@ -1,10 +1,10 @@
 /**
- * Where the people in the streets are. They only decorate, as the cars do: nothing in the simulation knows them, nobody is counted,
+ * Where the people in the streets and parks are. They only decorate, as the cars do: nothing in the simulation knows them, nobody is counted,
  * and they have random numbers of their own. All in the tiles of core; `carTraffic.ts` tells how the cars wait for them.
  *
  * A road tile has one piece of pavement between each of its arms and the next one round to the right: round the corner of a block,
  * along its side, round the outside of a bend or round the end of a street. So whoever walks on goes round a block, and gets to
- * another one only over a crossing that is drawn.
+ * another one only over a crossing that is drawn. In a park they walk the ways of `parkWalks.ts`, and come and go through its gates.
  */
 
 import type { World } from '../../core/World';
@@ -13,14 +13,16 @@ import { hasPowerBeside, isBuildingPowered } from '../../core/PowerMap';
 import { isPowerPlant, structureFootprintSize, type StructureType } from '../../core/StructureMap';
 import { TileType } from '../../core/Tile';
 import { createRng } from '../../core/prng';
-import type { ScreenCoord } from '../../types/coordinates';
+import type { ScreenCoord, TileCoord } from '../../types/coordinates';
 import { tileToScreen } from '../IsoTransform';
 import { roadAutoTile } from '../roadAutoTile';
+import { parksOf, turnedGround } from '../structureLook';
 import { endlessHeights } from '../terrain/tileCornerHeights';
-import type { Turn } from '../turn';
+import { NOT_TURNED, type Turn } from '../turn';
 import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
 import { CROSSING, bridges, hasCrossing, isDevelopedLand, isPaved } from '../visuals/polygon/roadDrawing';
 import type { View } from './carTraffic';
+import { placeName, strollsOf, type ParkTile, type Stroll } from './parkWalks';
 import { clamp01 } from './quadWriter';
 import { CHILDREN, GROWN_UPS, type Look } from './walkerShape';
 
@@ -32,6 +34,8 @@ export interface Pavements {
   isPaved(x: number, y: number): boolean;
   /** People on the pavement beside this tile by day. Null where everybody turns back: a building that is abandoned or has no power. */
   appeal(x: number, y: number): number | null;
+  /** All tiles of parks that have something to walk on. */
+  parks?: readonly ParkTile[];
 }
 
 type Side = 0 | 1 | 2 | 3;
@@ -50,6 +54,8 @@ const PLACES: Partial<Record<StructureType, number>> = { park: 0.7, central_stat
 const OTHER_PLACE = 0.25;
 /** Of what lies round the tile, but not beside this pavement. */
 const ACROSS = 0.08;
+/** By day on a way through a park, for each tile of its length, and as many more for each person on the pavement across the street from a gate. All ways of a tile or a scene share it. */
+const STROLLERS = 0.4;
 /** So many people in the window look lively. Above that, four times as many who should be there are only twice as many shown: most of a big city is behind its towers, and each of them costs time in every frame. */
 const LIVELY = 300;
 
@@ -64,7 +70,7 @@ export function peopleOut(hour: number, snow: number): number {
 
 const appealOf = ({ type, density }: Building): number => (type === 'residential' ? HOMES[density] : type === 'commercial' ? SHOPS : WORK);
 
-export function pavementsOf(world: World): Pavements {
+export function pavementsOf(world: World, parks = parksOf(world)): Pavements {
   const map = world.getMap();
   const power = world.getPowerMap();
   const structures = world.getStructureMap();
@@ -79,6 +85,7 @@ export function pavementsOf(world: World): Pavements {
     width: map.getWidth(),
     height: map.getHeight(),
     isRoad,
+    parks: [...parks.values()].filter(({ ways, spurs }) => ways.length + spurs.length > 0).map((plan) => ({ ...turnedGround(NOT_TURNED, plan), x: plan.x, y: plan.y })),
     isPaved: (x, y) => {
       const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
       return isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, bridges(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy)));
@@ -99,6 +106,15 @@ export function pavementsOf(world: World): Pavements {
 
 /** Points at both edges of the way, and the distance of each pair from the first along the middle. */
 interface Path { inner: ScreenCoord[]; outer: ScreenCoord[]; at: number[]; length: number }
+
+function pathOf(inner: ScreenCoord[], outer: ScreenCoord[]): Path {
+  const at = [0];
+  for (let i = 1; i < outer.length; i++) {
+    const long = (points: ScreenCoord[]) => Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    at.push(at[i - 1] + (long(outer) + long(inner)) / 2);
+  }
+  return { inner, outer, at, length: at[at.length - 1] };
+}
 
 /** From the north arm to the one `quarters` further to the right, `inset` from the outer edge. */
 function pointsTo(quarters: number, diagonal: boolean, inset: number): ScreenCoord[] {
@@ -122,18 +138,13 @@ function buildPath(from: number, quarters: number, diagonal: boolean): Path {
     return { x, y };
   };
   const [outer, inner] = [WALK.from, WALK.to].map((inset) => pointsTo(quarters, diagonal, inset).map(turned));
-  const at = [0];
-  for (let i = 1; i < outer.length; i++) {
-    const long = (points: ScreenCoord[]) => Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-    at.push(at[i - 1] + (long(outer) + long(inner)) / 2);
-  }
-  return { inner, outer, at, length: at[at.length - 1] };
+  return pathOf(inner, outer);
 }
 
 const PATHS = [false, true].map((diagonal) => [0, 1, 2, 3].map((from) => [0, 1, 2, 3].map((quarters) => buildPath(from, quarters, diagonal))));
 
 /** `lane`: 0 at the kerb, 1 at the outer edge. */
-function pointOn({ inner, outer, at }: Path, distance: number, lane: number): ScreenCoord {
+export function pointOn({ inner, outer, at }: Path, distance: number, lane: number): ScreenCoord {
   let i = 1;
   while (i < at.length - 1 && at[i] < distance) i++;
   const t = (distance - at[i - 1]) / (at[i] - at[i - 1]);
@@ -141,8 +152,27 @@ function pointOn({ inner, outer, at }: Path, distance: number, lane: number): Sc
   return { x: along(inner, 'x') * (1 - lane) + along(outer, 'x') * lane, y: along(inner, 'y') * (1 - lane) + along(outer, 'y') * lane };
 }
 
-/** The pavement between the arm at `from` and the next one to the right, which is at `to`. */
+/** `line`: the middle, straight between its points. In the middle of the way there is `sway` to both sides, at its ends all lanes meet: no two ways that go on there lie alike. */
+function pathAlong(line: readonly (readonly [number, number])[], sway: number): Path {
+  const middle = line.map(([x, y]) => ({ x, y }));
+  const { at, length } = pathOf(middle, middle);
+  const side = (sign: number) => middle.map(({ x, y }, i) => {
+    const [a, b] = [middle[Math.max(0, i - 1)], middle[Math.min(middle.length - 1, i + 1)]];
+    const far = (sign * sway * Math.sin((Math.PI * at[i]) / length)) / Math.hypot(b.x - a.x, b.y - a.y);
+    return { x: x - (b.y - a.y) * far, y: y + (b.x - a.x) * far };
+  });
+  return pathOf(side(1), side(-1));
+}
+
+const isSamePath = (a: Path, b: Path): boolean => a === b || (a.at.length === b.at.length && [a.inner, a.outer].every((points, i) => points.every(({ x, y }, j) => {
+  const other = [b.inner, b.outer][i][j];
+  return x === other.x && y === other.y;
+})));
+
+/** The pavement between the arm at `from` and the next one to the right, which is at `to`, or a way in a park. */
 interface Piece {
+  readonly key: string;
+  /** Of a scene its first tile. */
   x: number;
   y: number;
   from: Side;
@@ -152,13 +182,19 @@ interface Piece {
   share: number;
   /** The junction with a crossing before it is at this side; only on straight tiles. */
   crossing: Side | null;
+  /** Along a pavement: where people who walk `forward`, or back, can turn in to a park. */
+  turns: { at: number; forward: boolean; lane: Piece }[];
+  /** Only in parks and on the way in. The way in has the park at its second end; its first one is on the pavement. */
+  stroll: { ends: readonly [string, string]; /** How many tiles long its ground is. */ size: number; sight: (ScreenCoord & { near: number }) | null; pavement?: { piece: Piece; at: number; forward: boolean } } | null;
   /** On the screen, and there for each side from which the city is seen. */
   middle: ScreenCoord;
   inView: boolean;
 }
 
-function planPieces(streets: Pavements): Map<number, Piece> {
-  const pieces = new Map<number, Piece>();
+const pieceKey = (x: number, y: number, from: number): string => `${x},${y}:${from}`;
+
+function planPieces(streets: Pavements): Map<string, Piece> {
+  const pieces = new Map<string, Piece>();
   const { width, height } = streets;
   const appeals = Float32Array.from({ length: width * height }, (_, i) => streets.appeal(i % width, Math.floor(i / width)) ?? -1);
   const appealAt = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : appeals[y * width + x]);
@@ -181,11 +217,87 @@ function planPieces(streets: Pavements): Map<number, Piece> {
         if (beside.some((appeal) => appeal < 0)) return;
         const share = Math.min(1.5, beside.reduce((sum, appeal) => sum + appeal, 0) * (quarters === 1 ? 0.3 : 1) + ACROSS * around);
         const path = PATHS[kind === 'diagonal' ? 1 : 0][from][quarters];
-        pieces.set((y * width + x) * 4 + from, { x, y, from, to, path, share, crossing, middle: { x: 0, y: 0 }, inView: false });
+        const key = pieceKey(x, y, from);
+        pieces.set(key, { key, x, y, from, to, path, share, crossing, turns: [], stroll: null, middle: { x: 0, y: 0 }, inView: false });
       });
     }
   }
+  planParks(streets, pieces);
   return pieces;
+}
+
+/** So far beside a gate people leave the pavement for it: in the middle before it can stand a tree or a lamp. */
+const CORNER = 0.25;
+
+function pushTo<K, V>(lists: Map<K, V[]>, key: K, value: V): void {
+  const list = lists.get(key);
+  if (list) list.push(value);
+  else lists.set(key, [value]);
+}
+
+/** Adds the ways in parks, but only those that one gets to from a street. */
+function planParks({ parks = [], isRoad }: Pavements, pieces: Map<string, Piece>): void {
+  const strolls = strollsOf(parks);
+  const byEnd = new Map<string, Stroll[]>();
+  const onTile = new Map<string, Stroll[]>();
+  for (const stroll of strolls) {
+    for (const end of stroll.ends) pushTo(byEnd, end, stroll);
+    pushTo(onTile, placeName(stroll.x, stroll.y), stroll);
+  }
+  const add = (key: string, tile: TileCoord, of: Pick<Piece, 'path' | 'share' | 'stroll'>): Piece => {
+    const piece: Piece = { key, x: tile.x, y: tile.y, from: 0, to: 0, crossing: null, turns: [], middle: { x: 0, y: 0 }, inView: false, ...of };
+    pieces.set(key, piece);
+    return piece;
+  };
+
+  /** By the names of the ends that are gates. */
+  const across = new Map<string, number>();
+  for (const [end] of byEnd) {
+    const [x, y] = end.split(',').map(Number);
+    // Along the edge between the park and the street, and from there to the street.
+    const side = STEP.findIndex(({ x: dx, y: dy }) => (dx === 0 ? y : x) % 1 === 0 && isRoad(Math.floor(x + dx / 4), Math.floor(y + dy / 4)));
+    if (side < 0) continue;
+    for (const along of [turnedBy(side, 1), turnedBy(side, 3)]) {
+      const [begin, out] = [{ x: x + STEP[along].x * CORNER, y: y + STEP[along].y * CORNER }, STEP[side]];
+      const tile = { x: Math.floor(begin.x + out.x / 4), y: Math.floor(begin.y + out.y / 4) };
+      // Only from a straight pavement: round the outside of a bend there is lawn.
+      const piece = pieces.get(pieceKey(tile.x, tile.y, turnedBy(side, 1)));
+      if (!piece || piece.to !== turnedBy(side, 3)) continue;
+      const to = STEP[piece.to];
+      const forward = piece.to !== along;
+      const passed = (begin.x - tile.x) * to.x + (begin.y - tile.y) * to.y;
+      const at = (to.x + to.y > 0 ? passed : 1 + passed) * piece.path.length;
+      const gate = { x: x - tile.x, y: y - tile.y };
+      const lane = add(`${piece.key}>${end}`, tile, {
+        path: pathOf([pointOn(piece.path, at, 0), gate], [pointOn(piece.path, at, 1), gate]), share: 0,
+        stroll: { ends: ['', end], size: 1, sight: null, pavement: { piece, at, forward } },
+      });
+      Object.assign(lane, { from: piece.from, to: piece.to });
+      piece.turns.push({ at, forward, lane });
+      across.set(end, pieces.get(pieceKey(tile.x, tile.y, piece.to))?.share ?? 0);
+    }
+  }
+  /** By each end that one gets to from a gate, the people by day on a tile of path: as many in all of a park. */
+  const people = new Map<string, number>();
+  for (const gate of across.keys()) {
+    if (people.has(gate)) continue;
+    const park = new Set([gate]);
+    for (const end of park) for (const { ends } of byEnd.get(end)!) for (const other of ends) park.add(other);
+    const beside = [...park].flatMap((end) => across.get(end) ?? []);
+    const mean = beside.reduce((sum, share) => sum + share, 0) / beside.length;
+    for (const end of park) people.set(end, STROLLERS * (1 + mean));
+  }
+
+  const paths = new Map<Stroll['line'], Path>();
+  for (const { x, y, ends, line, sway, sight, size } of strolls) {
+    const dense = people.get(ends[0]);
+    if (dense === undefined) continue;
+    const path = paths.get(line) ?? pathAlong(line, sway);
+    paths.set(line, path);
+    const key = `${ends[0]} ${ends[1]} ${x},${y}`;
+    // Two ways can lead round both sides of what stands between their ends.
+    add(pieces.has(key) ? `${key}'` : key, { x, y }, { path, share: (dense * path.length) / onTile.get(placeName(x, y))!.length, stroll: { ends, size, sight: sight && { x: x + sight.at[0], y: y + sight.at[1], near: sight.near } } });
+  }
 }
 
 // ---- the people ----
@@ -204,6 +316,8 @@ export interface Walker {
   /** On the way to the other side of the road, or waiting for the cars before it. `over`: 0..1 of the way. */
   crossing: { to: Piece; over: number; isWalking: boolean } | null;
   waited: number;
+  /** Seconds that they still stand to look at something in a park. */
+  rest: number;
   /** Seconds until the end of the way. */
   left: number;
   age: number;
@@ -230,12 +344,19 @@ const TURN_BACK = 0.08;
 const OVER = (CROSSING.from + CROSSING.to) / 2;
 const CROSS_CHANCE = 0.4;
 const PATIENCE = 5;
-/** On a crossing people hurry. */
+/** On a crossing people hurry, and in a park they do not. */
 const HURRY = 1.35;
+const AMBLE = 0.8;
+/** Of those who come to a gate, how many go in: so many that the parks do not empty. And of those who pass something to look at, how many stop, for so many seconds. */
+const TURN_IN = 0.3;
+const STOP_CHANCE = 0.25;
+const REST = { from: 3, to: 9 };
 
 export class FootTraffic {
   readonly walkers: Walker[] = [];
-  private pieces = new Map<number, Piece>();
+  private pieces = new Map<string, Piece>();
+  /** The ways in parks, by the names of their ends. */
+  private strolls = new Map<string, Piece[]>();
   private inView: Piece[] = [];
   private wanted = 0;
   private width = 0;
@@ -253,11 +374,15 @@ export class FootTraffic {
     const before = this.pieces;
     this.width = streets.width;
     this.pieces = planPieces(streets);
-    for (const [key, piece] of this.pieces) piece.inView = before.get(key)?.inView ?? this.seen !== null;
+    this.strolls.clear();
+    for (const [key, piece] of this.pieces) {
+      piece.inView = before.get(key)?.inView ?? this.seen !== null;
+      for (const end of new Set(piece.stroll?.ends)) pushTo(this.strolls, end, piece);
+    }
     for (const walker of this.walkers) {
       const { piece, crossing } = walker;
-      const [now, to] = [this.pieceAt(piece, piece.from), crossing && this.pieceAt(crossing.to, crossing.to.from)];
-      if (now?.path !== piece.path || (crossing && (!to || now.crossing !== piece.crossing))) walker.leaving ||= 1e-3;
+      const [now, to] = [this.pieces.get(piece.key), crossing && this.pieces.get(crossing.to.key)];
+      if (!now || !isSamePath(now.path, piece.path) || (crossing && (!to || now.crossing !== piece.crossing))) walker.leaving ||= 1e-3;
       else {
         walker.piece = now;
         if (crossing) crossing.to = to!;
@@ -275,7 +400,7 @@ export class FootTraffic {
     for (const piece of fresh) {
       for (let n = piece.share * share; n > 0; n--) if (this.random() < n) this.add(piece, false);
     }
-    const isGone = ({ piece, leaving }: Walker) => !piece.inView || leaving > FADE_SECONDS || (seconds === 0 && this.pieceAt(piece, piece.from) !== piece);
+    const isGone = ({ piece, leaving }: Walker) => !piece.inView || leaving > FADE_SECONDS || (seconds === 0 && this.pieces.get(piece.key) !== piece);
     if (seconds > 0) {
       let going = 0;
       for (const { leaving } of this.walkers) if (leaving > 0) going++;
@@ -297,6 +422,16 @@ export class FootTraffic {
     return this.crossed.has((y * this.width + x) * 4 + side);
   }
 
+  /** Every way that is there to walk on. */
+  ways(): Iterable<Piece> {
+    return this.pieces.values();
+  }
+
+  /** The ways in parks on which anybody can be or still fades away. */
+  parkWays(): Piece[] {
+    return [...this.pieces.values(), ...this.walkers.map(({ piece }) => piece)].filter(({ stroll }) => stroll && !stroll.pavement);
+  }
+
   /** Is anybody on the piece of pavement along this side of the tile, where no road is? */
   isOnPavement(x: number, y: number, side: number): boolean {
     return this.walkers.some(({ piece }) => piece.x === x && piece.y === y && (side - piece.from + 4) % 4 < ((piece.to - piece.from + 4) % 4 || 4));
@@ -305,7 +440,10 @@ export class FootTraffic {
   /** What came into view with this step. */
   private look(view: View, turn: Turn): Piece[] {
     if (turn === this.turn && this.seen && view.left === this.seen.left && view.top === this.seen.top && view.right === this.seen.right && view.bottom === this.seen.bottom) return [];
-    if (turn !== this.turn) for (const piece of this.pieces.values()) piece.middle = tileToScreen(turn.point({ x: piece.x + 0.5, y: piece.y + 0.5 }));
+    if (turn !== this.turn) for (const piece of this.pieces.values()) {
+      const half = (piece.stroll?.size ?? 1) / 2;
+      piece.middle = tileToScreen(turn.point({ x: piece.x + half, y: piece.y + half }));
+    }
     this.turn = turn;
     this.seen = view;
     const fresh: Piece[] = [];
@@ -314,7 +452,8 @@ export class FootTraffic {
     for (const piece of this.pieces.values()) {
       const { x, y } = piece.middle;
       const was = piece.inView;
-      piece.inView = x > view.left - MARGIN && x < view.right + MARGIN && y > view.top - MARGIN && y < view.bottom + MARGIN + MAX_TERRAIN_LIFT_PX;
+      const margin = MARGIN * (piece.stroll?.size ?? 1);
+      piece.inView = x > view.left - margin && x < view.right + margin && y > view.top - margin && y < view.bottom + margin + MAX_TERRAIN_LIFT_PX;
       if (!piece.inView) continue;
       this.inView.push(piece);
       this.wanted += piece.share;
@@ -324,7 +463,7 @@ export class FootTraffic {
   }
 
   private pieceAt({ x, y }: { x: number; y: number }, from: number): Piece | undefined {
-    return x < 0 || y < 0 || x >= this.width ? undefined : this.pieces.get((y * this.width + x) * 4 + from);
+    return x < 0 || y < 0 || x >= this.width ? undefined : this.pieces.get(pieceKey(x, y, from));
   }
 
   private pick(): Piece {
@@ -345,7 +484,7 @@ export class FootTraffic {
       lane: random(),
       pace: 0.17 + random() * 0.08,
       walked: random(),
-      crossing: null, waited: 0, asked: false,
+      crossing: null, waited: 0, rest: 0, asked: false,
       left: 30 + random() * 80,
       age: fades ? 0 : FADE_SECONDS,
       leaving: 0,
@@ -389,7 +528,17 @@ export class FootTraffic {
       if (walker.waited > PATIENCE) walker.crossing = null;
       else crossing.isWalking = isClear(piece.x, piece.y, piece.crossing!);
       if (walker.crossing) return;
-    } else this.goOn(walker, walker.pace * seconds);
+    } else if (walker.rest > 0) {
+      walker.rest -= seconds;
+      const { sight } = piece.stroll!;
+      if (sight) {
+        const [dx, dy] = [sight.x - walker.at.x, sight.y - walker.at.y];
+        const far = Math.hypot(dx, dy);
+        walker.dir = { x: dx / far, y: dy / far };
+      }
+      return;
+    } else if (piece.stroll) this.stroll(walker, piece.stroll, walker.pace * AMBLE * seconds);
+    else this.goOn(walker, walker.pace * seconds);
     this.place(walker);
     const [dx, dy] = [walker.at.x - before.x, walker.at.y - before.y];
     const way = Math.hypot(dx, dy);
@@ -398,7 +547,13 @@ export class FootTraffic {
     walker.dir = { x: dx / way, y: dy / way };
     const [lx, ly] = [walker.at.x - walker.ledAt.x, walker.at.y - walker.ledAt.y];
     const pull = Math.min(1, LED_DISTANCE / Math.max(1e-6, Math.hypot(lx, ly)));
-    walker.ledAt = { x: walker.at.x - lx * pull, y: walker.at.y - ly * pull };
+    const led = (walker.ledAt = { x: walker.at.x - lx * pull, y: walker.at.y - ly * pull });
+    const sight = walker.piece.stroll?.sight;
+    if (!sight) return;
+    // Not across the corner through what both go round.
+    const [ox, oy] = [led.x - sight.x, led.y - sight.y];
+    const out = Math.max(1, sight.near / Math.hypot(ox, oy));
+    walker.ledAt = { x: sight.x + ox * out, y: sight.y + oy * out };
   }
 
   private goOn(walker: Walker, way: number): void {
@@ -422,6 +577,13 @@ export class FootTraffic {
         }
       }
     }
+    const turn = piece.turns.find(({ at, forward: from }) => from === forward && (forward ? walker.done >= at && walker.done - way < at : walker.done <= at && walker.done + way > at));
+    if (turn && this.random() < TURN_IN) {
+      walker.piece = turn.lane;
+      walker.done = Math.abs(walker.done - turn.at);
+      walker.forward = true;
+      return;
+    }
     const left = forward ? length - walker.done : walker.done;
     if (left > TURN_BACK) return;
     const side = forward ? piece.to : piece.from;
@@ -439,6 +601,41 @@ export class FootTraffic {
       walker.done = forward ? -left : next.path.length + left;
       walker.asked = false;
     }
+  }
+
+  private stroll(walker: Walker, { ends, sight, pavement }: NonNullable<Piece['stroll']>, way: number): void {
+    const { piece, forward } = walker;
+    const { length } = piece.path;
+    const before = walker.done;
+    walker.done += forward ? way : -way;
+    const isHalfway = (before - length / 2) * (walker.done - length / 2) <= 0;
+    if (sight && isHalfway && this.random() < STOP_CHANCE) this.rest(walker);
+    const over = forward ? walker.done - length : -walker.done;
+    if (over < 0) return;
+    if (pavement && !forward) {
+      walker.piece = pavement.piece;
+      walker.forward = !pavement.forward;
+      walker.done = pavement.at + (walker.forward ? over : -over);
+      walker.asked = false;
+      return;
+    }
+    const end = ends[forward ? 1 : 0];
+    const others = this.strolls.get(end)!.filter((other) => (other.stroll!.pavement ? !pavement : other.x !== piece.x || other.y !== piece.y));
+    const next = others[Math.floor(this.random() * others.length)];
+    if (next) {
+      walker.piece = next;
+      walker.forward = next.stroll!.ends[0] === end;
+      walker.done = walker.forward ? over : next.path.length - over;
+    } else {
+      // The end of a path: at a bench, a lake or a pitch.
+      walker.forward = !forward;
+      walker.done = forward ? length : 0;
+      if (this.random() < 2 * STOP_CHANCE) this.rest(walker);
+    }
+  }
+
+  private rest(walker: Walker): void {
+    walker.rest = REST.from + this.random() * (REST.to - REST.from);
   }
 
   /** The piece that ends at an arm. */

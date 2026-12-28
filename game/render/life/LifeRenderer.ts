@@ -22,6 +22,7 @@ import { LAMPLIGHT, lowSun, mixColor, times, type Daylight } from '../visuals/st
 import { shareOf, type SeasonNow } from '../visuals/style/seasons';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
+import type { ParkPlans } from '../visuals/polygon/parkPlan';
 import { BOAT_SWATCHES, drawBoat } from './boatShape';
 import { BoatTrips, WIND, boatOpacity, boatPlace, watersOf, watersRevision } from './boatTrips';
 import { CarTraffic, carOpacity, carPose, groundLift, isInFarLane, seenCar, streetsOf, type View } from './carTraffic';
@@ -34,6 +35,7 @@ import { PLANE_SWATCHES, drawPlane } from './planeShape';
 import { ShipTrips, isAtQuay, shipPlace, shipRoutes, type Ship } from './shipTrips';
 import { SHIP_SWATCHES, drawShip } from './shipShape';
 import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from './footTraffic';
+import { ParkLayers, stepsOf, zInPark } from './parkLayers';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, facing, forgetStamps, type Wear } from './walkerShape';
 
@@ -98,6 +100,9 @@ class SwatchMesh {
 
   /** Show the quads written since `begin`. */
   upload(): void {
+    // Most have nobody. Not `visible`: Pixi would collect everything on the stage again.
+    if (this.writer.isEmpty && this.mesh.alpha === 0) return;
+    this.mesh.alpha = this.writer.isEmpty ? 0 : 1;
     this.writer.end();
     const { positions, uvs } = this.writer;
     if (positions !== this.geometry.positions) this.geometry.indices = this.indices();
@@ -132,6 +137,7 @@ export class LifeRenderer {
   private boatsFor = '';
   /** By z-index. */
   private readonly layers = new Map<number, SwatchMesh>();
+  private readonly parkLayers = new ParkLayers();
   private readonly texture: Texture;
   /** Per chimney, until the city changes. */
   private readonly smokeZ = new Map<string, number>();
@@ -178,6 +184,7 @@ export class LifeRenderer {
     trains: readonly TrainRun[],
     low: boolean,
     now: { hour: number; season: SeasonNow },
+    parks?: ParkPlans,
   ): void {
     const opacity = shareOfFade(view.zoom, FADE_ZOOM);
     if (opacity === 0) {
@@ -204,6 +211,13 @@ export class LifeRenderer {
       this.boatsFor = waters;
     }
     if (cityChanged) this.flights.plan(flightRoutes(core));
+    const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
+    if (peopleOpacity > 0 && this.plannedFor !== depth.revision) {
+      this.people.plan(pavementsOf(core, parks));
+      this.plannedFor = depth.revision;
+      // In time for the layers.
+      this.lastBounds = '';
+    }
     this.prepareLayers(world, depth, buildings, bounds, view, construction, trains.length > 0);
     this.since += seconds;
     this.waiting += seconds * PACE[speed];
@@ -216,16 +230,11 @@ export class LifeRenderer {
 
     this.clock += this.waiting;
     const turn = turnOf(world);
-    const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
     this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, peopleOpacity > 0 ? this.people : undefined, now.hour > 21 || now.hour < 6);
     this.boats.step(this.waiting);
     this.ships.step(this.waiting);
     this.flights.step(this.waiting);
-    if (peopleOpacity > 0) {
-      if (this.plannedFor !== depth.revision) this.people.plan(pavementsOf(coreOf(world)));
-      this.plannedFor = depth.revision;
-      this.people.step(this.waiting, view, turn, peopleOut(now.hour, shareOf('winter', now.season)), (x, y, side) => this.traffic.isClear(x, y, side));
-    }
+    if (peopleOpacity > 0) this.people.step(this.waiting, view, turn, peopleOut(now.hour, shareOf('winter', now.season)), (x, y, side) => this.traffic.isClear(x, y, side));
     this.drawn = view;
     this.building = construction.isActive();
     this.since = 0;
@@ -292,14 +301,17 @@ export class LifeRenderer {
 
   private drawPeople(walker: Walker, at: ScreenCoord, world: CityView, surface: TerrainView, depth: DepthOrder, season: SeasonNow, opacity: number): void {
     const turn = turnOf(world);
+    const { stroll } = walker.piece;
+    const inPark = stroll !== null && !stroll.pavement;
     const tile = turn.tile(walker.piece);
     const dir = turn.way(walker.dir);
-    const z = depth.roadZIndex(depth.layerAt(tile.x, tile.y));
+    // No track runs through a park.
+    const z = inPark ? this.parkLayers.layerOf(zInPark(at, walker.piece, turn, depth)) : depth.roadZIndex(depth.layerAt(tile.x, tile.y));
     const isFar = at.x - tile.x + at.y - tile.y < 1;
     const out = this.layer(world.getRails().has(tile.x, tile.y) && isFar ? z + BEHIND_PILLARS : z).writer;
     // One after the other they put on a coat.
     const wear: Wear = shareOf('winter', season) > walker.lane ? 'warm' : shareOf('summer', season) > walker.lane ? 'light' : 'usual';
-    const phase = walker.crossing?.isWalking === false ? null : walker.walked / STRIDE;
+    const phase = walker.rest > 0 || walker.crossing?.isWalking === false ? null : walker.walked / STRIDE;
     const ground = ({ x, y }: ScreenCoord) => fracToLocal(x, y, groundLift(surface, { x, y }));
     const { led } = walker;
     const drawOwn = () => drawWalker(out, ground(at), dir, phase, walker.look, wear, opacity);
@@ -335,7 +347,8 @@ export class LifeRenderer {
   private prepareLayers(
     world: CityView, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: VisibleTileBounds, view: View, construction: Construction, hasTrains: boolean,
   ): void {
-    const key = boundsKey(bounds.terrain);
+    const withPeople = view.zoom > PEOPLE_FADE[0];
+    const key = `${boundsKey(bounds.terrain)} ${withPeople}`;
     const cityChanged = depth.revision !== this.lastRevision;
     if (cityChanged) this.smokeZ.clear();
     else if (key === this.lastBounds) return;
@@ -363,6 +376,18 @@ export class LifeRenderer {
     for (const plane of this.low ? [] : this.flights.planes) {
       const corner = airportAt(plane, turnOf(world));
       used.add(depth.zIndexAt(corner.x, corner.y) + ON_TARMAC);
+    }
+    const turn = turnOf(world);
+    const steps = withPeople ? stepsOf(this.people.parkWays().filter((way) => isTileVisible(turn.tile(way), bounds.buildings)), turn, depth) : [];
+    if (steps.length > 0) {
+      const things = this.buildingContainer.children.filter(({ zIndex }) => zIndex > BOATS && !this.layers.has(zIndex)).map((child) => ({
+        z: child.zIndex,
+        sides: () => {
+          const { minX, maxX } = child.getLocalBounds();
+          return [child.x + minX * Math.abs(child.scale.x), child.x + maxX * Math.abs(child.scale.x)] as const;
+        },
+      }));
+      for (const z of this.parkLayers.plan([...things, ...[...used].map((z) => ({ z }))], steps)) used.add(z);
     }
     for (const z of used) this.layer(z);
     for (const [z, layer] of this.layers) {

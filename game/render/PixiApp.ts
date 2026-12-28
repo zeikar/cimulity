@@ -368,7 +368,7 @@ export class PixiApp {
       this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
       if (this.camera) this.reachRenderer?.render(surfaceOf(this.city), this.city.getTerrainRevision() + depth.revision, 1 / Math.min(1, this.camera.getZoom()), this.turn, this.dataView);
       if (this.structureRenderer && this.world) {
-        const turns = !viewing && !low && !this.reducedMotion.matches && this.camera && this.camera.getZoom() > FADE_ZOOM[0];
+        const turns = !viewing && !this.reducedMotion.matches && this.camera && this.camera.getZoom() > FADE_ZOOM[0];
         this.structureRenderer.turnRotors(turns ? ((this.app?.ticker.deltaMS ?? 0) / 1000) * PACE[this.callbacks.gameSpeed()] : null);
         this.structureRenderer.render(this.city, depth, visibleBounds, this.dataView, low);
       }
@@ -396,7 +396,7 @@ export class PixiApp {
         const seconds = this.app.ticker.deltaMS / 1000;
         this.lifeRenderer?.render(this.city, depth, () => this.pickTargets(), visibleBounds, this.view(), seconds, this.callbacks.gameSpeed(), construction, this.railRenderer?.getRuns() ?? [], low, {
           hour: this.clock.hour, season: this.seasonPainter?.shown ?? SUMMER,
-        });
+        }, this.structureRenderer?.parks);
         this.moveWater(seconds);
       }
       if (!viewing) this.dataViewOverlay?.clear();

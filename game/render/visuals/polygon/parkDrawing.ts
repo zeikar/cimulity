@@ -45,35 +45,70 @@ const SNOW_COVER = 0.62;
 const PATH = 0.095;
 const GATE = 0.14;
 
-/** What a path is made of: straight pieces and bends, and a round place where three meet or one ends. */
-function pathsOf({ ways = [], spurs = [], halfway = [0.5, 0.5] }: ParkGround, half: number): (readonly Spot[])[] {
-  const straight = ([ax, ay]: Spot, [bx, by]: Spot): Spot[] => {
-    const far = Math.hypot(bx - ax, by - ay);
-    const [nx, ny] = [((by - ay) / far) * half, ((ax - bx) / far) * half];
-    return [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]];
-  };
-  // Round at its beginning, where it can be a bend in the path that it goes on from.
-  const pieces = spurs.flatMap(([from, to]) => [straight(from, to), arc(from[0], from[1], half, 0, 2 * Math.PI, 12)]);
+/** Of the round place where paths meet or one ends, to the middle of the path round it, and of the bed in it where they meet. */
+const ROUND = 0.115;
+const BED = 0.125;
+/** Of a fountain, the stalls of a fair and the tubs of a plaza, for the ground that they leave free. `out`: from the middle along both axes. */
+const BASIN = 0.17;
+const STALL = { out: 0.64, roof: 0.24 };
+const TUB = { out: 0.35, rim: 0.065 };
+const FOUNTAIN = { plaza: 1.6, garden: 1.75 };
+/** `onlyStraight`: a path that comes from a corner runs under a bed or a cloth. */
+interface Ring { readonly from: number; readonly to: number; readonly onlyStraight?: true }
+/** The free paving round what stands in the middle of a place or a scene, in tiles from there. Elsewhere there is no way round. */
+const RINGS = {
+  walk: { from: BED, to: ROUND + PATH },
+  roses: { from: 0.07, to: 0.155 },
+  plaza: { from: BASIN * FOUNTAIN.plaza, to: Math.hypot(TUB.out, TUB.out) - TUB.rim },
+  bandstand: { from: 0.25, to: 0.335 },
+  garden: { from: BASIN * FOUNTAIN.garden, to: 0.44, onlyStraight: true },
+  fair: { from: 0.45, to: Math.hypot(STALL.out, STALL.out) - STALL.roof },
+  meadow: { from: 0.18, to: 0.305, onlyStraight: true },
+} satisfies Partial<Record<ParkPlan['look'], Ring>>;
+export const ringOf = (look: ParkPlan['look']): Ring | undefined => (RINGS as Partial<Record<ParkPlan['look'], Ring>>)[look];
+
+/** The middle of a path from point to point, with the unit vector across it at each. */
+export type PathLine = readonly { readonly at: Spot; readonly across: Spot }[];
+
+const straight = ([ax, ay]: Spot, [bx, by]: Spot): PathLine => {
+  const far = Math.hypot(bx - ax, by - ay);
+  const across: Spot = [(by - ay) / far, (ax - bx) / far];
+  return [{ at: [ax, ay], across }, { at: [bx, by], across }];
+};
+
+/** The path of a tile with two ways and nothing in its middle: it bends, winds or goes straight on. Null for any other. */
+export function pathThrough({ look, ways = [], halfway = [0.5, 0.5] }: ParkGround): PathLine | null {
+  // To a place both lead straight, or a bend would run under its beds.
+  if (look !== 'walk' || ways.length !== 2) return null;
   const [a, b] = ways;
-  if (ways.length === 2 && a[0] + b[0] !== 1 && a[1] + b[1] !== 1) {
+  if (a[0] + b[0] !== 1 && a[1] + b[1] !== 1) {
     // Round the corner of the tile between the two.
     const [cx, cy] = [Math.round(a[0] + b[0] - 0.5), Math.round(a[1] + b[1] - 0.5)];
     const from = Math.atan2(a[1] - cy, a[0] - cx);
     const turn = Math.atan2(b[1] - cy, b[0] - cx) - from;
     const to = from + (Math.abs(turn) > Math.PI ? turn - Math.sign(turn) * 2 * Math.PI : turn);
-    return [...pieces, [...arc(cx, cy, 0.5 + half, from, to, 8), ...arc(cx, cy, 0.5 - half, to, from, 8)]];
+    return arc(0, 0, 1, from, to, 8).map((across) => ({ at: [cx + across[0] / 2, cy + across[1] / 2], across }));
   }
-  if (ways.length === 2) {
-    const [ox, oy] = [halfway[0] - 0.5, halfway[1] - 0.5];
-    const [nx, ny] = [(b[1] - a[1]) * half, (a[0] - b[0]) * half];
-    const at = (t: number, side: number): Spot => {
-      const out = Math.sin(Math.PI * t);
-      return [a[0] + (b[0] - a[0]) * t + ox * out + nx * side, a[1] + (b[1] - a[1]) * t + oy * out + ny * side];
-    };
-    const steps = ox === 0 && oy === 0 ? [0, 1] : [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => i / 8);
-    return [...pieces, [...steps.map((t) => at(t, 1)), ...steps.map((t) => at(1 - t, -1))]];
-  }
-  return [...pieces, ...ways.map((way) => straight(way, [0.5, 0.5])), ...(ways.length > 0 ? [arc(0.5, 0.5, 0.115 + half)] : [])];
+  const [ox, oy] = [halfway[0] - 0.5, halfway[1] - 0.5];
+  if (ox === 0 && oy === 0) return straight(a, b);
+  return Array.from({ length: 9 }, (_, i) => {
+    const [t, out] = [i / 8, Math.sin((Math.PI * i) / 8)];
+    return { at: [a[0] + (b[0] - a[0]) * t + ox * out, a[1] + (b[1] - a[1]) * t + oy * out], across: [b[1] - a[1], a[0] - b[0]] };
+  });
+}
+
+/** What a path is made of: straight pieces and bends, and a round place where three meet or one ends. */
+function pathsOf(ground: ParkGround, half: number): (readonly Spot[])[] {
+  const { ways = [], spurs = [] } = ground;
+  const wide = (line: PathLine): Spot[] => {
+    const side = (far: number) => line.map(({ at: [x, y], across: [nx, ny] }): Spot => [x + nx * far, y + ny * far]);
+    return [...side(half), ...side(-half).reverse()];
+  };
+  // Round at its beginning, where it can be a bend in the path that it goes on from.
+  const pieces = spurs.flatMap(([from, to]) => [wide(straight(from, to)), arc(from[0], from[1], half, 0, 2 * Math.PI, 12)]);
+  const through = pathThrough(ground);
+  if (through) return [...pieces, wide(through)];
+  return [...pieces, ...ways.map((way) => wide(straight(way, [0.5, 0.5]))), ...(ways.length > 0 ? [arc(0.5, 0.5, ROUND + half)] : [])];
 }
 
 /** Hedges along the sides where the park ends, open where a path goes through; a park of one tile has a gate in the middle of each. */
@@ -104,24 +139,31 @@ function hedge(k: BuildingKit, r: FracRect, height: number, leaf: typeof HEDGE |
   k.poly(top, leaf.light);
 }
 
-type Draw = (k: BuildingKit, paint: (spots: readonly Spot[], color: number) => void, frost: (spots: readonly Spot[]) => void) => void;
+/** `hasPaths`: they come in from the sides, straight to the middle. */
+type Draw = (k: BuildingKit, paint: (spots: readonly Spot[], color: number) => void, frost: (spots: readonly Spot[]) => void, hasPaths: boolean) => void;
 
-const roses: Draw = (k, paint, frost) => {
+const roses: Draw = (k, paint, frost, hasPaths) => {
   paint(arc(0.5, 0.5, 0.18), PAVEMENT.joint);
-  paint(arc(0.5, 0.5, 0.155), PAVEMENT.base);
+  paint(arc(0.5, 0.5, RINGS.roses.to), PAVEMENT.base);
   frost(arc(0.5, 0.5, 0.18));
   PARK_COLORS.roses.forEach((color, quarter) => {
     const turned = (spots: readonly Spot[]): Spot[] => spots.map(([x, y]) => allRound(x - 0.5, y - 0.5)[quarter]);
-    const bed = (d: number) => turned([[0.13 + d, 0.13 + d], [0.465 - d, 0.13 + d], ...arc(0.5, 0.5, 0.215 + d, Math.PI * 1.5 - 0.17 - d, Math.PI + 0.17 + d, 5), [0.13 + d, 0.465 - d]]);
+    const gap = hasPaths ? PATH : 0.035;
+    const [end, angle] = [0.5 - gap, Math.asin(gap / 0.215)];
+    const bed = (d: number) => turned([[0.13 + d, 0.13 + d], [end - d, 0.13 + d], ...arc(0.5, 0.5, 0.215 + d, Math.PI * 1.5 - angle - d, Math.PI + angle + d, 5), [0.13 + d, end - d]]);
     paint(bed(0), SOIL);
     paint(bed(0.022), LEAF_2.shade);
     const flowers: Spot[] = [[0.19, 0.19], [0.3, 0.185], [0.41, 0.19], [0.185, 0.3], [0.29, 0.29], [0.385, 0.265], [0.19, 0.41], [0.265, 0.385]];
-    for (const [x, y] of turned(flowers)) { k.disc(x, y, 0.4, 0.052, inShade(color, 0.8)); k.disc(x - 0.006, y - 0.006, 1.6, 0.043, color); };
+    // Closer together in a smaller bed.
+    const inBed = (at: number) => 0.13 + ((at - 0.13) * (end - 0.13)) / 0.335;
+    for (const [x, y] of turned(flowers.map(([u, v]) => [inBed(u), inBed(v)]))) { k.disc(x, y, 0.4, 0.052, inShade(color, 0.8)); k.disc(x - 0.006, y - 0.006, 1.6, 0.043, color); };
     frost(bed(0));
   });
-  k.round(0.5, 0.5, [[0, 0.07, CONCRETE], [3, 0.03, CONCRETE], [6, 0.03, 0]], CONCRETE, 5);
-  k.disc(0.5, 0.5, 6.5, 0.085, WHITE);
-  k.disc(0.5, 0.5, 7, 0.06, POOL);
+  k.standing(0.5, 0.5, () => {
+    k.round(0.5, 0.5, [[0, RINGS.roses.from, CONCRETE], [3, 0.03, CONCRETE], [6, 0.03, 0]], CONCRETE, 5);
+    k.disc(0.5, 0.5, 6.5, 0.085, WHITE);
+    k.disc(0.5, 0.5, 7, 0.06, POOL);
+  });
 };
 
 const pond: Draw = (k, paint) => {
@@ -188,7 +230,7 @@ const court: Draw = (k, paint, frost) => {
   for (const y of [0.31, 0.69]) mark(0.3, y, 0.7, y);
   mark(0.5, 0.31, 0.5, 0.69);
   frost(rect(0.09, 0.05, 0.91, 0.95));
-  fence(k, [[0.09, 0.95], [0.09, 0.05], [0.91, 0.05]]);
+  k.standing(0.09, 0.05, () => fence(k, [[0.09, 0.95], [0.09, 0.05], [0.91, 0.05]]));
   const net = (z: number) => [fracToLocal(0.19, 0.5, z), fracToLocal(0.81, 0.5, z)];
   k.shapes.push({ points: [...net(4.5), ...net(0.4).reverse()], color: WHITE, alpha: 0.45 });
   k.line(net(4.6), WHITE, 1.3);
@@ -213,19 +255,23 @@ const plaza: Draw = (k, paint, frost) => {
     paint(rect(x, y, x + field, y + field), PARK_COLORS.tile);
   }
   frost(rect(from - 0.02, from - 0.02, 1.02 - from, 1.02 - from));
-  const [back, right, front, left] = [[0.15, 0.15], [0.85, 0.15], [0.85, 0.85], [0.15, 0.85]];
-  const tub = ([x, y]: number[]) => {
-    k.round(x, y, [[0, 0.05, WHITE], [3.5, 0.065, 0]], WHITE, 5);
+  const [front, left, back, right] = allRound(TUB.out, TUB.out);
+  const tub = ([x, y]: Spot) => {
+    k.round(x, y, [[0, 0.05, WHITE], [3.5, TUB.rim, 0]], WHITE, 5);
     k.bush(x, y, 3, 3.6);
   };
   tub(back);
-  fountain(k, 0.5, 0.5, 1.6);
-  for (const at of [left, right, front]) tub(at);
+  // These three stand side by side as one looks at them.
+  k.standing(0.5, 0.5, () => {
+    for (const at of [left, right]) tub(at);
+    fountain(k, 0.5, 0.5, FOUNTAIN.plaza);
+  });
+  k.standing(front[0], front[1], () => tub(front));
 };
 
 /** Two bowls and the water in them. */
 export function fountain(k: BuildingKit, x: number, y: number, size: number): void {
-  k.round(x, y, [[0, 0.16 * size, CONCRETE], [4, 0.17 * size, 0]], WHITE, 12);
+  k.round(x, y, [[0, 0.16 * size, CONCRETE], [4, BASIN * size, 0]], WHITE, 12);
   k.disc(x, y, 4, 0.14 * size, POOL);
   k.round(x, y, [[3.4, 0.03 * size, CONCRETE], [6 + 4 * size, 0.022 * size, 0]], CONCRETE, 6);
   k.disc(x, y, 6 + 4 * size, 0.075 * size, WHITE);
@@ -235,13 +281,16 @@ export function fountain(k: BuildingKit, x: number, y: number, size: number): vo
 
 const bandstand: Draw = (k, paint, frost) => {
   paint(arc(0.5, 0.5, 0.36), PAVEMENT.joint);
-  paint(arc(0.5, 0.5, 0.335), PAVEMENT.base);
+  paint(arc(0.5, 0.5, RINGS.bandstand.to), PAVEMENT.base);
   frost(arc(0.5, 0.5, 0.36));
   crescent(k, paint, Math.PI * 0.75);
   crescent(k, paint, Math.PI * 1.75);
-  k.round(0.5, 0.5, [[0, 0.25, CONCRETE], [3, 0.25, 0]], WHITE, 12);
-  for (const [x, y] of allRound(0.15, 0.15)) k.line([fracToLocal(x, y, 3), fracToLocal(x, y, 14)], WOOD_DARK, 1.6);
-  stripedRoof(k, 0.5, 0.5, 0.3, 13, 24, 10, [PARK_COLORS.roof, WHITE]);
+  const half = RINGS.bandstand.from;
+  k.standing(0.5, 0.5, () => {
+    k.round(0.5, 0.5, [[0, half, CONCRETE], [3, half, 0]], WHITE, 12);
+    for (const [x, y] of allRound(0.15, 0.15)) k.line([fracToLocal(x, y, 3), fracToLocal(x, y, 14)], WOOD_DARK, 1.6);
+    stripedRoof(k, 0.5, 0.5, 0.3, 13, 24, 10, [PARK_COLORS.roof, WHITE]);
+  });
 };
 
 /** A bed of flowers along the paving. */
@@ -358,8 +407,8 @@ const pitch: DrawQuarter = (k, paint, frost, quarter) => {
   }
   // Its line is a ring in one piece, cut open at one place.
   paint([...arc(1, middle, 0.19), ...arc(1, middle, 0.164, 2 * Math.PI, 0)], WHITE);
-  if (quarter === 'back') stand(k, 0.32, 0.94);
-  if (quarter === 'right') stand(k, 0.06, 0.68);
+  if (quarter === 'back') k.standing(0.32, 0.05, () => stand(k, 0.32, 0.94));
+  if (quarter === 'right') k.standing(0.06, 0.05, () => stand(k, 0.06, 0.68));
   // By the quarters that are drawn later, because they reach into those behind them.
   if (quarter === 'left') goalPosts(k, 0.34, middle - 1, -0.05);
   if (quarter === 'front') goalPosts(k, 0.66, middle - 1, 0.05);
@@ -386,7 +435,7 @@ function goalPosts(k: BuildingKit, x: number, y: number, depth: number): void {
 
 const garden: DrawQuarter = (k, paint, frost, quarter) => {
   paint(arc(1, 1, 0.47), PAVEMENT.joint);
-  paint(arc(1, 1, 0.44), PAVEMENT.base);
+  paint(arc(1, 1, RINGS.garden.to), PAVEMENT.base);
   frost(arc(1, 1, 0.47));
   // Four parterres, with room between them for the paths of the park.
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -400,24 +449,24 @@ const garden: DrawQuarter = (k, paint, frost, quarter) => {
     paint(bed(0.135), colors[1]);
     frost(bed(0.06));
   }
-  if (quarter === 'front') fountain(k, 0, 0, 1.75);
+  if (quarter === 'front') k.standing(0, 0, () => fountain(k, 0, 0, FOUNTAIN.garden));
 };
 
 const fair: DrawQuarter = (k, paint, frost, quarter, dark) => {
   paint(arc(1, 1, 0.88, 0, 2 * Math.PI, 32), PAVEMENT.joint);
   paint(arc(1, 1, 0.85, 0, 2 * Math.PI, 32), PAVEMENT.base);
   frost(arc(1, 1, 0.88, 0, 2 * Math.PI, 32));
-  if (quarter === 'left') stall(k, 0.36, 0.64, [PARK_COLORS.slide, WHITE], dark);
-  if (quarter === 'right') stall(k, 0.64, 0.36, [FLOWERS[1], WHITE], dark);
-  if (quarter === 'front') carousel(k, 0, 0, dark);
+  if (quarter === 'left') k.standing(1 - STALL.out, STALL.out, () => stall(k, 1 - STALL.out, STALL.out, [PARK_COLORS.slide, WHITE], dark));
+  if (quarter === 'right') k.standing(STALL.out, 1 - STALL.out, () => stall(k, STALL.out, 1 - STALL.out, [FLOWERS[1], WHITE], dark));
+  if (quarter === 'front') k.standing(0, 0, () => carousel(k, 0, 0, dark));
 };
 
 /** A booth under a striped roof. */
 function stall(k: BuildingKit, x: number, y: number, colors: readonly [number, number], dark: boolean): void {
   k.prop(around(x, y, 0.13, 0.13), 0, 5, WOOD, WOOD);
   for (const [dx, dy] of [[-1, 1], [1, -1], [1, 1]]) k.line([5, 11].map((z) => fracToLocal(x + dx * 0.12, y + dy * 0.12, z)), WHITE, 1.4);
-  stripedRoof(k, x, y, 0.24, 10.5, 18, 8, colors);
-  bulbs(k, arc(x, y, 0.24, -0.5, Math.PI / 2 + 0.5, 7), 10, dark);
+  stripedRoof(k, x, y, STALL.roof, 10.5, 18, 8, colors);
+  bulbs(k, arc(x, y, STALL.roof, -0.5, Math.PI / 2 + 0.5, 7), 10, dark);
 }
 
 /** With horses that go round between its posts. */
@@ -434,9 +483,9 @@ function carousel(k: BuildingKit, x: number, y: number, dark: boolean): void {
   const { x: cx, y: cy } = fracToLocal(x, y, floor);
   if (!dark) k.lampPoly([[-5.9, 0], [-3.4, 2.4], [0, 3.2], [3.4, 2.4], [5.9, 0], [5.9, -14], [-5.9, -14]].map(([dx, dy]) => ({ x: cx + dx, y: cy + dy })), 1);
   horses(5, 10);
-  stripedRoof(k, x, y, 0.45, eave, 33, 16, [PARK_COLORS.roof, WHITE]);
+  stripedRoof(k, x, y, RINGS.fair.from, eave, 33, 16, [PARK_COLORS.roof, WHITE]);
   k.ball(x, y, 32, 2, FLOWERS[1]);
-  bulbs(k, arc(x, y, 0.45, 0, 2 * Math.PI, 24).filter(([bx, by]) => bx + by > x + y - 0.1), eave - 0.8, dark);
+  bulbs(k, arc(x, y, RINGS.fair.from, 0, 2 * Math.PI, 24).filter(([bx, by]) => bx + by > x + y - 0.1), eave - 0.8, dark);
 }
 
 /** It looks to the right. `at`: the middle of its body. */
@@ -460,12 +509,12 @@ export const MEADOW_CLOTH = [1.4, 1.42] as const;
 /** An old tree with a bench round it, and a picnic. Its trees are sprites. */
 const meadow: DrawQuarter = (k, paint, frost, quarter) => {
   paint(arc(1, 1, 0.33), TERRACE.joint);
-  paint(arc(1, 1, 0.305), TERRACE.base);
+  paint(arc(1, 1, RINGS.meadow.to), TERRACE.base);
   paint(arc(1, 1, 0.13), LAWN);
   if (quarter === 'back') drift(k, 0.42, 0.36, 1);
   if (quarter === 'right') drift(k, 0.6, 0.62, 2);
   if (quarter === 'left') drift(k, 0.62, 0.68, 3);
-  if (quarter === 'front') { cloth(k, paint, frost, ...MEADOW_CLOTH); k.round(0, 0, [[0, 0.17, WOOD_DARK], [2.6, 0.18, 0]], WOOD, 12); k.disc(0, 0, 2.6, 0.11, LAWN); }
+  if (quarter === 'front') { cloth(k, paint, frost, ...MEADOW_CLOTH); k.standing(0, 0, () => { k.round(0, 0, [[0, 0.17, WOOD_DARK], [2.6, RINGS.meadow.from, 0]], WOOD, 12); k.disc(0, 0, 2.6, 0.11, LAWN); }); }
 };
 
 const SNOW_ON_LAWN = SEASON_LOOKS.winter.flat.get(LAWN)!;
@@ -535,7 +584,7 @@ function onTile(spots: readonly Spot[], x: number, y: number): readonly Spot[] {
 
 /** Ground layer of the park: its trees, benches and lamps are sprites. */
 export function park(k: BuildingKit, ground: ParkGround): void {
-  const { look, joins, part, dark = false, flowers = 0, ways = [] } = ground;
+  const { look, joins, part, dark = false, flowers = 0, ways = [], spurs = [] } = ground;
   const { x: left, y: top } = part ?? { x: 0, y: 0 };
   const painter = (x: number, y: number) => (spots: readonly Spot[], style: { color: number; snow?: number; alpha?: number }) => {
     const points = onTile(spots, x, y).map(([u, v]) => fracToLocal(u - x, v - y, 0));
@@ -545,16 +594,19 @@ export function park(k: BuildingKit, ground: ParkGround): void {
   const paint = (spots: readonly Spot[], color: number) => lay(spots, { color });
   const frost = (spots: readonly Spot[]) => lay(spots, { color: snowIn(1), snow: 0, alpha: SNOW_COVER });
   const isHedged = joins.includes(true) || HEDGED.has(look);
+  // Before the paths, or some would grow on them.
+  if (flowers > 0 && ways.length < 3) drift(k, look === 'lawn' ? 0.5 : 0.76, look === 'lawn' ? 0.5 : 0.76, flowers);
   for (const [half, color] of [[PATH + 0.025, TERRACE.joint], [PATH, TERRACE.base]] as const) for (const piece of pathsOf(ground, half)) painter(0, 0)(piece, { color });
   if (isHedged) hedges(k, ground, 'back');
   if (look === 'walk' || look === 'lawn') {
     // Where paths meet there is a bed in the middle.
-    if (ways.length > 2) { k.disc(0.5, 0.5, 0, 0.125, LEAF_2.shade); drift(k, 0.5, 0.5, 3, 0.03); }
-    else if (flowers > 0) drift(k, look === 'lawn' ? 0.5 : 0.76, look === 'lawn' ? 0.5 : 0.76, flowers);
+    if (ways.length > 2) { k.disc(0.5, 0.5, 0, BED, LEAF_2.shade); drift(k, 0.5, 0.5, 3, 0.03); }
   } else if (part?.size === 3) greatLake(k, paint, part);
   else if (part) BLOCKS[look as BlockLook](k, paint, frost, left ? (top ? 'front' : 'right') : top ? 'left' : 'back', dark);
-  else LOOKS[look as ParkLook](k, paint, frost);
+  else LOOKS[look as ParkLook](k, paint, frost, ways.length > 0);
   if (isHedged) hedges(k, ground, 'front');
+  // Where no path leads nobody walks.
+  if (ways.length + spurs.length === 0) for (const shape of k.shapes) delete shape.foot;
   // Its own ground would lie over their shadows, and those of what is high would fall on the next lot.
   k.masses.length = 0;
 }
