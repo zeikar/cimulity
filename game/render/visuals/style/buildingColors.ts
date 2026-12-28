@@ -149,6 +149,8 @@ export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail
 export const BRIDGE_STEEL = { truss: 0x6f9f8e, pylon: 0xf6f0e4, stay: 0xfdf8ee, tower: 0xfcebcf, cap: 0xf59683, cable: 0xf9ead0, pier: 0xd9d0c2 } as const;
 /** A shelter on the pavement, and the round sign beside it. */
 export const BUS_STOP = { sign: 0xf6bf4a, roof: 0xfcf8f1, glass: 0xa3d4e4, post: 0x5a4f58, bench: 0xb98a5e } as const;
+/** A subway entrance: `line` is its sign, and the tunnels in the view of the subway. Raspberry, which is the sign of no real subway and of nothing else here. */
+export const SUBWAY = { line: 0xd1366f, step: 0xfcf8f1, parapet: 0xe9dcc6, stair: 0x39424d } as const;
 /** The yellow of its stops. */
 export const BUS = { body: 0xf6bf4a, roof: 0xfcf8f1, window: 0x4c6a86 } as const;
 export const TRAIN = { body: 0xfcf8f1, roof: 0xdde0e2, band: 0xe8604c, window: 0x54708f } as const;

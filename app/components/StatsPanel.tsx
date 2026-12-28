@@ -43,7 +43,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       <div className="my-1.5 border-t border-line" />
       <Row label="Demand">R {percent(demand.residential)}, C {percent(demand.commercial)}, I {percent(demand.industrial)}</Row>
       <Row label="Tax income">{formatNumber(sim.monthlyIncome)} a month</Row>
-      {sim.railRiders + sim.busRiders > 0 && <Row label="Fares">{formatNumber(sim.monthlyFares)} a month</Row>}
+      {sim.railRiders + sim.subwayRiders + sim.busRiders > 0 && <Row label="Fares">{formatNumber(sim.monthlyFares)} a month</Row>}
       {sim.monthlyVisitorIncome > 0 && <Row label="Visitors spend">{formatNumber(sim.monthlyVisitorIncome)} a month</Row>}
       {sim.blackout !== null && sim.blackout.lostTax > 0 && <Row label="Lost without power"><span className="font-medium text-bad">{formatNumber(sim.blackout.lostTax)} a month</span></Row>}
       {sim.power.supply > 0 && <Row label="Power in use"><span className={isShort(sim.power) ? 'font-medium text-bad' : ''}>{powerText(sim.power)}</span></Row>}
@@ -74,6 +74,7 @@ export function StatsPanel({ sim, budget, labor, migration, samples, className, 
       {/* jobsCapacity includes road-less capacity that can never fill, so open counts unfilled slots rather than hireable vacancies. */}
       <Row label="Jobs">{formatNumber(labor.jobsCapacity)}, {formatNumber(labor.openings)} open</Row>
       {sim.railRiders > 0 && <Row label="Take the train">{formatNumber(sim.railRiders)} ({percent(sim.railRiders / sim.employed)})</Row>}
+      {sim.subwayEntrances > 0 && <Row label="Take the subway">{formatNumber(sim.subwayRiders)} ({percent(sim.subwayRiders / Math.max(1, sim.employed))})</Row>}
       {sim.busStops > 0 && <Row label="Take the bus">{formatNumber(sim.busRiders)} ({percent(sim.busRiders / Math.max(1, sim.employed))})</Row>}
       <Row label="Homes fill">{migration.text}</Row>
       {/* Population and jobs both sum buildingCapacity(), so population is workers plus jobs, not only the people who live here. */}

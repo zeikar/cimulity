@@ -10,6 +10,7 @@
  * `RemoveStructureCommand`— atomically remove a structure by id
  * `TrackCommand`          — lay or remove the track over one tile
  * `BusStopCommand`        — place or remove the bus stop on one road tile
+ * `EntranceCommand`       — place or remove the subway entrance on one road tile
  * `ToolCommand`           — discriminated union of the above
  */
 
@@ -75,4 +76,12 @@ export interface BusStopCommand {
   readonly on: boolean;
 }
 
-export type ToolCommand = TileWriteCommand | VertexEditCommand | PlaceStructureCommand | RemoveStructureCommand | TrackCommand | BusStopCommand;
+/** The same. What its tunnel costs is worked out when it is paid. */
+export interface EntranceCommand {
+  readonly kind: 'entrance';
+  readonly x: number;
+  readonly y: number;
+  readonly on: boolean;
+}
+
+export type ToolCommand = TileWriteCommand | VertexEditCommand | PlaceStructureCommand | RemoveStructureCommand | TrackCommand | BusStopCommand | EntranceCommand;

@@ -3,12 +3,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canCarryStop } from '../core/buses';
 import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
+import { METROPOLIS } from '../core/milestones';
 import { createRng } from '../core/prng';
 import { subwayAt, subwayForecast } from '../core/subway';
 import { DAYS_PER_MONTH, FARE, SUBWAY_UPKEEP } from '../core/World';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
-import { planAction } from './CommandDispatcher';
+import { executeClick, planAction } from './CommandDispatcher';
 import { flatWorld, place, run, servicedTown } from './happinessTestTown';
 
 afterEach(() => {
@@ -149,6 +150,23 @@ describe('one more entrance', () => {
       }
     }
     expect(gained).toBeGreaterThan(20);
+  });
+
+  it('brings by a click what the plan of it says, for the price it says', () => {
+    const world = grown();
+    world.setMilestone(METROPOLIS);
+    world.setMoney(1_000_000);
+    const riders: number[] = [];
+    for (const [x, y] of ENTRANCES) {
+      const [before, money] = [world.getSubwayRiders().riders, world.getMoney()];
+      const { subway, cost } = planAction(Tool.SUBWAY, { x, y }, { x, y }, world);
+      executeClick(Tool.SUBWAY, { x, y }, world);
+      expect(money - world.getMoney()).toBe(cost);
+      riders.push(world.getSubwayRiders().riders - before);
+      expect(subway!.more).toBe(riders.at(-1));
+    }
+    expect(riders[0]).toBe(0);
+    expect(riders[1]).toBeGreaterThan(0);
   });
 
   it('is the first, too near to ride to, or joined, and digs to the nearest one', () => {

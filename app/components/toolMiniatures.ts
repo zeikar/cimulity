@@ -14,7 +14,7 @@ import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
   AIRPORT, BUS_STOP, CIVIC_WINDOWS, FERRY, FIRE, FUSION, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
   NUCLEAR, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
-  STATION, VENT, WATER_TOWER, WIND,
+  STATION, SUBWAY, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
 import { EARTH, PAVEMENT, ROAD, WATER } from '@/game/render/visuals/style/groundColors';
 import { CAR_GLASS, CONCRETE, LAWN, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
@@ -101,6 +101,22 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     k.line([P(0.9, 0.58, 0), P(0.9, 0.58, 40)], post, 3);
     const middle = P(0.9, 0.58, 40);
     for (const [r, color] of [[9, DARK_INK], [7.8, yellow]] as const) k.poly(circle(r, 16).map(([dx, dy]) => at(middle.x + dx, middle.y + dy)), color);
+  },
+  [Tool.SUBWAY](k) {
+    const P = fracToLocal, { line, step, parapet, stair } = SUBWAY;
+    ground(k, PAVING);
+    k.box(rect(0.2, 0.4, 0.96, 0.48), 0, 9, parapet, parapet);
+    k.box(rect(0.2, 0.48, 0.28, 0.84), 0, 9, parapet, parapet);
+    k.flat(rect(0.28, 0.48, 0.96, 0.84), 0, stair);
+    for (const x of [0.88, 0.74, 0.6]) k.flat(rect(x, 0.48, x + 0.08, 0.84), 0, step);
+    k.box(rect(0.2, 0.84, 0.96, 0.92), 0, 3, parapet, parapet);
+    k.line([P(0.18, 0.18, 0), P(0.18, 0.18, 16)], DARK_INK, 4);
+    const { x, y } = P(0.18, 0.18, 24);
+    const flat = (points: readonly (readonly [number, number])[], color: number) => k.poly(points.map(([dx, dy]) => at(x + dx, y + dy)), color);
+    const square = (half: number) => [[-half, -half], [half, -half], [half, half], [-half, half]] as const;
+    flat(square(15), DARK_INK);
+    flat(square(13), line);
+    flat([[-9, 8], [-9, 3], [-3, 3], [-3, -2.5], [3, -2.5], [3, -8], [9, -8], [9, 8]], step);
   },
   [Tool.ZONE_RESIDENTIAL](k) {
     ground(k, TILE_COLORS.zone_residential);

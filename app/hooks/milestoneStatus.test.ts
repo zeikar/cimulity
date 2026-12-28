@@ -388,6 +388,12 @@ describe('milestoneStatus', () => {
     expect(advice.length).toBeLessThanOrEqual(70);
   });
 
+  it('names the subway to a city with full roads from Metropolis on', () => {
+    const advice = 'Unhappy: roads are too full. Add bus stops, a subway or more roads.';
+    expect(status(3000, METROPOLIS, { slowed: true, lack: 'traffic' }).advice).toBe(advice);
+    expect(advice.length).toBeLessThanOrEqual(70);
+  });
+
   it('asks an unhappy city to join the open jobs that the jobless cannot reach, not for more of them', () => {
     const jobs = { slowed: true, unemployed: 20, employed: 80, jobsCapacity: 150 };
     expect(status(1200, CITY, { ...jobs, lack: 'jobs' }).advice).toBe('Workers without a job have no road to the open jobs: build one.');
@@ -424,7 +430,7 @@ describe('milestoneMessage', () => {
     [1, 'Your settlement is now a', 'Village!', [Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL], 'Unlocked: Water Tower, Police, Fire, Hospital and School.', /^Build all five near your homes\..*at least 25% of all four services reach them\.$/],
     [2, 'Your village is now a', 'Town!', [Tool.WIND_TURBINE, Tool.PARK, Tool.BUS_STOP], 'Unlocked: Wind Turbine, Park and Bus Stop.', /^Put a park on a garden in the middle of a built-up block\..* Shops within 4 tiles help homes too, and industry that close holds them back\. Put a bus stop near homes and another near jobs, and people leave the car\.$/],
     [3, 'Your town is now a', 'City!', [Tool.SOLAR_FARM, Tool.CENTRAL_STATION, Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.RAIL], 'Unlocked: Solar Farm, Central Station, Harbour, Ferry Terminal and Rail.', /^Put a station by your busiest roads: within 8 tiles it halves traffic and buildings can grow denser\. Each further one costs three times as much\. Join two with Rail, one near homes and one near jobs: people take the train and pay a fare\. By the sea a harbour lets industry near it grow denser, and a ferry terminal brings visitors to shops\. Tall buildings cost more to serve\. Stats now lets you choose the tax: Low for growth, High for money\. Shaping land now costs 60 a tile\.$/],
-    [4, 'Your city is now a', 'Metropolis!', [Tool.NUCLEAR_PLANT, Tool.AIRPORT, ...LANDMARKS], 'Unlocked: Nuclear Plant, Airport, Botanical Garden and Sky Tower.', /^Earn a landmark and its button appears\. The Garden asks for parks near 2,000 residents, and then every park reaches 6 tiles instead of 4\. The Sky Tower asks for 400 jobs in skyscrapers, and buildings near it grow denser\. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations\. An airport lets shops in the whole city grow denser, but its noise harms homes beside it\. Services now reach 27 tiles along the road instead of 18\. Shaping land now costs 150 a tile\.$/],
+    [4, 'Your city is now a', 'Metropolis!', [Tool.NUCLEAR_PLANT, Tool.AIRPORT, ...LANDMARKS, Tool.SUBWAY], 'Unlocked: Nuclear Plant, Airport, Botanical Garden, Sky Tower and Subway.', /^Earn a landmark and its button appears\. The Garden asks for parks near 2,000 residents, and then every park reaches 6 tiles instead of 4\. The Sky Tower asks for 400 jobs in skyscrapers, and buildings near it grow denser\. A Megacity needs one of them, 8,000 people, 75% happiness and 5 Central Stations\. An airport lets shops grow denser, but is noisy\. A subway takes people off full roads and needs no land\. Services now reach 27 road tiles, not 18\. Shaping land now costs 150 a tile\.$/],
     [5, 'Your metropolis is now a', 'Megacity!', [Tool.FUSION_PLANT], 'Unlocked: Fusion Plant.', /^Few cities get this far\. Can yours hold 16,000 people\? Or start another city on a new map from the Menu\. Shaping land now costs 300 a tile\.$/],
   ])('tier %i', (to, lead, tier, unlocks, gives, body) => {
     expect(milestoneMessage(to, MILESTONES[to].population, false)).toEqual({ lead, tier, unlocks, gives, body: expect.stringMatching(body) });
@@ -509,7 +515,7 @@ describe('locked tools', () => {
     );
   });
 
-  it('says the same of the bus stop, Rail, the harbours and the airport, which the toolbar shows only once they are unlocked and which no tier asks for', () => {
+  it('says the same of the bus stop, Rail, the subway, the harbours and the airport, which the toolbar shows only once they are unlocked and which no tier asks for', () => {
     expect(lockedToolMessage(Tool.BUS_STOP, city(35, 0), [])).toBe('Bus Stop unlocks at Town, after Village.');
     expect(lockedToolMessage(Tool.BUS_STOP, city(300, BUS_FROM), [])).toBeNull();
     expect(MILESTONES.map((_, tier) => onToolbar(Tool.BUS_STOP, city(0, tier), Tool.SELECT))).toEqual([false, false, true, true, true, true]);
@@ -519,7 +525,10 @@ describe('locked tools', () => {
     expect(lockedToolMessage(Tool.HARBOUR, city(35, 0), [])).toBe('Harbour unlocks at City, after Town.');
     for (const tool of [Tool.RAIL, Tool.HARBOUR, Tool.FERRY_TERMINAL]) expect(MILESTONES.map((_, tier) => onToolbar(tool, city(0, tier), Tool.SELECT))).toEqual([false, false, false, true, true, true]);
     expect(MILESTONES.map((_, tier) => onToolbar(Tool.AIRPORT, city(0, tier), Tool.SELECT))).toEqual([false, false, false, false, true, true]);
-    expect(Object.values(Tool).filter((tool) => !onToolbar(tool, city(0, 0), Tool.SELECT))).toEqual([Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.AIRPORT, ...LANDMARKS, Tool.BUS_STOP, Tool.RAIL]);
+    expect(Object.values(Tool).filter((tool) => !onToolbar(tool, city(0, 0), Tool.SELECT))).toEqual([Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.AIRPORT, ...LANDMARKS, Tool.BUS_STOP, Tool.RAIL, Tool.SUBWAY]);
+    expect(MILESTONES.map((_, tier) => onToolbar(Tool.SUBWAY, city(0, tier), Tool.SELECT))).toEqual([false, false, false, false, true, true]);
+    expect(lockedToolMessage(Tool.SUBWAY, city(35, 0), [])).toBe('Subway unlocks at Metropolis, after City.');
+    expect(lockedToolMessage(Tool.SUBWAY, city(3000, METROPOLIS), [])).toBeNull();
     // No tier waits for a stop either.
     expect(missingForNext(BUS_FROM, [])).toEqual(['park']);
     expect(missingForNext(CITY, [])).toEqual(['central_station']);
@@ -561,8 +570,8 @@ describe('locked tools', () => {
   it('toolLockedUntil names the tier until it is reached', () => {
     expect(toolLockedUntil(Tool.POLICE_STATION, 0)).toBe('Village');
     expect(toolLockedUntil(Tool.POLICE_STATION, 1)).toBeNull();
-    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(18);
-    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, CITY) !== null)).toEqual([Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.AIRPORT, ...LANDMARKS]);
+    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(19);
+    expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, CITY) !== null)).toEqual([Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.AIRPORT, ...LANDMARKS, Tool.SUBWAY]);
   });
 });
 

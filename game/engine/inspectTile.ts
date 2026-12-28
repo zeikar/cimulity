@@ -18,6 +18,8 @@ import { bridgeSpans, type LongBridge } from '../core/bridgeSpans';
 import { buildingUpkeep, type World } from '../core/World';
 import { buildingTax } from '../core/taxes';
 import { busNetworkAt } from '../core/buses';
+import { entranceId, isOnSubway, subwayAt } from '../core/subway';
+import type { SubwayNetwork } from '../core/subway';
 import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import { doorOf } from '../core/Building';
@@ -144,6 +146,8 @@ export interface TileInfo {
       /** Another station stands. */
       readonly others: boolean;
     } | null;
+    /** Null for everything but a central station from which people can ride the subway. */
+    readonly subway: { readonly riders: number } | null;
     /** Null for everything but a power plant: what it makes beside a road, in MW, and what the whole city uses and has. */
     readonly plant: { readonly output: number; readonly city: PowerUse } | null;
     /** Null for everything but a harbour: whether ships can reach it. */
@@ -162,6 +166,8 @@ export interface TileInfo {
     /** The road here would be half full if nobody rode, so fewer take the bus. */
     readonly slow: boolean;
   } | null;
+  /** Null without a subway entrance on this tile. */
+  readonly entrance: (SubwayNetwork & { readonly riders: number }) | null;
   /** Null without a track over this tile. */
   readonly rail: {
     /** Its line has two or more stations. */
@@ -257,6 +263,11 @@ function busStopInfo(world: World, { x, y }: TileCoord): TileInfo['busStop'] {
   return { joined: others.length, usable: runs, riders: world.getBuses().byStop.get(cell) ?? 0, slow: world.getTrafficMap().getUnrelieved()[cell] >= 128 };
 }
 
+function entranceInfo(world: World, { x, y }: TileCoord): TileInfo['entrance'] {
+  const layer = world.getEntrances();
+  return layer.has(x, y) ? { ...subwayAt(world, x, y), riders: world.getSubwayRiders().byStop.get(entranceId(y * layer.width + x)) ?? 0 } : null;
+}
+
 /**
  * Snapshot the inspectable state of a single tile. Returns null for
  * out-of-bounds coordinates (no tile exists there).
@@ -321,8 +332,9 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? hasShips(world, structure, seaLanes(world)) : null, visitors: visitorsOf(world, structure) } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), subway: structure.type === 'central_station' && isOnSubway(world, structure) ? { riders: world.getSubwayRiders().byStop.get(structure.id) ?? 0 } : null, plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? hasShips(world, structure, seaLanes(world)) : null, visitors: visitorsOf(world, structure) } : null,
     busStop: busStopInfo(world, coord),
+    entrance: entranceInfo(world, coord),
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

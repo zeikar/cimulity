@@ -28,6 +28,7 @@ export const TOOL_KEYS: Record<Tool, string> = {
   [Tool.SKY_TOWER]: 'Y',
   [Tool.BUS_STOP]: 'U', // bus
   [Tool.RAIL]: 'V', // viaduct
+  [Tool.SUBWAY]: 'J', // journey
   [Tool.TERRAIN_UP]: 'R',
   [Tool.TERRAIN_DOWN]: 'F',
   [Tool.TERRAIN_LEVEL]: 'G',

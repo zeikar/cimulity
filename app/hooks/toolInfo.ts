@@ -14,7 +14,7 @@ import { METROPOLIS } from '@/game/core/milestones';
 import { isLandmark, isPowerPlant, isStructureType } from '@/game/core/StructureMap';
 import type { LandmarkType } from '@/game/core/StructureMap';
 import { MAX_ELEVATION } from '@/game/core/Terrain';
-import { BRIDGE_COST, BULLDOZE_COST, BUS_STOP_COST, BUS_STOP_UPKEEP, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
+import { BRIDGE_COST, BULLDOZE_COST, BUS_STOP_COST, BUS_STOP_UPKEEP, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, SUBWAY_COST, SUBWAY_UPKEEP, TUNNEL_COST, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
 /** How far a service covers enough for buildings beside a road to grow, in steps along it from its tile at the building; toolInfo.test.ts measures it. */
@@ -47,7 +47,7 @@ export interface ToolInfo {
   upkeep: number;
   /** Price and effect, as the strip above the toolbar says them; empty for Select, which has no strip. */
   description: (city: ToolCity) => string;
-  /** Of a building: what it does, as the description says it after the price. */
+  /** Of a building or the subway: what it does, as the description says it after the price. */
   effect?: (city: ToolCity) => string;
   /** The last sentence of the description, which gives way to what the place under the pointer has to say, and to the hint on a touch screen. */
   more?: (city: ToolCity) => string;
@@ -154,6 +154,13 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     cost: () => RAIL_COST,
     upkeep: RAIL_UPKEEP,
     description: () => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another, above roads, water and hills.`,
+  },
+  [Tool.SUBWAY]: {
+    name: 'Subway',
+    group: 'Transit',
+    cost: () => SUBWAY_COST,
+    upkeep: SUBWAY_UPKEEP,
+    description: () => `${priceText(SUBWAY_COST, SUBWAY_UPKEEP, ` and ${formatNumber(TUNNEL_COST)} a tile of tunnel`)}. One near homes, one near jobs.`,
   },
   [Tool.HARBOUR]: port(Tool.HARBOUR, 'Harbour', 'Harbour', `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`),
   [Tool.FERRY_TERMINAL]: port(Tool.FERRY_TERMINAL, 'Ferry Terminal', 'Ferry', `Brings visitors to shops within ${HARBOUR_RADIUS} tiles.`),

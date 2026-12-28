@@ -28,6 +28,7 @@ export enum Tool {
   SKY_TOWER = 'sky_tower',
   BUS_STOP = 'bus_stop',
   RAIL = 'rail',
+  SUBWAY = 'subway',
   TERRAIN_UP = 'terrain_up',
   TERRAIN_DOWN = 'terrain_down',
   TERRAIN_LEVEL = 'terrain_level',

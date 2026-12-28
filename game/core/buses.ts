@@ -128,12 +128,12 @@ export function busNetworkAt(world: World, x: number, y: number): BusNetwork {
   return { others, usable, runs, ways: ways.filter(({ from }) => networks.get(from) === own), networks };
 }
 
-/** Where a second stop could stand for one on this tile: near enough to join and far enough away to ride to. */
+/** Where a second stop could stand for one on this tile: near enough to join, far enough away to ride to and without an entrance of the subway. */
 export function busSeats(world: World, x: number, y: number): { x: number; y: number }[] {
-  const map = world.getMap(), width = map.getWidth();
+  const map = world.getMap(), width = map.getWidth(), entrances = world.getEntrances();
   return [...roadsInReach(y * width + x, roadNeighbours(map, world.getStructureMap())).keys()]
     .map((cell) => ({ x: cell % width, y: Math.floor(cell / width) }))
-    .filter((cell) => Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) >= BUS_RIDE && canCarryStop(map, (tx, ty) => world.isWater(tx, ty), cell.x, cell.y));
+    .filter((cell) => Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) >= BUS_RIDE && canCarryStop(map, (tx, ty) => world.isWater(tx, ty), cell.x, cell.y) && !entrances.has(cell.x, cell.y));
 }
 
 /** For a tile that can carry a stop and has none. */

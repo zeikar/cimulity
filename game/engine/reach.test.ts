@@ -18,7 +18,7 @@ import { METROPOLIS, MILESTONES } from '../core/milestones';
 import { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import type { TileCoord } from '../types/coordinates';
-import { executeDrag, planAction } from './CommandDispatcher';
+import { executeClick, executeDrag, planAction } from './CommandDispatcher';
 import { CITY, buildings, earnLandmarks, flatWorld, place, run, streets, zoneBlock } from './happinessTestTown';
 import { plannedReach } from './reach';
 
@@ -423,6 +423,10 @@ describe('a bus stop', () => {
     expect(keys(alone.around!)).toEqual(walk(world, west));
     expect(keys(alone.around!)).not.toContain('6,2');
     expect(alone).toEqual({ harms: false, gains: along(9, 15), shared: [], buildings: new Set(), served: new Set(), around: alone.around });
+    // An entrance of the subway keeps its tile, so no stop is offered there.
+    world.getEntrances().set(12, 5, true);
+    expect(planned(world, Tool.BUS_STOP, west)!.gains).toEqual([...along(9, 11), ...along(13, 15)]);
+    world.getEntrances().set(12, 5, false);
     place(world, Tool.BUS_STOP, west.x, west.y);
     // 13 steps from the nearest one, so a network of its own.
     place(world, Tool.BUS_STOP, far.x, far.y);
@@ -445,6 +449,40 @@ describe('a bus stop', () => {
     world.setMoney(0);
     expect(planned(world, Tool.BUS_STOP, { x: 3, y: 5 })!.around!.length).toBeGreaterThan(0);
     expect(reachAt(world, { x: 3, y: 5 })).toBeNull();
+  });
+});
+
+describe('a subway entrance', () => {
+  const street = () => {
+    const world = new World(20, 20, { regenerate: false });
+    world.setMilestone(5);
+    world.setMoney(1_000_000);
+    for (let x = 0; x < 20; x++) world.getMap().setTile(x, 8, createTile(x, 8, TileType.ROAD));
+    return world;
+  };
+
+  it('has a line round the land one walks from, 5 tiles each way without the open water, the same planned and standing', () => {
+    const world = street();
+    for (const [vx, vy] of [[3, 3], [4, 3], [3, 4], [4, 4]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
+    expect(world.isWater(3, 3)).toBe(true);
+    const land = tilesWhere(world, (x, y) => Math.max(Math.abs(x - 8), Math.abs(y - 8)) <= 5 && !world.isWater(x, y));
+    expect(land.length).toBeLessThan(121);
+    const plan = planned(world, Tool.SUBWAY, { x: 8, y: 8 })!;
+    expect(keys(plan.around!)).toEqual(keys(land));
+    expect([plan.harms, plan.gains, plan.shared, plan.buildings.size]).toEqual([false, [], [], 0]);
+    executeClick(Tool.SUBWAY, { x: 8, y: 8 }, world);
+    expect(reachAt(world, { x: 8, y: 8 })).toEqual(plan);
+    expect(reachAt(world, { x: 9, y: 8 })).toBeNull();
+  });
+
+  it('shows none where it cannot stand, and still one where the money is short', () => {
+    const world = street();
+    expect(planned(world, Tool.SUBWAY, { x: 3, y: 12 })).toBeNull();
+    executeClick(Tool.BUS_STOP, { x: 3, y: 8 }, world);
+    executeClick(Tool.SUBWAY, { x: 12, y: 8 }, world);
+    expect([planned(world, Tool.SUBWAY, { x: 3, y: 8 }), planned(world, Tool.BUS_STOP, { x: 12, y: 8 })]).toEqual([null, null]);
+    world.setMoney(0);
+    expect(planned(world, Tool.SUBWAY, { x: 6, y: 8 })!.around!.length).toBeGreaterThan(0);
   });
 });
 

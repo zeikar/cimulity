@@ -71,12 +71,14 @@ export function subwayStations(entrances: readonly number[], stations: readonly 
   return stations.filter((station) => near.has(station) || (networks.has(station.id) && met.has(networks.get(station.id))));
 }
 
+const stopsOf = (entrances: readonly number[], stations: readonly Structure[], rails: TileLayer): Stop[] => [
+  ...entrances.map((cell) => entranceStop(cell, rails.width)),
+  ...subwayStations(entrances, stations, rails).map((station) => ({ ...asStop(station), walk: CENTRAL_STATION_RADIUS })),
+];
+
 /** Who takes the subway. `stations` are the central stations of the city. */
 export function splitSubway(entrances: readonly number[], stations: readonly Structure[], rails: TileLayer, flows: readonly CommuteFlow[]): Riders {
-  const stops: Stop[] = [
-    ...entrances.map((cell) => entranceStop(cell, rails.width)),
-    ...subwayStations(entrances, stations, rails).map((station) => ({ ...asStop(station), walk: CENTRAL_STATION_RADIUS })),
-  ];
+  const stops = stopsOf(entrances, stations, rails);
   return splitFlows(stops, new Map(stops.map(({ id }) => [id, 0])), flows, rails.width, { walk: SUBWAY_WALK, ride: SUBWAY_RIDE, share: () => 1 });
 }
 
@@ -89,6 +91,10 @@ export interface SubwayNetwork {
   readonly usable: boolean;
 }
 
+const stationsOf = (world: World) => centralStations(world.getStructureMap().iterStructures());
+
+const canRideFrom = (here: Stop, stops: readonly Stop[]) => stops.some((stop) => distance(stop, here) >= SUBWAY_RIDE);
+
 const withEntrance = (world: World, x: number, y: number): number[] => {
   const layer = world.getEntrances();
   return [...new Set([...layer.cells(), y * layer.width + x])].sort((a, b) => a - b);
@@ -97,10 +103,15 @@ const withEntrance = (world: World, x: number, y: number): number[] => {
 export function subwayAt(world: World, x: number, y: number): SubwayNetwork {
   const { width } = world.getEntrances();
   const entrances = withEntrance(world, x, y);
-  const stations = subwayStations(entrances, centralStations(world.getStructureMap().iterStructures()), world.getRails());
-  const here = entranceStop(y * width + x, width);
-  const usable = [...entrances.map((cell) => entranceStop(cell, width)), ...stations.map(asStop)].some((stop) => distance(stop, here) >= SUBWAY_RIDE);
-  return { entrances: entrances.length - 1, stations: stations.length, usable };
+  const stops = stopsOf(entrances, stationsOf(world), world.getRails());
+  return { entrances: entrances.length - 1, stations: stops.length - entrances.length, usable: canRideFrom(entranceStop(y * width + x, width), stops) };
+}
+
+/** Whether this station belongs to the subway and people can ride from there. */
+export function isOnSubway(world: World, station: Structure): boolean {
+  const stops = stopsOf(world.getEntrances().cells(), stationsOf(world), world.getRails());
+  const here = stops.find(({ id }) => id === station.id);
+  return here !== undefined && canRideFrom(here, stops);
 }
 
 /** What a new entrance would do, by the rules of the simulation. */
@@ -117,7 +128,7 @@ export interface SubwayForecast {
 export function subwayForecast(world: World, x: number, y: number): SubwayForecast {
   const layer = world.getEntrances(), { width } = layer;
   const nearest = nearestEntrance(layer.cells(), y * width + x, width);
-  const after = splitSubway(withEntrance(world, x, y), centralStations(world.getStructureMap().iterStructures()), world.getRails(), world.getRiders().drivers);
+  const after = splitSubway(withEntrance(world, x, y), stationsOf(world), world.getRails(), world.getRiders().drivers);
   const more = after.riders - world.getSubwayRiders().riders;
   return {
     kind: more > 0 || subwayAt(world, x, y).usable ? 'joined' : nearest === null ? 'first' : 'near',

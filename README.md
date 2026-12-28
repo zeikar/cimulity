@@ -14,7 +14,7 @@
 
 - **Zone and grow.** Lay roads, zone homes, shops and industry, and watch buildings go up, from cottages to skyscrapers.
 - **Keep it running.** Power, water, police, fire, hospitals and schools decide how far a neighbourhood can grow.
-- **Move people.** Workers commute over your roads and clog them. Bus stops, central stations and rail take them off the street.
+- **Move people.** Workers commute over your roads and clog them. Bus stops, central stations, rail and a subway take them off the street.
 - **Balance the books.** Set the tax, pay the upkeep, keep people happy.
 - **Shape the land.** Raise, lower and level hills, shores and lakes.
 - **Climb six tiers**, from Settlement to Megacity, unlock new buildings on the way, and earn two landmarks. There is no game over.

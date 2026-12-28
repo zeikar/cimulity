@@ -5,6 +5,7 @@ import { inspectTile } from './inspectTile';
 import { applyCommands, executeClick, executeDrag } from './CommandDispatcher';
 import { Tool } from '../tools/Tool';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
+import { entranceId } from '../core/subway';
 import { footprintCells } from '../core/zoneGrowth';
 
 function makeWorld(size = 6): World {
@@ -457,6 +458,40 @@ describe('inspectTile', () => {
     expect(at(8)!.slow).toBe(true);
   });
 
+  it('says of a subway entrance how many it is joined to, whether one can ride from there, and who does', () => {
+    const world = makeWorld(24);
+    world.setMilestone(5);
+    world.setMoney(10_000_000);
+    for (let x = 0; x < 24; x++) world.getMap().setTile(x, 5, createTile(x, 5, TileType.ROAD));
+    const at = (x: number) => inspectTile(world, { x, y: 5 })!.entrance;
+    const alone = { entrances: 0, stations: 0, usable: false, riders: 0 };
+    expect(at(2)).toBeNull();
+    executeClick(Tool.SUBWAY, { x: 2, y: 5 }, world);
+    expect(at(2)).toEqual(alone);
+    executeClick(Tool.SUBWAY, { x: 7, y: 5 }, world);
+    expect(at(2)).toEqual({ ...alone, entrances: 1 });
+    executeClick(Tool.SUBWAY, { x: 8, y: 5 }, world);
+    expect([2, 7, 8].map((x) => at(x)!.usable)).toEqual([true, false, true]);
+
+    vi.spyOn(world, 'getSubwayRiders').mockReturnValue({ ...world.getSubwayRiders(), byStop: new Map([[entranceId(5 * 24 + 8), 124]]) });
+    expect(at(8)).toEqual({ ...alone, entrances: 2, usable: true, riders: 124 });
+  });
+
+  it('says of a Central Station who takes the subway there, once an entrance is near and another stop is far enough away', () => {
+    const world = makeWorld(24);
+    world.setMilestone(5);
+    world.setMoney(10_000_000);
+    for (let x = 0; x < 24; x++) world.getMap().setTile(x, 5, createTile(x, 5, TileType.ROAD));
+    executeClick(Tool.CENTRAL_STATION, { x: 2, y: 6 }, world);
+    const subway = () => inspectTile(world, { x: 2, y: 6 })!.structure!.subway;
+    expect(subway()).toBeNull();
+    executeClick(Tool.SUBWAY, { x: 4, y: 5 }, world);
+    expect(subway()).toBeNull();
+    executeClick(Tool.SUBWAY, { x: 14, y: 5 }, world);
+    expect(subway()).toEqual({ riders: 0 });
+    expect(inspectTile(world, { x: 14, y: 5 })!.entrance).toMatchObject({ entrances: 1, stations: 1, usable: true });
+  });
+
   it('reports capacity 300 and what the land allows for a built-out 3x2 lot at density tier 2', () => {
     const world = makeWorld();
     const footprint = footprintCells({ x: 1, y: 2, w: 3, h: 2 });
@@ -583,7 +618,7 @@ describe('inspectTile', () => {
       anchor: { x: 1, y: 1 },
     });
     const info = inspectTile(world, { x: 2, y: 2 });
-    expect(info!.structure).toEqual({ type: 'power_plant', connected: false, rail: null, plant: { output: 400, city: { need: 0, supply: 0 } }, ships: null, visitors: null });
+    expect(info!.structure).toEqual({ type: 'power_plant', connected: false, rail: null, subway: null, plant: { output: 400, city: { need: 0, supply: 0 } }, ships: null, visitors: null });
     expect(info!.building).toBeNull();
   });
 

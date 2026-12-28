@@ -1,7 +1,7 @@
 import type { ActionPlan } from './CommandDispatcher';
 import { workplaceLots } from '../core/LandValueMap';
 import { canCarryStop } from '../core/buses';
-import { reachOfBusStop, reachOfStructure, reachOfWorkplaces, walkTo } from '../core/reach';
+import { reachOfBusStop, reachOfEntrance, reachOfStructure, reachOfWorkplaces, walkTo } from '../core/reach';
 import type { Reach } from '../core/reach';
 import { isHarbour, isStructureType } from '../core/StructureMap';
 import type { Structure } from '../core/StructureMap';
@@ -21,7 +21,10 @@ export function plannedReach(world: World, plan: ActionPlan, ends: readonly Tile
   if (tool === Tool.RAIL) return reachOfTrack(world, plan, ends);
   const cells = preview.pathTiles.filter(({ x, y }) => map.getTile(x, y));
   if (cells.length === 0) return null;
-  if (tool === Tool.BUS_STOP) return canCarryStop(map, (x, y) => world.isWater(x, y), cells[0].x, cells[0].y) ? reachOfBusStop(world, cells[0]) : null;
+  if (tool === Tool.BUS_STOP || tool === Tool.SUBWAY) {
+    if (plan.reason === 'stop' || !canCarryStop(map, (x, y) => world.isWater(x, y), cells[0].x, cells[0].y)) return null;
+    return tool === Tool.SUBWAY ? reachOfEntrance(world, cells[0]) : reachOfBusStop(world, cells[0]);
+  }
   const refused = new Set(preview.rejected);
   const allowed = cells.filter((cell) => !refused.has(cell));
   // Its places are few, so while it can stand here nowhere they are what is worth showing.

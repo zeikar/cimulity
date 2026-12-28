@@ -191,7 +191,7 @@ describe('what TileRenderer leaves alone is still right', () => {
   });
 
   it.each([0, 1] as const)('while the player builds, tears down and shapes the land, seen from side %i', (direction) => {
-    const rand = createRng(9);
+    const rand = createRng(1);
     const at = () => ({ x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) });
     const world = town();
     run(world, 100);

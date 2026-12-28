@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TOOL_GROUPS, TOOL_INFO, formatNumber, percentDown, serviceReach, shortPrice, toolLabel } from './toolInfo';
 import type { ToolCity } from './toolInfo';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '@/game/core/ServiceCoverageMap';
-import { requiredMilestone } from '@/game/core/milestones';
+import { SUBWAY_FROM, requiredMilestone } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { TileType, createTile } from '@/game/core/Tile';
 import { World } from '@/game/core/World';
@@ -15,7 +15,7 @@ const NEW = { centralStations: 0, milestone: 0, population: 0, landmarks: [], la
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {
     expect(TOOL_GROUPS.map(({ name }) => name)).toEqual(['Select', 'Road', 'Zones', 'Power', 'Buildings', 'Transit', 'Terrain', 'Bulldoze']);
-    expect(TOOL_GROUPS.find(({ name }) => name === 'Transit')!.tools).toEqual([Tool.BUS_STOP, Tool.RAIL, Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.AIRPORT]);
+    expect(TOOL_GROUPS.find(({ name }) => name === 'Transit')!.tools).toEqual([Tool.BUS_STOP, Tool.RAIL, Tool.SUBWAY, Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.AIRPORT]);
     const tools = TOOL_GROUPS.flatMap((group) => group.tools);
     expect(tools).toEqual(Object.keys(TOOL_INFO));
     expect([...tools].sort()).toEqual(Object.values(Tool).sort());
@@ -27,11 +27,11 @@ describe('TOOL_INFO', () => {
       // No click builds a landmark that is not earned; landmarks.test.ts compares its price.
       if (tool === Tool.SELECT || tool === Tool.BULLDOZE || isLandmark(tool)) continue;
       const world = tool === Tool.HARBOUR || tool === Tool.FERRY_TERMINAL ? coast(12, 5) : new World(8, 8, { regenerate: false });
-      const milestone = Math.max(3, isStructureType(tool) ? requiredMilestone(tool) : 0);
+      const milestone = Math.max(3, isStructureType(tool) ? requiredMilestone(tool) : tool === Tool.SUBWAY ? SUBWAY_FROM : 0);
       world.setMilestone(milestone);
       // One tile of track is built only where it adds to a line.
       if (tool === Tool.RAIL) world.getRails().set(1, 2, true);
-      if (tool === Tool.BUS_STOP) world.getMap().setTile(2, 2, createTile(2, 2, TileType.ROAD));
+      if (tool === Tool.BUS_STOP || tool === Tool.SUBWAY) world.getMap().setTile(2, 2, createTile(2, 2, TileType.ROAD));
       const { cost, changes } = planAction(tool, { x: 2, y: 2 }, { x: 2, y: 2 }, world);
       // Level changes nothing on this flat map.
       if (tool !== Tool.TERRAIN_LEVEL) expect(cost / changes, tool).toBe(TOOL_INFO[tool].cost({ ...NEW, milestone }));
@@ -85,6 +85,7 @@ describe('TOOL_INFO', () => {
     [Tool.ROAD, '10 a tile, 100 over water. Drag a street; it carries power, water and services.'],
     [Tool.BUS_STOP, '500, then 100 a month. One near homes, one near jobs, 6 to 12 tiles apart by road.'],
     [Tool.RAIL, '500 a tile, then 15 a month. Drag from one Central Station to another, above roads, water and hills.'],
+    [Tool.SUBWAY, '20,000 and 3,000 a tile of tunnel, then 500 a month. One near homes, one near jobs.'],
     [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Drag to fill a block. Needs a road and power.'],
     [Tool.ZONE_COMMERCIAL, '5 a tile. Jobs. Homes within 4 tiles gain land value. Needs a road and power.'],
     [Tool.ZONE_INDUSTRIAL, '5 a tile. Jobs. Homes within 4 tiles lose land value. Needs a road and power.'],
@@ -133,6 +134,7 @@ describe('toolLabel', () => {
     expect(toolLabel(Tool.TERRAIN_UP, NEW, null)).toBe('Raise, 20');
     expect(toolLabel(Tool.POLICE_STATION, NEW, null)).toBe('Police, 800, then 160 a month');
     expect(toolLabel(Tool.BUS_STOP, NEW, 'Town')).toBe('Bus Stop, 500, then 100 a month, unlocks at Town');
+    expect(toolLabel(Tool.SUBWAY, NEW, 'Metropolis')).toBe('Subway, 20,000, then 500 a month, unlocks at Metropolis');
     expect(toolLabel(Tool.RAIL, NEW, null)).toBe('Rail, 500 a tile, then 15 a month');
     expect(toolLabel(Tool.POLICE_STATION, NEW, 'Village')).toBe('Police, 800, then 160 a month, unlocks at Village');
     expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 324,000, then 600 a month');
