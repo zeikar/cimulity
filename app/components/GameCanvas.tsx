@@ -30,6 +30,8 @@ export interface GameCanvasProps {
   onTickUpdate?: (update: TickUpdate) => void;
   /** Fires once when the simulation reaches a new population tier. */
   onMilestone?: (to: number) => void;
+  /** Fires once in a visit for each number of people to aim for. */
+  onPeople?: (people: number) => void;
   /** Fires when a running city without a skyscraper gets one. */
   onSkyscraper?: (tile: TileCoord) => void;
   /** What the held tool would do where the pointer is; null while no footprint shows. */
@@ -96,6 +98,7 @@ export function GameCanvas({
   onCameraUpdate,
   onTickUpdate,
   onMilestone,
+  onPeople,
   onSkyscraper,
   onAction,
   onRefused,
@@ -139,6 +142,7 @@ export function GameCanvas({
     onCameraUpdate,
     onTickUpdate,
     onMilestone,
+    onPeople,
     onSkyscraper,
     onAction,
     onRefused,
@@ -167,6 +171,7 @@ export function GameCanvas({
       callbacksRef.current.onCameraUpdate(x, y, zoom),
     onTickUpdate: (update: TickUpdate) => callbacksRef.current.onTickUpdate?.(update),
     onMilestone: (to: number) => callbacksRef.current.onMilestone?.(to),
+    onPeople: (people: number) => callbacksRef.current.onPeople?.(people),
     onSkyscraper: (tile: TileCoord) => callbacksRef.current.onSkyscraper?.(tile),
     onAction: (action: PlannedAction | null) => callbacksRef.current.onAction?.(action),
     onRefused: (refused: { plan: ActionPlan; screen: ScreenCoord } | null) => callbacksRef.current.onRefused?.(refused),
@@ -202,6 +207,7 @@ export function GameCanvas({
       onCameraUpdate,
       onTickUpdate,
       onMilestone,
+      onPeople,
       onSkyscraper,
       onAction,
       onRefused,

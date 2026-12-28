@@ -71,6 +71,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [statsSamples, setHistory] = useState<StatsSample[]>(() => [sampleOf(sim)]);
   // Tier the message is announcing; null once dismissed or timed out.
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
+  /** The number of people that a message is announcing; null once dismissed or timed out. */
+  const [reachedPeople, setReachedPeople] = useState<number | null>(null);
   /** Where the city got a skyscraper; null once dismissed or timed out. */
   const [skyscraper, setSkyscraper] = useState<TileCoord | null>(null);
   /** Those just earned, as long as their messages wait or show. */
@@ -252,10 +254,12 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     : null;
 
   const tierShown = reachedMilestone !== null;
-  const skyscraperShown = !tierShown && skyscraper !== null;
+  const peopleShown = !tierShown && reachedPeople !== null;
+  const skyscraperShown = !tierShown && !peopleShown && skyscraper !== null;
   /** Closes the one of the messages that shows. */
   const dismissMessage = () => {
     if (tierShown) setReachedMilestone(null);
+    else if (peopleShown) setReachedPeople(null);
     else if (skyscraperShown) setSkyscraper(null);
     else setNewLandmarks((prev) => prev.slice(1));
   };
@@ -312,6 +316,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         onCameraUpdate={handleCameraUpdate}
         onTickUpdate={handleSimUpdate}
         onMilestone={handleMilestone}
+        onPeople={setReachedPeople}
         onSkyscraper={setSkyscraper}
         onAction={setAction}
         onRefused={setRefused}
@@ -369,7 +374,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'} ${besidePanel ? 'low-beside:grid-rows-[fit-content(calc(100%-66px))_minmax(0,1fr)]' : ''}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} paused={paused} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} people={clearFor ? null : reachedPeople} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} paused={paused} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}

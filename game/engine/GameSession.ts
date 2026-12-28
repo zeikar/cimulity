@@ -14,6 +14,7 @@ import type { Direction } from '../render/turn';
 import { DAYTIME, SEASON, type Daytime, type SeasonChoice } from '../storedChoice';
 import { DayClock, START_HOUR, type Phase } from '../render/dayClock';
 import { SeasonClock } from '../render/seasonClock';
+import { feastFor } from '../render/life/feast';
 import { topRange } from '../render/visuals/polygon/zoneLooks';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
@@ -50,6 +51,7 @@ import { unserved } from '../core/growthBlockers';
 import type { Unserved } from '../core/growthBlockers';
 import { reachAt } from '../core/reach';
 import { CityNotes } from './cityNotes';
+import { PeopleNews } from './peopleNews';
 import { blackout } from '../core/blackout';
 import { powerUse, type PowerUse } from '../core/powerPlants';
 import type { Blackout } from '../core/blackout';
@@ -367,6 +369,8 @@ export interface GameSessionCallbacks {
   onTickUpdate?: (update: TickUpdate) => void;
   /** Fires once when the running simulation reaches a new tier; loading or starting a city never fires it. */
   onMilestone?: (to: number) => void;
+  /** The same for a number of people to aim for; see PeopleNews. */
+  onPeople?: (people: number) => void;
   /** Fires when a running city without a skyscraper gets one; `tile` is where it stands. */
   onSkyscraper?: (tile: TileCoord) => void;
   /**
@@ -448,6 +452,7 @@ export class GameSession {
   /** Not saved: a city that is loaded with one has it, and says nothing. */
   private hasSkyscraper = false;
   private cityNotes: CityNotes | null = null;
+  private peopleNews: PeopleNews | null = null;
   /** By the key that several share: the one last in hand. */
   private readonly lastByKey = new Map<string, Tool>();
 
@@ -731,7 +736,9 @@ export class GameSession {
     this.lastSyncedElapsedDays = this.world ? this.world.getElapsedDays() : 0;
     this.lastSyncedMilestone = this.world ? this.world.getMilestone() : 0;
     this.hasSkyscraper = false;
-    this.cityNotes = this.world && new CityNotes(tickUpdate(this.world));
+    const opened = this.world && tickUpdate(this.world);
+    this.cityNotes = opened && new CityNotes(opened);
+    this.peopleNews = opened && new PeopleNews(opened.population, opened.largeMap);
     // Step 6: clear selected/hover and the footprint.
     this.clearPlan();
     this.setSelectedTile(null);
@@ -875,6 +882,7 @@ export class GameSession {
     const opened = tickUpdate(world);
     this.callbacks.onTickUpdate?.(opened);
     this.cityNotes = new CityNotes(opened);
+    this.peopleNews = new PeopleNews(opened.population, opened.largeMap);
     this.lastSyncedMoney = world.getMoney();
     this.lastSyncedElapsedDays = world.getElapsedDays();
     this.lastSyncedMilestone = world.getMilestone();
@@ -1040,13 +1048,16 @@ export class GameSession {
       this.lastSyncedMoney = money;
       this.lastSyncedElapsedDays = elapsedDays;
       const milestone = world.getMilestone();
-      let celebrates = false;
-      if (this.lastSyncedMilestone !== null && milestone > this.lastSyncedMilestone) {
-        celebrates = true;
-        this.callbacks.onMilestone?.(milestone);
+      const isNewTier = this.lastSyncedMilestone !== null && milestone > this.lastSyncedMilestone;
+      const people = this.peopleNews?.next(update.population) ?? null;
+      let celebrates = isNewTier || people !== null;
+      if (celebrates) {
+        if (isNewTier) this.callbacks.onMilestone?.(milestone);
+        if (people !== null) this.callbacks.onPeople?.(people);
         this.soundPlayer.play('milestone');
+        this.pixiApp?.startFeast(feastFor(people, update.largeMap));
       } else if (agg.changedBuildingIds.length > 0) {
-        // With a new tier in the same tick it waits for the next change: one sound and one message at a time.
+        // With one of these in the same tick it waits for the next change: one sound at a time.
         const tile = findSkyscraper(world);
         if (tile !== null && !this.hasSkyscraper) {
           celebrates = true;

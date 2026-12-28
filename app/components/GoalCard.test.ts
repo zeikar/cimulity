@@ -9,7 +9,7 @@ import type { GoalCardProps } from './GoalCard';
 const NOTHING_LEFT: MilestoneStatus = { tier: 'Megacity', goal: { name: null, progress: null, count: '41,230 people' }, notice: null, needs: null, advice: null };
 const CITY: GoalCardProps['city'] = { largeMap: false, centralStations: 5, milestone: 5, population: 41_230, landmarks: [], landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 }, subwayEntrances: 0, railRiders: 0 };
 const card = (props: Partial<GoalCardProps> = {}) => renderToStaticMarkup(createElement(GoalCard, {
-  status: NOTHING_LEFT, unsaved: false, reached: null, skyscraper: null, landmark: null, city: CITY, paused: false, onDismiss: () => {}, onShow: () => {}, panelOpen: false, ...props,
+  status: NOTHING_LEFT, unsaved: false, reached: null, people: null, skyscraper: null, landmark: null, city: CITY, paused: false, onDismiss: () => {}, onShow: () => {}, panelOpen: false, ...props,
 }));
 
 describe('GoalCard', () => {
@@ -43,10 +43,11 @@ describe('GoalCard', () => {
     expect(card({ status, reached: 1 })).not.toContain('also needs');
   });
 
-  it('shows one message at a time: a new tier, then the first skyscraper, then a landmark just earned', () => {
-    const titles = (props: Partial<GoalCardProps>) => ['Metropolis!', 'Skyscraper!', 'Garden'].filter((title) => card(props).includes(title));
+  it('shows one message at a time: a new tier, then a number of people, then the first skyscraper, then a landmark just earned', () => {
+    const titles = (props: Partial<GoalCardProps>) => ['Metropolis!', '16,000 people!', 'Skyscraper!', 'Garden'].filter((title) => card(props).includes(title));
     const landmark = Tool.BOTANICAL_GARDEN, skyscraper = { x: 1, y: 1 };
-    expect(titles({ reached: 4, skyscraper, landmark })).toEqual(['Metropolis!', 'Garden']); // The tier names what it unlocks.
+    expect(titles({ reached: 4, people: 16_000, skyscraper, landmark })).toEqual(['Metropolis!', 'Garden']); // The tier names what it unlocks.
+    expect(titles({ people: 16_000, skyscraper, landmark })).toEqual(['16,000 people!']);
     expect(titles({ skyscraper, landmark })).toEqual(['Skyscraper!']);
     expect(titles({ landmark })).toEqual(['Garden']);
     expect(titles({})).toEqual([]);

@@ -45,6 +45,8 @@ import { SeasonClock, seasonAt } from './seasonClock';
 import { SeasonPainter } from './SeasonPainter';
 import { Downfall, RAIN, SNOW } from './life/Downfall';
 import { Rings } from './life/Rings';
+import { FeastRenderer } from './life/FeastRenderer';
+import type { Feast } from './life/feast';
 import { FogBanks } from './FogBanks';
 import { WeatherClock, snowShare } from './weatherClock';
 import { StreetGlow } from './StreetGlow';
@@ -180,6 +182,7 @@ export class PixiApp {
   private readonly waterDepth = new WaterDepth();
   private readonly year = new SeasonClock();
   private seasonPainter: SeasonPainter | null = null;
+  private feastRenderer: FeastRenderer | null = null;
   private snowfall: Downfall | null = null;
   private rainfall: Downfall | null = null;
   private rings: Rings | null = null;
@@ -279,7 +282,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → wet streets → data view → grid → reach → building → light from afar → rain → snow → selection → tunnels → overlay.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → wet streets → data view → grid → reach → building → light from afar → feast → rain → snow → selection → tunnels → overlay.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -329,6 +332,7 @@ export class PixiApp {
     this.app.stage.addChild(this.reachContainer);
     this.app.stage.addChild(this.buildingContainer);
     this.districtLight = new DistrictLight(glows, this.app.stage.addChild(new Container()));
+    this.feastRenderer = new FeastRenderer(this.app.stage.addChild(new Container()));
     // Below the previews, the badges and the warnings on roofs: no weather makes them harder to see.
     this.rainfall = new Downfall(this.app.stage.addChild(new Container()), RAIN);
     this.snowfall = new Downfall(this.app.stage.addChild(new Container()), SNOW);
@@ -446,6 +450,8 @@ export class PixiApp {
       this.waterLight?.render(this.city, depth.revision, low ? 0 : this.light.street ** 2);
       const still = viewing || this.reducedMotion.matches;
       this.renderWeather(depth, visibleBounds, viewing, low);
+      // At one pace for all speeds of the game, too.
+      if (this.app && this.camera) this.feastRenderer?.render(this.city, this.view(), this.callbacks.gameSpeed() === 0 ? 0 : this.app.ticker.deltaMS / 1000, !still, this.light, this.clock.phase === 'day');
       if (still) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
@@ -823,6 +829,11 @@ export class PixiApp {
     this.low = low;
   }
 
+  /** Balloons or fireworks over the city for a while; see life/feast.ts. */
+  startFeast(feast: Feast): void {
+    this.feastRenderer?.start(this.world, feast);
+  }
+
   getClock(): DayClock {
     return this.clock;
   }
@@ -978,6 +989,7 @@ export class PixiApp {
       // Water, rock, empty zones and the shade of slopes go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
       showOwnLights(NOON);
     }
+    this.feastRenderer?.destroy();
     this.snowfall?.destroy();
     this.rainfall?.destroy();
     this.rings?.destroy();
@@ -1036,6 +1048,7 @@ export class PixiApp {
     this.districtLight = null;
     this.waterLight = null;
     this.seasonPainter = null;
+    this.feastRenderer = null;
     this.snowfall = null;
     this.rainfall = null;
     this.rings = null;

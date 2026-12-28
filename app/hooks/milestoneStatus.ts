@@ -3,7 +3,7 @@
 
 import { LANDMARKS, PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
 import type { LandmarkProgress } from '@/game/core/landmarks';
-import { BUS_FROM, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, requiredMilestone } from '@/game/core/milestones';
+import { BUS_FROM, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, peopleToAimFor, requiredMilestone } from '@/game/core/milestones';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, leastToStart, structureCost } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
@@ -27,12 +27,6 @@ const ZONE_BLOCKS_AT_CITY = 'Zone more blocks, on the hills and at the water too
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
 /** Where no block fits any more. */
 const FILL_GAPS = 'Little land is left: zone the gaps, and put parks near homes with none.';
-
-/** What is left to aim for at Megacity. They are no tiers: nothing is unlocked, announced or saved. */
-const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000, 32_000, 40_000];
-/** A large map holds about twice as many. */
-const PEOPLE_ON_A_LARGE_MAP: readonly number[] = [...PEOPLE_AFTER_THE_LAST_TIER, 60_000, 75_000];
-const peopleToAimFor = (largeMap: boolean) => (largeMap ? PEOPLE_ON_A_LARGE_MAP : PEOPLE_AFTER_THE_LAST_TIER);
 
 /** Replaces the tier advice from Town on, where every building it names is unlocked, and names only what costs the most happiness. */
 const UNHAPPY_ADVICE: Record<HappinessLack, string> = {
@@ -427,6 +421,19 @@ export function milestoneMessage(to: number, population: number, largeMap: boole
     unlocks,
     gives: `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
     body: REWARD[to - 1] ?? farCity(population, largeMap),
+  };
+}
+
+/** The message for the number `people` of peopleToAimFor. A city can have so many and be no Megacity yet: then that stays its goal. */
+export function peopleMessage(people: number, milestone: number, largeMap: boolean): MilestoneMessage {
+  const next = peopleToAimFor(largeMap).find((target) => target > people);
+  const isLast = next === undefined && milestone === MILESTONES.length - 1;
+  return {
+    lead: 'Your city now has',
+    tier: `${formatNumber(people)} people!`,
+    unlocks: [],
+    gives: isLast ? 'Your city is complete.' : 'Few cities get this far.',
+    body: isLast ? 'Look around, or start another one from the Menu.' : next === undefined ? 'Now make it a Megacity.' : `Can yours hold ${formatNumber(next)} people?`,
   };
 }
 

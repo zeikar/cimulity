@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * One slot at the top left: the way to the next tier, and for a while below it the message for the tier just reached, the first skyscraper or a landmark just earned, in place of what the next tier needs.
+ * One slot at the top left: the way to the next tier, and for a while below it the message for the tier or the number of people just reached, the first skyscraper or a landmark just earned, in place of what the next tier needs.
  */
 
-import { besideMessage, landmarkMessage, messageMs, milestoneMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
+import { besideMessage, landmarkMessage, messageMs, milestoneMessage, peopleMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
 import { TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolCity } from '@/app/hooks/toolInfo';
@@ -22,7 +22,9 @@ export interface GoalCardProps {
   unsaved: boolean;
   /** Tier just reached, or null when there is nothing to announce. */
   reached: number | null;
-  /** Where a skyscraper has just come up, or null. A new tier is announced first. */
+  /** One of peopleToAimFor just reached, or null. A new tier is announced first. */
+  people: number | null;
+  /** Where a skyscraper has just come up, or null. Announced after both. */
   skyscraper: TileCoord | null;
   /** One just earned, or null. Announced last. */
   landmark: Tool | null;
@@ -35,10 +37,10 @@ export interface GoalCardProps {
   panelOpen: boolean;
 }
 
-export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city, paused, onDismiss, onShow, panelOpen }: GoalCardProps) {
-  const message = reached !== null ? milestoneMessage(reached, city.population, city.largeMap) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
+export function GoalCard({ status, unsaved, reached, people, skyscraper, landmark, city, paused, onDismiss, onShow, panelOpen }: GoalCardProps) {
+  const message = reached !== null ? milestoneMessage(reached, city.population, city.largeMap) : people !== null ? peopleMessage(people, city.milestone, city.largeMap) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
   // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
-  useReadingTime(reached ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
+  useReadingTime(reached ?? people ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
   const { goal, notice, needs, advice, place } = message ? besideMessage(status) : status;
   const show = (at: TileCoord | null | undefined, to: TileCoord | null = null) => at && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(at, to)}>Show</button>;
   return (
@@ -67,7 +69,7 @@ export function GoalCard({ status, unsaved, reached, skyscraper, landmark, city,
       <div role="status" id={MESSAGE_ID} className="flex min-h-0 flex-col">
         {message && (
           // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
-          <div key={reached ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
+          <div key={reached ?? people ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
             {/* At 22px "Botanical Garden" and its picture leave no room for the button. */}
             <div className="flex items-center justify-between gap-3">
               <p className="text-[12px]">{message.lead} <strong className={`flex h-7 items-center whitespace-nowrap ${message.tier.length > 12 ? 'gap-1.5 text-[18px]' : 'gap-2 text-[22px]'}`}>{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>

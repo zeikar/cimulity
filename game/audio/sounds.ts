@@ -39,7 +39,7 @@ const SOUNDS: Record<SoundName, readonly Voice[]> = {
     { kind: 'noise', at: 0, attack: 0.005, duration: 0.26, gain: 0.32, from: 1300, to: 260 },
     { kind: 'tone', at: 0, attack: 0.005, duration: 0.18, gain: 0.12, from: 260, to: 110 },
   ],
-  // C major going up, last note longest. Three times per city at most.
+  // C major going up, last note longest. For what a city gets only a few times.
   milestone: [
     { kind: 'tone', at: 0, attack: 0.01, duration: 0.45, gain: 0.09, from: 523, to: 523 },
     { kind: 'tone', at: 0.11, attack: 0.01, duration: 0.45, gain: 0.09, from: 659, to: 659 },

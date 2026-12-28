@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideMessage, earnedLandmarks, fewServices, landmarkMessage, landmarksToAnnounce, lockedToolMessage, messageMs, milestoneMessage, milestoneStatus, onToolbar, pastLastGoal, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
+import { besideMessage, earnedLandmarks, fewServices, landmarkMessage, landmarksToAnnounce, lockedToolMessage, messageMs, milestoneMessage, milestoneStatus, onToolbar, pastLastGoal, peopleMessage, skyscraperMessage, toolLockedUntil } from './milestoneStatus';
 import type { MilestoneInput } from './milestoneStatus';
 import type { ToolCity } from './toolInfo';
 import { laborStatus, laborWarning } from './laborStatus';
@@ -569,6 +569,20 @@ describe('locked tools', () => {
     expect(toolLockedUntil(Tool.POLICE_STATION, 1)).toBeNull();
     expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, 0) !== null)).toHaveLength(19);
     expect(Object.values(Tool).filter((tool) => toolLockedUntil(tool, CITY) !== null)).toEqual([Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.AIRPORT, ...LANDMARKS, Tool.SUBWAY]);
+  });
+});
+
+describe('peopleMessage', () => {
+  it('says how many people the city has, and asks for the next number', () => {
+    expect(peopleMessage(16_000, MEGACITY, false)).toEqual({ lead: 'Your city now has', tier: '16,000 people!', unlocks: [], gives: 'Few cities get this far.', body: 'Can yours hold 24,000 people?' });
+    expect(peopleMessage(40_000, MEGACITY, true).body).toBe('Can yours hold 60,000 people?');
+  });
+
+  it('calls the city complete at the last number of its map, once it is a Megacity', () => {
+    const last = { gives: 'Your city is complete.', body: 'Look around, or start another one from the Menu.' };
+    expect(peopleMessage(40_000, MEGACITY, false)).toMatchObject(last);
+    expect(peopleMessage(75_000, MEGACITY, true)).toMatchObject(last);
+    expect(peopleMessage(40_000, METROPOLIS, false)).toMatchObject({ gives: 'Few cities get this far.', body: 'Now make it a Megacity.' });
   });
 });
 

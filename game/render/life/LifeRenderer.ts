@@ -80,12 +80,21 @@ const shareOfFade = (zoom: number, [from, to]: readonly [number, number]) => cla
 /** Seconds from one step to the next while the view moves, when every frame is dear and nobody watches a car. */
 const DRAG_STEP = 0.05;
 
-class SwatchMesh {
-  readonly writer = new QuadWriter(SWATCHES);
+export function swatchTexture(colors: readonly number[]): Texture {
+  const { pixels, width, height } = colorPicture(colors);
+  return new Texture({
+    source: new BufferImageSource({ resource: pixels, width, height, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }),
+  });
+}
+
+/** One mesh of quads in `colors`, whose `texture` has them. */
+export class SwatchMesh {
+  readonly writer: QuadWriter;
   readonly mesh: Mesh;
   private readonly geometry: MeshGeometry;
 
-  constructor(texture: Texture) {
+  constructor(texture: Texture, colors: readonly number[] = SWATCHES) {
+    this.writer = new QuadWriter(colors);
     const { positions, uvs } = this.writer;
     this.geometry = new MeshGeometry({ positions, uvs, indices: this.indices() });
     // A batched one would share a buffer with the buildings, and every step would send all of them to the card again.
@@ -157,10 +166,7 @@ export class LifeRenderer {
   private clock = 0;
 
   constructor(private readonly buildingContainer: Container) {
-    const { pixels, width, height } = colorPicture(SWATCHES);
-    this.texture = new Texture({
-      source: new BufferImageSource({ resource: pixels, width, height, alphaMode: 'premultiplied-alpha', scaleMode: 'linear' }),
-    });
+    this.texture = swatchTexture(SWATCHES);
   }
 
   showDaylight(light: Daylight, snow = 0): void {

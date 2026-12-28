@@ -6,6 +6,7 @@
  *   - seed a controlled scene with `dev.seedScene(...)`
  *   - center the camera on a tile with `dev.setCameraTile(x, y)`
  *   - force a renderer refresh with `dev.markDirty()`
+ *   - look at a feast with `dev.feast()`
  *   - reset the world with `dev.resetWorld()` (delegates to `GameSession.resetWorld()`)
  *
  * Prod builds strip this entirely via the `NODE_ENV === 'development'` gate +
@@ -24,6 +25,7 @@
 import type { World } from '../core/World';
 import type { MapKind } from '../core/mapKinds';
 import type { PixiApp } from '../render/PixiApp';
+import type { Feast } from '../render/life/feast';
 import { isStructureType } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import type { Building, BuildingType } from '../core/Building';
@@ -86,6 +88,8 @@ export interface DevApi {
      * Water is derived from elevation — no flat canvas contains water by default.
      */
     resetFlat(): void;
+    /** The feast for a new tier, for a number of people or for the last one: balloons by day, fireworks from dusk to dawn. */
+    feast(kind?: Feast): void;
   };
 }
 
@@ -217,6 +221,9 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
       },
       resetFlat(): void {
         hooks.resetFlat();
+      },
+      feast(kind: Feast = 'tier'): void {
+        pixiApp.startFeast(kind);
       },
     },
   };
