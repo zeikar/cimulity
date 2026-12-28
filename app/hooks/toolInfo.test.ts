@@ -10,7 +10,7 @@ import { coast } from '@/game/core/testCoast';
 import { planAction, executeClick, executeDrag, tickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 
-const NEW = { centralStations: 0, milestone: 0, population: 0, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
+const NEW = { centralStations: 0, milestone: 0, population: 0, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 }, subwayEntrances: 0, railRiders: 0 };
 
 describe('TOOL_INFO', () => {
   it('has every tool in one group, and a name of its own for each', () => {

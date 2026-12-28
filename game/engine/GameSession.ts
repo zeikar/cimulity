@@ -776,7 +776,8 @@ export class GameSession {
     this.pixiApp?.setToolTile(end);
     const reach = plannedReach(this.world!, plan, [start, end]);
     this.pixiApp?.setReach(reach);
-    this.pixiApp?.setTunnelPlan(plan.subway && { at: end, to: plan.subway.tunnel?.to ?? null });
+    const change = plan.bus?.joins?.at;
+    this.pixiApp?.setTunnelPlan(plan.subway ? { at: end, to: plan.subway.tunnel?.to ?? null } : change ? { at: end, change } : null);
     this.callbacks.onAction?.({ plan, reach });
   }
 

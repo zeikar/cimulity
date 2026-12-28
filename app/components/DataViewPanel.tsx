@@ -10,6 +10,7 @@
 
 import type { BuildingType } from '@/game/core/Building';
 import { landValueNeeded } from '@/game/core/growthConstants';
+import { CHANGE_WALK } from '@/game/core/changes';
 import { SUBWAY_WALK } from '@/game/core/subway';
 import type { DataView } from '@/game/render/dataView';
 import { COMMUTER_COLORS, LAND_RAMP, STEP_COLORS, TRAFFIC_RAMP, UTILITY_COLORS, WORKPLACE_COLORS } from '@/game/render/dataViewColors';
@@ -112,7 +113,7 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
         <Swatch color={SUBWAY.line} label="Subway" />
       </div>
     ),
-    note: `Tunnels join all entrances by the shortest way. A Central Station within ${SUBWAY_WALK} tiles of one belongs to the subway, and so do those that tracks join to it.`,
+    note: `Tunnels join all entrances by the shortest way. A Central Station within ${SUBWAY_WALK} tiles of one belongs to the subway, and so do those that tracks join to it. People change at a bus stop within ${CHANGE_WALK} tiles.`,
   },
 };
 

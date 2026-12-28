@@ -335,6 +335,12 @@ describe('tileText on everything else', () => {
     ['a bus stop alone', { type: TileType.ROAD, busStop: { joined: 0, usable: false, riders: 0, joins: null, slow: true } }, { title: 'Bus Stop', lines: [{ tone: 'warn', text: 'No bus yet. It needs another stop 6 to 12 tiles along the road.' }], facts: [{ label: 'Take the bus here', value: '0' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '102 a month' }] }],
     ['a bus stop joined to one', { type: TileType.ROAD, busStop: { joined: 1, usable: true, riders: 1124, joins: null, slow: false } }, { title: 'Bus Stop', lines: [{ tone: 'good', text: 'Joined to 1 other stop.' }] }],
     ['a bus stop on a busy road under a track', { type: TileType.ROAD, traffic: 0.6, busStop: { joined: 3, usable: true, riders: 124, joins: null, slow: true }, rail: { trains: true } }, { lines: [{ tone: 'good', text: 'Joined to 3 other stops.' }, { tone: 'plain', text: 'Traffic keeps people off the bus here.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
+    ['a bus stop beside the subway', { type: TileType.ROAD, busStop: { joined: 5, usable: true, riders: 1124, joins: { line: 'subway', changes: 640 }, slow: false } }, { lines: [{ tone: 'good', text: 'Joined to 5 other stops and the subway.' }], facts: [{ label: 'Take the bus here', value: '1,124' }, { label: 'Change here', value: '640' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '102 a month' }] }],
+    ['a bus stop joined to one beside the subway', { type: TileType.ROAD, busStop: { joined: 5, usable: true, riders: 121, joins: { line: 'subway', changes: null }, slow: false } }, { lines: [{ tone: 'good', text: 'Joined to 5 other stops and the subway.' }], facts: [{ label: 'Take the bus here', value: '121' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '102 a month' }] }],
+    ['a bus stop beside a joined station', { type: TileType.ROAD, busStop: { joined: 1, usable: true, riders: 10, joins: { line: 'railway', changes: 0 }, slow: false } }, { lines: [{ tone: 'good', text: 'Joined to 1 other stop and the railway.' }] }],
+    ['a bus stop alone beside the subway', { type: TileType.ROAD, busStop: { joined: 0, usable: false, riders: 0, joins: { line: 'subway', changes: 0 }, slow: false } }, { lines: [{ tone: 'warn', text: 'No bus yet. It needs another stop 6 to 12 tiles along the road.' }] }],
+    ['a subway entrance without a bus stop', { type: TileType.ROAD, entrance: { entrances: 1, stations: 0, usable: true, riders: 10, bus: { stops: 0, changes: 0 } } }, { lines: [{ tone: 'good', text: 'Joined to 1 other entrance.' }, { tone: 'plain', text: 'A bus stop beside it brings people from farther out.' }], facts: [{ label: 'Take the subway here', value: '10' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '502 a month' }] }],
+    ['a subway entrance beside bus stops', { type: TileType.ROAD, entrance: { entrances: 4, stations: 5, usable: true, riders: 1310, bus: { stops: 2, changes: 640 } } }, { lines: [{ tone: 'good', text: 'Joined to 4 other entrances, 5 Central Stations and 2 bus stops.' }], facts: [{ label: 'Take the subway here', value: '1,310' }, { label: 'Change here', value: '640' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '502 a month' }] }],
     ['a subway entrance alone', { type: TileType.ROAD, entrance: { entrances: 0, stations: 0, usable: false, riders: 0, bus: null } }, { title: 'Subway Entrance', lines: [{ tone: 'warn', text: 'Nobody can ride from here yet. The next entrance must be 6 or more tiles away.' }], facts: [{ label: 'Take the subway here', value: '0' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '502 a month' }] }],
     ['a subway entrance joined to one', { type: TileType.ROAD, entrance: { entrances: 1, stations: 0, usable: true, riders: 1124, bus: null } }, { title: 'Subway Entrance', lines: [{ tone: 'good', text: 'Joined to 1 other entrance.' }] }],
     ['a subway entrance joined to a station alone', { type: TileType.ROAD, entrance: { entrances: 0, stations: 1, usable: true, riders: 10, bus: null } }, { lines: [{ tone: 'good', text: 'Joined to 1 Central Station.' }] }],
@@ -411,8 +417,8 @@ describe('tileText on everything else', () => {
   });
 
   it('says of a station whether rail or the subway joins it, once there is another one', () => {
-    const at = (rail: NonNullable<TileInfo['structure']>['rail'], subway: NonNullable<TileInfo['structure']>['subway'] = null) => {
-      const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail, subway, bus: null, plant: null, ships: null, visitors: null } }, 3);
+    const at = (rail: NonNullable<TileInfo['structure']>['rail'], subway: NonNullable<TileInfo['structure']>['subway'] = null, bus: NonNullable<TileInfo['structure']>['bus'] = null) => {
+      const { lines, facts } = tileText({ ...land, structure: { type: 'central_station', connected: true, rail, subway, bus, plant: null, ships: null, visitors: null } }, 3);
       return { more: lines.slice(1), facts };
     };
     const upkeep = { label: 'Upkeep', value: '600 a month' };
@@ -433,6 +439,15 @@ describe('tileText on everything else', () => {
     expect(at({ joined: true, riders: 1240, others: true }, { riders: 0 })).toEqual({
       more: [{ tone: 'good', text: 'Joined by rail and subway.' }],
       facts: [{ label: 'Take the train here', value: '1,240' }, { label: 'Take the subway here', value: '0' }, upkeep],
+    });
+    // A bus stop is worth a word where people could change, and its name once it stands.
+    expect(at({ joined: true, riders: 1240, others: true }, null, { stops: 0, changes: 0 })).toEqual({
+      more: [{ tone: 'good', text: 'Joined by rail.' }, { tone: 'plain', text: 'A bus stop beside it brings people from farther out.' }],
+      facts: [{ label: 'Take the train here', value: '1,240' }, upkeep],
+    });
+    expect(at({ joined: true, riders: 1240, others: true }, { riders: 0 }, { stops: 2, changes: 85 })).toEqual({
+      more: [{ tone: 'good', text: 'Joined by rail, subway and bus.' }],
+      facts: [{ label: 'Take the train here', value: '1,240' }, { label: 'Take the subway here', value: '0' }, { label: 'Change here', value: '85' }, upkeep],
     });
   });
 

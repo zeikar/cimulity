@@ -10,7 +10,7 @@ import { Tool } from '@/game/tools';
 import { lockedToolMessage } from './milestoneStatus';
 
 const TOOLS = Object.values(Tool).filter((tool) => tool !== Tool.SELECT);
-const NEW = { power: { need: 120, supply: 400 }, centralStations: 0, milestone: 0, population: 0, money: 1_000_000, missingForNext: [], landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 } };
+const NEW = { power: { need: 120, supply: 400 }, centralStations: 0, milestone: 0, population: 0, money: 1_000_000, missingForNext: [], landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 }, subwayEntrances: 0, railRiders: 0 };
 const LOCKED = 'Police unlocks at Village: population 35 / 60.';
 
 function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
@@ -442,6 +442,8 @@ describe('stripText', () => {
 describe('a bus stop', () => {
   const says = (fields: Partial<ActionPlan>) => strip(plan(Tool.BUS_STOP, { cost: 500, ...fields }));
   const PRICE = 'Bus Stop 500, then 100 a month.';
+  const at = { x: 0, y: 0, w: 1, h: 1 };
+  const [SUBWAY, RAILWAY] = [{ line: 'subway', at }, { line: 'railway', at }] as const;
 
   it('says who takes the bus, before the pointer is on the map', () => {
     expect(stripText(Tool.BUS_STOP, NEW, null, null)).toEqual({ tone: 'plain', text: `${PRICE} One near homes, one near jobs, 6 to 12 tiles apart by road.`, touchHint: 'Hold to look.' });
@@ -457,9 +459,20 @@ describe('a bus stop', () => {
     [{ kind: 'joined', more: 1234, joins: null }, '1,234 more people take the bus and pay 3,702 a month.'],
     [{ kind: 'joined', more: 1, joins: null }, '1 more person takes the bus and pays 3 a month.'],
     [{ kind: 'joined', more: 0, joins: null }, 'No more people would take it. Try other homes or other jobs.'],
+    [{ kind: 'first', more: 0, joins: SUBWAY }, 'It joins the subway here. Add a stop 6 to 12 tiles along the road.'],
+    [{ kind: 'far', more: 0, joins: RAILWAY }, 'It joins the railway here. Add a stop 6 to 12 tiles along the road.'],
+    [{ kind: 'joined', more: 0, joins: RAILWAY }, 'It joins the railway here. Now add stops farther out, near homes.'],
+    [{ kind: 'joined', more: 1234, joins: RAILWAY }, 'It joins the railway here. 1,234 more people take the bus.'],
+    [{ kind: 'joined', more: 1, joins: SUBWAY }, 'It joins the subway here. 1 more person takes the bus.'],
   ])('says what the place would bring or lacks: %j', (bus, text) => {
     expect(says({ bus })).toEqual({ tone: 'plain', text: `${PRICE} ${text}` });
-    expect(says({ bus })!.text.length).toBeLessThanOrEqual(119);
+    expect(says({ bus })!.text.length).toBeLessThanOrEqual(bus.joins === null ? 119 : 105);
+  });
+
+  it.each([['the subway', { subwayEntrances: 1, railRiders: 40 }], ['a station', { railRiders: 40 }]])('belongs beside %s once a city has one that people ride', (beside, city) => {
+    const { text, touchHint } = stripText(Tool.BUS_STOP, { ...NEW, ...city }, null, null)!;
+    expect(text).toBe(`${PRICE} One near homes, one beside ${beside}, 6 to 12 tiles apart.`);
+    expect(`${text} ${touchHint}`.length).toBeLessThanOrEqual(105);
   });
 
   it('says after a tap what a stop lacks that brings nobody, for a finger that saw no strip before', () => {
@@ -467,6 +480,8 @@ describe('a bus stop', () => {
     expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'far', more: 0, joins: null } }))).toBe('No other stop within 12 tiles along the road.');
     expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 0, joins: null } }))).toBe('No more people would take it. Try other homes or other jobs.');
     expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 62, joins: null } }))).toBeNull();
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 0, joins: SUBWAY } }))).toBe('It joins the subway here. Now add stops farther out, near homes.');
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 62, joins: SUBWAY } }))).toBeNull();
   });
 
   it('says why it cannot stand there: at once in red, or in amber where one stands, whose road is not red', () => {

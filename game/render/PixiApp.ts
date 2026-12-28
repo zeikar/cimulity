@@ -51,6 +51,9 @@ import { WaterDepth } from './waterDepth';
 import { WaterLight } from './WaterLight';
 import { WetStreets } from './WetStreets';
 import type { Daytime, SeasonChoice } from '../storedChoice';
+import type { Rect } from '../core/buildingFootprint';
+import { changePlaces, railSideOf } from '../core/changes';
+import { centralStations } from '../core/downtown';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
 import { ISO_CONFIG, screenToTileRaw, tileToScreen, tileToScreenWithHeight } from './IsoTransform';
@@ -114,6 +117,8 @@ const PUDDLE_SKY = 0x8ed4f8;
 /** Seconds. After a reset of its graphics process a browser gives the context back in one or two. */
 const LONGEST_WITHOUT_CONTEXT = 5;
 
+const NO_PLACES: readonly Rect[] = [];
+
 export class PixiApp {
   private app: Application | null = null;
   private camera: Camera | null = null;
@@ -126,6 +131,8 @@ export class PixiApp {
   private selectedTile: TileCoord | null = null;
   private toolTile: TileCoord | null = null;
   private marksStops = false;
+  /** Where people can change to a bus. */
+  private places: { key: string; at: readonly Rect[] } = { key: '', at: NO_PLACES };
   /** Where the pointer last picked, in world px. */
   private pointedAt: ScreenCoord | null = null;
   private readonly seeThrough = new SeeThrough();
@@ -450,7 +457,7 @@ export class PixiApp {
       if (this.selectionRenderer && this.world && this.camera) {
         const lineScale = 1 / Math.min(1, this.camera.getZoom());
         this.renderMarks(this.selectionRenderer, lineScale);
-        this.tunnelRenderer?.render(this.city, this.dataView === 'subway', lineScale, this.reducedMotion.matches ? 0 : (this.app!.ticker.deltaMS / 1000) * PACE[this.callbacks.gameSpeed()]);
+        this.tunnelRenderer?.render(this.city, this.dataView === 'subway', low, lineScale, this.reducedMotion.matches ? 0 : (this.app!.ticker.deltaMS / 1000) * PACE[this.callbacks.gameSpeed()]);
         this.reachRenderer?.renderRims((id) => this.tileRenderer?.drawn(id) ?? null, lineScale, viewing);
         const surface = surfaceOf(this.city);
         this.selectionRenderer.refreshIfDirty(
@@ -789,8 +796,16 @@ export class PixiApp {
     ground.setHover(hovered === undefined ? hoverTile : null);
     ground.setSelected(selected === undefined ? this.selectedTile : null);
     ground.setStops(this.marksStops ? this.world!.getBusStops() : null);
+    ground.setChangePlaces(this.marksStops ? this.changePlaces(this.world!) : NO_PLACES);
     this.selectedOutline?.render(selected ?? null, lineScale);
     this.hoverOutline?.render(hovered && hovered.body !== selected?.body ? hovered : null, lineScale);
+  }
+
+  /** Found again only once an entrance, a track or a station comes or goes. */
+  private changePlaces(world: World): readonly Rect[] {
+    const key = [world.getEntrances().revision, world.getRails().revision, ...centralStations(world.getStructureMap().iterStructures()).map(({ id }) => id)].join();
+    if (key !== this.places.key) this.places = { key, at: changePlaces(railSideOf(world)) };
+    return this.places.at;
   }
 
   /** Switch the data view; the next frame draws it. */
@@ -854,12 +869,12 @@ export class PixiApp {
     this.gridRenderer?.setGround(ground);
   }
 
-  /** The entrance and the tunnel that a click would build. With them the others show too, whatever the data view. */
+  /** The entrance and the tunnel that a click would build, with which the others show too, whatever the data view; or the walk from a new bus stop to what it joins. */
   setTunnelPlan(plan: TunnelPlan | null): void {
     this.tunnelRenderer?.setPlan(plan);
   }
 
-  /** Mark the bus stops that stand, or no longer. */
+  /** Mark the bus stops that stand and all that a new one can join, or no longer. */
   setStopMarks(on: boolean): void {
     this.marksStops = on;
   }

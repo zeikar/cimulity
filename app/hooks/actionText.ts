@@ -132,7 +132,13 @@ function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
 }
 
 /** What a new stop does for the buses, or what is missing. */
-function busEffect({ kind, more }: NonNullable<ActionPlan['bus']>): string {
+function busEffect({ kind, more, joins }: NonNullable<ActionPlan['bus']>): string {
+  if (joins !== null) {
+    // Two lines at 360 px have no room for the fare as well.
+    const next = kind !== 'joined' ? `Add a stop ${BUS_RIDE} to ${BUS_JOIN} tiles along the road.`
+      : more === 0 ? 'Now add stops farther out, near homes.' : `${morePeople(more)} ${more === 1 ? 'takes' : 'take'} the bus.`;
+    return `It joins the ${joins.line} here. ${next}`;
+  }
   switch (kind) {
     case 'first': return `It needs a second stop, ${BUS_RIDE} to ${BUS_JOIN} tiles along the road.`;
     case 'far': return `No other stop within ${BUS_JOIN} tiles along the road.`;

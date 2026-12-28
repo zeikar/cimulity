@@ -472,7 +472,7 @@ describe('skyscraperMessage', () => {
 });
 
 describe('the message for a landmark just earned', () => {
-  const city = (landmarks: ToolCity['landmarks'] = [], landmarkProgress = EARNED, milestone = METROPOLIS): ToolCity => ({ population: 3000, milestone, centralStations: 3, landmarks, landmarkProgress });
+  const city = (landmarks: ToolCity['landmarks'] = [], landmarkProgress = EARNED, milestone = METROPOLIS): ToolCity => ({ population: 3000, milestone, centralStations: 3, landmarks, landmarkProgress, subwayEntrances: 0, railRiders: 0 });
   const [garden, tower] = [Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER];
 
   it('says what it gives and its price now, and that the other one doubles while neither stands', () => {
@@ -502,7 +502,7 @@ describe('the message for a landmark just earned', () => {
 describe('locked tools', () => {
   const TOOLS = [Tool.BOTANICAL_GARDEN, Tool.SKY_TOWER];
   const city = (population: number, milestone: number, rest: Partial<ToolCity> = {}): ToolCity =>
-    ({ population, milestone, centralStations: 0, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 }, ...rest });
+    ({ population, milestone, centralStations: 0, landmarks: [], landmarkProgress: { skyscraperJobs: 0, parkResidents: 0 }, subwayEntrances: 0, railRiders: 0, ...rest });
   const earned = { landmarkProgress: EARNED };
 
   it('names the next tier with live progress', () => {

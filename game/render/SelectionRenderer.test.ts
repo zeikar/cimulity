@@ -11,7 +11,7 @@ import { contrast, GROUND, groundOf, over } from './groundTestColors';
 import { BRIGHTEST, DARKEST } from './visuals/lighting';
 import { WATER_COLOR } from './visuals/palette';
 import { shadeColor } from './visuals/polygon/cubePalette';
-import { BUS_STOP } from './visuals/style/buildingColors';
+import { BUS_STOP, SUBWAY } from './visuals/style/buildingColors';
 
 describe('SelectionRenderer', () => {
   it('has stripes over refused tiles and a line of their colour round them, so that nobody needs to see the red', () => {
@@ -52,6 +52,19 @@ describe('SelectionRenderer', () => {
     renderer.setStops(null);
     expect((container.children as Graphics[]).flatMap(({ context }) => context?.instructions ?? [])).toEqual([]);
     expect(marks()).toBe(1);
+    renderer.destroy();
+  });
+
+  it('marks every tile of what a bus stop can join, each entrance and station for itself, until it gets another list', () => {
+    const container = new Container();
+    const renderer = new SelectionRenderer(container);
+    const marks = (kind: 'fill' | 'stroke') => (container.children as Graphics[]).flatMap(({ context }) => context?.instructions ?? [])
+      .filter(({ action, data }) => action === kind && data.style.color === SUBWAY.line).length;
+    // Side by side.
+    renderer.setChangePlaces([{ x: 1, y: 2, w: 1, h: 1 }, { x: 2, y: 2, w: 2, h: 2 }]);
+    expect([marks('fill'), marks('stroke')]).toEqual([5, 2]);
+    renderer.setChangePlaces([]);
+    expect([marks('fill'), marks('stroke')]).toEqual([0, 0]);
     renderer.destroy();
   });
 });

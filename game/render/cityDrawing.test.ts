@@ -146,7 +146,7 @@ class Picture {
     this.structures.render(city, depth, bounds, view, low);
     for (const stops of this.stops) stops.render(city, depth, view !== 'none');
     this.decorations.render(city, depth, bounds, view !== 'none', zoom);
-    this.tunnels.render(city, view === 'subway', 1 / Math.min(1, zoom), 0);
+    this.tunnels.render(city, view === 'subway', low, 1 / Math.min(1, zoom), 0);
     this.overlay.render(city, depth, bounds, this.construction, zoom);
   }
 

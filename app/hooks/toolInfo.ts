@@ -34,6 +34,10 @@ export interface ToolCity {
   /** Those that stand. */
   landmarks: readonly LandmarkType[];
   landmarkProgress: LandmarkProgress;
+  /** How many stand. */
+  subwayEntrances: number;
+  /** Who takes the train; nobody before tracks join two stations. */
+  railRiders: number;
 }
 
 export interface ToolInfo {
@@ -146,7 +150,11 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     group: 'Transit',
     cost: () => BUS_STOP_COST,
     upkeep: BUS_STOP_UPKEEP,
-    description: () => `${priceText(BUS_STOP_COST, BUS_STOP_UPKEEP)}. One near homes, one near jobs, ${BUS_RIDE} to ${BUS_JOIN} tiles apart by road.`,
+    // Most of those who could change live far from the rails, so the stop there does nothing without one out there.
+    description: ({ subwayEntrances, railRiders }) => {
+      const place = subwayEntrances > 0 ? 'beside the subway' : railRiders > 0 ? 'beside a station' : null;
+      return `${priceText(BUS_STOP_COST, BUS_STOP_UPKEEP)}. One near homes, one ${place ?? 'near jobs'}, ${BUS_RIDE} to ${BUS_JOIN} tiles apart${place === null ? ' by road' : ''}.`;
+    },
   },
   [Tool.RAIL]: {
     name: 'Rail',

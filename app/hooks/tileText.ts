@@ -17,7 +17,7 @@ import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type PlantType, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
 import { BRIDGE_UPKEEP, BUS_STOP_UPKEEP, ROAD_UPKEEP, SUBWAY_UPKEEP, structureUpkeep } from '@/game/core/World';
-import type { TileBuildingInfo, TileInfo } from '@/game/engine';
+import type { BusChange, TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { StripText } from './actionText';
 import { toolLockedUntil } from './milestoneStatus';
@@ -253,34 +253,42 @@ function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: Building
 }
 
 /** What the buses do at this stop, or what they wait for. */
-function busStopLines({ joined, usable, slow }: NonNullable<TileInfo['busStop']>): TileText['lines'] {
+function busStopLines({ joined, usable, slow, joins }: NonNullable<TileInfo['busStop']>): TileText['lines'] {
   if (!usable) return [{ tone: 'warn', text: `No bus yet. It needs another stop ${BUS_RIDE} to ${BUS_JOIN} tiles along the road.` }];
   return [
-    { tone: 'good', text: `Joined to ${joined} other stop${joined === 1 ? '' : 's'}.` },
+    { tone: 'good', text: `Joined to ${joined} other stop${joined === 1 ? '' : 's'}${joins === null ? '' : ` and the ${joins.line}`}.` },
     ...(slow ? [{ tone: 'plain' as const, text: 'Traffic keeps people off the bus here.' }] : []),
   ];
 }
 
+/** Beside an entrance or a station without a bus stop: nothing else there says that one would be joined. */
+function busAdvice(bus: BusChange | null): TileText['lines'] {
+  return bus?.stops === 0 ? [{ tone: 'plain', text: 'A bus stop beside it brings people from farther out.' }] : [];
+}
+
+const changeFact = (n: number) => ({ label: 'Change here', value: formatNumber(n) });
+
 /** Where one can ride from this entrance, or what it waits for. */
-function entranceLines({ entrances, stations, usable }: NonNullable<TileInfo['entrance']>): TileText['lines'] {
+function entranceLines({ entrances, stations, usable, bus }: NonNullable<TileInfo['entrance']>): TileText['lines'] {
   if (!usable) return [{ tone: 'warn', text: `Nobody can ride from here yet. The next entrance must be ${SUBWAY_RIDE} or more tiles away.` }];
   const others = [
     ...(entrances > 0 ? [`${formatNumber(entrances)} other entrance${entrances === 1 ? '' : 's'}`] : []),
     ...(stations > 0 ? [`${stations} ${TOOL_INFO[Tool.CENTRAL_STATION].name}${stations === 1 ? '' : 's'}`] : []),
+    ...(bus !== null && bus.stops > 0 ? [`${bus.stops} bus stop${bus.stops === 1 ? '' : 's'}`] : []),
   ];
-  return [{ tone: 'good', text: `Joined to ${listNames(others)}.` }];
+  return [{ tone: 'good', text: `Joined to ${listNames(others)}.` }, ...busAdvice(bus)];
 }
 
 /** What the trains and the subway do for a station, or the trains could do. */
-function stationLines({ rail, subway }: NonNullable<TileInfo['structure']>): TileText['lines'] {
-  const joined = [...(rail?.joined ? ['rail'] : []), ...(subway ? ['subway'] : [])];
-  if (joined.length > 0) return [{ tone: 'good', text: `Joined by ${listNames(joined)}.` }];
+function stationLines({ rail, subway, bus }: NonNullable<TileInfo['structure']>): TileText['lines'] {
+  const joined = [...(rail?.joined ? ['rail'] : []), ...(subway ? ['subway'] : []), ...(bus && bus.stops > 0 ? ['bus'] : [])];
+  if (joined.length > 0) return [{ tone: 'good', text: `Joined by ${listNames(joined)}.` }, ...busAdvice(bus)];
   if (!rail?.others) return [];
   return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
 }
 
 function structureText(structure: NonNullable<TileInfo['structure']>, milestone: number, parks: number): Omit<TileText, 'note'> {
-  const { type, connected, rail, subway, plant, ships, visitors } = structure;
+  const { type, connected, rail, subway, bus, plant, ships, visitors } = structure;
   return {
     title: TOOL_INFO[type].name,
     lines: [
@@ -294,6 +302,7 @@ function structureText(structure: NonNullable<TileInfo['structure']>, milestone:
     facts: [
       ...(rail?.joined ? [{ label: 'Take the train here', value: formatNumber(rail.riders) }] : []),
       ...(subway ? [{ label: 'Take the subway here', value: formatNumber(subway.riders) }] : []),
+      ...(bus && bus.stops > 0 ? [changeFact(bus.changes)] : []),
       ...(plant ? [{ label: 'Makes', value: `${formatNumber(plant.output)} MW` }, { label: 'City uses', value: powerText(plant.city) }] : []),
       ...(visitors === null ? [] : [{ label: 'Visitors spend', value: `${formatNumber(visitors)} a month` }]),
       { label: 'Upkeep', value: isLandmark(type) ? 'none' : `${formatNumber(structureUpkeep(type))} a month` },
@@ -315,8 +324,8 @@ function groundText(info: TileInfo, milestone: number): Omit<TileText, 'note'> {
       ],
       checks: null,
       facts: [
-        ...(busStop === null ? [] : [{ label: 'Take the bus here', value: formatNumber(busStop.riders) }]),
-        ...(entrance === null ? [] : [{ label: 'Take the subway here', value: formatNumber(entrance.riders) }]),
+        ...(busStop === null ? [] : [{ label: 'Take the bus here', value: formatNumber(busStop.riders) }, ...(typeof busStop.joins?.changes === 'number' ? [changeFact(busStop.joins.changes)] : [])]),
+        ...(entrance === null ? [] : [{ label: 'Take the subway here', value: formatNumber(entrance.riders) }, ...(entrance.bus !== null && entrance.bus.stops > 0 ? [changeFact(entrance.bus.changes)] : [])]),
         { label: 'Traffic', value: percentDown(info.traffic) },
         { label: 'Power', value: info.powered ? 'yes' : 'no' },
         { label: 'Water', value: info.watered ? 'yes' : 'no' },
