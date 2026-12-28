@@ -89,6 +89,7 @@ export default defineConfig({
         'game/render/silhouetteContour.ts',
         'game/render/gridLines.ts',
         'game/render/mapEdge.ts',
+        'game/render/cloudField.ts',
         'game/render/waterDepth.ts',
         'game/render/districtPixels.ts',
         'game/render/meadows.ts',

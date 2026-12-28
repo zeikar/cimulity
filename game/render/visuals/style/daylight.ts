@@ -185,6 +185,8 @@ export function onPaper({ street }: Pick<Daylight, 'street'>): number {
 /** Behind the map: colours from the horizon down to the foot of the window, and what the shadow of the map leaves of them. */
 export interface BackdropLight {
   top: number;
+  /** Between the two the gradient leans towards it. */
+  upper: number;
   middle: number;
   foot: number;
   shadow: number;
@@ -192,22 +194,41 @@ export interface BackdropLight {
   /** 0..1, as `stars`. */
   glowing: number;
   stars: number;
+  /** Clouds: where the light falls, where it does not, and their outline. */
+  cloud: number;
+  cloudShade: number;
+  cloudLine: number;
+  /** 0..1: how much of the sky they cover. */
+  cloudy: number;
 }
 
 /** The horizon has the light that falls on buildings, on cream: rose in the evening. The foot is a deeper sky. */
 const [HORIZON, DEEP] = [0xfff3e8, 0xd2dcea];
+/** The horizon while the sun is high, warm against the blue, and the light blue between them, or they would meet in a dull grey. */
+const [HAZE, CLEAR] = [0xffe6d0, 0xc4e8fc];
 /** At noon; at night, when hardly any light is left that the map could take; and by a low sun, where blue on orange would be brown. */
 const SHADOW = { day: 0x8c9ab6, night: 0xb4b6cc, low: 0x9284c4 } as const;
 
+/** Clouds have the light that falls on buildings, on white, a little paler; their shade and outline have the colour of the sky. */
+const CLOUD = { white: 0xfafaf6, rose: 0xffd4dc, line: 0xbccbdc } as const;
+
+const high = ({ glowing, street }: Daylight) => (1 - glowing) * (1 - street);
+const whiteOf = (light: Daylight) => mixColor(times(CLOUD.white, light.built), mixColor(CLOUD.white, CLOUD.rose, lowSun(light)), 0.25 + 0.2 * lowSun(light));
+
 /** `cloud`: 0..1, before the stars. */
 export const backdropAt = (light: Daylight, cloud = 0): BackdropLight => ({
-  top: mixColor(light.sky, times(HORIZON, light.built), 0.45),
+  top: mixColor(light.sky, times(mixColor(HORIZON, HAZE, high(light)), light.built), 0.45 + 0.5 * high(light)),
+  upper: mixColor(light.sky, times(CLEAR, light.built), high(light)),
   middle: light.sky,
   foot: times(light.sky, DEEP),
   shadow: mixColor(mixColor(SHADOW.day, SHADOW.night, light.street), SHADOW.low, 0.8 * lowSun(light)),
   glow: light.glow,
   glowing: light.glowing,
   stars: ramp(0.7, 0.3, light.street) * (1 - cloud),
+  cloud: whiteOf(light),
+  cloudShade: mixColor(light.sky, whiteOf(light), 0.45),
+  cloudLine: times(light.sky, CLOUD.line),
+  cloudy: 0.88 - 0.74 * light.street,
 });
 
 /** The sky of a low sun on the water: its colour at the shore and far out, and how much of the water it covers. */

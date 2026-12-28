@@ -92,6 +92,29 @@ describe('the backdrop', () => {
     expect(luma(backdropAt(daylightAt(0)).shadow)).toBeGreaterThan(luma(backdropAt(NOON).shadow) + 20);
   });
 
+  it('has a warm horizon at noon and a light, clear blue below it, but no such blue by a low sun or at night', () => {
+    const { top, upper, middle } = backdropAt(NOON);
+    expect(warmth(top)).toBeGreaterThan(30);
+    expect(warmth(upper)).toBeLessThan(warmth(middle));
+    expect(luma(upper) - luma(middle)).toBeGreaterThan(25);
+    for (const hour of [0, 19.3, 20.1]) {
+      const light = daylightAt(hour);
+      expect(backdropAt(light).upper, `at ${hour}`).toBe(light.sky);
+    }
+  });
+
+  it('has light clouds with a darker shade and outline by day, peach at sunset and rose after it, which hardly show at night', () => {
+    for (const hour of every(0.25)) {
+      const { middle, cloud, cloudShade, cloudLine } = backdropAt(daylightAt(hour));
+      expect(luma(cloud), `at ${hour}`).toBeGreaterThan(luma(cloudShade));
+      expect(luma(cloudShade), `at ${hour}`).toBeGreaterThan(luma(middle));
+      expect(luma(cloudLine), `at ${hour}`).toBeLessThan(luma(middle));
+    }
+    expect(Math.abs(warmth(backdropAt(NOON).cloud))).toBeLessThan(10);
+    expect([19.3, 20.1].map((hour) => warmth(backdropAt(daylightAt(hour)).cloud) > 30)).toEqual([true, true]);
+    expect([12, 0].map((hour) => backdropAt(daylightAt(hour)).cloudy > 0.2)).toEqual([true, false]);
+  });
+
   it('glows most at sunset and not at noon, and has stars only once the street lamps are on', () => {
     expect([12, 19.3, 20.1].map((hour) => backdropAt(daylightAt(hour)).glowing)).toEqual([0, 1, 1]);
     expect([12, 20.1, 22.6].map((hour) => backdropAt(daylightAt(hour)).stars)).toEqual([0, 0, 1]);

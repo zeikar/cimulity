@@ -34,6 +34,7 @@ import { GridRenderer } from './GridRenderer';
 import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { Backdrop } from './Backdrop';
+import { cloudDrift } from './cloudField';
 import { BACKGROUND_COLOR } from './visuals/palette';
 import { NOON, backdropAt, daylightAt, inWeather, mixColor, onPaper, sheenOf, type Daylight } from './visuals/style/daylight';
 import { SUMMER, onSnow, shareOf, snowfallOf } from './visuals/style/seasons';
@@ -215,6 +216,8 @@ export class PixiApp {
   private withoutContext = 0;
   /** Seconds the water has moved. */
   private waterClock = 0;
+  /** Cells of their grid that the clouds have drifted. */
+  private cloudsDrifted = 0;
   private abandoned = false;
 
   constructor(world: World, callbacks: PixiAppCallbacks) {
@@ -408,7 +411,9 @@ export class PixiApp {
         this.tileRenderer.render(this.city, visibleBounds, tintOf, low, this.camera?.getZoom(), this.dataView);
       }
       if (this.camera && this.app) {
-        this.backdrop?.render(this.view(), this.turn.width, this.turn.height, this.app.screen);
+        if (!viewing && !this.reducedMotion.matches && this.callbacks.gameSpeed() > 0) this.cloudsDrifted += cloudDrift(this.app.ticker.deltaMS / 1000, this.app.screen);
+        const shown = this.seasonPainter?.shown ?? SUMMER;
+        this.backdrop?.render(this.view(), this.turn.width, this.turn.height, this.app.screen, this.app.renderer.resolution, this.cloudsDrifted, Math.max(this.weather.cloud, snowfallOf(shown)));
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
