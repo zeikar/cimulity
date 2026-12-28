@@ -7,6 +7,7 @@ import type { Shape } from './visuals/polygon/buildingKit';
 import type { Point } from './visuals/polygon/massingGeometry';
 import { SUBWAY } from './visuals/style/buildingColors';
 import { LAMPLIGHT } from './visuals/style/daylight';
+import { snowIn } from './visuals/style/seasons';
 import { DARK_INK, LIGHT, inShade } from './visuals/style/tone';
 
 /** Px above the pavement. The roof goes down with the stair, from its mouth: a wedge, which no shelter is. */
@@ -57,6 +58,7 @@ function stairShapes(at: Place, isFar: boolean, startsNear: boolean, hasPower: b
   const lid = (along: number, inwards: number, z: number) => at(along, inwards, zAt(along) + z);
   const sheet: Shape[] = [
     { points: [lid(a0, i0, roof), lid(a1, i0, roof), lid(a1, i1, roof), lid(a0, i1, roof)], color: SUBWAY.roof, outline: true },
+    { points: [lid(a0 + 0.03, back, roof), lid(a1 - 0.03, back, roof), lid(a1 - 0.03, front, roof), lid(a0 + 0.03, front, roof)], color: snowIn(1), snow: 0 },
     { points: [lid(a0, long, roof), lid(a1, long, roof), lid(a1, long, 0), lid(a0, long, 0)], color: inShade(SUBWAY.line, sideLight) },
     { points: [lid(short, i0, roof), lid(short, i1, roof), lid(short, i1, 0), lid(short, i0, 0)], color: inShade(SUBWAY.line, endLight) },
   ];

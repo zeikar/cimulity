@@ -46,6 +46,11 @@ describe('entranceShapes', () => {
     }
   });
 
+  it('has snow on every roof in winter', () => {
+    const { far, near } = entrance([N, S]);
+    expect([far, near].map((shapes) => shapes.filter(({ snow }) => snow !== undefined).length)).toEqual([1, 1]);
+  });
+
   it('shines only with power', () => {
     const lights = ({ far, near }: StopDrawing) => [...far, ...near].filter(({ lit, lamp }) => lit === true || lamp !== undefined);
     expect(lights(entrance([N, S]))).toEqual([]);
@@ -83,11 +88,9 @@ describe('dashes', () => {
   });
 
   it('goes round corners', () => {
-    const [first, second, ...rest] = dashes([{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 20 }], 6);
-    expect(first).toEqual([{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 2 }]);
-    expect(second).toEqual([{ x: 4, y: 8 }, { x: 4, y: 14 }]);
-    expect(rest).toEqual([[{ x: 4, y: 20 }]].filter(([point]) => point.y < 20));
-    for (const dash of [first, second]) expect(lengthOf(dash)).toBe(6);
+    const round = dashes([{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 20 }], 6);
+    expect(round).toEqual([[{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 2 }], [{ x: 4, y: 8 }, { x: 4, y: 14 }]]);
+    for (const dash of round) expect(lengthOf(dash)).toBe(6);
   });
 
   it('is nothing on a way without length', () => {
