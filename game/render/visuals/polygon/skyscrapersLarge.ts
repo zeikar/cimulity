@@ -58,7 +58,7 @@ function octagon(x: number, y: number, side: number, cut: number): [number, numb
 }
 
 /** Light on the walls of an octagon that face the viewer: only these three are seen, the two beside them edge on. */
-const OCTAGON_WALLS = [['SW', 1, LIGHT.left], ['SE', 2, 0.89], ['SE', 3, LIGHT.right]] as const;
+const OCTAGON_WALLS = [['SW', 1, LIGHT.left], ['SE', 2, (LIGHT.left + LIGHT.right) / 2], ['SE', 3, LIGHT.right]] as const;
 
 /** Eight walls, straight or leaning in; returns the three in sight. */
 function octagonBody(k: BuildingKit, x: number, y: number, [side0, side1]: readonly [number, number], z0: number, z1: number, wall: number, roof: number, cut = REGULAR): Wall[] {
@@ -75,7 +75,7 @@ function octagonBody(k: BuildingKit, x: number, y: number, [side0, side1]: reado
     return { side, at, along: (u) => low[i][0] + (low[i + 1][0] - low[i][0]) * u, tiles, h: z1 - z0, shade };
   });
   // The two beside them come in sight where they lean in.
-  const sides = side0 - side1 > 0.02 ? [[0, 0.7], [4, 0.96]] : [];
+  const sides = side0 - side1 > 0.02 ? [[0, LIGHT.left * 0.95], [4, 0.96]] : [];
   k.solid([
     ...[...sides, ...OCTAGON_WALLS.map(([, i, shade]) => [i, shade])].map(([i, light]): [Point[], number] => [[P(high[i], z1), P(high[(i + 1) % 8], z1), P(low[(i + 1) % 8], z0), P(low[i], z0)], inShade(wall, light)]),
     ...(side1 > 0.02 ? [[high.map((p) => P(p, z1)), roof, 1] as [Point[], number, number]] : []),
@@ -200,7 +200,7 @@ const LARGE: readonly Large[] = [
     onGarden: true,
     draw(k, x, y, top, s) {
       // Its lowest floor stands askew, and without a plinth and a shadow it would look cut out of paper.
-      k.shapes.push({ points: [k.point(x + 0.84, y - 0.8, GARDEN), k.point(x + 0.95, y - 0.72, GARDEN), k.point(x + 0.95, y + 0.84, GARDEN), k.point(x + 0.84, y + 0.84, GARDEN)], color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+      k.shapes.push({ points: [k.point(x - 0.84, y + 0.84, GARDEN), k.point(x - 0.87, y + 0.95, GARDEN), k.point(x + 0.81, y + 0.95, GARDEN), k.point(x + 0.84, y + 0.84, GARDEN)], color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
       k.prop(square(x, y, 0.84), GARDEN, 5, WHITE, WHITE);
       const FOOT = GARDEN + 5;
       const count = Math.round((top - FOOT) / STOREY);

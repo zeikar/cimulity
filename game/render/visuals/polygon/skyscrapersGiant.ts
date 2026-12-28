@@ -43,7 +43,7 @@ const outline = (r: FracRect, spots: readonly Spot[], round = ROUND * (r.x1 - r.
   ]);
 
 /** Of the walls between two points of `FRONT`, from the left end of the body to its right one. */
-const LIGHTS = [0.7, LIGHT.left, 0.8, 0.87, 0.94, LIGHT.right, 0.95];
+const LIGHTS = [LIGHT.left * 0.95, LIGHT.left, ...[0.25, 0.5, 0.75].map((part) => LIGHT.left + (LIGHT.right - LIGHT.left) * part), LIGHT.right, 0.95];
 
 type Body = { sw: Wall; se: Wall; /** The three round walls between them. */ bow: Wall[] };
 
@@ -180,7 +180,7 @@ const GIANTS: readonly Giant[] = [
         }
         if (i > 0) garden(STEPS[i - 1][0], side, z);
         ledge(k, r, to, i < 2 ? LAWN : WHITE);
-        k.mass(r, to);
+        k.mass(r, to, ROUND * side);
         z = to + LEDGE;
       });
       crown(k, stepOf(isLeft, 0.84), z, top, isLeft, metal);
@@ -239,7 +239,7 @@ function spiral(k: BuildingKit, x: number, y: number, z0: number, top: number, s
   const parts = Array.from({ length: SEGMENTS + 1 }, (_, i) => i / SEGMENTS);
   const pane = mix(s.glass, s.darkGlass, 0.55);
   // For the shadow and the scaffolding.
-  for (let round = 0; round < ROUNDS; round++) k.masses.push({ rect: square(x, y, radius(round) * 0.88), top: height(round + 0.75) });
+  for (let round = 0; round < ROUNDS; round++) k.masses.push({ rect: square(x, y, radius(round)), top: height(round + 0.75), round: radius(round) });
   for (let round = -1; round < ROUNDS; round++) {
     const wayAt = (part: number): number => round + part / 2;
     const rAt = (part: number): number => radius(wayAt(part));
@@ -358,7 +358,7 @@ function crown(k: BuildingKit, r: FracRect, z: number, top: number, isLeft: bool
   });
   // Over the snow, or its edge would be lost before the sky and the snow behind it.
   k.line([...roof, roof[0]], ink(metal), 1.3);
-  k.mass(r, top);
+  k.mass(r, top, ROUND * (r.x1 - r.x0));
 }
 
 /** From the right corner of the `left` tower to the left corner of the `right` one: an arch with trees on it. */

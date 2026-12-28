@@ -72,7 +72,7 @@ export const OFFICE_GLASSES = [
   [0x8aacdb, 0x6a8ec3, 0xbad1f0, 0xe0ecfb],
 ] as const;
 /** Of the largest skyscrapers instead of bronze, which is as light as brick: on so large and so odd a tower it would look like clay. */
-export const PETROL = [0x6fb0b6, 0x4b8f99, 0xa3d2d3, 0xd6ecea] as const;
+export const PETROL = [0x57adb8, 0x3a8f9e, 0x92d0d6, 0xd2ecec] as const;
 /** The sky in the glass of landmarks. */
 export const GLASS_SKY = GLASSES[2][3];
 /** Floors of roof decks. */

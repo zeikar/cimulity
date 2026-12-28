@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { SHADOW_MIN_LENGTH, apart, cubeShadowPolygon, footprints, shadowPolygons } from './cubeDropShadow';
 import { SUN_DIR_WORLD, shadowOffsetScreen } from '../lighting';
 import { WHITE } from '../style/sharedColors';
-import { BuildingKit, CIRCLE_Y, type Wall } from './buildingKit';
+import { BuildingKit, CIRCLE_X, CIRCLE_Y, type Wall } from './buildingKit';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { massingBoxFaces, type Point } from './massingGeometry';
 
@@ -69,6 +69,15 @@ describe('cubeDropShadow', () => {
     expect(shadowPolygons(tank)).toEqual(shadowPolygons(kit.masses));
   });
 
+  it('the foot of a round tower is as wide as the tower, and one with round corners has none beside them', () => {
+    const [drum, tower] = [new BuildingKit('normal', 1), new BuildingKit('normal', 1)];
+    drum.roundBody(0.5, 0.5, [[2, 0.3, WHITE], [40, 0.3, 0]], WHITE);
+    tower.mass({ x0: 0.2, y0: 0.2, x1: 0.8, y1: 0.8 }, 40, 0.1);
+    const right = ({ masses }: BuildingKit) => Math.max(...footprints(masses, 1).flat().map(({ x }) => x));
+    expect(right(drum)).toBeCloseTo(0.3 * CIRCLE_X + 1, 1);
+    expect(right(tower)).toBeCloseTo(0.2 * 2 * 32 + 0.1 * CIRCLE_X + 1, 0);
+  });
+
   it('shadow direction tracks SUN_DIR_WORLD via shadowOffsetScreen', () => {
     // The sun stands to the right and a little behind, so shadows fall to the left and a little towards the viewer.
     const unit = shadowOffsetScreen(1);
@@ -126,6 +135,11 @@ describe('cubeDropShadow', () => {
     for (let x = -120.3; x < 36; x += 1.7) for (let y = -1.3; y < 70; y += 1.7) {
       expect(covering(pieces, x, y)).toBe(Math.min(1, covering(shadows, x, y)));
     }
+  });
+
+  it('shadows beside each other stay whole, for every cut would be more to draw', () => {
+    const shadows = [0, 1.2].map((x0) => cubeShadowPolygon(massingBoxFaces({ x0, y0: x0, x1: x0 + 0.5, y1: x0 + 0.5 }, 0, 40)));
+    expect(apart(shadows)).toEqual(shadows);
   });
 
   it('a skyscraper casts no longer shadow than a building of 130 px', () => {

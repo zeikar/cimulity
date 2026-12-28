@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
 import { CROWN_LIGHT } from '../style/buildingColors';
-import type { Condition, Shape } from './buildingKit';
+import { CONTACT, SHADOW_LAYERS } from '../style/tone';
+import type { BuildingKit, Condition, Shape } from './buildingKit';
+import { footprints, shadowPolygons } from './cubeDropShadow';
 import { drawZoneBuilding, FORMS, GARDEN_TOWER, LARGE_FORMS, LOOK_VARIANTS, QUARTERS, silhouetteTopPx, TWINS, type ZoneLook } from './zoneBuildings';
 
 const numbers = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
@@ -70,5 +72,7 @@ describe('the skyscrapers of the largest land', () => {
   it('take no more points than Pixi draws fast', () => {
     const most = Math.max(...LOOKS.map((look) => drawZoneBuilding(look).shapes.reduce((sum, { points }) => sum + points.length, 0)));
     expect(most).toBeLessThan(6500);
+    const shadowOf = ({ masses }: BuildingKit) => [...SHADOW_LAYERS.map(({ grow }) => shadowPolygons(masses, grow)), footprints(masses, CONTACT.grow)].flat(2).length;
+    expect(Math.max(...LOOKS.map((look) => shadowOf(drawZoneBuilding(look))))).toBeLessThan(700);
   });
 });

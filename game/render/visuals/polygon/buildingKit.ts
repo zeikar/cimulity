@@ -28,8 +28,8 @@ export type Shape = {
   /** Snow over the roof below it: only there while it lies on the roofs of this group. */
   snow?: number;
 };
-/** A ground rect and the height of what stands on it. `round`: only the circle in it; `hangs`: it does not touch the ground. */
-export type Mass = { rect: FracRect; top: number; round?: true; hangs?: true };
+/** A ground rect and the height of what stands on it. `round`: the radius of its corners in tiles, half its width for a circle; `hangs`: it does not touch the ground. */
+export type Mass = { rect: FracRect; top: number; round?: number; hangs?: true };
 /** What turns round `hub`, a point in anchor-local px; the shapes are round their own middle, as they stand still. */
 export type Rotor = { hub: Point; shapes: Shape[] };
 /** Middle of the opening in anchor-local px, and half its width. */
@@ -189,8 +189,8 @@ export class BuildingKit {
   }
 
   /** A part of a building that is drawn face by face: it has a shadow, and its roof can carry the badge. */
-  mass(rect: FracRect, top: number): void {
-    this.masses.push({ rect, top });
+  mass(rect: FracRect, top: number, round = 0): void {
+    this.masses.push({ rect, top, round });
     this.roof(rect, top);
   }
 
@@ -507,8 +507,7 @@ export class BuildingKit {
   roundBody(cx: number, cy: number, sections: ReadonlyArray<RoundSection>, roof: number): void {
     this.round(cx, cy, sections, roof, 10);
     const [top, radius] = sections[sections.length - 1];
-    const rect = { x0: cx - radius * 0.88, y0: cy - radius * 0.88, x1: cx + radius * 0.88, y1: cy + radius * 0.88 };
-    this.mass(rect, top);
+    this.mass({ x0: cx - radius, y0: cy - radius, x1: cx + radius, y1: cy + radius }, top, radius);
   }
 
   /** Roof band that slopes in by `d` tiles and ends in a flat deck. */
@@ -678,7 +677,7 @@ export class BuildingKit {
     // Only a body that stands on the ground has a shadow of its own.
     if (base === 0) {
       const r = Math.max(...sections.map(([, radius]) => radius));
-      this.masses.push({ rect: { x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r }, top: top * 0.8, round: true });
+      this.masses.push({ rect: { x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r }, top: top * 0.8, round: r });
     }
     this.top = Math.max(this.top, top);
   }

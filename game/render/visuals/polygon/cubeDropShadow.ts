@@ -1,6 +1,6 @@
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { shadowOffsetScreen } from '../lighting';
-import { CIRCLE_X, CIRCLE_Y, type Mass } from './buildingKit';
+import type { Mass } from './buildingKit';
 import { fracToLocal, massingBoxFaces, type Point } from './massingGeometry';
 
 type CubeFaces = { top: Point[]; left: Point[]; right: Point[] };
@@ -46,6 +46,8 @@ function clip(points: Point[], a: Point, b: Point, side: 1 | -1): Point[] {
 /** The shadows as pieces that do not overlap: a tower that steps in has one per step, and where two lay on each other the ground would be black. */
 export function apart(polygons: ReadonlyArray<Point[]>): Point[][] {
   return polygons.flatMap((polygon, i) => polygons.slice(0, i).reduce<Point[][]>((parts, other) => parts.flatMap((part) => {
+    // Beside each other: every cut would only make more pieces.
+    if (other.some((a, j) => clip(part, a, other[(j + 1) % other.length], 1).length < 3)) return [part];
     const pieces: Point[][] = [];
     let rest = part;
     other.forEach((a, j) => {
@@ -66,13 +68,13 @@ function grown(points: Point[], px: number): Point[] {
   return convexHull(points.flatMap((p) => ring.map((d) => ({ x: p.x + d.x, y: p.y + d.y }))));
 }
 
-/** What a mass covers at a height. The corners of the rect round a silo would stick out on its sunny side. */
+/** What a mass covers at a height. The corners of the rect round a silo or a round tower would stick out on its sunny side. Twelve points for a circle, one of them on its left and right end: with more, those of a tower that steps in are cut into slivers. */
 function outline({ rect, round }: Mass, z: number): Point[] {
   if (!round) return massingBoxFaces(rect, 0, z).top;
-  const middle = fracToLocal((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2, z);
-  const radius = (rect.x1 - rect.x0) / 2;
-  return Array.from({ length: 12 }, (_, i) => ({
-    x: middle.x + Math.cos((i * Math.PI) / 6) * radius * CIRCLE_X, y: middle.y + Math.sin((i * Math.PI) / 6) * radius * CIRCLE_Y,
+  const corners = [[rect.x1, rect.y1, -1, -1], [rect.x0, rect.y1, 1, -1], [rect.x0, rect.y0, 1, 1], [rect.x1, rect.y0, -1, 1]];
+  return corners.flatMap(([x, y, inX, inY], corner) => [1, 3, 5].map((i) => {
+    const angle = ((corner * 6 + i) * Math.PI) / 12;
+    return fracToLocal(x + (inX + Math.cos(angle)) * round, y + (inY + Math.sin(angle)) * round, z);
   }));
 }
 
