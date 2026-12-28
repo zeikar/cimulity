@@ -23,8 +23,8 @@ export const stepPx = (zoom: number): { x: number; y: number } =>
 export const BESIDE_PX = 48;
 export const BELOW_PX = 32;
 
-// Tallest drawing plus slack: the spire of the largest skyscraper reaches 316 px. zoneBuildings.test.ts checks it. The Sky Tower is higher, and StructureRenderer always draws it.
-export const MAX_BUILDING_LIFT_PX = 330;
+// Tallest drawing plus slack: the twins on 3 by 4 tiles reach 332 px. zoneBuildings.test.ts checks it, also with forms that towerForms.ts never gives that land and whose spires would reach 346 px there. The Sky Tower is higher, and StructureRenderer always draws it.
+export const MAX_BUILDING_LIFT_PX = 350;
 
 /** Of the highest ground: it is seen that much higher up than its tile lies. */
 export const MAX_TERRAIN_LIFT_PX = MAX_ELEVATION * ELEVATION_HEIGHT;

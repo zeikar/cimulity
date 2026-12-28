@@ -6,7 +6,9 @@ import { BRONZE_WALL, MAST, SHOP_FLOOR, floors, glassOf, glassRoof, lowWing, rou
 import { longAxis, onAxis, onCircle, parapet, rectOnAxis, type Span } from './recipeParts';
 import { furnishCourt } from './shopCourts';
 import { archOn, between, crownLight, floorOf, lightAt, shafts } from './towerParts';
-import { skyscraperClass, type ZoneLook } from './zoneLooks';
+import { giantSkyscraper } from './skyscrapersGiant';
+import { largeSkyscraper } from './skyscrapersLarge';
+import { FORMS, LARGE_FORMS, skyscraperClass, type ZoneLook } from './zoneLooks';
 import { COPPER, CROWN_LIGHT, DECK, GLASSES, HOME_ROOFS, LANDMARK, SHIP_HULL, SIGNS } from '../style/buildingColors';
 import { LAWN, LEAF, METAL_DARK, WHITE } from '../style/sharedColors';
 import { LIGHT, glassInShade, inShade, ink } from '../style/tone';
@@ -21,6 +23,14 @@ export function skyscraper(k: BuildingKit, look: ZoneLook): void {
   const { w, h, street } = look;
   const style = styleOf(look);
   const axis = w === h && street ? street : longAxis(w, h, style.flip);
+  if (style.form >= LARGE_FORMS) {
+    giantSkyscraper(k, style, axis);
+    return;
+  }
+  if (style.form >= FORMS) {
+    largeSkyscraper(k, look, style, axis);
+    return;
+  }
   const [long, short] = [Math.max(w, h), Math.min(w, h)];
   const [wide, deep] = FOOT[skyscraperClass(w, h)];
   const across = Math.min(wide, short - 0.32);

@@ -149,6 +149,8 @@ export default defineConfig({
         'game/render/visuals/polygon/balcony.ts',
         'game/render/visuals/polygon/offices.ts',
         'game/render/visuals/polygon/skyscrapers.ts',
+        'game/render/visuals/polygon/skyscrapersLarge.ts',
+        'game/render/visuals/polygon/skyscrapersGiant.ts',
         'game/render/visuals/polygon/towerParts.ts',
         'game/render/visuals/polygon/shopCourts.ts',
         'game/render/visuals/polygon/shopTrades.ts',

@@ -15,7 +15,7 @@ import { massingBoxFaces, type Point } from './massingGeometry';
 import { isPainted } from './homes';
 import { WAY } from './roadDrawing';
 import {
-  FORMS, HOME_TOWER_PX, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, SLIM_SHOP_PX, TOP_PX, drawZoneBuilding, formAt, lamplightOf, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, skyscraperClass, topRange, tradeAt, zoneLookOf, type Trade, type ZoneLook,
+  FORMS, HOME_TOWER_PX, LARGE_FORMS, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, SLIM_SHOP_PX, TOP_PX, drawZoneBuilding, formAt, lamplightOf, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, skyscraperClass, topRange, tradeAt, zoneLookOf, type Trade, type ZoneLook,
 } from './zoneBuildings';
 
 const TYPES: BuildingType[] = ['residential', 'commercial', 'industrial'];
@@ -181,6 +181,14 @@ describe('the glass of offices', () => {
       expect(wall).toBe(mix(SHOP_WALLS[2][3], WHITE, 0.4));
     }
     expect(count).toBeGreaterThan(0);
+  });
+
+  it('is never bronze on the towers that only 3 by 3 tiles can carry', () => {
+    const bronze = GLASSES[0].flatMap((color) => [LIGHT.left, LIGHT.right].map((light) => glassInShade(color, light)));
+    for (let form = FORMS; form < LARGE_FORMS; form++) for (const variant of numbers(LOOK_VARIANTS)) {
+      const { shapes } = draw({ type: 'commercial', density: 2, w: 3, h: 3, quarter: variant % QUARTERS, form, variant });
+      expect(shapes.filter(({ color, line }) => line === undefined && bronze.includes(color))).toEqual([]);
+    }
   });
 
   it('is bronze only in large sheets, never in single panes or on the one floor at the foot of a tower', () => {
@@ -397,7 +405,7 @@ describe('where a look comes from', () => {
       const colors = numbers(LOOK_VARIANTS).map((variant) => {
         const { shapes } = draw({ type, w: 2, variant });
         // Of the shaded side only the light is another.
-        const own = [lamplightOf({ type, variant }), inShade(lamplightOf({ type, variant }), 0.9 + 0.1 * LIGHT.left)];
+        const own = [lamplightOf({ type, variant, form: 0 }), inShade(lamplightOf({ type, variant, form: 0 }), 0.9 + 0.1 * LIGHT.left)];
         const lamps = shapes.filter(({ lamp }) => lamp !== undefined);
         expect(lamps.length).toBeGreaterThan(0);
         for (const { color } of lamps) expect(own).toContain(color);

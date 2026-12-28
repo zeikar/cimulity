@@ -6,8 +6,11 @@
 
 import { doorOf, isSkyscraper, type Building, type BuildingType } from '../core/Building';
 import type { Rect } from '../core/buildingFootprint';
+import { isGiantSize } from '../core/growthConstants';
+import type { TileCoord } from '../types/coordinates';
 import { coreOf, type CityView } from './cityView';
-import { FORMS, formAt, isHomeTower, quarterAt, SIGNATURE } from './visuals/polygon/zoneLooks';
+import { hash01 } from './visuals/polygon/buildingKit';
+import { FORMS, formAt, GARDEN_TOWER, isHomeTower, LARGE_FORMS, quarterAt, SIGNATURE, skyscraperClass, TWINS } from './visuals/polygon/zoneLooks';
 
 interface Tower {
   readonly id: number;
@@ -20,10 +23,17 @@ interface Tower {
 }
 
 /**
- * Tiles from which on two equal towers are far enough apart, and the place decides as it does for lower buildings. Without this
- * limit each form would follow from every tower of the city, and after loading, half of them could have another one.
+ * The forms that a tower can have on its land, in the order in which its place prefers them. `far`: tiles from which on two equal
+ * ones are far enough apart, and this order decides. Without such a limit each form would follow from every tower of the city, and
+ * after loading, half of them could have another one: that was so in grown cities with the twelve forms for 3 by 3 tiles.
  */
-const FAR = 7;
+function choicesFor({ type, structureRect: { w, h } }: Building, { x, y }: TileCoord): { forms: number[]; far: number } {
+  const from = (first: number, count: number): number[] => Array.from({ length: count }, (_, i) => (first + i) % count);
+  // So the first of a city is always the twins, and the second the garden tower.
+  if (type === 'commercial' && isGiantSize({ w, h })) return { forms: [TWINS, GARDEN_TOWER], far: Infinity };
+  if (type === 'commercial' && skyscraperClass(w, h) === 4) return { forms: from(Math.floor(hash01(x, y, 61) * LARGE_FORMS), LARGE_FORMS), far: 10 };
+  return { forms: from(formAt(x, y), FORMS), far: 7 };
+}
 
 /** Asked of every building of the city, in some frames too, so it copies none. */
 const isTower = ({ type, density, structureRect: { w, h } }: Building): boolean => density === 2 && (isSkyscraper({ type, density }) || isHomeTower({ type, density, w, h }));
@@ -40,14 +50,14 @@ const known = new WeakMap<Building, Tower>();
 function choose(building: Building, standing: readonly Tower[]): Tower {
   const { id, structureRect: rect } = building;
   const door = doorOf(building);
-  const [first, quarter] = [formAt(door.x, door.y), quarterAt(door.x, door.y)];
+  const quarter = quarterAt(door.x, door.y);
+  const { forms, far } = choicesFor(building, door);
   const others = standing.filter(({ type }) => type === building.type);
   // In a city of few towers the nearest one stands farther away, and must differ all the same.
-  const enough = Math.max(FAR ** 2, 1 + Math.min(...others.map((tower) => distance(tower.rect, rect))));
+  const enough = Math.max(far ** 2, 1 + Math.min(...others.map((tower) => distance(tower.rect, rect))));
   let best: Tower | null = null;
   let farthest = -1;
-  for (let i = 0; i < FORMS; i++) {
-    const form = (first + i) % FORMS;
+  for (const form of forms) {
     const look = lookOf(building, form, quarter);
     const nearest = Math.min(enough, ...others.flatMap((tower) => (tower.look === look ? [distance(tower.rect, rect)] : [])));
     if (nearest <= farthest) continue;

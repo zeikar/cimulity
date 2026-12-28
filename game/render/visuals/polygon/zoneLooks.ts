@@ -4,6 +4,7 @@
  */
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
+import { isGiantSize } from '@/game/core/growthConstants';
 import { LAMPLIGHTS } from '../style/daylight';
 import { hash01, type Axis, type Condition } from './buildingKit';
 
@@ -25,7 +26,7 @@ export type ZoneLook = {
   density: 0 | 1 | 2;
   w: number;
   h: number;
-  /** Which of the `FORMS` massings. */
+  /** Which of the `FORMS` massings, and on the largest land another of its own. */
   form: number;
   /** Which of the `QUARTERS` colour families. */
   quarter: number;
@@ -43,8 +44,9 @@ export function lookVariant(id: number): number {
   return Math.floor(hash01(id, 77) * LOOK_VARIANTS);
 }
 
-/** One colour for all lamps of a building. Three homes in ten have the rose one. */
-export function lamplightOf({ type, variant }: Pick<ZoneLook, 'type' | 'variant'>): number {
+/** One colour for all lamps of a building. Three homes in ten have the rose one, and the forms for the largest land never the cool one: it would fight the gold light on them. */
+export function lamplightOf({ type, variant, form }: Pick<ZoneLook, 'type' | 'variant' | 'form'>): number {
+  if (form >= FORMS) return LAMPLIGHTS.commercial[variant % 2 ? 2 : 0];
   if (type === 'residential') return LAMPLIGHTS.residential[variant % 3 === 2 ? 1 : 0];
   return LAMPLIGHTS[type][variant % LAMPLIGHTS[type].length];
 }
@@ -67,6 +69,12 @@ const rowForm = shuffled(22);
 export function formAt(x: number, y: number): number {
   return (columnForm(x) + rowForm(y)) % FORMS;
 }
+
+/** Of a skyscraper on 3 by 3 tiles: the `FORMS` of any other, and after them those of skyscrapersLarge.ts. */
+export const LARGE_FORMS = FORMS + 7;
+/** The two on 3 by 4 tiles: see skyscrapersGiant.ts. */
+export const TWINS = LARGE_FORMS;
+export const GARDEN_TOWER = TWINS + 1;
 
 /** Each stands twice, five apart or more: see `tradeAt`. */
 const TRADES: readonly (Trade | undefined)[] = ['cinema', 'hotel', 'store', 'bank', undefined, 'cinema', 'hotel', 'store', 'bank', undefined, undefined];
@@ -124,6 +132,9 @@ export const SLIM_SHOP_PX: Range = [89, 96];
 /** A High office is a skyscraper. The more tiles it stands on, the taller: one tile deep and up to 2 long, longer, 2 by 2, 2 deep and longer, 3 deep. */
 export const SKYSCRAPER_PX: readonly Range[] = [[168, 192], [202, 226], [228, 237], [240, 250], [272, 296]];
 
+/** On 3 by 4 tiles, from the garden tower to the twins: nothing but the Sky Tower is higher. */
+const GIANT_PX: Range = [290, 332];
+
 export function skyscraperClass(w: number, h: number): number {
   if (Math.min(w, h) < 2) return Math.max(w, h) < 3 ? 0 : 1;
   return w * h <= 4 ? 2 : Math.min(w, h) < 3 ? 3 : 4;
@@ -136,14 +147,14 @@ export const isHomeTower = ({ type, density, w, h }: Pick<ZoneLook, 'type' | 'de
   type === 'residential' && density === 2 && Math.max(w, h) >= 2;
 
 export function topRange({ type, level, density, w, h, slim }: Pick<ZoneLook, 'type' | 'level' | 'density' | 'w' | 'h' | 'slim'>): Range {
-  if (isSkyscraper({ type, density })) return SKYSCRAPER_PX[skyscraperClass(w, h)];
+  if (isSkyscraper({ type, density })) return isGiantSize({ w, h }) ? GIANT_PX : SKYSCRAPER_PX[skyscraperClass(w, h)];
   if (isHomeTower({ type, density, w, h })) return HOME_TOWER_PX[skyscraperClass(w, h)];
   if (type === 'commercial' && density === 1 && (slim || w * h === 1)) return SLIM_SHOP_PX;
   return TOP_PX[type][density === 0 ? Math.min(5, level) : 5 + density];
 }
 
 /** Two forms next to each other in a street are never at the same height either: each has its own part of the range. */
-const FORM_HEIGHT = [0.1, 0.75, 0.4, 0.95, 0.6];
+const FORM_HEIGHT = [0.1, 0.75, 0.4, 0.95, 0.6, 0.85, 0.3, 0.7, 0.3, 0.05, 0.5, 0.8, 0.95, 0.05];
 
 export function silhouetteTopPx(look: Omit<ZoneLook, 'condition' | 'quarter'>): number {
   const [low, high] = topRange(look);

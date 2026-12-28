@@ -14,7 +14,7 @@ import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { towerForms } from './towerForms';
 import { Turn, type Direction } from './turn';
-import { FORMS, formAt, quarterAt, SIGNATURE, zoneLookOf } from './visuals/polygon/zoneBuildings';
+import { FORMS, formAt, GARDEN_TOWER, LARGE_FORMS, quarterAt, SIGNATURE, TWINS, zoneLookOf } from './visuals/polygon/zoneBuildings';
 import { trailsOf } from './WaterLight';
 
 // Without a browser there are no pictures.
@@ -129,6 +129,31 @@ describe('towerForms', () => {
     expect(new Map([...towerForms(loaded)].sort())).toEqual(new Map([...forms].sort()));
   });
 
+  it('is another one after loading for few of the large ones only, when one of them is gone', () => {
+    let changed = 0;
+    let all = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const world = new World(SIZE, SIZE, { regenerate: false });
+      const random = createRng(seed);
+      for (let count = 0; count < 24;) {
+        if (add(world, 'commercial', { x: Math.floor(random() * 45), y: Math.floor(random() * 45), w: 3, h: 3 }) === null) continue;
+        count++;
+        towerForms(world);
+        for (const one of world.getMap().getBuildings().iterBuildings()) one.age++;
+      }
+      world.getMap().getBuildings().removeBuilding([...world.getMap().getBuildings().iterBuildings()][3].id);
+      const loaded = new World(SIZE, SIZE, { regenerate: false });
+      deserializeWorldInto(loaded, serializeWorld(world));
+      const again = towerForms(loaded);
+      for (const [id, form] of towerForms(world)) {
+        all++;
+        if (again.get(id) !== form) changed++;
+      }
+    }
+    expect(all).toBe(20 * 23);
+    expect(changed / all).toBeLessThan(0.05);
+  });
+
   it('stays when neighbours go, and is chosen anew when the tower itself grows', () => {
     const world = new World(SIZE, SIZE, { regenerate: false });
     build(world, 60, 6, () => towerForms(world));
@@ -177,9 +202,34 @@ describe('towerForms', () => {
     }
   });
 
-  it('has every form among the towers of a city', () => {
+  it('has every form among the homes of a city, and no two alike within 10 tiles among a dozen skyscrapers on 3 by 3', () => {
     const world = new World(SIZE, SIZE, { regenerate: false });
-    build(world, 40, 8);
-    expect(new Set(towerForms(world).values()).size).toBe(FORMS);
+    for (let i = 0; i < LARGE_FORMS; i++) add(world, 'commercial', { x: 1 + 5 * (i % 4), y: 1 + 5 * Math.floor(i / 4), w: 3, h: 3 });
+    for (let i = 0; i < 4 * FORMS; i++) add(world, 'residential', { x: 30 + 3 * (i % 5), y: 1 + 3 * Math.floor(i / 5), w: 2, h: 2 });
+    const forms = towerForms(world);
+    const homes = [...world.getMap().getBuildings().iterBuildings()].filter(({ type }) => type === 'residential');
+    const offices = [...world.getMap().getBuildings().iterBuildings()].filter(({ type }) => type === 'commercial');
+    expect(new Set(homes.map(({ id }) => forms.get(id))).size).toBe(FORMS);
+    expect(offices.filter((a) => offices.some((b) => a !== b && apart(a, b) < 10 && isAlike(a, b, forms)))).toEqual([]);
+    expect(offices.filter(({ id }) => forms.get(id)! >= FORMS).length).toBeGreaterThan(5);
+  });
+
+  it('is the twins for the first giant, the garden tower for the second, and then the one farther away', () => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    build(world, 30, 13, () => towerForms(world), 20);
+    // Along a street of its own, and round a corner.
+    for (const [x, w, h, form] of [[1, 3, 4, TWINS], [40, 4, 3, GARDEN_TOWER], [30, 3, 4, TWINS], [12, 4, 3, GARDEN_TOWER]] as const) {
+      const giant = add(world, 'commercial', { x, y: 40, w, h })!;
+      expect(towerForms(world).get(giant.id)).toBe(form);
+    }
+  });
+
+  it('is one for smaller land on smaller land', () => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    build(world, 90, 14);
+    const forms = towerForms(world);
+    for (const { id, type, structureRect: { w, h } } of world.getMap().getBuildings().iterBuildings()) {
+      expect(forms.get(id)).toBeLessThan(type === 'commercial' && w * h === 9 ? LARGE_FORMS : FORMS);
+    }
   });
 });

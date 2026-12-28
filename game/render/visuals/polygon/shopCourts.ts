@@ -96,7 +96,7 @@ export function furnishCourt(k: BuildingKit, court: FracRect, variant: number): 
 const BED = 2.6;
 
 /** Raised grass. It has walls, so nobody misses the shadow of the building on it. */
-function bed(k: BuildingKit, r: FracRect): FracRect {
+export function bed(k: BuildingKit, r: FracRect): FracRect {
   k.prop(r, 0, BED, CREAM, CREAM);
   k.flat(inset(r, 0.035), BED, LAWN);
   return r;
@@ -110,7 +110,7 @@ function plant(k: BuildingKit, r: FracRect, pick: number, size: number): void {
 }
 
 /** With snow as thick as on the trees of the street beside it, blue below. Leaves show under it. */
-function tree(k: BuildingKit, x: number, y: number, r: number, leaf: typeof LEAF | typeof LEAF_2): void {
+export function tree(k: BuildingKit, x: number, y: number, r: number, leaf: typeof LEAF | typeof LEAF_2): void {
   roundTree(k, x, y, r, leaf);
   const crown = k.point(x, y, 3.5 + r);
   k.snowCap(circle({ x: crown.x, y: crown.y - r * 0.14 }, r * 0.94, r * 0.84, 10), 0.62);

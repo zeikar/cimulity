@@ -54,7 +54,7 @@ export type Style = {
 const [BRONZE, , TEAL] = GLASSES;
 /** The palest warm walls: bronze is as light as brick, and would be lost in it. */
 export const [, BRONZE_WALL, , BRONZE_SECOND] = SHOP_WALLS[2];
-export const glassOf = ([glass, darkGlass, lit, sky]: (typeof GLASSES)[number]) => ({ glass, darkGlass, lit, sky });
+export const glassOf = ([glass, darkGlass, lit, sky]: readonly [number, number, number, number]) => ({ glass, darkGlass, lit, sky });
 
 export function styleOf(look: ZoneLook): Style {
   const { level, density, variant, quarter, form } = look;
@@ -307,17 +307,19 @@ function besideWing(r: FracRect, wing: FracRect): SeenPart {
  * Shop windows and a striped awning at the street. They cover what every other wall shows, where the goods come in. The band in
  * the colour of the sign is on all of them: so one knows a shop from its other sides too.
  */
-export function shopFront(k: BuildingKit, walls: Walls, height: number, { sign, wall }: Style, hasAwning = true, seen: SeenPart = {}): void {
-  for (const w of both(walls)) {
-    const [u0, u1] = seen[w.side] ?? [0, 1];
-    deliveries(k, w, height - 5, u0, u1);
-    k.patch(w, 0.02, 0.98, height - 4, height - 1, sign);
-    k.atStreet(w.side, () => {
-      k.patch(w, u0 + 0.01, u1 - 0.01, 0.8, height - 4, wall);
-      k.windows(w, 1, height - 5, 0, { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: u0 + 0.04, u1: u1 - 0.04 });
-      if (hasAwning) k.awning(w, u0 + 0.02, u1 - 0.02, height - 1, sign, WHITE);
-    });
+export function shopFront(k: BuildingKit, walls: Walls | readonly Wall[], height: number, s: Style, hasAwning = true, seen: SeenPart = {}): void {
+  for (const w of 'sw' in walls ? both(walls) : walls) {
+    const span = seen[w.side] ?? [0, 1];
+    deliveries(k, w, height - 5, ...span);
+    k.patch(w, 0.02, 0.98, height - 4, height - 1, s.sign);
+    k.atStreet(w.side, () => shopWindows(k, w, height, s, hasAwning, span));
   }
+}
+
+export function shopWindows(k: BuildingKit, w: Wall, height: number, { sign, wall }: Style, hasAwning = true, [u0, u1]: readonly [number, number] = [0, 1]): void {
+  k.patch(w, u0 + 0.01, u1 - 0.01, 0.8, height - 4, wall);
+  k.windows(w, 1, height - 5, 0, { ...SHOP_WINDOWS, pitch: 14, fill: 0.86, share: 0.7, u0: u0 + 0.04, u1: u1 - 0.04 });
+  if (hasAwning) k.awning(w, u0 + 0.02, u1 - 0.02, height - 1, sign, WHITE);
 }
 
 /** A shutter and two bins on a plain wall, again on a long one. All below `top`, or the shop windows would not cover them. */
@@ -340,12 +342,12 @@ function deliveries(k: BuildingKit, w: Wall, top: number, u0: number, u1: number
   }
 }
 
-/** The floors of both walls between `z0` and `z1`, in the facade of the style. Up to level 5 there are as many as the level says. */
-export function floors(k: BuildingKit, walls: Walls, z0: number, z1: number, firstRow: number, s: Style): void {
+/** The floors of both walls, or of any others, between `z0` and `z1`, in the facade of the style. Up to level 5 there are as many as the level says. */
+export function floors(k: BuildingKit, walls: Walls | readonly Wall[], z0: number, z1: number, firstRow: number, s: Style): void {
   // No room above the shop.
   if (z1 - z0 < 6) return;
   const count = Math.max(1, Math.round((z1 - z0) / s.storey));
-  for (const w of both(walls)) FACADES[s.facade](k, w, z0, (z1 - z0) / count, count, firstRow, s);
+  for (const w of 'sw' in walls ? both(walls) : walls) FACADES[s.facade](k, w, z0, (z1 - z0) / count, count, firstRow, s);
 }
 
 /** Reflections of the sky are slanted bands over a whole face, never single panes at random: those look like a chequerboard. In px along the wall and up. */
