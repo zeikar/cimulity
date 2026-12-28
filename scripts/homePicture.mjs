@@ -6,7 +6,7 @@
  *
  * Needs Node 22 or later (for WebSocket), Google Chrome (or CHROME=<path>) and ImageMagick with AVIF. The city is laid out
  * here, not played, so a change of the balance cannot spoil the picture. It opens in a fresh browser profile, so no saved
- * city is touched.
+ * city is touched. The pictures have to be taken in the first minute after the city opens: until then the weather is fair.
  */
 
 import { execFileSync, spawn } from 'node:child_process';

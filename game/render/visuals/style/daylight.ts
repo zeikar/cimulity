@@ -112,6 +112,32 @@ export function daylightAt(hour: number): Daylight {
   };
 }
 
+/** The dull light of a shower, on what is built and on the ground, which hardly loses any blue, or meadows and empty zones would be too close, and the grey that it makes of a sky; the pale sky of fog. */
+const DULL = { built: 0xe4e8ee, ground: 0xf1f6fe, sky: 0xdfeaf6, fog: 0xf4f2ee } as const;
+/** It takes this share of the colour of a low sun. */
+const PALER = 0.25;
+const SKIES = { cloud: 0.6, fog: 0.6 } as const;
+/** What wet asphalt leaves of the light, by day and under street lamps. Paving stays as light as it is, or it would be too close to grass. */
+const WET = { day: 0xb8b2c6, night: 0xa09cba } as const;
+const greyOf = (color: number): number => Math.round(((color >> 16) & 255) * 0.3 + ((color >> 8) & 255) * 0.59 + (color & 255) * 0.11) * 0x010101;
+
+/** The light of an hour under clouds, in fog and with water on the streets, each 0..1. At night clouds take nothing more: it is as dark as the ground can be. */
+export function inWeather(light: Daylight, { cloud, fog, wet }: { cloud: number; fog: number; wet: number }): Daylight {
+  if (cloud + fog + wet === 0) return light;
+  const day = 1 - light.street;
+  // On the ground and the water it is over before the lamps are on: there is no room left for it then.
+  const early = Math.max(0, 1 - 12 * light.street);
+  const dull = (color: number, by: number) => times(mixColor(color, greyOf(color), PALER * cloud * day), mixColor(0xffffff, by, cloud * day));
+  const sky = mixColor(light.sky, times(greyOf(light.sky), DULL.sky), SKIES.cloud * cloud * (1 - 0.6 * light.street));
+  return {
+    ...light,
+    built: dull(light.built, DULL.built), shade: mixColor(light.shade, greyOf(light.shade), 0.5 * PALER * cloud * day), ground: times(light.ground, mixColor(0xffffff, DULL.ground, cloud * early)),
+    sky: mixColor(sky, times(mixColor(greyOf(light.built), light.built, 0.6), DULL.fog), SKIES.fog * fog),
+    glowing: Math.round(light.glowing * (1 - 0.8 * cloud * early) * (1 - 0.4 * fog * early) * 100) / 100,
+    road: times(light.road, mixColor(0xffffff, mixColor(WET.day, WET.night, light.street), wet)),
+  };
+}
+
 /** Steps of a channel, of 255, that the fastest light goes in an hour, from each line of the table to the next. Not 0 where all stand still: windows go dark in the night, and a run has to come out of noon. */
 const PACES = HOURS.slice(1).map((b, i) => {
   const a = HOURS[i];
@@ -173,14 +199,15 @@ const [HORIZON, DEEP] = [0xfff3e8, 0xd2dcea];
 /** At noon; at night, when hardly any light is left that the map could take; and by a low sun, where blue on orange would be brown. */
 const SHADOW = { day: 0x8c9ab6, night: 0xb4b6cc, low: 0x9284c4 } as const;
 
-export const backdropAt = (light: Daylight): BackdropLight => ({
+/** `cloud`: 0..1, before the stars. */
+export const backdropAt = (light: Daylight, cloud = 0): BackdropLight => ({
   top: mixColor(light.sky, times(HORIZON, light.built), 0.45),
   middle: light.sky,
   foot: times(light.sky, DEEP),
   shadow: mixColor(mixColor(SHADOW.day, SHADOW.night, light.street), SHADOW.low, 0.8 * lowSun(light)),
   glow: light.glow,
   glowing: light.glowing,
-  stars: ramp(0.7, 0.3, light.street),
+  stars: ramp(0.7, 0.3, light.street) * (1 - cloud),
 });
 
 /** The sky of a low sun on the water: its colour at the shore and far out, and how much of the water it covers. */

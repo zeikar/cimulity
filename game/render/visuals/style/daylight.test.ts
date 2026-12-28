@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HOME_PAINT, HOME_TOWER_WALLS, HOME_WALLS } from './buildingColors';
-import { NOON, backdropAt, daylightAt, hourOf, isLeafy, lightBetween, sheenOf, times, wayTo } from './daylight';
+import { NOON, backdropAt, daylightAt, hourOf, inWeather, isLeafy, lightBetween, sheenOf, times, wayTo } from './daylight';
 import { LAWN, LEAF, LEAF_2 } from './sharedColors';
 import { LIGHT, inShade } from './tone';
 
@@ -112,4 +112,38 @@ it('finds the light that takes another back, and none that would add to it', () 
 
 it('leaves white in the colour of the light, and black black', () => {
   expect([times(0xffffff, 0xd6b9d8), times(0, 0xd6b9d8), times(0xff8000, 0xbcbfe2)]).toEqual([0xd6b9d8, 0, 0xbc6000]);
+});
+
+describe('the light in rain and fog', () => {
+  const FAIR = { cloud: 0, fog: 0, wet: 0 };
+  const SHOWER = { cloud: 1, fog: 0, wet: 1 };
+  const loss = (a: number, b: number) => (luma(a) - luma(b)) / luma(a);
+
+  it('is that of the hour in fair weather', () => {
+    for (const hour of every(1)) expect(inWeather(daylightAt(hour), FAIR)).toEqual(daylightAt(hour));
+  });
+
+  it('is a little duller in a shower, under a greyer sky, with darker asphalt, and never gloomy', () => {
+    const rain = inWeather(NOON, SHOWER);
+    for (const key of ['built', 'ground'] as const) {
+      expect(loss(NOON[key], rain[key]), key).toBeGreaterThan(0.02);
+      expect(loss(NOON[key], rain[key]), key).toBeLessThan(0.12);
+    }
+    expect(warmth(rain.sky)).toBeGreaterThan(warmth(NOON.sky));
+    expect(loss(NOON.road, rain.road)).toBeGreaterThan(0.2);
+    expect(rain.paved).toBe(NOON.paved);
+  });
+
+  it('takes nothing more from a night but on wet asphalt', () => {
+    const night = daylightAt(0);
+    const rain = inWeather(night, SHOWER);
+    for (const key of ['built', 'shade', 'ground', 'water', 'lamps', 'street'] as const) expect(rain[key], key).toEqual(night[key]);
+    expect(luma(rain.road)).toBeLessThan(luma(night.road));
+  });
+
+  it('has a pale sky in fog, and no stars under clouds', () => {
+    const dawn = daylightAt(6);
+    expect(Math.abs(warmth(inWeather(dawn, { ...FAIR, fog: 1 }).sky))).toBeLessThan(Math.abs(warmth(dawn.sky)) + 1);
+    expect([backdropAt(daylightAt(0)).stars, backdropAt(daylightAt(0), 1).stars]).toEqual([1, 0]);
+  });
 });

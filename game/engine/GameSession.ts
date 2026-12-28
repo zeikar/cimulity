@@ -455,6 +455,7 @@ export class GameSession {
     this.deckHold.forget();
     this.pixiApp?.setGrid(gridFor(tool));
     this.pixiApp?.setStopMarks(tool === Tool.BUS_STOP);
+    this.pixiApp?.setBuilding(tool !== Tool.SELECT);
     this.pointerHandler?.dropAction();
     this.clearPlan();
     // Tools differ in what they take of the drawing under the pointer (meantByDrawn): a still pointer must not keep the old target.
@@ -947,6 +948,7 @@ export class GameSession {
     pixiApp.setDataView(this.pendingDataView);
     pixiApp.setGrid(gridFor(this.toolManager.getCurrentTool()));
     pixiApp.setStopMarks(this.toolManager.getCurrentTool() === Tool.BUS_STOP);
+    pixiApp.setBuilding(this.toolManager.getCurrentTool() !== Tool.SELECT);
 
     // Setup input handlers
     const pointerHandler = new PointerHandler(canvas, camera, {

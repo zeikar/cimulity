@@ -30,14 +30,17 @@ import type { GridGround } from './gridLines';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { Backdrop } from './Backdrop';
 import { BACKGROUND_COLOR } from './visuals/palette';
-import { NOON, backdropAt, daylightAt, mixColor, onPaper, sheenOf, type Daylight } from './visuals/style/daylight';
+import { NOON, backdropAt, daylightAt, inWeather, mixColor, onPaper, sheenOf, type Daylight } from './visuals/style/daylight';
 import { SUMMER, onSnow, shareOf, snowfallOf } from './visuals/style/seasons';
 import { showDaylight } from './visuals/polygon/lightPicture';
 import { loadSeason } from './visuals/polygon/seasonPictures';
 import { DayClock, type Phase } from './dayClock';
 import { SeasonClock, seasonAt } from './seasonClock';
 import { SeasonPainter } from './SeasonPainter';
-import { Snowfall } from './life/Snowfall';
+import { Downfall, RAIN, SNOW } from './life/Downfall';
+import { Rings } from './life/Rings';
+import { FogBanks } from './FogBanks';
+import { WeatherClock, snowShare } from './weatherClock';
 import { StreetGlow } from './StreetGlow';
 import { WaterDepth } from './waterDepth';
 import { WaterLight } from './WaterLight';
@@ -50,6 +53,7 @@ import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
 import { frontmostAt, type DrawnDeck } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
+import type { DepthOrder } from './depthOrder';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
 import { preloadFaceTextures, repaintPictures, showOwnLights, showWaterFrame } from './visuals/polygon/faceTexture';
 import { ELEVATION_HEIGHT } from '../core/Terrain';
@@ -95,6 +99,9 @@ export interface PixiAppCallbacks {
   /** The browser took the graphics context away and does not give it back: the picture stands still for good. */
   onContextLost: () => void;
 }
+
+/** Of the weather in the light. */
+const WEATHER_STEPS = 16;
 
 /** Seconds. After a reset of its graphics process a browser gives the context back in one or two. */
 const LONGEST_WITHOUT_CONTEXT = 5;
@@ -154,7 +161,16 @@ export class PixiApp {
   private readonly waterDepth = new WaterDepth();
   private readonly year = new SeasonClock();
   private seasonPainter: SeasonPainter | null = null;
-  private snowfall: Snowfall | null = null;
+  private snowfall: Downfall | null = null;
+  private rainfall: Downfall | null = null;
+  private rings: Rings | null = null;
+  private fogBanks: FogBanks | null = null;
+  private readonly weather = new WeatherClock();
+  /** What the last frame drew of it in the light, in steps too small to be seen: each one paints as much as a step of a dusk. */
+  private drawnWeather = { cloud: 0, fog: 0, wet: 0 };
+  /** 0..1: with a tool in hand rain and fog are thin, so that the player sees what they build. */
+  private clear = 0;
+  private isBuilding = false;
   /** Whether the last frame drew a data view. */
   private wasViewing = false;
   /** The light of the last frame. */
@@ -239,7 +255,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → data view → grid → reach → building → selection → overlay.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → data view → grid → reach → building → rain → snow → selection → overlay.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -281,14 +297,17 @@ export class PixiApp {
     this.app.stage.addChild(this.groundContainer);
     this.streetGlow = new StreetGlow(this.app.stage.addChild(new Container()));
     this.waterLight = new WaterLight(this.app.stage.addChild(new Container()));
+    this.rings = new Rings(this.app.stage.addChild(new Container()));
     this.app.stage.addChild(this.dataViewContainer);
     this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
     this.app.stage.addChild(this.reachContainer);
     this.app.stage.addChild(this.buildingContainer);
+    // Below the previews, the badges and the warnings on roofs: no weather makes them harder to see.
+    this.rainfall = new Downfall(this.app.stage.addChild(new Container()), RAIN);
+    this.snowfall = new Downfall(this.app.stage.addChild(new Container()), SNOW);
     this.app.stage.addChild(this.selectionContainer);
     // Above it, or the building in a preview would hide the warnings on the roofs behind it.
     this.app.stage.addChild(this.overlayContainer);
-    this.snowfall = new Snowfall(this.app.stage.addChild(new Container()));
 
     // Initialize renderers, each bound to its own container.
     const construction = (this.construction = new Construction());
@@ -302,6 +321,7 @@ export class PixiApp {
     this.railRenderer = new RailRenderer(this.buildingContainer);
     this.busStopRenderer = new BusStopRenderer(this.buildingContainer);
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
+    this.fogBanks = new FogBanks(this.buildingContainer);
     this.scaffoldRenderer = new ScaffoldRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
     this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry, this.structureRenderer);
@@ -390,7 +410,7 @@ export class PixiApp {
       // Low blocks have no windows. In the others the lamps come on later than in the streets, and so does their light on the water.
       this.waterLight?.render(this.city, depth.revision, low ? 0 : this.light.street ** 2);
       const still = viewing || this.reducedMotion.matches;
-      this.renderSnowfall(still);
+      this.renderWeather(depth, visibleBounds, viewing, low);
       if (still) this.lifeRenderer?.hide();
       else if (visibleBounds && this.app) {
         const seconds = this.app.ticker.deltaMS / 1000;
@@ -437,7 +457,11 @@ export class PixiApp {
   private renderDaylight(seconds: number): void {
     const viewing = this.dataView !== 'none';
     // Nobody should come back from a data view to another time of day, or have missed the snow.
-    if (!viewing) for (const clock of [this.clock, this.year]) clock.step(seconds, PACE[this.callbacks.gameSpeed()]);
+    const pace = PACE[this.callbacks.gameSpeed()];
+    if (!viewing) {
+      for (const clock of [this.clock, this.year]) clock.step(seconds, pace);
+      this.weather.step(seconds, pace, this.clock.hour, seasonAt(this.year.year));
+    }
     const { phase } = this.clock;
     if (phase !== this.phase) this.callbacks.onPhase((this.phase = phase));
     const painter = this.seasonPainter!;
@@ -445,8 +469,10 @@ export class PixiApp {
     this.wasViewing = viewing;
     const snow = shareOf('winter', painter.shown ?? SUMMER);
     // The colours of a data view are data.
-    const light = viewing ? NOON : onSnow(daylightAt(this.clock.hour), snow);
-    const drawnLight = `${viewing} ${Object.values(light).join()}`;
+    const fair = { cloud: 0, fog: 0, wet: 0 };
+    const weather = (this.drawnWeather = viewing ? fair : this.weatherInSteps());
+    const light = viewing ? NOON : onSnow(inWeather(daylightAt(this.clock.hour), weather), snow);
+    const drawnLight = `${viewing} ${weather.cloud} ${Object.values(light).join()}`;
     if (drawnLight === this.drawnLight) return;
     if (this.drawnLight === '' || light.ground !== this.light.ground || light.built !== this.light.built || light.street !== this.light.street) {
       this.decorationRenderer!.showDaylight(light);
@@ -464,16 +490,37 @@ export class PixiApp {
       this.utilityOverlay!.showLight(paper);
       this.callbacks.onPaperLight(paper);
     }
-    this.backdrop!.showLight(backdropAt(light), viewing ? greyGround : undefined);
+    this.backdrop!.showLight(backdropAt(light, weather.cloud), viewing ? greyGround : undefined);
   }
 
-  /** `still`: none, as in a data view. At one pace for all speeds of the game. */
-  private renderSnowfall(still: boolean): void {
-    // A choice can run back through a passage, and no snow falls while it melts.
-    const strength = still || this.year.isBack ? 0 : snowfallOf(this.seasonPainter!.shown ?? SUMMER);
-    const seconds = this.callbacks.gameSpeed() === 0 ? 0 : this.app!.ticker.deltaMS / 1000;
-    // Paler than the ground, or at night it would not be seen before it.
-    this.snowfall?.render(strength, this.view(), seconds, mixColor(this.light.ground, 0xffffff, 0.45));
+  /** Snow in winter falls out of a bright sky, and lies on dry streets, also when the player has chosen a winter after a shower. */
+  private weatherInSteps(): { cloud: number; fog: number; wet: number } {
+    const { cloud, fog, wet } = this.weather;
+    const rainy = 1 - snowShare(this.seasonPainter!.shown ?? SUMMER);
+    const step = (share: number) => Math.round(share * WEATHER_STEPS) / WEATHER_STEPS;
+    return { cloud: step(cloud * rainy), fog: step(fog), wet: step(wet * rainy) };
+  }
+
+  /** None in a data view. With reduced motion nothing falls or drifts. At one pace for all speeds of the game. */
+  private renderWeather(depth: DepthOrder, bounds: VisibleTileBounds | undefined, viewing: boolean, low: boolean): void {
+    const still = viewing || this.reducedMotion.matches;
+    const { falling, fog } = this.weather;
+    const snowy = snowShare(this.seasonPainter!.shown ?? SUMMER);
+    const { light } = this;
+    const frame = this.app!.ticker.deltaMS / 1000;
+    const seconds = still || this.callbacks.gameSpeed() === 0 ? 0 : frame;
+    // At once enough to see, and back more slowly.
+    this.clear = Math.min(1, Math.max(0, this.clear + (this.isBuilding ? frame / 0.4 : -frame / 2)));
+    const thin = 1 - 0.7 * this.clear;
+    const rain = still ? 0 : falling * (1 - snowy);
+    const view = this.view();
+    const paler = (share: number) => mixColor(light.ground, 0xffffff, share);
+    this.rainfall!.render(rain * thin, view, seconds, paler(0.6));
+    this.rings!.render(this.city, view.zoom > FADE_ZOOM[1] ? rain : 0, view, seconds, paler(0.35));
+    if (bounds) this.fogBanks!.render(this.city, depth, bounds.terrain, viewing ? 0 : fog * thin * (low ? 0.5 : 1), seconds, paler(0.55));
+    // A choice can run back through a passage, and no snow falls while it melts. A shower of winter is a light one.
+    const snow = still || this.year.isBack ? 0 : Math.max(snowfallOf(this.seasonPainter!.shown ?? SUMMER), 0.6 * falling * snowy * thin);
+    this.snowfall!.render(snow, view, seconds, paler(0.45));
   }
 
   /** At one pace for all speeds of the game: faster it would be restless. Far out it stands still, like all that moves in the city. */
@@ -745,6 +792,10 @@ export class PixiApp {
     return this.clock.next(this.reducedMotion.matches);
   }
 
+  getWeather(): WeatherClock {
+    return this.weather;
+  }
+
   getYear(): SeasonClock {
     return this.year;
   }
@@ -765,6 +816,11 @@ export class PixiApp {
   /** Show what a building reaches, or nothing for null. */
   setReach(reach: Reach | null): void {
     this.reachRenderer?.setReach(reach);
+  }
+
+  /** Whether a tool is in hand. Not the tile below it: a finger has none between two taps, when the player looks for the next place. */
+  setBuilding(isBuilding: boolean): void {
+    this.isBuilding = isBuilding;
   }
 
   /** Show the tile grid round `ground` and all better ground, or none for null. */
@@ -870,6 +926,9 @@ export class PixiApp {
       showOwnLights(NOON);
     }
     this.snowfall?.destroy();
+    this.rainfall?.destroy();
+    this.rings?.destroy();
+    this.fogBanks?.destroy();
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
     this.ghostRenderer?.destroy();
@@ -922,6 +981,9 @@ export class PixiApp {
     this.waterLight = null;
     this.seasonPainter = null;
     this.snowfall = null;
+    this.rainfall = null;
+    this.rings = null;
+    this.fogBanks = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;
     this.ghostRenderer = null;

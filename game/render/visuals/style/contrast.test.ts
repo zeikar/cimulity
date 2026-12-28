@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, NO_POWER_GLASS, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
-import { LAMPLIGHT, LAMPLIGHTS, NOON, blockLight, daylightAt, isLeafy, plateLight, sheenOf, times, type Daylight } from './daylight';
+import { LAMPLIGHT, LAMPLIGHTS, blockLight, daylightAt, inWeather, isLeafy, plateLight, sheenOf, times, type Daylight } from './daylight';
 import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
@@ -63,6 +63,12 @@ const QUARTERS = Array.from({ length: 96 }, (_, i) => i / 4);
 const DARK = QUARTERS.filter((hour) => daylightAt(hour).street > 0);
 /** The others: morning, noon and most of the sunset. */
 const BRIGHT = QUARTERS.filter((hour) => daylightAt(hour).street === 0);
+
+/** The light only: banks of fog leave empty zones clear (FogBanks.test.ts), and whatever else lies under one is paler. The begin of a shower, its middle, and the drying streets after it, also on a foggy morning. In winter snow falls out of a bright sky, and streets stay dry. */
+const FAIR = { cloud: 0, fog: 0, wet: 0 };
+const FOGS = [0.5, 1].map((fog) => ({ ...FAIR, fog }));
+const SHOWERS = [[0.25, 0, 0], [0.5, 0, 0.1], [0.75, 0, 0.5], [1, 0, 0.5], [1, 0, 1], [0.5, 0.5, 1], [0, 0, 1], [0, 0, 0.75], [0, 0, 0.5], [0, 0, 0.25], [0, 1, 1], [0, 1, 0.5]].map(([cloud, fog, wet]) => ({ cloud, fog, wet }));
+const WEATHERS = SEASONS.flatMap((season) => [FAIR, ...FOGS, ...(season === 'winter' ? [] : SHOWERS)].map((weather) => ({ season, ...weather })));
 
 const SUMMER_GROUND = { GRASS, PARK, SAND, ROCK, DIRT, HOME_YARD, SHOP_YARD, PLANT_YARD };
 
@@ -146,16 +152,19 @@ const CLOSER: Partial<Record<Season, Record<string, readonly [number, number | n
   },
 };
 
-describe.each(SEASONS)('the ground in %s', (season) => {
+describe.each(WEATHERS)('the ground in $season, cloud $cloud, fog $fog, wet $wet', ({ season, ...weather }) => {
+  const lightAt = (hour: number) => inWeather(daylightAt(hour), weather);
+  const NOON = lightAt(12);
+
   it.each(GROUND_PAIRS)('%s', (name, pair, day, dark) => {
     const [byDay, byLamps] = CLOSER[season]?.[name] ?? [day, dark];
     expect(worst(...pair(groundIn(season, NOON)))).toBeGreaterThan(byDay);
-    if (byLamps !== null) for (const hour of DARK) expect(worst(...pair(groundIn(season, daylightAt(hour)))), `at ${hour}`).toBeGreaterThan(byLamps);
+    if (byLamps !== null) for (const hour of DARK) expect(worst(...pair(groundIn(season, lightAt(hour)))), `at ${hour}`).toBeGreaterThan(byLamps);
   });
 
   it('all of them by a low sun, which leaves a little less between some', () => {
     for (const hour of BRIGHT) {
-      const ground = groundIn(season, daylightAt(hour));
+      const ground = groundIn(season, lightAt(hour));
       for (const [name, pair, day, dark] of GROUND_PAIRS) {
         const byLamps = (CLOSER[season]?.[name] ?? [day, dark])[1];
         // Zones lie at the shore, not far out.
@@ -167,7 +176,7 @@ describe.each(SEASONS)('the ground in %s', (season) => {
 
   it('a hilltop of rock and a lake: rock stays a warm grey', () => {
     for (const hour of QUARTERS) {
-      const { rocks, lakes } = groundIn(season, daylightAt(hour));
+      const { rocks, lakes } = groundIn(season, lightAt(hour));
       // In the dusk both are as light as each other, so without red and green they are close.
       expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season !== 'winter' ? 3.7 : DARK.includes(hour) ? 2.7 : 2.6);
       const [r, , b] = channels(rocks[0]);
@@ -177,15 +186,15 @@ describe.each(SEASONS)('the ground in %s', (season) => {
 
   it('the water below a bridge is darker than any other', () => {
     for (const hour of [12, ...DARK]) {
-      const { under, lakes } = groundIn(season, daylightAt(hour));
+      const { under, lakes } = groundIn(season, lightAt(hour));
       expect(Math.max(...under.map(light)), `at ${hour}`).toBeLessThan(0.95 * Math.min(...lakes.map(light)));
     }
   });
 
   it('road and pavement in the light of street lamps', () => {
     for (const hour of DARK) {
-      const { road, pavement } = groundIn(season, daylightAt(hour));
-      const { street } = daylightAt(hour);
+      const { road, pavement } = groundIn(season, lightAt(hour));
+      const { street } = lightAt(hour);
       // On a straight street and a wide one, whose light is added up from more tiles.
       for (const [share, least] of [[0.5, 13], [0.75, 12]]) {
         const lit = (color: number) => pack(channels(color).map((c, i) => Math.min(255, c * (1 - GLOW.cover * share * street) + GLOW.color[i] * share * street)));
@@ -231,8 +240,8 @@ describe('colours that must be told apart, also without red and green', () => {
     for (const color of [...HALL_ROOFS, ASSEMBLY_WALL]) for (const shade of [1, ...Object.values(LIGHT)]) expect(isLeafy(inShade(color, shade)), color.toString(16)).toBe(false);
   });
 
-  it.each(DARK)('at %d o\'clock', (hour) => {
-    const { built, shade, ground, pane } = daylightAt(hour);
+  it.each(DARK.flatMap((hour) => [FAIR, ...FOGS, ...SHOWERS].map((weather) => ({ hour, ...weather }))))('at $hour o\'clock, cloud $cloud, fog $fog', ({ hour, ...weather }) => {
+    const { built, shade, ground, pane } = inWeather(daylightAt(hour), weather);
     // Walls that face the sun, and those that face away from it.
     for (const [side, face] of [[built, LIGHT.right], [shade, LIGHT.left]] as const) {
       const onWall = (color: number) => {
@@ -253,8 +262,8 @@ describe('colours that must be told apart, also without red and green', () => {
 
   it('the low blocks of homes, shops, factories and abandoned buildings, and the white ones with a sign, at every hour', () => {
     const uses = [...Object.values(USE_COLORS), ABANDONED_COLOR];
-    for (const hour of QUARTERS) {
-      const light = daylightAt(hour);
+    for (const hour of QUARTERS) for (const weather of [FAIR, ...FOGS, ...SHOWERS]) {
+      const light = inWeather(daylightAt(hour), weather);
       const blocks = uses.map((color) => times(color, blockLight(light)));
       expect(worst([times(WHITE, plateLight(light))], blocks), `a sign at ${hour}`).toBeGreaterThan(12);
       blocks.forEach((block, i) => expect(worst([block], blocks.slice(i + 1)), `at ${hour}`).toBeGreaterThan(7));

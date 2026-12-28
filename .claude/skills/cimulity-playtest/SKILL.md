@@ -221,6 +221,8 @@ Roads, zones, terrain tools and bulldoze are never locked. The tier rises by at 
 
 **People and boats** are only to look at: people on the pavements and the paths of parks with a gate, from zoom 0.6, and up to four sailing boats on lakes with room to turn, from 0.42. They are fewer at night (people) and in winter (both), cost and count nothing, and catch no click. A street without people by day is a hint, though: nobody walks beside a building that is empty or has no power.
 
+**Rain, fog and wet streets** are only to look at too: they come by themselves for a minute or two, change no number, and cannot be turned off. A finding is only that they hide something the player needs.
+
 Knowing these is not cheating: a human learns them in a few minutes of clicking, with only the HUD hints and milestone messages as a guide, and they can *see* what is powered. Do NOT report "I didn't know roads carry power" as a legibility failure — you were told, and you cannot see the channel that teaches it. Legibility findings must come from what the HUD and tile-info panel *text* tell you when state changes.
 
 ## Step 4 — Judge, then report
