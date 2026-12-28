@@ -1,5 +1,5 @@
 /**
- * Deterministic placement of what stands on the ground: trees on open land, along roads and in parks, and street lamps.
+ * Deterministic placement of what stands on the ground: trees on open land and along roads, and street lamps. Parks: see parkPlan.ts.
  *
  * Pure module: no Pixi, no DOM. Safe to import in vitest headless tests.
  *
@@ -13,8 +13,6 @@
  */
 
 import type { RoadDescriptor } from '../../roadAutoTile';
-import type { TileCoord } from '../../../types/coordinates';
-import { shuffled } from './zoneLooks';
 
 const DECO_SALT = 0x27d4eb2f;
 
@@ -343,122 +341,4 @@ export function pavementObjects(x: number, y: number, { kind, arms }: RoadDescri
   }
   if (isBridge || place % RHYTHM !== RHYTHM / 2 || (look >>> 4) % 100 >= PLANTED) return tubs;
   return [...tubs, ...sides.filter(([dx, dy]) => canPlant(dx, dy)).map(([dx, dy]) => object('street-tree', dx, dy))];
-}
-
-// ── Parks ────────────────────────────────────────────────────────────────────
-
-export interface ParkSlot {
-  /** Unique stable key for this decoration. */
-  key: string;
-  kind: DecoKind;
-  /** Of the full-size picture. */
-  scale: number;
-  /** Sub-tile screen-space X offset (px) added to the tile-center position. */
-  dx: number;
-  /** Sub-tile screen-space Y offset (px) added to the tile-center position. */
-  dy: number;
-  /** The picture stands the other way round: a bench along the other axis. */
-  mirrored: boolean;
-}
-
-/** Each park is one of these. What it is built of is drawn in `parkDrawing.ts`. */
-export const PARK_LOOKS = ['roses', 'pond', 'playground', 'court', 'plaza', 'bandstand', 'maze', 'grove'] as const;
-export type ParkLook = (typeof PARK_LOOKS)[number];
-const columnLook = shuffled(47, PARK_LOOKS.length);
-const rowLook = shuffled(51, PARK_LOOKS.length);
-
-/** By the place alone, so that a park keeps its look whatever comes beside it. Two up to six tiles apart along a street never have the same. */
-export const parkLookAt = (x: number, y: number): ParkLook => PARK_LOOKS[(columnLook(x) + rowLook(y)) % PARK_LOOKS.length];
-
-/** Is there another park at the north, east, south and west side? The hedge is open there. */
-export type ParkJoins = readonly [boolean, boolean, boolean, boolean];
-
-export const parkJoins = (x: number, y: number, isPark: (x: number, y: number) => boolean): ParkJoins =>
-  [isPark(x, y - 1), isPark(x + 1, y), isPark(x, y + 1), isPark(x - 1, y)];
-
-/** Four parks in a square are one large park instead. */
-export const BLOCK_LOOKS = ['lake', 'pitch', 'garden', 'fair'] as const;
-export type BlockLook = (typeof BLOCK_LOOKS)[number];
-const columnBlock = shuffled(41, BLOCK_LOOKS.length);
-const rowBlock = shuffled(58, BLOCK_LOOKS.length);
-
-/** Of the park on a tile of core. */
-export interface ParkPlan extends TileCoord {
-  look: ParkLook | BlockLook;
-  /** Of a large park: which of its tiles this is, as the offset from the one with the lowest x and y in core. */
-  quarter?: TileCoord;
-}
-
-/** Of every park of a city, by `parkKey`. */
-export type ParkPlans = ReadonlyMap<string, ParkPlan>;
-export const parkKey = (x: number, y: number): string => `${x},${y}`;
-
-const QUARTERS_OF_BLOCK = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
-/** From one block to those that have a side, or a part of one, in common with it. */
-const BESIDE_BLOCK: readonly (readonly [number, number])[] = [-1, 0, 1].flatMap((d) => [[-2, d], [2, d], [d, -2], [d, 2]] as const);
-const AT_CORNERS_OF_BLOCK: typeof BESIDE_BLOCK = [[-2, -2], [2, -2], [-2, 2], [2, 2]];
-
-/**
- * Every square of four parks at one height is a large one, wherever it begins. The one that was complete first takes its tiles
- * first, so a park that comes later never breaks it up or changes its look.
- */
-export function parkPlans(parks: Iterable<{ readonly id: number } & TileCoord>, heightAt: (x: number, y: number) => number): ParkPlans {
-  const ids = new Map<string, number>();
-  const plans = new Map<string, ParkPlan>();
-  for (const { id, x, y } of parks) {
-    ids.set(parkKey(x, y), id);
-    plans.set(parkKey(x, y), { x, y, look: parkLookAt(x, y) });
-  }
-  const squares = [...ids.keys()].flatMap((key) => {
-    const [x, y] = key.split(',').map(Number);
-    const own = QUARTERS_OF_BLOCK.map(([dx, dy]) => ids.get(parkKey(x + dx, y + dy)));
-    const isLevel = QUARTERS_OF_BLOCK.every(([dx, dy]) => heightAt(x + dx, y + dy) === heightAt(x, y));
-    return isLevel && own.every((id) => id !== undefined) ? [{ x, y, complete: Math.max(...own) }] : [];
-  }).sort((a, b) => a.complete - b.complete || a.y - b.y || a.x - b.x);
-  const blocks = new Map<string, BlockLook>();
-  for (const { x, y } of squares) {
-    const keys = QUARTERS_OF_BLOCK.map(([dx, dy]) => parkKey(x + dx, y + dy));
-    if (keys.some((key) => plans.get(key)!.quarter)) continue;
-    // By the place, but unlike all that it touches, or at least unlike those it has a side in common with.
-    const first = columnBlock(x >> 1) + rowBlock(y >> 1);
-    const looks = BLOCK_LOOKS.map((_, i) => BLOCK_LOOKS[(first + i) % BLOCK_LOOKS.length]);
-    const unlike = (near: typeof BESIDE_BLOCK) => (look: BlockLook) => near.every(([dx, dy]) => blocks.get(parkKey(x + dx, y + dy)) !== look);
-    const look = looks.find(unlike([...BESIDE_BLOCK, ...AT_CORNERS_OF_BLOCK])) ?? looks.find(unlike(BESIDE_BLOCK)) ?? looks[0];
-    blocks.set(keys[0], look);
-    QUARTERS_OF_BLOCK.forEach(([dx, dy], i) => plans.set(keys[i], { x: x + dx, y: y + dy, look, quarter: { x: dx, y: dy } }));
-  }
-  return plans;
-}
-
-/** Every park has one, for the lights in winter. */
-const FIR_SCALE = 0.72;
-
-/** Of a large park, in tiles from its first corner. Where something stands in the middle, trees are beside it from every side: behind it they would seem to grow out of it. */
-const BLOCK_OBJECTS: Record<BlockLook, readonly (readonly [DecoKind, number, number, number])[]> = {
-  lake: [['fir', 0.94, 0.08, 0.72], ['willow', 1, 1, 0.72], ['birch', 0.08, 1.06, 0.68], ['bush', 1.86, 0.2, 0.8], ['bush', 0.2, 1.84, 0.8], ['bench', 1.62, 1.84, 0.8]],
-  pitch: [['fir', 0.13, 0.13, 0.75], ['tree1', 1.88, 0.12, 0.6], ['tree0', 0.12, 1.88, 0.6]],
-  garden: [['fir', 0.76, 0.1, 0.62], ['bench', 1.0, 1.72, 0.7], ['bench', 1.0, 0.28, 0.7]],
-  fair: [['fir', 0.93, 0.1, 0.7], ['bench', 1.9, 1.07, 0.75], ['bench', 1.07, 1.9, 0.75], ['bench', 0.1, 0.93, 0.75]],
-};
-
-export function parkObjectsForCell(id: number, { x, y, look, quarter }: ParkPlan): ParkSlot[] {
-  const key = (i: number) => `park:${id}:${i}`;
-  if (quarter) {
-    const own = BLOCK_OBJECTS[look as BlockLook].filter(([, u, v]) => Math.floor(u) === quarter.x && Math.floor(v) === quarter.y);
-    return own.map(([kind, u, v, scale], i) => {
-      const [du, dv] = [u - quarter.x - 0.5, v - quarter.y - 0.5];
-      return { key: key(i), kind, scale, dx: (du - dv) * HW, dy: (du + dv) * HH, mirrored: false };
-    });
-  }
-  const h = decoHash(x, y, PARK_SALT);
-  const mirrored = (h & 1) === 1;
-  const slot = (kind: DecoKind, dx: number, dy: number, scale: number) => ({ kind, dx: mirrored ? -dx : dx, dy, scale, mirrored });
-  const tree = (bit: number, dx: number, dy: number) => slot((['tree0', 'tree1', 'oak', 'birch'] as const)[(h >>> bit) & 3], dx, dy, 0.9);
-  const slots = [
-    // That of a maze is what one looks for in it. Any other stands at the back of a city that is not turned, and beside the middle from every side.
-    look === 'maze' ? slot('fir', 0, 0, FIR_SCALE) : slot('fir', -12, -7.5, FIR_SCALE),
-    ...(look === 'grove' ? [tree(1, 13, -5), tree(3, -19, 3), slot('bench', 15, 5, 0.8)] : []),
-    ...(look === 'pond' ? [slot('reeds', 15, 4, 0.5)] : []),
-  ];
-  return slots.map((s, i) => ({ key: key(i), ...s }));
 }

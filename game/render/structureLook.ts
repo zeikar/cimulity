@@ -1,19 +1,22 @@
 /** Which of its drawings a structure gets, for those that stand and for those that a tool would build. Pure. */
 
 import { harbourWay, seaLanes, wayOf } from '../core/harbour';
-import { hasPowerBeside } from '../core/PowerMap';
+import { hasPowerBeside, type PowerMap } from '../core/PowerMap';
 import { isHarbour, isLandmark, structureFootprintSize, type Structure, type StructureType } from '../core/StructureMap';
 import { tileVertices, type VertexWrite } from '../core/Terrain';
+import { TileType } from '../core/Tile';
 import type { TileCoord } from '../types/coordinates';
 import { coreOf, turnOf, type CityView } from './cityView';
 import { towerOf } from './stationTowers';
 import { frontOf, sideOf, streetOf, type PictureSide, type Street } from './streetSides';
 import { formOf } from './structureForms';
+import type { Turn } from './turn';
 import type { StationTower } from './visuals/polygon/centralStationGeometry';
 import { formCount } from './visuals/polygon/civicBuildings';
 import type { LandmarkLook } from './visuals/polygon/landmarks';
-import { parkJoins, parkKey, parkPlans, type ParkPlan, type ParkPlans } from './visuals/polygon/decorationPlacement';
+import { decoHash } from './visuals/polygon/decorationPlacement';
 import type { ParkGround } from './visuals/polygon/parkDrawing';
+import { parkKey, parkPlans, type ParkJoins, type ParkPlan, type ParkPlans, type Spot } from './visuals/polygon/parkPlan';
 import { quarterAt } from './visuals/polygon/zoneLooks';
 
 /** What of a structure its look depends on. The anchor is in the picture. */
@@ -27,7 +30,16 @@ const VARIANTS = 4;
 const VARIANTS_OF_A_FORM = 2;
 
 export const lookOf = ({ street, form, ground, landmark, tower, water, terminal }: Place): string =>
-  (water ? water : terminal ? terminal : ground ? [ground.look, ground.quarter?.x, ground.quarter?.y, ground.dark, ...ground.joins].join() : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : form ? `${street} ${form}` : street);
+  (water ? water : terminal ? terminal : ground ? parkLook(ground) : landmark ? `${landmark.front}${landmark.dark ? ' dark' : ''}` : tower ? `${street} ${tower}` : form ? `${street} ${form}` : street);
+
+/** Asked in every frame for each park in view. */
+const parkLooks = new WeakMap<ParkGround, string>();
+function parkLook(ground: ParkGround): string {
+  const { look, part, dark, flowers, halfway, joins, ways, spurs } = ground;
+  const known = parkLooks.get(ground) ?? [look, part?.x, part?.y, part?.size, dark, flowers, halfway, joins, ways, spurs].join('|');
+  parkLooks.set(ground, known);
+  return known;
+}
 
 /** A landmark has the lamps of the first one, which stay on until the morning. */
 export const variantOf = ({ id }: Placed, { form, ground, landmark }: Place): number => (ground || landmark ? 0 : id % (form === undefined ? VARIANTS : VARIANTS_OF_A_FORM));
@@ -39,7 +51,8 @@ export const drawingKey = (structure: Placed, place: Place): string => `${struct
 export function parksOf(world: CityView, planned: readonly Structure['anchor'][] = [], heightAt = (x: number, y: number) => coreOf(world).getTerrain().getRenderHeight(x, y)): ParkPlans {
   const structures = coreOf(world).getStructureMap();
   const parks = [...structures.iterStructures()].filter(({ type }) => type === 'park').map(({ id, anchor: { x, y } }) => ({ id, x, y }));
-  return parkPlans([...parks, ...planned.map(({ x, y }, i) => ({ id: structures.getNextId() + i, x, y }))], heightAt);
+  const map = coreOf(world).getMap();
+  return parkPlans([...parks, ...planned.map(({ x, y }, i) => ({ id: structures.getNextId() + i, x, y }))], heightAt, (x, y) => map.getTile(x, y)?.type === TileType.ROAD);
 }
 
 const SAME_FROM_ALL_SIDES: ReadonlySet<StructureType> = new Set(['water_tower', 'wind_turbine', 'solar_farm', 'fusion_plant']);
@@ -65,17 +78,52 @@ export function placeOf(world: CityView, structure: Placed, parks?: ParkPlans): 
 const inCore = (world: CityView, { id, type, anchor }: Placed): Pick<Structure, 'id' | 'type' | 'anchor'> =>
   ({ id, type, anchor: turnOf(world).coreRect({ ...anchor, ...structureFootprintSize(type) }) });
 
-/** The look follows the place in core; the open sides are those of the picture. */
+const FLOWERS_SALT = 13;
+/** Of a tile, to one side. */
+const WINDING = 0.09;
+
+/** Of each plan as last seen, because every frame asks again. */
+const grounds = new WeakMap<ParkPlan, { direction: number; ground: ParkGround }>();
+
 function parkGround(world: CityView, { x, y }: TileCoord, parks: ParkPlans): ParkGround {
   const turn = turnOf(world);
-  const planAt = (px: number, py: number) => parks.get(parkKey(turn.coreX(px, py), turn.coreY(px, py)));
-  const { look, quarter } = planAt(x, y)!;
-  const joins = parkJoins(x, y, (px, py) => planAt(px, py) !== undefined);
-  if (!quarter) return { look, joins };
-  // From the middle of the block.
-  const way = turn.way({ x: quarter.x - 0.5, y: quarter.y - 0.5 });
-  const seen = { x: way.x + 0.5, y: way.y + 0.5 };
-  return { look, joins, quarter: seen, dark: look === 'fair' && !hasPowerBeside(world.getPowerMap(), { x: x - seen.x, y: y - seen.y, w: 2, h: 2 }) };
+  const plan = parks.get(parkKey(turn.coreX(x, y), turn.coreY(x, y)))!;
+  // Power comes and goes without a new plan.
+  const dark = plan.look === 'fair' ? !hasLight(coreOf(world).getPowerMap(), plan) : undefined;
+  const known = grounds.get(plan);
+  if (known?.direction === turn.direction && known.ground.dark === dark) return known.ground;
+  const ground = { ...turnedGround(turn, plan), dark };
+  grounds.set(plan, { direction: turn.direction, ground });
+  return ground;
+}
+
+/** The lights of a park hang on the streets beside it, as a lamp does. */
+export const hasLight = (power: Pick<PowerMap, 'isPowered'>, { beside }: ParkPlan): boolean => beside.some(({ x, y }) => power.isPowered(x, y));
+
+/** The plan is in core, and this is how it lies in the picture. */
+function turnedGround(turn: Turn, { x, y, look, part, joins, ways, spurs }: ParkPlan): ParkGround {
+  const corner = turn.tile({ x, y });
+  const seen = ([u, v]: Spot): Spot => {
+    const point = turn.point({ x: x + u, y: y + v });
+    // Rounded, or the same path would be another drawing on another tile.
+    return [Math.round((point.x - corner.x) * 1000) / 1000, Math.round((point.y - corner.y) * 1000) / 1000];
+  };
+  // In one order, for the same reason.
+  const sorted = <T extends readonly unknown[]>(all: readonly T[]) => [...all].sort((a, b) => (String(a) < String(b) ? -1 : 1));
+  // One turn takes the north side to the east.
+  const ground: ParkGround = { look, joins: joins.map((_, i) => joins[(i + 4 - turn.direction) % 4]) as unknown as ParkJoins, ways: sorted(ways.map(seen)), spurs: sorted(spurs.map(([from, to]) => [seen(from), seen(to)] as const)) };
+  if (look === 'walk' && ways.length === 2 && ways[0][0] + ways[1][0] === 1 && ways[0][1] + ways[1][1] === 1) {
+    // A path in the open winds a little, one way on this tile and the other way on the next. That of a narrow strip is straight.
+    const [open, across] = ways[0][0] === ways[1][0] ? [joins[1] || joins[3], [1, 0]] : [joins[0] || joins[2], [0, 1]];
+    const out = (x + y) % 2 === 0 ? WINDING : -WINDING;
+    if (open) ground.halfway = seen([0.5 + across[0] * out, 0.5 + across[1] * out]);
+  }
+  if (look === 'walk' || look === 'lawn') return { ...ground, flowers: [0, 1, 0, 2, 3, 0][decoHash(x, y, FLOWERS_SALT) % 6] };
+  if (!part) return ground;
+  // From the middle of the scene.
+  const half = (part.size - 1) / 2;
+  const way = turn.way({ x: part.x - half, y: part.y - half });
+  return { ...ground, part: { x: way.x + half, y: way.y + half, size: part.size } };
 }
 
 /** What a plan would put up. */
@@ -87,7 +135,7 @@ export interface PlannedBuildings {
   readonly refused: boolean;
 }
 
-/** One building of a plan as it will stand, with the id it will get, or a park that the plan makes a part of a large one. */
+/** One building of a plan as it will stand, with the id it will get, or a park that the plan makes look different. */
 export interface Ghost extends Placed {
   readonly place: Place;
   /** Of the ground as it will be. */
@@ -99,14 +147,14 @@ export interface Ghost extends Placed {
 /** Of a drag with more parks none is shown: some of them would seem to be all that it builds. The coloured area says it still. */
 export const MOST_GHOSTS = 400;
 
-/** `ground`: the corners that the plan moves, in core. */
-export function ghostsOf(world: CityView, { type, anchors, refused }: PlannedBuildings, ground: readonly VertexWrite[] = []): Ghost[] {
+/** `ground`: the corners that the plan moves, in core. `now`: `parksOf` the world, from whoever has it already. */
+export function ghostsOf(world: CityView, { type, anchors, refused }: PlannedBuildings, ground: readonly VertexWrite[] = [], now?: ParkPlans): Ghost[] {
   if (anchors.length > MOST_GHOSTS) return [];
   const turn = turnOf(world);
   const core = coreOf(world);
   const moved = new Map(ground.map(({ vx, vy, height }) => [`${vx},${vy}`, height]));
   // The highest corner, as in Terrain.getRenderHeight.
-  const heightAt = (x: number, y: number) => Math.max(...tileVertices(x, y).map(([vx, vy]) => moved.get(`${vx},${vy}`) ?? core.getTerrain().getVertexHeight(vx, vy)));
+  const heightAt = (x: number, y: number) => (moved.size === 0 ? core.getTerrain().getRenderHeight(x, y) : Math.max(...tileVertices(x, y).map(([vx, vy]) => moved.get(`${vx},${vy}`) ?? core.getTerrain().getVertexHeight(vx, vy))));
   const parks = type === 'park' ? parksOf(world, anchors, heightAt) : undefined;
   const ghost = (id: number, tile: TileCoord): Ghost => {
     const { x, y } = turn.rect({ ...tile, ...structureFootprintSize(type) });
@@ -115,12 +163,12 @@ export function ghostsOf(world: CityView, { type, anchors, refused }: PlannedBui
     return { ...structure, height: heightAt(tile.x, tile.y), place: placeOf(world, structure, parks), park: parks?.get(parkKey(tile.x, tile.y)) };
   };
   const nextId = core.getStructureMap().getNextId();
-  return [...(refused ? [] : changedParks(world, parks)).map(({ id, anchor }) => ghost(id, anchor)), ...anchors.map((tile, i) => ghost(nextId + i, tile))];
+  return [...(refused || !parks ? [] : changedParks(world, now ?? parksOf(world), parks)).map(({ id, anchor }) => ghost(id, anchor)), ...anchors.map((tile, i) => ghost(nextId + i, tile))];
 }
 
-/** Those that stand already and will be part of a large park. */
-function changedParks(world: CityView, planned: ParkPlans | undefined): Structure[] {
-  if (!planned) return [];
-  const now = parksOf(world);
-  return [...coreOf(world).getStructureMap().iterStructures()].filter(({ anchor: { x, y } }) => now.get(parkKey(x, y))?.look !== planned.get(parkKey(x, y))?.look);
+/** Those that stand already and will look different. */
+function changedParks(world: CityView, now: ParkPlans, planned: ParkPlans): Structure[] {
+  const isSame = (a: unknown, b: unknown): boolean => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, i) => isSame(value, b[i])));
+  const shape = ({ look, part, joins, ways, spurs, hasLamp }: ParkPlan) => [look, part?.x, part?.y, part?.size, joins, ways, spurs, hasLamp];
+  return [...coreOf(world).getStructureMap().iterStructures()].filter(({ type, anchor: { x, y } }) => type === 'park' && !isSame(shape(now.get(parkKey(x, y))!), shape(planned.get(parkKey(x, y))!)));
 }

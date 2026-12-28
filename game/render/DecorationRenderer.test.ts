@@ -6,7 +6,7 @@ import { seenFrom } from './cityView';
 import { DecorationRenderer } from './DecorationRenderer';
 import { DepthOrder } from './depthOrder';
 import { ghostsOf } from './structureLook';
-import { parkLookAt } from './visuals/polygon/decorationPlacement';
+import { parkLookAt } from './visuals/polygon/parkPlan';
 import { LitPictures } from './LitPictures';
 import { screenToTileRaw, tileToScreenWithHeight } from './IsoTransform';
 import { Turn, type Direction } from './turn';
@@ -149,7 +149,8 @@ describe('DecorationRenderer', () => {
       depth.update(seenFrom(world, turn));
       const seen = { far: 0, near: 0 };
       for (const { kind, x, y, sprite } of drawn(world, direction)) {
-        if (!['lamp', 'planter', 'tree-street'].includes(kind)) continue;
+        // Parks have lamps of their own, inside.
+        if (!['lamp', 'planter', 'tree-street'].includes(kind) || world.getMap().getTile(Math.floor(x), Math.floor(y))?.type === TileType.PARK) continue;
         const [tile, point] = [turn.tile({ x: Math.floor(x), y: Math.floor(y) }), turn.point({ x, y })];
         const isFar = point.x - tile.x + point.y - tile.y < 0.98;
         seen[isFar ? 'far' : 'near']++;
@@ -186,6 +187,10 @@ describe('DecorationRenderer', () => {
   it('has lights on a fir beside a street with power, and none without power or in a data view', () => {
     const world = town();
     const map = world.getMap();
+    // Another park, where no street is.
+    const far = { x: 11, y: 11 };
+    map.setTile(far.x, far.y, createTile(far.x, far.y, TileType.PARK));
+    world.getStructureMap().addStructure({ type: 'park', footprint: [far], anchor: far });
     const isRoad = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD;
     const power = vi.spyOn(world.getPowerMap(), 'isPowered');
     const pictures = vi.spyOn(LitPictures.prototype, 'get').mockImplementation((label) => new Texture({ label }));
@@ -204,8 +209,8 @@ describe('DecorationRenderer', () => {
     const [firs, lights, glows] = count(true, false);
     expect(lights).toBeGreaterThan(0);
     expect(glows).toBe(lights);
-    // Some stand in the middle of the park, where no street is.
-    expect(lights).toBeLessThan(firs);
+    // All of the large park, also those in its middle.
+    expect(lights).toBe(firs - 1);
     expect(count(false, false)).toEqual([firs, 0, 0]);
     expect(count(true, true).slice(1)).toEqual([0, 0]);
     power.mockRestore();

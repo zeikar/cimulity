@@ -32,11 +32,12 @@ import { frontAt } from './TileRenderer';
 import { endlessHeights } from './terrain/tileCornerHeights';
 import { bridges, isDevelopedLand, isPaved } from './visuals/polygon/roadDrawing';
 import { roadAutoTile } from './roadAutoTile';
-import { parksOf } from './structureLook';
+import { hasLight, parksOf } from './structureLook';
 import { clamp01 } from './life/quadWriter';
 import {
-  STREET_TREE_SCALE, beachObject, landTreesForCell, parkKey, parkObjectsForCell, pavementObjects, streetTreeForCell, type DecoKind, type ParkPlan,
+  STREET_TREE_SCALE, beachObject, landTreesForCell, pavementObjects, streetTreeForCell, type DecoKind,
 } from './visuals/polygon/decorationPlacement';
+import { parkKey, parkObjectsForCell, type ParkPlan, type ParkPlans } from './visuals/polygon/parkPlan';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
 import type { Daylight } from './visuals/style/daylight';
 import { LitPictures } from './LitPictures';
@@ -138,6 +139,9 @@ export class DecorationRenderer {
   private readonly pictures: LitPictures<string> | null;
   /** Everything that the sprites depend on. */
   private drawnFor = '';
+  private parks: ParkPlans = new Map();
+  /** Everything that `parks` depends on: a pan of the camera changes none of it. */
+  private parksFor = '';
 
   /** Call it when the pictures are loaded. Without a `renderer` everything has its colours of the day. */
   constructor(buildingContainer: Container, renderer?: Renderer) {
@@ -330,14 +334,19 @@ export class DecorationRenderer {
       return building !== null && !rails.has(x, y) && !contains(building.structureRect, { x, y });
     };
 
-    const parks = parksOf(world);
+    const parksFor = [depth.revision, world.getTerrainRevision()].join();
+    if (parksFor !== this.parksFor) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
+    // All tiles of a park share the list of what is beside it.
+    const lights = new Map<ParkPlan['beside'], boolean>();
     for (const structure of world.getStructureMap().iterStructures()) {
       if (structure.type !== 'park' || !isBuildingVisible(structure.footprint, visibleBounds.buildings)) continue;
       const { x, y } = turn.coreTile(structure.anchor);
-      // Its lights hang on the street beside it, as a lamp does.
-      const hasPower = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => core.getPowerMap().isPowered(x + dx, y + dy));
-      for (const { key, kind, scale, dx, dy, mirrored } of parkObjectsForCell(structure.id, parks.get(parkKey(x, y))!)) {
-        standBeside(key, kind, structure.anchor, dx, dy, scale, isMirrored(kind, mirrored, turn), kind === 'fir' && hasPower);
+      const plan = this.parks.get(parkKey(x, y))!;
+      const hasPower = lights.get(plan.beside) ?? hasLight(core.getPowerMap(), plan);
+      lights.set(plan.beside, hasPower);
+      for (const { key, kind, scale, dx, dy, mirrored } of parkObjectsForCell(structure.id, plan)) {
+        if (kind === 'lamp' && (grey || lampAlpha === 0)) continue;
+        standBeside(key, kind, structure.anchor, dx, dy, scale, isMirrored(kind, mirrored, turn), (kind === 'fir' || kind === 'lamp') && hasPower);
       }
     }
 

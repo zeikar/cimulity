@@ -6,8 +6,8 @@ import { HOSPITAL } from '../style/buildingColors';
 import { WHITE } from '../style/sharedColors';
 import { LIGHT, inShade } from '../style/tone';
 import { drawCivicBuilding, formCount, type CivicType } from './civicBuildings';
-import { BLOCK_LOOKS, PARK_LOOKS } from './decorationPlacement';
 import type { ParkGround } from './parkDrawing';
+import { BLOCK_LOOKS, PARK_LOOKS, parkPlans } from './parkPlan';
 
 const TYPES: CivicType[] = [
   'power_plant', 'wind_turbine', 'solar_farm', 'nuclear_plant', 'fusion_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school', 'park',
@@ -31,25 +31,30 @@ describe('drawCivicBuilding', () => {
     }
   });
 
-  it('keeps every park on its tile and lower than a house, alone, joined and as each quarter of a large one', () => {
+  it('keeps every park on its tile and lower than a house, alone, joined and as each part of a scene', () => {
     const joins = Array.from({ length: 16 }, (_, i) => [(i & 1) > 0, (i & 2) > 0, (i & 4) > 0, (i & 8) > 0] as const);
     const single: ParkGround[] = PARK_LOOKS.flatMap((look) => joins.map((open) => ({ look, joins: open })));
     const quarters: ParkGround[] = BLOCK_LOOKS.flatMap((look) => [0, 1, 2, 3].flatMap((i) => [false, true].flatMap((dark) => joins.map((open) => {
-      const quarter = { x: i & 1, y: i >> 1 };
+      const part = { x: i & 1, y: i >> 1, size: 2 };
       const [north, east, south, west] = open;
-      return { look, quarter, dark, joins: [north || quarter.y === 1, east || quarter.x === 0, south || quarter.y === 0, west || quarter.x === 1] as const };
+      return { look, part, dark, joins: [north || part.y === 1, east || part.x === 0, south || part.y === 0, west || part.x === 1] as const };
     }))));
+    // With every kind of path, in a park that has streets on two sides, and a great lake.
+    const tiles = Array.from({ length: 160 }, (_, id) => ({ id, x: 10 + (id % 16), y: 10 + Math.floor(id / 16) })).filter(({ x, y }) => y < 17 || x % 4 === 0);
+    const joined: ParkGround[] = [...parkPlans(tiles, () => 0, (x, y) => x === 9 || y === 9).values()].map((plan, i) => ({ ...plan, flowers: i % 4, halfway: [0.5, i % 2 ? 0.5 : 0.41] as const }));
+    for (const kind of ['walk', 'lawn', 'lake']) expect(joined.map(({ look }) => look)).toContain(kind);
     const drawn = new Set<string>();
-    for (const ground of [...single, ...quarters]) {
+    for (const ground of [...single, ...quarters, ...joined]) {
       const kit = drawCivicBuilding('park', 0, 'away', ground);
-      drawn.add(JSON.stringify([ground.look, ground.quarter, kit.shapes.length]));
+      drawn.add(JSON.stringify([ground.look, ground.part, kit.shapes.length]));
       expect(kit.masses).toEqual([]);
       expect(kit.top).toBeLessThanOrEqual(36);
-      // What is in the middle of a large one is drawn whole by its front quarter.
-      const reach = ground.quarter && ground.quarter.x + ground.quarter.y === 2 ? 1 : 0;
+      // What is in the middle of a scene is drawn whole by the part in front, and a long bridge by the one that it ends on.
+      const isGreat = ground.part?.size === 3;
+      const reach = isGreat || (ground.part && ground.part.x + ground.part.y === 2) ? 1 : 0;
+      const half = isGreat ? 1.4 : 1;
       for (const { x, y } of kit.shapes.flatMap((s) => s.points)) {
-        expect(x / 32).toBeLessThanOrEqual(1);
-        expect(x / 32).toBeGreaterThanOrEqual(-1);
+        expect(Math.abs(x / 32)).toBeLessThanOrEqual(half);
         expect(x / 2 + y).toBeLessThanOrEqual(32 + 0.5);
         expect(y - x / 2).toBeLessThanOrEqual(32 + 0.5);
         expect(y).toBeGreaterThanOrEqual(-36 - 16 * reach);

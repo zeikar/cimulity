@@ -67,6 +67,28 @@ describe('StructureRenderer', () => {
     renderer.destroy();
   });
 
+  it('keeps the drawings of parks only as long as they are seen in the city or in a preview', () => {
+    const world = new World(12, 12, { regenerate: false });
+    const map = world.getStructureMap();
+    const renderer = new StructureRenderer(new Container());
+    const depth = new DepthOrder();
+    const draw = () => { depth.update(world); renderer.render(world, depth); };
+    const { id } = map.addStructure({ type: 'park', footprint: [{ x: 1, y: 1 }], anchor: { x: 1, y: 1 } })!;
+    draw();
+    const alone = (renderer.drawn(id)!.body as Graphics).context;
+    const ghosts = ghostsOf(world, { type: 'park', anchors: [{ x: 2, y: 1 }], refused: false }, [], renderer.parks);
+    expect(ghosts).toHaveLength(2);
+    renderer.hide(new Set([id]));
+    const planned = ghosts.map((ghost) => renderer.ghostFaces(ghost, false, false));
+    // The city changes while the preview is there, and then again without it.
+    draw();
+    expect([alone, ...planned].map(({ destroyed }) => destroyed)).toEqual([false, false, false]);
+    renderer.hide(new Set());
+    draw();
+    expect([alone, ...planned].map(({ destroyed }) => destroyed)).toEqual([false, true, true]);
+    renderer.destroy();
+  });
+
   it('shares a drawing among structures of one type and variant, and keeps it when one of them goes', () => {
     const world = new World(8, 8, { regenerate: false });
     const map = world.getStructureMap();

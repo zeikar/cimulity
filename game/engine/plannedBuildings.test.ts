@@ -90,9 +90,9 @@ describe('plannedBuildings', () => {
         const placed = after.filter(({ id }) => !before.has(id));
         expect(planned.refused).toBe(placed.length === 0);
         if (planned.refused) continue;
-        // Parks that stand already and are now a part of a large one.
-        const theme = (look: string | undefined) => look?.split(',')[0];
-        const changed = after.filter(({ id, look }) => before.has(id) && theme(before.get(id)!.look) !== theme(look));
+        // Parks that stand already and now have another path, hedge or scene. That a new plant lights a fair is no part of a preview.
+        const unlit = (look: string) => look.replace(/\|(true|false)\|/, '||');
+        const changed = after.filter(({ id, look }) => before.has(id) && unlit(before.get(id)!.look) !== unlit(look));
         expect(ghosts.map((ghost) => ({ id: ghost.id, anchor: ghost.anchor, look: drawingKey(ghost, ghost.place) }))).toEqual([...changed, ...placed]);
         grown += changed.length;
         built += placed.length;
@@ -126,7 +126,11 @@ describe('plannedBuildings', () => {
       const preview = { ...NO_TILES, ground: plan.ground, buildings: plannedBuildings(plan) };
       ghosts.render(city, preview, 0, false, 0xffffff);
       const [ghost] = layer.children as Graphics[];
-      const at = { x: ghost.x, y: ghost.y };
+      // With the parks that change with it. Their trees come after them.
+      const ids = ghostsOf(city, preview.buildings!, plan.ground).map((planned) => planned.id);
+      expect(ids).toContain(id);
+      const places = (all: readonly { x: number; y: number }[]) => all.map(({ x, y }) => `${x},${y}`).sort();
+      const at = places(layer.children.slice(0, ids.length));
       ghosts.render(city, preview, 0, false, 0xffffff);
       // Nothing new is made while the pointer rests.
       expect(layer.children[0]).toBe(ghost);
@@ -137,8 +141,7 @@ describe('plannedBuildings', () => {
       const depth = new DepthOrder();
       depth.update(city);
       structures.render(city, depth);
-      const { x, y } = structures.drawn(id)!.body;
-      expect(at).toEqual({ x, y });
+      expect(at).toEqual(places(ids.map((built) => structures.drawn(built)!.body)));
       ghosts.destroy();
       structures.destroy();
     }

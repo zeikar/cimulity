@@ -22,7 +22,7 @@ import { centralStationShapes, stationMasses } from './visuals/polygon/centralSt
 import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { REJECT_COLOR } from './SelectionRenderer';
 import { drawingKey, lookOf, parksOf, placeOf, variantOf, type Ghost, type Place, type Placed } from './structureLook';
-import type { ParkPlans } from './visuals/polygon/decorationPlacement';
+import type { ParkPlans } from './visuals/polygon/parkPlan';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow, unlitContext } from './visuals/polygon/paintKit';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
 import { DATA_VIEW_SHADOW_TINT } from './visuals/style/tone';
@@ -127,13 +127,16 @@ function destroyEntry({ body, shadow, rotor }: Entry): void {
 
 export class StructureRenderer {
   private readonly byId = new Map<number, Entry>();
-  /** By type, form, variant and street, or by the look of a park. So few that they are kept. */
+  /** By type, form, variant and street: so few that they are kept. Or by the look of a park: see `forgetParks`. */
   private readonly drawings = new Map<string, Drawing>();
+  /** Those that a preview shows now. */
+  private readonly ghosts = new Set<Drawing>();
   /** What a tool changed since the last frame. */
   private readonly changed = new Set<string>();
   private rotorsTurn = false;
   private hidden: ReadonlySet<number> = new Set();
-  private parks: ParkPlans = new Map();
+  /** Of the city as it was last drawn. */
+  parks?: ParkPlans;
   /** Everything that `parks` depends on. */
   private parksFor: readonly unknown[] = [];
 
@@ -159,7 +162,8 @@ export class StructureRenderer {
     const visibleIds = new Set<number>();
     const placed: Entry[] = [];
     const parksFor = [depth, depth.revision, world.getTerrainRevision(), coreOf(world).getStructureMap().getNextId()];
-    if (parksFor.some((value, i) => value !== this.parksFor[i])) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
+    const isChanged = parksFor.some((value, i) => value !== this.parksFor[i]);
+    if (isChanged) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
 
     for (const structure of world.getStructureMap().iterStructures()) {
       // Two at most, and the Sky Tower is higher than the bounds allow for.
@@ -223,6 +227,7 @@ export class StructureRenderer {
       this.byId.delete(id);
     }
     this.changed.clear();
+    if (isChanged) this.forgetParks();
     this.construction.build(placed.map((entry) => ({ site: siteOf(entry), before: [], resize: entry.resize })));
   }
 
@@ -233,9 +238,20 @@ export class StructureRenderer {
     return drawing;
   }
 
+  /** A tile of a park has hundreds of looks, and every step of a drag shows some that nobody builds: those that are nowhere to be seen go. */
+  private forgetParks(): void {
+    const used = new Set([...this.byId.values()].map(({ drawing }) => drawing));
+    for (const [key, drawing] of this.drawings) {
+      if (!key.startsWith('park:') || used.has(drawing) || this.ghosts.has(drawing)) continue;
+      destroyDrawing(drawing);
+      this.drawings.delete(key);
+    }
+  }
+
   /** The drawing of a structure that a tool would build, without lamps: it stands nowhere yet. `refused`: in the red of the preview. */
   ghostFaces(ghost: Ghost, low: boolean, refused: boolean): GraphicsContext {
     const drawing = this.drawing(ghost, ghost.place);
+    this.ghosts.add(drawing);
     const block = low && ghost.type !== 'park' ? (drawing.block ??= blockOf(ghost.type)) : null;
     if (!refused) return block?.faces ?? (drawing.unlit ??= unlitContext(drawing.rotor?.still ?? drawing.faces));
     return ((block ?? drawing).refused ??= greyContext(block?.faces ?? drawing.rotor?.still ?? drawing.faces, REJECT_COLOR));
@@ -243,6 +259,7 @@ export class StructureRenderer {
 
   /** Parks that a preview shows as they will be, until it is called without them. At once, or for one frame both would be seen, or none. */
   hide(ids: ReadonlySet<number>): void {
+    this.ghosts.clear();
     this.hidden = ids;
     for (const [id, { body }] of this.byId) body.visible = !ids.has(id);
   }

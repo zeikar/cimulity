@@ -1,6 +1,6 @@
 /**
  * The buildings that a click would put up, half clear on the previewed area: in the look they will have, or in red where nothing would
- * be built. They are only a picture: nothing can point at them, and only parks that become part of a large one make way for them.
+ * be built. They are only a picture: nothing can point at them, and only parks that will look different beside them make way for them.
  */
 
 import { AlphaFilter, Graphics, type Container, type Sprite } from 'pixi.js';
@@ -39,7 +39,7 @@ export class GhostRenderer {
     if (drawnFor.every((value, i) => value === this.drawnFor[i])) return;
     this.drawnFor = drawnFor;
     this.clear();
-    const ghosts = preview.buildings === null ? [] : ghostsOf(world, preview.buildings, preview.ground);
+    const ghosts = preview.buildings === null ? [] : ghostsOf(world, preview.buildings, preview.ground, this.structures.parks);
     const replaced = new Set(ghosts.filter(({ id }) => world.getStructureMap().getStructure(id) !== null).map(({ id }) => id));
     this.structures.hide(replaced);
     this.decorations.hide(replaced);

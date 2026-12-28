@@ -2,24 +2,16 @@ import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import {
   decoHash,
-  parkObjectsForCell,
   streetTreeForCell,
   landTreesForCell,
   PARK_SALT,
   STREET_SALT,
   EMPTY_SALT,
   beachObject,
-  parkJoins,
-  parkKey,
-  parkLookAt,
-  parkPlans,
-  BLOCK_LOOKS,
-  PARK_LOOKS,
   pavementObjects,
 } from './decorationPlacement';
 import { World } from '@/game/core/World';
 import { roadAutoTile } from '../../roadAutoTile';
-import { Turn } from '../../turn';
 
 // ── landTreesForCell ─────────────────────────────────────────────────────────
 
@@ -469,113 +461,5 @@ describe('beachObject', () => {
     }
     expect(beachObject(1, 1, () => 1, 0)).toBeNull();
     expect(beachObject(1, 1, () => 0, 0)).toBeNull();
-  });
-});
-
-/** All tiles of a rectangle, with ids in the order of its rows. */
-const parksIn = (left: number, top: number, w: number, h: number, firstId = 0) =>
-  Array.from({ length: w * h }, (_, i) => ({ id: firstId + i, x: left + (i % w), y: top + Math.floor(i / w) }));
-const level = () => 0;
-
-describe('parkLookAt', () => {
-  it('gives parks up to six tiles apart along a street different looks, and all of them about as often', () => {
-    const count = new Map<string, number>();
-    for (let x = 0; x < 64; x++) for (let y = 0; y < 64; y++) {
-      const look = parkLookAt(x, y);
-      count.set(look, (count.get(look) ?? 0) + 1);
-      for (const d of [1, 2, 3, 4, 5, 6]) expect([parkLookAt(x + d, y), parkLookAt(x, y + d)]).not.toContain(look);
-    }
-    expect(new Set(count.keys())).toEqual(new Set(PARK_LOOKS));
-    for (const n of count.values()) expect(Math.abs(n / 512 - 1)).toBeLessThan(0.3);
-  });
-});
-
-describe('parkPlans', () => {
-  it('makes one large park of four in a square, wherever it begins, and leaves any other the look of its place', () => {
-    for (const [left, top] of [[4, 4], [5, 4], [4, 5], [5, 5]]) {
-      const plans = parkPlans([...parksIn(left, top, 2, 2), { id: 9, x: left + 2, y: top }], level);
-      const block = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => plans.get(parkKey(left + dx, top + dy))!);
-      expect(block.map(({ quarter }) => quarter)).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
-      expect(new Set(block.map(({ look }) => look)).size).toBe(1);
-      expect(BLOCK_LOOKS).toContain(block[0].look);
-      expect(plans.get(parkKey(left + 2, top))).toEqual({ x: left + 2, y: top, look: parkLookAt(left + 2, top) });
-      expect(parkJoins(left, top, (x, y) => plans.has(parkKey(x, y)))).toEqual([false, true, true, false]);
-    }
-  });
-
-  it('makes none of a row, nor of four that are not at one height', () => {
-    const quarters = (plans: ReturnType<typeof parkPlans>) => [...plans.values()].filter(({ quarter }) => quarter);
-    expect(quarters(parkPlans(parksIn(4, 4, 6, 1), level))).toEqual([]);
-    expect(quarters(parkPlans(parksIn(4, 4, 2, 2), (x) => (x === 5 ? 1 : 0)))).toEqual([]);
-  });
-
-  it('never changes a large park when others are added', () => {
-    // From the middle outwards and then all round, so that squares overlap in every way.
-    const order = parksIn(0, 0, 9, 9).sort((a, b) => Math.hypot(a.x - 4, a.y - 4) - Math.hypot(b.x - 4, b.y - 4) || a.id - b.id).map(({ x, y }, id) => ({ id, x, y }));
-    let before = parkPlans([], level);
-    for (let n = 1; n <= order.length; n++) {
-      const now = parkPlans(order.slice(0, n), level);
-      for (const [key, plan] of before) if (plan.quarter) expect(now.get(key)).toEqual(plan);
-      before = now;
-    }
-    expect([...before.values()].filter(({ quarter }) => quarter).length).toBeGreaterThan(48);
-  });
-
-  it('gives large parks side by side different looks, and all of them over a city', () => {
-    const plans = parkPlans(parksIn(0, 0, 24, 24), level);
-    const lookAt = (x: number, y: number) => plans.get(parkKey(x, y))?.look;
-    for (let x = 0; x < 24; x += 2) for (let y = 0; y < 24; y += 2) expect([lookAt(x + 2, y), lookAt(x, y + 2)]).not.toContain(lookAt(x, y));
-    const apart = parkPlans(Array.from({ length: 144 }, (_, i) => parksIn((i % 12) * 5, Math.floor(i / 12) * 5, 2, 2, i * 4)).flat(), level);
-    for (const all of [plans, apart]) expect(new Set(Array.from(all.values(), ({ look }) => look))).toEqual(new Set(BLOCK_LOOKS));
-  });
-});
-
-describe('parkObjectsForCell', () => {
-  const alone = Array.from({ length: 64 }, (_, id) => ({ id, x: id % 8, y: Math.floor(id / 8) }))
-    .map((park) => ({ id: park.id, plan: parkPlans([park], level).get(parkKey(park.x, park.y))! }));
-  /** One of each look. */
-  const large = BLOCK_LOOKS.map((look) => [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y], id) => ({ id, plan: { x, y, look, quarter: { x, y } } })));
-
-  it('gives every object its own key and place', () => {
-    for (const { id, plan } of [...alone, ...large.flat()]) {
-      const slots = parkObjectsForCell(id, plan);
-      expect(slots.map(({ key }) => key)).toEqual(slots.map((_, i) => `park:${id}:${i}`));
-      expect(new Set(slots.map(({ dx, dy }) => `${dx},${dy}`)).size).toBe(slots.length);
-      expect(parkObjectsForCell(id, plan)).toEqual(slots);
-      for (const { dx, dy } of slots) expect(Math.abs(dx) / 32 + Math.abs(dy) / 16).toBeLessThan(1 + 1e-9);
-    }
-  });
-
-  it('has one fir in every park on its own and one in every large park, for the lights in winter', () => {
-    const firs = (parks: typeof alone) => parks.flatMap(({ id, plan }) => parkObjectsForCell(id, plan)).filter(({ kind }) => kind === 'fir').length;
-    for (const park of alone) expect(firs([park])).toBe(1);
-    for (const parks of large) expect(firs(parks)).toBe(1);
-  });
-
-  it('has no tree right in front of the centre of a park on its own, from whichever side', () => {
-    for (const { id, plan } of alone) {
-      // A grove has nothing in its centre, and a maze has its fir there.
-      if (plan.look === 'grove' || plan.look === 'maze') continue;
-      const trees = parkObjectsForCell(id, plan).filter(({ kind }) => kind !== 'reeds');
-      for (const direction of [0, 1, 2, 3] as const) {
-        for (const { dx, dy } of trees) expect(Math.abs(new Turn(direction, 9, 9).offset({ x: dx, y: dy }).x)).toBeGreaterThan(9);
-      }
-    }
-  });
-
-  it('has no tree on the line through what stands in the middle of a large park, from whichever side', () => {
-    // The pitch has nothing high in its middle.
-    for (const { id, plan } of large.flat()) for (const { kind, dx, dy } of plan.look === 'pitch' ? [] : parkObjectsForCell(id, plan)) {
-      if (['bench', 'bush', 'willow'].includes(kind)) continue;
-      const [u, v] = [plan.quarter.x - 0.5, plan.quarter.y - 0.5];
-      const fromMiddle = { x: dx + (u - v) * 32, y: dy + (u + v) * 16 };
-      for (const direction of [0, 1, 2, 3] as const) expect([plan.look, kind, Math.abs(new Turn(direction, 9, 9).offset(fromMiddle).x) > 18]).toEqual([plan.look, kind, true]);
-    }
-  });
-
-  it('comes in every look', () => {
-    expect(new Set(alone.map(({ plan }) => plan.look))).toEqual(new Set(PARK_LOOKS));
-    const kinds = new Set(alone.flatMap(({ id, plan }) => parkObjectsForCell(id, plan).map(({ kind }) => kind)));
-    expect(kinds).toEqual(new Set(['fir', 'tree0', 'tree1', 'oak', 'birch', 'bench', 'reeds']));
   });
 });
