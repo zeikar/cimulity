@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Built with HyperClaude](https://img.shields.io/badge/built%20with-HyperClaude-7c3aed)](http://zeikar.dev/hyperclaude/)
 
-**A SimCity-style city builder that runs in your browser. Free, open source, nothing to install.**
+**A city builder that runs in your browser. Free, open source, nothing to install.**
 
 ### [▶ Play now](https://zeikar.dev/cimulity/)
 

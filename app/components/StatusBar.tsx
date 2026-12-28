@@ -7,7 +7,7 @@ export function StatusBar() {
     <footer className="relative flex h-6 shrink-0 items-center justify-between gap-4 overflow-hidden border-t-2 border-edge bg-panel px-4 text-[11px] whitespace-nowrap text-dim">
       <span className="hidden min-[360px]:inline">
         Cimulity
-        <span className="hidden sm:inline"> · SimCity-style city builder in the browser</span>
+        <span className="hidden sm:inline"> · City builder in the browser</span>
       </span>
       <span className="flex gap-4">
         <a className={linkClass} href="https://github.com/zeikar/cimulity">
