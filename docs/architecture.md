@@ -97,7 +97,7 @@ cimulity/
 │   │   ├── DataViewPanel.tsx     # Side panel: a button per data view, and its legend or the season to hold
 │   │   ├── StatsPanel.tsx        # Side panel: exact numbers and charts (StatChart.tsx)
 │   │   ├── ViewButtons.tsx       # Turn the map to either side and back, draw all buildings low, and hold day or night
-│   │   ├── Toolbar.tsx           # The tools with prices, one button for all plants and one for transit with a row above it, and a landmark once earned, or groups in a narrow window
+│   │   ├── Toolbar.tsx           # The tools with prices, one button for all plants and one for transit with a row above it, and a landmark once earned, or groups in a window too narrow for all their names (under 70rem), then at the left, so that no button moves when a group opens
 │   │   ├── ToolStrip.tsx         # Line above the toolbar: the tool in hand, and what a click or drag would do; in the Services view what a building lacks
 │   │   ├── RefusalBubble.tsx     # Why the last click or drag changed nothing, at the pointer or the tile that refuses a road or track; on a touch screen also that no road touches what was built, or what a tap did to the ground
 │   │   ├── DebugPanel.tsx        # Development only: FPS, tick, camera, selected tile

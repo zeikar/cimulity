@@ -140,6 +140,11 @@ describe('toolLabel', () => {
     expect(toolLabel(Tool.CENTRAL_STATION, { ...NEW, centralStations: 4 }, null)).toBe('Central Station, 324,000, then 600 a month');
   });
 
+  it('has a name for every button of the long rows that fits nine of them side by side on a phone 360 px wide', () => {
+    const names = TOOL_GROUPS.filter(({ name }) => ['Buildings', 'Power', 'Transit'].includes(name)).flatMap(({ tools }) => tools.map((tool) => TOOL_INFO[tool])).map(({ name, short = name, tight = short }) => tight);
+    expect(names.filter((name) => name.length > 8)).toEqual([]);
+  });
+
   it('names no price of a landmark that stands, but the double price of the other one', () => {
     const city: ToolCity = { ...NEW, milestone: 4, landmarks: ['botanical_garden'] };
     expect(toolLabel(Tool.BOTANICAL_GARDEN, city, null)).toBe('Botanical Garden, stands already');

@@ -392,7 +392,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             />
           )}
         </div>
-        <div className="flex shrink-0 flex-col items-center sm:gap-2.5 sm:px-2 sm:pb-2">
+        {/* At the left where the toolbar has groups: in the middle every opened group would move them, and put Bulldoze under the pointer. */}
+        <div className="flex shrink-0 flex-col items-start sm:gap-2.5 sm:px-2 sm:pb-2 min-[70rem]:items-center">
           <ToolStrip tool={currentTool} city={sim} action={action} lockedText={lockedText} view={shown} services={services} />
           <Toolbar currentTool={currentTool} onToolChange={handleToolChange} onGroup={handleGroup} lastTools={lastTools} money={sim.money} city={sim} fresh={fresh?.tools ?? []} />
         </div>

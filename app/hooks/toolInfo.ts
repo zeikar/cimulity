@@ -44,6 +44,8 @@ export interface ToolInfo {
   name: string;
   /** For a toolbar button, where the whole name does not fit. */
   short?: string;
+  /** The same in a window under 80rem, where not even that fits. */
+  tight?: string;
   group: ToolGroup;
   /** Price of a tile (for a terrain tool, of one that changes), or of a whole building. */
   cost: (city: ToolCity) => number;
@@ -135,7 +137,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.SOLAR_FARM]: plant(Tool.SOLAR_FARM, 'Solar Farm', 'Solar'),
   [Tool.NUCLEAR_PLANT]: plant(Tool.NUCLEAR_PLANT, 'Nuclear Plant', 'Nuclear'),
   [Tool.FUSION_PLANT]: plant(Tool.FUSION_PLANT, 'Fusion Plant', 'Fusion'),
-  [Tool.WATER_TOWER]: building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'),
+  [Tool.WATER_TOWER]: { ...building(Tool.WATER_TOWER, 'Water Tower', () => 'Buildings need water to grow past level 1.'), tight: 'Water' },
   [Tool.POLICE_STATION]: service(Tool.POLICE_STATION, 'Police'),
   [Tool.FIRE_STATION]: service(Tool.FIRE_STATION, 'Fire'),
   [Tool.HOSPITAL]: service(Tool.HOSPITAL, 'Hospital'),
@@ -143,7 +145,7 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.PARK]: building(Tool.PARK, 'Park', ({ landmarks }) => `Raises land value within ${landmarks.includes('botanical_garden') ? GARDEN_PARK_RADIUS : PARK_RADIUS} tiles.`),
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles.`, () => 'Fully grown buildings there can grow denser.'), short: 'Station' },
   [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => `Parks then reach ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`), short: 'Garden' },
-  [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`),
+  [Tool.SKY_TOWER]: { ...building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`), tight: 'Tower' },
   [Tool.BUS_STOP]: {
     name: 'Bus Stop',
     short: 'Bus',
