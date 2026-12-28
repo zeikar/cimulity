@@ -20,7 +20,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, plantLoss: 0, airportLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, rail: null, parkRadius: 4,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, plantLoss: 0, airportLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, busStop: null, rail: null, parkRadius: 4,
 };
 
 const MEDIUM = { density: 1, floorAreaRatio: 500, floors: 8 } as const;
@@ -329,9 +329,12 @@ describe('tileText on everything else', () => {
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '2 a month' }] }],
     ['a bridge', { type: TileType.ROAD, ground: 'water' }, { title: 'Bridge', lines: [], facts: [{ label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '10 a month' }] }],
     ['a long bridge', { type: TileType.ROAD, ground: 'water', bridge: 'cable-stayed' }, { title: 'Cable-stayed bridge', lines: [] }],
-    ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }, { label: 'Upkeep', value: '2 a month' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] }],
+    ['a busy road', { type: TileType.ROAD, traffic: 0.5, watered: true }, { facts: [{ label: 'Traffic', value: '50%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'yes' }, { label: 'Upkeep', value: '2 a month' }], lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps, or bus stops where people live and work.' }] }],
     ['a quiet road under a track', { type: TileType.ROAD, rail: { trains: true } }, { title: 'Road', lines: [{ tone: 'plain', text: 'A track runs above it.' }] }],
-    ['a busy road under a track', { type: TileType.ROAD, traffic: 0.5, rail: { trains: false } }, { lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
+    ['a busy road under a track', { type: TileType.ROAD, traffic: 0.5, rail: { trains: false } }, { lines: [{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps, or bus stops where people live and work.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
+    ['a bus stop alone', { type: TileType.ROAD, busStop: { joined: 0, usable: false, riders: 0, slow: true } }, { title: 'Bus Stop', lines: [{ tone: 'warn', text: 'No bus yet. It needs another stop 6 to 12 tiles along the road.' }], facts: [{ label: 'Take the bus here', value: '0' }, { label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '102 a month' }] }],
+    ['a bus stop joined to one', { type: TileType.ROAD, busStop: { joined: 1, usable: true, riders: 1124, slow: false } }, { title: 'Bus Stop', lines: [{ tone: 'good', text: 'Joined to 1 other stop.' }] }],
+    ['a bus stop on a busy road under a track', { type: TileType.ROAD, traffic: 0.6, busStop: { joined: 3, usable: true, riders: 124, slow: true }, rail: { trains: true } }, { lines: [{ tone: 'good', text: 'Joined to 3 other stops.' }, { tone: 'plain', text: 'Traffic keeps people off the bus here.' }, { tone: 'plain', text: 'A track runs above it.' }] }],
     ['a track with trains over land', { rail: { trains: true } }, { title: 'Rail', lines: [{ tone: 'good', text: 'A train runs here.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a track without trains over water', { ground: 'water', rail: { trains: false } }, { title: 'Rail', lines: [{ tone: 'warn', text: 'No train yet. The track must join two Central Stations.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }, RAISES], facts: [{ label: 'Land value', value: '31%' }] }],
@@ -341,6 +344,10 @@ describe('tileText on everything else', () => {
     ['a zone that fills soon', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'soon' }, { title: 'Residential zone', lines: [{ tone: 'plain', text: 'A building will start here soon.' }], facts: [{ label: 'Land value for homes', value: '31%' }] }],
   ])('%s', (_, tile, expected) => {
     expect(tileText({ ...land, ...tile }, TOWN)).toMatchObject({ note: 'Tile 29, 38', checks: null, ...expected });
+  });
+
+  it('names no bus stop of a busy road before Town, when none can be placed', () => {
+    expect(tileText({ ...land, type: TileType.ROAD, traffic: 0.5 }, TOWN - 1).lines).toEqual([{ tone: 'plain', text: 'Busy. Traffic lowers land value nearby; a second road helps.' }]);
   });
 
   it('shows no check or cross on a real structure, and warns only those that need a road', () => {

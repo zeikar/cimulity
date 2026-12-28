@@ -43,32 +43,40 @@ export interface BusNetworks {
   readonly ways: readonly BusWay[];
 }
 
+/** Every cell that a bus gets to from this one without a stop between, the nearest first, with the one before it on the way; -1 for `start`. */
+function roadsInReach(start: number, neighbours: Int32Array): Map<number, number> {
+  const cameFrom = new Map([[start, -1]]);
+  let ring = [start];
+  for (let step = 0; step < BUS_JOIN; step++) {
+    const next: number[] = [];
+    for (const cell of ring) {
+      for (let i = 4 * cell; i < 4 * cell + 4; i++) {
+        const beside = neighbours[i];
+        if (beside === -1 || cameFrom.has(beside)) continue;
+        cameFrom.set(beside, cell);
+        next.push(beside);
+      }
+    }
+    ring = next;
+  }
+  return cameFrom;
+}
+
 /** `neighbours` is the road graph of `roadNeighbours`. */
 export function busNetworks(stops: readonly number[], neighbours: Int32Array): BusNetworks {
   const networks = new Map(stops.map((stop) => [stop, stop]));
   const ways: BusWay[] = [];
   for (const stop of stops) {
-    const cameFrom = new Map([[stop, -1]]);
-    let ring = [stop];
-    for (let step = 0; step < BUS_JOIN; step++) {
-      const next: number[] = [];
-      for (const cell of ring) {
-        for (let i = 4 * cell; i < 4 * cell + 4; i++) {
-          const beside = neighbours[i];
-          if (beside === -1 || cameFrom.has(beside)) continue;
-          cameFrom.set(beside, cell);
-          next.push(beside);
-          // The search from the lower one of the two finds the pair.
-          if (beside < stop || !networks.has(beside)) continue;
-          const cells: number[] = [];
-          for (let at = beside; at !== -1; at = cameFrom.get(at)!) cells.push(at);
-          ways.push({ from: stop, to: beside, cells: cells.reverse() });
-          const [a, b] = [networks.get(stop)!, networks.get(beside)!];
-          if (a === b) continue;
-          for (const [id, network] of networks) if (network === Math.max(a, b)) networks.set(id, Math.min(a, b));
-        }
-      }
-      ring = next;
+    const cameFrom = roadsInReach(stop, neighbours);
+    for (const other of cameFrom.keys()) {
+      // The search from the lower one of the two finds the pair.
+      if (other <= stop || !networks.has(other)) continue;
+      const cells: number[] = [];
+      for (let at = other; at !== -1; at = cameFrom.get(at)!) cells.push(at);
+      ways.push({ from: stop, to: other, cells: cells.reverse() });
+      const [a, b] = [networks.get(stop)!, networks.get(other)!];
+      if (a === b) continue;
+      for (const [id, network] of networks) if (network === Math.max(a, b)) networks.set(id, Math.min(a, b));
     }
   }
   return { networks, ways };
@@ -92,17 +100,48 @@ export interface BusForecast {
   readonly more: number;
 }
 
+/** The network of the stop on this tile, or the one that a new stop here would join. */
+export interface BusNetwork {
+  /** Its other stops. */
+  readonly others: readonly number[];
+  /** One of them is far enough away to ride there from here. */
+  readonly usable: boolean;
+  /** Two of its stops are far enough apart to ride between, so buses run and call here too. */
+  readonly runs: boolean;
+  /** Only its own. */
+  readonly ways: readonly BusWay[];
+  /** Those of all stops of the city, with one here. */
+  readonly networks: BusNetworks['networks'];
+}
+
+/** For a tile that can carry a stop. */
+export function busNetworkAt(world: World, x: number, y: number): BusNetwork {
+  const layer = world.getBusStops();
+  const cells = layer.cells(), { width } = layer;
+  const cell = y * width + x;
+  const { networks, ways } = busNetworks([...new Set([...cells, cell])], roadNeighbours(world.getMap(), world.getStructureMap()));
+  const own = networks.get(cell);
+  const others = cells.filter((stop) => stop !== cell && networks.get(stop) === own);
+  const xs = others.map((stop) => stop % width), ys = others.map((stop) => Math.floor(stop / width));
+  const usable = others.some((_, i) => Math.max(Math.abs(xs[i] - x), Math.abs(ys[i] - y)) >= BUS_RIDE);
+  const runs = [[...xs, x], [...ys, y]].some((places) => Math.max(...places) - Math.min(...places) >= BUS_RIDE);
+  return { others, usable, runs, ways: ways.filter(({ from }) => networks.get(from) === own), networks };
+}
+
+/** Where a second stop could stand for one on this tile: near enough to join and far enough away to ride to. */
+export function busSeats(world: World, x: number, y: number): { x: number; y: number }[] {
+  const map = world.getMap(), width = map.getWidth();
+  return [...roadsInReach(y * width + x, roadNeighbours(map, world.getStructureMap())).keys()]
+    .map((cell) => ({ x: cell % width, y: Math.floor(cell / width) }))
+    .filter((cell) => Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) >= BUS_RIDE && canCarryStop(map, (tx, ty) => world.isWater(tx, ty), cell.x, cell.y));
+}
+
 /** For a tile that can carry a stop and has none. */
 export function busForecast(world: World, x: number, y: number): BusForecast {
-  const layer = world.getBusStops();
-  const stops = layer.cells();
-  if (stops.length === 0) return { kind: 'first', more: 0 };
-  const cell = y * layer.width + x;
-  const { networks } = busNetworks([...stops, cell], roadNeighbours(world.getMap(), world.getStructureMap()));
-  const joined = stops.filter((stop) => networks.get(stop) === networks.get(cell));
-  if (joined.length === 0) return { kind: 'far', more: 0 };
-  const after = splitBus(networks, world.getRiders().drivers, layer.width, world.getTrafficMap().getUnrelieved());
+  if (world.getBusStops().count() === 0) return { kind: 'first', more: 0 };
+  const { others, usable, networks } = busNetworkAt(world, x, y);
+  if (others.length === 0) return { kind: 'far', more: 0 };
+  const after = splitBus(networks, world.getRiders().drivers, world.getMap().getWidth(), world.getTrafficMap().getUnrelieved());
   const more = after.riders - world.getBuses().riders;
-  const isRide = (stop: number) => Math.max(Math.abs((stop % layer.width) - x), Math.abs(Math.floor(stop / layer.width) - y)) >= BUS_RIDE;
-  return { kind: more > 0 || joined.some(isRide) ? 'joined' : 'near', more };
+  return { kind: more > 0 || usable ? 'joined' : 'near', more };
 }

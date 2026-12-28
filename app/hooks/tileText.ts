@@ -1,6 +1,7 @@
 // tileText: what the panel for a clicked tile says, by kind of tile, and the strip of the Services view. Pure, so the wording stays under test.
 
 import { isSkyscraper, type BuildingType } from '@/game/core/Building';
+import { BUS_JOIN, BUS_RIDE } from '@/game/core/buses';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import { NOISE_RADIUS } from '@/game/core/airport';
 import { HIGH_NEEDS } from '@/game/core/landAllowance';
@@ -14,7 +15,7 @@ import { plantHarmRadius } from '@/game/core/powerPlants';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type PlantType, type StructureType } from '@/game/core/StructureMap';
 import { TileType } from '@/game/core/Tile';
-import { BRIDGE_UPKEEP, ROAD_UPKEEP, structureUpkeep } from '@/game/core/World';
+import { BRIDGE_UPKEEP, BUS_STOP_UPKEEP, ROAD_UPKEEP, structureUpkeep } from '@/game/core/World';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { StripText } from './actionText';
@@ -250,6 +251,15 @@ function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: Building
   }
 }
 
+/** What the buses do at this stop, or what they wait for. */
+function busStopLines({ joined, usable, slow }: NonNullable<TileInfo['busStop']>): TileText['lines'] {
+  if (!usable) return [{ tone: 'warn', text: `No bus yet. It needs another stop ${BUS_RIDE} to ${BUS_JOIN} tiles along the road.` }];
+  return [
+    { tone: 'good', text: `Joined to ${joined} other stop${joined === 1 ? '' : 's'}.` },
+    ...(slow ? [{ tone: 'plain' as const, text: 'Traffic keeps people off the bus here.' }] : []),
+  ];
+}
+
 /** What the trains do for a station, or could do. */
 function stationLines(rail: NonNullable<TileInfo['structure']>['rail']): TileText['lines'] {
   if (rail?.joined) return [{ tone: 'good', text: 'Joined by rail.' }];
@@ -279,21 +289,23 @@ function structureText({ type, connected, rail, plant, ships, visitors }: NonNul
 
 const BRIDGE_NAMES = { stone: 'Bridge', truss: 'Truss bridge', 'cable-stayed': 'Cable-stayed bridge', suspension: 'Suspension bridge' } as const;
 
-function groundText(info: TileInfo): Omit<TileText, 'note'> {
+function groundText(info: TileInfo, milestone: number): Omit<TileText, 'note'> {
   if (info.type === TileType.ROAD) {
-    const isBridge = info.ground === 'water';
+    const isBridge = info.ground === 'water', { busStop } = info;
+    const helps = toolLockedUntil(Tool.BUS_STOP, milestone) === null ? ', or bus stops where people live and work' : '';
     return {
-      title: isBridge ? BRIDGE_NAMES[info.bridge ?? 'stone'] : TOOL_INFO[Tool.ROAD].name,
+      title: busStop !== null ? TOOL_INFO[Tool.BUS_STOP].name : isBridge ? BRIDGE_NAMES[info.bridge ?? 'stone'] : TOOL_INFO[Tool.ROAD].name,
       lines: [
-        ...(info.traffic >= 0.5 ? [{ tone: 'plain' as const, text: 'Busy. Traffic lowers land value nearby; a second road helps.' }] : []),
+        ...(busStop !== null ? busStopLines(busStop) : info.traffic >= 0.5 ? [{ tone: 'plain' as const, text: `Busy. Traffic lowers land value nearby; a second road helps${helps}.` }] : []),
         ...(info.rail === null ? [] : [{ tone: 'plain' as const, text: 'A track runs above it.' }]),
       ],
       checks: null,
       facts: [
+        ...(busStop === null ? [] : [{ label: 'Take the bus here', value: formatNumber(busStop.riders) }]),
         { label: 'Traffic', value: percentDown(info.traffic) },
         { label: 'Power', value: info.powered ? 'yes' : 'no' },
         { label: 'Water', value: info.watered ? 'yes' : 'no' },
-        { label: 'Upkeep', value: `${isBridge ? BRIDGE_UPKEEP : ROAD_UPKEEP} a month` },
+        { label: 'Upkeep', value: `${(isBridge ? BRIDGE_UPKEEP : ROAD_UPKEEP) + (busStop === null ? 0 : BUS_STOP_UPKEEP)} a month` },
       ],
     };
   }
@@ -326,7 +338,7 @@ function groundText(info: TileInfo): Omit<TileText, 'note'> {
 export function tileText(info: TileInfo, milestone: number): TileText {
   const { building, structure } = info;
   const at = `Tile ${info.x}, ${info.y}`;
-  if (building === null) return { note: at, ...(structure === null ? groundText(info) : structureText(structure, milestone, info.parkRadius)) };
+  if (building === null) return { note: at, ...(structure === null ? groundText(info, milestone) : structureText(structure, milestone, info.parkRadius)) };
   // An abandoned building keeps its capacity, but nobody is in it.
   const people = `${formatNumber(building.abandoned ? 0 : building.capacity)} ${building.type === 'residential' ? 'residents' : 'jobs'}`;
   return { note: `${at}. ${people}`, ...buildingText(info, building, milestone) };

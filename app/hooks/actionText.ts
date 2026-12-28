@@ -2,6 +2,7 @@
 
 import type { ActionPlan, TickUpdate } from '@/game/engine';
 import { CENTRAL_STATION_RADIUS } from '@/game/core/downtown';
+import { BUS_JOIN, BUS_RIDE } from '@/game/core/buses';
 import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { LANDMARKS } from '@/game/core/landmarks';
 import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
@@ -69,6 +70,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
     case 'no-way': return 'Buildings, zoned land and other tracks close every way. Bulldoze a gap, or start elsewhere.';
     case 'one-station': return 'Drag from this station to another one.';
     case 'lone': return 'Drag from one Central Station to another.';
+    case 'no-road': return 'Put it on a road, not on a bridge.';
     case 'shore': return `A ${TOOL_INFO[tool].name.toLowerCase()} needs a straight shore, and open water from there to the edge of the map for its ships.`;
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
@@ -79,6 +81,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
       return `The ground cannot be made flat here${tool === Tool.ROAD ? '' : ': what stands beside it holds it, or it is too steep'}. Try a tile or two further on.`;
     case 'same':
       if (tool === Tool.RAIL) return 'There is track here already.';
+      if (tool === Tool.BUS_STOP) return 'There is a bus stop here already.';
       return tool === Tool.ROAD || tool === Tool.PARK ? `There is a ${tool} here already.` : `This land is already ${TOOL_INFO[tool].name.toLowerCase()}.`;
     case 'nothing': return 'There is nothing to bulldoze here.';
     case 'occupied': return 'Ground under roads, zones and buildings cannot be reshaped.';
@@ -89,7 +92,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
 const OFF_ROAD = 'No road touches it here.';
 
 /** What to say after an action that worked, or null. */
-export function afterText({ reason, takes, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand }: ActionPlan): string | null {
+export function afterText({ reason, takes, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand, bus }: ActionPlan): string | null {
   if (reason !== null) return null;
   // A drag had its strip for longer.
   const tap = tiles === 1;
@@ -98,6 +101,8 @@ export function afterText({ reason, takes, offRoad, tiles, groundCost, bridges, 
     ...(tap && leaves !== null ? [`You have ${formatNumber(leaves)} left, and no month adds to it yet.`] : []),
     ...(takes !== null ? [PARK_TAKES[takes]] : []),
     ...(offRoad ? [`${OFF_ROAD} It does nothing until one does.`] : []),
+    // It costs its upkeep all the same.
+    ...(bus?.more === 0 ? [busEffect(bus)] : []),
     ...(tap && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for the ground.`] : []),
     ...(tap && bridges > 0 ? [`A road over water is a bridge, for ${formatNumber(BRIDGE_COST)} a tile.`] : []),
     ...(tap && toWater.length > 0 ? [`${toWater.length} became water.`] : []),
@@ -118,7 +123,22 @@ function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
   if (!joins) return 'It joins no two stations yet.';
   if (more === 0) return 'No more people would take the train.';
   const one = more === 1;
-  return `${morePeople(more)} ${one ? 'leaves' : 'leave'} the roads and ${one ? 'pays' : 'pay'} ${formatNumber(more * FARE)}.`;
+  // Not "leave the roads": some of them took the bus before.
+  return `${morePeople(more)} ${one ? 'takes' : 'take'} the train and ${one ? 'pays' : 'pay'} ${formatNumber(more * FARE)} a month.`;
+}
+
+/** What a new stop does for the buses, or what is missing. */
+function busEffect({ kind, more }: NonNullable<ActionPlan['bus']>): string {
+  switch (kind) {
+    case 'first': return `It needs a second stop, ${BUS_RIDE} to ${BUS_JOIN} tiles along the road.`;
+    case 'far': return `No other stop within ${BUS_JOIN} tiles along the road.`;
+    case 'near': return `Too near the other stop: people walk less than ${BUS_RIDE} tiles.`;
+    case 'joined': {
+      if (more === 0) return 'No more people would take it. Try other homes or other jobs.';
+      const one = more === 1;
+      return `${morePeople(more)} ${one ? 'takes' : 'take'} the bus and ${one ? 'pays' : 'pay'} ${formatNumber(more * FARE)} a month.`;
+    }
+  }
 }
 
 /** What the line on the map means in Traffic (ReachRenderer), or why it does not help. */
@@ -180,7 +200,7 @@ function gainText({ buildings: { size }, served }: Reach): string {
 
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Reach | null): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, bridges, rail, station, sloped, offRoad, leaves } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, busStopsRemoved, bridges, rail, bus, station, sloped, offRoad, leaves } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
@@ -191,6 +211,7 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
     if (tool !== Tool.RAIL) return `${name} ${priceText(cost, upkeep, earth)}. Joined by rail, ${rail.more === 0 ? 'no more people' : morePeople(rail.more)} would take the train.`;
     return tiles === 1 && rail.more === 0 ? null : `${name}, ${count(tiles, 'tile')}, ${priceText(cost, upkeep * tiles)}. ${trackEffect(rail)}`;
   }
+  if (bus !== null) return `${name} ${priceText(cost, upkeep)}. ${busEffect(bus)}`;
   if (group === 'Terrain') {
     const changed = count(changes, 'tile'), shore = shoreText(plan);
     // One click changes tiles around the one it is on, so the price of one tile is not the price of a click.
@@ -201,10 +222,14 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
   const removed = removedText(removes);
   // Bulldoze takes no more than the treasury has.
   if (group === 'Bulldoze') {
-    // Beside what is dear, two lines at 390 px have less room for the track, and beside two kinds of it none.
+    // Beside what is dear, two lines at 390 px have less room for what lies on top, and beside two kinds of it none.
     const dear = dearNames(removes).length;
-    const tracks = tracksRemoved === 0 || dear > 1 ? '' : ` Removes ${count(tracksRemoved, 'tile')} of track.${dear === 0 ? ' What is under it stays.' : ''}`;
-    return removed + tracks === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tracks}`;
+    const layers = [...(tracksRemoved > 0 ? [`${count(tracksRemoved, 'tile')} of track`] : []), ...(busStopsRemoved > 0 ? [count(busStopsRemoved, 'bus stop')] : [])];
+    // Not all that is under the box: the other roads in it go.
+    const under = (tracksRemoved > 0 ? layers.length : busStopsRemoved) === 1 ? 'it' : 'them';
+    const stays = ` ${tracksRemoved > 0 ? 'What is' : 'The road'} under ${under} stays.`;
+    const tops = layers.length === 0 || dear > 1 ? '' : ` Removes ${listNames(layers)}.${dear === 0 ? stays : ''}`;
+    return removed + tops === '' ? null : `${name} costs ${formatNumber(Math.min(cost, money))}.${removed}${tops}`;
   }
   if (plan.takes !== null) return `${name} ${formatNumber(cost)}${earth}. ${PARK_TAKES[plan.takes]}${left}`;
   if (plan.output !== null) {
@@ -273,7 +298,8 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
     const warns = plan.offRoad || plan.leaves !== null || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0;
     if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
     // Holding a drag of Level over land that stays as it is, one asks why nothing shows. Amber, because its footprint is not red.
-    const idle = plan.tiles > 1 && (plan.reason === 'ground' || plan.reason === 'occupied');
+    // Stops are few and stand where a sign is easily missed, so one tells of itself.
+    const idle = (plan.tiles > 1 && (plan.reason === 'ground' || plan.reason === 'occupied')) || (tool === Tool.BUS_STOP && plan.reason === 'same');
     const refusal = plan.reason === null || (ONLY_AFTER_THE_CLICK.has(plan.reason) && !idle) ? null : refusalText(plan, lockedText);
     if (refusal !== null) return { tone: idle ? 'warn' : 'bad', text: `${name} ${refusal}` };
     if (plan.offRoad) return { tone: 'warn', text: `${name} ${priceText(cost(city), upkeep)}. ${OFF_ROAD}` };
@@ -283,13 +309,14 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
   return { tone: 'plain', text: `${name} ${description(city)}`, touchHint: touchHint(tool) };
 }
 
-/** A building that a tap places, and not a drag. */
-const isPlaced = (tool: Tool) => ['Buildings', 'Power', 'Ports'].includes(TOOL_INFO[tool].group) && tool !== Tool.PARK;
+/** What a tap places, and not a drag. */
+const isPlaced = (tool: Tool) => ['Buildings', 'Power', 'Transit'].includes(TOOL_INFO[tool].group) && tool !== Tool.PARK && tool !== Tool.RAIL;
 
 /** Two fingers move the map with every tool, but only where one finger builds is it hard to guess. */
 function touchHint(tool: Tool): string {
   const { group } = TOOL_INFO[tool];
-  // A lifted finger builds, so the look at what the place would give must come before.
+  // A lifted finger builds, so the look at what the place would give must come before. Beside who takes the bus, two lines at 390 px have no room for more.
+  if (tool === Tool.BUS_STOP) return 'Hold to look.';
   if (isPlaced(tool)) return 'Hold to look, slide away to cancel.';
   // With no pointer over the map, nothing else says before a tap that it changes the neighbours too.
   return `${group === 'Bulldoze' ? 'Drag clears a box. ' : group === 'Terrain' ? 'A tap changes up to 9 tiles. ' : ''}Two fingers move the map.`;

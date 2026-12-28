@@ -7,6 +7,7 @@ import { lotBboxOf } from './buildingFootprint';
 import type { Rect } from './buildingFootprint';
 import { doorOf } from './Building';
 import type { Building } from './Building';
+import { BUS_WALK, busNetworkAt, busSeats } from './buses';
 import { centralStations, isDowntown } from './downtown';
 import { workingAirports } from './airport';
 import { isNear, workingHarbours } from './harbour';
@@ -38,7 +39,7 @@ export interface Reach {
   readonly served: ReadonlySet<number>;
   /** Only of a central station and the Sky Tower; see stationLand. */
   readonly fresh?: readonly Cell[];
-  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone. */
+  /** Land that gets a line round it and no tint, because nothing on it gains by the plan alone. `gains` then has a tint and no line. */
   readonly around?: readonly Cell[];
   /** The same where homes lose land value to something that also does good: an airport, or a coal or nuclear plant. */
   readonly harmed?: readonly Cell[];
@@ -48,6 +49,16 @@ export interface Reach {
 export function walkTo(world: World, stations: readonly Structure[]): Reach {
   const around = [...world.getMap().iterateTiles()].filter(({ x, y }) => isDowntown({ iterStructures: () => stations }, x, y) && !isOpenWater(world, x, y));
   return { harms: false, gains: [], shared: [], buildings: new Set(), served: new Set(), around };
+}
+
+/** From where people walk to the bus stop on this road tile, standing or planned. What gains is the road that its buses take, or, while it is alone, where the stop that it needs can stand. */
+export function reachOfBusStop(world: World, { x, y }: Cell): Reach {
+  const width = world.getMap().getWidth();
+  const around = [...world.getMap().iterateTiles()].filter((cell) => Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) <= BUS_WALK && !isOpenWater(world, cell.x, cell.y));
+  const { others, ways } = busNetworkAt(world, x, y);
+  const roads = new Set(ways.flatMap(({ cells }) => cells));
+  const gains = others.length === 0 ? busSeats(world, x, y) : [...roads].map((cell) => ({ x: cell % width, y: Math.floor(cell / width) }));
+  return { harms: false, gains, shared: [], buildings: new Set(), served: new Set(), around };
 }
 
 /** The land that `own`, a central station or the Sky Tower, reaches: `fresh` where no other station does, so where traffic is not halved yet. */
@@ -180,6 +191,7 @@ export function reachOfWorkplaces(world: World, type: 'commercial' | 'industrial
 export function reachAt(world: World, { x, y }: Cell): Reach | null {
   const structure = world.getStructureMap().getStructureAt(x, y);
   if (structure !== null) return reachOfStructure(world, structure);
+  if (world.getBusStops().has(x, y)) return reachOfBusStop(world, { x, y });
   const building = world.getMap().getBuildings().getBuildingAt(x, y);
   if (building === null || building.type === 'residential') return null;
   const own = lotBboxOf(building.footprint);

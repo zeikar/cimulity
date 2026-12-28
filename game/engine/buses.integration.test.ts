@@ -8,6 +8,7 @@ import { TileType } from '../core/Tile';
 import { BUS_STOP_UPKEEP, DAYS_PER_MONTH, FARE, HAPPINESS_W_TRAFFIC } from '../core/World';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
+import { executeClick, planAction } from './CommandDispatcher';
 import { flatWorld, place, run, servicedTown } from './happinessTestTown';
 
 afterEach(() => {
@@ -118,9 +119,9 @@ describe('one more stop', () => {
       let [riders, index] = [0, world.getTrafficMap().getCongestionIndex()];
       for (let i = 0; i < 40; i++) {
         const [{ x, y }] = roads.splice(Math.floor(rand() * roads.length), 1);
-        const { kind, more } = busForecast(world, x, y);
+        const { kind, more } = planAction(Tool.BUS_STOP, { x, y }, { x, y }, world).bus!;
         kinds.add(kind);
-        stop(world, true, [x, y]);
+        executeClick(Tool.BUS_STOP, { x, y }, world);
         const now = world.getBuses().riders;
         expect(more).toBe(now - riders);
         expect(more).toBeGreaterThanOrEqual(0);

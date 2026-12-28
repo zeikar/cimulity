@@ -40,6 +40,7 @@ import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { ToolResult } from '../tools';
 import type { GameLoopTickInfo, SpeedMultiplier } from '../core/GameLoop';
 import { TILE_COLORS } from '../render/visuals/palette';
+import { BUS_STOP } from '../render/visuals/style/buildingColors';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { isSkyscraper } from '../core/Building';
@@ -89,6 +90,7 @@ const DRAG_PREVIEW_COLORS: Partial<Record<Tool, number>> = {
   [Tool.BOTANICAL_GARDEN]: TILE_COLORS['botanical_garden'],
   [Tool.SKY_TOWER]: TILE_COLORS['sky_tower'],
   [Tool.RAIL]: 0xc9c5ba,
+  [Tool.BUS_STOP]: BUS_STOP.sign,
 };
 
 function shapesLand(tool: Tool): boolean {
@@ -102,9 +104,9 @@ function findSkyscraper(world: World): TileCoord | null {
   return null;
 }
 
-/** The worst ground whose tiles the grid outlines with `tool` in hand: where it fits without work on the ground. Roads also go on even slopes, where Bulldoze has to follow them, and a track on any ground. */
+/** The worst ground whose tiles the grid outlines with `tool` in hand: where it fits without work on the ground. Roads also go on even slopes, where Bulldoze has to follow them, and a track on any ground; a bus stop goes on none but a road. */
 function gridFor(tool: Tool): GridGround | null {
-  if (tool === Tool.SELECT || tool === Tool.RAIL) return null;
+  if (tool === Tool.SELECT || tool === Tool.RAIL || tool === Tool.BUS_STOP) return null;
   if (tool === Tool.ROAD || tool === Tool.BULLDOZE) return 'slope';
   return shapesLand(tool) ? 'rest' : 'flat';
 }
@@ -195,6 +197,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
   [Tool.HARBOUR]: 'structure',
   [Tool.FERRY_TERMINAL]: 'structure',
   [Tool.AIRPORT]: 'structure',
+  [Tool.BUS_STOP]: 'structure',
   [Tool.BOTANICAL_GARDEN]: 'milestone',
   [Tool.SKY_TOWER]: 'milestone',
   [Tool.BULLDOZE]: 'demolish',
@@ -254,7 +257,10 @@ export interface TickUpdate {
   landmarkProgress: LandmarkProgress;
   /** People who take the train to work. */
   railRiders: number;
-  /** What they pay and what visitors spend for the next settled month; `monthlyIncome` is without either. */
+  /** People who take the bus to work, and the stops that stand. */
+  busRiders: number;
+  busStops: number;
+  /** What all riders pay and what visitors spend for the next settled month; `monthlyIncome` is without either. */
   monthlyFares: number;
   monthlyVisitorIncome: number;
   /** Both. */
@@ -267,7 +273,7 @@ export interface TickUpdate {
 }
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   const monthlyFares = world?.monthlyFares() ?? 0, monthlyVisitorIncome = world?.monthlyVisitorIncome() ?? 0;
@@ -285,6 +291,8 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     landmarks: landmarksIn(structures),
     landmarkProgress: world && milestone >= METROPOLIS ? landmarkProgress(world.getMap(), world.getStructureMap()) : NO_LANDMARK_PROGRESS,
     railRiders: world?.getRiders().riders ?? 0,
+    busRiders: world?.getBuses().riders ?? 0,
+    busStops: world?.getBusStops().count() ?? 0,
     monthlyFares,
     monthlyVisitorIncome,
     // Not asked for again, because that would look for the way of the ships twice.
@@ -445,6 +453,7 @@ export class GameSession {
     this.lastByKey.set(TOOL_KEYS[tool], tool);
     this.deckHold.forget();
     this.pixiApp?.setGrid(gridFor(tool));
+    this.pixiApp?.setStopMarks(tool === Tool.BUS_STOP);
     this.pointerHandler?.dropAction();
     this.clearPlan();
     // Tools differ in what they take of the drawing under the pointer (meantByDrawn): a still pointer must not keep the old target.
@@ -936,6 +945,7 @@ export class GameSession {
     // before PixiApp was constructed). Mirrors the pending speed/pause flush below.
     pixiApp.setDataView(this.pendingDataView);
     pixiApp.setGrid(gridFor(this.toolManager.getCurrentTool()));
+    pixiApp.setStopMarks(this.toolManager.getCurrentTool() === Tool.BUS_STOP);
 
     // Setup input handlers
     const pointerHandler = new PointerHandler(canvas, camera, {
@@ -967,7 +977,7 @@ export class GameSession {
       onDragPreview: (start, end) => this.showPlan(start, end),
       dragPans: () => {
         const tool = this.toolManager.getCurrentTool();
-        return tool === Tool.SELECT || (isStructureType(tool) && tool !== Tool.PARK);
+        return tool === Tool.SELECT || tool === Tool.BUS_STOP || (isStructureType(tool) && tool !== Tool.PARK);
       },
       pick: (point) => {
         const tool = this.toolManager.getCurrentTool();

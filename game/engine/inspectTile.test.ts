@@ -429,6 +429,34 @@ describe('inspectTile', () => {
     expect(hasRoom(6)).toBe(false);
   });
 
+  it('says of a bus stop how many others it is joined to, whether two of them are far enough apart for a bus, and who uses it', () => {
+    const world = makeWorld(24);
+    for (let x = 0; x < 24; x++) world.getMap().setTile(x, 5, createTile(x, 5, TileType.ROAD));
+    const at = (x: number) => inspectTile(world, { x, y: 5 })!.busStop;
+    const alone = { joined: 0, usable: false, riders: 0, slow: false };
+    expect(at(2)).toBeNull();
+    world.getBusStops().set(2, 5, true);
+    world.markTrafficDirty();
+    expect(at(2)).toEqual(alone);
+    world.getBusStops().set(5, 5, true);
+    expect(at(2)).toEqual({ ...alone, joined: 1 });
+    world.getBusStops().set(8, 5, true);
+    // The one in the middle is too near both to ride to, but it can be what joins them, and their bus calls there.
+    for (const x of [2, 5, 8]) expect(at(x)).toEqual({ ...alone, joined: 2, usable: true });
+    world.getBusStops().set(8, 5, false);
+    world.getBusStops().set(7, 5, true);
+    for (const x of [2, 5, 7]) expect(at(x)).toEqual({ ...alone, joined: 2 });
+    world.getBusStops().set(7, 5, false);
+    world.getBusStops().set(8, 5, true);
+
+    vi.spyOn(world, 'getBuses').mockReturnValue({ ...world.getBuses(), byStop: new Map([[5 * 24 + 8, 124]]) });
+    const traffic = new Uint8Array(24 * 24).fill(127);
+    vi.spyOn(world.getTrafficMap(), 'getUnrelieved').mockReturnValue(traffic);
+    expect(at(8)).toEqual({ ...alone, joined: 2, usable: true, riders: 124 });
+    traffic.fill(128);
+    expect(at(8)!.slow).toBe(true);
+  });
+
   it('reports capacity 300 and what the land allows for a built-out 3x2 lot at density tier 2', () => {
     const world = makeWorld();
     const footprint = footprintCells({ x: 1, y: 2, w: 3, h: 2 });

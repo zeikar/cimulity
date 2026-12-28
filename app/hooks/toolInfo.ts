@@ -7,13 +7,14 @@ import { NOISE_RADIUS } from '@/game/core/airport';
 import { HARBOUR_RADIUS } from '@/game/core/harbour';
 import { CENTRAL_STATION_RADIUS, SKY_TOWER_RADIUS } from '@/game/core/downtown';
 import type { LandmarkProgress } from '@/game/core/landmarks';
+import { BUS_JOIN, BUS_RIDE } from '@/game/core/buses';
 import { PEOPLE_PER_MW, plantHarmRadius, plantOutput } from '@/game/core/powerPlants';
 import type { PowerUse } from '@/game/core/powerPlants';
 import { METROPOLIS } from '@/game/core/milestones';
 import { isLandmark, isPowerPlant, isStructureType } from '@/game/core/StructureMap';
 import type { LandmarkType } from '@/game/core/StructureMap';
 import { MAX_ELEVATION } from '@/game/core/Terrain';
-import { BRIDGE_COST, BULLDOZE_COST, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
+import { BRIDGE_COST, BULLDOZE_COST, BUS_STOP_COST, BUS_STOP_UPKEEP, RAIL_COST, RAIL_UPKEEP, ROAD_COST, ROAD_UPKEEP, ZONE_COST, structureCost, structureUpkeep, terrainPrice } from '@/game/core/World';
 import { Tool } from '@/game/tools';
 
 /** How far a service covers enough for buildings beside a road to grow, in steps along it from its tile at the building; toolInfo.test.ts measures it. */
@@ -21,7 +22,7 @@ export function serviceReach(milestone: number): number {
   return milestone >= METROPOLIS ? 27 : 18;
 }
 
-export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Power' | 'Buildings' | 'Ports' | 'Terrain' | 'Bulldoze';
+export type ToolGroup = 'Select' | 'Road' | 'Zones' | 'Power' | 'Buildings' | 'Transit' | 'Terrain' | 'Bulldoze';
 
 /** What the city decides about its tools; TickUpdate has it. */
 export interface ToolCity {
@@ -101,7 +102,7 @@ function plant(tool: Tool, name: string, short: string, makes?: string): ToolInf
 }
 
 function port(tool: Tool, name: string, short: string, effect: string): ToolInfo {
-  return { ...building(tool, name, () => effect, () => 'Needs a straight shore that ships can reach.'), short, group: 'Ports' };
+  return { ...building(tool, name, () => effect, () => 'Needs a straight shore that ships can reach.'), short, group: 'Transit' };
 }
 
 function terrain(name: string, effect: string): ToolInfo {
@@ -121,13 +122,6 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     upkeep: ROAD_UPKEEP,
     description: () => `${ROAD_COST} a tile, ${BRIDGE_COST} over water. Drag a street; it carries power, water and services.`,
   },
-  [Tool.RAIL]: {
-    name: 'Rail',
-    group: 'Road',
-    cost: () => RAIL_COST,
-    upkeep: RAIL_UPKEEP,
-    description: () => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another, above roads, water and hills.`,
-  },
   [Tool.ZONE_RESIDENTIAL]: zone('Residential', 'People live here. Drag to fill a block.'),
   // Road, all three zones and Level fill two lines with the touch hint on a phone 390 px wide; one more word makes it three.
   [Tool.ZONE_COMMERCIAL]: zone('Commercial', `Jobs. Homes within ${WORKPLACE_RADIUS} tiles gain land value.`),
@@ -146,9 +140,24 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
   [Tool.CENTRAL_STATION]: { ...building(Tool.CENTRAL_STATION, 'Central Station', () => `Halves traffic within ${CENTRAL_STATION_RADIUS} tiles.`, () => 'Fully grown buildings there can grow denser.'), short: 'Station' },
   [Tool.BOTANICAL_GARDEN]: { ...building(Tool.BOTANICAL_GARDEN, 'Botanical Garden', () => `Parks then reach ${GARDEN_PARK_RADIUS} tiles instead of ${PARK_RADIUS}.`), short: 'Garden' },
   [Tool.SKY_TOWER]: building(Tool.SKY_TOWER, 'Sky Tower', () => `Buildings within ${SKY_TOWER_RADIUS} tiles can grow denser.`),
+  [Tool.BUS_STOP]: {
+    name: 'Bus Stop',
+    short: 'Bus',
+    group: 'Transit',
+    cost: () => BUS_STOP_COST,
+    upkeep: BUS_STOP_UPKEEP,
+    description: () => `${priceText(BUS_STOP_COST, BUS_STOP_UPKEEP)}. One near homes, one near jobs, ${BUS_RIDE} to ${BUS_JOIN} tiles apart by road.`,
+  },
+  [Tool.RAIL]: {
+    name: 'Rail',
+    group: 'Transit',
+    cost: () => RAIL_COST,
+    upkeep: RAIL_UPKEEP,
+    description: () => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another, above roads, water and hills.`,
+  },
   [Tool.HARBOUR]: port(Tool.HARBOUR, 'Harbour', 'Harbour', `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`),
   [Tool.FERRY_TERMINAL]: port(Tool.FERRY_TERMINAL, 'Ferry Terminal', 'Ferry', `Brings visitors to shops within ${HARBOUR_RADIUS} tiles.`),
-  [Tool.AIRPORT]: { ...building(Tool.AIRPORT, 'Airport', () => 'Lets shops in the whole city grow denser.', () => `Homes within ${NOISE_RADIUS} tiles lose land value.`), group: 'Ports' },
+  [Tool.AIRPORT]: { ...building(Tool.AIRPORT, 'Airport', () => 'Lets shops in the whole city grow denser.', () => `Homes within ${NOISE_RADIUS} tiles lose land value.`), group: 'Transit' },
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
   [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),

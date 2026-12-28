@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_COLORS, TRAFFIC_RAMP, greyGround } from './dataViewColors';
 import { Container, Polygon, type Graphics } from 'pixi.js';
 import type { VertexWrite } from '../core/Terrain';
+import { TileLayer } from '../core/TileLayer';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { ARROW, HOVER_COLOR, PREVIEW_OUTLINE, SELECTED_COLOR, SelectionRenderer } from './SelectionRenderer';
 import { Turn, type Direction } from './turn';
@@ -10,6 +11,7 @@ import { contrast, GROUND, groundOf, over } from './groundTestColors';
 import { BRIGHTEST, DARKEST } from './visuals/lighting';
 import { WATER_COLOR } from './visuals/palette';
 import { shadeColor } from './visuals/polygon/cubePalette';
+import { BUS_STOP } from './visuals/style/buildingColors';
 
 describe('SelectionRenderer', () => {
   it('has stripes over refused tiles and a line of their colour round them, so that nobody needs to see the red', () => {
@@ -29,6 +31,27 @@ describe('SelectionRenderer', () => {
     // What the action would tear down has only the line: it is not refused.
     expect(dark([], [{ x: 2, y: 1 }])).toEqual([0, 1]);
     expect(dark([{ x: 2, y: 1 }], [{ x: 2, y: 1 }, { x: 3, y: 1 }])).toEqual([stripes, 1]);
+    renderer.destroy();
+  });
+
+  it('marks the bus stops that stand while it has them, and follows each one that comes or goes', () => {
+    const container = new Container();
+    const renderer = new SelectionRenderer(container);
+    const stops = new TileLayer(5, 4);
+    const marks = () => {
+      renderer.setStops(stops);
+      return (container.children as Graphics[]).flatMap(({ context }) => context?.instructions ?? [])
+        .filter(({ action, data }) => action === 'fill' && data.style.color === BUS_STOP.sign).length;
+    };
+    expect(marks()).toBe(0);
+    stops.set(1, 1, true);
+    stops.set(3, 2, true);
+    expect(marks()).toBe(2);
+    stops.set(1, 1, false);
+    expect(marks()).toBe(1);
+    renderer.setStops(null);
+    expect((container.children as Graphics[]).flatMap(({ context }) => context?.instructions ?? [])).toEqual([]);
+    expect(marks()).toBe(1);
     renderer.destroy();
   });
 });

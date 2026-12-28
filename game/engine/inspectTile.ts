@@ -17,6 +17,7 @@
 import { bridgeSpans, type LongBridge } from '../core/bridgeSpans';
 import { buildingUpkeep, type World } from '../core/World';
 import { buildingTax } from '../core/taxes';
+import { busNetworkAt } from '../core/buses';
 import type { TileCoord } from '../types/coordinates';
 import { TileType, isZoneType } from '../core/Tile';
 import { doorOf } from '../core/Building';
@@ -150,6 +151,17 @@ export interface TileInfo {
     /** Null for everything but a ferry terminal that works: what its visitors spend a month. */
     readonly visitors: number | null;
   } | null;
+  /** Null without a bus stop on this tile. */
+  readonly busStop: {
+    /** The other stops of its network. */
+    readonly joined: number;
+    /** Its network has two stops far enough apart to ride between. */
+    readonly usable: boolean;
+    /** Who gets on or off here to go to work. */
+    readonly riders: number;
+    /** The road here would be half full if nobody rode, so fewer take the bus. */
+    readonly slow: boolean;
+  } | null;
   /** Null without a track over this tile. */
   readonly rail: {
     /** Its line has two or more stations. */
@@ -238,6 +250,13 @@ function hasTrains(world: World, { x, y }: TileCoord): boolean {
   return lines.some(({ tiles, stops }) => stops.length > 1 && tiles.includes(y * rails.width + x));
 }
 
+function busStopInfo(world: World, { x, y }: TileCoord): TileInfo['busStop'] {
+  if (!world.getBusStops().has(x, y)) return null;
+  const { others, runs } = busNetworkAt(world, x, y);
+  const cell = y * world.getMap().getWidth() + x;
+  return { joined: others.length, usable: runs, riders: world.getBuses().byStop.get(cell) ?? 0, slow: world.getTrafficMap().getUnrelieved()[cell] >= 128 };
+}
+
 /**
  * Snapshot the inspectable state of a single tile. Returns null for
  * out-of-bounds coordinates (no tile exists there).
@@ -303,6 +322,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
     structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? hasShips(world, structure, seaLanes(world)) : null, visitors: visitorsOf(world, structure) } : null,
+    busStop: busStopInfo(world, coord),
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,
   };
 }

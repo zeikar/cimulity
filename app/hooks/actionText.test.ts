@@ -17,7 +17,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, bridges: 0, rail: null, station: null, reason: null, yard: null, takes: null, offRoad: false, output: null, visitors: null, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, busStopsRemoved: 0, bridges: 0, rail: null, bus: null, station: null, reason: null, yard: null, takes: null, offRoad: false, output: null, visitors: null, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -163,11 +163,11 @@ describe('stripText', () => {
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
     [plan(Tool.BULLDOZE, { cost: 2, tracksRemoved: 1 }), 'Bulldoze costs 2. Removes 1 tile of track. What is under it stays.'],
     [plan(Tool.BULLDOZE, { tiles: 40, changes: 15, cost: 30, removes: ['police_station'], tracksRemoved: 13 }), 'Bulldoze costs 30. Removes Police. Removes 13 tiles of track. What is under it stays.'],
-    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 620 more people leave the roads and pay 1,860.'],
-    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 1, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 1 more person leaves the roads and pays 3.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 620, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 620 more people take the train and pay 1,860 a month.'],
+    [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 1, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. 1 more person takes the train and pays 3 a month.'],
     [plan(Tool.RAIL, { tiles: 13, changes: 13, cost: 6500, rail: { more: 0, joins: true } }), 'Rail, 13 tiles, 6,500, then 195 a month. No more people would take the train.'],
     [plan(Tool.RAIL, { tiles: 5, changes: 5, cost: 2500, rail: { more: 0, joins: false } }), 'Rail, 5 tiles, 2,500, then 75 a month. It joins no two stations yet.'],
-    [plan(Tool.RAIL, { cost: 500, rail: { more: 40, joins: true } }), 'Rail, 1 tile, 500, then 15 a month. 40 more people leave the roads and pay 120.'],
+    [plan(Tool.RAIL, { cost: 500, rail: { more: 40, joins: true } }), 'Rail, 1 tile, 500, then 15 a month. 40 more people take the train and pay 120 a month.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 640, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 640 more people would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 1, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, 1 more person would take the train.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
@@ -235,9 +235,11 @@ describe('stripText', () => {
 
   it('keeps within two lines of a phone what a box over the whole city takes', () => {
     const homes = Array<'residential'>(1200).fill('residential'), stations = Array<'central_station'>(12).fill('central_station');
-    for (const [landmarks, tracksRemoved] of [[['botanical_garden', 'sky_tower'], 0], [['botanical_garden', 'sky_tower'], 200], [[], 200]] as const) {
-      const text = strip(plan(Tool.BULLDOZE, { tiles: 4096, changes: 4000, cost: 8000, money: 1_000_000, removes: [...homes, ...landmarks, ...stations], tracksRemoved }))!.text;
-      expect(text.length, text).toBeLessThanOrEqual(119);
+    for (const [dear, tracksRemoved] of [[['botanical_garden', 'sky_tower', ...stations], 0], [['botanical_garden', 'sky_tower', ...stations], 200], [stations, 200], [['botanical_garden'], 200], [[], 200]] as const) {
+      for (const busStopsRemoved of [0, 120]) {
+        const text = strip(plan(Tool.BULLDOZE, { tiles: 4096, changes: 4000, cost: 8000, money: 1_000_000, removes: [...homes, ...dear], tracksRemoved, busStopsRemoved }))!.text;
+        expect(text.length, text).toBeLessThanOrEqual(119);
+      }
     }
   });
 
@@ -437,6 +439,55 @@ describe('stripText', () => {
   });
 });
 
+describe('a bus stop', () => {
+  const says = (fields: Partial<ActionPlan>) => strip(plan(Tool.BUS_STOP, { cost: 500, ...fields }));
+  const PRICE = 'Bus Stop 500, then 100 a month.';
+
+  it('says who takes the bus, before the pointer is on the map', () => {
+    expect(stripText(Tool.BUS_STOP, NEW, null, null)).toEqual({ tone: 'plain', text: `${PRICE} One near homes, one near jobs, 6 to 12 tiles apart by road.`, touchHint: 'Hold to look.' });
+    expect(stripText(Tool.BUS_STOP, { ...NEW, money: 400 }, null, null)).toEqual({ tone: 'warn', text: `${PRICE} You have 400.` });
+    expect(stripText(Tool.BUS_STOP, NEW, null, 'Bus Stop unlocks at Town, after Village.')).toEqual({ tone: 'warn', text: 'Bus Stop unlocks at Town, after Village. Costs 500, then 100 a month.' });
+  });
+
+  it.each<[NonNullable<ActionPlan['bus']>, string]>([
+    [{ kind: 'first', more: 0 }, 'It needs a second stop, 6 to 12 tiles along the road.'],
+    [{ kind: 'far', more: 0 }, 'No other stop within 12 tiles along the road.'],
+    [{ kind: 'near', more: 0 }, 'Too near the other stop: people walk less than 6 tiles.'],
+    [{ kind: 'joined', more: 62 }, '62 more people take the bus and pay 186 a month.'],
+    [{ kind: 'joined', more: 1234 }, '1,234 more people take the bus and pay 3,702 a month.'],
+    [{ kind: 'joined', more: 1 }, '1 more person takes the bus and pays 3 a month.'],
+    [{ kind: 'joined', more: 0 }, 'No more people would take it. Try other homes or other jobs.'],
+  ])('says what the place would bring or lacks: %j', (bus, text) => {
+    expect(says({ bus })).toEqual({ tone: 'plain', text: `${PRICE} ${text}` });
+    expect(says({ bus })!.text.length).toBeLessThanOrEqual(119);
+  });
+
+  it('says after a tap what a stop lacks that brings nobody, for a finger that saw no strip before', () => {
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'first', more: 0 } }))).toBe('It needs a second stop, 6 to 12 tiles along the road.');
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'far', more: 0 } }))).toBe('No other stop within 12 tiles along the road.');
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 0 } }))).toBe('No more people would take it. Try other homes or other jobs.');
+    expect(afterText(plan(Tool.BUS_STOP, { bus: { kind: 'joined', more: 62 } }))).toBeNull();
+  });
+
+  it('says why it cannot stand there: at once in red, or in amber where one stands, whose road is not red', () => {
+    expect(says({ reason: 'no-road', changes: 0 })).toEqual({ tone: 'bad', text: 'Bus Stop Put it on a road, not on a bridge.' });
+    expect(says({ reason: 'money', money: 40 })).toEqual({ tone: 'bad', text: 'Bus Stop Not enough money: this costs 500, you have 40.' });
+    const same = plan(Tool.BUS_STOP, { reason: 'same', changes: 0 });
+    expect(refusalText(same, null)).toBe('There is a bus stop here already.');
+    expect(strip(same)).toEqual({ tone: 'warn', text: 'Bus Stop There is a bus stop here already.' });
+  });
+
+  it.each<[Partial<ActionPlan>, string]>([
+    [{ busStopsRemoved: 1 }, 'Removes 1 bus stop. The road under it stays.'],
+    [{ busStopsRemoved: 3 }, 'Removes 3 bus stops. The road under them stays.'],
+    [{ busStopsRemoved: 3, tracksRemoved: 1 }, 'Removes 1 tile of track and 3 bus stops. What is under them stays.'],
+    [{ busStopsRemoved: 1, removes: ['residential'] }, 'Removes 1 residential building. Removes 1 bus stop. The road under it stays.'],
+    [{ tracksRemoved: 2 }, 'Removes 2 tiles of track. What is under it stays.'],
+  ])('says what Bulldoze takes: %j', (fields, text) => {
+    expect(strip(plan(Tool.BULLDOZE, { tiles: 9, changes: 4, cost: 8, ...fields }))).toEqual({ tone: 'plain', text: `Bulldoze costs 8. ${text}` });
+  });
+});
+
 describe('a ferry terminal over the map', () => {
   const text = (fields: Partial<ActionPlan>) => strip(plan(Tool.FERRY_TERMINAL, { cost: 15_000, money: 100_000, visitors: 0, ...fields }))?.text;
 
@@ -454,7 +505,7 @@ describe('touch hint', () => {
   const hint = (tool: Tool) => stripText(tool, NEW, null, null)?.touchHint;
 
   it('names the two-finger move for the tools that build by dragging, and for the others how to look before the finger builds', () => {
-    for (const tool of TOOLS) expect(hint(tool), tool).toMatch(isStructureType(tool) && tool !== Tool.PARK ? /^Hold to look, slide away to cancel\.$/ : /Two fingers move the map\.$/);
+    for (const tool of TOOLS) expect(hint(tool), tool).toMatch(tool === Tool.BUS_STOP ? /^Hold to look\.$/ : isStructureType(tool) && tool !== Tool.PARK ? /^Hold to look, slide away to cancel\.$/ : /Two fingers move the map\.$/);
     expect(hint(Tool.ROAD)).toBe('Two fingers move the map.');
     expect(hint(Tool.TERRAIN_UP)).toBe('A tap changes up to 9 tiles. Two fingers move the map.');
     expect(hint(Tool.BULLDOZE)).toBe('Drag clears a box. Two fingers move the map.');
@@ -462,7 +513,7 @@ describe('touch hint', () => {
 
   it('of a building fits two lines of a phone, because it takes the place of the last sentence', () => {
     const rich = { ...NEW, centralStations: 4, milestone: 4, money: 10_000_000 };
-    for (const tool of TOOLS.filter((tool) => isStructureType(tool))) {
+    for (const tool of TOOLS.filter((tool) => isStructureType(tool) || tool === Tool.BUS_STOP)) {
       const { text, touchHint } = stripText(tool, rich, null, null)!;
       expect(`${text} ${touchHint}`.length, tool).toBeLessThanOrEqual(119);
     }

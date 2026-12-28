@@ -9,6 +9,7 @@
  * `PlaceStructureCommand` — place a structure anchored at (x, y)
  * `RemoveStructureCommand`— atomically remove a structure by id
  * `TrackCommand`          — lay or remove the track over one tile
+ * `BusStopCommand`        — place or remove the bus stop on one road tile
  * `ToolCommand`           — discriminated union of the above
  */
 
@@ -66,4 +67,12 @@ export interface TrackCommand {
   readonly on: boolean;
 }
 
-export type ToolCommand = TileWriteCommand | VertexEditCommand | PlaceStructureCommand | RemoveStructureCommand | TrackCommand;
+/** The road below stays a road. */
+export interface BusStopCommand {
+  readonly kind: 'bus-stop';
+  readonly x: number;
+  readonly y: number;
+  readonly on: boolean;
+}
+
+export type ToolCommand = TileWriteCommand | VertexEditCommand | PlaceStructureCommand | RemoveStructureCommand | TrackCommand | BusStopCommand;

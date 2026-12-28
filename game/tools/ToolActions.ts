@@ -16,7 +16,8 @@ import type { ToolCommand } from './ToolCommand';
 import type { HarbourType, StructureType } from '../core/StructureMap';
 import { isHarbour, isLandmark, isStructureType, landmarksIn, structureFootprintSize } from '../core/StructureMap';
 import { landmarkProgress, landmarkReady } from '../core/landmarks';
-import { requiredMilestone } from '../core/milestones';
+import { BUS_FROM, requiredMilestone } from '../core/milestones';
+import { canCarryStop } from '../core/buses';
 import { harbourPlaces, harbourWay, quays, seaLanes } from '../core/harbour';
 import { gradeBuilding, gradeRoad, gradeLand, isStructuredCell } from './grading';
 
@@ -50,7 +51,7 @@ const isQuay = (world: World, x: number, y: number) => world.isWater(x, y) && qu
 type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
 
 /** Why a tile cannot take what the tool would put there. */
-export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | 'shore' | TrackRefusal;
+export type Refusal = 'locked' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | 'shore' | 'no-road' | TrackRefusal;
 /** Only trackWay (RailTool.ts) gives these: no way for a track, and not one tile, is refused. */
 type TrackRefusal = 'branch' | 'no-way' | 'one-station' | 'lone';
 
@@ -82,6 +83,12 @@ function classifyZoneTile(
   return world.isWater(x, y) ? 'water' : 'emit';
 }
 
+function classifyBusStop(world: World, x: number, y: number): PlaceClassification {
+  if (world.getMilestone() < BUS_FROM) return 'locked';
+  if (!canCarryStop(world.getMap(), (cx, cy) => world.isWater(cx, cy), x, y)) return 'no-road';
+  return world.getBusStops().has(x, y) ? 'skip' : 'emit';
+}
+
 const ZONE_TILE: Partial<Record<Tool, ZoneTileType>> = {
   [Tool.ZONE_RESIDENTIAL]: TileType.ZONE_RESIDENTIAL,
   [Tool.ZONE_COMMERCIAL]: TileType.ZONE_COMMERCIAL,
@@ -94,6 +101,7 @@ function classifyTile(tool: Tool, world: World, x: number, y: number, alone: boo
   const zoneType = ZONE_TILE[tool];
   if (zoneType) return classifyZoneTile(world, x, y, zoneType);
   if (isStructureType(tool)) return classifyStructurePlacement(world, x, y, tool, alone);
+  if (tool === Tool.BUS_STOP) return classifyBusStop(world, x, y);
   return 'emit';
 }
 
@@ -216,6 +224,8 @@ export function buildToolCommands(
   switch (tool) {
     case Tool.RAIL:
       return tiles.map(({ x, y }) => ({ kind: 'track', x, y, on: true }));
+    case Tool.BUS_STOP:
+      return tiles.filter(({ x, y }) => classifyBusStop(world, x, y) === 'emit').map(({ x, y }) => ({ kind: 'bus-stop', x, y, on: true }));
     case Tool.BULLDOZE:
       return buildBulldozeCommands(tiles, world);
     case Tool.TERRAIN_UP:
@@ -251,7 +261,7 @@ function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], worl
  * untouched. A bulldoze on any cell of a power plant or water tower emits one
  * `remove-structure` per structure in the batch — cost is charged once per
  * structure regardless of how many of its cells the bulldoze path overlaps.
- * On a tile with a track only the track goes; what is below it takes another bulldoze.
+ * Each bulldoze takes one thing from a tile, from the top: a track, then a bus stop, then what is below.
  */
 function buildBulldozeCommands(tiles: TileCoord[], world: World): ToolCommand[] {
   const map = world.getMap();
@@ -266,6 +276,10 @@ function buildBulldozeCommands(tiles: TileCoord[], world: World): ToolCommand[] 
 
     if (world.getRails().has(x, y)) {
       commands.push({ kind: 'track', x, y, on: false });
+      continue;
+    }
+    if (world.getBusStops().has(x, y)) {
+      commands.push({ kind: 'bus-stop', x, y, on: false });
       continue;
     }
 

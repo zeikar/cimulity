@@ -1,5 +1,5 @@
 /**
- * Marks on the ground: the hovered and the selected tile, the place that `Show` went to, and what a tool would do.
+ * Marks on the ground: the hovered and the selected tile, the place that `Show` went to, the bus stops while one is in hand, and what a tool would do.
  * It is given tiles of core and turns them when it draws, so a mark stays on its ground whatever side the city is seen from.
  * A building is marked by BuildingOutline instead.
  */
@@ -8,6 +8,7 @@ import { Container, Graphics } from 'pixi.js';
 import { projectTileCornerScreen, tileToScreenWithHeight } from './IsoTransform';
 import { ELEVATION_HEIGHT, roadHeight, tilesTouching, tileVertices } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
+import type { TileLayer } from '../core/TileLayer';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { PlannedBuildings } from './structureLook';
 import type { CornerHeights } from './terrain/tileCornerHeights';
@@ -17,6 +18,7 @@ import { NOT_TURNED, type Turn } from './turn';
 import { WATER_COLOR } from './visuals/palette';
 import { planDiamondShading } from './visuals/polygon/diamondShading';
 import { shadeColor } from './visuals/polygon/cubePalette';
+import { BUS_STOP } from './visuals/style/buildingColors';
 
 export const REJECT_COLOR = 0xff3b30;
 const MARK_COLOR = 0xffd23f;
@@ -80,6 +82,7 @@ export class SelectionRenderer {
   private hoverGraphics: Graphics;
   private selectedGraphics: Graphics;
   private markedGraphics: Graphics;
+  private readonly stopGraphics = new Graphics();
   private dragPreviewGraphics: Graphics;
   /** Between the previewed area and the arrows, which must not lie behind a wall. */
   readonly ghostLayer = new Container();
@@ -87,6 +90,8 @@ export class SelectionRenderer {
   private currentHover: TileCoord | null = null;
   private currentSelected: TileCoord | null = null;
   private currentMarked: ReadonlyArray<TileCoord> = [];
+  private stops: TileLayer | null = null;
+  private stopRevision = -1;
   private currentDragPreview = NO_PREVIEW;
   /** Latest corner-heights callback injected by refreshIfDirty. Until the first call all ground is at height 0. */
   private getCorners: (x: number, y: number) => CornerHeights = () => ({ topH: 0, rightH: 0, bottomH: 0, leftH: 0 });
@@ -109,7 +114,7 @@ export class SelectionRenderer {
     this.dragPreviewGraphics = new Graphics();
     this.arrowGraphics = new Graphics();
 
-    this.container.addChild(this.markedGraphics);
+    this.container.addChild(this.stopGraphics, this.markedGraphics);
     this.container.addChild(this.selectedGraphics);
     this.container.addChild(this.dragPreviewGraphics, this.ghostLayer, this.arrowGraphics); // Drag preview below hover
     this.container.addChild(this.hoverGraphics); // Hover on top
@@ -136,6 +141,13 @@ export class SelectionRenderer {
   setMarked(cells: ReadonlyArray<TileCoord>): void {
     this.currentMarked = cells;
     this.renderMarked();
+  }
+
+  /** Mark every bus stop, none for null: in a dense city most of them stand behind buildings. Call it in every frame. */
+  setStops(stops: TileLayer | null): void {
+    if (stops === this.stops && stops?.revision === this.stopRevision) return;
+    this.stops = stops;
+    this.renderStops();
   }
 
   getMarked(): ReadonlyArray<TileCoord> {
@@ -170,6 +182,7 @@ export class SelectionRenderer {
    * Bypasses equality guards — for what refreshIfDirty watches.
    */
   forceRedraw(): void {
+    this.renderStops();
     this.renderMarked();
     this.renderSelected();
     this.renderDragPreview();
@@ -245,6 +258,16 @@ export class SelectionRenderer {
     const marked = this.shown(this.currentMarked);
     for (const tile of marked) this.markedGraphics.poly(this.cornerPointsFor(tile)).fill({ color: MARK_COLOR, alpha: 0.6 });
     this.drawOutline(this.markedGraphics, marked, [{ color: OUTLINE_EDGE.color, width: 8, alpha: 0.85 }, { color: MARK_COLOR, width: 4, alpha: 1 }]);
+  }
+
+  private renderStops(): void {
+    this.stopGraphics.clear();
+    if (this.stops === null) return;
+    this.stopRevision = this.stops.revision;
+    const { width } = this.stops;
+    const tiles = this.shown(this.stops.cells().map((cell) => ({ x: cell % width, y: Math.floor(cell / width) })));
+    for (const tile of tiles) this.stopGraphics.poly(this.cornerPointsFor(tile)).fill({ color: BUS_STOP.sign, alpha: 0.7 });
+    this.drawOutline(this.stopGraphics, tiles, [{ ...OUTLINE_EDGE, width: 6, alpha: 0.85 }, { color: BUS_STOP.sign, width: 3, alpha: 1 }]);
   }
 
   private renderDragPreview(): void {
@@ -378,6 +401,7 @@ export class SelectionRenderer {
     this.hoverGraphics.destroy();
     this.selectedGraphics.destroy();
     this.markedGraphics.destroy();
+    this.stopGraphics.destroy();
     this.dragPreviewGraphics.destroy();
     this.ghostLayer.destroy();
     this.arrowGraphics.destroy();

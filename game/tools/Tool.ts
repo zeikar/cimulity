@@ -26,6 +26,7 @@ export enum Tool {
   AIRPORT = 'airport',
   BOTANICAL_GARDEN = 'botanical_garden',
   SKY_TOWER = 'sky_tower',
+  BUS_STOP = 'bus_stop',
   RAIL = 'rail',
   TERRAIN_UP = 'terrain_up',
   TERRAIN_DOWN = 'terrain_down',

@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { doorOf, type Building } from '../core/Building';
+import { busForecast } from '../core/buses';
 import { isDowntown } from '../core/downtown';
 import * as landmarks from '../core/landmarks';
 import { reachAt, reachOfStructure, stationLand } from '../core/reach';
@@ -398,6 +399,52 @@ describe('a track', () => {
     expect(planned(world, Tool.RAIL, open, { x: 12, y: 14 })).toBeNull();
     place(world, Tool.PARK, 4, 5);
     expect(planned(world, Tool.RAIL, { x: 4, y: 5 })).toBeNull();
+  });
+});
+
+describe('a bus stop', () => {
+  /** An L of road, with water beside it. */
+  function road(): World {
+    const world = flatWorld();
+    world.setMilestone(CITY);
+    world.setMoney(1_000_000);
+    for (const [vx, vy] of [[6, 2], [7, 2], [6, 3], [7, 3]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
+    executeDrag(Tool.ROAD, { x: 2, y: 5 }, { x: 20, y: 5 }, world);
+    executeDrag(Tool.ROAD, { x: 20, y: 6 }, { x: 20, y: 16 }, world);
+    return world;
+  }
+  const walk = (world: World, at: TileCoord) => keys(tilesWhere(world, (x, y) => Math.max(Math.abs(x - at.x), Math.abs(y - at.y)) <= 4 && !world.isWater(x, y)));
+  const along = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ x: from + i, y: 5 }));
+
+  it('has a line round the land one walks from, and tints the road its buses take, or, while it is alone, where the next stop can stand, planned and standing', () => {
+    const world = road();
+    const [west, middle, east, far] = [{ x: 3, y: 5 }, { x: 10, y: 5 }, { x: 18, y: 5 }, { x: 20, y: 16 }];
+    const alone = planned(world, Tool.BUS_STOP, west)!;
+    expect(keys(alone.around!)).toEqual(walk(world, west));
+    expect(keys(alone.around!)).not.toContain('6,2');
+    expect(alone).toEqual({ harms: false, gains: along(9, 15), shared: [], buildings: new Set(), served: new Set(), around: alone.around });
+    place(world, Tool.BUS_STOP, west.x, west.y);
+    // 13 steps from the nearest one, so a network of its own.
+    place(world, Tool.BUS_STOP, far.x, far.y);
+    const second = planned(world, Tool.BUS_STOP, middle)!;
+    expect(keys(second.gains)).toEqual(keys(along(3, 10)));
+    place(world, Tool.BUS_STOP, middle.x, middle.y);
+    expect(reachAt(world, middle)).toEqual(second);
+    expect(keys(reachAt(world, west)!.gains)).toEqual(keys(second.gains));
+    // Round the corner: 6 tiles away at least, and 12 steps at most.
+    expect(keys(reachAt(world, far)!.gains)).toEqual(keys([...along(19, 20), ...Array.from({ length: 5 }, (_, i) => ({ x: 20, y: 6 + i }))]));
+    expect(reachAt(world, far)!.gains.every(({ x, y }) => ['near', 'far'].every((kind) => busForecast(world, x, y).kind !== kind))).toBe(true);
+    // The whole network, not only the ways from here.
+    const third = planned(world, Tool.BUS_STOP, east)!;
+    expect(keys(third.gains)).toEqual(keys(along(3, 18)));
+  });
+
+  it('shows none where no stop can be, and still one where the money is short', () => {
+    const world = road();
+    expect(planned(world, Tool.BUS_STOP, { x: 3, y: 8 })).toBeNull();
+    world.setMoney(0);
+    expect(planned(world, Tool.BUS_STOP, { x: 3, y: 5 })!.around!.length).toBeGreaterThan(0);
+    expect(reachAt(world, { x: 3, y: 5 })).toBeNull();
   });
 });
 

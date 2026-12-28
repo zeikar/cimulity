@@ -147,6 +147,8 @@ export const STATION = { wall: 0xeebf8b, roof: 0x7fb9ba, roofGlass: 0xb4dfe6, tr
 export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail: 0xf0eeee, buffer: 0xe25a45, post: 0x5a4f58 } as const;
 /** Long bridges: the green of old iron, white concrete, and cream towers with a coral head. Never red all over, like a famous real one. */
 export const BRIDGE_STEEL = { truss: 0x6f9f8e, pylon: 0xf6f0e4, stay: 0xfdf8ee, tower: 0xfcebcf, cap: 0xf59683, cable: 0xf9ead0, pier: 0xd9d0c2 } as const;
+/** A shelter on the pavement, and the round sign beside it. */
+export const BUS_STOP = { sign: 0xf6bf4a, roof: 0xfcf8f1, glass: 0xbfe0ea, post: 0x5a4f58 } as const;
 export const TRAIN = { body: 0xfcf8f1, roof: 0xdde0e2, band: 0xe8604c, window: 0x54708f } as const;
 
 // ---- conditions ----

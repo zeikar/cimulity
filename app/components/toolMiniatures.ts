@@ -12,7 +12,7 @@ import { bladeShapes } from '@/game/render/visuals/polygon/plantBuildings';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  AIRPORT, CIVIC_WINDOWS, FERRY, FIRE, FUSION, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
+  AIRPORT, BUS_STOP, CIVIC_WINDOWS, FERRY, FIRE, FUSION, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
   NUCLEAR, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
   STATION, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
@@ -89,6 +89,18 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     k.box(rect(0, 0.24, 1, 0.76), 18, 6, RAIL.concrete, RAIL.bed);
     for (let x = 0.06; x < 0.95; x += 0.17) k.flat(rect(x, 0.29, x + 0.07, 0.71), 24, RAIL.sleeper);
     for (const y of [0.4, 0.6]) k.line([fracToLocal(0, y, 24), fracToLocal(1, y, 24)], RAIL.rail, 2.2);
+  },
+  [Tool.BUS_STOP](k) {
+    const P = fracToLocal, { sign: yellow, roof, glass, post } = BUS_STOP;
+    ground(k, PAVING);
+    k.flat(rect(0, 0.7, 1, 1), 0, ROAD.asphalt);
+    k.poly([P(0.08, 0.2, 0), P(0.68, 0.2, 0), P(0.68, 0.2, 26), P(0.08, 0.2, 26)], glass, true);
+    k.prop(rect(0.16, 0.28, 0.6, 0.4), 4, 3, post, post);
+    for (const x of [0.1, 0.66]) k.line([P(x, 0.54, 0), P(x, 0.54, 26)], post, 3);
+    k.box(rect(0.04, 0.14, 0.72, 0.6), 25, 5, roof, roof);
+    k.line([P(0.9, 0.58, 0), P(0.9, 0.58, 40)], post, 3);
+    const middle = P(0.9, 0.58, 40);
+    for (const [r, color] of [[9, DARK_INK], [7.8, yellow]] as const) k.poly(circle(r, 16).map(([dx, dy]) => at(middle.x + dx, middle.y + dy)), color);
   },
   [Tool.ZONE_RESIDENTIAL](k) {
     ground(k, TILE_COLORS.zone_residential);

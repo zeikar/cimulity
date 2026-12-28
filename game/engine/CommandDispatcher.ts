@@ -13,8 +13,10 @@ import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
 import { buildToolCommands, buildToolPreview, harbourSiteNear, isStructuredCell, layOut, structureFootprint } from '../tools';
-import { BRIDGE_COST, BRIDGE_UPKEEP, ROAD_COST, ROAD_UPKEEP, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
+import { BRIDGE_COST, BRIDGE_UPKEEP, BUS_STOP_COST, ROAD_COST, ROAD_UPKEEP, RAIL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
+import { busForecast, canCarryStop } from '../core/buses';
+import type { BusForecast } from '../core/buses';
 import { railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
 import { worksThroughRoad } from '../core/milestones';
@@ -76,6 +78,7 @@ function pathForTool(
     case Tool.AIRPORT:
     case Tool.BOTANICAL_GARDEN:
     case Tool.SKY_TOWER:
+    case Tool.BUS_STOP:
       // Drag collapses to a single click at the NW anchor.
       return [start];
     case Tool.HARBOUR:
@@ -108,6 +111,7 @@ function commandCost(cmd: ToolCommand, world: World): number {
   }
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
+  if (cmd.kind === 'bus-stop') return cmd.on ? BUS_STOP_COST : BULLDOZE_COST;
   const t = cmd.tile.type;
   if (t === TileType.ROAD) return world.isWater(cmd.x, cmd.y) ? BRIDGE_COST : ROAD_COST;
   if (isZoneType(t)) return ZONE_COST;
@@ -124,14 +128,14 @@ function tileKey(x: number, y: number): string {
 }
 
 /**
- * True when a command only tears something down: a structure or track removal, or the
+ * True when a command only tears something down: a structure, track or bus stop removal, or the
  * DIRT or, over water, GRASS tile write that buildBulldozeCommands (game/tools/ToolActions.ts)
  * emits for a ROAD/ZONE clear — the only tool that ever writes these. Drives the
  * zero-treasury escape hatch in applyCommands below.
  */
 function isRemovalCommand(cmd: ToolCommand): boolean {
   if (cmd.kind === 'remove-structure') return true;
-  if (cmd.kind === 'track') return !cmd.on;
+  if (cmd.kind === 'track' || cmd.kind === 'bus-stop') return !cmd.on;
   if (cmd.kind === 'tile') return cmd.tile.type === TileType.DIRT || cmd.tile.type === TileType.GRASS;
   return false;
 }
@@ -154,7 +158,7 @@ function whyNotPaid(commands: readonly ToolCommand[], cost: number, world: World
  * Same-zone repaint emits no commands → zero total → free, no trySpend call.
  * Insufficient funds, or terrain work alone into a Settlement's reserve → silent no-op, empty changedTiles.
  *
- * Exception: a batch made entirely of removal commands (remove-structure, a track taken away, or
+ * Exception: a batch made entirely of removal commands (remove-structure, a track or bus stop taken away, or
  * the DIRT tile writes bulldoze emits) is never rejected for cost — it charges
  * whatever the treasury can cover, down to zero, and always applies. Demolition
  * is the player's only way to cut monthly upkeep (see the settlement in
@@ -346,6 +350,10 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       world.getRails().set(cmd.x, cmd.y, cmd.on);
       pushChanged(cmd.x, cmd.y);
       trafficInvalidated = true;
+    } else if (cmd.kind === 'bus-stop') {
+      world.getBusStops().set(cmd.x, cmd.y, cmd.on);
+      pushChanged(cmd.x, cmd.y);
+      trafficInvalidated = true;
     } else {
       const prevTile = map.getTile(cmd.x, cmd.y);
       const rec = map.setTileAndReconcile(cmd.x, cmd.y, cmd.tile);
@@ -384,6 +392,13 @@ export function applyCommands(commands: ToolCommand[], world: World): ToolResult
       }
       if (rec.cutBuilding !== null) cutBuildingIds.push(rec.cutBuilding.id);
     }
+  }
+  // Bulldoze takes a stop before its road, but a stop must not outlive the road whatever the batch.
+  const isWater = (x: number, y: number) => world.isWater(x, y);
+  for (const { x, y } of changedTiles) {
+    if (!world.getBusStops().has(x, y) || canCarryStop(map, isWater, x, y)) continue;
+    world.getBusStops().set(x, y, false);
+    trafficInvalidated = true;
   }
   if (landValueInvalidated) {
     world.markLandValueDirty();
@@ -479,12 +494,16 @@ export interface ActionPlan {
   readonly removes: readonly (BuildingType | StructureType)[];
   /** Tiles that lose their track and keep what is under it. */
   readonly tracksRemoved: number;
+  /** Tiles that lose their bus stop and stay a road. */
+  readonly busStopsRemoved: number;
   /** Tiles of new road over water. */
   readonly bridges: number;
   /** For Rail and Central Station, see railForecast. Null for every other tool and where the action changes nothing. */
   readonly rail: RailForecast | null;
   /** For Central Station, see stationForecast. Null like `rail`. */
   readonly station: StationForecast | null;
+  /** For Bus Stop. Null like `rail`. */
+  readonly bus: BusForecast | null;
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
   /** With 'building': only yards are in the way, which can go without their buildings. The use of the first one, else null. */
@@ -690,9 +709,11 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
       ...commands.flatMap((c) => (c.kind === 'remove-structure' ? [world.getStructureMap().getStructure(c.structureId)!.type] : [])),
     ],
     tracksRemoved: commands.filter((c) => c.kind === 'track' && !c.on).length,
+    busStopsRemoved: commands.filter((c) => c.kind === 'bus-stop' && !c.on).length,
     bridges,
     rail: reason === null ? railForecast(tool, tiles, world) : null,
     station: reason === null && tool === Tool.CENTRAL_STATION ? stationForecast(preview.pathTiles, world) : null,
+    bus: reason === null && tool === Tool.BUS_STOP ? busForecast(world, tiles[0].x, tiles[0].y) : null,
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,

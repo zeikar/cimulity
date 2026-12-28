@@ -5,13 +5,13 @@ import { plannedReach } from './reach';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
 import { coast } from '../core/testCoast';
-import { BRIDGE_COST, ROAD_COST, POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, ZONE_COST, terrainPrice } from '../core/World';
+import { BRIDGE_COST, BUS_STOP_COST, ROAD_COST, POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, ZONE_COST, terrainPrice } from '../core/World';
 import { TAX } from '../core/taxes';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import type { BuildingType } from '../core/Building';
-import { MAX_ELEVATION, SEA_LEVEL, tilesTouching } from '../core/Terrain';
+import { MAX_ELEVATION, SEA_LEVEL, tileVertices, tilesTouching } from '../core/Terrain';
 import { serializeWorld, deserializeWorldInto } from '../core/mapSerialization';
-import { MILESTONES, RAIL_FROM, requiredMilestone } from '../core/milestones';
+import { BUS_FROM, MILESTONES, RAIL_FROM, requiredMilestone } from '../core/milestones';
 import { isHarbour, isLandmark, isStructureType, structureFootprintSize } from '../core/StructureMap';
 import { createRng } from '../core/prng';
 import { classifyEmptyZoneSpawnBlock } from '../core/zoneGrowth';
@@ -2384,11 +2384,100 @@ describe('Rail', () => {
   });
 });
 
+describe('Bus Stop', () => {
+  /** A street along row 4 with a bridge over 8 and 9. */
+  function street(money = 100_000): World {
+    const world = makeWorld(12);
+    world.setMilestone(BUS_FROM);
+    for (const vx of [9]) for (let vy = 4; vy <= 5; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, 0);
+    for (let x = 0; x < 12; x++) world.getMap().setTile(x, 4, createTile(x, 4, TileType.ROAD));
+    world.setMoney(money);
+    return world;
+  }
+  const at = { x: 3, y: 4 };
+  const roadAt = (world: World, { x, y }: TileCoord) => world.getMap().getTile(x, y)!.type === TileType.ROAD;
+
+  it('goes on a road for the price the plan said, and the road stays', () => {
+    const world = street();
+    const plan = planAction(Tool.BUS_STOP, at, at, world);
+    expect(plan).toMatchObject({ reason: null, cost: BUS_STOP_COST, changes: 1, bus: { kind: 'first', more: 0 }, busStopsRemoved: 0, preview: { pathTiles: [at], rejected: [] } });
+    expect(executeClick(Tool.BUS_STOP, at, world).changedTiles).toEqual([at]);
+    expect([world.getMoney(), world.getBusStops().cells(), roadAt(world, at)]).toEqual([100_000 - BUS_STOP_COST, [4 * 12 + 3], true]);
+    expect(planAction(Tool.BUS_STOP, { x: 10, y: 4 }, { x: 10, y: 4 }, world).bus).toEqual({ kind: 'joined', more: 0 });
+  });
+
+  it('is refused before Town, off the road, on a bridge, where one stands and without the money, for nothing', () => {
+    const world = street();
+    const refuses = (tile: TileCoord, reason: string, rejected: TileCoord[]) => {
+      const before = serializeWorld(world);
+      expect(planAction(Tool.BUS_STOP, tile, tile, world)).toMatchObject({ reason, bus: null, cost: reason === 'money' ? BUS_STOP_COST : 0, preview: { rejected } });
+      expect(executeClick(Tool.BUS_STOP, tile, world).changedTiles).toEqual([]);
+      expect(serializeWorld(world)).toBe(before);
+    };
+    world.setMilestone(BUS_FROM - 1);
+    refuses(at, 'locked', [at]);
+    world.setMilestone(BUS_FROM);
+    executeClick(Tool.PARK, { x: 3, y: 5 }, world);
+    for (const tile of [{ x: 3, y: 3 }, { x: 3, y: 5 }, { x: 8, y: 4 }]) refuses(tile, 'no-road', [tile]);
+    expect(world.isBridge(8, 4)).toBe(true);
+    refuses({ x: 12, y: 4 }, 'off-map', []);
+    executeClick(Tool.BUS_STOP, at, world);
+    refuses(at, 'same', []);
+    world.setMoney(BUS_STOP_COST - 1);
+    refuses({ x: 4, y: 4 }, 'money', [{ x: 4, y: 4 }]);
+  });
+
+  it('a drag places one, where it began', () => {
+    const world = street();
+    expect(planAction(Tool.BUS_STOP, at, { x: 6, y: 4 }, world)).toMatchObject({ tiles: 1, changes: 1, cost: BUS_STOP_COST });
+    expect(executeDrag(Tool.BUS_STOP, at, { x: 6, y: 4 }, world).changedTiles).toEqual([at]);
+  });
+
+  it('Bulldoze takes the track, then the stop, then the road, one with each click and also without money', () => {
+    const world = street();
+    executeClick(Tool.BUS_STOP, at, world);
+    world.getRails().set(at.x, at.y, true);
+    world.setMoney(0);
+    const left = () => [world.getRails().has(at.x, at.y), world.getBusStops().has(at.x, at.y), roadAt(world, at)];
+    for (const [plan, after] of [
+      [{ tracksRemoved: 1, busStopsRemoved: 0 }, [false, true, true]],
+      [{ tracksRemoved: 0, busStopsRemoved: 1 }, [false, false, true]],
+      [{ tracksRemoved: 0, busStopsRemoved: 0 }, [false, false, false]],
+    ] as const) {
+      expect(planAction(Tool.BULLDOZE, at, at, world)).toMatchObject({ reason: null, cost: BULLDOZE_COST, changes: 1, removes: [], ...plan });
+      expect(executeClick(Tool.BULLDOZE, at, world).changedTiles).toEqual([at]);
+      expect(left()).toEqual(after);
+    }
+  });
+
+  it('Bulldoze dragged over several takes them all, with the road between them', () => {
+    const world = street();
+    for (const x of [1, 3, 5]) executeClick(Tool.BUS_STOP, { x, y: 4 }, world);
+    const box = [{ x: 0, y: 3 }, { x: 5, y: 5 }] as const;
+    expect(planAction(Tool.BULLDOZE, ...box, world)).toMatchObject({ changes: 6, cost: 6 * BULLDOZE_COST, busStopsRemoved: 3 });
+    executeDrag(Tool.BULLDOZE, ...box, world);
+    expect(world.getBusStops().count()).toBe(0);
+    expect([0, 1, 2, 3, 4, 5].map((x) => roadAt(world, { x, y: 4 }))).toEqual([false, true, false, true, false, true]);
+  });
+
+  it('goes with its road, however that went', () => {
+    const world = street();
+    executeClick(Tool.BUS_STOP, at, world);
+    applyCommands([{ kind: 'tile', ...at, tile: createTile(at.x, at.y, TileType.DIRT) }], world);
+    expect(world.getBusStops().count()).toBe(0);
+
+    executeClick(Tool.BUS_STOP, { x: 6, y: 4 }, world);
+    expect(world.getBuses().networks.size).toBe(1);
+    applyCommands([{ kind: 'vertex-edit', direction: 'down', writes: tileVertices(6, 4).map(([vx, vy]) => ({ vx, vy, height: 0 })) }], world);
+    expect([world.isWater(6, 4), world.getBusStops().count(), world.getBuses().networks.size]).toEqual([true, 0, 0]);
+  });
+});
+
 describe('planAction agrees with what then happens', () => {
   it('over 3,600 random clicks and drags with random money', () => {
     const size = 24;
     const world = unlocked(new World(size, size));
-    const next = createRng(25);
+    const next = createRng(28);
     const pick = (n: number) => Math.floor(next() * n);
     // This city earns no landmark; landmarks.test.ts places them.
     // More rail, stations and digging, whose cases are the rarest, however many tools there are.
@@ -2397,11 +2486,14 @@ describe('planAction agrees with what then happens', () => {
     const reasons = new Set<string | null>();
     const landPrices = new Set<number>();
     const waterTiles = () => [...world.getMap().iterateTiles()].filter(({ x, y }) => world.isWater(x, y)).map(({ x, y }) => `${x},${y}`);
-    let removed = 0, drowned = 0, drained = 0;
+    let removed = 0, drowned = 0, drained = 0, stopsPlaced = 0, stopsRemoved = 0;
 
     for (let i = 0; i < 3600; i++) {
       const tool = tools[pick(tools.length)];
-      const start = { x: pick(size), y: pick(size) };
+      const roads = [...world.getMap().iterateTiles()].filter(({ type }) => type === TileType.ROAD);
+      // By chance alone hardly any stop would find a road, or Bulldoze a stop.
+      const { x, y } = (tool === Tool.BUS_STOP || (tool === Tool.BULLDOZE && i % 3 === 0)) && roads.length > 0 ? roads[pick(roads.length)] : { x: pick(size), y: pick(size) };
+      const start = { x, y };
       const end = i % 2 === 0 ? start : { x: Math.min(size - 1, start.x + pick(5)), y: Math.min(size - 1, start.y + pick(5)) };
       const money = [0, 40, 900, 100_000][pick(4)];
       world.setMilestone(pick(MILESTONES.length));
@@ -2413,7 +2505,7 @@ describe('planAction agrees with what then happens', () => {
 
       const stood = structures();
       const sea = new Set(waterTiles());
-      const tracks = world.getRails().count();
+      const tracks = world.getRails().count(), stops = world.getBusStops().count();
       const price = terrainPrice(world.getMilestone(), world.getPopulation());
       const result = i % 2 === 0 ? executeClick(tool, start, world) : executeDrag(tool, start, end, world);
       const label = `${i}: ${tool} ${plan.reason}`;
@@ -2435,6 +2527,10 @@ describe('planAction agrees with what then happens', () => {
       const went = result.removedBuildingIds.length + (tool === Tool.BULLDOZE ? stood - structures() : 0);
       expect(plan.removes, label).toHaveLength(went);
       expect(world.getRails().count() - tracks, label).toBe(tool === Tool.RAIL && plan.reason === null ? plan.changes : 0 - plan.tracksRemoved);
+      expect(world.getBusStops().count() - stops, label).toBe(tool === Tool.BUS_STOP && plan.reason === null ? 1 : 0 - plan.busStopsRemoved);
+      for (const cell of world.getBusStops().cells()) expect(world.getMap().getTile(cell % size, Math.floor(cell / size))!.type, label).toBe(TileType.ROAD);
+      stopsPlaced += Math.max(0, world.getBusStops().count() - stops);
+      stopsRemoved += plan.busStopsRemoved;
       reasons.add(plan.reason);
       removed += went;
       if (i % 10 !== 0) continue;
@@ -2448,8 +2544,9 @@ describe('planAction agrees with what then happens', () => {
     }
     expect(removed).toBeGreaterThan(20);
     expect(Math.min(drowned, drained)).toBeGreaterThan(100);
+    expect(Math.min(stopsPlaced, stopsRemoved)).toBeGreaterThan(3);
     expect([...landPrices].sort((a, b) => a - b)).toEqual([...new Set(TERRAIN_COST)]);
-    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'lone', 'no-way', 'branch', 'shore'].sort());
+    expect([...reasons].sort()).toEqual(['building', 'ground', 'locked', 'money', 'nothing', null, 'occupied', 'off-map', 'reserve', 'road', 'same', 'slope', 'water', 'zone', 'track', 'one-station', 'lone', 'no-way', 'branch', 'shore', 'no-road'].sort());
   });
 
   it('says which land a terrain tool drowns and which water it fills, and nothing when it is refused', () => {

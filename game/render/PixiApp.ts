@@ -109,6 +109,7 @@ export class PixiApp {
   private hoverTile: TileCoord | null = null;
   private selectedTile: TileCoord | null = null;
   private toolTile: TileCoord | null = null;
+  private marksStops = false;
   /** Where the pointer last picked, in world px. */
   private pointedAt: ScreenCoord | null = null;
   private readonly seeThrough = new SeeThrough();
@@ -710,6 +711,7 @@ export class PixiApp {
     const selected = this.selectedTile ? this.buildingOn(this.selectedTile) : null;
     ground.setHover(hovered === undefined ? hoverTile : null);
     ground.setSelected(selected === undefined ? this.selectedTile : null);
+    ground.setStops(this.marksStops ? this.world!.getBusStops() : null);
     this.selectedOutline?.render(selected ?? null, lineScale);
     this.hoverOutline?.render(hovered && hovered.body !== selected?.body ? hovered : null, lineScale);
   }
@@ -764,6 +766,11 @@ export class PixiApp {
   /** Show the tile grid round `ground` and all better ground, or none for null. */
   setGrid(ground: GridGround | null): void {
     this.gridRenderer?.setGround(ground);
+  }
+
+  /** Mark the bus stops that stand, or no longer. */
+  setStopMarks(on: boolean): void {
+    this.marksStops = on;
   }
 
   /**
