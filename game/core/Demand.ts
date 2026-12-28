@@ -18,7 +18,7 @@ export type DemandVector = Readonly<{ residential: number; commercial: number; i
  */
 
 // Below a 5% imbalance the city reads as balanced and the labor term contributes nothing — the only
-// continuous damping a stateless design has. Matches the ~5% Cities: Skylines treats as balance.
+// continuous damping a stateless design has.
 export const DEADBAND_RATE = 0.05;
 
 // A quarter of the market on the wrong side of the ledger is a full crisis; severity saturates there

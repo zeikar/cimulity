@@ -1677,10 +1677,9 @@ export class World {
         const cooldown = existing.type === 'residential' ? homeCooldown(baseCooldown, pace) : baseCooldown;
         // Power gates spawn AND existing-building aging/growth (the isBuildingPowered check above
         // runs before age++). Water gates the level-up / structure-grow / density / merge
-        // MUTATIONS — an unwatered but powered building still ages, it just can't grow
-        // (SimCity 2000/4 'city starts, density limited'). Police AND fire AND hospital AND school
-        // coverage gate this gated branch's mutations ONLY (the level-up bump AND the structure-grow
-        // below, at any level); not spawn, density, or merge.
+        // MUTATIONS — an unwatered but powered building still ages, it just can't grow.
+        // Police AND fire AND hospital AND school coverage gate this gated branch's mutations ONLY
+        // (the level-up bump AND the structure-grow below, at any level); not spawn, density, or merge.
         // Graded fields (land value, coverage) gate at the STREET CORNER; binary fields (power, water)
         // scan the FOOTPRINT — any powered/watered cell satisfies the gate. This is the intended split.
         // Upkeep funding is city-wide, not per-building: any upkeep left unpaid at the latest
