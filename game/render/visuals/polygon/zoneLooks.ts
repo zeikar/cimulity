@@ -11,6 +11,8 @@ import { hash01, type Axis, type Condition } from './buildingKit';
 export const LOOK_VARIANTS = 16;
 /** Forms of each state. Five, so that `formAt` can tell four neighbours in a row apart. */
 export const FORMS = 5;
+/** Of skyscrapers: another tower in each quarter. */
+export const SIGNATURE = 4;
 /** Kinds of neighbourhood: old brick, white garden, terracotta, harbour. */
 export const QUARTERS = 4;
 
@@ -61,7 +63,7 @@ export function shuffled(salt: number, count = FORMS): (i: number) => number {
 const columnForm = shuffled(21);
 const rowForm = shuffled(22);
 
-/** Two buildings up to three tiles apart along a street never get the same form. */
+/** Two buildings up to three tiles apart along a street never get the same form. Towers look round first: see towerForms.ts. */
 export function formAt(x: number, y: number): number {
   return (columnForm(x) + rowForm(y)) % FORMS;
 }

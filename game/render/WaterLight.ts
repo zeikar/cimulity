@@ -13,6 +13,7 @@ import { TileType } from '../core/Tile';
 import { turnOf, type CityView } from './cityView';
 import { ISO_CONFIG, tileToScreen } from './IsoTransform';
 import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
+import { towerForms } from './towerForms';
 import { hash01 } from './visuals/polygon/buildingKit';
 import { lamplightOf, silhouetteTopPx, zoneLookOf } from './visuals/polygon/zoneBuildings';
 import { FUSION } from './visuals/style/buildingColors';
@@ -50,10 +51,11 @@ const [STRUCTURE_TOP, SKY_TOWER_TOP] = [40, 424];
 /** Everything with lamps that are on: where it stands, how high it is in px, and their colour. */
 function* litCity(city: CityView): Generator<{ rect: Rect; top: number; color: number }> {
   const power = city.getPowerMap();
+  const forms = towerForms(city);
   for (const building of city.getMap().getBuildings().iterBuildings()) {
     const { id, type, level, density, structureRect, frontage, abandoned } = building;
     if (abandoned || level === 0 || !isBuildingPowered(building, power)) continue;
-    const look = zoneLookOf({ id, type, level, density, structureRect, frontage, turn: turnOf(city) });
+    const look = zoneLookOf({ id, type, level, density, structureRect, frontage, turn: turnOf(city), form: forms.get(id) });
     yield { rect: structureRect, top: silhouetteTopPx(look), color: lamplightOf(look) };
   }
   for (const { type, anchor } of city.getStructureMap().iterStructures()) {

@@ -73,6 +73,7 @@ export default defineConfig({
         'game/render/streetSides.ts',
         'game/render/structureLook.ts',
         'game/render/structureForms.ts',
+        'game/render/towerForms.ts',
         'game/render/stationTowers.ts',
         'game/render/depthOrder.ts',
         'game/render/buildingPick.ts',

@@ -15,6 +15,7 @@ import { tileToScreenWithHeight } from './IsoTransform';
 import { clamp01 } from './life/quadWriter';
 import { computeTerrainZIndex } from './terrain/terrainZIndex';
 import { streetOf } from './streetSides';
+import { towerForms } from './towerForms';
 import type { Turn } from './turn';
 import { boundsKey, isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { drawYardProp } from './visuals/polygon/faceTexture';
@@ -35,9 +36,9 @@ interface Entry { flats: Graphics; standing: Graphics[]; tiles: TileCoord[]; pla
 /** A tower of homes stands in a garden, on the tiles that count as built. */
 const hasLawn = ({ type, density, structureRect }: Pick<Building, 'type' | 'density' | 'structureRect'>): boolean => isHomeTower({ type, density, ...structureRect });
 
-function waysOf(building: Building, city: CityView, turn: Turn): YardFlat[] {
+function waysOf(building: Building, isFlipped: boolean, city: CityView, turn: Turn): YardFlat[] {
   const rect = turn.rect(building.structureRect);
-  return towerWays(rect.w, rect.h, isHomeFlipped(zoneLookOf(building)), streetOf(city, rect, building.frontage))
+  return towerWays(rect.w, rect.h, isFlipped, streetOf(city, rect, building.frontage))
     .map((way) => ({ ...way, points: way.points.map(([x, y]) => [rect.x + x, rect.y + y]) }));
 }
 
@@ -71,11 +72,12 @@ export class YardFurniture {
     const turn = turnOf(city);
     const beyondAt = beyondIn(core);
     const seen = new Set<number>();
+    const forms = towerForms(city);
     for (const building of city.getMap().getBuildings().iterBuildings()) {
       const { id, footprint, structureRect } = building;
       if (hidden || (footprint.length === structureRect.w * structureRect.h && !hasLawn(building)) || (area && !isBuildingVisible(footprint, area))) continue;
       seen.add(id);
-      this.sync(core.getMap().getBuildings().getBuilding(id)!, city, core, turn, beyondAt, smallAlpha);
+      this.sync(core.getMap().getBuildings().getBuilding(id)!, forms.get(id), city, core, turn, beyondAt, smallAlpha);
     }
     for (const [id, entry] of this.entries) {
       if (seen.has(id)) continue;
@@ -84,20 +86,21 @@ export class YardFurniture {
     }
   }
 
-  private sync(building: Building, city: CityView, core: World, turn: Turn, beyondAt: ReturnType<typeof beyondIn>, smallAlpha: number): void {
+  private sync(building: Building, form: number | undefined, city: CityView, core: World, turn: Turn, beyondAt: ReturnType<typeof beyondIn>, smallAlpha: number): void {
     const { type, level, abandoned, structureRect, footprint, frontage } = building;
     const yard = footprint.filter((cell) => !contains(structureRect, cell));
     const isTower = hasLawn(building);
+    const isFlipped = isTower && isHomeFlipped(zoneLookOf({ ...building, form }));
     const cells = isTower ? footprint : yard;
     const round = cells.flatMap(({ x, y }) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => beyondAt(x + dx, y + dy))));
-    const planned = [type, level, abandoned, isTower, frontage, ...Object.values(structureRect), ...cells.map(({ x, y }) => `${x}:${y}`), ...round].join();
+    const planned = [type, level, abandoned, isTower, isFlipped, frontage, ...Object.values(structureRect), ...cells.map(({ x, y }) => `${x}:${y}`), ...round].join();
     let entry = this.entries.get(building.id);
     if (entry?.planned !== planned) {
       if (entry) destroyEntry(entry);
       const plan = planYard({ type, level, abandoned }, yard, beyondAt);
       const tiles = [...yard];
       if (isTower) {
-        const lawn = planTowerLawn(building, isHomeFlipped(zoneLookOf(building)), beyondAt);
+        const lawn = planTowerLawn(building, isFlipped, beyondAt);
         plan.flats.push(...lawn.flats);
         plan.things.push(...lawn.things.map((thing) => ({ ...thing, cell: thing.cell + yard.length })));
         tiles.push(...lawn.cells);
@@ -109,7 +112,7 @@ export class YardFurniture {
     const drawn = [turn.direction, height, smallAlpha].join();
     if (entry.drawn === drawn) return;
     entry.drawn = drawn;
-    this.draw(entry, isTower ? waysOf(building, city, turn) : [], turn, height, smallAlpha);
+    this.draw(entry, isTower ? waysOf(building, isFlipped, city, turn) : [], turn, height, smallAlpha);
     entry.flats.zIndex = Math.max(...cells.map((cell) => { const { x, y } = turn.tile(cell); return computeTerrainZIndex(height, x, y); })) + 0.6;
   }
 

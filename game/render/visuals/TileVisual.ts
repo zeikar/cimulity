@@ -71,6 +71,8 @@ export interface BuildingVisualInput {
   frontage: Frontage;
   /** From which side the city is seen, because the look follows the place in core. Test fixtures may omit it. */
   turn?: Turn;
+  /** Of a skyscraper or a tower of homes, from `towerForms`. */
+  form?: number;
   /** The walls that look at a street. */
   street: Street;
   /** Render reads core state; muted derelict variant when true. */

@@ -48,6 +48,7 @@ import type { VisibleTileBounds } from './viewportCulling';
 import { boundsKey, iterateVisibleTiles, isBuildingVisible, isTileVisible } from './viewportCulling';
 import { endlessHeights, tileCornerHeights } from './terrain/tileCornerHeights';
 import { streetOf, type Street } from './streetSides';
+import { towerForms } from './towerForms';
 import type { Turn } from './turn';
 
 /** What a tile of core shows to a street beside it. */
@@ -158,6 +159,8 @@ export class TileRenderer {
   private low = false;
   /** As drawn: only without a data view do the streets have hedges. */
   private view: DataView = 'none';
+  /** Of the towers, by building id. */
+  private forms: ReadonlyMap<number, number> = new Map();
   /** Counts the changes of the ground, which most changes of the city are not. */
   private groundRevision = 0;
 
@@ -195,6 +198,7 @@ export class TileRenderer {
     this.view = view;
     const cityChanged = redrawAll || this.pendingTileChanges.length > 0 || this.pendingBuildingChanges.length > 0;
     if (cityChanged) this.depth.update(world);
+    if (cityChanged || viewChanged || lookChanged) this.forms = towerForms(world);
     const recut = redrawAll || this.pendingTileChanges.length > 0 ? this.updateSpans(world) : [];
 
     // Changes first, in the view of the last frame: what is built or pulled down there must be seen, also if the view moves now.
@@ -474,6 +478,7 @@ export class TileRenderer {
       structureRect: building.structureRect,
       frontage: building.frontage,
       turn: turnOf(world),
+      form: this.forms.get(building.id),
       street,
       renderHeight: terrain.getRenderHeight(building.structureRect.x, building.structureRect.y),
       abandoned: building.abandoned,

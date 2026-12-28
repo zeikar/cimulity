@@ -49,6 +49,7 @@ import type { StructureRenderer } from '../StructureRenderer';
 import type { DepthOrder } from '../depthOrder';
 import type { Construction } from '../life/construction';
 import { clamp01 } from '../life/quadWriter';
+import { towerForms } from '../towerForms';
 import type { VisibleTileBounds } from '../viewportCulling';
 import { isBuildingVisible, isTileVisible } from '../viewportCulling';
 import type { VisualRegistry } from '../visuals/visualRegistry';
@@ -156,7 +157,7 @@ function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   else drawDrop(gfx);
 }
 
-function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn): Omit<BuildingVisualInput, 'street'> {
+function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn, form: number | undefined): Omit<BuildingVisualInput, 'street'> {
   return {
     buildingId: building.id,
     type: building.type,
@@ -165,6 +166,7 @@ function buildingToVisualInput(building: BuildingView, renderHeight: number, pow
     structureRect: building.structureRect,
     frontage: building.frontage,
     turn,
+    form,
     renderHeight,
     abandoned: building.abandoned,
     powered,
@@ -209,6 +211,8 @@ export class UtilityStatusOverlay {
 
     // Build the set of building ids that need an icon this frame.
     const needsIcon = new Set<number>();
+    // Only when one does: this runs each frame.
+    let forms: ReadonlyMap<number, number> | undefined;
 
     for (const building of map.getBuildings().iterBuildings()) {
       if (visibleBounds && !isBuildingVisible(building.footprint, visibleBounds.buildings)) {
@@ -246,7 +250,8 @@ export class UtilityStatusOverlay {
       // Stand the icon on the roof.
       const buildingVisual = this.registry.getBuilding(building.type);
       const renderHeight = terrain.getRenderHeight(building.structureRect.x, building.structureRect.y);
-      const input = buildingToVisualInput(building, renderHeight, powered, turnOf(world));
+      forms ??= towerForms(world);
+      const input = buildingToVisualInput(building, renderHeight, powered, turnOf(world), forms.get(building.id));
       const { x, y } = buildingVisual.getBadgePoint(input);
       gfx.position.set(x, y - 6);
       // Not before the roof is up. By its opacity: adding it only then would make Pixi collect the whole stage again.
