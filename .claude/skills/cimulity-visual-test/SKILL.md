@@ -167,7 +167,7 @@ The time of day passes while the game runs, and the light changes with it all da
 
 Seasons pass too, and a new city opens in spring. Before you compare pictures, hold the summer: `pixiApp.getYear().choose('summer', true)`. Look at a new or changed drawing in `'winter'` as well: a roof that does not go through `topPoly` has no snow.
 
-Weather comes by itself, but not in the first minute of an opened city. To hold one, take the step away from the clock and set its four values, each 0 to 1: `Object.assign(pixiApp.getWeather(), { step() {}, cloud: 1, falling: 1, wet: 1, fog: 0 })`; all 0 is fair. Look at new open ground with `fog: 1` at 6. To see a whole shower, leave `step` alone and set `wait` to 0.1.
+Weather comes by itself, but not in the first minute of an opened city. To hold one, take the step away from the clock and set its four values, each 0 to 1: `Object.assign(pixiApp.getWeather(), { step() {}, cloud: 1, falling: 1, wet: 1, fog: 0 })`; all 0 is fair. Look at a change of streets, lamps or lights with `wet: 1` at 22.6 o'clock, and at new open ground with `fog: 1` at 6. To see a whole shower, leave `step` alone and set `wait` to 0.1.
 
 ### Step 5 — Cleanup (MANDATORY before finishing the turn)
 

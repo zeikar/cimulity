@@ -17,10 +17,9 @@
 
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Renderer } from 'pixi.js';
-import { TileType, isZoneType } from '@/game/core/Tile';
+import { TileType } from '@/game/core/Tile';
 import { quays } from '@/game/core/harbour';
 import { SEA_LEVEL } from '@/game/core/Terrain';
-import { contains } from '@/game/core/buildingFootprint';
 import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
 import { coreOf, surfaceOf, turnOf, type CityView } from './cityView';
 import type { Turn } from './turn';
@@ -28,14 +27,13 @@ import { screenToTileRaw, tileToScreenWithHeight, ISO_CONFIG } from './IsoTransf
 import { boundsKey, isBuildingVisible, iterateVisibleTiles } from './viewportCulling';
 import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
-import { frontAt } from './TileRenderer';
+import { streetFurniture } from './streetFurniture';
 import { endlessHeights } from './terrain/tileCornerHeights';
-import { bridges, isDevelopedLand, isPaved } from './visuals/polygon/roadDrawing';
-import { roadAutoTile } from './roadAutoTile';
+import { isDevelopedLand } from './visuals/polygon/roadDrawing';
 import { hasLight, parksOf } from './structureLook';
 import { clamp01 } from './life/quadWriter';
 import {
-  STREET_TREE_SCALE, beachObject, landTreesForCell, pavementObjects, streetTreeForCell, type DecoKind,
+  STREET_TREE_SCALE, beachObject, landTreesForCell, streetTreeForCell, type DecoKind,
 } from './visuals/polygon/decorationPlacement';
 import { parkKey, parkObjectsForCell, type ParkPlan, type ParkPlans } from './visuals/polygon/parkPlan';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
@@ -321,13 +319,6 @@ export class DecorationRenderer {
       return type !== undefined && isDevelopedLand(type);
     };
     const isBuilt = (x: number, y: number) => isRoad(x, y) || isDeveloped(x, y);
-    /** Nothing stands there that a small tree in front of it could hide: a meadow, a park or a yard. */
-    const isOpen = (x: number, y: number) => {
-      const type = typeAt(x, y);
-      if (type === undefined || !isZoneType(type)) return isPlainGrass(x, y) || (type === TileType.PARK && !rails.has(x, y));
-      const building = map.getBuildings().getBuildingAt(x, y);
-      return building !== null && !rails.has(x, y) && !contains(building.structureRect, { x, y });
-    };
 
     const parksFor = [depth.revision, world.getTerrainRevision()].join();
     if (parksFor !== this.parksFor) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
@@ -345,22 +336,14 @@ export class DecorationRenderer {
       }
     }
 
+    const furniture = streetFurniture(core);
     const underQuays = new Set(quays(core).map(({ x, y }) => `${x},${y}`));
     for (const tile of iterateVisibleTiles(visibleBounds.buildings)) {
       const [x, y] = [turn.coreX(tile.x, tile.y), turn.coreY(tile.x, tile.y)];
       if (isRoad(x, y)) {
-        // The views colour the roads. A shelter takes the place of what stands on the pavement.
-        if (grey || rails.has(x, y) || busStops.has(x, y)) continue;
-        const isRoadAt = (dx: number, dy: number) => isRoad(x + dx, y + dy);
-        const isBridge = bridges(isRoadAt, (dx, dy) => heightAt(x + dx, y + dy));
-        if (!isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, isBridge)) continue;
-        const objects = pavementObjects(x, y, roadAutoTile(isRoadAt), {
-          isRoad: isRoadAt,
-          canPlant: (dx, dy) => isOpen(x + dx, y + dy),
-          isShop: (dx, dy) => frontAt(map, { x: x + dx, y: y + dy }) === 'shop',
-          isBridge: isBridge(0, 0),
-        });
-        for (const { key, kind, u, v, scale } of objects) {
+        // The views colour the roads.
+        if (grey || rails.has(x, y)) continue;
+        for (const { key, kind, u, v, scale } of furniture(x, y) ?? []) {
           if (kind !== 'street-tree' && lampAlpha === 0) continue;
           standAt(key, kind, tile, { x: x + u, y: y + v }, scale, kind === 'lamp' && core.getPowerMap().isPowered(x, y), true);
         }

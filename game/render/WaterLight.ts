@@ -48,15 +48,15 @@ const DARK: ReadonlySet<StructureType> = new Set<StructureType>(['park', 'water_
 /** Of the others: px of a common one and of the Sky Tower. */
 const [STRUCTURE_TOP, SKY_TOWER_TOP] = [40, 424];
 
-/** Everything with lamps that are on: where it stands, how high it is in px, and their colour. */
-function* litCity(city: CityView): Generator<{ rect: Rect; top: number; color: number }> {
+/** Everything with lamps that are on: where it stands, how high it is in px, their colour, and how a building looks. */
+export function* litCity(city: CityView): Generator<{ rect: Rect; top: number; color: number; look?: ReturnType<typeof zoneLookOf> }> {
   const power = city.getPowerMap();
   const forms = towerForms(city);
   for (const building of city.getMap().getBuildings().iterBuildings()) {
     const { id, type, level, density, structureRect, frontage, abandoned } = building;
     if (abandoned || level === 0 || !isBuildingPowered(building, power)) continue;
     const look = zoneLookOf({ id, type, level, density, structureRect, frontage, turn: turnOf(city), form: forms.get(id) });
-    yield { rect: structureRect, top: silhouetteTopPx(look), color: lamplightOf(look) };
+    yield { rect: structureRect, top: silhouetteTopPx(look), color: lamplightOf(look), look };
   }
   for (const { type, anchor } of city.getStructureMap().iterStructures()) {
     const rect = { ...anchor, ...structureFootprintSize(type) };

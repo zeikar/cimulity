@@ -19,7 +19,7 @@ export interface RoadShape {
 }
 
 /** In tiles. The asphalt is 0.56 wide, and the cars drive 0.12 beside its middle. */
-const HALF = 0.28;
+export const HALF = 0.28;
 const KERB = 0.035;
 /** Of the pavement where two roads meet. */
 const CORNER = 0.14;

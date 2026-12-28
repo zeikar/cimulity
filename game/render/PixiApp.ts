@@ -44,6 +44,7 @@ import { WeatherClock, snowShare } from './weatherClock';
 import { StreetGlow } from './StreetGlow';
 import { WaterDepth } from './waterDepth';
 import { WaterLight } from './WaterLight';
+import { WetStreets } from './WetStreets';
 import type { Daytime, SeasonChoice } from '../storedChoice';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
 import { keepOnMap, centerOffset } from './cameraConstraints';
@@ -102,6 +103,8 @@ export interface PixiAppCallbacks {
 
 /** Of the weather in the light. */
 const WEATHER_STEPS = 16;
+/** Puddles are bluer than the horizon until the lamps are on, by a low sun too: gold on brown asphalt would be mud. */
+const PUDDLE_SKY = 0x8ed4f8;
 
 /** Seconds. After a reset of its graphics process a browser gives the context back in one or two. */
 const LONGEST_WITHOUT_CONTEXT = 5;
@@ -164,6 +167,7 @@ export class PixiApp {
   private snowfall: Downfall | null = null;
   private rainfall: Downfall | null = null;
   private rings: Rings | null = null;
+  private wetStreets: WetStreets | null = null;
   private fogBanks: FogBanks | null = null;
   private readonly weather = new WeatherClock();
   /** What the last frame drew of it in the light, in steps too small to be seen: each one paints as much as a step of a dusk. */
@@ -255,7 +259,7 @@ export class PixiApp {
 
     this.camera = new Camera(this.app.stage, constraints);
 
-    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → data view → grid → reach → building → rain → snow → selection → overlay.
+    // Create explicit layer containers in draw order: backdrop → ground (terrain → map edge) → street glow → light on the water → rings → wet streets → data view → grid → reach → building → rain → snow → selection → overlay.
     // addChild order enforces z-layering; no zIndex tricks needed for cross-layer ordering.
     // A tint on a render group is one number for the card; on any other container it is packed into every point of it.
     this.groundContainer = new Container({ isRenderGroup: true });
@@ -298,6 +302,7 @@ export class PixiApp {
     this.streetGlow = new StreetGlow(this.app.stage.addChild(new Container()));
     this.waterLight = new WaterLight(this.app.stage.addChild(new Container()));
     this.rings = new Rings(this.app.stage.addChild(new Container()));
+    this.wetStreets = new WetStreets(this.app.stage.addChild(new Container()));
     this.app.stage.addChild(this.dataViewContainer);
     this.app.stage.addChild(this.gridContainer); // above the colours of Land value, which would hide it
     this.app.stage.addChild(this.reachContainer);
@@ -405,7 +410,8 @@ export class PixiApp {
       if (this.camera) {
         // Close up the lamps themselves are seen, and it is where the player builds: half as much from zoom 0.75.
         const near = Math.min(1, Math.max(0, (this.camera.getZoom() - 0.5) / 0.25));
-        this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2));
+        // And on wet asphalt, which mirrors more than it scatters.
+        this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2) * (1 - 0.45 * this.drawnWeather.wet));
       }
       // Low blocks have no windows. In the others the lamps come on later than in the streets, and so does their light on the water.
       this.waterLight?.render(this.city, depth.revision, low ? 0 : this.light.street ** 2);
@@ -501,10 +507,10 @@ export class PixiApp {
     return { cloud: step(cloud * rainy), fog: step(fog), wet: step(wet * rainy) };
   }
 
-  /** None in a data view. With reduced motion nothing falls or drifts. At one pace for all speeds of the game. */
+  /** None in a data view. With reduced motion nothing falls, trembles or drifts. At one pace for all speeds of the game. */
   private renderWeather(depth: DepthOrder, bounds: VisibleTileBounds | undefined, viewing: boolean, low: boolean): void {
     const still = viewing || this.reducedMotion.matches;
-    const { falling, fog } = this.weather;
+    const { falling, fog, wet } = this.weather;
     const snowy = snowShare(this.seasonPainter!.shown ?? SUMMER);
     const { light } = this;
     const frame = this.app!.ticker.deltaMS / 1000;
@@ -517,6 +523,8 @@ export class PixiApp {
     const paler = (share: number) => mixColor(light.ground, 0xffffff, share);
     this.rainfall!.render(rain * thin, view, seconds, paler(0.6));
     this.rings!.render(this.city, view.zoom > FADE_ZOOM[1] ? rain : 0, view, seconds, paler(0.35));
+    const sky = mixColor(backdropAt(light).top, PUDDLE_SKY, 0.85 * (1 - light.street));
+    this.wetStreets!.render(this.city, depth.revision, { wet: viewing ? 0 : wet * (1 - snowy), falling: rain, street: light.street, sky, low, zoom: view.zoom }, seconds);
     if (bounds) this.fogBanks!.render(this.city, depth, bounds.terrain, viewing ? 0 : fog * thin * (low ? 0.5 : 1), seconds, paler(0.55));
     // A choice can run back through a passage, and no snow falls while it melts. A shower of winter is a light one.
     const snow = still || this.year.isBack ? 0 : Math.max(snowfallOf(this.seasonPainter!.shown ?? SUMMER), 0.6 * falling * snowy * thin);
@@ -928,6 +936,7 @@ export class PixiApp {
     this.snowfall?.destroy();
     this.rainfall?.destroy();
     this.rings?.destroy();
+    this.wetStreets?.destroy();
     this.fogBanks?.destroy();
     this.dataViewOverlay?.clear();
     this.utilityOverlay?.destroy();
@@ -983,6 +992,7 @@ export class PixiApp {
     this.snowfall = null;
     this.rainfall = null;
     this.rings = null;
+    this.wetStreets = null;
     this.fogBanks = null;
     this.dataViewOverlay = null;
     this.utilityOverlay = null;

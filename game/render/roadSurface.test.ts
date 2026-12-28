@@ -22,6 +22,12 @@ describe('roadSurface', () => {
     expect(reach(parts, 0, 0)).toEqual([]);
   });
 
+  it('is as wide as asked for', () => {
+    const road = roadAutoTile((dx, dy) => dx === 0 && dy !== 0);
+    const width = (parts: TilePoint[][]) => { const [a, b] = reach(parts, 1, 0); return b - a; };
+    expect([width(roadSurface(road)), width(roadSurface(road, 0.2))].map((w) => Number(w.toFixed(6)))).toEqual([0.63, 0.4]);
+  });
+
   it('meets the next tile without a step', () => {
     const [north, south, east, west] = ([[0, -1], [0, 1], [1, 0], [-1, 0]] as [number, number][]).map((n) => surface(n));
     expect(reach(north, 1, 0)).toEqual(reach(south, 1, 1));
