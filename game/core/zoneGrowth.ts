@@ -3,7 +3,7 @@ import type { Building, BuildingType } from './Building';
 import { TileType } from './Tile';
 import type { Frontage, Rect } from './buildingFootprint';
 import { contains, exactUnion, lotBboxOf } from './buildingFootprint';
-import { landValueNeeded } from './growthConstants';
+import { landValueNeeded, placeNumber } from './growthConstants';
 
 export function depthAxisFromFrontage(frontage: Frontage): { dx: number; dy: number } {
   switch (frontage) {
@@ -89,7 +89,7 @@ function streetAlongX(x: number, y: number, type: TileType, world: World): boole
   };
   const [w, e, n, s] = [run(-1, 0), run(1, 0), run(0, -1), run(0, 1)];
   if (w + e !== n + s) return w + e > n + s;
-  return (Math.imul(((x - w) * 73856093) ^ ((y - n) * 19349663), 2654435761) >>> 16) % 2 === 0;
+  return (placeNumber(x - w, y - n) >>> 16) % 2 === 0;
 }
 
 /**

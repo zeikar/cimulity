@@ -48,9 +48,14 @@ export function stagger(id: number): number {
   return ((id ^ (id >>> 16)) * 2654435761 >>> 0) % 7;
 }
 
+/** A number from 0 to 2^32 for a tile, as good as random but always the same. */
+export function placeNumber(x: number, y: number): number {
+  return Math.imul((x * 73856093) ^ (y * 19349663), 2654435761) >>> 0;
+}
+
 /** Growth passes in which the free land of a home zone fills: each tile has its turn in one of them. */
 export const HOME_TURNS = 3;
 
 export function isHomeTurn(x: number, y: number, pass: number): boolean {
-  return ((Math.imul((x * 73856093) ^ (y * 19349663), 2654435761) >>> 20) + pass) % HOME_TURNS === 0;
+  return ((placeNumber(x, y) >>> 20) + pass) % HOME_TURNS === 0;
 }

@@ -3,7 +3,7 @@ import type { Frontage, Rect } from './buildingFootprint';
 import { containsRect, lotBboxOf } from './buildingFootprint';
 import type { DemandVector } from './Demand';
 import { GROWTH_DEMAND_THRESHOLD } from './Demand';
-import { GROWTH_COOLDOWN_INTERVALS, JOINED_MAX_TILES, stagger, ZONE_MAX_LEVEL } from './growthConstants';
+import { GROWTH_COOLDOWN_INTERVALS, JOINED_MAX_TILES, placeNumber, stagger, ZONE_MAX_LEVEL } from './growthConstants';
 import { isImpossible, maxDensityForLot } from './landAllowance';
 import type { World } from './World';
 import { LOT_MAX_DEPTH, canExtendStructure, footprintCells, pickFrontage } from './zoneGrowth';
@@ -108,4 +108,17 @@ export function joinOn(plot: Rect, grown: ReadonlySet<Building>, world: World): 
     },
     addsFloor: structureRect.w * structureRect.h > group.reduce((sum, one) => sum + one.structureRect.w * one.structureRect.h, 0),
   };
+}
+
+/**
+ * Those of `planned` whose turn is in this pass: three, or one for every hundred buildings of the city if that is more. A
+ * city where many could join at once would be all scaffolding otherwise. The largest land comes first, because who
+ * waits can lose it, if demand falls or one of them gets denser. Among equals a number of the place decides, so that they
+ * lie all over the map.
+ */
+export function whoseTurn(planned: readonly Joined[], buildings: number): Joined[] {
+  const turn = ({ shape: { anchor } }: Joined) => placeNumber(anchor.x, anchor.y);
+  const size = ({ shape: { footprint } }: Joined) => footprint.length;
+  const first = new Set([...planned].sort((a, b) => size(b) - size(a) || turn(a) - turn(b)).slice(0, Math.max(3, Math.ceil(buildings / 100))));
+  return planned.filter((joined) => first.has(joined));
 }

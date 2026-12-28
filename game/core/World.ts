@@ -38,7 +38,7 @@ import { lotBboxOf } from './buildingFootprint';
 import { GROWTH_COOLDOWN_INTERVALS, isHomeTurn, stagger, ZONE_MAX_LEVEL, landValueNeeded } from './growthConstants';
 import { homeCooldown, migrationPace } from './migrationPace';
 import { maxDensityForLot } from './landAllowance';
-import { joinOn, mayJoin, mayJoinLater, plotsOf } from './mergePolicy';
+import { joinOn, mayJoin, mayJoinLater, plotsOf, whoseTurn, type Joined } from './mergePolicy';
 import { buildingCapacity } from './buildingCapacity';
 import { centralStations, isDowntown } from './downtown';
 import { workingAirports } from './airport';
@@ -1765,6 +1765,7 @@ export class World {
           hasFrontageRoadAccess(b, this) &&
           isBuildingPowered(b, pw) &&
           isBuildingWatered(b, wm)));
+        const planned: Joined[] = [];
         // Who is on wanted land for High where somebody has not waited yet. They take no smaller land until then, or the block
         // would end in pieces that fit nothing larger. Who gets denser meanwhile waits anew, but nobody can do that for ever.
         const kept = new Set<Building>();
@@ -1783,10 +1784,12 @@ export class World {
             if (isForHigh && isWanted) for (const b of group) kept.add(b);
             continue;
           }
-          for (const b of group) {
-            buildings.removeBuilding(b.id);
-            grown.delete(b);
-          }
+          for (const b of group) grown.delete(b);
+          planned.push(joined);
+        }
+        // The others are planned anew in the next pass, on the same land.
+        for (const { group, shape } of whoseTurn(planned, buildings.getAllBuildings().length)) {
+          for (const b of group) buildings.removeBuilding(b.id);
           const merged = buildings.addBuilding(shape);
           if (merged === null) {
             throw new Error(`merge invariant violated: addBuilding returned null for ${group.map(({ id }) => id).join()}`);

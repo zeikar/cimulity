@@ -3,7 +3,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { World, ZONE_GROWTH_INTERVAL } from './World';
 import type { Building } from './Building';
+import { lotBboxOf } from './buildingFootprint';
 import { ZONE_MAX_LEVEL } from './growthConstants';
+import { deserializeWorldInto, serializeWorld } from './mapSerialization';
 import { TileType, createTile } from './Tile';
 import { footprintCells } from './zoneGrowth';
 
@@ -23,7 +25,9 @@ function shops([across, down]: [number, number], [w, h]: [number, number], deman
   for (let y = 0; y <= down * (h + 1); y++) {
     for (let x = 0; x <= across * (w + 1); x++) world.getMap().setTile(x, y + 3, createTile(x, y + 3, x % (w + 1) === 0 || y % (h + 1) === 0 ? TileType.ROAD : TileType.ZONE_COMMERCIAL));
   }
-  expect(world.getStructureMap().addStructure({ type: 'fusion_plant', anchor: { x: 0, y: 0 }, footprint: footprintCells({ x: 0, y: 0, w: 3, h: 3 }) })).not.toBeNull();
+  const plant = footprintCells({ x: 0, y: 0, w: 3, h: 3 });
+  for (const { x, y } of plant) world.getMap().setTile(x, y, createTile(x, y, TileType.FUSION_PLANT));
+  expect(world.getStructureMap().addStructure({ type: 'fusion_plant', anchor: plant[0], footprint: plant })).not.toBeNull();
   return provide(world, demand);
 }
 
@@ -66,6 +70,13 @@ describe('a block with all it needs', () => {
     expect(passes).toBeGreaterThan(1);
   });
 
+  it('does not keep land that is too small for a high-rise', () => {
+    const world = grown(1, 1, [2, 2], 1, 100);
+    all(world)[3].age = 0;
+    pass(world);
+    expect(all(world).map(size)).toContain('2x1');
+  });
+
   it('does not let land for a high-rise wait for larger land', () => {
     const world = grown(1, 1, [3, 3], 1, 100);
     Object.assign(world.getMap().getBuildings().getBuildingAt(1, 6)!, { age: 0 });
@@ -85,5 +96,51 @@ describe('a block with all it needs', () => {
     pass(world);
     expect(all(world).length).toBeLessThan(6);
     expect(all(world).map(size)).not.toContain('3x2');
+  });
+});
+
+describe('a city where everybody may join at once', () => {
+  /** 60 blocks that each could be one high-rise, in 10 rows of 6: 360 shops, so four joins a pass. */
+  const waiting = () => grown(6, 10, [3, 2], 1, 100);
+  const joined = (world: World) => all(world).filter((shop) => size(shop) !== '1x1');
+  /** What stands, wherever it is in memory. */
+  const plan = (world: World) => all(world).map(({ footprint, density, id }) => ({ ...lotBboxOf(footprint), density, id })).sort((a, b) => a.y - b.y || a.x - b.x);
+
+  it('joins a few at a time, all over the map, and never on smaller land than it would have had', () => {
+    const world = waiting();
+    expect(all(world)).toHaveLength(360);
+    const people = world.getPopulation();
+    const joins: number[] = [];
+    let before = 0;
+    while (all(world).length > 60 && joins.length < 30) {
+      pass(world);
+      const now = joined(world);
+      for (const shop of now) expect(size(shop)).toBe('3x2');
+      joins.push(now.length - before);
+      before = now.length;
+      if (joins.length === 3) {
+        const rows = now.map(({ anchor }) => anchor.y);
+        expect(Math.max(...rows) - Math.min(...rows), 'from north to south').toBeGreaterThan(15);
+      }
+    }
+    expect(joins.slice(0, 2)).toEqual([4, 4]);
+    expect(Math.min(...joins)).toBe(3);
+    expect(joins.length).toBeGreaterThanOrEqual(15);
+    expect(joins.length).toBeLessThanOrEqual(20);
+    expect(world.getPopulation()).toBeGreaterThanOrEqual(people);
+  });
+
+  it('goes on the same after saving and loading, and in any order in memory', () => {
+    const world = waiting();
+    pass(world, 3);
+    const copy = new World(world.getMap().getWidth(), world.getMap().getHeight(), { regenerate: false });
+    expect(deserializeWorldInto(copy, serializeWorld(world))).toBe(true);
+    provide(copy, 1);
+    const buildings = copy.getMap().getBuildings();
+    const inOrder = buildings.iterBuildings.bind(buildings);
+    vi.spyOn(buildings, 'iterBuildings').mockImplementation(() => [...inOrder()].reverse().values());
+    for (const one of [world, copy]) pass(one, 5);
+    expect(joined(world).length).toBeGreaterThan(20);
+    expect(plan(copy)).toEqual(plan(world));
   });
 });

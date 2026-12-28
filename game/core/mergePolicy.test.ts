@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isGrownToJoin, joinOn, mayJoin, plotsOf } from './mergePolicy';
+import { isGrownToJoin, joinOn, mayJoin, plotsOf, whoseTurn } from './mergePolicy';
 import type { Building } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
 import { isStructureRectInLot } from './buildingFootprint';
@@ -179,5 +179,32 @@ describe('joinOn', () => {
     const lots: Lot[] = [[rect(0, 1, 2, 1), 'N', { density: 2 }], [rect(2, 1, 1, 1), 'E']];
     expect(join(['##', '...#'], lots, rect(0, 1, 3, 1))).toMatchObject({ shape: { frontage: 'N', density: 2 } });
     expect(join(['#', '...#'], lots, rect(0, 1, 3, 1))).toBeNull();
+  });
+});
+
+describe('whoseTurn', () => {
+  /** 60 pairs in 6 rows. */
+  const lots = Array.from({ length: 60 }, (_, i): Lot => [rect(i % 10, 2 * Math.floor(i / 10), 1, 1), 'N']);
+  const { ready } = town([], lots);
+  const planned = [...ready].map((one) => ({ group: [one], addsFloor: false, shape: one }));
+
+  it.each([[1, 3], [300, 3], [301, 4], [1000, 10], [10_000, 60]])('in a city of %i buildings lets %i of 60 join', (buildings, turns) => {
+    expect(whoseTurn(planned, buildings)).toHaveLength(turns);
+  });
+
+  it('gives the largest land the first turns, wherever it is', () => {
+    const { ready: large } = town([], [[rect(0, 1, 2, 1), 'N'], [rect(4, 5, 2, 1), 'N'], [rect(8, 11, 2, 1), 'N'], [rect(11, 9, 1, 3), 'E']]);
+    const larger = [...large].map((one) => ({ group: [one], addsFloor: false, shape: one }));
+    expect(whoseTurn([...planned, ...larger], 300).map(({ shape }) => shape.footprint.length).sort()).toEqual([2, 2, 3]);
+  });
+
+  it('chooses among equals by the place alone, and lets who waits have the next turn', () => {
+    const first = whoseTurn(planned, 300);
+    expect(new Set(whoseTurn([...planned].reverse(), 300))).toEqual(new Set(first));
+    expect(new Set([...first, ...whoseTurn(planned.filter((one) => !first.includes(one)), 300)])).toEqual(new Set(whoseTurn(planned, 600)));
+  });
+
+  it('leaves the few of an ordinary pass in their order', () => {
+    expect(whoseTurn(planned.slice(0, 3), 1)).toEqual(planned.slice(0, 3));
   });
 });
