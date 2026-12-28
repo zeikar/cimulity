@@ -113,6 +113,29 @@ describe('TrafficMap', () => {
       for (const x of [11, 30]) expect(at(x), `x ${x}`).toBe(full);
     });
 
+    it('do so before anyone rides, so that a bus near a station stands in half the traffic', () => {
+      const w = 40;
+      const map = makeMap(w, 8, roadRow(5, 0, w - 1));
+      const sm = new StructureMap(w, 8);
+      sm.addStructure({ type: 'central_station', anchor: { x: 20, y: 3 }, footprint: [{ x: 20, y: 3 }, { x: 21, y: 3 }, { x: 20, y: 4 }, { x: 21, y: 4 }] });
+      const flow = { originNode: idxOf(w, 0, 5), destNode: idxOf(w, w - 1, 5), count: TRAFFIC_CAPACITY };
+      const tm = new TrafficMap(w, 8);
+      let seen: number[] = [];
+      tm.recompute(map, sm, [flow], (unrelieved) => {
+        seen = [unrelieved[idxOf(w, 20, 5)], unrelieved[idxOf(w, 5, 5)]];
+        return [{ ...flow, count: TRAFFIC_CAPACITY / 2 }];
+      });
+      expect(seen).toEqual([128, 255]);
+      expect([tm.getCongestion(20, 5), tm.getCongestion(5, 5)]).toEqual([64, 128]);
+      const unrelieved = (x: number) => tm.getUnrelieved()[idxOf(w, x, 5)];
+      expect([unrelieved(20), unrelieved(5)]).toEqual(seen);
+      tm.recompute(map, sm, []);
+      expect([unrelieved(20), unrelieved(5)]).toEqual([0, 0]);
+      tm.recompute(map, sm, [flow]);
+      tm.clear();
+      expect(tm.getUnrelieved().every((c) => c === 0)).toBe(true);
+    });
+
     it('do not add up between two stations', () => {
       const between = relieved(12, 20);
       expect(between(17)).toBe(Math.round(relieved()(17) / 2));
@@ -196,14 +219,14 @@ describe('TrafficMap', () => {
       expect(all).toBeCloseTo((255 ** 2 + 51 ** 2) / (255 * (255 + 51)), 10);
 
       // The mean over the drivers alone would rise to 1.
-      tm.recompute(map, sm, [busy, quiet], [busy]);
+      tm.recompute(map, sm, [busy, quiet], () => [busy]);
       expect(tm.getCongestion(4, 5)).toBe(0);
       expect(tm.getCongestionIndex()).toBeCloseTo(255 / (255 + 51), 10);
       expect(tm.getCongestionIndex()).toBeLessThan(all);
 
       tm.recompute(map, sm, [busy]);
       expect(tm.getCongestionIndex()).toBe(1);
-      tm.recompute(map, sm, [busy, quiet], [quiet]);
+      tm.recompute(map, sm, [busy, quiet], () => [quiet]);
       tm.clear();
       tm.getRaw()[0] = 255;
       expect(tm.getCongestionIndex()).toBe(1);

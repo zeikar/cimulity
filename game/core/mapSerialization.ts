@@ -24,6 +24,7 @@ import type { Structure, StructureType } from './StructureMap';
 import { isValidFundingPerMille } from './serviceFunding';
 import { isValidMilestone } from './milestones';
 import { isTaxRate } from './taxes';
+import { canCarryStop } from './buses';
 import { canCarryTrack, wouldBranch } from './railway';
 
 /**
@@ -36,7 +37,8 @@ import { canCarryTrack, wouldBranch } from './railway';
  *
  * `tx` (the tax rates) came later without a bump, and that is no migration: there is no old format and no second
  * code path. A save without it means Normal, now and later, and a city on Normal is still written without it.
- * `rl` (the tracks) came the same way: a save without it has none, and a city without a track is written without it.
+ * `rl` (the tracks) and `bs` (the bus stops) came the same way: a save without one has none, and a city without any is
+ * written without it.
  */
 export const WORLD_SAVE_VERSION = 21;
 
@@ -160,6 +162,7 @@ export function serializeWorld(world: World): string {
     ms: world.getMilestone(),
     tx: tx.some((rate) => rate !== 'normal') ? tx : undefined,
     rl: world.getRails().count() > 0 ? world.getRails().cells() : undefined,
+    bs: world.getBusStops().count() > 0 ? world.getBusStops().cells() : undefined,
     b,
     s,
     terrain: world.getTerrain().toJSON(),
@@ -179,6 +182,7 @@ interface WorldSaveData {
   ms: number; // highest milestone reached, index into MILESTONES (see milestones.ts)
   tx?: unknown; // [tax rate in force, tax rate chosen for next month] (see taxes.ts); absent when both are normal
   rl?: unknown; // cell indices (y * w + x) of the tiles with a track, ascending; absent without any
+  bs?: unknown; // the same of the tiles with a bus stop
   b: unknown[];
   s: unknown[];
   terrain: unknown;
@@ -556,13 +560,20 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   // Anything else stays Normal, as the reset above left it: no other data depends on it, so it is no reason to refuse a city.
   if (Array.isArray(data.tx) && data.tx.length === 2 && data.tx.every(isTaxRate)) world.setTaxRates(data.tx[0], data.tx[1]);
   // A cell that can carry no track is left out for the same reason. Last, because it is judged by the tiles set above.
+  const isCell = (cell: unknown): cell is number => Number.isInteger(cell) && (cell as number) >= 0 && (cell as number) < size;
   if (Array.isArray(data.rl)) {
     const rails = world.getRails();
-    for (const cell of data.rl) {
-      if (!Number.isInteger(cell) || cell < 0 || cell >= size) continue;
+    for (const cell of data.rl.filter(isCell)) {
       const x = cell % w;
       const y = Math.floor(cell / w);
       if (canCarryTrack(data.t[cell]) && !wouldBranch(rails, x, y)) rails.set(x, y, true);
+    }
+  }
+  if (Array.isArray(data.bs)) {
+    for (const cell of data.bs.filter(isCell)) {
+      const x = cell % w;
+      const y = Math.floor(cell / w);
+      if (canCarryStop(map, isWater, x, y)) world.getBusStops().set(x, y, true);
     }
   }
 

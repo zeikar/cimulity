@@ -15,7 +15,7 @@ import { StructureMap } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import { TileLayer } from '../core/TileLayer';
 import { TrafficMap } from '../core/TrafficMap';
-import { DAYS_PER_MONTH, HAPPINESS_W_BUDGET, HAPPINESS_W_TRAFFIC, RAIL_FARE, RAIL_UPKEEP, ZONE_GROWTH_INTERVAL, budgetHealthScore } from '../core/World';
+import { DAYS_PER_MONTH, FARE, HAPPINESS_W_BUDGET, HAPPINESS_W_TRAFFIC, RAIL_UPKEEP, ZONE_GROWTH_INTERVAL, budgetHealthScore } from '../core/World';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag, planAction } from './CommandDispatcher';
@@ -224,7 +224,7 @@ describe('the money of the railway', () => {
     expect(world.monthlyFares()).toBe(0);
     lay(world, true);
     expect(world.monthlyUpkeep()).toBe(upkeep + LINE.length * RAIL_UPKEEP);
-    const fares = world.getRiders().riders * RAIL_FARE;
+    const fares = world.getRiders().riders * FARE;
     for (const rate of ['low', 'normal', 'high'] as const) {
       world.setTaxRates(rate, rate);
       expect(world.monthlyFares()).toBe(fares);
@@ -327,7 +327,7 @@ describe('joining a random city line by line', () => {
       const roads = new TrafficMap(SIZE, SIZE);
       const measure = (rails: TileLayer) => {
         const { riders, drivers } = splitRiders(rails, stations, flows);
-        roads.recompute(map, structures, flows, drivers);
+        roads.recompute(map, structures, flows, () => drivers);
         return { riders, index: roads.getCongestionIndex(), roads: [...roads.getRaw()] };
       };
       for (let order = 0; order < 3; order++) {

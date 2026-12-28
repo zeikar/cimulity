@@ -8,7 +8,7 @@ import { METROPOLIS, MILESTONES } from '@/game/core/milestones';
 import type { Reach } from '@/game/core/reach';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import type { StructureType } from '@/game/core/StructureMap';
-import { BRIDGE_COST, BRIDGE_UPKEEP, RAIL_FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
+import { BRIDGE_COST, BRIDGE_UPKEEP, FARE, SETTLEMENT_RESERVE, isDearGround } from '@/game/core/World';
 import type { DataView } from '@/game/render/dataView';
 import { Tool } from '@/game/tools';
 import { TOOL_INFO, ZONE_NAMES, formatNumber, listNames, powerText, priceText, standsAlready, tooDear } from './toolInfo';
@@ -118,7 +118,7 @@ function trackEffect({ more, joins }: NonNullable<ActionPlan['rail']>): string {
   if (!joins) return 'It joins no two stations yet.';
   if (more === 0) return 'No more people would take the train.';
   const one = more === 1;
-  return `${morePeople(more)} ${one ? 'leaves' : 'leave'} the roads and ${one ? 'pays' : 'pay'} ${formatNumber(more * RAIL_FARE)}.`;
+  return `${morePeople(more)} ${one ? 'leaves' : 'leave'} the roads and ${one ? 'pays' : 'pay'} ${formatNumber(more * FARE)}.`;
 }
 
 /** What the line on the map means in Traffic (ReachRenderer), or why it does not help. */

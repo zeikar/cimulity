@@ -4,9 +4,9 @@
  * Feeds land value (proximity-weighted penalty) and the happiness KPI
  * (city-wide congestion index); also rendered by the data-view overlay.
  *
- * Mirrors the coverage-map holder pattern (`FireCoverageMap`, etc.) with one
- * extra input on `recompute`: the precomputed commute O-D flows, all of them and those
- * that drive (railway.ts), which `assignTraffic` loads along their shortest road paths.
+ * Mirrors the coverage-map holder pattern (`FireCoverageMap`, etc.) with two
+ * extra inputs on `recompute`: the precomputed commute O-D flows, which `assignTraffic`
+ * loads along their shortest road paths, and who of them drives (railway.ts, buses.ts).
  * The coverage holders only need `(map, structures)`.
  */
 
@@ -23,13 +23,16 @@ export class TrafficMap {
   private readonly width: number;
   private readonly height: number;
   private readonly congestion: Uint8Array;
-  /** The sum of all congestion if nobody took the train; 0 while nobody does. */
-  private sumWithoutTrains = 0;
+  /** The congestion if nobody took a bus or a train, with what central stations take off it. */
+  private readonly unrelieved: Uint8Array;
+  /** The sum of `unrelieved`; 0 while nobody rides. */
+  private sumWithoutRiders = 0;
 
   constructor(width: number, height: number) {
     this.width = width;
     this.height = height;
     this.congestion = new Uint8Array(width * height);
+    this.unrelieved = new Uint8Array(width * height);
   }
 
   /**
@@ -39,12 +42,14 @@ export class TrafficMap {
    * because `assignTraffic` loads precomputed commute O-D flows along their
    * shortest road paths — coverage maps only need `(map, structures)`.
    *
-   * `drivers` are the flows that use the road. Without a railway they are `flows` itself, and the second
-   * assignment, which only the index needs, is skipped.
+   * `driversOf` gets the congestion if nobody rode, because the buses stand in it, and gives back the flows that use
+   * the road. If they are `flows` itself, nobody rides, and a second assignment is not needed.
    */
-  recompute(map: GameMap, structures: StructureMap, flows: ReadonlyArray<CommuteFlow>, drivers: ReadonlyArray<CommuteFlow> = flows): void {
-    this.congestion.set(this.congestionOf(map, structures, drivers));
-    this.sumWithoutTrains = drivers === flows ? 0 : this.congestionOf(map, structures, flows).reduce((sum, c) => sum + c, 0);
+  recompute(map: GameMap, structures: StructureMap, flows: ReadonlyArray<CommuteFlow>, driversOf?: (unrelieved: Uint8Array) => ReadonlyArray<CommuteFlow>): void {
+    this.unrelieved.set(this.congestionOf(map, structures, flows));
+    const drivers = driversOf?.(this.unrelieved) ?? flows;
+    this.congestion.set(drivers === flows ? this.unrelieved : this.congestionOf(map, structures, drivers));
+    this.sumWithoutRiders = drivers === flows ? 0 : this.unrelieved.reduce((sum, c) => sum + c, 0);
   }
 
   private congestionOf(map: GameMap, structures: StructureMap, flows: ReadonlyArray<CommuteFlow>): Uint8Array {
@@ -84,7 +89,7 @@ export class TrafficMap {
    * under-weights tiles already saturated at 255. O(width·height); intended to be
    * called once per happiness recompute, not per frame.
    *
-   * Who takes the train counts as a person who meets no traffic: the mean is taken over the sum without trains.
+   * Who takes a bus or a train counts as a person who meets no traffic: the mean is taken over the sum without riders.
    * Over the drivers alone the index could rise when a railway empties the quiet roads.
    */
   getCongestionIndex(): number {
@@ -95,7 +100,7 @@ export class TrafficMap {
       sum += c;
       sumSquares += c * c;
     }
-    return sum === 0 ? 0 : sumSquares / (255 * Math.max(sum, this.sumWithoutTrains));
+    return sum === 0 ? 0 : sumSquares / (255 * Math.max(sum, this.sumWithoutRiders));
   }
 
   /** Returns the backing Uint8Array directly (by reference). */
@@ -103,8 +108,14 @@ export class TrafficMap {
     return this.congestion;
   }
 
+  /** The congestion if nobody took a bus or a train, by reference like getRaw(). */
+  getUnrelieved(): Uint8Array {
+    return this.unrelieved;
+  }
+
   clear(): void {
     this.congestion.fill(0);
-    this.sumWithoutTrains = 0;
+    this.unrelieved.fill(0);
+    this.sumWithoutRiders = 0;
   }
 }

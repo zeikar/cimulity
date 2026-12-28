@@ -47,6 +47,7 @@ export default defineConfig({
         'game/core/reach.ts',
         'game/core/railway.ts',
         'game/core/riders.ts',
+        'game/core/buses.ts',
         'game/core/TileLayer.ts',
         'game/core/World.ts',
         'game/core/Tile.ts',
