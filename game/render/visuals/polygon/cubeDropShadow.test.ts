@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { SHADOW_MIN_LENGTH, apart, cubeShadowPolygon, shadowPolygons } from './cubeDropShadow';
+import { SHADOW_MIN_LENGTH, apart, cubeShadowPolygon, footprints, shadowPolygons } from './cubeDropShadow';
 import { SUN_DIR_WORLD, shadowOffsetScreen } from '../lighting';
 import { WHITE } from '../style/sharedColors';
-import { BuildingKit, type Wall } from './buildingKit';
+import { BuildingKit, CIRCLE_Y, type Wall } from './buildingKit';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { massingBoxFaces, type Point } from './massingGeometry';
 
@@ -44,6 +44,31 @@ describe('cubeDropShadow', () => {
     }
   });
 
+  it('the foot of a building is dark all round, once also where two of its parts meet', () => {
+    const masses = [{ x0: 0.1, x1: 0.5 }, { x0: 0.4, x1: 0.9 }].map((along) => ({ rect: { ...along, y0: 0.1, y1: 0.9 }, top: 60 }));
+    const pieces = footprints(masses, 2.5);
+    for (const { rect } of masses) for (const wall of Object.values(new BuildingKit('normal', 1).walls(rect, 0, 60)) as Wall[]) {
+      const foot = wall.at(0.3, 0, 0.02);
+      expect(covering(pieces, foot.x, foot.y)).toBe(1);
+      const away = wall.at(0.3, 0, 0.15);
+      if (wall.side === 'SW') expect(covering(pieces, away.x, away.y)).toBe(0);
+    }
+  });
+
+  it('a round body darkens no corner on its sunny side, and one that hangs has no foot', () => {
+    const kit = new BuildingKit('normal', 1);
+    kit.round(0.5, 0.5, [[0, 0.3, WHITE], [40, 0.3, 0]], WHITE);
+    const { se } = kit.walls({ x0: 0.2, y0: 0.2, x1: 0.8, y1: 0.8 }, 0, 40);
+    const [corner, foot] = [se.at(0.96, 0), { x: 0, y: 16 + 0.29 * CIRCLE_Y }];
+    for (const pieces of [shadowPolygons(kit.masses), footprints(kit.masses, 1)]) {
+      expect(covering(pieces, corner.x, corner.y)).toBe(0);
+      expect(covering(pieces, foot.x, foot.y)).toBe(1);
+    }
+    const tank = kit.masses.map((mass) => ({ ...mass, hangs: true as const }));
+    expect(footprints(tank, 1)).toEqual([]);
+    expect(shadowPolygons(tank)).toEqual(shadowPolygons(kit.masses));
+  });
+
   it('shadow direction tracks SUN_DIR_WORLD via shadowOffsetScreen', () => {
     // The sun stands to the right and a little behind, so shadows fall to the left and a little towards the viewer.
     const unit = shadowOffsetScreen(1);
@@ -75,10 +100,10 @@ describe('cubeDropShadow', () => {
     out.some((p) => Math.abs(p.x - x) < 1e-6 && Math.abs(p.y - y) < 1e-6);
 
   it.each([['A', facesA, 32, 16], ['B', facesB, 24, 12]] as const)(
-    'fixture %s: joins the base to the base moved to the left by 0.3 of its height',
+    'fixture %s: joins the base to the base moved to the left by 0.43 of its height',
     (_name, faces, halfW, halfH) => {
       const out = cubeShadowPolygon(faces);
-      const [ox, oy] = [-40 * 0.297, 40 * 0.0825];
+      const [ox, oy] = [-40 * 0.432, 40 * 0.12];
       // Back and right corners stay on the base; the left one moves, the others are on both.
       for (const [x, y] of [[0, -halfH], [halfW, 0], [0, halfH], [ox, oy - halfH], [ox - halfW, oy], [ox, oy + halfH]]) {
         expect(has(out, x, y)).toBe(true);
@@ -87,7 +112,7 @@ describe('cubeDropShadow', () => {
   );
 
   it('low-lift clamp: a very low body still gets SHADOW_MIN_LENGTH', () => {
-    // mainLift = 5: the natural length is about 1.5 px.
+    // mainLift = 5: the natural length is about 2.2 px.
     const out = cubeShadowPolygon(massingBoxFaces({ x0: 0, y0: 0, x1: 1, y1: 1 }, 0, 5));
     const { ox, oy } = expectedOffset(5);
     // West corner of the tile, moved.
@@ -103,8 +128,8 @@ describe('cubeDropShadow', () => {
     }
   });
 
-  it('a skyscraper casts no longer shadow than a building of 170 px', () => {
-    const [lower, limit, skyscraper] = [150, 170, 300].map((top) => shadowPolygons([{ rect: { x0: 0, y0: 0, x1: 1, y1: 1 }, top }]));
+  it('a skyscraper casts no longer shadow than a building of 130 px', () => {
+    const [lower, limit, skyscraper] = [110, 130, 300].map((top) => shadowPolygons([{ rect: { x0: 0, y0: 0, x1: 1, y1: 1 }, top }]));
     expect(skyscraper).toEqual(limit);
     expect(lower).not.toEqual(limit);
   });

@@ -2,7 +2,7 @@
 
 import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Side, type Wall, type Walls } from './buildingKit';
 import {
-  BINS, DECK, GLASSES, GLASS_FRAMES, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
+  BINS, DECK, GLASSES, GLASS_FRAMES, OFFICE_GLASSES, ROOF_UNIT, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SHUTTER, SIGNS,
 } from '../style/buildingColors';
 import { LAWN, METAL_DARK, POOL, WHITE, WOOD, WOOD_DARK } from '../style/sharedColors';
 import { LIGHT, glassInShade, inShade } from '../style/tone';
@@ -51,7 +51,7 @@ export type Style = {
   deck: Deck;
 };
 
-const [BRONZE, , TEAL] = GLASSES;
+const [BRONZE] = GLASSES;
 /** The palest warm walls: bronze is as light as brick, and would be lost in it. */
 export const [, BRONZE_WALL, , BRONZE_SECOND] = SHOP_WALLS[2];
 export const glassOf = ([glass, darkGlass, lit, sky]: readonly [number, number, number, number]) => ({ glass, darkGlass, lit, sky });
@@ -61,8 +61,7 @@ export function styleOf(look: ZoneLook): Style {
   const facade = QUARTER_FACADES[quarter][(variant >> 2) % 4];
   // One in four has the glass and the deck of the next quarter, so that no district is of one piece.
   const taste = variant % 4 === 3 ? (quarter + 1) % 4 : quarter;
-  // Bronze only in the large sheets of a skyscraper: on anything lower it looks like boards.
-  const family = GLASSES[taste] === BRONZE && density < 2 ? TEAL : GLASSES[taste];
+  const family = density < 2 ? OFFICE_GLASSES[taste] : GLASSES[taste];
   const isBronze = family === BRONZE;
   const top = silhouetteTopPx(look);
   return {

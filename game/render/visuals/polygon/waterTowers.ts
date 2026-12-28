@@ -9,9 +9,9 @@ import { onCircle } from './recipeParts';
 
 const { tank: TANK, tankDark: TANK_DARK, top: TOP, leg: LEG, slab: SLAB, brick: BRICK, slate: SLATE } = WATER_TOWER;
 
-/** Only a body on the ground has a shadow of its own, so that of a tank is added by hand. */
+/** Only a body on the ground has a shadow of its own, so that of a tank is added by hand. The slab is its foot. */
 function shadowOf(k: BuildingKit, radius: number, top: number): void {
-  k.masses.push({ rect: { x0: 0.5 - radius, y0: 0.5 - radius, x1: 0.5 + radius, y1: 0.5 + radius }, top });
+  k.masses.push({ rect: { x0: 0.5 - radius, y0: 0.5 - radius, x1: 0.5 + radius, y1: 0.5 + radius }, top, round: true, hangs: true });
 }
 
 /** Harbour: a tank on steel legs. */

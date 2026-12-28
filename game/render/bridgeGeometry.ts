@@ -13,7 +13,7 @@ import type { Turn } from './turn';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { fracToLocal, type Point } from './visuals/polygon/massingGeometry';
 import { BRIDGE_STEEL } from './visuals/style/buildingColors';
-import { inShade, ink } from './visuals/style/tone';
+import { LIGHT, inShade, ink } from './visuals/style/tone';
 
 export interface BridgePiece {
   /** In the picture, like all else here. */
@@ -86,7 +86,7 @@ class Frame {
   /** The light on a wall that faces along the road (1) or back (-1), or to a side of it; null where it faces away from the viewer. */
   facing(along: number, across: number): number | null {
     const [nx, ny] = [this.way.x * along - this.way.y * across, this.way.y * along + this.way.x * across];
-    return nx + ny < 0.01 ? null : 0.74 + 0.13 * (nx - ny + 1);
+    return nx + ny < 0.01 ? null : LIGHT.left + ((LIGHT.right - LIGHT.left) / 2) * (nx - ny + 1);
   }
 }
 

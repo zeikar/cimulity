@@ -5,7 +5,7 @@ import { shadowBeside } from '../visuals/lighting';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { FOAM } from '../visuals/style/groundColors';
 import { CAR_COLORS, WOOD } from '../visuals/style/sharedColors';
-import { DARK_INK } from '../visuals/style/tone';
+import { DARK_INK, SHADOW_COLOR } from '../visuals/style/tone';
 import type { BoatPlace } from './boatTrips';
 import { wallShade } from './carShape';
 import type { QuadWriter } from './quadWriter';
@@ -16,7 +16,7 @@ const [SKIN, HAIR] = [SKINS[1], HAIRS[2]];
 /** Hull, and jib. */
 export const PAINTS = [[RED, WHITE], [WHITE, RED], [BLUE, YELLOW], [TEAL, WHITE], [WHITE, BLUE]] as const;
 
-export const BOAT_SWATCHES: readonly number[] = [WHITE, RED, BLUE, YELLOW, TEAL, SKIN, HAIR, WOOD, FOAM, DARK_INK];
+export const BOAT_SWATCHES: readonly number[] = [WHITE, RED, BLUE, YELLOW, TEAL, SKIN, HAIR, WOOD, FOAM, DARK_INK, SHADOW_COLOR];
 
 /** Lengths in tiles, heights in px. */
 const LENGTH = 0.3;
@@ -76,7 +76,7 @@ export function drawBoat(out: QuadWriter, place: (behind: number) => BoatPlace, 
   const { dx, dy } = shadowBeside(3);
   for (let i = 1; i < PLAN.length; i++) {
     const quad = [shadow.left[i - 1], shadow.left[i], shadow.right[i], shadow.right[i - 1]];
-    out.quad(quad.map((p) => ({ x: p.x + dx, y: p.y + dy })), DARK_INK, 1, 0.22 * opacity);
+    out.quad(quad.map((p) => ({ x: p.x + dx, y: p.y + dy })), SHADOW_COLOR, 1, 0.22 * opacity);
   }
   const lined = LINE * opacity ** 3;
   walls(0.014, -0.6, RIM + 0.5, DARK_INK, lined);

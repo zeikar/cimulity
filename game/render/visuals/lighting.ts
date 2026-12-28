@@ -105,9 +105,9 @@ export const BRIGHTEST = 1.14;
  * Stylized shadow-length scale, applied as a multiplier on the physically-derived
  * screen-space shadow vector. A physically-correct shadow would reach several tiles, too far for the
  * city-builder aesthetic. This value gives a building of height `h` px a shadow that reaches
- * `h * 0.3` px to the left (with `ELEVATION_HEIGHT=12`).
+ * `h * 0.43` px to the left (with `ELEVATION_HEIGHT=12`).
  */
-export const SHADOW_LENGTH_SCALE = 0.0825;
+export const SHADOW_LENGTH_SCALE = 0.12;
 
 // ---------------------------------------------------------------------------
 // Shading
@@ -153,7 +153,7 @@ const ISO_HALF_H = 16; // TILE_HEIGHT / 2
  * derived from the light vector; length is stylized via SHADOW_LENGTH_SCALE so the
  * shadow does not cover the streets.
  *
- * For the sun at (0.3, -1.05, 1) this returns about `(-3.6z, z)`: to the left and a little down.
+ * For the sun at (0.3, -1.05, 1) this returns about `(-5.2z, 1.4z)`: to the left and a little down.
  *
  * Returns `{dx: 0, dy: 0}` for non-positive z (a ground-level point casts no offset).
  */

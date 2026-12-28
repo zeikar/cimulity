@@ -7,6 +7,7 @@ import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
 import type { BuildingKit, Condition, Mass, Shape } from './buildingKit';
 import type { Point } from './massingGeometry';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow } from './paintKit';
+import { DATA_VIEW_SHADOW_TINT } from '../style/tone';
 import { drawLowBlock } from './lowBlock';
 import type { Street } from '../../streetSides';
 import { splitFronts } from './streetFront';
@@ -195,6 +196,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
 
   private show({ body, front, shadow, shown, tint }: Mounted): void {
     shadow.context = shown.body.shadow;
+    shadow.tint = tint === null ? 0xffffff : DATA_VIEW_SHADOW_TINT;
     body.context = contextOf(shown.body, tint);
     front.visible = shown.front !== null;
     front.context = shown.front ? contextOf(shown.front, tint) : this.noFront;

@@ -12,12 +12,12 @@ import { bladeShapes } from '@/game/render/visuals/polygon/plantBuildings';
 import type { FracRect, Point } from '@/game/render/visuals/polygon/massingGeometry';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import {
-  AIRPORT, CIVIC_WINDOWS, FERRY, FIRE, FUSION, GLASSES, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
-  NUCLEAR, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
+  AIRPORT, CIVIC_WINDOWS, FERRY, FIRE, FUSION, HARBOUR, HAZARD, HOME_CHIMNEY, HOME_DOORS, HOME_ROOFS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, LANDMARK, LOADING_DOOR,
+  NUCLEAR, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, POLICE, POWER_PLANT, RAIL, ROOF_UNIT, SCHOOL, SHOP_ROOFS, SHOP_WINDOWS, SIGNS, SKYLIGHT, SOLAR, STACKS,
   STATION, VENT, WATER_TOWER, WIND,
 } from '@/game/render/visuals/style/buildingColors';
 import { EARTH, PAVEMENT, ROAD, WATER } from '@/game/render/visuals/style/groundColors';
-import { CAR_GLASS, CONCRETE, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
+import { CAR_GLASS, CONCRETE, LAWN, LEAF, POOL, TRUNK, WHITE } from '@/game/render/visuals/style/sharedColors';
 import { DARK_INK } from '@/game/render/visuals/style/tone';
 
 /** Square that holds every miniature, in kit px: a tile is 64 wide and 32 high, with its back corner at 0, 0. */
@@ -104,7 +104,7 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     const walls = k.box(shop, 0, 36, WHITE, SHOP_ROOFS[0]);
     for (const w of both(walls)) {
       k.patch(w, 0.1, 0.9, 0, 8, SHOP_WINDOWS.lit);
-      for (const z of [17, 28]) k.pane(w, 0.08, 0.92, z, z + 7, GLASSES[2][1], false);
+      for (const z of [17, 28]) k.pane(w, 0.08, 0.92, z, z + 7, OFFICE_GLASSES[2][1], false);
       k.awning(w, 0, 1, 14, SIGNS[0], WHITE);
     }
     k.rim(shop, 36, WHITE, SHOP_ROOFS[0]);
@@ -276,8 +276,8 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     k.prop(rect(0.22, 0.68, 0.4, 0.82), 19, 9, band, band);
   },
   [Tool.AIRPORT](k) {
-    const P = fracToLocal, { grass, runway, mark, liveries: [tail] } = AIRPORT;
-    ground(k, grass);
+    const P = fracToLocal, { runway, mark, liveries: [tail] } = AIRPORT;
+    ground(k, LAWN);
     k.flat(rect(0, 0.3, 1, 0.92), 0, runway);
     for (const x of [0.06, 0.42, 0.78]) k.flat(rect(x, 0.58, x + 0.18, 0.64), 0, mark);
     k.poly([P(0.42, 0.5, 21), P(0.6, 0.5, 21), P(0.36, 0.06, 23), P(0.24, 0.06, 23)], CONCRETE);

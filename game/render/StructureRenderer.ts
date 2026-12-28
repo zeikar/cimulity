@@ -25,6 +25,7 @@ import { drawingKey, lookOf, parksOf, placeOf, variantOf, type Ghost, type Place
 import type { ParkPlans } from './visuals/polygon/decorationPlacement';
 import { SHADOW_Z, destroySharing, greyContext, paintFaces, paintShadow, unlitContext } from './visuals/polygon/paintKit';
 import { drawLowBlock } from './visuals/polygon/lowBlock';
+import { DATA_VIEW_SHADOW_TINT } from './visuals/style/tone';
 import { LOW_VIEWS, type DataView } from './dataView';
 import { NO_DATA_COLOR, isSource } from './dataViewColors';
 
@@ -193,6 +194,7 @@ export class StructureRenderer {
       const { drawing } = entry;
       const block = low && structure.type !== 'park' ? (drawing.block ??= blockOf(structure.type)) : null;
       entry.shadow.visible = block === null;
+      entry.shadow.tint = view === 'none' ? 0xffffff : DATA_VIEW_SHADOW_TINT;
       const standing = drawing.rotor && !this.rotorsTurn ? drawing.rotor.still : drawing.faces;
       const context = block ? block.faces : grey ? (drawing.grey ??= greyContext(drawing.rotor?.still ?? drawing.faces)) : standing;
       if (entry.body.context !== context) entry.body.context = context;

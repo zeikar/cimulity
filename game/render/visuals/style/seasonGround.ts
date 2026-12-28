@@ -8,7 +8,7 @@ export const SEASON_GROUND = {
   spring: {
     GRASS: { base: 0xb2d068, light: 0xc2de7c, dark: 0xa2c25a },
     PARK: { base: 0xa8cb54, light: 0xb8d865, dark: 0x98bd48 },
-    HOME_YARD: { base: 0xaed162, light: 0xbbdc70, dark: 0xa0c652 },
+    HOME_YARD: { base: 0xafcf6b, light: 0xbbd978, dark: 0xa3c45d },
     // Hedges and beds are green; only the trees flower.
     LEAF: { light: 0xa9d35c, shade: 0x79a83f, glow: 0xc8e686, line: 0x56842e },
     LEAF_2: { light: 0xa9d35c, shade: 0x79a83f, glow: 0xc8e686, line: 0x56842e },

@@ -13,9 +13,9 @@ export const BALCONY_PAST = BALCONY_OUT / 2;
 /** Height of its parapet in px. */
 const RAIL = 6.4;
 /** Its shadow on the wall below. */
-const SHADOW = { px: 2.8, alpha: 0.26 };
+const SHADOW = { px: 2.8, alpha: 0.22 };
 /** Light on the wall behind a column of balconies. Without this dark strip they look like shelves on a flat wall. */
-const RECESS = 0.75;
+const RECESS = 0.65;
 /** Part of the balconies that have plants. */
 const PLANTED = 0.25;
 /** Of a round plant, in px. */

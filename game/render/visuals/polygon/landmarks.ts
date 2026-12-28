@@ -10,7 +10,7 @@ import { CROWN_LIGHT, GLASS_SKY, HOME_CHIMNEY, HOME_ROOFS, HOME_WALLS, LANDMARK,
 import { LAMPLIGHT } from '../style/daylight';
 import { PAVEMENT } from '../style/groundColors';
 import { CONCRETE, CREAM, FLOWERS, LAWN, LEAF, LEAF_2, METAL, METAL_DARK, POOL, SOIL, TRUNK, WHITE, WOOD, WOOD_DARK } from '../style/sharedColors';
-import { LIGHT, OUTLINE_ALPHA, glassInShade, inShade, ink } from '../style/tone';
+import { LIGHT, OUTLINE_ALPHA, SHADOW_COLOR, glassInShade, inShade, ink } from '../style/tone';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { BuildingKit, CIRCLE_X, CIRCLE_Y, ROUND_SHADE_FROM, mix, type Axis, type RoundSection, type Wall } from './buildingKit';
 import { fracToLocal, massingBoxFaces, type FracRect, type Point } from './massingGeometry';
@@ -67,7 +67,7 @@ const hedgePart = (k: BuildingKit, plan: Plan, r: FracRect, h?: number): Part =>
 function shadow(k: BuildingKit, x: number, y: number, r: number, long: number): void {
   const c = fracToLocal(x, y, 0);
   const { dx, dy } = shadowBeside(long);
-  k.shapes.push({ points: dot({ x: c.x + dx, y: c.y + dy }, r * CIRCLE_X, r * CIRCLE_Y, 18), color: ink(PAVEMENT.joint), alpha: 0.16 });
+  k.shapes.push({ points: dot({ x: c.x + dx, y: c.y + dy }, r * CIRCLE_X, r * CIRCLE_Y, 18), color: SHADOW_COLOR, alpha: 0.24 });
 }
 const treePart = (k: BuildingKit, plan: Plan, x: number, y: number, r: number, leaf: typeof LEAF | typeof LEAF_2 = LEAF): Part =>
   ({ on: rect(x - 0.05, y - 0.05, x + 0.05, y + 0.05), draw: () => roundTree(k, ...plan.at(x, y), r, leaf) });

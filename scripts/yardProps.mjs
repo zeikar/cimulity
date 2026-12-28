@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { shadowOffsetScreen } from '../game/render/visuals/lighting.ts';
-import { LIGHT, SHADOW_COLOR, inShade, ink } from '../game/render/visuals/style/tone.ts';
+import { LIGHT, SHADOW_COLOR, SHADOW_LAYERS, inShade, ink } from '../game/render/visuals/style/tone.ts';
 import { colors, fileOf, season } from './season.mjs';
 
 const {
@@ -54,6 +54,7 @@ const grow = ({ x0, y0, x1, y1 }, d) => ({ x0: x0 - d, y0: y0 - d, x1: x1 + d, y
 /** A flat rect with a line round it. */
 const slab = (r, color, corner = 0.03) => onGround(tileRect(grow(r, 0.02), ink(color), corner + 0.02, 0.8), tileRect(r, color, corner));
 
+const [RIM, CORE] = SHADOW_LAYERS;
 /** Away from the sun, to the left, as long as `h` px high things have it in the game. */
 const shadowOf = (r, h) => {
   // 12 px are one step of height.
@@ -63,10 +64,10 @@ const shadowOf = (r, h) => {
     const q = grow(r, g);
     return [P(q.x0, q.y0), P(q.x1, q.y0), P(q.x1, q.y1), away(P(q.x1, q.y1)), away(P(q.x0, q.y1)), away(P(q.x0, q.y0))];
   };
-  return [[0.05, 0.11], [0, 0.17]].map(([g, alpha]) => poly(hull(g), SHADOW_COLOR, 0, alpha)).join('');
+  return [[0.05, RIM.alpha], [0, CORE.alpha]].map(([g, alpha]) => poly(hull(g), SHADOW_COLOR, 0, alpha)).join('');
 };
 const shadowUnder = (x, y, rx, ry = rx * 0.45) =>
-  [[1.6, 0.11], [0, 0.17]].map(([g, alpha]) => oval([P(x, y)[0] - rx * 0.35, P(x, y)[1] + ry * 0.2], rx + g, ry + g / 2, SHADOW_COLOR, 0, alpha)).join('');
+  [[1.6, RIM.alpha], [0, CORE.alpha]].map(([g, alpha]) => oval([P(x, y)[0] - rx * 0.35, P(x, y)[1] + ry * 0.2], rx + g, ry + g / 2, SHADOW_COLOR, 0, alpha)).join('');
 
 const box = ({ x0, y0, x1, y1 }, z, h, wall, roof = wall, width = LINE) => [
   poly([P(x0, y1, z), P(x1, y1, z), P(x1, y1, z + h), P(x0, y1, z + h)], inShade(wall, LIGHT.left), width),
@@ -130,7 +131,7 @@ const hedge = (axis, leaf, length, sizes) => {
     return [x, y - r * 0.75, r];
   });
   const [from, to] = [P(...on(axis, 0.02, 0)), P(...on(axis, length, 0))];
-  return line([[from[0] - 1, from[1] + 1.2], [to[0] - 1, to[1] + 1.2]], SHADOW_COLOR, 4, 0.2)
+  return line([[from[0] - 1, from[1] + 1.2], [to[0] - 1, to[1] + 1.2]], SHADOW_COLOR, 4, 0.26)
     // A long line, so a thin and soft one.
     + `<g opacity="${LEAF_LINE_ALPHA}">${list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${r + 0.3}" fill="${hex(leaf.line ?? ink(leaf.shade))}"/>`).join('')}</g>`
     + list.map(([x, y, r]) => `<circle cx="${round(x)}" cy="${round(y)}" r="${r - 0.3}" fill="${hex(leaf.shade)}"/>`).join('')

@@ -16,6 +16,7 @@ import { drawCentralStation } from './visuals/polygon/drawCentralStation';
 import { SHADOW_Z, paintShadow } from './visuals/polygon/paintKit';
 import { byLamp, isOverlay, inDaylight, summerFill } from './visuals/polygon/lightPicture';
 import { LAMP_GROUPS } from './visuals/style/daylight';
+import { DATA_VIEW_SHADOW_TINT } from './visuals/style/tone';
 
 describe('StructureRenderer', () => {
   it('redraws when a reset hands an id to another type', () => {
@@ -347,6 +348,11 @@ describe('StructureRenderer', () => {
     expect(services[1]).toEqual(police);
     expect(drawn('land').some(({ context }) => context === tower.context || context === police.context)).toBe(false);
     expect(drawn('none')).toEqual([tower, police]);
+    // A blue one would look like data.
+    const shadowTints = () => (container.children.filter((c) => c.zIndex === SHADOW_Z) as Graphics[]).map(({ tint }) => tint);
+    expect(shadowTints()).toEqual([0xffffff, 0xffffff]);
+    drawn('jobs');
+    expect(shadowTints()).toEqual([DATA_VIEW_SHADOW_TINT, DATA_VIEW_SHADOW_TINT]);
     renderer.destroy();
   });
 

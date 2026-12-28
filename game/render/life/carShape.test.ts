@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
-import { CAR_KINDS, CAR_SWATCHES, drawCar, type CarPose } from './carShape';
+import { LIGHT, inShade } from '../visuals/style/tone';
+import { CAR_KINDS, CAR_SWATCHES, drawCar, wallShade, type CarPose } from './carShape';
 import { QuadWriter } from './quadWriter';
 
 const RED = CAR_COLORS[1];
@@ -51,6 +52,14 @@ describe('drawCar', () => {
     const load = CAR_SWATCHES[CAR_COLORS.length + 2];
     expect(lastOf(draw(2, 0), RED)).toBeGreaterThan(lastOf(draw(2, 0), load));
     expect(lastOf(draw(2, Math.PI), RED)).toBeLessThan(lastOf(draw(2, Math.PI), load));
+  });
+
+  it('has a dark side like that of a parked car, which the script paints with inShade', () => {
+    const luma = (color: number) => [0.299, 0.587, 0.114].reduce((sum, part, i) => sum + part * ((color >> (16 - 8 * i)) & 255), 0);
+    // White is the first: a mesh cannot keep it as light as stone without making all others too light.
+    for (const paint of CAR_COLORS.slice(1)) expect(Math.abs(wallShade(-1, 0) - luma(inShade(paint, LIGHT.left)) / luma(paint))).toBeLessThan(0.08);
+    expect(wallShade(0, 1)).toBe(wallShade(-1, 0));
+    expect(wallShade(1, 0)).toBe(1);
   });
 
   it('leans with the slope', () => {

@@ -2,14 +2,14 @@
 
 import { LINK, STANDS, RUNWAY, TAXIWAY } from '@/game/render/life/flights';
 import type { PictureSide } from '@/game/render/streetSides';
-import { CAR_GLASS, METAL, METAL_DARK, WHITE } from '../style/sharedColors';
+import { CAR_GLASS, LAWN, METAL, METAL_DARK, WHITE } from '../style/sharedColors';
 import { AIRPORT } from '../style/buildingColors';
 import { BuildingKit } from './buildingKit';
 import { Plan, paint, rect, type Part } from './sidePlan';
 
 /** Tiles along each side. */
 const SIZE = 5;
-const { grass, tarmac, runway, mark, line, wall, roof, glass, frame, lamp } = AIRPORT;
+const { tarmac, runway, mark, line, wall, roof, glass, frame, lamp } = AIRPORT;
 
 /** `front`: the side of the picture with the terminal. */
 export function drawAirport(seed: number, front: PictureSide): BuildingKit {
@@ -26,7 +26,7 @@ export function drawAirport(seed: number, front: PictureSide): BuildingKit {
 
 function ground(k: BuildingKit, plan: Plan): void {
   const flat = (x0: number, y0: number, x1: number, y1: number, color: number) => k.flat(plan.rect(rect(x0, y0, x1, y1)), 0, color);
-  flat(0, 0, SIZE, SIZE, grass);
+  flat(0, 0, SIZE, SIZE, LAWN);
   flat(0.04, RUNWAY - 0.42, SIZE - 0.04, RUNWAY + 0.42, runway);
   for (const x of [0.15, SIZE - 1.0]) flat(x, RUNWAY + 0.42, x + 0.85, TAXIWAY - 0.28, tarmac);
   flat(0.15, TAXIWAY - 0.28, SIZE - 0.15, TAXIWAY + 0.28, tarmac);

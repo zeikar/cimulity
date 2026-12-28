@@ -7,7 +7,7 @@
 import { BOARD, DUST, DUSTY_GLASS, HOLE, NO_POWER_GLASS } from '../style/buildingColors';
 import { LAMPLIGHT, LAMP_GROUPS, LIT_SHARE, isEarly, isLeafy } from '../style/daylight';
 import { CREAM, LEAF, WHITE } from '../style/sharedColors';
-import { LIGHT, OUTLINE_ALPHA, glassInShade, inShade, ink } from '../style/tone';
+import { DETAIL_LINE, FOLD_LINE as FOLD, LIGHT, OUTLINE_ALPHA, glassInShade, inShade, ink } from '../style/tone';
 import { OUTLINE_PX } from '@/game/render/buildingPick';
 import { SNOW_GROUPS, snowIn } from '../style/seasons';
 import type { Street } from '@/game/render/streetSides';
@@ -28,8 +28,8 @@ export type Shape = {
   /** Snow over the roof below it: only there while it lies on the roofs of this group. */
   snow?: number;
 };
-/** A ground rect and the height of what stands on it. */
-export type Mass = { rect: FracRect; top: number };
+/** A ground rect and the height of what stands on it. `round`: only the circle in it; `hangs`: it does not touch the ground. */
+export type Mass = { rect: FracRect; top: number; round?: true; hangs?: true };
 /** What turns round `hub`, a point in anchor-local px; the shapes are round their own middle, as they stand still. */
 export type Rotor = { hub: Point; shapes: Shape[] };
 /** Middle of the opening in anchor-local px, and half its width. */
@@ -103,8 +103,8 @@ const EAVE = 0.04;
 /** Screen radii of a ground circle one tile in radius. */
 export const CIRCLE_X = 45.25;
 export const CIRCLE_Y = 22.6;
-/** The line between two faces of one solid. */
-const FOLD = { px: 1, alpha: 0.42 };
+/** Of a building itself. */
+const OUTLINE = { px: OUTLINE_PX, alpha: OUTLINE_ALPHA };
 /** Of the panes of an abandoned building; the others are dusty. All holes, and a tower of glass would be nearly black. */
 const BOARDED = 0.25;
 const BROKEN = 0.2;
@@ -280,7 +280,7 @@ export class BuildingKit {
    * The faces of one solid. Its silhouette gets the outline; an edge between two of its faces gets one thin line, because the
    * faces differ in lightness already, and two outlines side by side look like a gap.
    */
-  solid(faces: ReadonlyArray<readonly [Point[], number, number?]>): void {
+  solid(faces: ReadonlyArray<readonly [Point[], number, number?]>, rim: { px: number; alpha: number } = OUTLINE): void {
     const isSame = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
     const edges = faces.map(([points]) => points.map((a, i) => [a, points[(i + 1) % points.length]] as const));
     const folds: Shape[] = [];
@@ -301,7 +301,7 @@ export class BuildingKit {
           if (run.length === 0) run.push(edges[face][i][0]);
           run.push(edges[face][i][1]);
         } else if (run.length > 0) {
-          rims.push({ points: run, color: line, line: OUTLINE_PX, alpha: OUTLINE_ALPHA });
+          rims.push({ points: run, color: line, line: rim.px, alpha: rim.alpha });
           run = [];
         }
       }
@@ -382,16 +382,16 @@ export class BuildingKit {
 
   /** Flat-topped box; returns its two visible walls for detailing. */
   box(r: FracRect, z0: number, h: number, wall: number, roof: number): Walls {
-    const walls = this.prop(r, z0, h, wall, roof);
+    const walls = this.prop(r, z0, h, wall, roof, OUTLINE);
     this.masses.push({ rect: r, top: z0 + h });
     this.roof(r, z0 + h);
     return walls;
   }
 
   /** A box that is only a detail (roof unit, sign, chimney): no shadow of its own, and no badge on it. */
-  prop(r: FracRect, z0: number, h: number, wall: number, roof: number): Walls {
+  prop(r: FracRect, z0: number, h: number, wall: number, roof: number, line = DETAIL_LINE as { px: number; alpha: number }): Walls {
     const faces = massingBoxFaces(r, z0, h);
-    this.solid([[faces.left, inShade(wall, LIGHT.left)], [faces.right, wall], [faces.top, roof, 1]]);
+    this.solid([[faces.left, inShade(wall, LIGHT.left)], [faces.right, wall], [faces.top, roof, 1]], line);
     this.top = Math.max(this.top, z0 + h);
     return this.walls(r, z0, h);
   }
@@ -670,7 +670,7 @@ export class BuildingKit {
         // One line for as long as the colour stays the same.
         let end = i + 1;
         while (end + 1 < sections.length && sections[end][2] === sections[i][2]) end++;
-        this.line(sections.slice(i, end + 1).map(edge), ink(sections[i][2]));
+        this.shapes.push({ points: sections.slice(i, end + 1).map(edge), color: this.tone(ink(sections[i][2])), line: DETAIL_LINE.px, alpha: OUTLINE_ALPHA });
         i = end - 1;
       }
     }
@@ -678,7 +678,7 @@ export class BuildingKit {
     // Only a body that stands on the ground has a shadow of its own.
     if (base === 0) {
       const r = Math.max(...sections.map(([, radius]) => radius));
-      this.masses.push({ rect: { x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r }, top: top * 0.8 });
+      this.masses.push({ rect: { x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r }, top: top * 0.8, round: true });
     }
     this.top = Math.max(this.top, top);
   }
@@ -732,7 +732,7 @@ export class BuildingKit {
   awning(w: Wall, u0: number, u1: number, z: number, stripeA: number, stripeB: number): void {
     const drop = 4;
     const out = 0.11;
-    const n = Math.max(3, Math.round((w.tiles * (u1 - u0) * 32) / 5));
+    const n = Math.max(3, Math.round((w.tiles * (u1 - u0) * 32) / 6.5));
     for (let i = 0; i < n; i++) {
       const s = u0 + ((u1 - u0) * i) / n;
       const e = u0 + ((u1 - u0) * (i + 1)) / n;

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Container, Texture, type Graphics, type GraphicsContext } from 'pixi.js';
 import { ELEVATION_HEIGHT } from '@/game/core';
 import type { BuildingVisualInput } from '../TileVisual';
+import { times } from '../style/daylight';
+import { SHADOW_COLOR } from '../style/tone';
 import { SHADOW_Z } from './paintKit';
 import { ZoneBuildingVisual } from './ZoneBuildingVisual';
 import { TOP_PX } from './zoneBuildings';
@@ -93,6 +95,20 @@ describe('ZoneBuildingVisual', () => {
     visual.setTint(a, null);
     layers(a).forEach((drawing, i) => expect(drawing).toBe(own[i]));
     expect(a.tint).toBe(0xffffff);
+    visual.dispose();
+  });
+
+  it('has a grey shadow under a tint, whose colour alone may say something', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const building = visual.mount(input, parent);
+    const shadow = parent.children.find((child) => child !== building) as Graphics;
+    const seen = () => colorsOf(shadow.context).map((color) => times(color, shadow.tint));
+    expect(seen().every((color) => color === SHADOW_COLOR)).toBe(true);
+    visual.setTint(building, 0x0000ff);
+    for (const color of seen()) expect(new Set([color >> 16, (color >> 8) & 255, color & 255]).size).toBe(1);
+    visual.setTint(building, null);
+    expect(seen().every((color) => color === SHADOW_COLOR)).toBe(true);
     visual.dispose();
   });
 

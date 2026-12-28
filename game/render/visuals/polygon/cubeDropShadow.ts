@@ -1,7 +1,7 @@
 import { ELEVATION_HEIGHT } from '@/game/core';
 import { shadowOffsetScreen } from '../lighting';
-import type { Mass } from './buildingKit';
-import { massingBoxFaces, type Point } from './massingGeometry';
+import { CIRCLE_X, CIRCLE_Y, type Mass } from './buildingKit';
+import { fracToLocal, massingBoxFaces, type Point } from './massingGeometry';
 
 type CubeFaces = { top: Point[]; left: Point[]; right: Point[] };
 
@@ -58,7 +58,7 @@ export function apart(polygons: ReadonlyArray<Point[]>): Point[][] {
 }
 
 /** A building higher than this casts no longer shadow, so that a skyscraper does not darken the street behind the next one. */
-const TALLEST_SHADOW_PX = 170;
+const TALLEST_SHADOW_PX = 130;
 
 /** A convex polygon made `px` wider all round. Pointed corners: round ones were most of the points of all shadows, and nobody sees them. */
 function grown(points: Point[], px: number): Point[] {
@@ -66,12 +66,27 @@ function grown(points: Point[], px: number): Point[] {
   return convexHull(points.flatMap((p) => ring.map((d) => ({ x: p.x + d.x, y: p.y + d.y }))));
 }
 
+/** What a mass covers at a height. The corners of the rect round a silo would stick out on its sunny side. */
+function outline({ rect, round }: Mass, z: number): Point[] {
+  if (!round) return massingBoxFaces(rect, 0, z).top;
+  const middle = fracToLocal((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2, z);
+  const radius = (rect.x1 - rect.x0) / 2;
+  return Array.from({ length: 12 }, (_, i) => ({
+    x: middle.x + Math.cos((i * Math.PI) / 6) * radius * CIRCLE_X, y: middle.y + Math.sin((i * Math.PI) / 6) * radius * CIRCLE_Y,
+  }));
+}
+
 export function shadowPolygons(masses: ReadonlyArray<Mass>, grow = 0): Point[][] {
-  return apart(masses.map(({ rect, top }) => {
-    const shadow = cubeShadowPolygon(massingBoxFaces(rect, 0, Math.min(top, TALLEST_SHADOW_PX)));
+  return apart(masses.map((mass) => {
+    const top = Math.min(mass.top, TALLEST_SHADOW_PX);
+    const shadow = cubeShadowPolygon({ ...massingBoxFaces(mass.rect, 0, top), top: outline(mass, top) });
     return grow > 0 ? grown(shadow, grow) : shadow;
   }));
 }
+
+/** The ground below the masses that stand on it and `grow` px round it, as pieces that do not overlap. */
+export const footprints = (masses: ReadonlyArray<Mass>, grow: number): Point[][] =>
+  apart(masses.filter(({ hangs }) => !hangs).map((mass) => grown(outline(mass, 0), grow)));
 
 /** Is the ground at `spot` in the shadow of one of the masses? */
 export function isShaded(masses: ReadonlyArray<Mass>, spot: Point): boolean {

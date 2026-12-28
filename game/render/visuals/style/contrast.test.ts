@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, NO_POWER_GLASS, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
+  ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, NO_POWER_GLASS, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, NOON, daylightAt, isLeafy, times, type Daylight } from './daylight';
 import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
@@ -40,12 +40,14 @@ const worst = (as: readonly number[], bs: readonly number[]) => Math.min(...as.f
 const over = (top: number, alpha: number, under: number) => pack(channels(top).map((c, i) => c * alpha + channels(under)[i] * (1 - alpha)));
 const zone = (type: keyof typeof ZONES) => pack(channels(ZONES[type]).map((c, i) => (c * channels(PLOT.base)[i]) / 255));
 const light = (color: number) => { const [r, g, b] = linear(color); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-const glass = GLASSES.map(([pane]) => pane);
+/** Of skyscrapers and of the lower ones, whose old brick and harbour have the same teal. */
+const families = [GLASSES, OFFICE_GLASSES].map((glasses) => glasses.filter((one, i) => glasses.findIndex(([pane]) => pane === one[0]) === i));
+const glass = families.map((glasses) => glasses.map(([pane]) => pane));
 /** Both panes of every family, and those that mirror the sky. */
-const allGlass = GLASSES.flatMap(([pane, dark, lit]) => [pane, dark, lit]);
+const allGlass = families.flat().flatMap(([pane, dark, lit]) => [pane, dark, lit]);
 const walls = [HOME_WALLS, HOME_PAINT.map(({ wall }) => wall), HOME_TOWER_WALLS, SHOP_WALLS, PLANT_WALLS].flat(2);
 const homeRoofs = [...HOME_ROOFS.flat(), HOME_SLATE];
-const shopGlass = [SHOP_WINDOWS.dark, ...GLASSES.flatMap(([pane, dark]) => [pane, dark])];
+const shopGlass = [SHOP_WINDOWS.dark, ...families.flat().flatMap(([pane, dark]) => [pane, dark])];
 /** The lamps of public buildings with all panes and walls, and those of each use with its own. */
 const lamps: [readonly number[], readonly number[], readonly number[]][] = [
   [[LAMPLIGHT], [...shopGlass, HOME_WINDOWS.dark, CIVIC_WINDOWS.dark], walls],
@@ -185,7 +187,7 @@ describe('colours that must be told apart, also without red and green', () => {
     ['the roofs of police, fire station and school', [POLICE.blue], [FIRE.darkRed, SCHOOL.roof], 5],
     ['a pane without power and any other', [NO_POWER_GLASS], [...allGlass, ...[HOME_WINDOWS, SHOP_WINDOWS, CIVIC_WINDOWS].flatMap(({ lit, dark }) => [lit, dark])], 15],
     ['a pane without power and any wall', [NO_POWER_GLASS], walls, 15],
-    ['a dusty pane and the glass of an office', [DUSTY_GLASS], glass, 8],
+    ['a dusty pane and the glass of an office', [DUSTY_GLASS], glass.flat(), 8],
     ['a dusty pane and one without power', [DUSTY_GLASS], [NO_POWER_GLASS], 15],
     ['the same two in the shade', [inShade(DUSTY_GLASS, LIGHT.left)], [glassInShade(NO_POWER_GLASS, LIGHT.left)], 15],
   ])('%s', (_, a, b, least) => {
@@ -194,12 +196,12 @@ describe('colours that must be told apart, also without red and green', () => {
 
   it('the glass of the four quarters, and bronze and the cream wall it is in', () => {
     // Teal and jade are the closest pair without red and green, as seen on the shaded side too.
-    for (const light of [LIGHT.right, LIGHT.left]) glass.forEach((a, i) => { for (const b of glass.slice(i + 1)) expect(apart(glassInShade(a, light), glassInShade(b, light))).toBeGreaterThan(3); });
+    for (const light of [LIGHT.right, LIGHT.left]) for (const panes of glass) panes.forEach((a, i) => { for (const b of panes.slice(i + 1)) expect(apart(glassInShade(a, light), glassInShade(b, light))).toBeGreaterThan(3); });
     expect(worst(GLASSES[0].slice(0, 2), [SHOP_WALLS[2][1], SHOP_WALLS[2][3]])).toBeGreaterThan(5);
   });
 
   it('glass of offices never takes the colour of a season', () => {
-    for (const [pane, dark, lit, sky] of GLASSES) for (const color of [pane, dark, lit, sky, mix(pane, lit, 0.5), mix(dark, lit, 0.5), mix(pane, sky, 0.5)]) {
+    for (const [pane, dark, lit, sky] of families.flat()) for (const color of [pane, dark, lit, sky, mix(pane, lit, 0.5), mix(dark, lit, 0.5), mix(pane, sky, 0.5)]) {
       for (const light of [LIGHT.right, LIGHT.left]) expect(isLeafy(glassInShade(color, light)), color.toString(16)).toBe(false);
     }
   });

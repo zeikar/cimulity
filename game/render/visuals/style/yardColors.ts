@@ -1,7 +1,7 @@
 /** Colours of the lots round buildings. `scripts/groundTiles.mjs` draws their ground from the same numbers. No imports. */
 
 /** Lawn with mown stripes. */
-export const HOME_YARD = { base: 0xa8cc50, light: 0xb3d65d, dark: 0x9cc246 } as const;
+export const HOME_YARD = { base: 0xaac85a, light: 0xb4d166, dark: 0xa0be50 } as const;
 /** Paving slabs. */
 export const SHOP_YARD = { base: 0xeddabe, light: 0xf5e6cf, joint: 0xd8c1a0 } as const;
 /** Concrete apron, darker than any pavement and greyer than a road. */

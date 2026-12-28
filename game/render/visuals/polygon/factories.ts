@@ -3,7 +3,7 @@
 import { both, inset, wallPx, type Axis, type BuildingKit, type RoundSection, type Side, type Wall, type Walls } from './buildingKit';
 import { ASSEMBLY_WALL, HALL_ROOFS, HAZARD, KETTLE, LOADING_DOOR, LOG, PLANT_PLINTH, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, SKYLIGHT, SOLAR, STACKS, TANK, VENT, WHEAT } from '../style/buildingColors';
 import { CONCRETE, CRATE, METAL_DARK, WHITE, WOOD } from '../style/sharedColors';
-import { inShade, ink } from '../style/tone';
+import { LIGHT, inShade, ink } from '../style/tone';
 import { PLANT_YARD } from '../style/yardColors';
 import type { FracRect, Point } from './massingGeometry';
 import { BOTH_SIDES, endSide, longAxis, longSide, lot, onAxis, onCircle, rectOnAxis, split, type Span } from './recipeParts';
@@ -330,7 +330,7 @@ function chute(k: BuildingKit, axis: Axis, from: number, to: number, across: num
   const P = (along: number, side: number, up: number) => k.point(...onAxis(axis, along, across + side), up);
   const half = 0.07;
   k.solid([
-    [[P(from, half, z), P(to, half, 2), P(to, half, 0), P(from, half, z - 3)], inShade(HAZARD, axis === 'x' ? 0.74 : 1)],
+    [[P(from, half, z), P(to, half, 2), P(to, half, 0), P(from, half, z - 3)], inShade(HAZARD, axis === 'x' ? LIGHT.left : LIGHT.right)],
     [[P(from, -half, z), P(to, -half, 2), P(to, half, 2), P(from, half, z)], HAZARD],
   ]);
 }

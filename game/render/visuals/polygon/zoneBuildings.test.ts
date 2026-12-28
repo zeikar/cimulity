@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { landAllowance } from '@/game/core/landAllowance';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, SHIP_HULL, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
+import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, OFFICE_GLASSES, SHIP_HULL, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
 import { LAMPLIGHTS } from '../style/daylight';
 import { LOOKS } from '../style/seasons';
 import { CREAM, LEAF, METAL_DARK, POOL, WHITE } from '../style/sharedColors';
-import { LIGHT, SHADOW_COLOR, glassInShade, inShade } from '../style/tone';
+import { LIGHT, SHADOW_COLOR, glassInShade, inGroundShadow, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
 import { NOT_TURNED, Turn } from '../../turn';
 import { BuildingKit, mix, type Condition, type Shape } from './buildingKit';
@@ -171,6 +171,20 @@ describe('the glass of offices', () => {
     }
   });
 
+  it('is rich only on skyscrapers, and calmer in every quarter on all that is lower', () => {
+    for (const { level, density } of STATES) for (const quarter of numbers(QUARTERS)) {
+      const drum = vi.spyOn(BuildingKit.prototype, 'drum');
+      draw({ type: 'commercial', form: 2, level, density, quarter, variant: 0 });
+      const [, , , , , , , { glass }] = drum.mock.calls[0];
+      drum.mockRestore();
+      const [own, dark] = (density === 2 ? GLASSES : OFFICE_GLASSES)[quarter];
+      // Round houses of more than one floor have one pane between the two tones.
+      expect(glass).toBe(level === 1 ? own : mix(own, dark, 0.6));
+    }
+    const richness = (color: number) => { const rgb = [16, 8, 0].map((shift) => (color >> shift) & 255); return Math.max(...rgb) - Math.min(...rgb); };
+    for (const quarter of numbers(QUARTERS)) for (const pane of [0, 1]) expect(richness(OFFICE_GLASSES[quarter][pane])).toBeLessThan(richness(GLASSES[quarter][pane]));
+  });
+
   it('is bronze only on skyscrapers, and those have a pale wall', () => {
     let count = 0;
     for (const { level, density } of STATES) for (const quarter of numbers(QUARTERS)) for (const variant of numbers(LOOK_VARIANTS)) {
@@ -292,11 +306,12 @@ describe('the back of homes', () => {
       if ((state.density === 2 && w * h > 1) || (state.level < 5 && w * h > 2)) continue;
       const { shapes, masses } = draw({ ...state, form, ...place, variant, w, h });
       const name = `${JSON.stringify(state)} form ${form} v${variant} ${w}x${h}`;
-      const slabs = (light: number) => shapes.filter(({ color }) => color === inShade(TERRACE.base, light));
-      expect(slabs(1).length + slabs(LIGHT.inShadow).length, name).toBeGreaterThan(0);
+      const slabs = (look: number) => shapes.filter(({ color }) => color === look);
+      const sunny = slabs(TERRACE.base);
+      expect(sunny.length + slabs(inGroundShadow(TERRACE.base)).length, name).toBeGreaterThan(0);
       const shadows = shadowPolygons(masses);
       const bodies = masses.map(({ rect }) => massingBoxFaces(rect, 0, 0).top);
-      for (const { points } of slabs(1)) {
+      for (const { points } of sunny) {
         const spot = { x: middle(points, 'x'), y: middle(points, 'y') };
         // Of two houses wall to wall the second one stands on them.
         if (!bodies.some((body) => contains(body, spot))) expect(shadows.some((shadow) => contains(shadow, spot)), name).toBe(false);
@@ -307,7 +322,7 @@ describe('the back of homes', () => {
 
 describe('the gardens of homes', () => {
   it('have pools and slabs with a colour for the winter, also in the shadow of the home', () => {
-    const inBoth = (color: number) => [color, inShade(color, LIGHT.inShadow)];
+    const inBoth = (color: number) => [color, inGroundShadow(color)];
     const found = new Set<number>();
     for (const state of STATES) for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) for (const [w, h] of [[1, 1], [2, 1], [1, 2]]) {
       for (const { color } of draw({ ...state, form, variant, w, h }).onGround) found.add(color);

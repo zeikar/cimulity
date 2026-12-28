@@ -3,7 +3,7 @@
 import { both, inset, wallPx, type Axis, type BuildingKit, type Side, type Wall, type Walls, type WindowStyle } from './buildingKit';
 import { HOME_CHIMNEY, HOME_DOORS, HOME_PAINT, HOME_PLINTH, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS } from '../style/buildingColors';
 import { CREAM, FLOWERS, LAWN, LEAF, LEAF_2, POOL, SOIL, WHITE, WOOD_DARK } from '../style/sharedColors';
-import { LIGHT, inShade } from '../style/tone';
+import { inGroundShadow, inShade } from '../style/tone';
 import { PARASOLS, TERRACE } from '../style/yardColors';
 import { screenToTileRaw } from '@/game/render/IsoTransform';
 import type { FracRect } from './massingGeometry';
@@ -71,7 +71,7 @@ function layOnGround(k: BuildingKit, draw: () => void): void {
 function shadeGround(k: BuildingKit): void {
   for (const shape of k.onGround) {
     const [x, y] = (['x', 'y'] as const).map((key) => shape.points.reduce((sum, p) => sum + p[key], 0) / shape.points.length);
-    if (isShaded(k.masses, { x, y })) shape.color = inShade(shape.color, LIGHT.inShadow);
+    if (isShaded(k.masses, { x, y })) shape.color = inGroundShadow(shape.color);
   }
 }
 

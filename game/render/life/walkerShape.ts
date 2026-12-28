@@ -2,7 +2,7 @@
 
 import { createRng } from '../../core/prng';
 import type { ScreenCoord } from '../../types/coordinates';
-import { DARK_INK } from '../visuals/style/tone';
+import { DARK_INK, SHADOW_COLOR } from '../visuals/style/tone';
 import { QuadWriter, type Stamp } from './quadWriter';
 
 /** Tiles from one step of a foot to its next. On the ground it moves back as fast as the body goes on, so it does not slide. */
@@ -19,7 +19,7 @@ const WHITE = 0xfcf8f1;
 const BAGS = [WHITE, 0xe8604c, 0xc4935e];
 const DOGS = [0xc98f56, 0xf4ead8, 0x6b5145];
 
-export const WALKER_SWATCHES: readonly number[] = [...SKINS, ...HAIRS, ...TOPS, ...LEGWEAR, SHOE, ...BAGS, ...DOGS, DARK_INK];
+export const WALKER_SWATCHES: readonly number[] = [...SKINS, ...HAIRS, ...TOPS, ...LEGWEAR, SHOE, ...BAGS, ...DOGS, DARK_INK, SHADOW_COLOR];
 
 /** The colours are places in the lists above, each drawn for itself. */
 export interface Look {
@@ -138,7 +138,7 @@ export const facing = ({ x, y }: ScreenCoord) => ({ right: x - y > 1e-3, near: x
 
 /** To the left, as that of a building (`SUN_DIR_WORLD`). */
 function shadow(out: QuadWriter, { x, y }: ScreenCoord, k: number, opacity: number): void {
-  out.quad([{ x: x + 1.6 * k, y: y - 0.6 }, { x: x - 2.8 * k, y: y - 0.5 }, { x: x - 3.6 * k, y: y + 0.7 }, { x: x + k, y: y + 0.9 }], DARK_INK, 1, 0.3 * opacity);
+  out.quad([{ x: x + 1.6 * k, y: y - 0.6 }, { x: x - 2.8 * k, y: y - 0.5 }, { x: x - 3.6 * k, y: y + 0.7 }, { x: x + k, y: y + 0.9 }], SHADOW_COLOR, 1, 0.3 * opacity);
 }
 
 /** Whole, round their place on the ground. `s`, `t`: 1 or -1, for the way along the axes of the screen; `phase`: as for drawWalker. */

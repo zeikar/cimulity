@@ -8,7 +8,7 @@
  */
 
 import sharp from 'sharp';
-import { SHADOW_COLOR, inShade, ink } from '../game/render/visuals/style/tone.ts';
+import { SHADOW_COLOR, SHADOW_LAYERS, inShade, ink } from '../game/render/visuals/style/tone.ts';
 import { colors, fileOf, season } from './season.mjs';
 
 const {
@@ -153,7 +153,7 @@ const SPRITE = 3;
 /** Drawn with the light on the left and then turned over, because the sun of the city is on the right (`SUN_DIR_WORLD`). `asDrawn`: it lies along an axis of the map. */
 const sprite = (shapes, asDrawn = false) => picture(48 * SPRITE, 60 * SPRITE, [`<g transform="${asDrawn ? '' : `translate(${48 * SPRITE} 0) `}scale(${asDrawn ? '' : '-'}${SPRITE} ${SPRITE})">${shapes.flat().join('')}</g>`]);
 const line = (color) => `stroke="${hex(ink(color))}" stroke-width="1" stroke-opacity="0.85" stroke-linejoin="round"`;
-const groundShadow = (x, y, rx, ry) => [[2.5, 0.11], [0, 0.17]].map(([grow, alpha]) =>
+const groundShadow = (x, y, rx, ry) => SHADOW_LAYERS.map(({ grow, alpha }) =>
   `<ellipse cx="${x}" cy="${y}" rx="${rx + grow}" ry="${ry + grow / 2}" fill="${hex(SHADOW_COLOR)}" fill-opacity="${alpha}"/>`);
 
 /** A closed line round (x, y) with `lobes` soft bulges. */

@@ -3,9 +3,9 @@
 /** Pixels of a ground texture per tile. */
 export const TEXTURE_PX_PER_TILE = 64;
 
-export const GRASS = { base: 0xabcb5e, light: 0xb9d76f, dark: 0x9dbf51 } as const;
+export const GRASS = { base: 0xb1cb66, light: 0xbcd573, dark: 0xa6bf59 } as const;
 /** Base of parks; the lawn of a yard is LAWN in sharedColors.ts. */
-export const PARK = { base: 0xa0c648, light: 0xafd257, dark: 0x91b83e } as const;
+export const PARK = { base: 0x9ec24e, light: 0xadce5d, dark: 0x90b444 } as const;
 export const WATER = { base: 0x63b4d1, light: 0x9bd9e6, dark: 0x4fa3c4 } as const;
 /** What lies over water by its depth, and how much it covers: along the shore `to` so many tiles from it, and `from` so many tiles on ever deeper. */
 export const SHALLOW = { color: 0x78d8da, cover: 0.44, to: 2 } as const;
@@ -29,7 +29,7 @@ const PETALS = Array.from({ length: 15 }, (_, i) => {
 });
 /** Of open land: what lies over the grass where it is dry and where it is deep green, and under a drift of flowers, how much of it at most, and what grows there. */
 export const MEADOW = {
-  dry: 0xf2d25a, dryCover: 0.4, lush: 0x3a8c4a, lushCover: 0.32, drift: 0xdcf08c, driftCover: 0.24,
+  dry: 0xf2d25a, dryCover: 0.34, lush: 0x3a8c4a, lushCover: 0.31, drift: 0xdcf08c, driftCover: 0.24,
   tall: 0x86aa45, gold: 0xe6d56c, flowers: [0xfffaf0, 0xffd84a, 0xf47a4c, 0xf7a8bd, 0xa79be0],
   /** In the middle of the flowers: of the poppies, which are number 2, and of all others. */
   darkHeart: 0x93402f, heart: 0xf0a236,

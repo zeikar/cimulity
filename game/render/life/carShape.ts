@@ -4,7 +4,7 @@ import type { ScreenCoord } from '../../types/coordinates';
 import { shadowBeside } from '../visuals/lighting';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { CAR_COLORS, CAR_GLASS } from '../visuals/style/sharedColors';
-import { DARK_INK } from '../visuals/style/tone';
+import { DARK_INK, SHADOW_COLOR } from '../visuals/style/tone';
 import type { QuadWriter } from './quadWriter';
 
 /** Lengths and widths are half of the whole, in tiles; heights in px. The patrol car at the police station is as big. */
@@ -24,7 +24,7 @@ const TAILLIGHT = 0xe25a45;
 
 /** They have a light of their own. */
 export const CAR_LAMPS: readonly number[] = [HEADLIGHT, TAILLIGHT];
-export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, CAR_GLASS, TIRE, LOAD, OUTLINE, ...CAR_LAMPS];
+export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, CAR_GLASS, TIRE, LOAD, OUTLINE, SHADOW_COLOR, ...CAR_LAMPS];
 
 export const CAR_KINDS: readonly CarKind[] = [
   {
@@ -67,7 +67,10 @@ export interface CarPose {
   roll: number;
 }
 
-/** Kit buildings have 0.74 on their left wall and 1 on the right one; a wall between them lies between. */
+/**
+ * The light on a wall by the way it faces, from 0.74 on the left to 1 on the right. The mesh only multiplies colours with it,
+ * so this is no `LIGHT.left`: `inShade` takes that number and leaves paint about three quarters as light.
+ */
 export const wallShade = (nx: number, ny: number): number => 0.74 + 0.26 * Math.min(1, Math.max(0, (nx - ny + 1) / 2));
 
 export function drawCar(out: QuadWriter, kind: number, color: number, pose: CarPose, opacity: number): void {
@@ -94,8 +97,8 @@ export function drawCar(out: QuadWriter, kind: number, color: number, pose: CarP
   };
 
   const shadow = [at(-length, -width, 0), at(length, -width, 0), at(length, width, 0), at(-length, width, 0)];
-  const { dx, dy } = shadowBeside(2);
-  out.quad(shadow.map(({ x, y }) => ({ x: x + dx, y: y + dy })), OUTLINE, 1, 0.35 * opacity);
+  const { dx, dy } = shadowBeside(2.4);
+  out.quad(shadow.map(({ x, y }) => ({ x: x + dx, y: y + dy })), SHADOW_COLOR, 1, 0.35 * opacity);
 
   // What is farther from the viewer first.
   const ordered = front === 1 || boxes[1].bottom > boxes[0].bottom ? boxes : [...boxes].reverse();

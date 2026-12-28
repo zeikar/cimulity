@@ -1,7 +1,7 @@
 import { GraphicsContext, Texture, type ConvertedFillStyle, type Graphics } from 'pixi.js';
-import { OUTLINE_ALPHA, SHADOW_COLOR, SHADOW_LAYERS, ink } from '../style/tone';
+import { CONTACT, OUTLINE_ALPHA, SHADOW_COLOR, SHADOW_LAYERS, ink } from '../style/tone';
 import { times } from '../style/daylight';
-import { shadowPolygons } from './cubeDropShadow';
+import { footprints, shadowPolygons } from './cubeDropShadow';
 import type { Point } from './massingGeometry';
 import type { BuildingKit, Mass, Shape } from './buildingKit';
 import { boxed, boxesMeet, type Boxed } from './streetFront';
@@ -102,5 +102,7 @@ export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {
     for (const polygon of shadowPolygons(masses, grow)) ctx.poly(flat(polygon));
     ctx.fill({ color: SHADOW_COLOR, alpha });
   }
+  for (const polygon of footprints(masses, CONTACT.grow)) ctx.poly(flat(polygon));
+  ctx.fill({ color: SHADOW_COLOR, alpha: CONTACT.alpha });
   return ctx;
 }

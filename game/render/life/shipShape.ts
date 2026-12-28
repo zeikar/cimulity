@@ -6,7 +6,7 @@ import { hash01 } from '../visuals/polygon/buildingKit';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { FERRY, HARBOUR, TRAIN } from '../visuals/style/buildingColors';
 import { METAL, POOL, WHITE } from '../visuals/style/sharedColors';
-import { DARK_INK } from '../visuals/style/tone';
+import { DARK_INK, SHADOW_COLOR } from '../visuals/style/tone';
 import { drawWake } from './boatShape';
 import type { BoatPlace } from './boatTrips';
 import { wallShade } from './carShape';
@@ -18,7 +18,7 @@ const FOOT = 0xb9473c;
 const HULLS = [0x3f6b9c, 0x4a4f63, 0x3c8079] as const;
 /** Foot and funnel of the white ships. */
 const LIVERY = [FERRY.roof, FERRY.band, FERRY.coach] as const;
-export const SHIP_SWATCHES: readonly number[] = [...new Set([...containers, ORANGE, FOOT, ...HULLS, ...LIVERY, METAL, POOL, WHITE, TRAIN.window, DARK_INK])];
+export const SHIP_SWATCHES: readonly number[] = [...new Set([...containers, ORANGE, FOOT, ...HULLS, ...LIVERY, METAL, POOL, WHITE, TRAIN.window, DARK_INK, SHADOW_COLOR])];
 
 /** On the ship, in tiles: along it from the middle, and to the right. */
 interface Deck { from: number; to: number; left: number; right: number }
@@ -134,7 +134,7 @@ export function drawShip(out: QuadWriter, place: (behind: number) => BoatPlace, 
   };
 
   const { dx, dy } = shadowBeside(4);
-  deck(0.02, 0, DARK_INK, 0.22 * opacity, { x: dx, y: dy });
+  deck(0.02, 0, SHADOW_COLOR, 0.22 * opacity, { x: dx, y: dy });
   hull(0.02, -0.8, DECK + 0.6, DARK_INK, lined);
   deck(0.02, DECK + 0.6, DARK_INK, lined);
   hull(0, 0, LOAD_LINE, foot);

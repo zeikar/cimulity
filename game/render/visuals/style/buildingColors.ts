@@ -7,15 +7,15 @@
 
 export const HOME_WALLS = [
   [0xea9c70, 0xf6c78c, 0xdc8562, 0xfae0b4],
-  [0xfdefd2, 0xfaccb4, 0xdbeac6, 0xfce9a4],
-  [0xfde4ae, 0xfbcf96, 0xf6e9c0, 0xfbdb8c],
-  [0xfaecce, 0xc8e0f0, 0xfce9c2, 0xf4dcae],
+  [0xfdeac6, 0xfbc6aa, 0xd9eac0, 0xfde597],
+  [0xfde0a2, 0xfcc988, 0xf6e6b4, 0xfcd67e],
+  [0xfbe9c4, 0xc2dff3, 0xfde5b6, 0xf5d9a2],
 ] as const;
 export const HOME_ROOFS = [
-  [0x7579a2, 0xad715a, 0x677ca0, 0xbd614e],
-  [0x7189ab, 0xc58a9e, 0x62a09c, 0xcd7c60],
+  [0x7f84b0, 0xad715a, 0x6f87b0, 0xc9674f],
+  [0x7792b8, 0xc58a9e, 0x62a09c, 0xd68365],
   [0xdf6d58, 0xc75c4c, 0xc07f5a, 0xea8c62],
-  [0x5c7ea6, 0xd06655, 0x6a78a4, 0x6b9f98],
+  [0x6388b4, 0xda6b57, 0x7482b2, 0x6b9f98],
 ] as const;
 /** The narrow houses at the harbour, each unlike the next: coral, ochre, blue, mint and cream. A greener mint would, in the shade, take the colour of a season. */
 export const HOME_PAINT = [
@@ -28,13 +28,13 @@ export const HOME_PAINT = [
 /** Of one of the two steep roofs with dormers in the garden quarter; the other has a colour of `HOME_ROOFS`. */
 export const HOME_SLATE = 0x6f7b98;
 /** Few lamps are on by day. Dark panes are blue, so that a home without power, with none of the one and grey ones of the other, stands out. */
-export const HOME_WINDOWS = { lit: 0xffd988, dark: 0x86a6c0, share: 0.18 } as const;
+export const HOME_WINDOWS = { lit: 0xffd988, dark: 0x8dabc1, share: 0.12 } as const;
 /** On a tower, where many dark panes and lamps would look like confetti: near the wall in lightness. */
 export const HOME_TOWER_WINDOWS = { lit: 0xffe0a0, dark: 0x90afb9, share: 0.07 } as const;
 /** Of towers: brick, white with a breath of colour, apricot and ochre, and the paints of the harbour. A greener mint would, behind the balconies, take the colour of a season. */
 export const HOME_TOWER_WALLS = [
   [0xd0694c, 0xe08a5e, 0xcb6f5a, 0xd27a56, 0xe39a70],
-  [0xf6f1e6, 0xf8e8d0, 0xfbe4da, 0xe6ede6, 0xfbf0cc],
+  [0xf8eed8, 0xf9e4c4, 0xfcdfd0, 0xe2ede0, 0xfdeebf],
   [0xf5b47c, 0xeaa650, 0xf0a070, 0xf6c178, 0xe89a62],
   [0x82badf, 0xf08c78, 0xf7d07a, 0x92d0c9, 0xa9b6ea],
 ] as const;
@@ -53,16 +53,23 @@ export const SHOP_WALLS = [
   [0xebe7d4, 0xf9eed8, 0xd9dfd0, 0xf0e4ca],
 ] as const;
 /** The deck inside the white rim of a flat roof. */
-export const SHOP_ROOFS = [0xe4d8c8, 0xdbd8cb, 0xe8dac0, 0xddd0c2] as const;
+export const SHOP_ROOFS = [0xf3e9d8, 0xe9e7da, 0xf5e9cd, 0xeee1d1] as const;
 export const SIGNS = [0xe8604c, 0x3fa9a2, 0xf2a840, 0x5d93d4] as const;
 /** Frame of the all-glass tower. */
 export const GLASS_FRAMES = [0xe0a284, 0xfcf8f1, 0xf6e4c0, 0xf4eee2] as const;
 /** [pane, darker pane, pane that mirrors the sky, the sky in a glass roof]: bronze, jade, teal and cobalt. None so green that it would take the colour of a season. */
 export const GLASSES = [
-  [0xedbf95, 0xd89f74, 0xfadfbf, 0xfdf0de],
-  [0x90cfc4, 0x60aca4, 0xbfe8dc, 0xe2f6ef],
-  [0x86cbdc, 0x5fafc8, 0xa9dfea, 0xdcf4f8],
-  [0x82a8dc, 0x5e86c2, 0xb6d0f2, 0xe0ecfb],
+  [0xeab184, 0xd08e62, 0xf9d9b2, 0xfdf0de],
+  [0x76c8ba, 0x4ca398, 0xaee4d6, 0xdcf5ec],
+  [0x68c1da, 0x48a4c3, 0x99dcec, 0xd8f3f9],
+  [0x6e9ade, 0x4f79c3, 0xa6c8f5, 0xdceafc],
+] as const;
+/** The same of ordinary shops and offices, by quarter: calmer, so that skyscrapers and landmarks are the ones that shine. Without bronze, which looks like boards on anything low: old brick has teal. */
+export const OFFICE_GLASSES = [
+  [0x8dccdc, 0x6bb4ca, 0xaddfe9, 0xdcf4f8],
+  [0x96d0c6, 0x6cb1a9, 0xc2e8dd, 0xe2f6ef],
+  [0x8dccdc, 0x6bb4ca, 0xaddfe9, 0xdcf4f8],
+  [0x8aacdb, 0x6a8ec3, 0xbad1f0, 0xe0ecfb],
 ] as const;
 /** Of the largest skyscrapers instead of bronze, which is as light as brick: on so large and so odd a tower it would look like clay. */
 export const PETROL = [0x6fb0b6, 0x4b8f99, 0xa3d2d3, 0xd6ecea] as const;
@@ -70,7 +77,7 @@ export const PETROL = [0x6fb0b6, 0x4b8f99, 0xa3d2d3, 0xd6ecea] as const;
 export const GLASS_SKY = GLASSES[2][3];
 /** Floors of roof decks. */
 export const DECK = { gravel: 0xb9aea6, tiles: 0xd98f6a, planks: 0xd9b483 } as const;
-export const SHOP_WINDOWS = { lit: 0xffe6a4, dark: 0x7cb3c4 } as const;
+export const SHOP_WINDOWS = { lit: 0xffe6a4, dark: 0x70aec4 } as const;
 /** Where goods come in: paler than the doors of a factory, and without their yellow edge. */
 export const SHUTTER = { door: 0xb3bcc0, slat: 0x98a3a9 } as const;
 export const BINS = [0x5f9c78, 0x8a8f9c] as const;
@@ -122,7 +129,7 @@ export const SOLAR = { cell: 0x4a78b8, cellDark: 0x3a629c, line: 0xb9d2ea, frame
 export const NUCLEAR = { dome: 0xe4e8ea, wall: 0xf0ebe0, stripe: 0x4f9d8f, hall: 0xc9d6d6, roof: 0x8fa9a8, sign: 0xffd23f, signInk: 0x3a3f4a, yard: 0xd8d2c6 } as const;
 export const FUSION = { hall: 0xf4f2ee, roof: 0xc9cfe0, ring: 0x8b93b8, ringDark: 0x5d648a, glow: 0x5fd8e8, core: 0xc9fbff, coil: 0xe8a04c, yard: 0xdcdde4 } as const;
 /** Glass greener than that of the offices, and not so green that it would take the colour of a season. */
-export const LANDMARK = { glass: 0x93d5c8, glassDark: 0x5fb2a8, red: 0xe8604c, gold: 0xf2bf4a, lavender: 0xa78fd8, maple: 0xe2674f, door: 0x4d8f80 } as const;
+export const LANDMARK = { glass: 0x7ccebf, glassDark: 0x4aa297, red: 0xe8604c, gold: 0xf2bf4a, lavender: 0xa78fd8, maple: 0xe2674f, door: 0x4d8f80 } as const;
 export const WATER_TOWER = { tank: 0x7bbde8, tankDark: 0x62a8dc, top: 0xe6f5ff, leg: 0x98a4ae, slab: 0xd6d0c6, brick: 0xcb8a6e, slate: 0x7579a2, window: 0x6a5a62 } as const;
 /** `lamp`: the heads of the masts, which shine at night. */
 export const HARBOUR = {
@@ -132,7 +139,7 @@ export const HARBOUR = {
 /** The ferry terminal and its lighthouse. */
 export const FERRY = { yard: 0xe9dcc6, joint: 0xd3c3aa, edge: 0xfaf4e6, wall: 0xfaf4e6, roof: 0x52b0b4, glass: 0x9fd6e6, frame: 0xfdf8ee, light: 0xfaf4e6, band: 0xe8604c, lamp: 0xffe58a, coach: 0x5d93d4, flags: [0xe8604c, 0xf6bf4a, 0x4fb0a8] } as const;
 /** The airport, and the tails of its planes. */
-export const AIRPORT = { grass: 0xa9cf6b, tarmac: 0xb9b6b4, runway: 0x7d7a80, pavement: 0xe6dccb, mark: 0xfaf6ee, line: 0xf2cf5a, wall: 0xf8f1e4, roof: 0x6f9fce, glass: 0x9fd0e8, frame: 0xfdf8ee, lamp: 0xffe58a, liveries: [0xe8604c, 0x5d93d4, 0xf6bf4a, 0x4fb0a8] } as const;
+export const AIRPORT = { tarmac: 0xb9b6b4, runway: 0x7d7a80, pavement: 0xe6dccb, mark: 0xfaf6ee, line: 0xf2cf5a, wall: 0xf8f1e4, roof: 0x6f9fce, glass: 0x9fd0e8, frame: 0xfdf8ee, lamp: 0xffe58a, liveries: [0xe8604c, 0x5d93d4, 0xf6bf4a, 0x4fb0a8] } as const;
 /** The Central Station and the gatehouses of the railway. */
 export const STATION = { wall: 0xeebf8b, roof: 0x7fb9ba, roofGlass: 0xb4dfe6, trim: 0xfdf3dd, clock: 0xfffaee, hand: 0x4a4250, glassLit: 0xffdc8e, glassDark: 0x6d8aa4, flag: 0xe8604c } as const;
 export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail: 0xf0eeee, buffer: 0xe25a45, post: 0x5a4f58 } as const;

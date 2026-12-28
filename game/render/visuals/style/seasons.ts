@@ -7,7 +7,7 @@
 import { lightBetween, mixColor, times, type Daylight } from './daylight';
 import { FOAM, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, BRIDGE, ROAD, SLOPE, SQUARE, TUFT, TURF, WATER } from './groundColors';
 import { LAWN, PARK_COLORS, POOL } from './sharedColors';
-import { LIGHT, inShade } from './tone';
+import { inGroundShadow } from './tone';
 import { PARKING, TERRACE, WILD_GROUND } from './yardColors';
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
@@ -24,9 +24,8 @@ export const FLATS: readonly number[] = [
   PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
 ];
 
-const inShadow = (color: number): number => inShade(color, LIGHT.inShadow);
 /** What lies in the shadow of its own home has colours of its own, which the seasons have to know too. */
-const SHADED = { pool: inShadow(POOL), slabs: inShadow(TERRACE.base) } as const;
+const SHADED = { pool: inGroundShadow(POOL), slabs: inGroundShadow(TERRACE.base) } as const;
 /**
  * Flat paint that is drawn with a building: slabs before doors, and pools, ponds and fountains. Those freeze; lakes and the sea do
  * not: water has to be water at a glance.
@@ -52,7 +51,7 @@ const [ICE, SLABS_IN_SNOW] = [0xcfe4ef, 0xe9e0d8];
 const GRID = { color: 0xffffff, alpha: 0.45 };
 
 export const LOOKS: Record<Season, Look> = {
-  spring: { flat: new Map([[LAWN, 0xaed162], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
+  spring: { flat: new Map([[LAWN, 0xafcf6b], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
     [MEADOW.dry, 0xf6e66e], [MEADOW.lush, 0x48a352], [MEADOW.drift, 0xdcf58c], [MEADOW.tall, 0x8fbb4c], [MEADOW.gold, 0xdde070]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
   summer: { flat: new Map(), slope: SLOPE.grass, leaf: null, grid: GRID },
   autumn: {
@@ -65,8 +64,8 @@ export const LOOKS: Record<Season, Look> = {
     flat: new Map([
       [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
       [PLANT_PAVEMENT.base, 0xcfcbd0], [PLANT_PAVEMENT.joint, 0xb3adb5], [SQUARE.stone, 0xd9ccc8], [SQUARE.tile, 0xb39a94],
-      [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, SLABS_IN_SNOW], [SHADED.slabs, inShadow(SLABS_IN_SNOW)], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
-      [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, ICE], [SHADED.pool, inShadow(ICE)], [WATER.base, 0xc3dcea],
+      [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, SLABS_IN_SNOW], [SHADED.slabs, inGroundShadow(SLABS_IN_SNOW)], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
+      [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [POOL, ICE], [SHADED.pool, inGroundShadow(ICE)], [WATER.base, 0xc3dcea],
       [mown, 0xd9dfec], [surround, 0xc6d0dc], [yew.light, 0xf6f5f4], [yew.shade, 0x7d9c84], [yew.dark, 0x6c8a78],
       // Drifts of snow in the sun and in the shade, with dry stalks in them.
       [MEADOW.dry, 0xfff4de], [MEADOW.lush, 0xa6b8e6], [MEADOW.drift, 0xf3f4fa], [MEADOW.tall, 0xb7a793], [MEADOW.gold, 0xc9b28c],

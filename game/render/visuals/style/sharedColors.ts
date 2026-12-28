@@ -1,15 +1,15 @@
 /** Colours that ground, buildings and yards have in common. No imports. */
 
 /** Leaves of round trees, bushes and hedges: in the light, their own shade, a small highlight, and the outline, a clear green because the ink turns to olive. */
-export const LEAF = { light: 0x9ac23a, shade: 0x6c9626, glow: 0xb8d852, line: 0x4f7824 } as const;
+export const LEAF = { light: 0x94b94a, shade: 0x6b9232, glow: 0xb1ce61, line: 0x4f7824 } as const;
 /** Of every second tree or hedge, a little deeper. */
-export const LEAF_2 = { light: 0x84b442, shade: 0x578a30, glow: 0xa2cc5e, line: 0x436e2a } as const;
+export const LEAF_2 = { light: 0x82ae4a, shade: 0x588636, glow: 0xa2cc5e, line: 0x436e2a } as const;
 /** Strength of that outline. */
 export const LEAF_LINE_ALPHA = 0.7;
 export const TRUNK = 0x96643f;
 
 /** Mown grass: yards, parks, roof gardens. */
-export const LAWN = 0xa8cc50;
+export const LAWN = 0xaac85a;
 export const SOIL = 0xb07d52;
 export const FLOWERS = [0xf08a7c, 0xf7c95a, 0xf5b3c4, 0xfdf3e2] as const;
 

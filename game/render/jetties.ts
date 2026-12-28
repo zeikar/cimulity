@@ -13,7 +13,7 @@ import { beachObject, decoHash } from './visuals/polygon/decorationPlacement';
 import { fracToLocal, type Point } from './visuals/polygon/massingGeometry';
 import { snowIn } from './visuals/style/seasons';
 import { CAR_COLORS, WOOD, WOOD_DARK } from './visuals/style/sharedColors';
-import { DARK_INK, inShade } from './visuals/style/tone';
+import { LIGHT, SHADOW_COLOR, inShade } from './visuals/style/tone';
 
 /** `x`, `y`: the tile of the beach that it starts on; `way`: the step from there to open water; `boat`: any whole number. */
 export interface Jetty extends TileCoord {
@@ -103,7 +103,7 @@ export function jettyShapes(way: TileCoord, boat: number): Shape[] {
   const near = way.x - way.y > 0 ? 1 : -1;
   const isEndSeen = way.x + way.y > 0;
 
-  const pier: Shape[] = [{ points: strip(0.5, END, HALF + 0.02, 0), color: DARK_INK, alpha: 0.2 }];
+  const pier: Shape[] = [{ points: strip(0.5, END, HALF + 0.02, 0), color: SHADOW_COLOR, alpha: 0.2 }];
   const post = (along: number, side: number) => pier.push(
     { points: [at(along, side * HALF, 0), at(along, side * HALF, DECK + POST_TOP)], color: WOOD_DARK, line: 2.2 },
   );
@@ -113,7 +113,7 @@ export function jettyShapes(way: TileCoord, boat: number): Shape[] {
     ...(isEndSeen ? [[at(END, -HALF, DECK), at(END, HALF, DECK), at(END, HALF, DECK - THICK), at(END, -HALF, DECK - THICK)]] : []),
     [at(START + 0.1, near * HALF, DECK), at(END, near * HALF, DECK), at(END, near * HALF, DECK - THICK), at(START + 0.2, near * HALF, DECK - THICK)],
   ];
-  pier.push(...sides.map((points) => ({ points, color: inShade(WOOD, 0.74), outline: true })), { points: strip(START, END, HALF, DECK), color: WOOD, outline: true });
+  pier.push(...sides.map((points) => ({ points, color: inShade(WOOD, LIGHT.left), outline: true })), { points: strip(START, END, HALF, DECK), color: WOOD, outline: true });
   for (let i = 1; i < PLANKS; i++) {
     const along = START + ((END - START) * i) / PLANKS;
     pier.push({ points: [at(along, -HALF, DECK), at(along, HALF, DECK)], color: WOOD_DARK, line: 0.7, alpha: 0.55 });
@@ -130,11 +130,11 @@ export function jettyShapes(way: TileCoord, boat: number): Shape[] {
     const next = (i + 1) % PLAN.length;
     // Seen from outside the points run the other way round than from inside.
     const isSeen = (top[next].x - top[i].x) * (foot[i].y - top[i].y) - (top[next].y - top[i].y) * (foot[i].x - top[i].x) < 0;
-    return isSeen ? [{ points: [top[i], top[next], foot[next], foot[i]], color: inShade(BOATS[boat], 0.74), outline: true }] : [];
+    return isSeen ? [{ points: [top[i], top[next], foot[next], foot[i]], color: inShade(BOATS[boat], LIGHT.left), outline: true }] : [];
   });
   const rowing: Shape[] = [
-    { points: hull(0, 1.1), color: DARK_INK, alpha: 0.2 }, ...walls,
-    { points: top, color: BOATS[boat], outline: true }, { points: inside, color: inShade(WOOD, 0.74) }, seat(0.05), seat(-0.08),
+    { points: hull(0, 1.1), color: SHADOW_COLOR, alpha: 0.2 }, ...walls,
+    { points: top, color: BOATS[boat], outline: true }, { points: inside, color: inShade(WOOD, LIGHT.left) }, seat(0.05), seat(-0.08),
   ];
   return near === 1 ? [...pier, ...rowing] : [...rowing, ...pier];
 }
