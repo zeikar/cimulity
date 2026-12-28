@@ -68,7 +68,7 @@ function grown(points: Point[], px: number): Point[] {
   return convexHull(points.flatMap((p) => ring.map((d) => ({ x: p.x + d.x, y: p.y + d.y }))));
 }
 
-/** What a mass covers at a height. The corners of the rect round a silo or a round tower would stick out on its sunny side. Twelve points for a circle, one of them on its left and right end: with more, those of a tower that steps in are cut into slivers. */
+/** What a mass covers at a height. The corners of the rect round a silo or a round tower would stick out on its sunny side. Twelve points for a circle, one each at its left and right end: with more, those of a tower that steps in are cut into slivers. */
 function outline({ rect, round }: Mass, z: number): Point[] {
   if (!round) return massingBoxFaces(rect, 0, z).top;
   const corners = [[rect.x1, rect.y1, -1, -1], [rect.x0, rect.y1, 1, -1], [rect.x0, rect.y0, 1, 1], [rect.x1, rect.y0, -1, 1]];

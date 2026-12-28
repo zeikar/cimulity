@@ -138,7 +138,7 @@ describe('cubeDropShadow', () => {
   });
 
   it('shadows beside each other stay whole, for every cut would be more to draw', () => {
-    const shadows = [0, 1.2].map((x0) => cubeShadowPolygon(massingBoxFaces({ x0, y0: x0, x1: x0 + 0.5, y1: x0 + 0.5 }, 0, 40)));
+    const shadows = [0, 1.2].map((y0) => cubeShadowPolygon(massingBoxFaces({ x0: 0, y0, x1: 0.5, y1: y0 + 0.5 }, 0, 40)));
     expect(apart(shadows)).toEqual(shadows);
   });
 
