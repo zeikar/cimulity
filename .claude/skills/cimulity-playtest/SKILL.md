@@ -113,7 +113,7 @@ async (page) => {
 
 **Tool keys** (press with `page.keyboard.press`): `s` select · `t` road · `v` rail (from City on) · `u` bus stop (from Town on) · `j` subway (from Metropolis on) · `b` bulldoze · `q`/`w`/`e` R/C/I zone · `p` power plant (the kind used last, at first coal; again for the next unlocked kind) · `a` water tower · `c` police · `d` fire · `h` hospital · `l` school · `k` park · `n` central station · `i` harbour or ferry terminal (from City on) or airport (from Metropolis on; the one used last, again for the next) · `o` Botanical Garden · `y` Sky Tower · `r`/`f`/`g` raise/lower/level · `Space` pause · `1`/`2`/`3` speed (also ends a pause) · `m` mute · `,`/`.` turn the map a quarter to the left/right · `x` low buildings on/off · `z` time of day: hold night (or day, if it is night), then the other, then let it pass again. A cycle takes 10 minutes at 1x and begins at 8 in the morning; the light changes all day, with a sunset about 5 minutes in. Turning, low buildings and the time of day also have buttons at the lower right, over the map.
 
-**`screenOf` holds only on the first side of the map.** Before you click by tile after a turn, go back with the button `Turn the map back to its first side`, which is there only while the map is turned.
+**`screenOf` holds only on the first side of the map.** Before you click by tile after a turn, go back with the button `Turn the map back to its first side`, which is there only while the map is turned. Until the new side shows, up to some seconds here, a click on the map does nothing.
 
 **Place a tile** — select the tool once, then click tile centres:
 

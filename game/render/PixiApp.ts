@@ -3,7 +3,7 @@
  * Handles initialization, cleanup, and React integration
  */
 
-import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, type Batcher, type ColorMatrix, type WebGLRenderer } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, UPDATE_PRIORITY, type Batcher, type ColorMatrix, type WebGLRenderer } from 'pixi.js';
 import { Camera, type CameraConstraints } from './Camera';
 import { TileRenderer, buildPixiAppRegistry } from './TileRenderer';
 import { StopRenderer } from './StopRenderer';
@@ -118,6 +118,9 @@ export interface PixiAppCallbacks {
  */
 const PORTION_MS = 40;
 
+/** How long the picture before a turn takes to fade. */
+const TURN_FADE_MS = 150;
+
 /** Seconds that the map has to stand still before the buildings out of view are painted, and how long a frame may do that. */
 const STILL_FOR = 0.5;
 const PREPARE_MS = 3;
@@ -229,6 +232,8 @@ export class PixiApp {
   private city: CityView;
   /** Quarter turns asked for since the last frame. A turn waits for the frame that draws it, or what is picked in between would belong to neither picture. */
   private quarters = 0;
+  /** A copy of the last picture before a turn, over the canvas until the one from the new side is complete. */
+  private oldPicture: HTMLCanvasElement | null = null;
   /** What the last turn went round. Good while neither the camera nor the marked or selected tile changes, so that four turns lead back exactly. */
   private pivot: (PlaceToKeep & { selected: TileCoord | null; view: CameraView }) | null = null;
   /** Tiles changed since the last frame. */
@@ -412,7 +417,8 @@ export class PixiApp {
     this.app.ticker.add(() => {
       // A window moved to a sharper screen keeps its size, so no resize event tells it. The change event of a resolution query can come late or never.
       if (this.app && this.app.renderer.resolution !== (window.devicePixelRatio || 1)) this.resize(this.app.screen.width, this.app.screen.height);
-      const turned = this.takeTurn();
+      this.takeTurn();
+      const turning = this.oldPicture !== null;
       const wantedBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
       const low = this.isLow();
@@ -434,10 +440,14 @@ export class PixiApp {
       if (this.tileRenderer && this.world) {
         const reached = this.reachRenderer?.tints();
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : reached;
-        this.tileRenderer.render(this.city, wantedBounds, tintOf, low, this.camera?.getZoom(), this.dataView, { until: performance.now() + PORTION_MS, window: this.view() });
+        this.tileRenderer.render(this.city, wantedBounds, tintOf, low, this.camera?.getZoom(), this.dataView, {
+          until: performance.now() + PORTION_MS, window: this.view(), isHidden: turning,
+        });
       }
       // Where the ground and the zone buildings took more than a frame, the others follow in the next two.
       this.completeFor = this.tileRenderer?.isWaiting() ? 0 : this.completeFor + 1;
+      // Under the old picture each step of a turn has a frame of its own, and one of them draws the canvas, or the last frame would have to pack the whole city for the card.
+      if (turning && this.completeFor < 2) return;
       if (this.completeFor > 1) this.structureBounds = wantedBounds;
       if (this.camera && this.app) {
         if (!viewing && !this.reducedMotion.matches && this.callbacks.gameSpeed() > 0) this.cloudsDrifted += cloudDrift(this.app.ticker.deltaMS / 1000, this.app.screen);
@@ -458,8 +468,12 @@ export class PixiApp {
       this.jettyRenderer?.render(this.city, depth, viewing);
       this.railRenderer?.render(this.city, depth, this.dataView, low);
       for (const stops of this.stopRenderers) stops.render(this.city, depth, viewing);
+      if (turning && this.completeFor < 4) {
+        if (this.completeFor === 3) this.app?.render();
+        return;
+      }
       // onTurn and onLow have the pointer picked again, and a press must not mean what is at its place now.
-      if (this.renderSeeThrough() && !turned && !lowChanged) this.callbacks.onSeeThrough();
+      if (this.renderSeeThrough() && !turning && !lowChanged) this.callbacks.onSeeThrough();
       this.scaffoldRenderer?.render(construction, depth);
       if (this.decorationRenderer && this.world && visibleBounds) {
         this.decorationRenderer.render(this.city, depth, visibleBounds, viewing, this.camera?.getZoom());
@@ -512,7 +526,7 @@ export class PixiApp {
       this.stillFor = view === this.lastView && this.drawnBounds === wantedBounds ? this.stillFor + (this.app?.ticker.deltaMS ?? 0) / 1000 : 0;
       this.lastView = view;
       if (this.stillFor > STILL_FOR && this.tileRenderer?.prepare(this.city, performance.now() + PREPARE_MS)) this.structureRenderer?.prepare(this.city, performance.now() + PREPARE_MS);
-      if (turned) this.callbacks.onTurn(this.turn.direction);
+      if (this.oldPicture) this.showTurned(this.oldPicture);
       if (lowChanged) this.callbacks.onLow();
     });
 
@@ -622,11 +636,12 @@ export class PixiApp {
     this.quarters = -this.turn.direction;
   }
 
-  /** True if there was a turn to make. */
-  private takeTurn(): boolean {
+  /** Turns the city, but not yet the picture: until all of it is drawn from the new side, the player sees the old one. Another turn before that starts anew from here. */
+  private takeTurn(): void {
     const direction = addTurns(this.turn.direction, this.quarters);
     this.quarters = 0;
-    if (direction === this.turn.direction) return false;
+    if (direction === this.turn.direction) return;
+    this.oldPicture ??= this.copyPicture();
     const now = this.getView();
     // The marks of `Show` are the newer of the two: a click on the map clears them.
     const marked = this.selectionRenderer?.getMarked() ?? [];
@@ -640,7 +655,29 @@ export class PixiApp {
     this.camera!.pan(at.x - there.x, at.y - there.y);
     this.notifyCameraUpdate();
     this.pivot = { place, lift, at, selected, view: this.getView() };
-    return true;
+  }
+
+  /** Lays a copy of the picture over the canvas, on which nothing is drawn from now on by itself. */
+  private copyPicture(): HTMLCanvasElement {
+    const app = this.app!;
+    // A canvas can only be read in the task that drew it.
+    app.render();
+    app.ticker.remove(app.render, app);
+    const { width, height } = app.canvas;
+    const copy = Object.assign(document.createElement('canvas'), { width, height });
+    copy.getContext('2d')!.drawImage(app.canvas, 0, 0);
+    Object.assign(copy.style, { position: 'absolute', left: '0', top: '0', width: `${app.screen.width}px`, height: `${app.screen.height}px`, pointerEvents: 'none' });
+    app.canvas.after(copy);
+    return copy;
+  }
+
+  /** The city is drawn from the new side: the old picture goes. */
+  private showTurned(old: HTMLCanvasElement): void {
+    this.oldPicture = null;
+    this.app!.ticker.add(this.app!.render, this.app!, UPDATE_PRIORITY.LOW);
+    const fade = old.animate({ opacity: [1, 0] }, { duration: this.reducedMotion.matches ? 0 : TURN_FADE_MS, fill: 'forwards' });
+    fade.onfinish = () => old.remove();
+    this.callbacks.onTurn(this.turn.direction);
   }
 
   /** The middle of the ground from `selected` to `last`, or of what stands on `selected`, if it is inside the window, else the ground in the middle of the window. */
@@ -657,7 +694,7 @@ export class PixiApp {
     }
     const at = { x: width / 2, y: height / 2 };
     const point = this.camera!.screenToWorld(at);
-    const tile = this.pickGround(point);
+    const tile = groundAt(point, this.city);
     const lift = tile === null ? 0 : surface.getRenderHeight(tile.x, tile.y) * ELEVATION_HEIGHT;
     return { place: this.turn.corePoint(screenToTileRaw(point.x, point.y + lift)), lift, at };
   }
@@ -763,8 +800,9 @@ export class PixiApp {
     return { left: -x / zoom, top: -y / zoom, right: (width - x) / zoom, bottom: (height - y) / zoom, zoom };
   }
 
-  /** Tile of the building, structure, track, bus stop or subway entrance drawn at `point` in world px, or null where none is. */
+  /** Tile of the building, structure, track, bus stop or subway entrance drawn at `point` in world px, or null where none is, as during a turn. */
   pickDrawn(point: ScreenCoord): TileCoord | null {
+    if (this.oldPicture) return null;
     this.pointedAt = point;
     const buildings = this.pickTargets();
     // With a tool, what one sees through one also points through. Select, which fades nothing, may come a frame before the towers are solid again.
@@ -782,9 +820,9 @@ export class PixiApp {
     return [...(this.railRenderer?.goneDecks(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => stops.goneStops(this.city))].map((deck) => ({ ...deck, tile: this.turn.coreTile(deck.tile) }));
   }
 
-  /** Tile of the ground at `point` in world px, whatever stands in front of it, or null beyond the edge of the map. */
+  /** Tile of the ground at `point` in world px, whatever stands in front of it, or null beyond the edge of the map and during a turn: what the player sees then is no longer there. */
   pickGround(point: ScreenCoord): TileCoord | null {
-    return groundAt(point, this.city);
+    return this.oldPicture ? null : groundAt(point, this.city);
   }
 
   /** Where the ground of `tile` is in the window. */
@@ -1001,7 +1039,7 @@ export class PixiApp {
   takePicture(): string | null {
     const { app, gridContainer, selectionContainer } = this;
     if (!app || !gridContainer || !selectionContainer || (app.renderer as WebGLRenderer).context.isLost) return null;
-    if (this.completeFor < 3 || this.tileRenderer?.isWaiting()) return null;
+    if (this.oldPicture || this.completeFor < 3 || this.tileRenderer?.isWaiting()) return null;
     if (this.wasViewing || this.drawnLow || this.reachRenderer?.tints() || (this.selectionRenderer?.isPreviewing() && !this.selectionRenderer.getDragPreview().muted)) return null;
     const small = document.createElement('canvas');
     small.width = PICTURE.width;
@@ -1040,6 +1078,7 @@ export class PixiApp {
       this.fpsUpdateInterval = 0;
     }
 
+    this.oldPicture?.remove();
     this.tileRenderer?.destroy();
     this.gridRenderer?.destroy();
     this.backdrop?.destroy();

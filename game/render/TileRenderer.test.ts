@@ -412,7 +412,7 @@ describe('TileRenderer — portions', () => {
   /** 200 px to each side of the middle of the map, and 200 up and down. */
   const window = { left: -200, right: 200, top: 184, bottom: 584, zoom: 1 };
 
-  function zoomedOut() {
+  function zoomedOut(isHidden: boolean) {
     const world = new World(24, 24, { regenerate: false });
     const drawn: { x: number; y: number; object: Container }[] = [];
     const visual = { ...makeStubTerrainVisual(), mount: ({ x, y }: TileVisualInput, parent: Container) => {
@@ -425,13 +425,13 @@ describe('TileRenderer — portions', () => {
     const renderer = new TileRenderer(ground, new Container(), makeStubRegistry(visual), undefined, ready);
     const none = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
     renderer.render(world, { terrain: none, buildings: none });
-    const frame = (until: number, seen = window) => renderer.render(world, { terrain: all, buildings: all }, null, false, 1, 'none', { until, window: seen });
+    const frame = (until: number, seen = window) => renderer.render(world, { terrain: all, buildings: all }, null, false, 1, 'none', { until, window: seen, isHidden });
     const before = ground.children.length;
     return { renderer, drawn, ready, frame, ground, arrived: () => ground.children.length - before };
   }
 
   it('are missing from the picture from the moment that all has to be drawn again', () => {
-    const { renderer, frame } = zoomedOut();
+    const { renderer, frame } = zoomedOut(false);
     while (renderer.isWaiting()) frame(Infinity);
     renderer.markDirty();
     expect(renderer.isWaiting()).toBe(true);
@@ -440,7 +440,7 @@ describe('TileRenderer — portions', () => {
   });
 
   it('begin with the ground in the window, all of it whatever the time, and go outwards from there', () => {
-    const { renderer, drawn, ready, frame, arrived } = zoomedOut();
+    const { renderer, drawn, ready, frame, arrived } = zoomedOut(false);
     frame(-Infinity);
     const inWindow = [...iterateVisibleTiles(all)].filter((tile) => isInWindow(tile, window)).map(tileKey);
     expect(drawn.map(tileKey).sort()).toEqual(inWindow.sort());
@@ -455,7 +455,7 @@ describe('TileRenderer — portions', () => {
   it('gather while the window stands still, but ground that comes into it is there at once', () => {
     let now = 0;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now++);
-    const { drawn, ground, frame, arrived } = zoomedOut();
+    const { drawn, ground, frame, arrived } = zoomedOut(false);
     frame(-Infinity);
     const before = arrived();
     frame(now + 60);
@@ -467,6 +467,45 @@ describe('TileRenderer — portions', () => {
     const there = drawn.filter(({ object }) => object.parent === ground).map(tileKey);
     expect(there).toEqual(expect.arrayContaining([...iterateVisibleTiles(all)].filter((tile) => isInWindow(tile, moved)).map(tileKey)));
     expect(there.length).toBeLessThan(24 * 24);
+  });
+
+  it('arrive together at the end behind an old picture, however many they are', () => {
+    // Every look at the clock is a tick of it.
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now++);
+    const { renderer, drawn, frame, arrived } = zoomedOut(true);
+    let frames = 0;
+    do {
+      frame(now + 60);
+      frames++;
+      // With the tufts of grass, which come when it is all there.
+      if (renderer.isWaiting()) expect(arrived()).toBe(0);
+      else expect(arrived()).toBeGreaterThanOrEqual(24 * 24);
+    } while (renderer.isWaiting());
+    clock.mockRestore();
+    expect(frames).toBeGreaterThan(8);
+    expect(drawn).toHaveLength(24 * 24);
+  });
+
+  it('leave no dust behind an old picture, where a building may still be drawn as it stood before the turn', () => {
+    const world = new World(24, 24, { regenerate: false });
+    const buildings = world.getMap().getBuildings();
+    const home = (x: number) => buildings.addBuilding({
+      type: 'residential', footprint: [{ x, y: 0 }], anchor: { x, y: 0 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 0, w: 1, h: 1 },
+    })!;
+    const old = home(0);
+    const construction = new Construction();
+    construction.step(0, true);
+    const renderer = new TileRenderer(new Container(), new Container(), undefined, construction);
+    renderer.render(world);
+    const frame = () => renderer.render(seenFrom(world, new Turn(1, 24, 24)), { terrain: all, buildings: all }, null, false, 1, 'none', { until: -Infinity, window, isHidden: true });
+    renderer.markDirty();
+    frame();
+    buildings.removeBuilding(old.id);
+    renderer.markBuildingsChanged([old.id, home(5).id]);
+    frame();
+    expect(renderer.isWaiting()).toBe(true);
+    expect(construction.isActive()).toBe(false);
   });
 });
 

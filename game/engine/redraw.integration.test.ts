@@ -50,7 +50,9 @@ function loadedTown(): World {
   return world;
 }
 
-function viewer(world: CityView) {
+/** `cityNow`: a function where the city is turned under it. */
+function viewer(cityNow: CityView | (() => CityView)) {
+  const now = typeof cityNow === 'function' ? cityNow : () => cityNow;
   const ground = new Container();
   const built = new Container();
   const tiles = new TileRenderer(ground, built);
@@ -76,6 +78,7 @@ function viewer(world: CityView) {
     tiles,
     /** As PixiApp does it. */
     render(bounds: VisibleTileBounds, view: DataView = 'none', portion: Portion | null = null) {
+      const world = now();
       const viewing = view !== 'none';
       const colorOf = colors.of(view, coreOf(world));
       tiles.render(world, bounds, viewing ? (building) => colorOf(building) ?? NO_DATA_COLOR : null, false, 1, view, portion);
@@ -185,7 +188,7 @@ describe('what TileRenderer leaves alone is still right', () => {
         seen.tiles.markBuildingsChanged(changedBuildingIds);
       }
       if (rand() < 0.2) act(world, seen, () => executeClick(tools[Math.floor(rand() * tools.length)], { x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) }, world));
-      seen.render(view.bounds(), 'none', { until: now + 30, window: view.window() });
+      seen.render(view.bounds(), 'none', { until: now + 30, window: view.window(), isHidden: false });
       if (seen.tiles.isWaiting()) {
         waited++;
         continue;
@@ -197,6 +200,45 @@ describe('what TileRenderer leaves alone is still right', () => {
     }
     expect(waited).toBeGreaterThan(50);
     expect(compared).toBeGreaterThan(200);
+  });
+
+  it('after turns that are drawn in portions behind the old picture, while the town grows and is rebuilt, and with a turn before the last one is done', () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now++);
+    const rand = createRng(7);
+    const world = town();
+    run(world, 100);
+    let turn = new Turn(0, SIZE, SIZE);
+    let city: CityView = world;
+    const seen = viewer(() => city);
+    // The window can change its size meanwhile.
+    const [large, small] = [SIZE, SIZE - 6].map((maxX) => ({ minX: 0, maxX, minY: 0, maxY: SIZE })).map((all) => ({ terrain: all, buildings: all }));
+    let bounds = large;
+    seen.render(bounds);
+    let [waited, unfinished] = [0, 0];
+    for (const direction of [1, 2, 3, 0, 3, 1, 2] as const) {
+      if (seen.tiles.isWaiting()) unfinished++;
+      const before = turn;
+      turn = new Turn(direction, SIZE, SIZE);
+      city = seenFrom(world, turn);
+      seen.tiles.turned(before, turn);
+      for (let frame = 0; frame < (direction === 3 ? 3 : 100) && (frame === 0 || seen.tiles.isWaiting()); frame++) {
+        const { changedTiles, changedBuildingIds } = world.tick();
+        seen.tiles.markTilesChanged(changedTiles.map((tile) => turn.tile(tile)));
+        seen.tiles.markBuildingsChanged(changedBuildingIds);
+        const at = { x: Math.floor(rand() * SIZE), y: Math.floor(rand() * SIZE) };
+        act(world, seen, () => executeClick(rand() < 0.5 ? Tool.BULLDOZE : Tool.ROAD, at, world), turn);
+        if (rand() < 0.2) bounds = bounds === large ? small : large;
+        seen.render(bounds, 'none', { until: now + 60, window: randomView(rand).window(), isHidden: true });
+        if (seen.tiles.isWaiting()) waited++;
+      }
+      if (seen.tiles.isWaiting()) continue;
+      const fresh = viewer(() => city);
+      fresh.render(bounds);
+      expect(seen.picture()).toEqual(fresh.picture());
+    }
+    expect(waited).toBeGreaterThan(50);
+    expect(unfinished).toBe(2);
   });
 
   /** One action, marked as GameSession and PixiApp mark it; how many zone buildings gained or lost power by it. */

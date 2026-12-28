@@ -106,9 +106,9 @@ const PORTIONS_AT_ONCE = 3;
 
 const buildRegistry = buildPixiAppRegistry;
 
-/** Without a portion all of them come in one frame, in any order. */
+/** Without a portion all of them come in one frame, and behind an old picture nobody sees them come: in any order. */
 function fromMiddle<T>(all: T[], placeOf: (one: T) => TileCoord, portion: Portion | null): T[] {
-  if (portion === null) return all;
+  if (portion === null || portion.isHidden) return all;
   const far = new Map(all.map((one) => [one, farFromMiddle(placeOf(one), portion.window)]));
   return all.sort((a, b) => far.get(a)! - far.get(b)!);
 }
@@ -143,6 +143,8 @@ export interface Portion {
   until: number;
   /** What the window shows: from its middle outwards, and the ground in it at once, however long that takes. */
   window: View;
+  /** Nobody sees the picture before it is complete: a redraw of everything can come in portions too, and all of them arrive at the end. */
+  isHidden: boolean;
 }
 
 export class TileRenderer {
@@ -228,7 +230,7 @@ export class TileRenderer {
     const redrawAll = this.fullDirty || currentRev !== this.lastTerrainRev;
     this.lastTerrainRev = currentRev;
     // An old and a new picture side by side would not fit together.
-    if (redrawAll) portion = null;
+    if (redrawAll && !portion?.isHidden) portion = null;
     const lookChanged = low !== this.low;
     if (lookChanged) {
       this.low = low;
@@ -277,6 +279,8 @@ export class TileRenderer {
         /** Those that grew, by id, with what stood there before. */
         const grown = new Map<number, Site[]>();
         const gone: Site[] = [];
+        // Behind an old picture nobody sees them come and go, and `gone` could be where it stood before the turn.
+        const isSeen = !portion?.isHidden;
         /** Their lots, which show the sign of the zone only while they are empty, and roads beside them, which have a green edge or none. */
         const stale = new Set<number>();
         const addGround = (lot: Rect) => {
@@ -297,9 +301,9 @@ export class TileRenderer {
           if (building !== null && (!this.lastBounds || isBuildingVisible(building.footprint, this.lastBounds.buildings))) {
             const before = entry && { grown: entry.grown, site: this.oldSiteOf(entry) };
             this.syncBuilding(building, world);
-            if (this.buildingById.get(id)!.grown !== before?.grown) grown.set(id, before ? [before.site] : []);
+            if (isSeen && this.buildingById.get(id)!.grown !== before?.grown) grown.set(id, before ? [before.site] : []);
           } else if (entry) {
-            if (building === null) gone.push(this.oldSiteOf(entry));
+            if (isSeen && building === null) gone.push(this.oldSiteOf(entry));
             this.unmountBuilding(id, entry);
           }
         }
@@ -407,14 +411,14 @@ export class TileRenderer {
     const isUrgent = isGround && window !== this.lastWindow;
     this.lastWindow = window;
     // The frame in which they arrive draws no more: to pack them for the card is work enough.
-    const arrives = portion !== null && !isUrgent && (this.portions > PORTIONS_AT_ONCE || (this.portions > 0 && !this.isDrawing()));
+    const arrives = portion !== null && !isUrgent && ((this.portions > PORTIONS_AT_ONCE && !portion.isHidden) || (this.portions > 0 && !this.isDrawing()));
     if (!arrives) {
       if (portion !== null) this.into = unseen;
       this.drawWaiting(world, portion);
       this.into = seen;
     }
     // The first portion does not wait for others, so a short way is seen at once. Nor does ground when the window moves, and it never waits for buildings: where it is missing one sees the sky.
-    const hasArrived = arrives || portion === null || this.portions === 0 || isUrgent || (isGround && this.waitingTiles.size === 0);
+    const hasArrived = arrives || portion === null || ((this.portions === 0 || isUrgent || (isGround && this.waitingTiles.size === 0)) && !portion.isHidden);
     if (hasArrived) {
       for (const layer of ['ground', 'buildings'] as const) for (const child of unseen[layer].removeChildren().reverse()) seen[layer].addChild(child);
       this.portions = this.isDrawing() ? 1 : 0;
@@ -435,7 +439,7 @@ export class TileRenderer {
       const [x, y] = [index % map.getWidth(), Math.floor(index / map.getWidth())];
       isLate ||= performance.now() >= until;
       // The window may have moved since they were put in order.
-      if (isLate && !isInWindow({ x, y }, portion!.window)) continue;
+      if (isLate && (portion!.isHidden || !isInWindow({ x, y }, portion!.window))) continue;
       this.waitingTiles.delete(index);
       const tile = map.getTile(x, y);
       if (tile) draw(() => this.syncTile(index, x, y, tile.type, tile.level, world));

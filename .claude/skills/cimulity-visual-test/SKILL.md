@@ -162,7 +162,7 @@ Read the screenshot back to inspect visually:
 Read /Users/zeikar/Developer/Projects/cimulity/.playwright-mcp/cube-after-<change>.png
 ```
 
-The map can be seen from four sides, so take the picture of a render change from each: `pixiApp.turnBy(1)`, one frame, screenshot, four times. The fourth turn leads back. Every tile you pass to the dev API stays the same tile.
+The map can be seen from four sides, so take the picture of a render change from each: `pixiApp.turnBy(1)`, wait, screenshot, four times. The new side of a big city takes seconds here, and until then a copy of the old picture lies over the canvas: wait 100 ms, then until `document.querySelectorAll('canvas').length === 1`. The first zoom below 0.8 also brings the buildings over many frames. The fourth turn leads back. Every tile you pass to the dev API stays the same tile.
 
 The time of day passes while the game runs, and the light changes with it all day but from 10.5 to 14 o'clock; the first sunset begins after about four minutes. Before you compare pictures, hold the day: `pixiApp.getClock().choose('day', true)`. For another hour set it while the clock is held: `pixiApp.getClock().hour = 22.6`. Look at a new or changed drawing at 12, 19.3 (sunset), 21 and 22.6 o'clock: a fill that does not go through `paintFaces` or `inDaylight` stays bright at night, and at sunset the walls on the left have to be violet and those on the right gold.
 
@@ -202,7 +202,7 @@ A pure HMR update without a reload often won't show the change because the exist
 | `.world` | `World` instance — same object exposed at `__cimulityWorld` for HMR. |
 | `.pixiApp` | `PixiApp` — access to `getTileRenderer()`, `getCamera()`, etc. |
 | `.pixiApp.pickDrawn({ x, y })` | Tile of the building or track drawn at a point in world px (`getCamera().screenToWorld(...)`), or null. A tile of core, whatever side the map is seen from. This is what Select hits. |
-| `.pixiApp.turnBy(quarters)` | Turn the map by quarters, clockwise on the screen; the next frame shows it. After a render change look at all four sides. |
+| `.pixiApp.turnBy(quarters)` | Turn the map by quarters, clockwise on the screen; it shows when all of the new side is drawn. After a render change look at all four sides. |
 | `.pixiApp.setLow(low)` | Draw all buildings low, or as they are. The button does not follow; press `x` where it matters. |
 | `.pixiApp.getClock()` | The time of day, `DayClock`: `hour` (0 to 24, can be set) and `choose('day' \| 'night' \| 'passes', true)`, at once. The button does not follow and nothing is stored; press `z` where that matters. A data view is always by day. |
 | `.pixiApp.getYear()` | The season, `SeasonClock`: `choose('spring' \| 'summer' \| 'autumn' \| 'winter' \| 'passes', true)`, at once, and `year` (0 to 4 from spring; the last third of each is the way into the next, so 2.85 is the first snow). The Data panel does not follow and nothing is stored. The pictures of a season load when it is first shown, so wait a second. A data view is always in summer. |
