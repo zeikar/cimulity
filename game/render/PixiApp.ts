@@ -239,6 +239,8 @@ export class PixiApp {
     this.app.canvas.addEventListener('webglcontextlost', () => this.app?.stop());
     this.app.renderer.runners.contextChange.add({ contextChange: () => {
       // What the card and the canvases held is gone, as on a phone after a while in the background: the next frame paints the season and the light again.
+      // Pixi forgets what was bound to the first 16 slots only: on a card with more it would draw black for a picture that lay in a later one.
+      (this.app?.renderer as WebGLRenderer).texture.resetState();
       repaintPictures();
       this.seasonPainter?.repaint();
       this.drawnLight = '';
