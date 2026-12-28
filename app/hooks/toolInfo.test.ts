@@ -84,7 +84,7 @@ describe('TOOL_INFO', () => {
   it.each([
     [Tool.ROAD, '10 a tile, 100 over water. Drag a street; it carries power, water and services.'],
     [Tool.BUS_STOP, '500, then 100 a month. One near homes, one near jobs, 6 to 12 tiles apart by road.'],
-    [Tool.RAIL, '500 a tile, then 15 a month. Drag from one Central Station to another, above roads, water and hills.'],
+    [Tool.RAIL, '500 a tile, then 15 a month. Drag from one Central Station to another. It runs above roads, water and hills.'],
     [Tool.SUBWAY, '20,000 and 3,000 a tile of tunnel, then 500 a month. One near homes, one near jobs. It takes people off the roads.'],
     [Tool.ZONE_RESIDENTIAL, '5 a tile. People live here. Drag to fill a block. Needs a road and power.'],
     [Tool.ZONE_COMMERCIAL, '5 a tile. Jobs. Homes within 4 tiles gain land value. Needs a road and power.'],
@@ -100,7 +100,7 @@ describe('TOOL_INFO', () => {
     [Tool.BOTANICAL_GARDEN, '400,000. Parks then reach 6 tiles instead of 4.'],
     [Tool.SKY_TOWER, '400,000. Buildings within 12 tiles can grow denser.'],
     [Tool.TERRAIN_UP, '20 a tile that changes. Lifts the ground one step.'],
-    [Tool.TERRAIN_DOWN, '20 a tile that changes. Digs the ground one step; at sea level it becomes water.'],
+    [Tool.TERRAIN_DOWN, '20 a tile that changes. Digs the ground one step. At sea level it becomes water.'],
     [Tool.TERRAIN_LEVEL, '20 a tile that changes. Drag from the height you want.'],
     [Tool.BULLDOZE, '2 a tile, or 2 for a whole placed building. Works without money too.'],
   ])('%s: %s', (tool, description) => {

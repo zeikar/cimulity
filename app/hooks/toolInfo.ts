@@ -88,6 +88,11 @@ export function priceText(cost: number, upkeep: number, unit = ''): string {
   return `${formatNumber(cost)}${unit}${upkeep === 0 ? '' : `, then ${formatNumber(upkeep)} a month`}`;
 }
 
+/** A description that ends with `last` where there is a mouse, see `more`. */
+function withLast(description: ToolInfo['description'], last?: string): Pick<ToolInfo, 'description' | 'more'> {
+  return last === undefined ? { description } : { description: (city) => `${description(city)} ${last}`, more: () => last };
+}
+
 function zone(name: string, use: string): ToolInfo {
   return { name, group: 'Zones', cost: () => ZONE_COST, upkeep: 0, description: () => `${ZONE_COST} a tile. ${use} Needs a road and power.` };
 }
@@ -111,14 +116,12 @@ function port(tool: Tool, name: string, short: string, effect: string): ToolInfo
   return { ...building(tool, name, () => effect, () => 'Needs a straight shore that ships can reach.'), short, group: 'Transit' };
 }
 
-function terrain(name: string, effect: string): ToolInfo {
+function terrain(name: string, effect: string, last?: string): ToolInfo {
   const cost = ({ milestone, population }: ToolCity) => terrainPrice(milestone, population);
-  return { name, group: 'Terrain', cost, upkeep: 0, description: (city) => `${cost(city)} a tile that changes. ${effect}` };
+  return { name, group: 'Terrain', cost, upkeep: 0, ...withLast((city) => `${cost(city)} a tile that changes. ${effect}`, last) };
 }
 
 const service = (tool: Tool, name: string) => building(tool, name, () => 'Buildings need it to grow past level 1.', ({ milestone }) => `Reaches ${serviceReach(milestone)} tiles along the road.`);
-
-const OFF_THE_ROADS = 'It takes people off the roads.';
 
 /** In the order of the toolbar. */
 export const TOOL_INFO: Record<Tool, ToolInfo> = {
@@ -165,28 +168,27 @@ export const TOOL_INFO: Record<Tool, ToolInfo> = {
     group: 'Transit',
     cost: () => RAIL_COST,
     upkeep: RAIL_UPKEEP,
-    description: () => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another, above roads, water and hills.`,
+    ...withLast(() => `${RAIL_COST} a tile, then ${RAIL_UPKEEP} a month. Drag from one Central Station to another.`, 'It runs above roads, water and hills.'),
   },
   [Tool.SUBWAY]: {
     name: 'Subway',
     group: 'Transit',
     cost: () => SUBWAY_COST,
     upkeep: SUBWAY_UPKEEP,
-    description: () => `${priceText(SUBWAY_COST, SUBWAY_UPKEEP, ` and ${formatNumber(TUNNEL_COST)} a tile of tunnel`)}. One near homes, one near jobs. ${OFF_THE_ROADS}`,
-    more: () => OFF_THE_ROADS,
+    ...withLast(() => `${priceText(SUBWAY_COST, SUBWAY_UPKEEP, ` and ${formatNumber(TUNNEL_COST)} a tile of tunnel`)}. One near homes, one near jobs.`, 'It takes people off the roads.'),
   },
   [Tool.HARBOUR]: port(Tool.HARBOUR, 'Harbour', 'Harbour', `Industry within ${HARBOUR_RADIUS} tiles can grow denser.`),
   [Tool.FERRY_TERMINAL]: port(Tool.FERRY_TERMINAL, 'Ferry Terminal', 'Ferry', `Brings visitors to shops within ${HARBOUR_RADIUS} tiles.`),
   [Tool.AIRPORT]: { ...building(Tool.AIRPORT, 'Airport', () => 'Lets shops in the whole city grow denser.', () => `Homes within ${NOISE_RADIUS} tiles lose land value.`), group: 'Transit' },
   [Tool.TERRAIN_UP]: terrain('Raise', 'Lifts the ground one step.'),
-  [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step; at sea level it becomes water.'),
+  [Tool.TERRAIN_DOWN]: terrain('Lower', 'Digs the ground one step.', 'At sea level it becomes water.'),
   [Tool.TERRAIN_LEVEL]: terrain('Level', 'Drag from the height you want.'),
   [Tool.BULLDOZE]: {
     name: 'Bulldoze',
     group: 'Bulldoze',
     cost: () => BULLDOZE_COST,
     upkeep: 0,
-    description: () => `${BULLDOZE_COST} a tile, or ${BULLDOZE_COST} for a whole placed building. Works without money too.`,
+    ...withLast(() => `${BULLDOZE_COST} a tile, or ${BULLDOZE_COST} for a whole placed building.`, 'Works without money too.'),
   },
 };
 

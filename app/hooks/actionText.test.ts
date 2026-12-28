@@ -40,6 +40,11 @@ describe('stripText', () => {
     expect(stripText(Tool.ROAD, NEW, null, null)?.text).toBe('Road 10 a tile, 100 over water. Drag a street; it carries power, water and services.');
   });
 
+  it('has room for the hint of a touch screen in two lines of a phone, also once shaping land costs 300', () => {
+    const tooLong = TOOLS.map((tool) => stripText(tool, { ...NEW, milestone: 5 }, null, null)!).map(({ text, touchHint }) => `${text} ${touchHint}`).filter((text) => text.length > 119);
+    expect(tooLong).toEqual([]);
+  });
+
   it('quotes the price the next Central Station has now', () => {
     expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 1, money: 12_000 }, null, null)).toMatchObject({ text: 'Central Station 12,000, then 600 a month. Halves traffic within 8 tiles.', mouseText: 'Fully grown buildings there can grow denser.' });
     expect(stripText(Tool.CENTRAL_STATION, { ...NEW, centralStations: 2 }, null, 'Central Station unlocks at City, after Town.')?.text).toBe('Central Station unlocks at City, after Town. Costs 36,000, then 600 a month.');
@@ -164,7 +169,7 @@ describe('stripText', () => {
     [plan(Tool.ROAD, { cost: 100, bridges: 1 }), 'Road, 1 tile, 100, then 10 a month. A bridge.'],
     [plan(Tool.PARK, { tiles: 6, changes: 5, cost: 500, ...without('zone') }), 'Park, 5 tiles, 500. 1 tile is taken.'],
     [plan(Tool.TERRAIN_UP, { changes: 9, cost: 180 }), 'Raise 20 a tile that changes. Lifts the ground one step. Here: 9 tiles, 180.'],
-    [plan(Tool.TERRAIN_DOWN, { changes: 1, cost: 20 }), 'Lower 20 a tile that changes. Digs the ground one step; at sea level it becomes water. Here: 1 tile, 20.'],
+    [plan(Tool.TERRAIN_DOWN, { changes: 1, cost: 20 }), 'Lower 20 a tile that changes. Digs the ground one step. At sea level it becomes water. Here: 1 tile, 20.'],
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 29, cost: 580 }), 'Level, 29 tiles change, 580.'],
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 1, cost: 20 }), 'Level, 1 tile changes, 20.'],
     [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: ['residential'] }), 'Commercial, 1 tile, 5. Removes 1 residential building. Blue: homes gain land value.'],
