@@ -7,11 +7,6 @@ import {
   STARTING_FUNDS,
   DAYS_PER_MONTH,
   MONTHS_PER_YEAR,
-  POWER_INTERVAL,
-  WATER_INTERVAL,
-  SERVICE_INTERVAL,
-  TRAFFIC_INTERVAL,
-  LAND_VALUE_INTERVAL,
   DENSITY_COOLDOWN_INTERVALS,
   EMPTY_CITY_HAPPINESS,
   HAPPINESS_W_LAND,
@@ -798,6 +793,8 @@ describe('World.tick() — monthly tax settlement', () => {
       footprint: [{ x: 2, y: 2 }, { x: 3, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 3 }],
     });
     expect(plant).not.toBeNull();
+    // Set down past the dispatcher, which would mark it.
+    world.markPowerDirty();
     world.setMoney(0);
 
     for (let i = 0; i < DAYS_PER_MONTH; i++) world.tick();
@@ -1148,18 +1145,17 @@ describe('World.reset() — power and structure cleanup', () => {
   });
 });
 
-describe('World.tick() — power periodic cadence', () => {
-  it('at tickCount === POWER_INTERVAL, tick() triggers recomputePower even when powerDirty is false', () => {
+describe('World.tick() — power', () => {
+  it('tick() calls recomputePower once after a mark and never without one', () => {
     const world = new World(4, 4, { regenerate: false });
     const spy = vi.spyOn(world, 'recomputePower');
 
-    // Advance to one tick before the cadence fires.
-    for (let i = 0; i < POWER_INTERVAL - 1; i++) world.tick();
-    const callsBefore = spy.mock.calls.length;
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).not.toHaveBeenCalled();
 
-    // This tick brings tickCount to POWER_INTERVAL — force recompute fires.
-    world.tick();
-    expect(spy.mock.calls.length).toBe(callsBefore + 1);
+    world.markPowerDirty();
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).toHaveBeenCalledTimes(1);
 
     spy.mockRestore();
   });
@@ -1266,25 +1262,24 @@ describe('World.reset() — water cleanup', () => {
   });
 });
 
-describe('World.tick() — water periodic cadence', () => {
-  it('at tickCount === WATER_INTERVAL, tick() triggers recomputeWater even when waterDirty is false', () => {
+describe('World.tick() — water', () => {
+  it('tick() calls recomputeWater once after a mark and never without one', () => {
     const world = new World(4, 4, { regenerate: false });
     const spy = vi.spyOn(world, 'recomputeWater');
 
-    // Advance to one tick before the cadence fires.
-    for (let i = 0; i < WATER_INTERVAL - 1; i++) world.tick();
-    const callsBefore = spy.mock.calls.length;
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).not.toHaveBeenCalled();
 
-    // This tick brings tickCount to WATER_INTERVAL — force recompute fires.
-    world.tick();
-    expect(spy.mock.calls.length).toBe(callsBefore + 1);
+    world.markWaterDirty();
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).toHaveBeenCalledTimes(1);
 
     spy.mockRestore();
   });
 });
 
 // ---------------------------------------------------------------------------
-// ServiceCoverageMap API on World (lifecycle/cadence only — gate lands in Task 5)
+// ServiceCoverageMap API on World (lifecycle only — gate lands in Task 5)
 // ---------------------------------------------------------------------------
 
 describe('World.getServiceCoverageMap() — lazy allocation', () => {
@@ -1400,18 +1395,17 @@ describe('World.reset() — land value recompute (B1\' cascade)', () => {
   });
 });
 
-describe('World.tick() — service coverage periodic cadence', () => {
-  it('at tickCount === SERVICE_INTERVAL, tick() triggers recomputeService even when serviceDirty is false', () => {
+describe('World.tick() — service coverage', () => {
+  it('tick() calls recomputeService once after a mark and never without one', () => {
     const world = new World(4, 4, { regenerate: false });
     const spy = vi.spyOn(world, 'recomputeService');
 
-    // Advance to one tick before the cadence fires.
-    for (let i = 0; i < SERVICE_INTERVAL - 1; i++) world.tick();
-    const callsBefore = spy.mock.calls.length;
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).not.toHaveBeenCalled();
 
-    // This tick brings tickCount to SERVICE_INTERVAL — force recompute fires.
-    world.tick();
-    expect(spy.mock.calls.length).toBe(callsBefore + 1);
+    world.markServiceDirty();
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).toHaveBeenCalledTimes(1);
 
     spy.mockRestore();
   });
@@ -1737,8 +1731,8 @@ describe('World.tick() water gate — level-up/density/merge gated, spawn and ag
     // via stations hung off a full-width frontage road, with jobs from a bank that fronts that
     // SAME road — leaving water the sole merge variable. Both probe anchors read 0.933 at seed
     // and still 0.933 through the single growth tick this test runs, because land value is only
-    // recomputed against a REFRESHED traffic map on the TRAFFIC_INTERVAL cadence, which tick 8
-    // does not reach. Many more workers in the probes would cost land value: their whole workforce
+    // recomputed against a REFRESHED traffic map once something marks it, which nothing does
+    // before tick 8. Many more workers in the probes would cost land value: their whole workforce
     // leaves from one access node (roadGraph.accessNodeFor).
     const world = new World(16, 12, { regenerate: false });
     const map = world.getMap();
@@ -2404,7 +2398,7 @@ describe('World.tick() school-coverage gate — level-up needs police AND fire A
 });
 
 // ---------------------------------------------------------------------------
-// FireCoverageMap API on World (lifecycle/cadence only — gate lands in Task 4)
+// FireCoverageMap API on World (lifecycle only — gate lands in Task 4)
 // ---------------------------------------------------------------------------
 
 describe('World.getFireCoverageMap() — lazy allocation', () => {
@@ -2488,25 +2482,24 @@ describe('World.reset() — fire coverage cleanup', () => {
   });
 });
 
-describe('World.tick() — fire coverage periodic cadence', () => {
-  it('at tickCount === SERVICE_INTERVAL, tick() triggers recomputeFire even when fireDirty is false', () => {
+describe('World.tick() — fire coverage', () => {
+  it('tick() calls recomputeFire once after a mark and never without one', () => {
     const world = new World(4, 4, { regenerate: false });
     const spy = vi.spyOn(world, 'recomputeFire');
 
-    // Advance to one tick before the cadence fires.
-    for (let i = 0; i < SERVICE_INTERVAL - 1; i++) world.tick();
-    const callsBefore = spy.mock.calls.length;
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).not.toHaveBeenCalled();
 
-    // This tick brings tickCount to SERVICE_INTERVAL — force recompute fires.
-    world.tick();
-    expect(spy.mock.calls.length).toBe(callsBefore + 1);
+    world.markFireDirty();
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).toHaveBeenCalledTimes(1);
 
     spy.mockRestore();
   });
 });
 
 // ---------------------------------------------------------------------------
-// HospitalCoverageMap API on World (lifecycle/cadence only — gate lands in Task 4)
+// HospitalCoverageMap API on World (lifecycle only — gate lands in Task 4)
 // ---------------------------------------------------------------------------
 
 describe('World.getHospitalCoverageMap() — lazy allocation', () => {
@@ -2590,25 +2583,24 @@ describe('World.reset() — hospital coverage cleanup', () => {
   });
 });
 
-describe('World.tick() — hospital coverage periodic cadence', () => {
-  it('at tickCount === SERVICE_INTERVAL, tick() triggers recomputeHospital even when hospitalDirty is false', () => {
+describe('World.tick() — hospital coverage', () => {
+  it('tick() calls recomputeHospital once after a mark and never without one', () => {
     const world = new World(4, 4, { regenerate: false });
     const spy = vi.spyOn(world, 'recomputeHospital');
 
-    // Advance to one tick before the cadence fires.
-    for (let i = 0; i < SERVICE_INTERVAL - 1; i++) world.tick();
-    const callsBefore = spy.mock.calls.length;
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).not.toHaveBeenCalled();
 
-    // This tick brings tickCount to SERVICE_INTERVAL — force recompute fires.
-    world.tick();
-    expect(spy.mock.calls.length).toBe(callsBefore + 1);
+    world.markHospitalDirty();
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).toHaveBeenCalledTimes(1);
 
     spy.mockRestore();
   });
 });
 
 // ---------------------------------------------------------------------------
-// SchoolCoverageMap API on World (lifecycle/cadence only — gate lands in Task 4)
+// SchoolCoverageMap API on World (lifecycle only — gate lands in Task 4)
 // ---------------------------------------------------------------------------
 
 describe('World.getSchoolCoverageMap() — lazy allocation', () => {
@@ -2668,18 +2660,17 @@ describe('World.reset() — school coverage cleanup', () => {
   });
 });
 
-describe('World.tick() — school coverage periodic cadence', () => {
-  it('at tickCount === SERVICE_INTERVAL, tick() triggers recomputeSchool even when schoolDirty is false', () => {
+describe('World.tick() — school coverage', () => {
+  it('tick() calls recomputeSchool once after a mark and never without one', () => {
     const world = new World(4, 4, { regenerate: false });
     const spy = vi.spyOn(world, 'recomputeSchool');
 
-    // Advance to one tick before the cadence fires.
-    for (let i = 0; i < SERVICE_INTERVAL - 1; i++) world.tick();
-    const callsBefore = spy.mock.calls.length;
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).not.toHaveBeenCalled();
 
-    // This tick brings tickCount to SERVICE_INTERVAL — force recompute fires.
-    world.tick();
-    expect(spy.mock.calls.length).toBe(callsBefore + 1);
+    world.markSchoolDirty();
+    for (let i = 0; i < 40; i++) world.tick();
+    expect(spy).toHaveBeenCalledTimes(1);
 
     spy.mockRestore();
   });
@@ -3168,19 +3159,6 @@ describe('World.getTrafficMap() — drain-on-read', () => {
   });
 });
 
-describe('traffic cadence constants', () => {
-  it('TRAFFIC_INTERVAL is a multiple of LAND_VALUE_INTERVAL', () => {
-    // Land value reads the traffic snapshot, and recomputeTraffic deliberately does NOT
-    // dirty land value (cascades fire on mark, never on recompute). So a cadence-forced
-    // congestion refresh only reaches land value on a tick where the land-value cadence
-    // fires too. If this divisibility ever breaks, the refreshed congestion sits unread and
-    // growth decides on stale congestion for the rest of the traffic period. The abandonment
-    // sweep is unaffected either way — it reads the uncongested land value.
-    // See the TRAFFIC_INTERVAL doc comment in World.ts.
-    expect(TRAFFIC_INTERVAL % LAND_VALUE_INTERVAL).toBe(0);
-  });
-});
-
 describe('budget constants', () => {
   it('every *_UPKEEP value is a non-negative integer', () => {
     for (const upkeep of [ROAD_UPKEEP, POWER_PLANT_UPKEEP, WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP, FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP, CENTRAL_STATION_UPKEEP]) {
@@ -3192,8 +3170,7 @@ describe('budget constants', () => {
   it('each *_UPKEEP but that of the central station equals its placement cost / 5, the build-to-monthly-upkeep ratio', () => {
     // If a *_COST is ever rebalanced without its *_UPKEEP following, this ratio silently
     // drifts and the JSDoc on each *_UPKEEP constant (and the POWER_PLANT_UPKEEP
-    // break-even arithmetic derived from it) goes stale. Mirrors the relationship-style
-    // assertions in `traffic cadence constants` above rather than re-asserting a
+    // break-even arithmetic derived from it) goes stale. Asserts the relationship rather than a
     // TypeScript-guaranteed literal.
     expect(POWER_PLANT_UPKEEP).toBe(POWER_PLANT_COST / 5);
     expect(WATER_TOWER_UPKEEP).toBe(WATER_TOWER_COST / 5);
@@ -3309,21 +3286,9 @@ describe('budgetHealthScore', () => {
   });
 });
 
-describe('World.tick() — traffic cadence (retained-ref mutation proof)', () => {
-  it('tick to TRAFFIC_INTERVAL mutates the RETAINED TrafficMap instance in place without calling getTrafficMap again', () => {
-    // Layout (8×6): road row at y=2. No zone tiles → no growth → changedBuildingIds stays
-    // empty on every tick → the growth guard never calls markTrafficDirty() during the loop.
-    //
-    // Step 1: seed origin (residential at (0,1)) and destination (commercial at (5,1)).
-    // Step 2: mark dirty + getTrafficMap() drains once → BASELINE on the retained instance.
-    // Step 3: remove the destination directly via BuildingMap (does NOT call markTrafficDirty).
-    //         trafficDirty is now false. expectedNew = 0 (no destination → no route).
-    // Step 4: tick to the TRAFFIC_INTERVAL boundary WITHOUT calling getTrafficMap again and
-    //         WITHOUT calling markTrafficDirty. trafficDirty stays false throughout, so the
-    //         else-branch recomputeTrafficIfDirty() is a no-op on every tick 1..15. Only the
-    //         if (tickCount % TRAFFIC_INTERVAL === 0) recomputeTraffic() force-branch can
-    //         update the retained instance — which is what this test proves.
-    // Step 5: assert retained.getCongestion(px,py) === expectedNew (and !== baseline).
+describe('World.tick() — traffic (retained-ref mutation proof)', () => {
+  it('tick() recomputes the RETAINED TrafficMap instance in place once it is marked, and never before', () => {
+    // Layout (8×6): road row at y=2. No zone tiles → no growth → nothing marks traffic during the loops.
     const world = new World(8, 6, { regenerate: false });
     const map = world.getMap();
     for (let x = 0; x < 8; x++) map.setTile(x, 2, createTile(x, 2, TileType.ROAD));
@@ -3340,34 +3305,21 @@ describe('World.tick() — traffic cadence (retained-ref mutation proof)', () =>
       structureRect: { x: 5, y: 1, w: 1, h: 1 },
     });
 
-    // Step 2: mark dirty then obtain+RETAIN the TrafficMap reference; drain drains once → BASELINE.
     world.markTrafficDirty();
     const retained = world.getTrafficMap();
     const px = 0; const py = 2; // probe: residential origin access node road tile
     const baseline = retained.getCongestion(px, py);
     expect(baseline).toBeGreaterThan(0); // non-zero — route exists
 
-    // Step 3: remove the destination DIRECTLY via BuildingMap — does NOT call markTrafficDirty.
-    // trafficDirty is now false; the else-branch is a no-op until the cadence boundary.
+    // Remove the destination DIRECTLY via BuildingMap, which marks nothing.
     map.getBuildings().removeBuilding(2);
-    const expectedNew = 0; // no destination → no route → no load on probe tile
-    expect(expectedNew).not.toBe(baseline); // guard: mutation changes the expected value
+    for (let i = 0; i < 40; i++) expect(world.tick().changedBuildingIds).toHaveLength(0);
+    expect(retained.getCongestion(px, py)).toBe(baseline);
 
-    // Step 4: tick to the next TRAFFIC_INTERVAL boundary. Do NOT call markTrafficDirty or
-    // getTrafficMap. trafficDirty stays false → only the cadence force-recompute can update
-    // the retained instance. No zone tiles → no growth → no changedBuildingIds on any tick.
-    const currentTick = world.getTick(); // 0 (no ticks fired yet)
-    const ticksNeeded = TRAFFIC_INTERVAL - (currentTick % TRAFFIC_INTERVAL);
-    for (let i = 0; i < ticksNeeded; i++) {
-      const result = world.tick();
-      // Guard: if growth somehow fired and dirtied traffic via the guard, the else-branch
-      // could drain it early and the cadence branch would not be what updated the map.
-      expect(result.changedBuildingIds).toHaveLength(0);
-    }
-
-    // Step 5: retained instance must have been updated IN PLACE by the cadence block.
-    expect(retained.getCongestion(px, py)).toBe(expectedNew);
-    expect(retained.getCongestion(px, py)).not.toBe(baseline);
+    // Marked, the next tick alone updates the instance: no destination → no route → no load.
+    world.markTrafficDirty();
+    world.tick();
+    expect(retained.getCongestion(px, py)).toBe(0);
   });
 });
 
@@ -4011,14 +3963,13 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     );
     expect(happinessOverBuilt).toBeCloseTo(expectedFourTermHappiness(world, employmentTerm(world)), 8);
 
-    // One month-boundary tick. tickCount 30 is neither a growth tick (30 % 8 !== 0 → no
-    // abandonment sweep, no level-up, no merge) nor a cadence tick (30 % 16 !== 0), so the
+    // One month-boundary tick. tickCount 30 is no growth tick (30 % 8 !== 0 → no
+    // abandonment sweep, no level-up, no merge) and nothing is marked as changed, so the
     // monthly settlement is the ONLY thing this tick does to the fixture.
     expect(world.setElapsedDays(DAYS_PER_MONTH - 1)).toBe(true);
     world.tick();
     expect(world.getTick()).toBe(DAYS_PER_MONTH);
     expect(world.getTick() % ZONE_GROWTH_INTERVAL).not.toBe(0);
-    expect(world.getTick() % LAND_VALUE_INTERVAL).not.toBe(0);
     expect(map.getBuildings().getBuilding(1)?.level).toBe(1);
     expect(map.getBuildings().getBuilding(1)?.abandoned).toBe(false);
 
@@ -4069,13 +4020,11 @@ describe('World.getHappiness() — budgetHealth is a live signal', () => {
     expect(happinessRecovered).toBeGreaterThan(happinessAfterDeficit);
 
     // ---- Phase 3: the surplus month actually settles ----
-    // tickCount 60 is again neither a growth tick (60 % 8 !== 0) nor a cadence tick
-    // (60 % 16 !== 0), so the sweep cannot touch the level-3 fixture.
+    // tickCount 60 is again no growth tick (60 % 8 !== 0), so the sweep cannot touch the level-3 fixture.
     expect(world.setElapsedDays(2 * DAYS_PER_MONTH - 1)).toBe(true);
     world.tick();
     expect(world.getTick()).toBe(2 * DAYS_PER_MONTH);
     expect(world.getTick() % ZONE_GROWTH_INTERVAL).not.toBe(0);
-    expect(world.getTick() % LAND_VALUE_INTERVAL).not.toBe(0);
     expect(map.getBuildings().getBuilding(2)?.level).toBe(3);
     expect(map.getBuildings().getBuilding(2)?.abandoned).toBe(false);
 

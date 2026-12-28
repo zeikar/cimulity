@@ -2218,9 +2218,9 @@ const FACTORY_LOSS = 0.10 * (3 / 5);
  *
  * Seeding a congestion byte is a legitimate seam here: TrafficMap.getRaw() hands back the
  * backing Uint8Array by reference, and while trafficDirty stays false nothing recomputes over
- * it before the TRAFFIC_INTERVAL = 16 cadence (the same retained-reference contract the
- * "traffic cadence" test in World.test.ts pins down). Drain-on-read is untouched because this
- * fixture never sets dirtiness — each caller does that itself, at the point it chooses.
+ * it (the same retained-reference contract the "retained-ref mutation proof" in World.test.ts
+ * pins down). Drain-on-read is untouched because this fixture never sets dirtiness — each
+ * caller does that itself, at the point it chooses.
  *
  * Reserved cells (nothing overlaps): road row y=2 (x=0..W-1) + water spur (W-1,1);
  * power plant (0,3)-(1,4); probe zone (5,1); commercial job source (15,1);
@@ -2353,8 +2353,7 @@ describe('World.tick() — congestion-suppressed land value gates level-up', () 
     world.markLandValueDirty();
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick(); // → tick 8, first growth tick
 
-    // The synthetic byte is still there: tick 8 is inside the TRAFFIC_INTERVAL = 16 window
-    // and nothing in the fixture marked traffic or labor dirty.
+    // The synthetic byte is still there: nothing in the fixture marked traffic or labor dirty.
     expect(trafficRaw[FRONTAGE_INDEX]).toBe(255);
     const blockedLv = world.getLandValue().getValue(5, 1);
     expect(blockedLv).toBeCloseTo(UNCONGESTED_LV - 0.20 * (255 / 255) * (6 / 7), 6); // ≈ 0.3714
@@ -2428,9 +2427,9 @@ describe('World.tick() — congestion-suppressed land value gates level-up', () 
     expect(jammedLv).toBeCloseTo(UNCONGESTED_LV - 0.20 * (6 / 7), 6);
     expect(jammedLv).toBeLessThan(LEVEL_THRESHOLDS[3]);
 
-    // Window 1 — tick 8. Inside the TRAFFIC_INTERVAL = 16 window, so the synthetic byte is
+    // Window 1 — tick 8. Nothing has marked traffic, so the synthetic byte is
     // still the congestion the growth pass sees; assert that immediately before the tick that
-    // reads it rather than trusting the cadence arithmetic.
+    // reads it.
     for (let i = 0; i < ZONE_GROWTH_INTERVAL - 1; i++) world.tick();
     expect(trafficRaw[FRONTAGE_INDEX]).toBe(255);
     world.tick(); // → tick 8, first growth tick
@@ -2446,10 +2445,8 @@ describe('World.tick() — congestion-suppressed land value gates level-up', () 
     // per growth pass even when every growth branch rejects it — aging is eligibility, not a
     // growth mutation.
 
-    // Window 2 — tick 24. Tick 16 is the TRAFFIC_INTERVAL cadence: it recomputes traffic (and
-    // therefore land value) from the REAL flows, wiping the synthetic byte, so re-seed after
-    // it. Tick 16's own growth pass cannot move the probe either way — it runs at the
-    // uncongested 0.5429, still short of LEVEL_THRESHOLDS[4] = 0.65.
+    // Window 2 — tick 24. A growth pass that changes a building anywhere has the traffic
+    // recomputed from the REAL flows, wiping the synthetic byte, so re-seed after tick 16.
     for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick(); // → tick 16
     expect(map.getBuildings().getBuilding(PROBE_ID)!.level).toBe(3);
     trafficRaw[FRONTAGE_INDEX] = 255; // getRaw() hands back the SAME array the recompute wrote into
@@ -2514,7 +2511,7 @@ describe('World.tick() — congestion-suppressed land value gates level-up', () 
     expect(world.getLandValue().getValueBeforeLosses(SERVED_R.x, SERVED_R.y)).toBe(beforeLosses);
 
     for (let i = 0; i < ZONE_GROWTH_INTERVAL - 1; i++) world.tick();
-    // Tick 8 is inside the TRAFFIC_INTERVAL = 16 window, so the byte the growth pass is about
+    // Nothing has marked traffic, so the byte the growth pass is about
     // to read is still the synthetic one — asserted here rather than inferred.
     expect(trafficRaw[frontageIndex]).toBe(255);
     world.tick(); // → tick 8, first growth tick

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { World, TRAFFIC_INTERVAL } from './World';
+import { World } from './World';
 import { POPULATION_PER_TILE_LEVEL } from './growthConstants';
 import { TileType, createTile } from './Tile';
 
@@ -174,14 +174,14 @@ describe('World labor market wiring', () => {
   });
 
   describe('recomputeTraffic() force-refreshes labor', () => {
-    it('reflects building changes made WITHOUT dirtying after the TRAFFIC_INTERVAL cadence', () => {
+    it('reflects building changes that marked neither labor nor traffic', () => {
       const world = makeWorldWithRoadRow([
         { id: 1, type: 'residential', x: 0, level: 1 },
         { id: 2, type: 'commercial', x: 5, level: 1 },
       ]);
       const map = world.getMap();
 
-      // Baseline: drain once so traffic is allocated and the cadence force-branch can run.
+      // Baseline: drain once so traffic and labor are allocated and clean.
       world.markTrafficDirty();
       const retained = world.getTrafficMap();
       expect(retained.getCongestion(0, 2)).toBeGreaterThan(0);
@@ -190,15 +190,8 @@ describe('World labor market wiring', () => {
       // or markLaborDirty. Both dirty flags stay false.
       map.getBuildings().removeBuilding(2);
 
-      // Tick to the next TRAFFIC_INTERVAL boundary WITHOUT dirtying. Only the cadence
-      // force-recompute can update the retained instance — and it force-refreshes labor
-      // first, so the matched-flow set drops the removed destination → load goes to 0.
-      const ticksNeeded = TRAFFIC_INTERVAL - (world.getTick() % TRAFFIC_INTERVAL);
-      for (let i = 0; i < ticksNeeded; i++) {
-        const result = world.tick();
-        expect(result.changedBuildingIds).toHaveLength(0);
-      }
-
+      // It force-refreshes labor first, so the matched-flow set drops the removed destination → load goes to 0.
+      world.recomputeTraffic();
       expect(retained.getCongestion(0, 2)).toBe(0);
     });
   });

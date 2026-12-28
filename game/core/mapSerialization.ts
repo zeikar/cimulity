@@ -587,22 +587,22 @@ export function deserializeWorldInto(world: World, json: string): boolean {
   // frozen on the first growth pass after load until the next fully-paid monthly settlement.
   world.markLandValueDirty();
   world.markPowerDirty();
-  // Drain power dirty here so the first render frame after load never sees a stale snapshot — `World.tick` recompute is defense-in-depth, not the only path.
+  // Drain power dirty here so the first render frame after load never sees a stale snapshot.
   world.recomputePowerIfDirty();
   world.markWaterDirty();
-  // Drain water dirty here so the first render frame after load never sees a stale snapshot — `World.tick` recompute is defense-in-depth, not the only path.
+  // Drain water dirty here so the first render frame after load never sees a stale snapshot.
   world.recomputeWaterIfDirty();
   world.markServiceDirty();
-  // Drain service coverage dirty here so the first frame/gate after load never reads a stale snapshot — `World.tick` recompute is defense-in-depth, not the only path.
+  // Drain service coverage dirty here so the first frame/gate after load never reads a stale snapshot.
   world.recomputeServiceIfDirty();
   world.markFireDirty();
-  // Drain fire coverage dirty here so the first frame/gate after load never reads a stale snapshot — `World.tick` recompute is defense-in-depth, not the only path.
+  // Drain fire coverage dirty here so the first frame/gate after load never reads a stale snapshot.
   world.recomputeFireIfDirty();
   world.markHospitalDirty();
-  // Drain hospital coverage dirty here so the first frame/gate after load never reads a stale snapshot — `World.tick` recompute is defense-in-depth, not the only path.
+  // Drain hospital coverage dirty here so the first frame/gate after load never reads a stale snapshot.
   world.recomputeHospitalIfDirty();
   world.markSchoolDirty();
-  // Drain school coverage dirty here so the first frame/gate after load never reads a stale snapshot — `World.tick` recompute is defense-in-depth, not the only path.
+  // Drain school coverage dirty here so the first frame/gate after load never reads a stale snapshot.
   world.recomputeSchoolIfDirty();
   // Traffic is mark-only on deserialization — getTrafficMap() drains on read.
   world.markTrafficDirty();

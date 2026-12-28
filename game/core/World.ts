@@ -66,38 +66,6 @@ export const DEFAULT_NEWCITY_SEED = terrainGenerator.DEFAULT_NEWCITY_SEED;
 /** Ticks between each zone growth step. tickCount is post-increment (≥1), so first growth fires at tick === ZONE_GROWTH_INTERVAL, not 0. */
 export const ZONE_GROWTH_INTERVAL = 8;
 /**
- * Periodic force-recompute cadence for land value.
- * Future-proof conservative cadence: today the dirty-mark covers every input
- * that changes the influence map (roads/zones via CommandDispatcher). A periodic
- * force-recompute is a defense-in-depth catch for any future influence input we
- * forget to dirty-mark.
- */
-export const LAND_VALUE_INTERVAL = 16;
-/**
- * Defense-in-depth periodic force-recompute cadence for power, mirrors LAND_VALUE_INTERVAL.
- */
-export const POWER_INTERVAL = 16;
-/**
- * Defense-in-depth periodic force-recompute cadence for water, mirrors POWER_INTERVAL.
- */
-export const WATER_INTERVAL = 16;
-/**
- * Defense-in-depth periodic force-recompute cadence for service coverage, mirrors POWER_INTERVAL.
- */
-export const SERVICE_INTERVAL = 16;
-/**
- * Defense-in-depth periodic force-recompute cadence for traffic.
- *
- * MUST stay a multiple of LAND_VALUE_INTERVAL. Land value reads the traffic snapshot, and
- * recomputeTraffic deliberately does NOT dirty land value (cascades fire on mark, never on
- * recompute), so a cadence-forced congestion refresh only reaches land value on a tick where
- * the land-value cadence also fires. At e.g. TRAFFIC_INTERVAL = 8 the refreshed congestion
- * would sit unread for up to 8 ticks. This is the binding constraint — not SERVICE_INTERVAL,
- * which traffic merely happens to equal. Enforced by the "traffic cadence constants" guard
- * test in World.test.ts, so editing this value cannot silently break the rule.
- */
-export const TRAFFIC_INTERVAL = 16;
-/**
  * Minimum age before a building may gain density.
  * Unit: growth passes at the normal tax (same as GROWTH_COOLDOWN_INTERVALS); see `ageStep` in taxes.ts.
  */
@@ -401,8 +369,8 @@ export const MONTHS_PER_YEAR = 12;
  * it is NEVER the sole signal of change.
  *
  * Utilities (power, water), the four coverage maps, traffic (which force-refreshes the
- * labor market inside `recomputeTraffic`), and land value are all recomputed — if dirty or
- * on their periodic cadence — in that order, as frozen snapshots before the growth pass.
+ * labor market inside `recomputeTraffic`), and land value are all recomputed, if something
+ * marked them dirty, in that order, as frozen snapshots before the growth pass.
  * The order matters: land value now reads traffic congestion, so traffic must resolve first.
  * The growth pass reads but does not mutate any of those maps; the building changes it makes
  * only call `markLaborDirty()` at the END of the tick, deferring re-resolution to the next tick.
@@ -684,13 +652,17 @@ export class World {
     return true;
   }
 
-  /**
-   * Set the milestone directly. For loading, tests and dev only — do not call this in normal
-   * gameplay logic; the growth pass in tick() is the only gameplay writer.
-   */
+  /** The growth pass in tick() is the only caller in play; the others are loading, tests and dev. */
   setMilestone(n: number): boolean {
     if (!isValidMilestone(n)) return false;
+    const range = this.serviceRange();
     this.milestone = n;
+    if (this.serviceRange() !== range) {
+      this.markServiceDirty();
+      this.markFireDirty();
+      this.markHospitalDirty();
+      this.markSchoolDirty();
+    }
     return true;
   }
 
@@ -1002,8 +974,7 @@ export class World {
    */
   recomputeTraffic(): void {
     // Force-refresh labor FIRST (not the IfDirty variant): recompute always reflects
-    // current buildings, and the cadence force-recompute path must never feed stale or
-    // empty flows. recomputeLabor never calls back into traffic, so no cycle.
+    // current buildings. recomputeLabor never calls back into traffic, so no cycle.
     this.recomputeLabor();
     // Allocate directly — never via getTrafficMap() to avoid re-entering recomputeTrafficIfDirty.
     if (this.traffic === null) this.traffic = new TrafficMap(this.map.getWidth(), this.map.getHeight());
@@ -1389,7 +1360,7 @@ export class World {
    * Rules:
    *   1. tickCount is incremented first (post-increment means first growth fires at tick === ZONE_GROWTH_INTERVAL, not 0).
    *   2. day is incremented too (1 tick = 1 day).
-   *   3. Derived fields are resolved BEFORE growth, each if dirty or on its cadence, in
+   *   3. Derived fields are resolved BEFORE growth, each only if something marked it dirty, in
    *      dependency order: utilities (power, water) → coverage (police, fire, hospital,
    *      school) → traffic (which force-refreshes the labor market inside recomputeTraffic)
    *      → land value (which reads the traffic snapshot). Every one of them is then a frozen
@@ -1419,7 +1390,7 @@ export class World {
    *      The tax rate sets how fast every building ages (`ageStep` in taxes.ts), and so scales
    *      every wait: structure-grow, level-up, density and merge.
    *      Growth reads `landValue` as a frozen snapshot recomputed at the start of this
-   *      tick (when dirty or on cadence). The growth pass mutates Building.level/density/age
+   *      tick (when dirty). The growth pass mutates Building.level/density/age
    *      but NOT `landValue` or any influence input. If a future rule mutates influence
    *      inputs (roads/zones) MID-TICK, this invariant breaks — recompute or split into
    *      two passes.
@@ -1440,67 +1411,16 @@ export class World {
     const changedTiles: { x: number; y: number }[] = [];
     const changedBuildingIds: number[] = [];
 
-    // Power: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    if (this.tickCount % POWER_INTERVAL === 0) {
-      this.recomputePower();
-    } else {
-      this.recomputePowerIfDirty();
-    }
-
-    // Water: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    if (this.tickCount % WATER_INTERVAL === 0) {
-      this.recomputeWater();
-    } else {
-      this.recomputeWaterIfDirty();
-    }
-
-    // Service coverage: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    if (this.tickCount % SERVICE_INTERVAL === 0) {
-      this.recomputeService();
-    } else {
-      this.recomputeServiceIfDirty();
-    }
-
-    // Fire coverage: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    if (this.tickCount % SERVICE_INTERVAL === 0) {
-      this.recomputeFire();
-    } else {
-      this.recomputeFireIfDirty();
-    }
-
-    // Hospital coverage: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    if (this.tickCount % SERVICE_INTERVAL === 0) {
-      this.recomputeHospital();
-    } else {
-      this.recomputeHospitalIfDirty();
-    }
-
-    // School coverage: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    if (this.tickCount % SERVICE_INTERVAL === 0) {
-      this.recomputeSchool();
-    } else {
-      this.recomputeSchoolIfDirty();
-    }
-
-    // Traffic: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    // Runs BEFORE land value, which reads the congestion snapshot produced here. The
-    // cadence-forced branch only reaches land value because TRAFFIC_INTERVAL is a multiple
-    // of LAND_VALUE_INTERVAL — see TRAFFIC_INTERVAL for why that must stay true.
-    // recomputeTraffic force-refreshes the labor market first, so labor resolves here too.
-    // No "traffic has never been allocated" skip: traffic is a simulation input now, so an
-    // unread map is no longer a reason to skip the cadence force-recompute.
-    if (this.tickCount % TRAFFIC_INTERVAL === 0) {
-      this.recomputeTraffic();
-    } else {
-      this.recomputeTrafficIfDirty();
-    }
-
-    // Land value: recompute if dirty, or force on periodic cadence (defense-in-depth).
-    if (this.tickCount % LAND_VALUE_INTERVAL === 0) {
-      this.recomputeLandValue();
-    } else {
-      this.recomputeLandValueIfDirty();
-    }
+    // Nothing is recomputed that nobody marked, so whoever changes an input must mark it: recounts.integration.test.ts plays a town
+    // both ways. Traffic before land value, which reads the congestion.
+    this.recomputePowerIfDirty();
+    this.recomputeWaterIfDirty();
+    this.recomputeServiceIfDirty();
+    this.recomputeFireIfDirty();
+    this.recomputeHospitalIfDirty();
+    this.recomputeSchoolIfDirty();
+    this.recomputeTrafficIfDirty();
+    this.recomputeLandValueIfDirty();
 
     // Pass 1: DIRT→GRASS heal (unchanged behavior).
     for (const tile of this.map.iterateTiles()) {
@@ -1873,14 +1793,7 @@ export class World {
       // The happiness this pass started from. getHappiness() would refresh labor and traffic now,
       // before the next tick does, and so change the simulation.
       const reached = nextMilestone(this.milestone, this.getPopulation(), this.happiness, this.structures.iterStructures());
-      if (reached !== this.milestone && reached === METROPOLIS) {
-        // serviceRange() grows with it.
-        this.markServiceDirty();
-        this.markFireDirty();
-        this.markHospitalDirty();
-        this.markSchoolDirty();
-      }
-      this.milestone = reached;
+      this.setMilestone(reached);
     }
 
     // Mark happiness dirty at the END of the tick — after tax settlement (money changed) and

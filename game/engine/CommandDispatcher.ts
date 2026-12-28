@@ -176,13 +176,13 @@ function whyNotPaid(commands: readonly ToolCommand[], cost: number, world: World
  *
  * Power and water are recomputed at the end of `applyCommands` whenever any
  * command dirtied them, so the next render frame always reads a fresh snapshot
- * — even when the simulation is paused. Tick-path recompute remains as
- * defense-in-depth. Structure edits (place or remove, any type) dirty BOTH
- * maps because `propagateThroughRoadNetwork` excludes every structure footprint
- * from the reachable sweep regardless of utility type — placing or removing any
- * structure changes the ownership-exclusion set, which can affect both derived
- * maps. Road changes also dirty both. Source selection (which structures seed
- * which utility) remains independent inside PowerMap/WaterMap.
+ * — even when the simulation is paused. `World.tick` recounts only what is
+ * marked, so an edit that is not marked is never seen. Structure edits (place
+ * or remove, any type) dirty BOTH maps because `propagateThroughRoadNetwork`
+ * excludes every structure footprint from the reachable sweep regardless of
+ * utility type — placing or removing any structure changes the
+ * ownership-exclusion set, which can affect both derived maps. Road changes
+ * also dirty both. Source selection (which structures seed which utility) remains independent inside PowerMap/WaterMap.
  *
  * Service coverage is likewise dirtied + drained post-apply on road edits OR
  * structure edits (place/remove, any type): coverage propagates along the road
