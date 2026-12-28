@@ -6,7 +6,7 @@ import { footprintCells } from '../../core/zoneGrowth';
 import { seenFrom } from '../cityView';
 import { DepthOrder } from '../depthOrder';
 import { Turn } from '../turn';
-import { TRAIN } from '../visuals/style/buildingColors';
+import { BUS, TRAIN } from '../visuals/style/buildingColors';
 import { LAMPLIGHT, NOON, daylightAt, times } from '../visuals/style/daylight';
 import { SUMMER } from '../visuals/style/seasons';
 import { BoatTrips } from './boatTrips';
@@ -73,12 +73,12 @@ it('has every layer ready before a plane needs it, whatever side the airport is 
   }
 });
 
-it('dims what moves with the ground, but no lamp of a car, and lights the windows of a train with the streets', () => {
+it('dims what moves with the ground, but no lamp of a car, and lights the windows of a train and a bus with the streets', () => {
   const day = swatchesIn(NOON);
   const at = (hour: number, color: number) => swatchesIn(daylightAt(hour))[day.indexOf(color)];
   for (const lamp of CAR_LAMPS) expect(at(23, lamp)).toBe(lamp);
   expect(at(23, TRAIN.body)).toBe(times(TRAIN.body, daylightAt(23).ground));
-  expect(at(23, TRAIN.window)).toBe(LAMPLIGHT);
+  for (const pane of [TRAIN.window, BUS.window]) expect(at(23, pane)).toBe(LAMPLIGHT);
   expect(at(20.3, TRAIN.window)).toBe(times(TRAIN.window, daylightAt(20.3).ground));
 });
 

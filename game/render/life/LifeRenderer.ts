@@ -17,7 +17,7 @@ import { coreOf, surfaceOf, turnOf, type CityView, type TerrainView } from '../c
 import type { DepthOrder } from '../depthOrder';
 import type { Turn } from '../turn';
 import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
-import { TRAIN } from '../visuals/style/buildingColors';
+import { BUS, TRAIN } from '../visuals/style/buildingColors';
 import { LAMPLIGHT, lowSun, mixColor, times, type Daylight } from '../visuals/style/daylight';
 import { shareOf, type SeasonNow } from '../visuals/style/seasons';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
@@ -41,16 +41,16 @@ const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN
 /** White smoke cannot be seen before snow. */
 const SMOKE_ON_SNOW = 0xc3cadb;
 /**
- * What the light makes of them, in the same order. Cars have their lamps on all day, a train while the streets have. Smoke has the
- * light of its chimney: in that of the ground, white is a bright blue at night. A low sun shines through it: with all of the red of the
- * walls it would look like fire. `snow`: how much of it lies, 0..1.
+ * What the light makes of them, in the same order. Cars have their lamps on all day, trains and buses those behind their windows
+ * while the streets have. Smoke has the light of its chimney: in that of the ground, white is a bright blue at night. A low sun
+ * shines through it: with all of the red of the walls it would look like fire. `snow`: how much of it lies, 0..1.
  */
 export const swatchesIn = (light: Daylight, snow = 0): number[] => {
   const { ground, built, street } = light;
   const onSmoke = times(mixColor(0xffffff, SMOKE_ON_SNOW, snow), mixColor(built, 0xffffff, 0.5 * lowSun(light)));
   return SWATCHES.map((color) => {
     if (CAR_LAMPS.includes(color)) return color;
-    if (color === TRAIN.window && street > 0.5) return LAMPLIGHT;
+    if ((color === TRAIN.window || color === BUS.window) && street > 0.5) return LAMPLIGHT;
     return SMOKE_SWATCHES.includes(color) ? times(color, onSmoke) : times(color, ground);
   });
 };
@@ -217,7 +217,7 @@ export class LifeRenderer {
     this.clock += this.waiting;
     const turn = turnOf(world);
     const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
-    this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, peopleOpacity > 0 ? this.people : undefined);
+    this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, peopleOpacity > 0 ? this.people : undefined, now.hour > 21 || now.hour < 6);
     this.boats.step(this.waiting);
     this.ships.step(this.waiting);
     this.flights.step(this.waiting);

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { BUS } from '../visuals/style/buildingColors';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { LIGHT, inShade } from '../visuals/style/tone';
-import { CAR_KINDS, CAR_SWATCHES, drawCar, wallShade, type CarPose } from './carShape';
+import { BUS_KIND, CAR_KINDS, CAR_SWATCHES, drawCar, wallShade, type CarPose } from './carShape';
 import { QuadWriter } from './quadWriter';
 
 const RED = CAR_COLORS[1];
@@ -60,6 +61,23 @@ describe('drawCar', () => {
     for (const paint of CAR_COLORS.slice(1)) expect(Math.abs(wallShade(-1, 0) - luma(inShade(paint, LIGHT.left)) / luma(paint))).toBeLessThan(0.08);
     expect(wallShade(0, 1)).toBe(wallShade(-1, 0));
     expect(wallShade(1, 0)).toBe(1);
+  });
+
+  it('tells a bus from every car: the largest of all, with a row of windows and the colours of its stops, whatever colour it is given', () => {
+    const { length, boxes, share } = CAR_KINDS[BUS_KIND];
+    for (const car of CAR_KINDS.slice(0, BUS_KIND)) {
+      expect(car.length).toBeLessThan(length);
+      expect(Math.max(...car.boxes.map(({ top }) => top))).toBeLessThan(boxes[0].top);
+    }
+    // No car becomes one by chance.
+    expect(share).toBe(0);
+    for (const heading of HEADINGS) {
+      const bus = draw(BUS_KIND, heading);
+      expect(colored(bus, RED)).toEqual([]);
+      // Four along its side, and the pane at the end that one sees.
+      expect(colored(bus, BUS.window)).toHaveLength(5);
+      for (const color of [BUS.body, BUS.roof]) expect(colored(bus, color).length).toBeGreaterThan(0);
+    }
   });
 
   it('leans with the slope', () => {

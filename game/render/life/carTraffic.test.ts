@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { busNetworks } from '../../core/buses';
 import { World } from '../../core/World';
 import { ELEVATION_HEIGHT, type Terrain } from '../../core/Terrain';
 import { TileType, createTile } from '../../core/Tile';
+import { SHELTER } from '../busStopShapes';
 import { NOT_TURNED } from '../turn';
-import { AXLE_DISTANCE, CarTraffic, LANE, MAX_CARS, carOpacity, carPose, carsPerTile, isInFarLane, roadSpeed, streetsOf, type Car, type Streets, type View } from './carTraffic';
+import { CAR_KINDS } from './carShape';
+import { AXLE_DISTANCE, CarTraffic, LANE, MAX_BUSES, MAX_CARS, STOP_SECONDS, carOpacity, carPose, carsPerTile, isInFarLane, roadSpeed, streetsOf, type Car, type Streets, type View } from './carTraffic';
 
 const FRAME = 1 / 60;
 const EVERYWHERE: View = { left: -10_000, top: -10_000, right: 10_000, bottom: 10_000, zoom: 1 };
+
+const NO_BUSES: Streets['buses'] = { networks: new Map(), ways: [], byStop: new Map() };
 
 /** `#` busy road, `+` quiet road, `=` road without traffic, `B` building, `.` open land. */
 function city(rows: string[]): Streets {
@@ -17,8 +22,24 @@ function city(rows: string[]): Streets {
     isRoad: (x, y) => '#+='.includes(at(x, y)),
     traffic: (x, y) => ({ '#': 200, '+': 20 })[at(x, y)] ?? 0,
     isAddress: (x, y) => at(x, y) === 'B',
+    buses: NO_BUSES,
   };
 }
+
+/** The same with bus stops, which people ride from unless told otherwise. */
+function withStops(rows: string[], stops: [number, number][], riders = 10): Streets {
+  const streets = city(rows);
+  const { width } = streets;
+  const cells = stops.map(([x, y]) => y * width + x);
+  const neighbours = new Int32Array(width * streets.height * 4).fill(-1);
+  for (let y = 0; y < streets.height; y++) for (let x = 0; x < width; x++) {
+    [[x, y - 1], [x + 1, y], [x, y + 1], [x - 1, y]].forEach(([nx, ny], side) => {
+      if (streets.isRoad(x, y) && streets.isRoad(nx, ny)) neighbours[(y * width + x) * 4 + side] = ny * width + nx;
+    });
+  }
+  return { ...streets, buses: { ...busNetworks(cells, neighbours), byStop: new Map(cells.map((cell) => [cell, riders])) } };
+}
+const busesOf = (cars: readonly Car[]) => cars.filter(({ service }) => service !== null);
 
 const plan = (size: number, cell: (x: number, y: number) => string) =>
   Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => cell(x, y)).join(''));
@@ -50,7 +71,8 @@ describe('CarTraffic', () => {
     const streets = city(GRID);
     let [offRoad, straight, wrongLane] = [0, 0, 0];
     drive(streets, 60, (cars) => {
-      for (const { x, y, from, to, front, rear, departing, arriving } of cars) {
+      for (const car of cars) {
+        const { x, y, from, to, front, rear, departing, arriving } = car;
         const axles = [front, rear].every((axle) => streets.isRoad(Math.floor(axle.x), Math.floor(axle.y)));
         if (!streets.isRoad(x, y) || (!axles && !departing && !arriving)) offRoad++;
         const [dx, dy] = [front.x - rear.x, front.y - rear.y].map((d) => d / AXLE_DISTANCE);
@@ -60,7 +82,7 @@ describe('CarTraffic', () => {
         const right = (front.x - x - 0.5) * -dy + (front.y - y - 0.5) * dx;
         if (Math.abs(right - LANE) > 0.02) wrongLane++;
         // The far lane has the smaller coordinate across the road.
-        if (isInFarLane({ to }) !== ((to % 2 === 0 ? front.x - x : front.y - y) < 0.5)) wrongLane++;
+        if (isInFarLane(car) !== ((to % 2 === 0 ? front.x - x : front.y - y) < 0.5)) wrongLane++;
       }
     });
     expect(straight).toBeGreaterThan(10_000);
@@ -308,6 +330,17 @@ describe('CarTraffic', () => {
     expect(turned).toBeGreaterThan(1000);
   });
 
+  it('cars enter and leave no building over a bus stop', () => {
+    const rows = ['BBBBBBBBBBBB', '############', 'BBBBBBBBBBBB'];
+    const streets = withStops(rows, [[3, 1], [8, 1]]);
+    const doors = new Set<number>();
+    drive(streets, 120, (cars) => cars.forEach((car) => {
+      if (car.service === null && (car.arriving || car.departing)) doors.add(car.x);
+    }));
+    expect(doors.size).toBeGreaterThan(5);
+    expect([doors.has(3), doors.has(8)]).toEqual([false, false]);
+  });
+
   it('turns into the busier road more often', () => {
     // From the south, the busy road leads to the right and the quiet one to the left.
     const streets = city(plan(9, (x, y) => (y === 4 ? (x > 4 ? '#' : '+') : x === 4 && y > 4 ? '#' : '.')));
@@ -369,5 +402,155 @@ describe('streetsOf', () => {
     expect([streets.isRoad(0, 2), streets.isRoad(0, 1), streets.isRoad(-1, 2)]).toEqual([true, false, false]);
     expect([streets.isAddress(1, 1), streets.isAddress(3, 1), streets.isAddress(5, 1)]).toEqual([true, false, false]);
     expect(streets.traffic(1, 2)).toBe(world.getTrafficMap().getCongestion(1, 2));
+  });
+});
+
+describe('a bus', () => {
+  /** Two stops at a long street, one round the corner, and streets where no bus goes. */
+  const TOWN = ['.#.........#....', '.#.........#....', '################', '.#.........#....', '.#.........#....', '################'];
+  const STOPS: [number, number][] = [[3, 2], [9, 2], [11, 4]];
+
+  it('drives from stop to stop on the ways between them, and stands two seconds at each, beside the shelter', () => {
+    const streets = withStops(TOWN, STOPS);
+    const onWays = new Set(streets.buses.ways.flatMap(({ cells }) => [...cells]));
+    const visits = new Map<Car, { cell: number; stood: number }>();
+    const stands: { cell: number; stood: number }[] = [];
+    drive(streets, 180, (cars) => {
+      for (const car of busesOf(cars)) {
+        const cell = car.y * streets.width + car.x;
+        expect(onWays.has(cell)).toBe(true);
+        expect(car.arriving).toBe(false);
+        let visit = visits.get(car);
+        if (visit?.cell !== cell) {
+          if (visit && streets.buses.networks.has(visit.cell)) stands.push(visit);
+          visits.set(car, (visit = { cell, stood: 0 }));
+        }
+        if (car.speed > 0.05 || !streets.buses.networks.has(cell)) continue;
+        visit.stood += FRAME;
+        const along = car.to % 2 === 0 ? (car.front.y + car.rear.y) / 2 - car.y : (car.front.x + car.rear.x) / 2 - car.x;
+        // Not where it queues to get there.
+        if (car.service!.wait > 0 && car.service!.wait < STOP_SECONDS) expect(Math.abs(along - 0.5)).toBeLessThan(0.2);
+      }
+    });
+    expect(new Set(stands.map(({ cell }) => cell)).size).toBe(3);
+    expect(stands.length).toBeGreaterThan(20);
+    for (const { stood } of stands) expect(stood).toBeGreaterThan(STOP_SECONDS * 0.9);
+  });
+
+  it('never drives through a shelter, not even where it turns round, and nor does a car', () => {
+    const streets = withStops(TOWN, STOPS);
+    let [passed, nearest] = [0, 1];
+    for (const seed of [1, 2, 3]) drive(streets, 120, (cars) => {
+      for (const { x, y, front, rear, kind } of cars) {
+        if (!streets.buses.networks.has(y * streets.width + x)) continue;
+        passed++;
+        const { length, width } = CAR_KINDS[kind];
+        const [dx, dy] = [(front.x - rear.x) / AXLE_DISTANCE, (front.y - rear.y) / AXLE_DISTANCE];
+        for (const [a, b] of [[length, width], [length, -width], [-length, width], [-length, -width]]) {
+          const corner = { x: (front.x + rear.x) / 2 + dx * a - dy * b - x, y: (front.y + rear.y) / 2 + dy * a + dx * b - y };
+          const [across, along] = y === 4 ? [corner.x, corner.y] : [corner.y, corner.x];
+          if (along > SHELTER.from && along < SHELTER.to) nearest = Math.min(nearest, across, 1 - across);
+        }
+      }
+    }, seed);
+    expect(passed).toBeGreaterThan(1000);
+    // People walk between them.
+    expect(nearest).toBeGreaterThan(0.183);
+  });
+
+  it('goes back the way it came only from the last stop', () => {
+    const streets = withStops(TOWN, STOPS);
+    const turned = new Set<number>();
+    drive(streets, 180, (cars) => busesOf(cars).forEach(({ x, y, from, to }) => {
+      if (from === to) turned.add(y * streets.width + x);
+    }));
+    expect([...turned].sort((a, b) => a - b)).toEqual([2 * 16 + 3, 4 * 16 + 11]);
+  });
+
+  it('is not hit by the cars behind it, which go on after it', () => {
+    let [behind, nearest, gaveUp] = [0, Infinity, 0];
+    const middle = ({ front, rear }: Car) => ({ x: (front.x + rear.x) / 2, y: (front.y + rear.y) / 2 });
+    for (const seed of [1, 2, 3]) {
+      const served = new Set<Car>();
+      drive(withStops(TOWN, STOPS), 120, (cars) => {
+        for (const car of cars) if (car.gaveUp > 0) gaveUp++;
+        for (const bus of busesOf(cars).filter((car) => carOpacity(car) === 1)) {
+          for (const car of cars) {
+            if (car === bus || carOpacity(car) < 1) continue;
+            const [a, b] = [middle(bus), middle(car)];
+            nearest = Math.min(nearest, Math.hypot(a.x - b.x, a.y - b.y));
+            if (car.x === bus.x && car.y === bus.y && car.from === bus.from && car.done < bus.done) served.add(car);
+          }
+        }
+      }, seed);
+      behind += served.size;
+    }
+    expect(behind).toBeGreaterThan(10);
+    // Those in opposite lanes pass at twice LANE.
+    expect(nearest).toBeGreaterThan(0.19);
+    expect(gaveUp).toBe(0);
+  });
+
+  it('comes one for every two stops with riders, half as many at night, and none without any', () => {
+    const long = ['#'.repeat(60)];
+    const stops = (n: number) => Array.from({ length: n }, (_, i): [number, number] => [2 + i * 6, 0]);
+    const count = (streets: Streets, isNight = false) => {
+      const traffic = new CarTraffic(1);
+      for (let i = 0; i < 60 * 60; i++) traffic.step(FRAME, streets, EVERYWHERE, NOT_TURNED, undefined, isNight);
+      return busesOf(traffic.cars).length;
+    };
+    expect(count(withStops(long, stops(9)))).toBe(5);
+    expect(count(withStops(long, stops(9)), true)).toBe(3);
+    expect(count(withStops(long, stops(2)))).toBe(1);
+    expect(count(withStops(long, stops(9), 0))).toBe(0);
+    // Too far apart to join.
+    expect(count(withStops(long, [[2, 0], [50, 0]]))).toBe(0);
+    const many = withStops(plan(60, (_, y) => (y % 3 === 0 ? '#' : '.')), Array.from({ length: 20 }, (_, y) => stops(3).map(([x]): [number, number] => [x, y * 3])).flat());
+    expect(count(many)).toBe(MAX_BUSES);
+  });
+
+  it('goes out of service at a stop when there are too many', () => {
+    const streets = withStops(['#'.repeat(40)], [[2, 0], [8, 0], [14, 0], [20, 0], [26, 0], [32, 0]]);
+    const traffic = drive(streets, 20, () => {});
+    expect(busesOf(traffic.cars)).toHaveLength(3);
+    const gone = new Set<Car>();
+    for (let i = 0; i < 60 * 40; i++) {
+      traffic.step(FRAME, streets, EVERYWHERE, NOT_TURNED, undefined, true);
+      for (const bus of busesOf(traffic.cars)) if (bus.gaveUp > 0) gone.add(bus);
+    }
+    expect(busesOf(traffic.cars)).toHaveLength(2);
+    expect([...gone].map(({ x, y }) => streets.buses.networks.has(y * streets.width + x))).toEqual([true]);
+  });
+
+  it('is under way at once on ground that comes into view, on no car', () => {
+    const traffic = new CarTraffic(1);
+    traffic.step(FRAME, withStops(TOWN, STOPS), EVERYWHERE, NOT_TURNED);
+    const buses = busesOf(traffic.cars);
+    expect(buses).toHaveLength(2);
+    for (const bus of buses) {
+      expect(carOpacity(bus)).toBe(1);
+      expect(traffic.cars.filter(({ x, y }) => x === bus.x && y === bus.y)).toEqual([bus]);
+    }
+  });
+
+  it('is gone soon after its road is cut or its stops are taken', () => {
+    const cut = TOWN.map((row, y) => (y === 2 ? '######....######' : row));
+    for (const after of [withStops(cut, STOPS), withStops(TOWN, [])]) {
+      const traffic = drive(withStops(TOWN, STOPS), 20, () => {});
+      expect(busesOf(traffic.cars).length).toBeGreaterThan(0);
+      const old = new Set(busesOf(traffic.cars));
+      let last = 1;
+      for (let i = 0; i < 60 * 40; i++) {
+        traffic.step(FRAME, after, EVERYWHERE, NOT_TURNED);
+        for (const { x, y } of traffic.cars) if (i > 60) expect(after.isRoad(x, y)).toBe(true);
+        const [first] = busesOf(traffic.cars).filter((bus) => old.has(bus));
+        // Not suddenly.
+        const now = first === undefined ? 0 : carOpacity(first);
+        if (old.size === 1) expect(last - now).toBeLessThan(0.05);
+        last = now;
+      }
+      const isServed = after.buses.ways.length > 0;
+      expect(busesOf(traffic.cars).length > 0).toBe(isServed);
+    }
   });
 });

@@ -149,6 +149,8 @@ export const RAIL = { concrete: 0xecd9bd, bed: 0xc7ab8c, sleeper: 0x93694c, rail
 export const BRIDGE_STEEL = { truss: 0x6f9f8e, pylon: 0xf6f0e4, stay: 0xfdf8ee, tower: 0xfcebcf, cap: 0xf59683, cable: 0xf9ead0, pier: 0xd9d0c2 } as const;
 /** A shelter on the pavement, and the round sign beside it. */
 export const BUS_STOP = { sign: 0xf6bf4a, roof: 0xfcf8f1, glass: 0xa3d4e4, post: 0x5a4f58, bench: 0xb98a5e } as const;
+/** The yellow of its stops. */
+export const BUS = { body: 0xf6bf4a, roof: 0xfcf8f1, window: 0x4c6a86 } as const;
 export const TRAIN = { body: 0xfcf8f1, roof: 0xdde0e2, band: 0xe8604c, window: 0x54708f } as const;
 
 // ---- conditions ----

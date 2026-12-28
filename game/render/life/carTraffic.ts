@@ -3,11 +3,13 @@
  *
  * There is no list of trips. A car wanders along roads that carry commuters, more likely into the busier ones, until its
  * trip is over and it turns into a building. How many there are follows `TrafficMap`, so the busy roads look busy.
+ * A bus is one of them with a way: from stop to stop along the roads that join them, for as long as it has riders.
  *
  * They drive on the tiles of core, so they go on when the city is turned; `seenCar` puts them into the picture.
  */
 
 import type { World } from '../../core/World';
+import type { Buses } from '../../core/buses';
 import { ELEVATION_HEIGHT } from '../../core/Terrain';
 import { TileType } from '../../core/Tile';
 import { createRng } from '../../core/prng';
@@ -20,7 +22,7 @@ import { MAX_TERRAIN_LIFT_PX } from '../viewportCulling';
 import { CROSSING } from '../visuals/polygon/roadDrawing';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { clamp01 } from './quadWriter';
-import { CAR_KINDS, type CarPose } from './carShape';
+import { BUS_KIND, CAR_KINDS, type CarPose } from './carShape';
 
 /** What the cars need to know about the city. Every question may be asked about cells outside the map. */
 export interface Streets {
@@ -31,6 +33,8 @@ export interface Streets {
   traffic(x: number, y: number): number;
   /** Someone lives or works on this cell. */
   isAddress(x: number, y: number): boolean;
+  /** Another object whenever anything about them changed. */
+  buses: Pick<Buses, 'networks' | 'ways' | 'byStop'>;
 }
 
 /** What the cars need to know about the people, each at one side of a tile. */
@@ -82,9 +86,29 @@ export interface Car {
   rear: ScreenCoord;
   kind: number;
   color: number;
+  /** Null for all but a bus. */
+  service: Service | null;
 }
 
+/** What a bus is about to do. */
+interface Service {
+  /** The cells it will drive over, the one it is on first. Always two more than that. */
+  ahead: number[];
+  /** The stop at the other end of the way that `ahead` ends with. */
+  cameFrom: number;
+  /** Seconds it still stands at the stop on this tile, 0 without one. */
+  wait: number;
+}
+
+/** From stop to stop, with no other one between them. */
+interface Leg { to: number; cells: readonly number[] }
+
 type Turn = { to: Side; arriving: boolean };
+
+/** From a cell to the next one. */
+const sideTo = (cell: number, next: number): Side => (next === cell + 1 ? 1 : next === cell - 1 ? 3 : next > cell ? 2 : 0);
+/** Of a bus, out of the tile it is on or a later one. */
+const wayOut = ({ ahead }: Service, tile: number): Turn => ({ to: sideTo(ahead[tile], ahead[tile + 1]), arriving: false });
 
 /** Middle of the lane from the middle of the road. */
 export const LANE = 0.12;
@@ -107,6 +131,12 @@ const OVERHANG = 0.09;
 /** Where the front axle stops before a crossing with people on it, from the edge of the tile. */
 const STOP_LINE = CROSSING.to + OVERHANG + 0.03;
 const MARGIN = 64;
+/** One for every two stops with riders, half as many at night. */
+export const MAX_BUSES = 12;
+/** Seconds that a bus stands at a stop. */
+export const STOP_SECONDS = 2;
+/** Where its front axle stands then, as a part of the way through the tile: beside the shelter, and just before it would turn round. */
+const STOP_AT = 0.55;
 
 /** Cars per tile of a road with this congestion. */
 export function carsPerTile(congestion: number): number {
@@ -191,8 +221,12 @@ function crosses(a: { from: Side; to: Side }, b: { from: Side; to: Side }): bool
   return !(straight(a) && straight(b) && a.from === b.to);
 }
 
+/** Is it a bus that will turn round on its tile, but still stands or drives in its lane? Then all others pass it. */
+const isBeforeTurn = ({ service, from, to, done }: Car): boolean => service !== null && to === from && done <= STOP_AT;
+
 /** Must a car that is about to go from `ahead.from` to `ahead.to` over a tile wait for `other`, which is on it? */
 function inTheWay(ahead: { from: Side; to: Side }, other: Car): boolean {
+  if (isBeforeTurn(other)) return crosses(ahead, { from: other.from, to: opposite(other.from) });
   // One about to leave has only the lane next to its way out still under its tail.
   const leaves = other.path.length - other.done < 0.15 && ahead.from !== rightOf(other.to);
   return !leaves && crosses(ahead, other);
@@ -210,13 +244,21 @@ export class CarTraffic {
   private inView = new Uint8Array(0);
   private wasInView = new Uint8Array(0);
   private people = NOBODY;
+  /** What `legs` was made from. */
+  private buses: Streets['buses'] | null = null;
+  /** By the stop where they begin, both ways, and only in networks with riders. */
+  private legs = new Map<number, Leg[]>();
+  /** By the cell of the junction it waits before: a bus cannot take another way, so after a while the others let it go first. */
+  private readonly letIn = new Map<number, Car>();
+  /** More than the stops in view ask for: so many go out of service at their next stop. */
+  private spareBuses = 0;
 
   constructor(seed = 1) {
     this.random = createRng(seed);
   }
 
-  /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. `people`: only those who walk on too, or the cars would wait for them for ever. */
-  step(seconds: number, streets: Streets, view: View, turn: MapTurn, people = NOBODY): void {
+  /** Move everything on by `seconds`: 0 while the game is paused, when the map can still be moved. `people`: only those who walk on too, or the cars would wait for them for ever. `isNight`: half of the buses are out. */
+  step(seconds: number, streets: Streets, view: View, turn: MapTurn, people = NOBODY, isNight = false): void {
     this.people = people;
     const busy = this.look(streets, view, turn);
     for (let i = this.cars.length - 1; i >= 0; i--) {
@@ -225,18 +267,93 @@ export class CarTraffic {
       if (this.inView[y * streets.width + x] !== 1 || (seconds === 0 && !streets.isRoad(x, y))) this.cars.splice(i, 1);
     }
 
+    const buses = this.runBuses(seconds, streets, isNight);
     const wanted = busy.reduce((sum, tile) => sum + tile.share, 0);
-    const scale = Math.min(1, MAX_CARS / Math.max(1, wanted));
+    const scale = Math.min(1, (MAX_CARS - buses) / Math.max(1, wanted));
     // Ground that just came into view has its cars already; nobody sees them appear.
     for (const { x, y, share, fresh } of busy) {
-      if (fresh && this.cars.length < MAX_CARS && this.random() < share * scale) this.placeOnRoad(x, y, streets);
+      if (fresh && this.cars.length < MAX_CARS && this.random() < share * scale && !this.isTaken(x, y)) this.placeOnRoad(x, y, streets);
     }
     if (seconds === 0) return;
 
     const target = wanted * scale;
     // Half of the missing cars per second, and rarely two at once.
-    if (this.random() < ((target - this.cars.length) / 2) * seconds) this.depart(busy, wanted, streets);
-    this.drive(seconds, streets, this.cars.length > target * 1.2 + 1);
+    if (this.random() < ((target - this.cars.length + buses) / 2) * seconds) this.depart(busy, wanted, streets);
+    this.drive(seconds, streets, this.cars.length - buses > target * 1.2 + 1);
+  }
+
+  private isTaken(x: number, y: number): boolean {
+    return this.cars.some((car) => car.x === x && car.y === y);
+  }
+
+  /** Bring as many buses on the roads as the stops in view ask for, and say how many there are. */
+  private runBuses(seconds: number, streets: Streets, isNight: boolean): number {
+    this.readWays(streets.buses);
+    const { width } = streets;
+    let [stops, count] = [0, 0];
+    for (const [stop, riders] of streets.buses.byStop) if (riders > 0 && this.inView[stop] === 1) stops++;
+    for (const { service, gaveUp } of this.cars) if (service !== null && gaveUp === 0) count++;
+    const byDay = Math.min(MAX_BUSES, Math.ceil(stops / 2));
+    const wanted = isNight ? Math.ceil(byDay / 2) : byDay;
+    this.spareBuses = Math.max(0, count - wanted);
+    if (count >= wanted) return count;
+
+    const start = (from: number, leg: Leg, at: number, departing: boolean) => {
+      const service = { ahead: leg.cells.slice(at), cameFrom: from, wait: departing ? STOP_SECONDS : 0 };
+      const [x, y] = [leg.cells[at] % width, Math.floor(leg.cells[at] / width)];
+      if (this.isTaken(x, y) || !this.goOn(service)) return;
+      const to = sideTo(service.ahead[0], service.ahead[1]);
+      const roads = this.roadsFrom(x, y, streets).filter((side) => side !== to);
+      const behind = at > 0 ? sideTo(leg.cells[at], leg.cells[at - 1]) : roads.includes(opposite(to)) ? opposite(to) : roads[0] ?? to;
+      this.add(x, y, behind, departing, 0, streets, service);
+      count++;
+    };
+    for (const [stop, legs] of this.legs) {
+      if (count >= wanted) break;
+      // Where nobody sees it appear.
+      const places = legs.flatMap((leg) => leg.cells.slice(0, -1).flatMap((cell, at) => (this.inView[cell] === 1 && this.wasInView[cell] === 0 ? [{ leg, at }] : [])));
+      if (places.length === 0) continue;
+      const { leg, at } = this.pick(places);
+      start(stop, leg, at, false);
+    }
+    const seen = [...this.legs.keys()].filter((stop) => this.inView[stop] === 1);
+    if (count < wanted && seen.length > 0 && this.random() < seconds) {
+      const stop = this.pick(seen);
+      start(stop, this.pick(this.legs.get(stop)!), 0, true);
+    }
+    return count;
+  }
+
+  private readWays(buses: Streets['buses']): void {
+    if (buses === this.buses) return;
+    this.buses = buses;
+    this.legs.clear();
+    const { networks, ways, byStop } = buses;
+    const used = new Set<number | undefined>();
+    for (const [stop, riders] of byStop) if (riders > 0) used.add(networks.get(stop));
+    for (const { from, to, cells } of ways) {
+      if (!used.has(networks.get(from)) || cells.slice(1, -1).some((cell) => networks.has(cell))) continue;
+      for (const [stop, leg] of [[from, { to, cells }], [to, { to: from, cells: [...cells].reverse() }]] as const) {
+        this.legs.set(stop, [...(this.legs.get(stop) ?? []), leg]);
+      }
+    }
+  }
+
+  /** Give a bus the way after the one it is on, before it needs it. False if there is none any more. */
+  private goOn(service: Service): boolean {
+    const { ahead } = service;
+    while (ahead.length < 3) {
+      const stop = ahead[ahead.length - 1];
+      const legs = this.legs.get(stop) ?? [];
+      // Back where it came from only if no other way is left, and if it can without turning round in the street.
+      const others = legs.filter(({ to }) => to !== service.cameFrom);
+      const onward = others.filter(({ cells }) => cells[1] !== ahead[ahead.length - 2]);
+      const choice = [onward, others, legs].find(({ length }) => length > 0);
+      if (choice === undefined) return false;
+      service.cameFrom = stop;
+      ahead.push(...this.pick(choice).cells.slice(1));
+    }
+    return true;
   }
 
   /** Can people go over the crossing at `side` of this tile: is no car on it, and none too near to stop before it? */
@@ -285,8 +402,13 @@ export class CarTraffic {
     return this.roadsFrom(x, y, streets).filter((side) => streets.traffic(x + STEP[side].x, y + STEP[side].y) > 0);
   }
 
-  /** Without those that people walk past now. */
+  private isBusStop(x: number, y: number, { width }: Streets): boolean {
+    return this.buses!.networks.has(y * width + x);
+  }
+
+  /** Without those that people walk past now, and none where a car would drive through a shelter. */
   private addressesAt(x: number, y: number, streets: Streets): Side[] {
+    if (this.isBusStop(x, y, streets)) return [];
     return SIDES.filter((side) => streets.isAddress(x + STEP[side].x, y + STEP[side].y) && !this.people.isOnPavement(x, y, side));
   }
 
@@ -319,23 +441,24 @@ export class CarTraffic {
     return this.turnAt(x + dx, y + dy, opposite(turn.to), tilesLeft <= 1, streets);
   }
 
-  private add(x: number, y: number, from: Side, departing: boolean, share: number, streets: Streets): void {
+  private add(x: number, y: number, from: Side, departing: boolean, share: number, streets: Streets, service: Service | null = null): void {
     const tilesLeft = 12 + Math.floor(this.random() * 40);
-    const turn = this.turnAt(x, y, from, false, streets);
-    const path = this.pathAt(x, y, from, turn, streets, departing);
-    const done = path.length * share;
+    const turn = service === null ? this.turnAt(x, y, from, false, streets) : wayOut(service, 0);
+    const path = this.pathAt(x, y, from, turn, streets, departing && service === null);
+    const done = service === null ? path.length * share : stopAt({ from, to: turn.to, path });
     const front = pointOn(path, done);
     const rear = pointOn(path, done - AXLE_DISTANCE);
     this.cars.push({
       x, y, from, ...turn, departing, path, done, tilesLeft,
-      next: this.nextTurn(x, y, turn, tilesLeft, streets),
+      next: service === null ? this.nextTurn(x, y, turn, tilesLeft, streets) : wayOut(service, 1),
       speed: departing ? 0 : roadSpeed(streets.traffic(x, y)),
       waited: 0,
       gaveUp: 0,
       front: { x: x + front.x, y: y + front.y },
       rear: { x: x + rear.x, y: y + rear.y },
-      kind: this.pick(CAR_KINDS.map((_, i) => i), (i) => CAR_KINDS[i].share),
+      kind: service === null ? this.pick(CAR_KINDS.map((_, i) => i), (i) => CAR_KINDS[i].share) : BUS_KIND,
       color: Math.floor(this.random() * CAR_COLORS.length),
+      service,
     });
   }
 
@@ -367,25 +490,38 @@ export class CarTraffic {
     const at = (x: number, y: number) => onTile.get(y * width + x) ?? [];
     const enter = (car: Car) => onTile.set(car.y * width + car.x, [...at(car.x, car.y), car]);
     this.cars.filter(({ gaveUp }) => gaveUp === 0).forEach(enter);
+    this.letIn.clear();
+    for (const car of this.cars) {
+      if (car.service !== null && car.waited > PATIENCE && isAtTileEnd(car)) this.letIn.set((car.y + STEP[car.to].y) * width + car.x + STEP[car.to].x, car);
+    }
 
     const gone = new Set<Car>();
     for (const car of this.cars) {
       const [x, y] = [car.x + STEP[car.to].x, car.y + STEP[car.to].y];
+      const { service } = car;
       const cut = !car.arriving && !streets.isRoad(x, y);
-      if (car.gaveUp > 0 || !streets.isRoad(car.x, car.y) || ((cut || car.waited > GIVE_UP) && isAtTileEnd(car))) {
+      if (car.gaveUp > 0 || !streets.isRoad(car.x, car.y) || ((cut || car.waited > GIVE_UP) && isAtTileEnd(car)) || (car.waited > GIVE_UP && isBeforeTurn(car))) {
         car.gaveUp += seconds;
         if (car.gaveUp > FADE_SECONDS) gone.add(car);
         continue;
       }
       // To another building then: waiting on the road for a gap would hold up the cars behind.
       if (car.next.arriving && isAtTileEnd(car) && this.people.isOnPavement(x, y, car.next.to)) car.next = this.nextTurn(car.x, car.y, car, car.tilesLeft, streets);
-      const room = Math.min(this.roomFor(car, at, streets), roomForPeople(car, this.people), cut ? car.path.length - car.done - 0.05 : Infinity);
+      const room = Math.min(this.roomFor(car, at, streets), roomForPeople(car, this.people), cut ? car.path.length - car.done - 0.05 : Infinity, roomForStop(car, at(car.x, car.y)));
       const free = roadSpeed(streets.traffic(car.x, car.y)) * (car.path.bent ? TURN_SPEED : 1);
       const speed = Math.min(free, Math.max(0, room) * 3);
       car.speed += Math.max(-4 * seconds, Math.min(1.5 * seconds, speed - car.speed));
       const way = Math.max(0, Math.min(car.speed * seconds, room));
-      if (way < 0.02 * seconds) car.waited += seconds;
-      if (car.waited > PATIENCE && isAtTileEnd(car)) this.takeFreeWay(car, at, streets);
+      const isAtStop = service !== null && service.wait > 0;
+      if (isAtStop && stopAt(car) - car.done < 0.02) {
+        service.wait -= seconds;
+        if (service.wait <= 0 && this.spareBuses > 0) {
+          this.spareBuses--;
+          car.gaveUp = seconds;
+        }
+      }
+      if (way < 0.02 * seconds && !isAtStop) car.waited += seconds;
+      if (car.waited > PATIENCE && isAtTileEnd(car) && service === null) this.takeFreeWay(car, at, streets);
       car.done += way;
 
       if (car.done >= car.path.length) {
@@ -407,14 +543,21 @@ export class CarTraffic {
 
   private enterTile(car: Car, x: number, y: number, crowded: boolean, streets: Streets): void {
     const from = opposite(car.to);
+    const { service } = car;
     // Look again: the city may have changed since the turn was chosen.
     const { x: dx, y: dy } = STEP[car.next.to];
-    const stands = car.next.arriving ? streets.isAddress(x + dx, y + dy) : streets.isRoad(x + dx, y + dy);
-    const turn = stands ? car.next : this.turnAt(x, y, from, car.tilesLeft <= 1, streets);
+    const stands = car.next.arriving ? streets.isAddress(x + dx, y + dy) && !this.isBusStop(x, y, streets) : streets.isRoad(x + dx, y + dy);
+    const turn = stands || service !== null ? car.next : this.turnAt(x, y, from, car.tilesLeft <= 1, streets);
     car.done -= car.path.length;
     car.tilesLeft = crowded ? 0 : car.tilesLeft - 1;
     car.path = this.pathAt(x, y, from, turn, streets, false);
-    car.next = this.nextTurn(x, y, turn, car.tilesLeft, streets);
+    if (service === null) car.next = this.nextTurn(x, y, turn, car.tilesLeft, streets);
+    else {
+      service.ahead.shift();
+      service.wait = this.isBusStop(x, y, streets) ? STOP_SECONDS : 0;
+      if (this.goOn(service)) car.next = wayOut(service, 1);
+      else car.gaveUp = 1e-3;
+    }
     Object.assign(car, { x, y, from, ...turn, departing: false, waited: 0 });
   }
 
@@ -434,16 +577,19 @@ export class CarTraffic {
       if (other === car) continue;
       const otherLeft = other.path.length - other.done;
       if (other.from === car.from && other.done > car.done) room = Math.min(room, other.done - car.done - HEADWAY);
-      else if (other.to === car.to && otherLeft < left) room = Math.min(room, left - otherLeft - HEADWAY);
+      else if (other.to === car.to && otherLeft < left && !isBeforeTurn(other)) room = Math.min(room, left - otherLeft - HEADWAY);
     }
     if (car.arriving) return room;
     const ahead = { from: opposite(car.to), to: car.next.to };
     const [x, y] = [car.x + STEP[car.to].x, car.y + STEP[car.to].y];
     for (const other of at(x, y)) {
-      // One that turns round comes back towards whoever follows it.
-      if (other.from === ahead.from) room = Math.min(room, other.to === other.from ? left - 0.05 : left + other.done - HEADWAY);
+      // One that turns round comes back towards whoever follows it, until it has reached the other lane.
+      if (other.from === ahead.from && other.to === other.from) room = other.path.length - other.done < 0.1 ? room : Math.min(room, left - 0.05);
+      else if (other.from === ahead.from) room = Math.min(room, left + other.done - HEADWAY);
       else if (inTheWay(ahead, other)) room = Math.min(room, left - 0.05);
     }
+    const bus = this.letIn.get(y * streets.width + x);
+    if (bus !== undefined && car.service === null && bus.to !== car.to) room = Math.min(room, left - 0.05);
     // Nor does it follow one that turns round, or soon will, on to a junction before that dead end: a queue there would shut
     // it in. Two that turn round at both ends of a short road would wait for each other, so they go on.
     const back = opposite(ahead.to);
@@ -462,6 +608,16 @@ export class CarTraffic {
   }
 }
 
+/** Of the front axle of a bus that stands at a stop. */
+const stopAt = ({ from, to, path }: Pick<Car, 'from' | 'to' | 'path'>): number => (to === from ? STOP_AT : path.length * STOP_AT);
+
+/** How far a bus can go before it stands at its stop, or has to let others pass before it turns round. */
+function roomForStop(car: Car, onTile: readonly Car[]): number {
+  if (car.service === null) return Infinity;
+  const holds = car.service.wait > 0 || (isBeforeTurn(car) && onTile.some(({ from, path, done }) => from !== car.from && path.length - done > 0.15));
+  return holds ? stopAt(car) - car.done : Infinity;
+}
+
 /** How far a car can go before it stands at a crossing with people on it. */
 function roomForPeople({ x, y, to, arriving, path, done }: Car, people: OnFoot): number {
   const left = path.length - done;
@@ -470,9 +626,9 @@ function roomForPeople({ x, y, to, arriving, path, done }: Car, people: OnFoot):
   return people.isCrossed(x + STEP[to].x, y + STEP[to].y, opposite(to)) ? left - 0.05 : Infinity;
 }
 
-/** 0..1: cars fade in and out at the building where they start and end, and where they give up. */
-export function carOpacity({ departing, arriving, done, path, gaveUp }: Car): number {
-  const since = departing ? done / FADE : 1;
+/** 0..1: cars fade in and out at the building where they start and end, buses at a stop, and all where they give up. */
+export function carOpacity({ departing, arriving, done, path, gaveUp, service }: Car): number {
+  const since = !departing ? 1 : service === null ? done / FADE : (STOP_SECONDS - service.wait) / FADE_SECONDS;
   const until = arriving ? (path.length - done) / FADE : 1;
   return clamp01(Math.min(since, until, 1 - gaveUp / FADE_SECONDS));
 }
@@ -503,12 +659,14 @@ export function carPose({ x, y, front, rear }: Car, terrain: TerrainView): CarPo
 /** The car in the tiles of the picture. */
 export function seenCar(car: Car, turn: MapTurn): Car {
   if (turn.direction === 0) return car;
-  return { ...car, ...turn.tile(car), to: ((car.to + turn.direction) % 4) as Side, front: turn.point(car.front), rear: turn.point(car.rear) };
+  const turned = (side: Side) => ((side + turn.direction) % 4) as Side;
+  return { ...car, ...turn.tile(car), from: turned(car.from), to: turned(car.to), front: turn.point(car.front), rear: turn.point(car.rear) };
 }
 
-/** In the lane away from the viewer, behind a pillar in the middle of the road: the right one of those who drive south or west. */
-export function isInFarLane({ to }: Pick<Car, 'to'>): boolean {
-  return to === 2 || to === 3;
+/** In the lane away from the viewer, behind a pillar in the middle of the road: the right one of those who drive south or west. Who turns round changes from it to the other. */
+export function isInFarLane({ x, y, from, to, front, rear }: Pick<Car, 'x' | 'y' | 'from' | 'to' | 'front' | 'rear'>): boolean {
+  if (to !== from) return to === 2 || to === 3;
+  return (to % 2 === 0 ? (front.x + rear.x) / 2 - x : (front.y + rear.y) / 2 - y) < 0.5;
 }
 
 export function streetsOf(world: World): Streets {
@@ -521,5 +679,6 @@ export function streetsOf(world: World): Streets {
     isRoad: (x, y) => map.getTile(x, y)?.type === TileType.ROAD,
     traffic: (x, y) => traffic.getCongestion(x, y),
     isAddress: (x, y) => buildings.getBuildingAt(x, y)?.abandoned === false,
+    buses: world.getBuses(),
   };
 }

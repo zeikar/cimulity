@@ -3,6 +3,7 @@
 import type { ScreenCoord } from '../../types/coordinates';
 import { shadowBeside } from '../visuals/lighting';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
+import { BUS } from '../visuals/style/buildingColors';
 import { CAR_COLORS, CAR_GLASS } from '../visuals/style/sharedColors';
 import { DARK_INK, SHADOW_COLOR } from '../visuals/style/tone';
 import type { QuadWriter } from './quadWriter';
@@ -13,7 +14,7 @@ interface CarKind {
   length: number;
   width: number;
   /** Back to front: from and to along the car (-1..1), bottom, top, and what it is. */
-  boxes: readonly { from: number; to: number; bottom: number; top: number; paint: 'body' | 'glass' | 'load' }[];
+  boxes: readonly { from: number; to: number; bottom: number; top: number; paint: 'body' | 'glass' | 'load' | 'bus' }[];
 }
 
 const TIRE = 0x4a4048;
@@ -24,7 +25,7 @@ const TAILLIGHT = 0xe25a45;
 
 /** They have a light of their own. */
 export const CAR_LAMPS: readonly number[] = [HEADLIGHT, TAILLIGHT];
-export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, CAR_GLASS, TIRE, LOAD, OUTLINE, SHADOW_COLOR, ...CAR_LAMPS];
+export const CAR_SWATCHES: readonly number[] = [...CAR_COLORS, CAR_GLASS, TIRE, LOAD, OUTLINE, SHADOW_COLOR, BUS.body, BUS.roof, BUS.window, ...CAR_LAMPS];
 
 export const CAR_KINDS: readonly CarKind[] = [
   {
@@ -54,7 +55,12 @@ export const CAR_KINDS: readonly CarKind[] = [
       { from: 0.42, to: 1, bottom: 1.5, top: 7.5, paint: 'body' },
     ],
   },
+  // As wide as the van and hardly longer, because all of them keep one distance and turn round in one circle.
+  { share: 0, length: 0.23, width: 0.092, boxes: [{ from: -1, to: 1, bottom: 1.5, top: 12, paint: 'bus' }] },
 ];
+export const BUS_KIND = CAR_KINDS.length - 1;
+/** Of its windows: how many along a side, and from where to where in px. */
+const PANES = { count: 4, bottom: 6, top: 10.2 } as const;
 
 /** A car on the ground: `x`, `y` in tiles of the map, `dir` a unit vector, `lift`, `pitch` and `roll` in px (per tile). */
 export interface CarPose {
@@ -101,14 +107,22 @@ export function drawCar(out: QuadWriter, kind: number, color: number, pose: CarP
   out.quad(shadow.map(({ x, y }) => ({ x: x + dx, y: y + dy })), SHADOW_COLOR, 1, 0.35 * opacity);
 
   // What is farther from the viewer first.
-  const ordered = front === 1 || boxes[1].bottom > boxes[0].bottom ? boxes : [...boxes].reverse();
+  const ordered = front === 1 || boxes.length === 1 || boxes[1].bottom > boxes[0].bottom ? boxes : [...boxes].reverse();
   for (const { from, to, bottom, top, paint } of ordered) {
     const [a0, a1] = [from * length, to * length];
     const w = paint === 'glass' ? width * 0.84 : width;
     box(a0 - 0.012, a1 + 0.012, w + 0.012, bottom - 0.6, top + 0.6, OUTLINE, OUTLINE, 0.55 * opacity ** 3);
     if (paint !== 'glass') box(a0, a1, w * 0.96, 0, bottom, TIRE, TIRE);
-    const walls = paint === 'body' ? color : paint === 'load' ? LOAD : CAR_GLASS;
-    box(a0, a1, w, bottom, top, walls, paint === 'glass' ? color : walls);
+    const walls = paint === 'body' ? color : paint === 'load' ? LOAD : paint === 'bus' ? BUS.body : CAR_GLASS;
+    box(a0, a1, w, bottom, top, walls, paint === 'glass' ? color : paint === 'bus' ? BUS.roof : walls);
+    if (paint !== 'bus') continue;
+    const pane = (points: ScreenCoord[], shade: number) => out.quad(points, BUS.window, shade, opacity);
+    for (let i = 0; i < PANES.count; i++) {
+      const [p0, p1] = [0.08, 0.92].map((part) => a0 + ((a1 - a0) * (i + part)) / PANES.count);
+      pane([at(p0, w * side, PANES.top), at(p1, w * side, PANES.top), at(p1, w * side, PANES.bottom), at(p0, w * side, PANES.bottom)], sideShade);
+    }
+    const end = length * front;
+    pane([at(end, -w * 0.86, PANES.top), at(end, w * 0.86, PANES.top), at(end, w * 0.86, PANES.bottom - 1), at(end, -w * 0.86, PANES.bottom - 1)], endShade);
   }
 
   const end = length * front;
