@@ -51,11 +51,11 @@ const [ICE, SLABS_IN_SNOW] = [0xcfe4ef, 0xe9e0d8];
 const GRID = { color: 0xffffff, alpha: 0.45 };
 
 export const LOOKS: Record<Season, Look> = {
-  spring: { flat: new Map([[LAWN, 0xafcf6b], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
+  spring: { flat: new Map([[LAWN, 0xafcf6b], [TURF.light, 0x97c45c], [TURF.dark, 0x7ba84a], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
     [MEADOW.dry, 0xf6e66e], [MEADOW.lush, 0x48a352], [MEADOW.drift, 0xdcf58c], [MEADOW.tall, 0x8fbb4c], [MEADOW.gold, 0xdde070]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
   summer: { flat: new Map(), slope: SLOPE.grass, leaf: null, grid: GRID },
   autumn: {
-    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0x94794a], [TURF.dark, 0x7d653a], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN,
+    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0xa9a648], [TURF.dark, 0x8b8a3c], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN,
       [MEADOW.dry, 0xf0b444], [MEADOW.lush, 0x549038], [MEADOW.drift, 0xe6dc82], [MEADOW.tall, 0x9a8f3c], [MEADOW.gold, 0xe3c052],
       [daisy, 0xf6e8cc], [buttercup, 0xe9ab3c], [poppy, 0xcb623c], [pink, 0xcf8fa6], [violet, 0xa58abf]]),
     slope: { shade: 0x6b7a34, sun: 0xeee08a }, leaf: [0x8f3d1a, 0xe9a63c], grid: GRID,

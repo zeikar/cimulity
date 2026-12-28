@@ -74,8 +74,15 @@ export const BACKGROUND = 0xa9c3cc;
 export const EARTH = {
   light: 0xcda274, dark: 0xaf8259,
   /** Two layers below, each a little darker, so that the cut is not one large flat band. */
-  lower: { light: 0xbf9266, dark: 0xa1764f }, lowest: { light: 0xae8058, dark: 0x916845 },
+  lower: { light: 0xbb8c5f, dark: 0x9c7049 }, lowest: { light: 0xa57650, dark: 0x865d3d },
+  /** Below the grass that hangs over it. */
+  soil: { light: 0x8d6440, dark: 0x745034 },
+  line: { light: 0x7d5538, dark: 0x64432d },
+  root: { light: 0x8a5f3e, dark: 0x6f4a31 },
 } as const;
-/** Its uppermost strip, below the grass. */
-export const TURF = { light: 0x9d8550, dark: 0x86703f } as const;
+export const EDGE_STONE = { base: { light: 0xc6b49e, dark: 0xa39079 }, glow: { light: 0xddcdb4, dark: 0xb8a68e }, line: { light: 0x83654e, dark: 0x694f3e } } as const;
+/** The bed of water and the foot of a beach, cut open. */
+export const SAND_CUT = { light: 0xecd49c, dark: 0xccb07c } as const;
+/** The grass that hangs over the edge. */
+export const TURF = { light: 0x93bc56, dark: 0x779f46 } as const;
 export const WATER_CUT = { light: 0x4f9fc0, dark: 0x3d87a9 } as const;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_ELEVATION, Terrain } from '../core/Terrain';
 import { projectTileCornerScreen } from './IsoTransform';
-import { edgeFaces } from './mapEdge';
+import { EDGE_LAYERS, edgeFaces, edgeQuads, type EdgeLayer } from './mapEdge';
 
 const WIDTH = 6;
 const HEIGHT = 4;
@@ -45,5 +45,91 @@ describe('edgeFaces', () => {
       expect(points.slice(0, 2)).toEqual(below.points.slice(0, 2));
       expect(points[3].y).toBeLessThan(below.points[3].y);
     }
+  });
+});
+
+describe('edgeQuads', () => {
+  /** Long enough for stones and roots: a flat meadow, a lake in the middle of each edge, and rock at the left end. */
+  const size = 64;
+  const terrain = new Terrain(size, size);
+  const HIGH = 2;
+  for (let i = 0; i <= size; i++) {
+    const height = i >= 30 && i <= 40 ? 0 : i === 29 || i === 41 ? 1 : HIGH;
+    terrain.unsafeSetVertexHeight(i, size, i < 4 ? 6 : height);
+    terrain.unsafeSetVertexHeight(size, i, height);
+  }
+  const faces = edgeFaces(terrain);
+  const sides = edgeQuads(faces);
+  const both = (layer: EdgeLayer) => [...sides.south[layer], ...sides.east[layer]];
+  const upper = (layer: EdgeLayer) => both(layer).flatMap(([a, b]) => [a, b]);
+  const lower = (layer: EdgeLayer) => both(layer).flatMap(([, , c, d]) => [c, d]);
+  /** Px below the land. */
+  const below = ({ x, y }: { x: number; y: number }) => {
+    const face = faces.find(({ points: [a, b] }) => x >= a.x - 1e-9 && x <= b.x + 1e-9)!;
+    const [a, b] = face.points;
+    return y - (a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x));
+  };
+  const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+
+  it('has all layers on both sides, the same again for the same land', () => {
+    for (const layer of EDGE_LAYERS) for (const side of ['south', 'east'] as const) expect(sides[side][layer].length, `${side} ${layer}`).toBeGreaterThan(0);
+    expect(edgeQuads(edgeFaces(terrain))).toEqual(sides);
+  });
+
+  it('waves a few px round the straight lower edge, and runs on without a gap over the corner', () => {
+    const straight = faces.filter(({ ground }) => ground === 'earth');
+    const off = lower('earth').map(({ x, y }) => {
+      const [, , c, d] = straight.find(({ points }) => x >= points[3].x - 1e-9 && x <= points[2].x + 1e-9)!.points;
+      return y - (d.y + ((c.y - d.y) * (x - d.x)) / (c.x - d.x));
+    });
+    expect(spread(off)).toBeGreaterThan(2);
+    for (const px of off) expect(Math.abs(px)).toBeLessThan(3);
+    for (const layer of ['earth', 'lower', 'lowest', 'line'] as const) {
+      const quads = both(layer);
+      for (let i = 1; i < quads.length; i++) {
+        expect(quads[i][0].y).toBeCloseTo(quads[i - 1][1].y, 9);
+        expect(quads[i][3].y).toBeCloseTo(quads[i - 1][2].y, 9);
+      }
+    }
+  });
+
+  it('has two deeper layers of uneven thickness, one always above the other', () => {
+    const [first, second] = [upper('lower'), upper('lowest')];
+    first.forEach(({ y }, i) => expect(second[i].y).toBeGreaterThan(y + 3));
+    expect(spread(first.map(({ y }, i) => second[i].y - y))).toBeGreaterThan(4);
+  });
+
+  it('lets grass hang a few px over the edge, but not over a beach, water or rock', () => {
+    const deep = lower('grass').map(below);
+    expect(Math.max(...deep)).toBeLessThan(10);
+    expect(spread(deep)).toBeGreaterThan(4);
+    const [left, right] = [projectTileCornerScreen({ x: 30, y: size }, 'top', 0).x, projectTileCornerScreen({ x: 40, y: size }, 'top', 0).x];
+    const rocky = projectTileCornerScreen({ x: 3, y: size }, 'top', 0).x;
+    for (const { x } of upper('grass')) expect((x > left && x < right) || x < rocky).toBe(false);
+  });
+
+  it('has sand under all water, whose bed rises to the beach at both ends', () => {
+    const [bed, sand] = [lower('water'), upper('sand')];
+    for (const { x, y } of bed) expect(sand.some((point) => Math.abs(point.x - x) < 1e-9 && Math.abs(point.y - y) < 1e-9)).toBe(true);
+    const deep = sides.south.water.flatMap(([, , c, d]) => [d, c]).map(below);
+    expect([deep[0], deep[deep.length - 1]].map((px) => Math.abs(px) < 1e-6)).toEqual([true, true]);
+    expect(Math.max(...deep)).toBeGreaterThan(12);
+  });
+
+  it('keeps stones in the earth, off the grass and the water and above the lower edge', () => {
+    const floor = lower('earth');
+    for (const quad of both('stoneLine')) for (const point of quad) {
+      expect(below(point)).toBeGreaterThan(5);
+      const near = floor.reduce((a, b) => (Math.abs(b.x - point.x) < Math.abs(a.x - point.x) ? b : a));
+      expect(point.y).toBeLessThan(near.y + 5);
+    }
+  });
+
+  it('lets water at the edge of the map run on', () => {
+    const wet = new Terrain(4, 4);
+    for (let i = 0; i <= 4; i++) for (const [x, y] of [[i, 4], [4, i]]) wet.unsafeSetVertexHeight(x, y, 0);
+    const { south, east } = edgeQuads(edgeFaces(wet));
+    for (const [a, b, c, d] of [...south.water, ...east.water]) expect(Math.min(c.y - b.y, d.y - a.y)).toBeGreaterThan(12);
+    expect([south.grass, east.grass]).toEqual([[], []]);
   });
 });

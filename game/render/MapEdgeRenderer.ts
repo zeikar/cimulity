@@ -2,80 +2,97 @@
  * Draws the cut through the land along the two map edges that face the viewer.
  */
 
-import type { Container, Mesh } from 'pixi.js';
+import { BufferImageSource, Texture, type Container, type Mesh } from 'pixi.js';
 import type { TerrainView } from './cityView';
 import { screenToTileRaw } from './IsoTransform';
-import { edgeFaces, type EdgeFace } from './mapEdge';
-import { destroyQuadMesh, quadMesh } from './quadMesh';
-import { lightBetween, times } from './visuals/style/daylight';
-import { EARTH, TURF, WATER_CUT } from './visuals/style/groundColors';
+import { EDGE_LAYERS, edgeFaces, edgeQuads, type EdgeLayer } from './mapEdge';
+import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
+import { lightBetween } from './visuals/style/daylight';
+import { EARTH, EDGE_STONE, SAND_CUT, TURF, WATER_CUT } from './visuals/style/groundColors';
 import { DEPTH_FILL, depthUv } from './waterDepth';
 
-/** World px from the upper edge of the cut down to where the roots and dark soil end. */
-const TURF_DEPTH = 4;
-/** From the lower edge of the cut up to where each of the two deeper layers begins, so that these run straight, as it does. */
-const [LOWER, LOWEST] = [22, 9];
-
-type Points = EdgeFace['points'];
-const whole = (points: Points): Points => points;
-const upTo = (depth: number) => ([a, b]: Points): Points => [a, b, { x: b.x, y: b.y + depth }, { x: a.x, y: a.y + depth }];
-const above = (height: number) => ([, , c, d]: Points): Points => [{ x: d.x, y: d.y - height }, { x: c.x, y: c.y - height }, c, d];
-
-/** Water after the earth it covers. The east side has the light, as slopes that fall to the east and the right walls of buildings do. */
-const LAYERS = ([['south', 'dark'], ['east', 'light']] as const).flatMap(([side, light]) => ([
-  { side, ground: 'earth', color: EARTH[light], part: whole },
-  { side, ground: 'earth', color: EARTH.lower[light], part: above(LOWER) },
-  { side, ground: 'earth', color: EARTH.lowest[light], part: above(LOWEST) },
-  { side, ground: 'earth', color: TURF[light], part: upTo(TURF_DEPTH) },
-  { side, ground: 'water', color: WATER_CUT[light], part: whole },
-] as const));
+const COLORS: Record<EdgeLayer, { light: number; dark: number }> = {
+  earth: EARTH, lower: EARTH.lower, lowest: EARTH.lowest, root: EARTH.root, stoneLine: EDGE_STONE.line, stone: EDGE_STONE.base, stoneLight: EDGE_STONE.glow,
+  line: EARTH.line, soil: EARTH.soil, grass: TURF, sand: SAND_CUT, water: WATER_CUT,
+};
+/** The east side has the light, as slopes that fall to the east and the right walls of buildings do. Water comes last, and its light is one of its own. */
+const PARTS = (['land', 'water'] as const).flatMap((ground) => ([['south', 'dark'], ['east', 'light']] as const).flatMap(([side, light]) =>
+  EDGE_LAYERS.filter((layer) => (layer === 'water') === (ground === 'water')).map((layer) => ({ side, ground, layer, color: COLORS[layer][light] }))));
 
 export class MapEdgeRenderer {
+  /** One pixel for each of PARTS: so all of the land is one mesh, and a season paints pixels. */
+  private readonly pixels = new Uint8Array(PARTS.length * 4).fill(255);
+  private readonly paints = new Texture({
+    source: new BufferImageSource({ resource: this.pixels, width: PARTS.length, height: 1, alphaMode: 'premultiplied-alpha', scaleMode: 'nearest', autoGarbageCollect: false }),
+  });
   private meshes: Mesh[] = [];
-  /** Over the water of each side: as deep as the water above it. */
-  private depths: Mesh[] = [];
+  private water: Mesh | null = null;
   private lastRev = -1;
+  /** The faces it shows, as text. */
+  private drawnFor = '';
   /** The light on water, over that of the ground. */
-  private water = 0xffffff;
-  private colorOf = (color: number): number => color;
+  private waterLight = 0xffffff;
 
-  constructor(private readonly container: Container) {}
+  constructor(private readonly container: Container) {
+    this.showSeason((color) => color);
+  }
 
   /** Both edges at once: apart from the tiles, so that culling a tile cannot take away a face still in view. */
   render(terrain: TerrainView, rev: number): void {
     if (rev === this.lastRev) return;
     this.lastRev = rev;
-    this.destroy();
     const faces = edgeFaces(terrain);
-    this.meshes = LAYERS.map(({ side, ground, color, part }) =>
-      quadMesh(faces.filter((face) => face.side === side && face.ground === ground).map((face) => part(face.points)), color));
-    this.depths = (['south', 'east'] as const).map((side) => {
-      const wet = faces.filter((face) => face.side === side && face.ground === 'water').map(({ points }) => points);
+    // Most of the land that changes is not at the edge, and to draw it takes most of a frame.
+    const drawnFor = JSON.stringify(faces);
+    if (drawnFor === this.drawnFor) return;
+    this.drawnFor = drawnFor;
+    this.clear();
+    const sides = edgeQuads(faces);
+    const [land, water] = (['land', 'water'] as const).map((ground) => {
+      const parts = PARTS.map(({ side, layer, ground: of }, i) => ({ quads: of === ground ? sides[side][layer] : [], u: (i + 0.5) / PARTS.length }));
+      const quads = parts.flatMap((part) => part.quads);
+      const uvs = new Float32Array(quads.length * 8).fill(0.5);
+      let at = 0;
+      for (const part of parts) for (const end = at + part.quads.length * 8; at < end; at += 2) uvs[at] = part.u;
+      return quadMesh(quads, 0xffffff, { texture: this.paints, uvs });
+    });
+    // Over the water of each side: as deep as the water above it.
+    const depths = (['south', 'east'] as const).map((side) => {
+      const wet: Quad[] = sides[side].water;
       const uvs = new Float32Array(wet.flatMap(([a, b]) => {
         const [from, to] = [a, b].map(({ x, y }) => depthUv(screenToTileRaw(x, y)));
         return [...from, ...to, ...to, ...from];
       }));
       return quadMesh(wet, side === 'east' ? 0xffffff : lightBetween(WATER_CUT.light, WATER_CUT.dark), { texture: DEPTH_FILL.texture, uvs });
     });
-    this.container.addChild(...this.meshes, ...this.depths);
-    this.showWaterLight(this.water);
-    this.showSeason(this.colorOf);
+    this.water = water;
+    this.water.tint = this.waterLight;
+    this.meshes = [land, water, ...depths];
+    this.container.addChild(...this.meshes);
   }
 
   showWaterLight(light: number): void {
-    this.water = light;
-    this.meshes.forEach((mesh, i) => { if (LAYERS[i].ground === 'water') mesh.tint = times(LAYERS[i].color, light); });
+    this.waterLight = light;
+    if (this.water) this.water.tint = light;
   }
 
-  /** The uppermost strip is grass or snow. */
+  /** What hangs over the edge is grass or snow. */
   showSeason(colorOf: (color: number) => number): void {
-    this.colorOf = colorOf;
-    this.meshes.forEach((mesh, i) => { if (LAYERS[i].ground === 'earth') mesh.tint = colorOf(LAYERS[i].color); });
+    PARTS.forEach(({ color }, i) => {
+      const now = colorOf(color);
+      this.pixels.set([now >> 16, (now >> 8) & 255, now & 255], i * 4);
+    });
+    this.paints.source.update();
+  }
+
+  private clear(): void {
+    this.meshes.forEach(destroyQuadMesh);
+    this.meshes = [];
+    this.water = null;
   }
 
   destroy(): void {
-    [...this.meshes, ...this.depths].forEach(destroyQuadMesh);
-    this.meshes = [];
-    this.depths = [];
+    this.clear();
+    this.paints.destroy(true);
   }
 }
