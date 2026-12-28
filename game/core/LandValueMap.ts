@@ -76,8 +76,8 @@ const WORKPLACE_EFFECT_MAX = 0.10; // tunable
 export const ZONE_KIND_GAIN = DIVERSITY_WEIGHT / 3;
 /** What a shop right beside a home gives it, and industry there takes. */
 export const WORKPLACE_EFFECT_BESIDE =WORKPLACE_EFFECT_MAX * (1 - 1 / (WORKPLACE_RADIUS + 1));
-/** What a park right beside a building gives it, where parks reach `radius` tiles. */
-export const parkEffectBeside = (radius: number): number => PARK_BOOST_MAX * (1 - 1 / (radius + 1));
+/** What a park `distance` tiles away gives, where parks reach `radius` tiles. */
+export const parkEffect = (distance: number, radius: number): number => PARK_BOOST_MAX * Math.max(0, 1 - distance / (radius + 1));
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));

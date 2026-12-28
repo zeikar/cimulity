@@ -31,7 +31,7 @@ export interface GoalCardProps {
   city: ToolCity & { largeMap: boolean };
   paused: boolean;
   onDismiss: () => void;
-  /** Moves the map to the place that a sentence speaks of, or to the gap between two. */
+  /** Moves the map to the place that a sentence speaks of, or to the gap between two. See GameSession.showTile. */
   onShow: (tile: TileCoord, to: TileCoord | null) => void;
   /** A panel is open, which on a phone is a sheet that needs the goal's room. */
   panelOpen: boolean;
@@ -41,7 +41,7 @@ export function GoalCard({ status, unsaved, reached, people, skyscraper, landmar
   const message = reached !== null ? milestoneMessage(reached, city.population, city.largeMap) : people !== null ? peopleMessage(people, city.milestone, city.largeMap) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
   // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
   useReadingTime(reached ?? people ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
-  const { goal, notice, needs, advice, place } = message ? besideMessage(status) : status;
+  const { goal, notice, needs, advice, place, parkAt } = message ? besideMessage(status) : status;
   const show = (at: TileCoord | null | undefined, to: TileCoord | null = null) => at && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(at, to)}>Show</button>;
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
@@ -63,6 +63,7 @@ export function GoalCard({ status, unsaved, reached, people, skyscraper, landmar
         {needs && <p className="mt-1.5">{needs}</p>}
         {advice && <p className="mt-1.5 text-dim">{advice}</p>}
         {show(place)}
+        {show(parkAt, parkAt)}
       </section>
       {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
           The goal stays outside it: its live population would be read out at every change. */}

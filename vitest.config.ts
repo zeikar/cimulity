@@ -33,6 +33,7 @@ export default defineConfig({
         'game/core/growthConstants.ts',
         'game/core/buildingCapacity.ts',
         'game/core/LandValueMap.ts',
+        'game/core/landHeld.ts',
         'game/core/Map.ts',
         'game/core/serviceFunding.ts',
         'game/core/taxes.ts',

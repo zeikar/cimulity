@@ -4,6 +4,7 @@
 import type { BuildingType } from '@/game/core/Building';
 import { BUILDING_TYPES, wantedTypes } from '@/game/core/nextStep';
 import type { NextStep } from '@/game/core/nextStep';
+import { landHolds } from '@/game/core/landHeld';
 import { CITY } from '@/game/core/milestones';
 import { isShort } from '@/game/core/powerPlants';
 import { TAX } from '@/game/core/taxes';
@@ -80,7 +81,7 @@ export function sampleOf(sim: TickUpdate, last?: StatsSample): StatsSample {
   const { tick, population, money, happiness, congestion } = sim;
   const { slowed } = migrationOf(sim);
   const labor = laborStatus(sim);
-  return { tick, population, pastGoals: pastLastGoal(population, sim.largeMap, last?.pastGoals ?? false), fewServices: fewServices(sim.unserved, last?.fewServices ?? false), money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
+  return { tick, population, pastGoals: pastLastGoal(population, sim.largeMap, last?.pastGoals ?? false), fewServices: fewServices(sim.unserved, last?.fewServices ?? false), landHolds: landHolds(sim.landHeld, last?.landHolds ?? false), money, happiness, congestion, unemploymentRate: labor.rate, slowed, lack: slowed ? lackOf(sim) : null, wanted: jobsShort(labor) ? WORKPLACES : wantedTypes(sim.demand) };
 }
 
 /** What cost the most happiness while homes were slowed; a part that is the largest only for a moment does not change the advice. */
@@ -103,6 +104,7 @@ export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { 
     ...sim,
     pastGoals: samples[samples.length - 1].pastGoals,
     fewServices: samples[samples.length - 1].fewServices,
+    landHolds: samples[samples.length - 1].landHolds,
     budgetWarning: budget.warning,
     laborWarning: laborWarning(labor, samples, stepForJobs),
     // While jobs are open, the warning speaks of them and not of the step.

@@ -46,8 +46,8 @@ export function unserved(world: World): Unserved {
   return { lacking: buildings.filter((building) => missingServices(world, building).length > 0).length, total: buildings.length };
 }
 
-/** Empty when nothing is in the way: the building then grows once it has waited long enough. */
-export function growthBlockers(world: World, building: Building): GrowthBlocker[] {
+/** Empty when nothing is in the way: the building then grows once it has waited long enough. `short` spares a caller with many buildings to add up all plants for each. */
+export function growthBlockers(world: World, building: Building, short = isShort(powerUse(world))): GrowthBlocker[] {
   const { x, y } = doorOf(building);
   const lot = lotBboxOf(building.footprint);
   const densifying = building.level >= ZONE_MAX_LEVEL && !canExtendStructure(building.structureRect, lot, building.frontage);
@@ -57,7 +57,7 @@ export function growthBlockers(world: World, building: Building): GrowthBlocker[
   if (building.abandoned) blockers.push('abandoned');
   if (!hasFrontageRoadAccess(building, world)) blockers.push('road');
   if (!isBuildingPowered(building, world.getPowerMap())) blockers.push('power');
-  if (isShort(powerUse(world))) blockers.push('shortage');
+  if (short) blockers.push('shortage');
   if (world.getServiceFundingPerMille() !== FUNDING_FULL_PER_MILLE) blockers.push('unpaid');
   if (!isBuildingWatered(building, world.getWaterMap())) blockers.push('water');
   blockers.push(...missingServices(world, building));

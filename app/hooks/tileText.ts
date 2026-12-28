@@ -11,7 +11,7 @@ import { VISITOR_SPENDING } from '@/game/core/visitors';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { GIANT, GIANT_RADIUS, JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
-import { GARDEN_PARK_RADIUS, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN, parkEffectBeside } from '@/game/core/LandValueMap';
+import { GARDEN_PARK_RADIUS, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN, parkEffect } from '@/game/core/LandValueMap';
 import { plantHarmRadius } from '@/game/core/powerPlants';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type PlantType, type StructureType } from '@/game/core/StructureMap';
@@ -149,7 +149,7 @@ function landValueHint(info: TileInfo, { type, land, roomForShop }: TileBuilding
   // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
   if (type === 'residential' && land.width === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
   // Right beside water or another park it would add next to nothing.
-  const helps = info.amenityGain < parkEffectBeside(info.parkRadius) - 0.02;
+  const helps = info.amenityGain < parkEffect(1, info.parkRadius) - 0.02;
   if (helps && toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;
   return 'Better service cover raises it.';
 }

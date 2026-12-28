@@ -386,6 +386,18 @@ describe('the advice from Village on, with every building in place', () => {
     expect(cityStatus(sim, [sampleOf(sim)]).milestone.advice).not.toMatch(/lack a service/);
   });
 
+  it('goes on about nicer land just below the share at which it began, in two lines', () => {
+    const { world } = new City(3).build(...BUILT, ...FULL).grow(3);
+    const wait = (waiting: number) => ({ ...tickUpdate(world), landHeld: { waiting, total: 1300, park: { at: { x: 1, y: 2 }, helps: 114 } } });
+    const advice = (sim: TickUpdate, before?: StatsSample) => milestoneStatus({ ...sim, pastGoals: false, fewServices: false, landHolds: sampleOf(sim, before).landHolds, budgetWarning: null, laborWarning: null, slowed: false, lack: null, wanted: ['residential', 'commercial', 'industrial'], nextStep: null, missingForNext: [], centralStations: 2 }).advice;
+    const LINE = '1,001 buildings need nicer land. A park here helps 114.';
+    expect(advice(wait(1001))).toBe(LINE);
+    expect(cardLines(LINE)).toBe(2);
+    expect(cardLines('Your city is rich: choose the Low tax in Stats for happier people.')).toBe(2);
+    expect(advice(wait(400))).not.toMatch(/nicer land/);
+    expect(advice(wait(400), sampleOf(wait(1001)))).toMatch(/^400 buildings need nicer land/);
+  });
+
   it('asks for the gaps once no field of 2 by 2 tiles is left beside a road, and for more blocks again with the next one', () => {
     const LITTLE = 'Little land is left: zone the gaps, and put parks near homes with none.';
     const { world } = new City(5);
@@ -395,7 +407,7 @@ describe('the advice from Village on, with every building in place', () => {
     expect(littleLand()).toBe(true);
     const sim = tickUpdate(world);
     const wanted = ['residential', 'commercial', 'industrial'] as const;
-    const advice = (little: boolean) => milestoneStatus({ ...sim, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, nextStep: null, centralStations: 7, landmarks: LANDMARKS, littleLand: little, pastGoals: false, fewServices: false, budgetWarning: null, laborWarning: null, slowed: false, lack: null, wanted }).advice;
+    const advice = (little: boolean) => milestoneStatus({ ...sim, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, nextStep: null, centralStations: 7, landmarks: LANDMARKS, littleLand: little, pastGoals: false, fewServices: false, landHolds: false, budgetWarning: null, laborWarning: null, slowed: false, lack: null, wanted }).advice;
     expect(advice(true)).toBe(LITTLE);
     expect(cardLines(LITTLE)).toBe(2);
     expect(advice(false)).toBe(BLOCKS);

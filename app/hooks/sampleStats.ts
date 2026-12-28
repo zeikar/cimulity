@@ -14,6 +14,8 @@ export type StatsSample = {
   pastGoals: boolean;
   /** Too many buildings lack a service; see fewServices in milestoneStatus.ts. */
   fewServices: boolean;
+  /** Too many buildings wait for land value alone, and a park helps; see landHolds in landHeld.ts. */
+  landHolds: boolean;
   money: number;
   happiness: number;
   congestion: number;

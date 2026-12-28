@@ -5,6 +5,7 @@ import type { ToolCity } from './toolInfo';
 import { laborStatus, laborWarning } from './laborStatus';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
+import { NONE_HELD } from '@/game/core/landHeld';
 import { LANDMARKS } from '@/game/core/landmarks';
 import { BUS_FROM, CITY, MILESTONES, METROPOLIS, missingForGrowth, missingForNext } from '@/game/core/milestones';
 import type { NextStep } from '@/game/core/nextStep';
@@ -18,9 +19,9 @@ const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'indust
 const NEARLY = { skyscraperJobs: 300, parkResidents: 1240 };
 const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
-/** A rich city with everything built, nothing wrong and demand in balance. */
+/** A rich city with everything built, nothing wrong and demand in balance. A Megacity has taken the hint about Low tax already. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.largeMap ?? false, false), largeMap: false, fewServices: false, unserved: { lacking: 0, total: 100 }, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.largeMap ?? false, false), largeMap: false, fewServices: false, unserved: { lacking: 0, total: 100 }, landHolds: false, landHeld: NONE_HELD, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: milestone === MEGACITY ? 'low' : 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -109,7 +110,7 @@ describe('milestoneStatus', () => {
 
   it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {
     const labor = laborStatus({ employed: 0, unemployed: 35, jobsCapacity: 0 });
-    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, pastGoals: false, fewServices: false, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
+    const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, pastGoals: false, fewServices: false, landHolds: false, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
     const missing = { missingForNext: missingForNext(1, []), missingForGrowth: missingForGrowth([]) };
     expect(status(35, 1, { ...missing, laborWarning: laborWarning(labor, samples) })).toMatchObject({
       notice: { tone: 'warn', text: '100% of workers have no job. Zone commercial or industrial land beside a road.' },
@@ -207,6 +208,48 @@ describe('milestoneStatus', () => {
       expect(status(900, CITY, { ...lacking, nextTaxRate: 'high', taxRate: 'high' }).advice).toMatch(/^High tax/);
       expect(status(900, CITY, { ...lacking, nextStep: { ...leftover, partly: false } }).advice).toBe('The Commercial zone needs a road beside it.');
     });
+  });
+
+  describe('buildings that wait for land value', () => {
+    const at = { x: 7, y: 9 };
+    const held: Partial<MilestoneInput> = { landHolds: true, landHeld: { waiting: 1259, total: 2000, park: { at, helps: 14 } } };
+    const LINE = '1,259 buildings need nicer land. A park here helps 14.';
+
+    it('take the place of more blocks and of the gaps, with the place for the park', () => {
+      for (const milestone of [CITY, METROPOLIS, MEGACITY]) {
+        for (const rest of [{}, { littleLand: true }]) expect(status(5000, milestone, { ...held, ...rest })).toMatchObject({ notice: null, advice: LINE, place: undefined, parkAt: at });
+      }
+      // Beside a price to save for too.
+      expect(status(3000, METROPOLIS, { ...held, centralStations: 4, money: 0 })).toMatchObject({ needs: expect.stringMatching(/^Megacity needs 5/), advice: LINE, place: undefined, parkAt: at });
+    });
+
+    it('leave the old advice while they are few, or where no park helps enough', () => {
+      for (const none of [{ landHolds: false }, { landHeld: { waiting: 1259, total: 2000, park: null } }]) {
+        expect(status(5000, METROPOLIS, { ...held, ...none })).toMatchObject({ advice: 'Enough stations stand: now zone more blocks for more people.', parkAt: undefined });
+      }
+    });
+
+    it('wait for all else the card can ask for', () => {
+      const leftover: NextStep = { firstHome: false, what: 'road', types: ['commercial'], partly: true, at: { x: 1, y: 2 } };
+      const over = (rest: Partial<MilestoneInput>) => status(5000, METROPOLIS, { ...held, ...rest });
+      expect(over({ laborWarning: 'jobs' })).toMatchObject({ notice: { text: 'jobs' }, advice: null, parkAt: undefined });
+      expect(over({ slowed: true })).toMatchObject({ advice: expect.stringMatching(/^Unhappy: land value/), parkAt: undefined });
+      expect(over({ taxRate: 'high', nextTaxRate: 'high' }).advice).toMatch(/^High tax/);
+      expect(over({ fewServices: true, unserved: { lacking: 39, total: 73 } }).advice).toMatch(/lack a service/);
+      expect(over({ nextStep: leftover })).toMatchObject({ advice: 'Some Commercial land needs a road beside it.', place: leftover.at, parkAt: undefined });
+      expect(over({ wanted: ['residential'] })).toMatchObject({ advice: 'Shops and industry need workers: zone homes by a road near services.', parkAt: undefined });
+    });
+  });
+
+  it('a Megacity with nothing left to save for hears of Low tax, until it is chosen or would not pay the bills', () => {
+    const RICH = 'Your city is rich: choose the Low tax in Stats for happier people.';
+    const advice = (rest: Partial<MilestoneInput>, milestone = MEGACITY) => status(20_000, milestone, { nextTaxRate: 'normal', ...rest }).advice;
+    expect(advice({})).toBe(RICH);
+    expect(advice({ wanted: ['residential'], landHolds: true, landHeld: { waiting: 40, total: 100, park: { at: { x: 1, y: 1 }, helps: 9 } } })).toBe(RICH);
+    for (const rest of [{ nextTaxRate: 'low' }, { monthlyUpkeep: 120_001 }, { centralStations: 6, landmarks: LANDMARKS }, { landmarks: ['sky_tower'] }] as const) expect(advice(rest)).not.toBe(RICH);
+    expect(advice({}, METROPOLIS)).not.toBe(RICH);
+    expect(advice({ slowed: true })).toMatch(/^Unhappy/);
+    expect(advice({ wanted: ['commercial'], unemployed: 5, employed: 100, jobsCapacity: 170 })).toMatch(/^Workers without a job/);
   });
 
   it('open jobs that no road joins to the jobless come before more jobs, but not before homes', () => {

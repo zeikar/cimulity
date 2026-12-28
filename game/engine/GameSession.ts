@@ -35,7 +35,7 @@ import type { TileInfo } from './inspectTile';
 import { GameLoop, DEFAULT_SPEED_MULTIPLIER } from '../core/GameLoop';
 import type { HappinessParts, World, WorldDate } from '../core/World';
 import type { DemandVector } from '../core/Demand';
-import { STARTING_FUNDS, EMPTY_CITY_HAPPINESS } from '../core/World';
+import { PARK_COST, STARTING_FUNDS, EMPTY_CITY_HAPPINESS, ZONE_GROWTH_INTERVAL } from '../core/World';
 import { EMPTY_CITY_DEMAND } from '../core/Demand';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { ToolResult } from '../tools';
@@ -45,10 +45,12 @@ import { BUS_STOP, SUBWAY } from '../render/visuals/style/buildingColors';
 import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { isSkyscraper } from '../core/Building';
-import { METROPOLIS, missingForGrowth, missingForNext, offRoad } from '../core/milestones';
+import { CITY, METROPOLIS, missingForGrowth, missingForNext, offRoad } from '../core/milestones';
 import { littleLand, nextSteps } from '../core/nextStep';
 import { unserved } from '../core/growthBlockers';
 import type { Unserved } from '../core/growthBlockers';
+import { NONE_HELD, landHeld } from '../core/landHeld';
+import type { LandHeld } from '../core/landHeld';
 import { reachAt } from '../core/reach';
 import { CityNotes } from './cityNotes';
 import { PeopleNews } from './peopleNews';
@@ -278,10 +280,27 @@ export interface TickUpdate {
   littleLand: boolean;
   /** See growthBlockers.ts. */
   unserved: Unserved;
+  /** See landHeld.ts. None below City, where the card asks for the first of each building. */
+  landHeld: LandHeld;
+}
+
+/** The last count of each city, and when it was made. */
+const heldLands = new WeakMap<World, { at: string; held: LandHeld }>();
+
+/** Buildings change with each growth pass only, and it takes milliseconds in a large city. An action of the player changes the money too, which a park costs. */
+function landHeldNow(world: World): LandHeld {
+  if (world.getMilestone() < CITY) return NONE_HELD;
+  const at = `${Math.floor(world.getTick() / ZONE_GROWTH_INTERVAL)}/${world.getMoney()}`;
+  const last = heldLands.get(world);
+  if (last?.at === at) return last.held;
+  // Without the money for any, each tile that helps would be planned in vain.
+  const held = landHeld(world, (tile) => world.getMoney() >= PARK_COST && planAction(Tool.PARK, tile, tile, world).reason === null);
+  heldLands.set(world, { at, held });
+  return held;
 }
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved' | 'landHeld'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   const lines = world ? lineRidersNow(world) : { train: 0, subway: 0 };
@@ -311,6 +330,7 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     nextSteps: world ? nextSteps(world) : [],
     littleLand: world !== null && littleLand(world),
     unserved: world ? unserved(world) : { lacking: 0, total: 0 },
+    landHeld: world ? landHeldNow(world) : NONE_HELD,
   };
 }
 
@@ -576,9 +596,12 @@ export class GameSession {
     this.callbacks.onTickUpdate?.(tickUpdate(this.world));
   }
 
-  /** Move the map to `tile`, or to the gap between it and `to`, and mark what stands there until the next click on the map; every repair starts with one. */
+  /**
+   * Move the map to `tile`, or to the gap between it and `to`, and mark what stands there until the next click on the map; every repair starts with one.
+   * With `to` only the tiles themselves are marked: the same tile twice is one to build on, even in a garden.
+   */
   showTile(tile: TileCoord, to: TileCoord | null = null): void {
-    const building = this.world?.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
+    const building = to === null ? this.world?.getMap().getBuildings().getBuildingAt(tile.x, tile.y) : null;
     const tower = building != null && isSkyscraper(building);
     if (tower) {
       // Its foot in the middle would leave its top behind the goal card of a phone.
@@ -588,7 +611,7 @@ export class GameSession {
     else this.pixiApp?.showPlace(tile, tile);
     // The mark lies on the ground, but above everything built: for a tower behind other buildings it would seem to mean the one in front.
     this.pixiApp?.setSelectedTile(tower ? tile : this.selected);
-    this.pixiApp?.getSelectionRenderer()?.setMarked(tower ? [] : to ? [tile, to] : this.footprintAt(tile) ?? [tile]);
+    this.pixiApp?.getSelectionRenderer()?.setMarked(tower ? [] : to === null ? this.footprintAt(tile) ?? [tile] : to.x === tile.x && to.y === tile.y ? [tile] : [tile, to]);
     // Chosen by keyboard, the pointer can rest on the map.
     this.pointerHandler?.followMap();
   }

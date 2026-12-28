@@ -29,6 +29,8 @@ class CardPlayer {
   megacity = Infinity;
   /** What the card said of the next building, without repeats, until a landmark stood. */
   readonly needsBefore: string[] = [];
+  /** Parks built where `Show` leads. */
+  parksShown = 0;
   private card!: MilestoneStatus;
   private samples: StatsSample[] = [];
   private readonly lots: Lot[] = [];
@@ -172,6 +174,11 @@ class CardPlayer {
       const asked = ([[DEMAND_NOUNS.residential, HOMES], [DEMAND_NOUNS.commercial, SHOPS], [DEMAND_NOUNS.industrial, INDUSTRY]] as const).filter(([noun]) => land[1].includes(noun));
       this.zone(...asked.map(([, tool]) => tool));
     } else if (text.endsWith(' lack a service: see Services in Data.')) this.serve();
+    else if (/ A park here helps \d+\.$/.test(text)) {
+      this.parksShown++;
+      this.add(PARK, this.card.parkAt!.x, this.card.parkAt!.y);
+    }
+    else if (/: choose the Low tax in Stats /.test(text)) this.world.chooseTaxRate('low');
     else if (/zone more blocks/i.test(text)) this.zone(HOMES, SHOPS, HOMES, INDUSTRY);
     else if (/zone commercial (?:and industrial too|or industrial land beside a road)\.$/i.test(text)) this.zone(SHOPS, INDUSTRY);
     else if (/: add jobs and parks\.$/.test(text)) {
@@ -230,10 +237,11 @@ it.each([
   ['8F3A21C0', 'strips', 9, 2],
   ['00C0FFEE', 'blocks', 4, 4],
 ])('the goal card alone leads to a Megacity and then to 16,000 people on map %s in %s, and never leaves the player idle', (seed, _, w, h) => {
-  const { world, longestWait, megacity, needsBefore } = new CardPlayer(parseInt(seed, 16), w, h).play(1700, 16_000);
+  const { world, longestWait, megacity, needsBefore, parksShown } = new CardPlayer(parseInt(seed, 16), w, h).play(1700, 16_000);
   expect(megacity).toBeLessThanOrEqual(1300);
   expect(world.getPopulation()).toBeGreaterThanOrEqual(16_000);
   expect(longestWait).toBeLessThanOrEqual(60);
+  expect(parksShown).toBeGreaterThan(0);
   // A landmark once earned stays earned while the player saves for it.
   const earned = needsBefore.findIndex((text) => /landmark(\. The|: you can)/.test(text));
   expect(earned).toBeGreaterThanOrEqual(0);

@@ -9,6 +9,7 @@ import { POWER_PLANT_COST, leastToStart, structureCost } from '@/game/core/World
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { Unserved } from '@/game/core/growthBlockers';
+import type { LandHeld } from '@/game/core/landHeld';
 import type { NextStep } from '@/game/core/nextStep';
 import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
 import { isNearlyShort, isShort } from '@/game/core/powerPlants';
@@ -38,6 +39,8 @@ const UNHAPPY_ADVICE: Record<HappinessLack, string> = {
 };
 /** In place of the one about traffic, once the subway can be built. */
 const FULL_ROADS_ADVICE = 'Unhappy: roads are too full. Add bus stops, a subway or more roads.';
+/** Once there is nothing left to save for. */
+const RICH_ADVICE = 'Your city is rich: choose the Low tax in Stats for happier people.';
 const LOWER_TAX_ADVICE = 'High tax halves growth: lower it in Stats to grow faster.';
 /** First tier whose advice gives way to it, and to the one about services: below Town the card asks for the first of each. */
 const PROBLEM_ADVICE_FROM = 2;
@@ -60,6 +63,9 @@ export type MilestoneInput = {
   largeMap: boolean;
   fewServices: boolean;
   unserved: Unserved;
+  /** See StatsSample. */
+  landHolds: boolean;
+  landHeld: LandHeld;
   milestone: number;
   money: number;
   /** See StatsSample; held for a while by wantedLately in cityStatus.ts. */
@@ -115,6 +121,8 @@ export type MilestoneStatus = {
   advice: string | null;
   /** Where the land is, if `needs` or `advice` says that some needs a road. Its own notice has its own place. */
   place?: TileCoord;
+  /** The very tile where `advice` would have a park. */
+  parkAt?: TileCoord;
 };
 
 /** The sentence `lead` ends with `tier`, and `gives` names the `unlocks` too. `at` is the place to show, if there is one. */
@@ -143,9 +151,17 @@ function zoneMore(types: readonly BuildingType[], jobsStand: boolean, nearServic
   return `To grow, zone ${more}${listNames(types.map((type) => DEMAND_NOUNS[type]))} ${where}.`;
 }
 
+/** While so many buildings wait for land value that more blocks would only add to them. */
+function parkAdvice({ landHolds, landHeld: { waiting, park } }: MilestoneInput): string | null {
+  return landHolds && park !== null ? `${formatNumber(waiting)} buildings need nicer land. A park here helps ${park.helps}.` : null;
+}
+
 /** The next step from Village on: what the city asks for most. */
-function growMore({ population, milestone, wanted, centralStations, littleLand }: MilestoneInput): string {
+function growMore(input: MilestoneInput): string {
+  const { population, milestone, wanted, centralStations, littleLand } = input;
   if (wanted.length < 3) return zoneMore(wanted, true, true);
+  const park = parkAdvice(input);
+  if (park !== null) return park;
   if (littleLand) return FILL_GAPS;
   if (milestone === METROPOLIS - 1) return ZONE_BLOCKS_AT_CITY;
   const { population: people, centralStations: stations } = MILESTONES[METROPOLIS + 1];
@@ -335,6 +351,7 @@ function adviceOf(input: MilestoneInput): string | null {
   if (unserved) return `${formatNumber(input.unserved.lacking)} of ${formatNumber(input.unserved.total)} buildings lack a service: see Services in Data.`;
   // Where homes are wanted too, a few people out of reach of a job are not what holds a big city back.
   if (apart && !wanted.includes('residential')) return APART;
+  if (input.milestone === MILESTONES.length - 1 && nextWish(input) === null && canLowerTax(input)) return RICH_ADVICE;
   return growMore(input);
 }
 
@@ -365,7 +382,8 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const advice = notice !== null || building?.canBuild ? null : first === null ? adviceOf(input) : waiting;
   // The card often says something else than the next step.
   const place = nextStep?.at && [needs, advice].includes(stepText(nextStep, false)) ? nextStep.at : undefined;
-  return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice, needs, advice, place };
+  const parkAt = advice !== null && advice === parkAdvice(input) ? input.landHeld.park!.at : undefined;
+  return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice, needs, advice, place, parkAt };
 }
 
 /** Index of the tier from which `tool` can be used. */
