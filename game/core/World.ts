@@ -201,9 +201,8 @@ export const DEAR_GROUND_SHARE = 0.1;
  */
 export const SETTLEMENT_RESERVE = 3000;
 /**
- * Monthly upkeep for a power plant: POWER_PLANT_COST=1000 / 5, SC2K's build-to-monthly-upkeep
- * ratio for police/fire stations, reused here for every structure so upkeep is a running drag
- * rather than a second up-front tax. One of each structure except the late-game
+ * Monthly upkeep for a power plant: POWER_PLANT_COST=1000 / 5, the build-to-monthly-upkeep
+ * ratio of every structure, so that upkeep is a running drag rather than a second up-front tax. One of each structure except the late-game
  * central station (this constant plus WATER_TOWER_UPKEEP, POLICE_STATION_UPKEEP,
  * FIRE_STATION_UPKEEP, HOSPITAL_UPKEEP, SCHOOL_UPKEEP, PARK_UPKEEP) runs 1020/month; at
  * the normal tax (taxes.ts) that breaks even at population 34 with power — already passed when Village

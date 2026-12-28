@@ -3192,7 +3192,7 @@ describe('budget constants', () => {
     }
   });
 
-  it('each *_UPKEEP but that of the central station equals its placement cost / 5, the SC2K build-to-monthly-upkeep ratio', () => {
+  it('each *_UPKEEP but that of the central station equals its placement cost / 5, the build-to-monthly-upkeep ratio', () => {
     // If a *_COST is ever rebalanced without its *_UPKEEP following, this ratio silently
     // drifts and the JSDoc on each *_UPKEEP constant (and the POWER_PLANT_UPKEEP
     // break-even arithmetic derived from it) goes stale. Mirrors the relationship-style
