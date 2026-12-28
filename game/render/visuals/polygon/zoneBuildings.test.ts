@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { landAllowance } from '@/game/core/landAllowance';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
+import { BINS, COPPER, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, SHIP_HULL, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
 import { LAMPLIGHTS } from '../style/daylight';
 import { LOOKS } from '../style/seasons';
 import { CREAM, LEAF, METAL_DARK, POOL, WHITE } from '../style/sharedColors';
@@ -200,9 +200,8 @@ describe('the signature tower of each quarter', () => {
   const outline = (l: Partial<ZoneLook>) => JSON.stringify(tower(l).shapes.map(({ points }) => points));
 
   it('has a drawing of its own, and the same colours in every look', () => {
-    /** Copper on the crown, shrubs on the terraces, tiles on the campanile, and the darkest blue glass at the foot of a sail. */
-    const blue = mix(GLASSES[3][0], GLASSES[3][1], 0.8);
-    const marks = [[COPPER], [LEAF.light], [HOME_ROOFS[2][0]], [blue, glassInShade(blue, LIGHT.left)]];
+    /** Copper on the crown, shrubs on the terraces, tiles on the campanile, and the blue hull of the liner. */
+    const marks = [[COPPER], [LEAF.light], [HOME_ROOFS[2][0]], [SHIP_HULL]];
     for (const [w, h] of SIZES) {
       expect(new Set(numbers(QUARTERS).map((quarter) => outline({ quarter, w, h }))).size).toBe(QUARTERS);
       for (const quarter of numbers(QUARTERS)) for (const variant of numbers(LOOK_VARIANTS)) {
@@ -236,10 +235,10 @@ describe('the signature tower of each quarter', () => {
     }
   });
 
-  it('the gold of the fan crown shines at night, and not without power', () => {
+  it('the gold round the gables of the brick one shines at night, and not without power', () => {
     const golds = [LIGHT.left, LIGHT.right].map((light) => inShade(LANDMARK.gold, light));
     const lit = (condition: Condition) => tower({ quarter: 0, condition, w: 2 }).shapes.filter((shape) => shape.lit && golds.includes(shape.color)).length;
-    expect(lit('normal')).toBe(6);
+    expect(lit('normal')).toBe(2);
     expect(lit('unpowered')).toBe(0);
   });
 

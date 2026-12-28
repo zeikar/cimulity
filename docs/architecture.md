@@ -306,6 +306,7 @@ cimulity/
 │   │           ├── balcony.ts           # Their balconies, and those of flats (pure)
 │   │           ├── offices.ts           # Recipes for shops and offices (pure)
 │   │           ├── skyscrapers.ts       # Skyscrapers, with a signature tower for each quarter (pure)
+│   │           ├── towerParts.ts        # Arches, tall windows and crowns of light that they share (pure)
 │   │           ├── shopTrades.ts        # Cinema, hotel, department store and bank among the shops (pure)
 │   │           ├── shopCourts.ts        # The paved courts before shops, offices and skyscrapers (pure)
 │   │           ├── factories.ts         # Recipes for factories (pure)

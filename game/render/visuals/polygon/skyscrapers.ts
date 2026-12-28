@@ -1,12 +1,13 @@
 /** Recipes for skyscrapers, the shops and offices at High density: four forms in the colours of any quarter, and a signature tower for each quarter. Pure. */
 
-import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type Wall } from './buildingKit';
+import { both, hash01, inset, mix, wallPx, type Axis, type BuildingKit, type RoundSection, type Wall } from './buildingKit';
 import type { FracRect, Point } from './massingGeometry';
 import { BRONZE_WALL, MAST, SHOP_FLOOR, floors, glassOf, glassRoof, lowWing, roundGlass, shopFront, styleOf, type Style } from './offices';
-import { longAxis, onAxis, parapet, rectOnAxis, type Span } from './recipeParts';
+import { longAxis, onAxis, onCircle, parapet, rectOnAxis, type Span } from './recipeParts';
 import { furnishCourt } from './shopCourts';
+import { archOn, between, crownLight, floorOf, lightAt, shafts } from './towerParts';
 import { skyscraperClass, type ZoneLook } from './zoneLooks';
-import { COPPER, CROWN_LIGHT, GLASSES, HOME_ROOFS, LANDMARK, SIGNS } from '../style/buildingColors';
+import { COPPER, CROWN_LIGHT, DECK, GLASSES, HOME_ROOFS, LANDMARK, SHIP_HULL, SIGNS } from '../style/buildingColors';
 import { LAWN, LEAF, METAL_DARK, WHITE } from '../style/sharedColors';
 import { LIGHT, glassInShade, inShade, ink } from '../style/tone';
 
@@ -117,25 +118,37 @@ const TOWERS: readonly Tower[] = [
 
 const GOLD = LANDMARK.gold;
 const BRICK = 0xdf8f66;
+/** Of the shaft of brick: bronze ones would vanish in it by day. */
+const BRICK_PANES = { darkGlass: 0xb06f4a, lit: 0xf7bc89 };
 const TILES = HOME_ROOFS[2][0];
 
 const SIGNATURES: readonly Tower[] = [
-  // Old brick: art deco, with a crown of three arches one above the other, like a fan.
+  // Old brick: a stepped shaft, a high round gable on each side, and a round lantern where their roofs meet.
   (k, r, z0, top) => {
     const min = widthOf(r);
     // On a low one the crown would be higher than the tower below it.
-    const rise = Math.min(min * 21, (top - z0) * 0.12);
-    const step = rise * 0.78;
-    const foot = Math.round(top - rise - step * 2);
+    const part = Math.min(1, ((top - z0) * 0.23) / (min * 47));
+    const [lantern, rise] = [min * 21 * part, min * 26 * part];
+    const spring = top - lantern - rise;
     let z = z0;
-    [[0, 0.4], [0.065, 0.7], [0.13, 1]].forEach(([inwards, part]) => {
-      const to = Math.round(z0 + (foot - z0) * part);
+    [[0, 0.38], [0.065, 0.7], [0.13, 1]].forEach(([inwards, share], i) => {
+      const to = Math.round(z0 + (spring - rise * 0.5 - z0) * share);
       const rect = inset(r, min * inwards);
-      for (const w of both(k.box(rect, z, to - z, BRONZE_WALL, COPPER))) shafts(k, w, BRONZE, 2, 3, 0);
+      for (const w of both(k.box(rect, z, to - z, BRONZE_WALL, COPPER))) shafts(k, w, BRICK_PANES, 2, i < 2 ? 3 : 2, 0);
       z = to;
     });
-    fanCrown(k, [0, 1, 2].map((i) => ({ rect: inset(r, min * (0.13 + 0.09 * i)), spring: foot + step * i })), rise);
-    k.round((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, [[top - 2, 0.035, GOLD], [top + 20, 0.006, 0]], GOLD, 4);
+    gables(k, inset(r, min * 0.13), z, spring, rise);
+    k.mass(inset(r, min * 0.13), spring + rise);
+    const [x, y, radius] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, min * 0.15];
+    const foot = spring + rise - 1;
+    const eave = foot + lantern * 0.5;
+    k.round(x, y, [[foot, radius, WHITE], [eave, radius, 0]], COPPER, 6);
+    const at = onCircle(x, y, radius);
+    for (const turn of [0.16, 0.5, 0.84]) k.shining(() => k.glassPoly([at(turn + 0.12, eave - 1), at(turn - 0.12, eave - 1), at(turn - 0.12, foot + 1.5), at(turn + 0.12, foot + 1.5)], CROWN_LIGHT));
+    const dome: RoundSection[] = [[eave, radius * 1.3, GOLD], [eave + 1.5, radius * 1.3, COPPER], [eave + lantern * 0.28, radius * 1.05, COPPER], [eave + lantern * 0.44, radius * 0.6, COPPER], [top, radius * 0.1, 0]];
+    k.round(x, y, dome, COPPER, 8);
+    k.mass(inset(r, min * 0.35), top);
+    k.ball(x, y, top - 1, Math.max(1.6, min * 2.2), GOLD);
   },
   // Garden: white, and a green terrace on this side and that all the way up.
   (k, r, z0, top, axis) => {
@@ -164,7 +177,7 @@ const SIGNATURES: readonly Tower[] = [
     // Never so high that a low one would have no shaft.
     const eave = Math.round(top - Math.min(min * 44, (top - z0) * 0.26));
     const shaft = Math.round(eave - 10 - Math.min(min * 20, (top - z0) * 0.1));
-    for (const w of both(k.box(at(0.48), z0, shaft - z0, BRICK, BRICK))) shafts(k, w, TEAL, 5, 10, 1);
+    for (const w of both(k.box(at(0.48), z0, shaft - z0, BRICK, BRICK))) shafts(k, w, glassOf(TEAL), 5, 10, 1);
     k.prop(at(0.54), shaft, 3, WHITE, WHITE);
     const height = eave - shaft - 3;
     const count = Math.max(2, Math.round(min * 3.2));
@@ -181,65 +194,49 @@ const SIGNATURES: readonly Tower[] = [
     tiledPyramid(k, at(0.52), eave + 1, top);
     k.round(cx, cy, [[top - 1, 0.03, GOLD], [top + 10, 0.008, 0]], GOLD, 4);
   },
-  // Harbour: two sails of blue glass and a white bridge from one to the other.
+  // Harbour: an ocean liner as high as a tower, with a round bow, decks that step back at the stern, and a funnel.
   (k, r, z0, top, axis) => {
     const [a0, a1, b0, b1] = axis === 'x' ? [r.x0, r.x1, r.y0, r.y1] : [r.y0, r.y1, r.x0, r.x1];
-    const thick = (a1 - a0) * 0.32;
-    sail(k, axis, [a0, a0 + thick], [b0, b1], z0, top, 10);
-    const z = Math.round(z0 + (top - z0) * 0.6);
-    const span = k.prop(rectOnAxis(axis, [a0 + thick, a1 - thick], [b0 + 0.06, b0 + (b1 - b0) * 0.92]), z, 13, WHITE, WHITE);
-    const w = axis === 'x' ? span.sw : span.se;
-    crownLight(k, w, [w.at(0, 9.5), w.at(1, 9.5), w.at(1, 3), w.at(0, 3)]);
-    sail(k, axis, [a1 - thick, a1], [b0, b1], z0, top - (top - z0) * 0.08, 60);
+    const [long, wide] = [a1 - a0, 0.24 + (b1 - b0) * 0.46];
+    const middle = (b0 + b1) / 2;
+    const across: Span = [middle - wide / 2, middle + wide / 2];
+    const funnel = Math.min(wide * 36, (top - z0) * 0.17);
+    const roof = top - funnel;
+    let z = z0;
+    [[0, 0.17], [0, 0.55], [0.15, 0.73], [0.3, 0.88], [0.42, 1]].forEach(([stern, part], i) => {
+      const to = Math.round(z0 + (roof - z0) * part);
+      deck(k, axis, [a0 + long * stern, a1], across, z, to, i);
+      z = to;
+    });
+    smokestack(k, axis, a0 + long * 0.62, middle, wide * 0.3, z, top);
   },
 ];
 
-/** It keeps its gold at night, whatever lamps the offices have. */
-function crownLight(k: BuildingKit, w: Wall, points: Point[]): void {
-  k.shining(() => k.glassPoly(points, inShade(CROWN_LIGHT, w.shade), w.shade));
-}
-
-/** The outline of an opening or a wall with a round top: it stands on `z0`, its curve begins at `spring`. */
-function archOn(w: Wall, u0: number, u1: number, z0: number, spring: number, rise: number): Point[] {
-  const curve = Array.from({ length: 9 }, (_, i) => w.at((u0 + u1) / 2 - ((u1 - u0) / 2) * Math.cos((i * Math.PI) / 8), spring + rise * Math.sin((i * Math.PI) / 8)));
-  return [w.at(u0, z0), ...curve, w.at(u1, z0)];
-}
-
-/** Tiers from the lowest and widest one up. Each has four round gables whose barrels meet in the middle, and the next one rises behind them. */
-function fanCrown(k: BuildingKit, tiers: readonly { rect: FracRect; spring: number }[], rise: number): void {
-  const turns = [0, 1, 2, 3, 4].map((i) => (i * Math.PI) / 8);
-  const barrels = ({ rect, spring }: (typeof tiers)[number], front: 1 | -1): void => {
-    const [x, y, rx, ry] = [(rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2, (rect.x1 - rect.x0) / 2, (rect.y1 - rect.y0) / 2];
-    for (const axis of ['y', 'x'] as const) for (const side of [-1, 1]) {
-      const light = side < 0 ? LIGHT.slopeBack : axis === 'x' ? LIGHT.slopeSW : LIGHT.slopeSE;
-      const point = (turn: number, out: number): Point => {
-        const [along, across] = [front * out, side * Math.cos(turn)];
-        return k.point(x + rx * (axis === 'x' ? along : across), y + ry * (axis === 'x' ? across : along), spring + rise * Math.sin(turn));
-      };
-      k.topPoly([...turns.map((turn) => point(turn, 1)), ...[...turns].reverse().map((turn) => point(turn, Math.cos(turn)))], inShade(COPPER, light), light);
-      if (front < 0) k.line(turns.map((turn) => point(turn, 1)), ink(COPPER), 1.2);
-    }
-  };
-  for (const tier of tiers) barrels(tier, -1);
-  [...tiers].reverse().forEach((tier, i) => {
-    barrels(tier, 1);
-    const foot = tiers[Math.max(0, tiers.length - 2 - i)].spring;
-    const h = tier.spring - foot;
-    for (const w of both(k.walls(tier.rect, foot, h))) {
-      const gable = archOn(w, 0, 1, 0, h, rise);
-      k.shining(() => k.poly(gable, inShade(GOLD, w.shade)));
-      k.line(gable.slice(1, -1), ink(GOLD), 1.2);
-      k.poly(archOn(w, 0.15, 0.85, h, h, rise * 0.76), inShade(COPPER, w.shade));
-      const at = (part: number, turn: number): Point => w.at(0.5 - 0.5 * part * Math.cos(turn * Math.PI), h + rise * part * Math.sin(turn * Math.PI));
-      // In a narrow gable four would be too fine to see.
-      const count = w.tiles > 0.5 ? 4 : 3;
-      for (let j = 0; j < count; j++) {
-        const [turn, half] = [0.14 + (0.72 * j) / (count - 1), 0.35 / count];
-        crownLight(k, w, [at(0.14, turn), at(0.7, turn - half), at(0.7, turn + half)]);
-      }
-    }
-  });
-  for (const { rect, spring } of tiers) k.mass(rect, spring + rise);
+/** Four gables with round tops, from `foot` up; their barrel roofs meet in the middle. */
+function gables(k: BuildingKit, r: FracRect, foot: number, spring: number, rise: number): void {
+  const turns = Array.from({ length: 9 }, (_, i) => (i * Math.PI) / 8);
+  const [x, y, rx, ry] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, (r.x1 - r.x0) / 2, (r.y1 - r.y0) / 2];
+  for (const front of [-1, 1]) for (const axis of ['y', 'x'] as const) for (const side of [-1, 1]) {
+    const light = side < 0 ? LIGHT.slopeBack : axis === 'x' ? LIGHT.slopeSW : LIGHT.slopeSE;
+    const point = (turn: number, out: number): Point => {
+      const [along, across] = [front * out, side * Math.cos(turn)];
+      return k.point(x + rx * (axis === 'x' ? along : across), y + ry * (axis === 'x' ? across : along), spring + rise * Math.sin(turn));
+    };
+    const half = turns.slice(0, 5);
+    const face = (part: readonly number[]): void => k.topPoly([...part.map((turn) => point(turn, 1.05)), ...[...part].reverse().map((turn) => point(turn, Math.cos(turn)))], inShade(COPPER, light), light);
+    // The far side folds over itself on the screen, and as one piece it would get holes.
+    if (side < 0) for (let i = 1; i < half.length; i++) face(half.slice(i - 1, i + 1)); else face(half);
+    if (front < 0) k.line(half.slice(2).map((turn) => point(turn, 1.05)), ink(COPPER), 1.2);
+  }
+  const h = spring - foot;
+  for (const w of both(k.walls(r, foot, h))) {
+    const rim = archOn(w, 0, 1, 0, h, rise);
+    k.poly(rim, inShade(COPPER, w.shade));
+    k.line(rim.slice(1, -1), ink(COPPER), 1.4);
+    k.shining(() => k.poly(archOn(w, 0.07, 0.93, 0, h, rise * 0.87), inShade(GOLD, w.shade)));
+    k.poly(archOn(w, 0.12, 0.88, 0, h, rise * 0.78), inShade(BRICK, w.shade));
+    for (const [u, high] of [[0.26, 0.3], [0.5, 0.52], [0.74, 0.3]]) crownLight(k, w, archOn(w, u - 0.09, u + 0.09, 2, h + rise * high - w.tiles * 3.4, w.tiles * 3.4));
+  }
 }
 
 /** White floors with a band of green glass between each two. */
@@ -251,29 +248,6 @@ function bands(k: BuildingKit, w: Wall, height: number, row: number): void {
     const roll = hash01(k.seed, w.side === 'SW' ? 1 : 2, row + i);
     const color = mix(mix(glass, darkGlass, 0.75), lit, roll < 0.3 ? 0.4 : 0);
     k.glassPoly([w.at(0.07, storey * (i + 1) - 2), w.at(0.93, storey * (i + 1) - 2), w.at(0.93, storey * i + 3), w.at(0.07, storey * i + 3)], glassInShade(color, w.shade), w.shade, roll, k.hasLamp(roll));
-  }
-}
-
-/** Tall strips of glass in a wall of stone, from `foot` px above its lower edge to `head` px below the upper one, where they end `round` or straight. */
-function shafts(k: BuildingKit, w: Wall, [, pane, lit]: (typeof GLASSES)[number], foot: number, head: number, round: 0 | 1): void {
-  const count = Math.max(2, Math.round(w.tiles * 3.2));
-  const half = 0.25 / count;
-  const rise = round * half * w.tiles * 40;
-  const spring = w.h - head - rise;
-  const rows = Math.round((spring - foot) / 12.5);
-  const zOf = (row: number): number => foot + ((spring - foot) * row) / rows;
-  for (let i = 0; i < count; i++) {
-    const u = 0.5 + (i - (count - 1) / 2) * (0.86 / count);
-    const color = i === 1 ? mix(pane, lit, 0.35) : pane;
-    if (round) k.glassPoly(archOn(w, u - half, u + half, foot, spring, rise), glassInShade(color, w.shade), w.shade);
-    else k.pane(w, u - half, u + half, foot, spring, color, false);
-    for (let row = 0; row < rows; row++) {
-      const roll = hash01(k.seed, w.side === 'SW' ? 1 : 2, i, row, Math.round(w.h));
-      const cell = [w.at(u - half, zOf(row + 1) - 1), w.at(u + half, zOf(row + 1) - 1), w.at(u + half, zOf(row) + 2), w.at(u - half, zOf(row) + 2)];
-      if (k.hasLamp(roll)) k.lampPoly(cell, w.shade, roll);
-      else if (k.condition === 'derelict') k.glassPoly(cell, pane, w.shade, roll);
-      if (row > 0) k.poly([w.at(u - half, zOf(row) + 0.6), w.at(u + half, zOf(row) + 0.6), w.at(u + half, zOf(row) - 0.6), w.at(u - half, zOf(row) - 0.6)], glassInShade(mix(pane, WHITE, 0.4), w.shade));
-    }
   }
 }
 
@@ -306,35 +280,77 @@ function hedge(k: BuildingKit, w: Wall): void {
   }
 }
 
-/** A slab of glass before a white mast, whose front bends back to the mast on its way up. `a` across it, `b` from the mast to the front. */
-function sail(k: BuildingKit, axis: Axis, [a0, a1]: readonly [number, number], [b0, b1]: readonly [number, number], z0: number, top: number, row: number): void {
-  const [glass, darkGlass, lit, sky] = COBALT;
-  const mast = b0 + (b1 - b0) * 0.12;
-  const spine = rectOnAxis(axis, [a0, a1], [b0, mast]);
-  k.box(spine, z0, top - z0, WHITE, WHITE);
-  k.shining(() => k.round((spine.x0 + spine.x1) / 2, (spine.y0 + spine.y1) / 2, [[top, 0.035, k.glass(CROWN_LIGHT)], [top + 5, 0.035, WHITE], [top + 8, 0.005, 0]], WHITE, 5));
-  k.masses.push({ rect: rectOnAxis(axis, [a0, a1], [mast, b1]), top: z0 + (top - z0) * 0.75 });
-  const h = top - z0 - 3;
-  const P = (a: number, b: number, z: number): Point => k.point(...onAxis(axis, a, b), z0 + z);
-  const front = (z: number): number => mast + (b1 - mast) * Math.sqrt(Math.max(0, 1 - Math.max(0, (z / h - 0.3) / 0.7) ** 2));
-  const count = Math.round(h / 12.5);
-  const levels = Array.from({ length: count + 1 }, (_, i) => (h * i) / count);
-  const [wide, narrow] = axis === 'x' ? [LIGHT.right, LIGHT.left] : [LIGHT.left, LIGHT.right];
-  const frame = mix(glass, WHITE, 0.62);
-  k.solid([
-    [[P(a1, mast, 0), ...levels.map((z) => P(a1, front(z), z))], inShade(frame, wide)],
-    [[...levels.map((z) => P(a0, front(z), z)), ...[...levels].reverse().map((z) => P(a1, front(z), z))], inShade(frame, narrow)],
-  ]);
-  levels.slice(1).forEach((z1, i) => {
-    const [from, to] = [levels[i] + 0.7, z1 - 0.7];
-    const height = i / count;
-    const roll = (salt: number): number => hash01(k.seed, salt, row, i);
-    /** Of this floor, between two parts of the way from the mast to the front: every line on the glass follows the curve. */
-    const floor = (part0: number, part1: number): Point[] => ([[part0, to], [part1, to], [part1, from], [part0, from]] as const).map(([part, z]) => P(a1, mast + (front(z) - mast) * part, z));
-    k.glassPoly(floor(0, 1), glassInShade(mix(mix(glass, darkGlass, 0.8 - height), lit, height * 0.4), wide), wide, roll(31));
-    // It mirrors the sky.
-    if (k.condition !== 'derelict') k.glassPoly(floor(0.5, 0.8), glassInShade(mix(glass, lit, 0.3 + height * 0.4), wide), wide);
-    if (k.hasLamp(roll(32))) k.lampPoly(floor(0, 0.4 + 0.6 * roll(33)), wide, roll(32));
-    k.glassPoly([P(a0 + 0.02, front(to), to), P(a1 - 0.02, front(to), to), P(a1 - 0.02, front(from), from), P(a0 + 0.02, front(from), from)], glassInShade(mix(mix(glass, darkGlass, 0.5 - height * 0.5), sky, height * 0.6), narrow), narrow, roll(34), k.hasLamp(roll(35)));
+/** Some floors of the liner, from the stern to a bow as round as the ship is wide. The lowest ones, `row` 0, are its blue hull with portholes, and the highest one is lit. */
+function deck(k: BuildingKit, axis: Axis, [a0, a1]: Span, [b0, b1]: Span, z0: number, z1: number, row: number): void {
+  const radius = (b1 - b0) / 2;
+  const [glass, darkGlass, lit] = COBALT;
+  const isHull = row === 0;
+  const wall = isHull ? SHIP_HULL : WHITE;
+  const bow = (turn: number, grow = 0): [number, number] => [a1 - radius + (radius + grow) * Math.cos(turn), (b0 + b1) / 2 + (radius + grow) * Math.sin(turn)];
+  const turns = [0.5, 0.31, 0.12, -0.06, -0.25].map((turn) => turn * Math.PI);
+  const P = ([a, b]: readonly [number, number], z: number): Point => k.point(...onAxis(axis, a, b), z);
+  /** The long wall and the bow as far as it is seen. */
+  const front: (readonly [number, number])[] = [[a0, b1], ...turns.map((turn) => bow(turn))];
+  const back: (readonly [number, number])[] = [bow(-0.4 * Math.PI), [a1 - radius, b0], [a0, b0]];
+  const walls = front.slice(1).map((end, i) => {
+    const turn = i === 0 ? Math.PI / 2 : (turns[i - 1] + turns[i]) / 2;
+    const ends = [front[i], end];
+    const [left, right] = axis === 'x' ? ends : ends.reverse();
+    return { left, right, light: lightAt(axis === 'x' ? turn : Math.PI / 2 - turn) };
   });
+  k.poly([...front.map((p) => P(p, z1)), ...[...front].reverse().map((p) => P(p, z0))], wall, true);
+  for (const { left, right, light } of walls) k.poly([P(left, z1), P(right, z1), P(right, z0), P(left, z0)], inShade(wall, light));
+  // The red of a ship below its water line, where it stands on the shops.
+  const keel = isHull ? 4 : 0;
+  if (isHull) for (const { left, right, light } of walls) k.poly([P(left, z0 + keel), P(right, z0 + keel), P(right, z0), P(left, z0)], inShade(SIGNS[0], light));
+  const count = Math.max(1, Math.round((z1 - z0 - keel) / 12.5));
+  const storey = (z1 - z0 - keel) / count;
+  for (let floor = 0; floor < count; floor++) {
+    const [from, to] = [z0 + keel + storey * floor + 3, z0 + keel + storey * (floor + 1) - 3];
+    if (isHull) {
+      // On along the bow, as far as it looks at the viewer.
+      walls.slice(0, 4).forEach(({ left, right, light }, i) => {
+        const portholes = i > 0 ? Math.max(1, Math.round(radius * 3.4)) : Math.max(2, Math.round((a1 - a0) * 4));
+        for (let hole = 0; hole < portholes; hole++) {
+          const c = between(P(left, (from + to) / 2), P(right, (from + to) / 2), (hole + 0.5) / portholes);
+          const roll = hash01(k.seed, 37, floor, i, hole);
+          const pane = (size: number): Point[] => Array.from({ length: 8 }, (_, j) => ({ x: c.x + size * 0.85 * Math.cos((j * Math.PI) / 4), y: c.y + size * Math.sin((j * Math.PI) / 4) }));
+          k.poly(pane(2.7), inShade(WHITE, light));
+          k.glassPoly(pane(1.8), glassInShade(lit, light), light, roll, k.hasLamp(roll, 0.6));
+        }
+      });
+      continue;
+    }
+    const isBridge = row === 4 && floor === count - 1;
+    walls.forEach(({ left, right, light }, i) => {
+      const cells = i > 0 ? 1 : Math.max(1, Math.round((a1 - a0 - radius) * 2.2));
+      for (let cell = 0; cell < cells; cell++) {
+        const at = (z: number, part: number): Point => between(P(left, z), P(right, z), part);
+        const [p, q] = i > 0 ? [0, 1] : [(cell + 0.06) / cells, (cell + 0.94) / cells];
+        const quad = [at(from, p), at(from, q), at(to, p), at(to, q)] as const;
+        if (isBridge) k.shining(() => k.glassPoly([quad[0], quad[1], quad[3], quad[2]], inShade(CROWN_LIGHT, light), light));
+        else floorOf(k, quad, mix(mix(glass, darkGlass, 0.8), lit, 0.2 * row + (hash01(k.seed, 38, row, floor, cell) < 0.25 ? 0.25 : 0)), light, [39, row, floor, i, cell]);
+      }
+    });
+  }
+  k.topPoly([...front, ...back].map((p) => P(p, z1)), WHITE, 1, true);
+  const middle = P([(a0 + a1) / 2, (b0 + b1) / 2], z1);
+  k.topPoly([...front, ...back].map((p) => between(P(p, z1), middle, 0.12)), DECK.planks, 1);
+  k.mass(rectOnAxis(axis, [a0, a1 - radius * 0.3], [b0, b1]), z1);
+}
+
+/** The funnel of a ship: it leans back, away from the bow. */
+function smokestack(k: BuildingKit, axis: Axis, a: number, b: number, radius: number, z0: number, top: number): void {
+  const n = 8;
+  const at = (turn: number, part: number): Point => onCircle(...onAxis(axis, a - radius * 0.7 * part, b), radius)(turn, z0 + (top - z0) * part);
+  const arc = (from: number, to: number, part: number): Point[] => Array.from({ length: n + 1 }, (_, i) => at(from + ((to - from) * i) / n, part));
+  const red = SIGNS[0];
+  for (const [from, to, color] of [[0, 0.72, red], [0.72, 1, METAL_DARK]] as const) {
+    k.poly([...arc(1, 0.62, from), ...arc(0.62, 1, to)], inShade(color, LIGHT.left));
+    k.poly([...arc(0.62, 0, from), ...arc(0, 0.62, to)], color);
+  }
+  k.poly([...arc(0, 1, 1), ...arc(1, 2, 1)], inShade(METAL_DARK, 0.6));
+  k.shining(() => k.poly([...arc(1, 0, 0.32), ...arc(0, 1, 0.54)], WHITE));
+  k.line([...arc(1, 0, 0), ...arc(0, -1, 1), at(1, 0)], ink(red), 1.4);
+  k.mass(rectOnAxis(axis, [a - radius * 2, a], [b - radius, b + radius]), top);
 }
