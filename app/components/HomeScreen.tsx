@@ -138,7 +138,8 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
           {latest && (
             <button ref={primaryRef} className={`${PRIMARY} flex flex-wrap items-center gap-4`} onClick={() => load(latest.number)}>
               {/* In a low window with a narrow column small enough to keep the text at its side: below it, the text would push the other buttons out of view. */}
-              <span className="rounded-lg bg-panel p-2 ring-[1.5px] ring-on-edge"><CityPicture city={latest} className="w-[160px] beside:max-[45rem]:[@media(height<31rem)]:w-[100px] roomy-beside:w-[240px]" /></span>
+              {/* On a phone as wide as the card, where its height leaves room for the other buttons (the 360px: all but the picture). */}
+              <span className="max-w-full rounded-lg bg-panel p-2 ring-[1.5px] ring-on-edge"><CityPicture city={latest} className="w-[160px] max-sm:w-[max(160px,(100svh-28vh-360px)*1.5)] beside:max-[45rem]:[@media(height<31rem)]:w-[100px] roomy-beside:w-[240px]" /></span>
               <span className="min-w-0 flex-1 basis-[170px] text-[14px] font-normal">
                 <strong className="block text-[18px] roomy-beside:text-[24px]">Continue</strong>
                 <CityText city={latest} />
@@ -283,8 +284,14 @@ function CityBackground({ load, onDone }: { load: boolean; onDone: () => void })
   );
 }
 
+/** The city as it was left, or its map where there is no picture of it. */
 function CityPicture({ city, className }: { city: SavedCity; className: string }) {
-  const rgba = useMemo(() => (city.world ? cityPicture(city.world) : null), [city]);
+  const [damaged, setDamaged] = useState(false);
+  const { picture, world } = city;
+  const shown = damaged ? null : picture;
+  const rgba = useMemo(() => (shown === null && world ? cityPicture(world) : null), [shown, world]);
+  // eslint-disable-next-line @next/next/no-img-element -- The text of the picture is in the page already.
+  if (shown !== null) return <img src={shown} alt="" className={`aspect-3/2 max-w-full shrink-0 rounded-lg object-cover ${className}`} onError={() => setDamaged(true)} />;
   return rgba && <div className={`max-w-full shrink-0 ${className}`}><MapPicture rgba={rgba} /></div>;
 }
 

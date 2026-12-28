@@ -117,6 +117,9 @@ const WEATHER_STEPS = 16;
 /** Puddles are bluer than the horizon until the lamps are on, by a low sun too: gold on brown asphalt would be mud. */
 const PUDDLE_SKY = 0x8ed4f8;
 
+/** Of the picture for the home screen, which shows it at half that size or a little more. In a quality that makes 50 to 60 KB. */
+const PICTURE = { width: 480, height: 320, quality: 0.75 } as const;
+
 /** Seconds. After a reset of its graphics process a browser gives the context back in one or two. */
 const LONGEST_WITHOUT_CONTEXT = 5;
 
@@ -767,8 +770,8 @@ export class PixiApp {
   }
 
   /** True if one sees through others than in the last frame. */
-  private renderSeeThrough(): boolean {
-    const tile = this.toolTile && this.turn.tile(this.toolTile);
+  private renderSeeThrough(toolTile = this.toolTile): boolean {
+    const tile = toolTile && this.turn.tile(toolTile);
     const points = tile ? pointsToSee(tile, this.pointedAt, this.city) : [];
     const own = tile && (this.city.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
       ?? this.city.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
@@ -950,6 +953,37 @@ export class PixiApp {
   /** Four samples of every pixel of a phone's screen are a lot of memory, and its pixels are small. */
   private smoothFilters(resolution: number): void {
     for (const filter of [this.groundFilter, this.ghostRenderer?.filter]) if (filter) filter.antialias = resolution < 2 ? 'on' : 'off';
+  }
+
+  /**
+   * The middle of the window as a small JPEG, for the home screen, without the marks of the tool in hand and of what is
+   * selected. Null while the map shows an answer and not the city: a data view, low buildings, a reach or what a tool would do.
+   * A refused road or track is no such answer: after a touch its red tiles stay, and they are left out like the other marks.
+   */
+  takePicture(): string | null {
+    const { app, gridContainer, selectionContainer } = this;
+    if (!app || !gridContainer || !selectionContainer || (app.renderer as WebGLRenderer).context.isLost) return null;
+    if (this.wasViewing || this.drawnLow || this.reachRenderer?.tints() || (this.selectionRenderer?.isPreviewing() && !this.selectionRenderer.getDragPreview().muted)) return null;
+    const small = document.createElement('canvas');
+    small.width = PICTURE.width;
+    small.height = PICTURE.height;
+    const context = small.getContext('2d');
+    if (context === null) return null;
+    this.hoverOutline?.render(null, 1);
+    this.selectedOutline?.render(null, 1);
+    // The towers in front of the tool are faded.
+    this.renderSeeThrough(null);
+    gridContainer.visible = selectionContainer.visible = false;
+    // Drawn and copied at once: the browser empties the canvas as soon as it has shown it.
+    app.render();
+    const { width, height } = app.canvas;
+    const scale = Math.min(width / PICTURE.width, height / PICTURE.height);
+    const [w, h] = [PICTURE.width * scale, PICTURE.height * scale];
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(app.canvas, (width - w) / 2, (height - h) / 2, w, h, 0, 0, PICTURE.width, PICTURE.height);
+    // The next frame brings the outlines back by itself.
+    gridContainer.visible = selectionContainer.visible = true;
+    return small.toDataURL('image/jpeg', PICTURE.quality);
   }
 
   /** The city was left while init() still runs, which then draws nothing: ground, light and season are in pictures that all maps share, and by then they can be those of the next city. */

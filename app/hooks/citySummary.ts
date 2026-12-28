@@ -29,7 +29,7 @@ function joined(parts: readonly string[]): string {
   return parts.map((part) => part.replaceAll(' ', '\u00a0')).join('\u00a0· ');
 }
 
-export function citySummary({ number, world, seed, kind, opened }: SavedCity): CitySummary {
+export function citySummary({ number, world, seed, kind, opened }: Omit<SavedCity, 'picture'>): CitySummary {
   if (world === null) {
     return {
       title: `City ${number}`,

@@ -18,7 +18,7 @@ import { feastFor } from '../render/life/feast';
 import { topRange } from '../render/visuals/polygon/zoneLooks';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
-import { getWorld, saveWorld, clearSave, lastVisit, rememberVisit, type CityVisit } from '../core/worldStore';
+import { getWorld, savePicture, saveWorld, clearSave, lastVisit, rememberVisit, type CityVisit } from '../core/worldStore';
 import { PointerHandler } from '../input/PointerHandler';
 import { CameraController } from '../input/CameraController';
 import { ToolManager } from '../input/ToolManager';
@@ -400,6 +400,9 @@ export interface GameSessionCallbacks {
   onMapFailed?: (webGLOff: boolean) => void;
 }
 
+/** At most so often a tab that is hidden takes a picture: who goes to and fro between two tabs should not wait for it. */
+const PICTURE_MS = 30_000;
+
 /** The time of day when the player left the last city. A city this tab has shown goes on from there; any other begins in the morning. */
 let leftAt = START_HOUR;
 
@@ -446,6 +449,7 @@ export class GameSession {
   private selected: TileCoord | null = null;
   private hoverFrame = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pictureTakenAt = -Infinity;
   private lastSyncedMoney: number | null = null;
   private lastSyncedElapsedDays: number | null = null;
   private lastSyncedMilestone: number | null = null;
@@ -673,6 +677,14 @@ export class GameSession {
     if (this.world) saveWorld(this.world);
   }
 
+  /** Keep how the city looks now for the home screen. The city is saved first: a picture must never cost any of it. */
+  takePicture(): void {
+    // Before the loop exists there is no map yet.
+    if (this.gameLoop === null) return;
+    this.pictureTakenAt = performance.now();
+    savePicture(() => this.pixiApp?.takePicture() ?? null);
+  }
+
   /** Leaving must not lose what the save delay still holds. A page that is reloaded or closed never gets to dispose(). */
   private flushSave = (): void => {
     if (this.saveTimer) this.saveNow();
@@ -684,6 +696,7 @@ export class GameSession {
     // Browsers slow a hidden page down or halt it, each in its own way, so nobody could foresee how far the city would get. Not the player's pause: the button and the speed stay.
     if (document.hidden) this.gameLoop?.stop();
     else this.gameLoop?.start();
+    if (document.hidden && performance.now() - this.pictureTakenAt > PICTURE_MS) this.takePicture();
   };
 
   private performDestructiveReset(opts: { seed?: number; kind?: MapKind; clearSaveAfter: boolean; regenerate?: boolean }): void {

@@ -42,7 +42,7 @@ All content in this repository — code, comments, identifiers, JSDoc, commit me
 The game has no production users. No save-format migrations, no legacy storage-key paths, no transitional code arms unless **explicitly requested**.
 
 When a schema/format changes:
-- Bump every storage name in `worldStore` together, so stale saves are never read: `cimulity:save:vN` (City 1), `cimulity:save:vN:2` and up (the other cities), and the index `cimulity:cities:vN`. Up to six old cities then stay behind as unread data; decide in that change whether to delete them.
+- Bump every storage name in `worldStore` together, so stale saves are never read: `cimulity:save:vN` (City 1), `cimulity:save:vN:2` and up (the other cities), and the index `cimulity:cities:vN`. The pictures (`cimulity:picture:N`) have no version: a new city removes the one of its number. Up to six old cities then stay behind as unread data; decide in that change whether to delete them.
 - Reject any non-current save version in `deserializeWorldInto` — the home screen lists a rejected save as damaged and never overwrites it.
 - Remove the previous code path in the same change. No deprecation period, no dual-read arms.
 

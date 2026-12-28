@@ -28,6 +28,8 @@ import type { SpeedMultiplier } from './GameLoop';
 const STORAGE_KEY = 'cimulity:save:v21';
 // What the list shows but no save holds. Cosmetic: a missing or damaged index never hides a city.
 const INDEX_KEY = 'cimulity:cities:v21';
+// The city as it was left, as text of an image. It has no version, as nothing but <img> reads it, and does not begin like the saves, which cityNumbers looks for.
+const PICTURE_KEY = 'cimulity:picture:';
 /** Six normal maps built full (up to 400 KiB each) take half of the 5 MiB the whole origin shares. Of large ones (up to 900 KiB) the sixth may not fit; see saveWorld. */
 export const MAX_CITIES = 6;
 
@@ -77,6 +79,30 @@ function cityKey(city: number): string {
   return city === 1 ? STORAGE_KEY : `${STORAGE_KEY}:${city}`;
 }
 
+/** Writes a save or the index. Of all that is stored only the pictures are made again by themselves, so where storage is full they make room. */
+function write(key: string, text: string): void {
+  try {
+    localStorage.setItem(key, text);
+  } catch {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '');
+    for (const picture of keys.filter((other) => other.startsWith(PICTURE_KEY))) localStorage.removeItem(picture);
+    localStorage.setItem(key, text);
+  }
+}
+
+/** Keeps what `take` makes of the current city for the home screen. Drawing it takes a while, so `take` is called only where the city has a save of this tab. */
+export function savePicture(take: () => string | null): void {
+  const city = store.__cimulityCity ?? 1;
+  if (city === 0 || hasUnsavedPlay() || cityLost()) return;
+  const picture = take();
+  if (picture === null) return;
+  try {
+    localStorage.setItem(PICTURE_KEY + city, picture);
+  } catch {
+    // Storage is full or blocked: an older picture stays, or the home screen shows the map.
+  }
+}
+
 /**
  * Whether the player deleted the city. A tab that plays it can save it once more before it hears of that, so whoever
  * asks also removes such a late save: the city stays deleted, and nothing of it takes up storage.
@@ -84,6 +110,7 @@ function cityKey(city: number): string {
 function isDeleted(city: number): boolean {
   if (readIndex().cities[city]?.deleted !== true) return false;
   localStorage.removeItem(cityKey(city));
+  localStorage.removeItem(PICTURE_KEY + city);
   return true;
 }
 
@@ -405,7 +432,9 @@ export function saveWorld(world: World): boolean {
     let city = store.__cimulityCity ?? 1;
     const isNew = city === 0;
     if (isNew) city = Math.max(readIndex().next, 1 + Math.max(0, ...cityNumbers()));
-    localStorage.setItem(cityKey(city), text);
+    // After a new save version, or without the index, numbers begin again, and an older city can have left a picture.
+    if (isNew) localStorage.removeItem(PICTURE_KEY + city);
+    write(cityKey(city), text);
     store.__cimulitySaved = text;
     setUnsaved(false);
     if (isNew) {
@@ -444,6 +473,8 @@ export interface SavedCity {
   kind: MapKind | null;
   /** When it was last opened, in ms since 1970. */
   opened: number | null;
+  /** What savePicture kept of it, for the `src` of an image. */
+  picture: string | null;
 }
 
 interface CityIndex {
@@ -466,7 +497,7 @@ function updateIndex(change: (index: CityIndex) => void): void {
   try {
     const index = readIndex();
     change(index);
-    localStorage.setItem(INDEX_KEY, JSON.stringify(index));
+    write(INDEX_KEY, JSON.stringify(index));
   } catch {
     // Only the list's seed and date are lost: deleteCity makes room for its mark first.
   }
@@ -519,6 +550,7 @@ export function listCities(): SavedCity[] | null {
           // Before there were kinds, every map was one of lakes.
           kind: !known ? null : kind === undefined ? 'lakes' : isMapKind(kind) ? kind : null,
           opened: Number.isSafeInteger(opened) ? (opened as number) : null,
+          picture: localStorage.getItem(PICTURE_KEY + number),
         };
       })
       .sort((a, b) => (b.opened ?? 0) - (a.opened ?? 0) || b.number - a.number);
@@ -575,6 +607,7 @@ export function deleteCity(city: number): void {
   delete store.__cimulityVisits?.[city];
   try {
     localStorage.removeItem(cityKey(city));
+    localStorage.removeItem(PICTURE_KEY + city);
   } catch {
     // Storage is blocked; the list shows no cities then.
   }

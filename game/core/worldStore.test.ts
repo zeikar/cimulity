@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, watchUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity } from './worldStore';
+import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, watchUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity, savePicture } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -610,6 +610,64 @@ describe('cities', () => {
     expect(saveWorld(getWorld())).toBe(true);
     expect(fakeStorage._data[`${STORAGE_KEY}:2`]).toBe(other);
     expect(listCities()!.find((c) => c.number === 3)).toMatchObject({ seed: 77, kind: 'coast' });
+  });
+});
+
+describe('the picture of a city', () => {
+  const pictures = () => listCities()!.map((c) => [c.number, c.picture]).sort();
+
+  it('belongs to the city that is played, is no city itself, and goes with its city', () => {
+    newCity(1);
+    savePicture(() => 'data:1');
+    newCity(2);
+    expect(pictures()).toEqual([[1, 'data:1'], [2, null]]);
+    savePicture(() => 'data:2');
+    savePicture(() => null); // The map shows no city now.
+    expect(pictures()).toEqual([[1, 'data:1'], [2, 'data:2']]);
+    deleteCity(2);
+    expect(pictures()).toEqual([[1, 'data:1']]);
+    expect(Object.keys(fakeStorage._data).filter((key) => key.includes('picture'))).toEqual(['cimulity:picture:1']);
+  });
+
+  it('is not even drawn for a city without a save, or one that another tab deleted', () => {
+    const take = vi.fn(() => 'data:');
+    newCity(1);
+    deleteCity(1);
+    savePicture(take);
+    const { setItem } = fakeStorage;
+    fakeStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    newCity(2);
+    savePicture(take);
+    fakeStorage.setItem = setItem;
+    expect(take).not.toHaveBeenCalled();
+    expect(Object.keys(fakeStorage._data).filter((key) => key.includes('picture'))).toEqual([]);
+  });
+
+  it('does not pass to a new city that gets the number of an older one', () => {
+    fakeStorage._data['cimulity:picture:1'] = 'data:old';
+    newCity(1);
+    expect(pictures()).toEqual([[1, null]]);
+  });
+
+  it('never costs a save: where storage is full all pictures make room', () => {
+    newCity(1);
+    savePicture(() => 'x'.repeat(50_000));
+    newCity(2);
+    savePicture(() => 'x'.repeat(50_000));
+    const { setItem } = fakeStorage;
+    const used = () => Object.values(fakeStorage._data).join('').length;
+    const limit = used() + 100;
+    fakeStorage.setItem = (key, value) => {
+      if (used() - (fakeStorage._data[key]?.length ?? 0) + value.length > limit) throw new Error('QuotaExceededError');
+      setItem(key, value);
+    };
+    // One that does not fit leaves the older one alone.
+    savePicture(() => 'y'.repeat(60_000));
+    expect(pictures().map(([, picture]) => (picture as string)[0])).toEqual(['x', 'x']);
+
+    expect(newCity(3)).toBe(true);
+    expect(hasUnsavedPlay()).toBe(false);
+    expect(pictures()).toEqual([[1, null], [2, null], [3, null]]);
   });
 });
 

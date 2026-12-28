@@ -114,6 +114,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const seasonCommandRef = useRef<((season: SeasonChoice) => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord, to: TileCoord | null) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
+  const pictureCommandRef = useRef<(() => void) | null>(null);
   /**
    * Toolbar clicks that arrive before GameCanvas populates the command refs
    * are buffered here and drained inside `handleCommandsReady` (which
@@ -292,6 +293,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     // Only on the way out: a player who turns WebGL on and reloads still has the city they started.
     if (mapFailed) discardNewCity();
     onMenu();
+    // Last, so that a picture that fails keeps nobody in the city. The menu reads the cities only once this has run.
+    pictureCommandRef.current?.();
     return true;
   };
   useBack(handleMenu);
@@ -333,6 +336,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandSeasonRef={seasonCommandRef}
         commandShowRef={showCommandRef}
         commandTaxRef={taxCommandRef}
+        commandPictureRef={pictureCommandRef}
         onCommandsReady={handleCommandsReady}
         onSpeedChange={handleSpeedSync}
         onPauseChange={handlePauseSync}
