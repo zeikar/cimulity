@@ -49,6 +49,7 @@ import { NO_CHANGERS, busNetworks, splitBus } from './buses';
 import { railSide } from './changes';
 import type { Buses } from './buses';
 import { splitRiders } from './railway';
+import { remembered } from './remembered';
 import type { Riders } from './riders';
 import { splitSubway } from './subway';
 import { roadNeighbours } from './roadGraph';
@@ -411,6 +412,16 @@ export function budgetHealthScore(money: number, monthlyIncome: number, monthlyU
   return clamp01(BUDGET_W_STOCK * stockScore + BUDGET_W_FLOW * flowScore);
 }
 
+/** What only a look at every tile can tell. */
+const tileCounts = remembered((world) => world.getLandRevision(), (world) => {
+  let dirt = 0, roadUpkeep = 0;
+  for (const { x, y, type } of world.getMap().iterateTiles()) {
+    if (type === TileType.DIRT) dirt++;
+    if (type === TileType.ROAD) roadUpkeep += world.isWater(x, y) ? BRIDGE_UPKEEP : ROAD_UPKEEP;
+  }
+  return { dirt, roadUpkeep };
+});
+
 const NO_RIDERS: Riders = { drivers: [], riders: 0, byStop: new Map() };
 const NO_BUSES: Buses = { ...NO_RIDERS, networks: new Map(), ways: [], changers: NO_CHANGERS };
 
@@ -508,6 +519,11 @@ export class World {
 
   getTerrainRevision(): number {
     return this.terrainRev;
+  }
+
+  /** Rises with every change of the tiles, the ground or the tracks. What is counted from these alone needs no new count before; see remembered.ts. */
+  getLandRevision(): number {
+    return this.map.revision + this.terrainRev + this.rails.revision;
   }
 
   /**
@@ -1096,11 +1112,7 @@ export class World {
 
   /** Count DIRT tiles currently on the map. */
   countDirt(): number {
-    let count = 0;
-    for (const tile of this.map.iterateTiles()) {
-      if (tile.type === TileType.DIRT) count++;
-    }
-    return count;
+    return tileCounts(this).dirt;
   }
 
   /**
@@ -1244,11 +1256,8 @@ export class World {
     for (const structure of this.structures.iterStructures()) {
       sum += structureUpkeep(structure.type);
     }
-    for (const tile of this.map.iterateTiles()) {
-      if (tile.type === TileType.ROAD) sum += this.isWater(tile.x, tile.y) ? BRIDGE_UPKEEP : ROAD_UPKEEP;
-    }
     for (const building of this.map.getBuildings().iterBuildings()) sum += buildingUpkeep(building);
-    return sum + this.rails.count() * RAIL_UPKEEP + this.busStops.count() * BUS_STOP_UPKEEP + this.entrances.count() * SUBWAY_UPKEEP;
+    return sum + tileCounts(this).roadUpkeep + this.rails.count() * RAIL_UPKEEP + this.busStops.count() * BUS_STOP_UPKEEP + this.entrances.count() * SUBWAY_UPKEEP;
   }
 
   /**

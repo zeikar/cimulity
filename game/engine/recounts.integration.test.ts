@@ -1,10 +1,17 @@
-/** The simulation recounts power, water, services, traffic and land value only when something marked them as changed. Whoever forgets to mark an input makes this test fail. */
+/**
+ * The simulation recounts power, water, services, traffic and land value only when something marked them as changed, and the
+ * panels remember what takes a look at the whole map (see remembered.ts). Whoever forgets an input makes this test fail.
+ */
 
 import { describe, expect, it } from 'vitest';
-import { serializeWorld } from '../core/mapSerialization';
+import { deserializeWorldInto, serializeWorld } from '../core/mapSerialization';
 import { METROPOLIS } from '../core/milestones';
+import { nextSteps } from '../core/nextStep';
 import { createRng } from '../core/prng';
+import { structureFootprintSize } from '../core/StructureMap';
+import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
+import { footprintCells } from '../core/zoneGrowth';
 import { Tool } from '../tools';
 import { executeDrag } from './CommandDispatcher';
 import { tickUpdate } from './GameSession';
@@ -63,6 +70,12 @@ const seenOf = (world: World): string => serializeWorld(world) + world.getLandVa
 
 /** What the panels show, and who gets on and off where. */
 const shownOf = (world: World): string => JSON.stringify([tickUpdate(world), ...[world.getRiders(), world.getSubwayRiders(), world.getBuses()].map(({ byStop }) => [...byStop]), changesOf(world)]);
+/** The same town without anything remembered. */
+function loaded(world: World): World {
+  const other = new World(SIZE, SIZE, { regenerate: false });
+  if (!deserializeWorldInto(other, serializeWorld(world))) throw new Error('the save is refused');
+  return other;
+}
 const changesOf = (world: World) => [...world.getBuses().changers.atStop];
 
 describe('World.tick() recounts what is marked as changed', () => {
@@ -106,6 +119,9 @@ describe('World.tick() recounts what is marked as changed', () => {
       marked.tick();
       recounted.tick();
       if (seenOf(marked) !== seenOf(recounted)) throw new Error(`the towns differ from day ${day} on`);
+      // Here already, so that the panels have something to remember when the player acts on the next days.
+      const shown = tickUpdate(marked);
+      if (day % 2 === 0) expect(shown, `the panels on day ${day}`).toEqual(tickUpdate(loaded(marked)));
       if (day % 10 > 0) continue;
       if (shownOf(marked) !== shownOf(recounted)) throw new Error(`the panels differ on day ${day}`);
       changes.add(JSON.stringify(changesOf(marked)));
@@ -114,4 +130,34 @@ describe('World.tick() recounts what is marked as changed', () => {
     expect(done).toBeGreaterThan(25);
     if (hasLines) expect(changes.size).toBeGreaterThan(5);
   }, 180_000);
+});
+
+describe('the next step of a Settlement', () => {
+  it('is another after each change of the tiles, the plants, the power, the buildings or the demand', () => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    const seen: string[] = [];
+    const after = (change: () => void) => {
+      change();
+      const { nextSteps: shown } = tickUpdate(world);
+      expect(shown).toEqual(nextSteps(world));
+      seen.push(shown.map(({ what, types }) => `${what} ${types.join(' ')}`).join());
+    };
+    // Straight into the maps, so that each of them changes alone and nothing else is marked.
+    const plant = { x: 5, y: 2, ...structureFootprintSize('power_plant') }, home = { x: 5, y: 5 }, shop = { x: 7, y: 5 };
+    after(() => { executeDrag(Tool.ZONE_RESIDENTIAL, home, home, world); });
+    after(() => { for (let x = 3; x <= 9; x++) world.getMap().setTile(x, 4, createTile(x, 4, TileType.ROAD)); });
+    after(() => { world.getStructureMap().addStructure({ type: 'power_plant', anchor: { x: plant.x, y: plant.y }, footprint: footprintCells(plant) }); });
+    after(() => world.recomputePower());
+    const buildings = world.getMap().getBuildings();
+    const add = (type: 'residential' | 'commercial', anchor: TileCoord) => buildings.addBuilding({ type, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', footprint: [anchor], anchor, structureRect: { ...anchor, w: 1, h: 1 } })!;
+    after(() => { add('residential', home); world.markLaborDirty(); });
+    const work = add('commercial', shop);
+    after(() => world.markLaborDirty());
+    // It grows where it stands, and looks for more people than there are.
+    after(() => { work.level = 5; world.markLaborDirty(); });
+    expect(seen).toEqual([
+      'road residential', 'plant residential', 'join residential', 'wait residential',
+      'zone commercial industrial', 'zone residential commercial industrial', 'zone residential',
+    ]);
+  });
 });

@@ -6,6 +6,7 @@
  * way as wide to the edge of the map, because ships come from elsewhere: a lake in the middle of the land gets none.
  */
 
+import { remembered } from './remembered';
 import { ORTHOGONAL, touchesRoad } from './roadGraph';
 import { isHarbour, structureFootprintSize } from './StructureMap';
 import type { HarbourType, Structure, Way } from './StructureMap';
@@ -56,8 +57,8 @@ export const basinOf = (anchor: Cell, way: Way): Cell => rowOf(anchor, way, BASI
 
 export const wayOf = ({ way }: Pick<Structure, 'way'>): Way => way ?? WAYS[0];
 
-/** For every tile how many steps a ship is from the edge of the map; -1 where none can come from there. */
-export function seaLanes(world: World): Int32Array {
+/** For every tile how many steps a ship is from the edge of the map; -1 where none can come from there. Everybody gets the same array, so nobody may write to it. */
+export const seaLanes = remembered((world) => world.getLandRevision(), (world): Int32Array => {
   const width = world.getMap().getWidth(), height = world.getMap().getHeight();
   const steps = new Int32Array(width * height).fill(-1);
   let layer: Cell[] = [];
@@ -74,7 +75,7 @@ export function seaLanes(world: World): Int32Array {
     layer = next;
   }
   return steps;
-}
+});
 
 const isLane = (world: World, { x, y }: Cell, lanes: Int32Array): boolean => world.getMap().getTile(x, y) !== null && lanes[y * world.getMap().getWidth() + x] >= 0;
 

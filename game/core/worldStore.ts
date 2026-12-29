@@ -141,7 +141,7 @@ function readSave(city = store.__cimulityCity ?? 1): string | null {
  *   World: getMoney, trySpend, setMoney, getDate, getElapsedDays, setElapsedDays,
  *          getMap, getLandValue, markLandValueDirty, recomputeLandValueIfDirty,
  *          recomputeLandValue, getHappiness, getHappinessParts, getTerrain, installTerrain, getTerrainRevision,
- *          isWater, isBridge, canBuildAt, canBuildRoadAt, regenerateTerrain,
+ *          getLandRevision, isWater, isBridge, canBuildAt, canBuildRoadAt, regenerateTerrain,
  *          getDemand, markDemandDirty,
  *          getPowerMap, markPowerDirty, recomputePowerIfDirty, recomputePower,
  *          getWaterMap, markWaterDirty, recomputeWaterIfDirty, recomputeWater,
@@ -196,6 +196,8 @@ function hasCurrentWorldApi(world: World): boolean {
   if (typeof world.getBusStops !== 'function') return false;
   // Subway API: likewise.
   if (typeof world.getEntrances !== 'function') return false;
+  // Revisions of the maps: likewise.
+  if (typeof world.getLandRevision !== 'function') return false;
   // GameMap (added in Task 10): atomic tile/building reconcile + buildings access.
   if (typeof world.getMap !== 'function') return false;
   const map = world.getMap();

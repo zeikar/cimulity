@@ -11,6 +11,7 @@ export class GameMap {
   private readonly height: number;
   private readonly tiles: Tile[];
   private readonly buildingMap: BuildingMap;
+  private changes = 0;
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -24,6 +25,11 @@ export class GameMap {
         this.tiles[y * width + x] = createTile(x, y);
       }
     }
+  }
+
+  /** Rises with every tile that is written; the buildings have a revision of their own. */
+  get revision(): number {
+    return this.changes;
   }
 
   /**
@@ -54,6 +60,7 @@ export class GameMap {
     // For MVP-0, mutations are acceptable since no history needed
     // For MVP-1+, implement immutable updates
     this.tiles[y * this.width + x] = tile;
+    this.changes++;
     return true;
   }
 
@@ -87,6 +94,7 @@ export class GameMap {
     }
 
     this.tiles[y * this.width + x] = tile;
+    this.changes++;
     return { changed: true, removedBuilding, cutBuilding };
   }
 
@@ -99,6 +107,7 @@ export class GameMap {
         this.tiles[y * this.width + x] = createTile(x, y);
       }
     }
+    this.changes++;
     this.buildingMap.clear();
   }
 

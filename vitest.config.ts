@@ -42,6 +42,7 @@ export default defineConfig({
         'game/core/milestones.ts',
         'game/core/landmarks.ts',
         'game/core/nextStep.ts',
+        'game/core/remembered.ts',
         'game/core/growthBlockers.ts',
         'game/core/migrationPace.ts',
         'game/core/downtown.ts',

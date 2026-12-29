@@ -94,6 +94,7 @@ export class StructureMap {
   private structures: Map<number, Structure>;
   private tileOwner: Int32Array;
   private nextId: number;
+  private changes = 0;
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -101,6 +102,11 @@ export class StructureMap {
     this.structures = new Map();
     this.tileOwner = new Int32Array(width * height).fill(-1);
     this.nextId = 0;
+  }
+
+  /** Rises when a structure comes or goes. */
+  get revision(): number {
+    return this.changes;
   }
 
   private isInBounds(x: number, y: number): boolean {
@@ -166,6 +172,7 @@ export class StructureMap {
       this.tileOwner[c.y * this.width + c.x] = id;
     }
     this.structures.set(id, structure);
+    this.changes++;
     return structure;
   }
 
@@ -191,6 +198,7 @@ export class StructureMap {
       this.tileOwner[c.y * this.width + c.x] = s.id;
     }
     this.structures.set(s.id, s);
+    this.changes++;
     this.nextId = Math.max(this.nextId, s.id + 1);
     return true;
   }
@@ -202,6 +210,7 @@ export class StructureMap {
       this.tileOwner[c.y * this.width + c.x] = -1;
     }
     this.structures.delete(id);
+    this.changes++;
     return true;
   }
 
@@ -231,6 +240,7 @@ export class StructureMap {
 
   clear(): void {
     this.structures.clear();
+    this.changes++;
     this.tileOwner.fill(-1);
     this.nextId = 0;
   }

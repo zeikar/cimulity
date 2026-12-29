@@ -24,11 +24,17 @@ export class PowerMap {
   private readonly width: number;
   private readonly height: number;
   private readonly powered: Uint8Array;
+  private changes = 0;
 
   constructor(width: number, height: number) {
     this.width = width;
     this.height = height;
     this.powered = new Uint8Array(width * height);
+  }
+
+  /** Rises with every recount. */
+  get revision(): number {
+    return this.changes;
   }
 
   recompute(map: GameMap, structures: StructureMap): void {
@@ -39,6 +45,7 @@ export class PowerMap {
       (s) => isPowerPlant(s.type),
     );
     this.powered.set(reachable);
+    this.changes++;
   }
 
   isPowered(x: number, y: number): boolean {
@@ -48,6 +55,7 @@ export class PowerMap {
 
   clear(): void {
     this.powered.fill(0);
+    this.changes++;
   }
 
   getRaw(): Uint8Array {

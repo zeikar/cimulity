@@ -48,7 +48,8 @@ import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { isSkyscraper } from '../core/Building';
 import { CITY, METROPOLIS, missingForGrowth, missingForNext, offRoad } from '../core/milestones';
-import { littleLand, nextSteps } from '../core/nextStep';
+import { littleLand, nextSteps, wantedTypes } from '../core/nextStep';
+import { remembered } from '../core/remembered';
 import { unserved } from '../core/growthBlockers';
 import type { Unserved } from '../core/growthBlockers';
 import { NONE_HELD, landHeld } from '../core/landHeld';
@@ -286,20 +287,23 @@ export interface TickUpdate {
   landHeld: LandHeld;
 }
 
-/** The last count of each city, and when it was made. */
-const heldLands = new WeakMap<World, { at: string; held: LandHeld }>();
-
 /** Buildings change with each growth pass only, and it takes milliseconds in a large city. An action of the player changes the money too, which a park costs. */
-function landHeldNow(world: World): LandHeld {
-  if (world.getMilestone() < CITY) return NONE_HELD;
-  const at = `${Math.floor(world.getTick() / ZONE_GROWTH_INTERVAL)}/${world.getMoney()}`;
-  const last = heldLands.get(world);
-  if (last?.at === at) return last.held;
+const landHeldNow = remembered<LandHeld>(
+  (world) => `${Math.floor(world.getTick() / ZONE_GROWTH_INTERVAL)}/${world.getMoney()}`,
   // Without the money for any, each tile that helps would be planned in vain.
-  const held = landHeld(world, (tile) => world.getMoney() >= PARK_COST && planAction(Tool.PARK, tile, tile, world).reason === null);
-  heldLands.set(world, { at, held });
-  return held;
-}
+  (world) => landHeld(world, (tile) => world.getMoney() >= PARK_COST && planAction(Tool.PARK, tile, tile, world).reason === null),
+);
+
+/** What lies on the map and who has power decide it, and in a Settlement the demand too. How far a building has grown does not. */
+const nextStepsNow = remembered<readonly NextStep[]>(
+  (world) => [
+    world.getLandRevision(), world.getMap().getBuildings().revision, world.getStructureMap().revision, world.getPowerMap().revision,
+    world.getMilestone() === 0 && wantedTypes(world.getDemand()),
+  ].join(),
+  nextSteps,
+);
+
+const littleLandNow = remembered((world) => world.getLandRevision(), littleLand);
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
 function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved' | 'landHeld'> {
@@ -327,12 +331,12 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     busStops: world?.getBusStops().count() ?? 0,
     monthlyFares,
     monthlyVisitorIncome,
-    // Not asked for again, because that would look for the way of the ships twice.
+    // Not asked for again, because that would count both twice.
     monthlyFees: monthlyFares + monthlyVisitorIncome,
-    nextSteps: world ? nextSteps(world) : [],
-    littleLand: world !== null && littleLand(world),
+    nextSteps: world ? nextStepsNow(world) : [],
+    littleLand: world !== null && littleLandNow(world),
     unserved: world ? unserved(world) : { lacking: 0, total: 0 },
-    landHeld: world ? landHeldNow(world) : NONE_HELD,
+    landHeld: world && milestone >= CITY ? landHeldNow(world) : NONE_HELD,
   };
 }
 

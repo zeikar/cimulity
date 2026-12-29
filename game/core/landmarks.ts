@@ -28,7 +28,15 @@ export interface LandmarkProgress {
 export const NO_LANDMARK_PROGRESS: LandmarkProgress = { skyscraperJobs: 0, parkResidents: 0 };
 
 export function landmarkProgress(map: GameMap, structures: Structures): LandmarkProgress {
-  const parks = [...structures.iterStructures()].filter(({ type }) => type === 'park');
+  // Every park marks its tiles first: a large city has hundreds of parks and of homes, and to compare each with each takes longer.
+  const width = map.getWidth(), height = map.getHeight();
+  const nearPark = new Uint8Array(width * height);
+  for (const { type, anchor: { x, y } } of structures.iterStructures()) {
+    if (type !== 'park') continue;
+    for (let row = Math.max(0, y - PARK_RADIUS); row <= Math.min(height - 1, y + PARK_RADIUS); row++) {
+      nearPark.fill(1, row * width + Math.max(0, x - PARK_RADIUS), row * width + Math.min(width, x + PARK_RADIUS + 1));
+    }
+  }
   let skyscraperJobs = 0;
   let parkResidents = 0;
   for (const building of map.getBuildings().iterBuildings()) {
@@ -36,7 +44,7 @@ export function landmarkProgress(map: GameMap, structures: Structures): Landmark
     if (isSkyscraper(building)) skyscraperJobs += buildingCapacity(building);
     if (building.type !== 'residential') continue;
     const { x, y } = doorOf(building);
-    if (parks.some(({ anchor }) => Math.max(Math.abs(anchor.x - x), Math.abs(anchor.y - y)) <= PARK_RADIUS)) parkResidents += buildingCapacity(building);
+    if (nearPark[y * width + x] === 1) parkResidents += buildingCapacity(building);
   }
   return { skyscraperJobs, parkResidents };
 }

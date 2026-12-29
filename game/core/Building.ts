@@ -48,6 +48,7 @@ export class BuildingMap {
   private buildings: Map<number, Building>;
   private tileOwner: Int32Array;
   private nextId: number;
+  private changes = 0;
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -55,6 +56,11 @@ export class BuildingMap {
     this.buildings = new Map();
     this.tileOwner = new Int32Array(width * height).fill(-1);
     this.nextId = 0;
+  }
+
+  /** Rises when a building comes or goes or gets another lot, but not when one grows where it stands or is abandoned. */
+  get revision(): number {
+    return this.changes;
   }
 
   private isInBounds(x: number, y: number): boolean {
@@ -116,6 +122,7 @@ export class BuildingMap {
       this.tileOwner[c.y * this.width + c.x] = id;
     }
     this.buildings.set(id, building);
+    this.changes++;
     return building;
   }
 
@@ -137,6 +144,7 @@ export class BuildingMap {
       this.tileOwner[c.y * this.width + c.x] = b.id;
     }
     this.buildings.set(b.id, b);
+    this.changes++;
     this.nextId = Math.max(this.nextId, b.id + 1);
     return true;
   }
@@ -148,6 +156,7 @@ export class BuildingMap {
       this.tileOwner[c.y * this.width + c.x] = -1;
     }
     this.buildings.delete(id);
+    this.changes++;
     return true;
   }
 
@@ -159,6 +168,7 @@ export class BuildingMap {
     building.footprint = footprint;
     building.anchor = { x: lot.x, y: lot.y };
     for (const c of footprint) this.tileOwner[c.y * this.width + c.x] = building.id;
+    this.changes++;
   }
 
   getBuildingAt(x: number, y: number): Building | null {
@@ -187,6 +197,7 @@ export class BuildingMap {
 
   clear(): void {
     this.buildings.clear();
+    this.changes++;
     this.tileOwner.fill(-1);
     this.nextId = 0;
   }

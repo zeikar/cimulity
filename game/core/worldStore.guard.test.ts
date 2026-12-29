@@ -103,6 +103,7 @@ function makeFullApiStub() {
     getRails: () => null,
     getBusStops: () => null,
     getEntrances: () => null,
+    getLandRevision: () => 0,
     getMap: () => ({
       getBuildings: () => ({
         getBuildingAt: () => null,
