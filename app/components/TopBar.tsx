@@ -69,7 +69,7 @@ export function TopBar({ sim, tier, netFlow, paused, speedMultiplier, muted, pan
     </button>
   );
   return (
-    <header className="pointer-events-auto flex h-24 shrink-0 flex-wrap content-center items-center justify-between sheet gap-x-2.5 px-1.5 max-[21.25rem]:gap-x-2 sm:h-12 sm:flex-nowrap sm:gap-x-1.5 min-[48rem]:gap-x-2.5 min-[48rem]:px-2 min-[55rem]:gap-x-5">
+    <header className="pointer-events-auto flex min-h-24 shrink-0 flex-wrap content-center items-center justify-between sheet gap-x-2.5 px-1.5 max-[21.25rem]:gap-x-2 max-[18rem]:gap-x-1 sm:h-12 sm:min-h-0 sm:flex-nowrap sm:gap-x-1.5 min-[48rem]:gap-x-2.5 min-[48rem]:px-2 min-[55rem]:gap-x-5">
       <Figure label="Population" glyph="people" value={formatNumber(sim.population)} below={tier} className="order-1 flex" />
       <Figure
         label="Money"
