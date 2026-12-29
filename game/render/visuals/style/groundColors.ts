@@ -55,6 +55,8 @@ export const POPLAR = { light: 0x79ad55, shade: 0x4f8543, glow: 0x9bc873, line: 
 export const WILLOW = { light: 0xa2c650, shade: 0x6c9238, glow: 0xc9e07c, line: 0x48692a } as const;
 export const SAND = { base: 0xf2dfa9, light: 0xf9ebc8, dark: 0xe5cd98 } as const;
 export const ROCK = { base: 0xc2b9b8, light: 0xd3cbc8, dark: 0xaca2a4 } as const;
+/** The side of a ledge of rock in the shade and in the sun, the line round it and the edge that catches the light. */
+export const LEDGE = { shade: 0x877d86, sun: 0xa89ea0, line: 0x6b6269, lip: 0xe2dbd6 } as const;
 export const DIRT = { base: 0xcfa87e, light: 0xdbb890, dark: 0xbc9268 } as const;
 
 export const ROAD = { asphalt: 0xaa9585, mark: 0xfbf3e3, kerb: 0xd6bd9e } as const;

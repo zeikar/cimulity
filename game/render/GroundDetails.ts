@@ -12,7 +12,7 @@ import { clamp01 } from './life/quadWriter';
 import { boundsKey, iterateVisibleTiles, type TileBounds } from './viewportCulling';
 import { groundPaint } from './visuals/polygon/lightPicture';
 import { layMeadows, meadowPlants, type MeadowPlant } from './meadows';
-import { isShore, rockParts, type VertexHeight } from './visuals/polygon/shoreLine';
+import { hasRock, isShore, type VertexHeight } from './visuals/polygon/shoreLine';
 import { slopeTufts } from './visuals/polygon/slopeShade';
 import { MEADOW, TUFT } from './visuals/style/groundColors';
 
@@ -101,7 +101,7 @@ export class GroundDetails {
     const [tufts, plants] = [new Map<number, number[][]>(), new Map<number, number[][]>()];
     for (const { x, y } of open) {
       const height: VertexHeight = (dx, dy) => heightAt(x + dx, y + dy);
-      if (world.isWater(x, y) || isShore(height) || rockParts(height).length > 0) continue;
+      if (world.isWater(x, y) || isShore(height) || hasRock(height)) continue;
       const core = turn.coreTile({ x, y });
       const stand = (shapes: Map<number, number[][]>, { at: [coreU, coreV], color, shape, scale }: MeadowPlant) => {
         const point = turn.point({ x: core.x + coreU, y: core.y + coreV });

@@ -3,6 +3,7 @@ import { MAX_ELEVATION, Terrain } from '../core/Terrain';
 import { projectTileCornerScreen } from './IsoTransform';
 import { EDGE_LAYERS, edgeFaces, edgeQuads, type EdgeLayer } from './mapEdge';
 
+const ROCK_LAYERS: readonly EdgeLayer[] = ['rock', 'rockLine'];
 const WIDTH = 6;
 const HEIGHT = 4;
 
@@ -72,7 +73,11 @@ describe('edgeQuads', () => {
   const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
 
   it('has all layers on both sides, the same again for the same land', () => {
-    for (const layer of EDGE_LAYERS) for (const side of ['south', 'east'] as const) expect(sides[side][layer].length, `${side} ${layer}`).toBeGreaterThan(0);
+    for (const layer of EDGE_LAYERS) for (const side of ['south', 'east'] as const) {
+      // Rock is only at the left end.
+      if (side === 'east' && ROCK_LAYERS.includes(layer)) expect(sides[side][layer]).toEqual([]);
+      else expect(sides[side][layer].length, `${side} ${layer}`).toBeGreaterThan(0);
+    }
     expect(edgeQuads(edgeFaces(terrain))).toEqual(sides);
   });
 
@@ -106,6 +111,21 @@ describe('edgeQuads', () => {
     const [left, right] = [projectTileCornerScreen({ x: 30, y: size }, 'top', 0).x, projectTileCornerScreen({ x: 40, y: size }, 'top', 0).x];
     const rocky = projectTileCornerScreen({ x: 3, y: size }, 'top', 0).x;
     for (const { x } of upper('grass')) expect((x > left && x < right) || x < rocky).toBe(false);
+  });
+
+  it('has rock on top of the earth where the land is so high, as thick as a ledge, with a line below it', () => {
+    const [rock, line] = [lower('rock'), lower('rockLine')];
+    const thick = rock.map(below);
+    expect(Math.max(...thick)).toBeGreaterThan(8);
+    expect(Math.max(...thick)).toBeLessThan(12);
+    rock.forEach(({ x, y }, i) => {
+      const under = line[i].y - y;
+      expect(line[i].x).toBe(x);
+      if (thick[i] > 0.1) expect(under).toBeGreaterThan(1);
+    });
+    // The land falls from 6 steps to 2 between the corners 3 and 4 of the south edge.
+    const end = projectTileCornerScreen({ x: 3.4, y: size }, 'top', 0).x;
+    for (const quad of both('rock')) for (const { x } of quad) expect(x).toBeLessThan(end + 5);
   });
 
   it('has sand under all water, whose bed rises to the beach at both ends', () => {

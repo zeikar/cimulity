@@ -131,6 +131,11 @@ const GROUNDS = {
   rock: ground(6, ROCK.base, 16, ({ next, at }) => [
     ...many(10, (i) => patch(next, ...at(), 34 + next() * 50, i % 2 ? ROCK.light : ROCK.dark, i % 2 ? 0.5 : 0.28)),
     ...many(25, (i) => patch(next, ...at(), 3 + next() * 5, i % 2 ? ROCK.light : ROCK.dark, 0.8)),
+    // Thin snow, more of it in some places than in others.
+    ...(SNOW ? many(14, () => {
+      const [[x, y], r, seed] = [at(), 50 + next() * 60, Math.floor(next() * 1e6)];
+      return [1, 0.86].map((size) => patch(random(seed), x, y, r * size, SNOW.light, 0.24, 11, 0.55));
+    }) : []),
   ]),
   dirt: ground(6, DIRT.base, 17, ({ next, at }) => [
     ...many(9, (i) => patch(next, ...at(), 34 + next() * 50, i % 2 ? DIRT.light : DIRT.dark, i % 2 ? 0.45 : 0.22)),

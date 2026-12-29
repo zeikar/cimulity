@@ -72,8 +72,9 @@ describe('looks of the seasons', () => {
     const channels = (color: number) => [color >> 16, (color >> 8) & 255, color & 255];
     const [before, after] = [night, snowy].map(({ ground, water }) => channels(times(ground, water)));
     after.forEach((c, i) => expect(Math.abs(c - before[i])).toBeLessThanOrEqual(1));
-    // Rock needs less of its own light then to stay grey.
-    expect(snowy.rock).toBe(mixColor(night.rock, 0xffffff, 1 / 3));
+    // Rock needs less of its own light then to stay grey, and least at night.
+    expect(snowy.rock).toBe(mixColor(night.rock, 0xffffff, 1 / 3 + 0.15));
+    expect(onSnow(daylightAt(19.3), 1).rock).toBe(mixColor(daylightAt(19.3).rock, 0xffffff, 1 / 3));
     expect(snowy.rock).not.toBe(night.rock);
   });
 

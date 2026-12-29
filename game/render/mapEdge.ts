@@ -44,7 +44,7 @@ export function edgeFaces(terrain: TerrainView): EdgeFace[] {
 }
 
 /** What the cut is drawn with, from the first to the last. */
-export const EDGE_LAYERS = ['earth', 'lower', 'lowest', 'root', 'stoneLine', 'stone', 'stoneLight', 'line', 'soil', 'grass', 'sand', 'water'] as const;
+export const EDGE_LAYERS = ['earth', 'lower', 'lowest', 'root', 'stoneLine', 'stone', 'stoneLight', 'line', 'rockLine', 'rock', 'soil', 'grass', 'sand', 'water'] as const;
 export type EdgeLayer = (typeof EDGE_LAYERS)[number];
 
 /** Of the upper edges of the two deeper layers: px above the lower edge, how much more for each px that the land is higher, and how far up and down they wave. */
@@ -52,6 +52,8 @@ const LAYERS = { lower: { up: 21, more: 0.3, wave: 4, size: 1.9 }, lowest: { up:
 const FLOOR = { wave: 2.4, size: 1.1, line: 1.5 } as const;
 /** Grass hangs over the edge in so many tufts a tile, by `least` px and up to `more`, and `shade` px of dark soil show below it. */
 const GRASS = { tufts: 2, least: 2, more: 6.5, shade: 2.2 } as const;
+/** Px of rock on top of the earth, as thick as a ledge is high, and of the line below it. */
+const ROCK = { thick: 9, line: 1.4 } as const;
 /** Thickness of the sand under water and at the foot of a beach, and how many steps of land it reaches up to. */
 const SAND = { thick: 4.5, to: 0.55 } as const;
 /** One in so many tiles has them. */
@@ -112,6 +114,11 @@ export function edgeQuads(faces: readonly EdgeFace[], first = 0): Record<EdgeFac
       band(layer, PIECES, (place, u) => floor(place, u) - up - more * place.high - by * wave(i + u, size, 3 + n), floor);
     });
     band('line', PIECES, (place, u) => floor(place, u) - FLOOR.line, floor);
+
+    const rock = ({ high }: Place, u: number) => (ROCK.thick + 1.5 * wave(i + u, 0.7, 16)) * ramp(ROCK_MIN_HEIGHT, ROCK_MIN_HEIGHT + 0.25, high / ELEVATION_HEIGHT);
+    if (Math.max(at(0).high, at(1).high) > ROCK_MIN_HEIGHT * ELEVATION_HEIGHT) for (const [layer, more] of [['rockLine', ROCK.line], ['rock', 0]] as const) {
+      band(layer, 2 * PIECES, ({ y }) => y, (place, u) => place.y + rock(place, u) + (rock(place, u) > 0 ? more : 0));
+    }
 
     // Rock and sand have no turf.
     const grown = ({ high }: Place) => ramp(0.45, 0.9, high / ELEVATION_HEIGHT) * (1 - ramp(ROCK_MIN_HEIGHT - 0.2, ROCK_MIN_HEIGHT + 0.3, high / ELEVATION_HEIGHT));

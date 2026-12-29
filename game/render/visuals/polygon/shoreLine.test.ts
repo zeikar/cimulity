@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TilePoint } from '../../roadSurface';
 import { Turn, type Direction } from '../../turn';
-import { isShore, rockParts, shoreParts, type VertexHeight } from './shoreLine';
+import { aboveRock, hasRock, isShore, ledgesOf, shoreParts, type LedgeParts, type VertexHeight } from './shoreLine';
 
 /** A lake of 3 by 3 water tiles in flat land; its corners are at 0. */
 const lake: VertexHeight = (x, y) => (x >= 4 && x <= 7 && y >= 4 && y <= 7 ? 0 : 1);
@@ -61,12 +61,78 @@ describe('shoreParts', () => {
   });
 });
 
-describe('rockParts', () => {
-  it('covers high ground and leaves low ground alone', () => {
-    expect(rockParts(() => 3)).toEqual([]);
-    expect(area(rockParts(() => 6))).toBeCloseTo(1, 6);
-    const part = area(rockParts((x) => (x > 0 ? 5 : 4)));
-    expect(part).toBeGreaterThan(0.1);
-    expect(part).toBeLessThan(0.9);
+describe('ledgesOf', () => {
+  const PARTS = ['shadow', 'line', 'side', 'sunny', 'lip', 'top'] as const satisfies readonly (keyof LedgeParts)[];
+  /** Rock of 4 by 4 tiles, one step above the land, with 2 by 2 tiles in its middle one step higher. */
+  const hill: VertexHeight = (x, y) => 4 + [[4, 8], [5, 7]].filter(([a, b]) => x >= a && x <= b && y >= a && y <= b).length;
+  const at = (x: number, y: number) => ledgesOf(from(hill, x, y));
+
+  it('leaves low ground alone, and draws only the top of level rock', () => {
+    expect(ledgesOf(() => 3)).toEqual([]);
+    expect(ledgesOf(() => 4)).toEqual([]);
+    for (const height of [5, 6, 8]) {
+      const ledges = ledgesOf(() => height);
+      expect(ledges).toHaveLength(1);
+      expect(area(ledges[0].top)).toBeCloseTo(1, 6);
+      expect([...ledges[0].line, ...ledges[0].side, ...ledges[0].shadow]).toEqual([]);
+    }
+  });
+
+  it('covers a part of the tile at an edge, so that the edge can be round', () => {
+    const [{ line }] = ledgesOf((x) => (x > 0 ? 5 : 4));
+    expect(area(line)).toBeGreaterThan(0.1);
+    expect(area(line)).toBeLessThan(0.9);
+  });
+
+  it('tells rock on a tile from rock that is only near by', () => {
+    // From the west: far from the rock, right beside it, its edge and its level part.
+    expect([1, 2, 3, 4, 5].map((x) => hasRock(from(hill, x, 6)))).toEqual([false, false, true, true, true]);
+    expect(ledgesOf(from(hill, 2, 6))).not.toEqual([]);
+  });
+
+  it('shows a side as high all along the edges that face the viewer, the one to the right in the sun, and only a line along the others', () => {
+    /** Of the rock on a tile, how much is side, and how much of that lies in the sun. */
+    const shares = (height: VertexHeight) => {
+      const [{ line, side, sunny, lip }] = ledgesOf(height);
+      const seen = area(side) - area(lip);
+      return { rim: area(line) - area(side), seen, sun: area(sunny) > 0 ? 1 : 0 };
+    };
+    const [east, south, west, north] = [(x: number) => (x < 1 ? 5 : 4), (_: number, y: number) => (y < 1 ? 5 : 4), (x: number) => (x > 0 ? 5 : 4), (_: number, y: number) => (y > 0 ? 5 : 4)].map(shares);
+    // On the screen the east side of a tile is the right one, and the south side the left one.
+    expect(east.seen + east.rim).toBeCloseTo(0.28, 2);
+    expect(south.seen).toBeCloseTo(east.seen, 6);
+    expect([east.sun, south.sun]).toEqual([1, 0]);
+    for (const { seen, rim } of [west, north]) {
+      expect(seen).toBeLessThan(0.01);
+      expect(rim).toBeGreaterThan(0.02);
+    }
+  });
+
+  it('is a stair, one ledge on the other, and stays within the rock and its tile', () => {
+    const edges = (x: number) => at(x, 6).filter(({ line, top }) => line.length + top.length > 0).map(({ line, top }) => [line.length > 0, area(top) > 0.99]);
+    // From the west: the lower edge, the upper one on the level rock before it, and the level rock on top.
+    expect([3, 4, 5].map(edges)).toEqual([[[true, false]], [[false, true], [true, false]], [[false, true]]]);
+    for (let y = 2; y < 10; y++) for (let x = 2; x < 10; x++) for (const { shadow, line, side, sunny, lip, top } of at(x, y)) {
+      if (area(top) < 0.99) for (const [inner, outer] of [[side, line], [sunny, side], [lip, side], [top, lip]]) expect(area(inner)).toBeLessThanOrEqual(area(outer) + 1e-6);
+      for (const [u, v] of [shadow, line, side, sunny, lip, top].flat(2)) expect(Math.min(u, v, 1 - u, 1 - v)).toBeGreaterThan(-1e-9);
+    }
+  });
+
+  it('meets the next tile at the same places', () => {
+    const inside = (values: number[]) => values.filter((v) => v > 0.001 && v < 0.999);
+    let met = 0;
+    for (let y = 2; y < 10; y++) for (let x = 2; x < 9; x++) for (const part of PARTS) {
+      // A tile that is all top leaves out what lies below it.
+      const [here, next] = [at(x, y), at(x + 1, y)].map((ledges) => ledges.flatMap((ledge) => ledge[part]));
+      const [a, b] = [inside(onSide(here, 1)), inside(onSide(next, 0))];
+      met += a.length;
+      expect(a, `${part} of ${x},${y}`).toEqual(b);
+    }
+    expect(met).toBeGreaterThan(20);
+  });
+
+  it('tells how far a point is above the edge', () => {
+    expect(aboveRock(() => 5, 0.5, 0.5)).toBeCloseTo(0.5, 6);
+    expect(aboveRock((x) => (x > 0 ? 5 : 4), 0.5, 0.3)).toBeCloseTo(0, 6);
   });
 });

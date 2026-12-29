@@ -19,12 +19,12 @@ import type { BuildingType } from '@/game/core/Building';
 import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
 import { planDiamondShading } from './diamondShading';
 import { ELEVATION_HEIGHT, SEA_LEVEL, roadHeight } from '@/game/core/Terrain';
-import { LIGHT, inShade } from '../style/tone';
+import { LIGHT, SHADOW_ALPHA, SHADOW_COLOR, inShade } from '../style/tone';
 import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
 import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
-import { BRIDGE, FOAM, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
+import { BRIDGE, FOAM, LEDGE, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
 import { YARD_GROUND } from '../style/yardColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
@@ -32,7 +32,7 @@ import { NOT_TURNED } from '../../turn';
 import { groundPaint } from './lightPicture';
 import { bridgeSides, bridges, isSquare, pavementShapes, roadShapes, streetGreen, type BridgeSide, type PlaceAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
-import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
+import { heightsAround, isShore, ledgesOf, shoreParts } from './shoreLine';
 
 // UV of a corner from its shared integer grid-vertex coord. Neighbouring tiles
 // of land feed identical coords for a shared corner, so the texture is seamless
@@ -196,8 +196,11 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
         .fill(texture ? { texture, matrix, color: tint, textureSpace: 'global' } : { color: plain });
     }
   };
-  const rock = isNatural && !isWater && !isCovered ? rockParts(heightAt) : [];
-  fill(rock, getRockTexture(), ROCK.base, slopeTint(0xffffff, meanLight, NEUTRAL_SHADE));
+  if (isNatural && !isWater && !isCovered) for (const { shadow, line, side, sunny, lip, top } of ledgesOf(heightAt)) {
+    for (const loop of shadow) gfx.poly(loop.map(onTile).flatMap(({ x, y }) => [x, y])).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
+    for (const [loops, paint] of [[line, LEDGE.line], [side, LEDGE.shade], [sunny, LEDGE.sun], [lip, LEDGE.lip]] as const) for (const loop of loops) fillPoly(gfx, loop.map(onTile), paint);
+    fill(top, getRockTexture(), ROCK.base);
+  }
 
   if (shore) {
     const { sand, foam, water } = shoreParts(x, y, heightAt, turn);

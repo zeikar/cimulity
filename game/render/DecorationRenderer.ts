@@ -33,8 +33,9 @@ import { isDevelopedLand } from './visuals/polygon/roadDrawing';
 import { hasLight, parksOf } from './structureLook';
 import { clamp01 } from './life/quadWriter';
 import {
-  STREET_TREE_SCALE, beachObject, landTreesForCell, streetTreeForCell, type DecoKind,
+  STREET_TREE_SCALE, beachObject, kindOnGround, landTreesForCell, streetTreeForCell, type DecoKind, type TreeKind,
 } from './visuals/polygon/decorationPlacement';
+import { aboveRock } from './visuals/polygon/shoreLine';
 import { parkKey, parkObjectsForCell, type ParkPlan, type ParkPlans } from './visuals/polygon/parkPlan';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
 import type { Daylight } from './visuals/style/daylight';
@@ -360,12 +361,17 @@ export class DecorationRenderer {
         standAt(`beach:${px}:${py}`, beach.kind, tile, { x: x + beach.u, y: y + beach.v }, beach.scale);
         continue;
       }
+      const grow = (key: string, tree: TreeKind, dx: number, dy: number, scale: number, slot: number) => {
+        const { x: u, y: v } = screenToTileRaw(dx, ISO_CONFIG.TILE_HEIGHT / 2 + dy);
+        const kind = kindOnGround(px, py, slot, tree, aboveRock((cx, cy) => heightAt(x + cx, y + cy), u, v));
+        if (kind !== null) standBeside(key, kind, tile, dx, dy, scale);
+      };
       const tree = streetTreeForCell(px, py, roadAt, grassAt);
       if (tree !== null) {
-        standBeside(tree.key, tree.kind, tile, tree.dx, tree.dy, STREET_TREE_SCALE);
+        grow(tree.key, tree.kind, tree.dx, tree.dy, STREET_TREE_SCALE, 0);
         continue;
       }
-      for (const { key, kind, scale, dx, dy } of landTreesForCell(px, py, roadAt, grassAt, waterAt, builtAt)) standBeside(key, kind, tile, dx, dy, scale);
+      for (const { key, kind, scale, dx, dy, slotIndex } of landTreesForCell(px, py, roadAt, grassAt, waterAt, builtAt)) grow(key, kind, dx, dy, scale, slotIndex);
     }
 
     for (const [key, sprite] of this.byKey) {

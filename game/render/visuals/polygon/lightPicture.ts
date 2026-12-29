@@ -9,7 +9,7 @@
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
 import { BINS, GLASSES, HOME_DOORS, NO_POWER_GLASS, OFFICE_GLASSES } from '../style/buildingColors';
 import { LAMP_GROUPS, NOON, blockLight, isLeafy, lowSun, mixColor, plateLight, times, type Daylight } from '../style/daylight';
-import { BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
+import { BRIDGE, LEDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
 import { beforeIce } from '../../frozenLakes';
 import { FLATS, LOT_FLATS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, shareOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, glassInShade, inShade } from '../style/tone';
@@ -38,6 +38,8 @@ const COUNT = PANES + MOST_PANES;
 /** Flat paint in the lights `road` and `paved`. */
 export const ROADWAY: readonly number[] = [ROAD.asphalt, SQUARE.tile, BRIDGE.under.color, PARKING.base, PARKING.bay];
 export const PAVED: readonly number[] = [ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone];
+/** In the light of `rock`. */
+const ROCKY: readonly number[] = Object.values(LEDGE);
 /** `NO_POWER_GLASS` in every shade that a wall can have. */
 const DARK_GLASS: ReadonlySet<number> = new Set(Array.from({ length: 101 }, (_, i) => glassInShade(NO_POWER_GLASS, i / 100)));
 /** Whole faces of towers are of these, and no part of their recipes says that it is glass. */
@@ -93,7 +95,7 @@ function paint(): void {
   for (let k = 0; k < 4; k++) pixels[AFLOAT * 4 + k] *= open;
   const blooming = 1 - shareOf('winter', season);
   FLATS.forEach((color, i) => {
-    put(FLAT + i, times(look.flat(color), ROADWAY.includes(color) ? daylight.road : PAVED.includes(color) ? daylight.paved : 0xffffff));
+    put(FLAT + i, times(look.flat(color), ROADWAY.includes(color) ? daylight.road : PAVED.includes(color) ? daylight.paved : ROCKY.includes(color) ? daylight.rock : 0xffffff));
     if (BLOOMS.includes(color)) for (let k = 0; k < 4; k++) pixels[(FLAT + i) * 4 + k] *= blooming;
   });
   plants.forEach(({ color, light }, i) => put(PLANTS + i, times(look.leaf(color), lights[light])));

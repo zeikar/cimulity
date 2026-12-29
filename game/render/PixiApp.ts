@@ -594,7 +594,7 @@ export class PixiApp {
     this.light = light;
     showDaylight(light);
     showOwnLights(light);
-    this.mapEdgeRenderer!.showWaterLight(light.water);
+    this.mapEdgeRenderer!.showLight(light);
     this.groundContainer!.tint = light.ground;
     const paper = onPaper(light);
     if (paper !== this.paperLight) {

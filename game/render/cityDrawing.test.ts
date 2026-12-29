@@ -24,7 +24,7 @@ import { TileRenderer, buildPixiAppRegistry, frontAt, slopeMarkAt } from './Tile
 import { TunnelRenderer } from './TunnelRenderer';
 import { Turn, addTurns, type Direction } from './turn';
 import type { TileVisualInput } from './visuals/TileVisual';
-import { isShore, rockParts } from './visuals/polygon/shoreLine';
+import { hasRock, isShore } from './visuals/polygon/shoreLine';
 import { slopeTufts } from './visuals/polygon/slopeShade';
 import { groundPaint } from './visuals/polygon/lightPicture';
 import { TUFT } from './visuals/style/groundColors';
@@ -353,7 +353,7 @@ describe('what stands on the ground', () => {
       return data.path.instructions.filter((part) => part.action === 'poly').map(({ data: [points] }) => place({ x: points[0] - TUFT.shape[0][0], y: points[1] - TUFT.shape[0][1] }));
     });
     const expected = Array.from({ length: SIZE * SIZE }, (_, i) => ({ x: i % SIZE, y: Math.floor(i / SIZE) })).flatMap(({ x, y }) =>
-      (isShore((dx) => heightOf(x + dx)) || rockParts((dx) => heightOf(x + dx)).length > 0 ? [] : slopeTufts(x, y, (dx) => heightOf(x + dx))).map(([u, v]) =>
+      (isShore((dx) => heightOf(x + dx)) || hasRock((dx) => heightOf(x + dx)) ? [] : slopeTufts(x, y, (dx) => heightOf(x + dx))).map(([u, v]) =>
         place(tileToScreenWithHeight(turn.point({ x: x + u, y: y + v }), heightOf(x) * (1 - u) + heightOf(x + 1) * u))));
     expect(expected.length).toBeGreaterThan(20);
     expect(drawn.sort()).toEqual(expected.sort());

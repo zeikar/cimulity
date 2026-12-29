@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Matrix, Rectangle, generateTextureMatrix, type Texture } from 'pixi.js';
 import { BINS, GLASSES, HOME_DOORS, HOME_WALLS, NO_POWER_GLASS } from '../style/buildingColors';
-import { MEADOW, PAVEMENT, ROAD, WATER } from '../style/groundColors';
+import { LEDGE, MEADOW, PAVEMENT, ROAD, WATER } from '../style/groundColors';
 import { LAWN, LEAF, LEAF_2, PARK_COLORS, POOL } from '../style/sharedColors';
 import { LAMP_GROUPS, NOON, blockLight, daylightAt, isLeafy, plateLight, times } from '../style/daylight';
 import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, type SeasonNow } from '../style/seasons';
@@ -80,14 +80,14 @@ it('turns glass towards a low sun to gold and leaves that in the shade, and has 
   expect(unlit(towards)).toEqual(towards);
 });
 
-it('gives panes without power, asphalt and paving the lights that keep them apart at night', () => {
+it('gives panes without power, asphalt, paving and the sides of ledges the lights that keep them apart at night', () => {
   const night = daylightAt(0);
   showDaylight(night);
   for (const shade of [1, LIGHT.left]) {
     const pane = glassInShade(NO_POWER_GLASS, shade);
     for (const away of [false, true]) expect(seen(inDaylight(pane, false, away))).toBe(times(pane, times(night.built, night.pane)));
   }
-  expect([ROAD.asphalt, PAVEMENT.base, LAWN].map((color) => seen(groundPaint(color)))).toEqual([times(ROAD.asphalt, night.road), times(PAVEMENT.base, night.paved), LAWN]);
+  expect([ROAD.asphalt, PAVEMENT.base, LEDGE.shade, LAWN].map((color) => seen(groundPaint(color)))).toEqual([times(ROAD.asphalt, night.road), times(PAVEMENT.base, night.paved), times(LEDGE.shade, night.rock), LAWN]);
   showDaylight({ ...NOON, built: BUILT, ground: GROUND, shade: SHADE, lamps: LAMPS });
 });
 

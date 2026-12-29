@@ -23,6 +23,7 @@ export const EMPTY_SALT = 3;
 const WOODS_SALT = 6;
 const PAVEMENT_SALT = 8;
 const GROVE_SALT = 10;
+const ROCK_SALT = 11;
 
 /** Deterministic unsigned 32-bit hash of an integer tuple.
  *  View-independent: seed only from (x,y)/id + a category salt, never
@@ -241,6 +242,20 @@ export function landTreesForCell(
     const depth = count === 1 ? (pick(1, i) % 19) - 9 : (i ? 1 : -1) * (pick(1, i) % 8);
     return { key: `land:${x}:${y}:${i}`, kind, scale: scale(i), dx: spread, dy: depth, slotIndex: i };
   });
+}
+
+/** What stands on a ledge of rock in place of a tree: of 100 trees, so many are gone, so many boulders and so many pines. All others are firs. */
+const ON_ROCK = { none: 40, boulders: 20, pines: 14 } as const;
+/** Steps of height below a ledge that it still takes, and how far from the middle of two steps the top of one is level. On the way up one of the four sides would show a tree in the side of a ledge. */
+const LEDGE = { foot: 0.06, level: 0.04 } as const;
+
+/** `above`: see `aboveRock` in shoreLine.ts. Only what needs little soil stands on rock, and nothing at its edge. */
+export function kindOnGround(x: number, y: number, slot: number, kind: TreeKind, above: number): DecoKind | null {
+  if (above < -LEDGE.foot) return kind;
+  if (Math.abs(above - Math.floor(above) - 0.5) > LEDGE.level) return null;
+  const pick = decoHash(x, y, slot, ROCK_SALT) % 100;
+  const { none, boulders, pines } = ON_ROCK;
+  return pick < none ? null : pick < none + boulders ? 'boulders' : pick < none + boulders + pines ? 'pine' : 'tree2';
 }
 
 // ── Beaches ──────────────────────────────────────────────────────────────────
