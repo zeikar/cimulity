@@ -28,7 +28,7 @@ import { boundsKey, isBuildingVisible, iterateVisibleTiles } from './viewportCul
 import type { VisibleTileBounds } from './viewportCulling';
 import type { DepthOrder } from './depthOrder';
 import { streetFurniture } from './streetFurniture';
-import { endlessHeights } from './terrain/tileCornerHeights';
+import { endlessHeights, isGroundHidden } from './terrain/tileCornerHeights';
 import { isDevelopedLand } from './visuals/polygon/roadDrawing';
 import { hasLight, parksOf } from './structureLook';
 import { clamp01 } from './life/quadWriter';
@@ -114,6 +114,9 @@ function leanOf(turn: Turn, dx: number, dy: number): ScreenCoord {
 
 /** After a quarter turn a bench lies along the other axis. */
 const isMirrored = (kind: DecoKind, mirrored: boolean, turn: Turn): boolean => kind === 'bench' && mirrored !== (turn.direction % 2 === 1);
+
+/** Steps between the corners of a tile from which on what grows there stands on the ground at its own point. */
+const STEEP = 2;
 
 const AROUND = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [dx, dy] as const));
 
@@ -308,7 +311,7 @@ export class DecorationRenderer {
 
     // From here on x and y are in core, unless they come from `tile`.
     const map = core.getMap();
-    const heightAt = endlessHeights(core.getTerrain());
+    const heightAt = endlessHeights(core.getTerrain()), seenHeightAt = endlessHeights(world.getTerrain());
     const typeAt = (x: number, y: number) => map.getTile(x, y)?.type;
     const isRoad = (x: number, y: number) => typeAt(x, y) === TileType.ROAD;
     // A tree would grow through the deck of a track.
@@ -356,15 +359,24 @@ export class DecorationRenderer {
       if (!isWild(x, y)) continue;
 
       const { x: px, y: py } = turn.place({ x, y });
+      const isHidden = (u: number, v: number) => {
+        const point = turn.point({ x: x + u, y: y + v });
+        return isGroundHidden((dx, dy) => seenHeightAt(tile.x + dx, tile.y + dy), point.x - tile.x, point.y - tile.y);
+      };
       const beach = underQuays.has(`${x},${y}`) ? null : beachObject(px, py, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL);
       if (beach !== null) {
-        standAt(`beach:${px}:${py}`, beach.kind, tile, { x: x + beach.u, y: y + beach.v }, beach.scale);
+        if (!isHidden(beach.u, beach.v)) standAt(`beach:${px}:${py}`, beach.kind, tile, { x: x + beach.u, y: y + beach.v }, beach.scale);
         continue;
       }
       const grow = (key: string, tree: TreeKind, dx: number, dy: number, scale: number, slot: number) => {
         const { x: u, y: v } = screenToTileRaw(dx, ISO_CONFIG.TILE_HEIGHT / 2 + dy);
         const kind = kindOnGround(px, py, slot, tree, aboveRock((cx, cy) => heightAt(x + cx, y + cy), u, v));
-        if (kind !== null) standBeside(key, kind, tile, dx, dy, scale);
+        // On a very steep slope that falls away it would stand in the water or the meadow behind it.
+        if (kind === null || isHidden(u, v)) return;
+        // And so it would on a steep one, if it stood as high as the highest corner.
+        const corners = Object.values(terrain.getTileCornerHeights(tile.x, tile.y));
+        if (Math.max(...corners) - Math.min(...corners) >= STEEP) standAt(key, kind, tile, { x: x + u, y: y + v }, scale);
+        else standBeside(key, kind, tile, dx, dy, scale);
       };
       const tree = streetTreeForCell(px, py, roadAt, grassAt);
       if (tree !== null) {

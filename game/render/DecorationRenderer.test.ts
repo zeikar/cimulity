@@ -8,7 +8,7 @@ import { DepthOrder } from './depthOrder';
 import { ghostsOf } from './structureLook';
 import { parkLookAt } from './visuals/polygon/parkPlan';
 import { LitPictures } from './LitPictures';
-import { screenToTileRaw, tileToScreenWithHeight } from './IsoTransform';
+import { screenToTileRaw, screenToTileWithTerrain, tileToScreenWithHeight } from './IsoTransform';
 import { Turn, type Direction } from './turn';
 import * as faceTexture from './visuals/polygon/faceTexture';
 
@@ -256,6 +256,44 @@ describe('DecorationRenderer', () => {
     const willows = drawn(world, 0).filter(({ kind }) => kind === 'tree-willow');
     expect(willows.length).toBeGreaterThan(3);
     for (const { y } of willows) expect([0, 2]).toContain(Math.floor(y) % 8);
+  });
+
+  it.each([1, 2, 3, 6])('has nothing in the water of lakes with banks %i steps high, from any side', (rise) => {
+    // Lakes of two tiles at other places each time, because only some tiles have a tree or reeds.
+    for (let place = 0; place < 9; place++) {
+      const land = new World(SIZE, SIZE, { regenerate: false });
+      const isLake = (x: number, y: number) => (x + place) % 5 < 3 && (y + Math.floor(place / 3)) % 6 < 3;
+      for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) land.getTerrain().unsafeSetVertexHeight(x, y, isLake(x, y) ? 0 : rise);
+      for (const direction of [0, 1, 2, 3] as const) {
+        const terrain = seenFrom(land, new Turn(direction, SIZE, SIZE)).getTerrain();
+        // A little lower, because one can stand right on the rim of a bank.
+        const feet = drawn(land, direction).map(({ kind, sprite: { x, y } }) => ({ kind, on: screenToTileWithTerrain({ x, y: y + 3 }, terrain, SIZE, SIZE) }));
+        expect(feet.length).toBeGreaterThan(20);
+        const isWater = ({ x, y }: { x: number; y: number }) => Object.values(terrain.getTileCornerHeights(x, y)).every((height) => height === 0);
+        expect(feet.filter(({ on }) => isWater(on)), `from ${direction}`).toEqual([]);
+      }
+    }
+  });
+
+  it('stands on the ground of a steep slope at its own point, not as high as the highest corner', () => {
+    const [level, ridges] = [0, 1].map((rough) => {
+      const land = new World(SIZE, SIZE, { regenerate: false });
+      for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) land.getTerrain().unsafeSetVertexHeight(x, y, 1 + rough * 2 * (x % 2));
+      return land;
+    });
+    for (const direction of [0, 1, 2, 3] as const) {
+      const turn = new Turn(direction, SIZE, SIZE);
+      const sorted = <T extends { x: number; y: number }>(feet: T[]) => feet.sort((a, b) => a.x - b.x || a.y - b.y);
+      const feet = sorted(drawn(ridges, direction).map(({ sprite: { x, y } }) => ({ x, y })));
+      const ground = sorted(drawn(level, direction).map(({ x, y }) => tileToScreenWithHeight(turn.point({ x, y }), 1 + 2 * (1 - Math.abs(1 - (x % 2))))));
+      expect(feet.length).toBeGreaterThan(20);
+      expect(feet).toHaveLength(ground.length);
+      feet.forEach(({ x, y }, i) => {
+        expect(x).toBeCloseTo(ground[i].x);
+        // A few lean a little over the edge of their tile, and stand as high as on it.
+        expect(Math.abs(y - ground[i].y)).toBeLessThan(3.5);
+      });
+    }
   });
 
   it('shows a season also without a picture that did not load', () => {
