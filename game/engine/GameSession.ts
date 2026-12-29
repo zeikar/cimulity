@@ -61,7 +61,6 @@ import { blackout } from '../core/blackout';
 import { powerUse, type PowerUse } from '../core/powerPlants';
 import type { Blackout } from '../core/blackout';
 import type { MapKind } from '../core/mapKinds';
-import { MAP_SIZES } from '../core/mapSizes';
 import type { TaxRate } from '../core/taxes';
 import type { NextStep } from '../core/nextStep';
 import { centralStationCount } from '../core/downtown';
@@ -224,7 +223,7 @@ const TOOL_SOUNDS: Record<Tool, SoundName | null> = {
 export interface TickUpdate {
   tick: number;
   dirt: number;
-  largeMap: boolean;
+  mapTiles: number;
   population: number;
   money: number;
   date: WorldDate;
@@ -348,7 +347,7 @@ export function tickUpdate(world: World): TickUpdate {
   return {
     tick: world.getTick(),
     dirt: world.countDirt(),
-    largeMap: world.getMap().getWidth() === MAP_SIZES.large,
+    mapTiles: world.getMap().totalTiles,
     population: world.getPopulation(),
     money: world.getMoney(),
     date: world.getDate(),
@@ -775,7 +774,7 @@ export class GameSession {
     this.callbacks.onTickUpdate?.({
       tick: 0,
       dirt: 0,
-      largeMap: this.world?.getMap().getWidth() === MAP_SIZES.large,
+      mapTiles: this.world?.getMap().totalTiles ?? 0,
       population: 0,
       money: m,
       date: this.world ? this.world.getDate() : { year: 1, month: 1, day: 1 },
@@ -797,7 +796,7 @@ export class GameSession {
     this.hasSkyscraper = false;
     const opened = this.world && tickUpdate(this.world);
     this.cityNotes = opened && new CityNotes(opened);
-    this.peopleNews = opened && new PeopleNews(opened.population, opened.largeMap);
+    this.peopleNews = opened && new PeopleNews(opened.population, opened.mapTiles);
     // Step 6: clear selected/hover and the footprint.
     this.clearPlan();
     this.setSelectedTile(null);
@@ -941,7 +940,7 @@ export class GameSession {
     const opened = tickUpdate(world);
     this.callbacks.onTickUpdate?.(opened);
     this.cityNotes = new CityNotes(opened);
-    this.peopleNews = new PeopleNews(opened.population, opened.largeMap);
+    this.peopleNews = new PeopleNews(opened.population, opened.mapTiles);
     this.lastSyncedMoney = world.getMoney();
     this.lastSyncedElapsedDays = world.getElapsedDays();
     this.lastSyncedMilestone = world.getMilestone();
@@ -1116,7 +1115,7 @@ export class GameSession {
         if (isNewTier) this.callbacks.onMilestone?.(milestone);
         if (people !== null) this.callbacks.onPeople?.(people);
         this.soundPlayer.play('milestone');
-        this.pixiApp?.startFeast(feastFor(people, update.largeMap));
+        this.pixiApp?.startFeast(feastFor(people, update.mapTiles));
       } else if (agg.changedBuildingIds.length > 0) {
         // With one of these in the same tick it waits for the next change: one sound at a time.
         const tile = findSkyscraper(world);

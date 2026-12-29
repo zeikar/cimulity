@@ -42,7 +42,7 @@ describe('launchesOf', () => {
   });
 
   it('takes a number of people above a tier, and knows the last one of each map', () => {
-    expect([feastFor(null, false), feastFor(16_000, false), feastFor(40_000, false), feastFor(40_000, true), feastFor(75_000, true)]).toEqual(['tier', 'people', 'last', 'people', 'last']);
+    expect([feastFor(null, 64 * 64), feastFor(16_000, 64 * 64), feastFor(40_000, 64 * 64), feastFor(40_000, 96 * 96), feastFor(75_000, 96 * 96)]).toEqual(['tier', 'people', 'last', 'people', 'last']);
   });
 });
 

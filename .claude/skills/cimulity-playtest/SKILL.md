@@ -88,8 +88,8 @@ async (page) => {
       traffic() {
         const tm = api.world.getTrafficMap();
         let hot = 0, sum = 0, n = 0, peak = 0;
-        const size = api.world.getMap().getWidth(); // 64, or 96 on a large map
-        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const map = api.world.getMap(); // 64 or 96 tiles a side
+        for (let y = 0; y < map.getHeight(); y++) for (let x = 0; x < map.getWidth(); x++) {
           const c = tm.getCongestion(x, y);
           if (c > 0) { n++; sum += c; peak = Math.max(peak, c); if (c > 128) hot++; }
         }

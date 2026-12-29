@@ -5,6 +5,7 @@
 
 import { centralStationCount } from './downtown';
 import type { GameMap } from './Map';
+import { MAP_SIZES } from './mapSizes';
 import { touchesRoad } from './roadGraph';
 import { isHarbour, isLandmark, isPowerPlant, landmarksIn } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
@@ -89,9 +90,15 @@ export const MILESTONES: readonly Milestone[] = [
 
 /** What is left to aim for at the last tier. They are no tiers: nothing is unlocked or saved. */
 const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000, 32_000, 40_000];
+/** One half as wide again holds about half as many more. */
+const PEOPLE_ON_A_WIDER_MAP: readonly number[] = [...PEOPLE_AFTER_THE_LAST_TIER, 50_000];
 /** A large map holds about twice as many. */
 const PEOPLE_ON_A_LARGE_MAP: readonly number[] = [...PEOPLE_AFTER_THE_LAST_TIER, 60_000, 75_000];
-export const peopleToAimFor = (largeMap: boolean): readonly number[] => (largeMap ? PEOPLE_ON_A_LARGE_MAP : PEOPLE_AFTER_THE_LAST_TIER);
+
+export function peopleToAimFor(mapTiles: number): readonly number[] {
+  if (mapTiles >= MAP_SIZES.large ** 2) return PEOPLE_ON_A_LARGE_MAP;
+  return mapTiles > MAP_SIZES.normal ** 2 ? PEOPLE_ON_A_WIDER_MAP : PEOPLE_AFTER_THE_LAST_TIER;
+}
 
 export function isValidMilestone(n: unknown): n is number {
   return Number.isInteger(n) && (n as number) >= 0 && (n as number) < MILESTONES.length;

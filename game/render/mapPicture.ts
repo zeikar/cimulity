@@ -15,14 +15,15 @@ import type { World } from '../core/World';
 const ROCK_COLOR = ROCK.base;
 
 function draw(
-  size: number,
+  width: number,
+  height: number,
   heightAt: (vx: number, vy: number) => number,
   typeAt: (x: number, y: number) => TileType,
 ): Uint8ClampedArray<ArrayBuffer> {
-  const rgba = new Uint8ClampedArray(size * size * 4);
+  const rgba = new Uint8ClampedArray(width * height * 4);
   let i = 0;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
       const type = typeAt(x, y);
       const corners = [heightAt(x, y), heightAt(x + 1, y), heightAt(x, y + 1), heightAt(x + 1, y + 1)];
       let color = TILE_COLORS[type];
@@ -32,10 +33,10 @@ function draw(
         if (Math.min(...corners) <= SEA_LEVEL) {
           color = WATER_COLOR;
         } else {
-          const height = (corners[0] + corners[1] + corners[2] + corners[3]) / 4;
-          if (height >= ROCK_MIN_HEIGHT) color = ROCK_COLOR;
+          const land = (corners[0] + corners[1] + corners[2] + corners[3]) / 4;
+          if (land >= ROCK_MIN_HEIGHT) color = ROCK_COLOR;
           // Higher ground is lighter, and west-facing slopes lighter than east-facing ones.
-          light = 0.8 + height * 0.07 + (corners[1] + corners[3] - corners[0] - corners[2]) * 0.06;
+          light = 0.8 + land * 0.07 + (corners[1] + corners[3] - corners[0] - corners[2]) * 0.06;
         }
       }
       rgba[i++] = ((color >> 16) & 255) * light;
@@ -50,11 +51,12 @@ function draw(
 export function cityPicture(world: World): Uint8ClampedArray<ArrayBuffer> {
   const map = world.getMap();
   const terrain = world.getTerrain();
-  return draw(map.getWidth(), (vx, vy) => terrain.getVertexHeight(vx, vy), (x, y) => map.getTile(x, y)!.type);
+  return draw(map.getWidth(), map.getHeight(), (vx, vy) => terrain.getVertexHeight(vx, vy), (x, y) => map.getTile(x, y)!.type);
 }
 
 /** The untouched map a seed makes, without building a World. */
 export function seedPicture(seed: number, kind: MapKind, size: MapSize): Uint8ClampedArray<ArrayBuffer> {
-  const heights = projectTileHeightsToVertexHeights(generateTerrain(MAP_SIZES[size], MAP_SIZES[size], seed, kind).elevations);
-  return draw(MAP_SIZES[size], (vx, vy) => heights[vy][vx], () => TileType.GRASS);
+  const side = MAP_SIZES[size];
+  const heights = projectTileHeightsToVertexHeights(generateTerrain(side, side, seed, kind).elevations);
+  return draw(side, side, (vx, vy) => heights[vy][vx], () => TileType.GRASS);
 }

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PeopleNews } from './peopleNews';
 
 /** What a city that is opened with the first of these populations tells of the others. */
-const told = ([opened, ...then]: number[], largeMap = false) => {
-  const news = new PeopleNews(opened, largeMap);
+const told = ([opened, ...then]: number[], mapTiles = 64 * 64) => {
+  const news = new PeopleNews(opened, mapTiles);
   return then.map((population) => news.next(population));
 };
 
@@ -22,7 +22,7 @@ describe('PeopleNews', () => {
   });
 
   it('goes on to 75,000 on a large map only', () => {
-    expect(told([39_000, 40_000, 60_000, 75_000, 90_000], true)).toEqual([40_000, 60_000, 75_000, null]);
+    expect(told([39_000, 40_000, 60_000, 75_000, 90_000], 96 * 96)).toEqual([40_000, 60_000, 75_000, null]);
     expect(told([39_000, 40_000, 60_000, 75_000])).toEqual([40_000, null, null]);
   });
 });

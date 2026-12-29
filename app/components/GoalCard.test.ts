@@ -7,7 +7,7 @@ import { GoalCard } from './GoalCard';
 import type { GoalCardProps } from './GoalCard';
 
 const NOTHING_LEFT: MilestoneStatus = { tier: 'Megacity', goal: { name: null, progress: null, count: '41,230 people' }, notice: null, needs: null, advice: null };
-const CITY: GoalCardProps['city'] = { largeMap: false, centralStations: 5, milestone: 5, population: 41_230, landmarks: [], landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 }, subwayEntrances: 0, railRiders: 0 };
+const CITY: GoalCardProps['city'] = { mapTiles: 64 * 64, centralStations: 5, milestone: 5, population: 41_230, landmarks: [], landmarkProgress: { skyscraperJobs: 400, parkResidents: 2000 }, subwayEntrances: 0, railRiders: 0 };
 const card = (props: Partial<GoalCardProps> = {}) => renderToStaticMarkup(createElement(GoalCard, {
   status: NOTHING_LEFT, unsaved: false, reached: null, people: null, skyscraper: null, landmark: null, city: CITY, paused: false, onDismiss: () => {}, onShow: () => {}, panelOpen: false, ...props,
 }));

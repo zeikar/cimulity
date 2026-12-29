@@ -60,7 +60,7 @@ export type MilestoneInput = {
   population: number;
   /** See StatsSample. */
   pastGoals: boolean;
-  largeMap: boolean;
+  mapTiles: number;
   fewServices: boolean;
   unserved: Unserved;
   /** See StatsSample. */
@@ -227,8 +227,8 @@ function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad,
 }
 
 /** Whether the city is past the last number of people to aim for. `before`: it was a moment ago. A city that swings about that number must not get a bar and lose it again every few days. */
-export function pastLastGoal(population: number, largeMap: boolean, before: boolean): boolean {
-  return population >= peopleToAimFor(largeMap).at(-1)! - (before ? 1000 : 0);
+export function pastLastGoal(population: number, mapTiles: number, before: boolean): boolean {
+  return population >= peopleToAimFor(mapTiles).at(-1)! - (before ? 1000 : 0);
 }
 
 /** Whether so many buildings lack a service that it holds the city back. `before`: they did a moment ago; a building more or less must not turn the advice about. */
@@ -236,9 +236,9 @@ export function fewServices({ lacking, total }: Unserved, before: boolean): bool
   return before ? lacking > 8 && lacking > 0.15 * total : lacking >= 10 && lacking >= 0.2 * total;
 }
 
-function goalOf({ population, largeMap, milestone, pastGoals }: MilestoneInput): Goal {
+function goalOf({ population, mapTiles, milestone, pastGoals }: MilestoneInput): Goal {
   const next = MILESTONES[milestone + 1];
-  const people = next?.population ?? (pastGoals ? undefined : peopleToAimFor(largeMap).find((target) => population < target));
+  const people = next?.population ?? (pastGoals ? undefined : peopleToAimFor(mapTiles).find((target) => population < target));
   if (people === undefined) return { name: null, progress: null, count: `${formatNumber(population)} people` };
   return {
     name: next?.name ?? `${formatNumber(people)} people`,
@@ -424,13 +424,13 @@ export function besideMessage({ tier, goal, notice }: MilestoneStatus): Mileston
 }
 
 /** The first target that is not nearly reached already. */
-function farCity(population: number, largeMap: boolean): string {
-  const target = peopleToAimFor(largeMap).find((people) => people >= 1.25 * population);
+function farCity(population: number, mapTiles: number): string {
+  const target = peopleToAimFor(mapTiles).find((people) => people >= 1.25 * population);
   return `Few cities get this far. ${target === undefined ? 'Start' : `Can yours hold ${formatNumber(target)} people? Or start`} another city on a new map from the Menu.`;
 }
 
 /** The message for reaching tier `to` (1 or higher). */
-export function milestoneMessage(to: number, population: number, largeMap: boolean): MilestoneMessage {
+export function milestoneMessage(to: number, population: number, mapTiles: number): MilestoneMessage {
   const { name } = MILESTONES[to];
   const unlocks = toolsUnlockedAt(to);
   return {
@@ -438,13 +438,13 @@ export function milestoneMessage(to: number, population: number, largeMap: boole
     tier: `${name}!`,
     unlocks,
     gives: `Unlocked: ${listNames(unlocks.map((tool) => TOOL_INFO[tool].name))}.`,
-    body: REWARD[to - 1] ?? farCity(population, largeMap),
+    body: REWARD[to - 1] ?? farCity(population, mapTiles),
   };
 }
 
 /** The message for the number `people` of peopleToAimFor. A city can have so many and be no Megacity yet: then that stays its goal. */
-export function peopleMessage(people: number, milestone: number, largeMap: boolean): MilestoneMessage {
-  const next = peopleToAimFor(largeMap).find((target) => target > people);
+export function peopleMessage(people: number, milestone: number, mapTiles: number): MilestoneMessage {
+  const next = peopleToAimFor(mapTiles).find((target) => target > people);
   const isLast = next === undefined && milestone === MILESTONES.length - 1;
   return {
     lead: 'Your city now has',

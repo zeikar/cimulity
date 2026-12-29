@@ -10,8 +10,7 @@
  */
 
 import { TileType, createTile, isZoneType } from './Tile';
-import { ZONE_MAX_LEVEL } from './World';
-import type { World } from './World';
+import { World, ZONE_MAX_LEVEL } from './World';
 import { isBuildingType, tileTypeFromBuildingType } from './Building';
 import { isCanonicalFootprintRect, isStructureRectInLot, lotBboxOf } from './buildingFootprint';
 import { isImpossible } from './landAllowance';
@@ -22,6 +21,7 @@ import { WAYS, quayOf, wayOf } from './harbour';
 import { isHarbour, isStructureType, structureFootprintSize } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
 import { isValidFundingPerMille } from './serviceFunding';
+import { MAP_SIZES } from './mapSizes';
 import { isValidMilestone } from './milestones';
 import { isTaxRate } from './taxes';
 import { canCarryStop } from './buses';
@@ -375,19 +375,31 @@ function validateStructuresArray(
   return staging;
 }
 
+const SIDES: readonly number[] = Object.values(MAP_SIZES);
+
+/** The city of a save, on a map as large as its own; null for a save that is damaged or of another size than the game has. */
+export function worldOfSave(json: string): World | null {
+  const data = parseSave(json);
+  if (data === null || !SIDES.includes(data.w) || !SIDES.includes(data.h)) return null;
+  const world = new World(data.w, data.h, { regenerate: false });
+  return fillWorld(world, data) ? world : null;
+}
+
 /**
  * Apply a serialized v21 world envelope onto an existing World instance.
  * @returns true if the full world state was committed; false (without mutating) on any failure.
- *
- * Ordering: parse → shape-guard → v===21 → dims → m/d/sf/ms → t[] → l[] → b[] → s[] → orphan-check → terrain → coherence → commit.
- * Full staging-then-commit: every invariant is checked before any world mutation.
  */
 export function deserializeWorldInto(world: World, json: string): boolean {
+  const data = parseSave(json);
+  return data !== null && fillWorld(world, data);
+}
+
+function parseSave(json: string): WorldSaveData | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    return false;
+    return null;
   }
 
   // Shape-guard: must be a non-null, non-array object with a numeric v.
@@ -397,19 +409,26 @@ export function deserializeWorldInto(world: World, json: string): boolean {
     Array.isArray(parsed) ||
     typeof (parsed as { v?: unknown }).v !== 'number'
   ) {
-    return false;
+    return null;
   }
 
   const data = parsed as WorldSaveData;
 
-  if (data.v !== WORLD_SAVE_VERSION) return false;
+  if (data.v !== WORLD_SAVE_VERSION) return null;
 
   // The game had hydro dams for a day. A city with one still opens, with open water in its place.
   if (Array.isArray(data.t) && Array.isArray(data.s)) {
     data.t = data.t.map((type) => ((type as string) === 'hydro_dam' ? TileType.GRASS : type));
     data.s = data.s.filter((structure) => (structure as { type?: unknown } | null)?.type !== 'hydro_dam');
   }
+  return data;
+}
 
+/**
+ * Ordering: dims → m/d/sf/ms → t[] → l[] → b[] → s[] → orphan-check → terrain → coherence → commit.
+ * Full staging-then-commit: every invariant is checked before any world mutation.
+ */
+function fillWorld(world: World, data: WorldSaveData): boolean {
   // Dims must match the target world.
   const map = world.getMap();
   const w = map.getWidth();

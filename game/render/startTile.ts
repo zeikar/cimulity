@@ -41,7 +41,7 @@ export function startTile(world: World): TileCoord {
   const counted = hasCity ? built : flat;
   const middle = { x: width >> 1, y: height >> 1 };
   // In a city the distance only breaks ties, so it must stay below one tile over the whole map.
-  const distanceCost = hasCity ? 1 / (width + height) : EDGE_COST / middle.x;
+  const distanceCost = hasCity ? 1 / (width + height) : EDGE_COST / Math.max(middle.x, middle.y);
 
   let best = middle;
   let bestScore = -Infinity;

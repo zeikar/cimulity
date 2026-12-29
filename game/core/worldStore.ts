@@ -17,7 +17,7 @@
  */
 
 import { World } from './World';
-import { serializeWorld, deserializeWorldInto } from './mapSerialization';
+import { serializeWorld, worldOfSave } from './mapSerialization';
 import { isMapKind, type MapKind } from './mapKinds';
 import { MAP_SIZES, type MapSize } from './mapSizes';
 import type { SpeedMultiplier } from './GameLoop';
@@ -517,13 +517,7 @@ function cityNumbers(): number[] {
 
 function loadCity(city: number): World | null {
   const save = readSave(city);
-  if (save === null) return null;
-  // A save loads only into a map of its own size.
-  for (const side of Object.values(MAP_SIZES)) {
-    const world = new World(side, side, { regenerate: false });
-    if (deserializeWorldInto(world, save)) return world;
-  }
-  return null;
+  return save === null ? null : worldOfSave(save);
 }
 
 function install(world: World, city: number): void {

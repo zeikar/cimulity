@@ -20,6 +20,13 @@ describe('citySummary', () => {
     expect(citySummary({ number: 1, world, seed: null, kind: 'coast', opened: null }).origin.replaceAll('\u00a0', ' ')).toBe('Large · Coast');
   });
 
+  it('calls no map large that is large on one side only', () => {
+    for (const [w, h] of [[96, 64], [64, 96]]) {
+      const world = new World(w, h, { regenerate: false });
+      expect(citySummary({ number: 1, world, seed: null, kind: 'coast', opened: null }).origin).toBe('Coast');
+    }
+  });
+
   it('leaves out what is not known', () => {
     const world = new World(64, 64, { regenerate: false });
     expect(citySummary({ number: 1, world, seed: null, kind: null, opened: null }).origin).toBe('');

@@ -452,6 +452,29 @@ describe('cities', () => {
     expect(getWorld().getMoney()).toBe(1234);
   });
 
+  it('opens a map that is large on one side only', () => {
+    for (const [w, h] of [[96, 64], [64, 96]]) {
+      const world = new World(w, h, { regenerate: false });
+      world.regenerateTerrain(7);
+      world.setMoney(1234);
+      localStorage.setItem('cimulity:save:v21', serializeWorld(world));
+      expect(listCities()![0].world).not.toBeNull();
+      expect(openCity(1)).toBe(true);
+      expect([getWorld().getMap().getWidth(), getWorld().getMap().getHeight(), getWorld().getMoney()]).toEqual([w, h, 1234]);
+      expect(heights(getWorld())).toBe(heights(world));
+    }
+  });
+
+  it('opens no map of any other size, and leaves its save alone', () => {
+    for (const [w, h] of [[64, 80], [128, 64], [32, 32], [128, 128]]) {
+      const save = serializeWorld(new World(w, h, { regenerate: false }));
+      localStorage.setItem('cimulity:save:v21', save);
+      expect(listCities()![0]).toMatchObject({ number: 1, world: null });
+      expect(openCity(1)).toBe(false);
+      expect(localStorage.getItem('cimulity:save:v21')).toBe(save);
+    }
+  });
+
   it('takes a city from before there were kinds for one with lakes, and any other gap for unknown', () => {
     newCity(7);
     newCity(8);

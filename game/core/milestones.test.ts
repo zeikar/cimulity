@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { LANDMARKS } from './landmarks';
-import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, requiredMilestone, worksThroughRoad } from './milestones';
+import { METROPOLIS, MILESTONES, isValidMilestone, missingForGrowth, missingForNext, nextMilestone, peopleToAimFor, requiredMilestone, worksThroughRoad } from './milestones';
 import { TileType } from './Tile';
 import { isHarbour, isLandmark, isPowerPlant, isStructureType } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
@@ -103,6 +103,16 @@ describe('missingForGrowth', () => {
       expect(worksThroughRoad(plant)).toBe(true);
     }
     expect((['park', 'central_station', 'sky_tower'] as const).map(worksThroughRoad)).toEqual([false, false, false]);
+  });
+});
+
+describe('peopleToAimFor', () => {
+  it('ends at a number that a map of so many tiles can hold', () => {
+    const last = (w: number, h: number) => peopleToAimFor(w * h).slice(3);
+    expect(last(64, 64)).toEqual([40_000]);
+    expect(last(96, 64)).toEqual([40_000, 50_000]);
+    expect(last(64, 96)).toEqual([40_000, 50_000]);
+    expect(last(96, 96)).toEqual([40_000, 60_000, 75_000]);
   });
 });
 

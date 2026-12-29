@@ -45,7 +45,7 @@ export function citySummary({ number, world, seed, kind, opened }: Omit<SavedCit
     title: `City ${number}`,
     stats: joined([`${tier}, population ${population}`, `Year ${year}, Month ${month}`]),
     origin: joined([
-      world.getMap().getWidth() === MAP_SIZES.large ? MAP_SIZE_NAMES.large : '',
+      world.getMap().totalTiles === MAP_SIZES.large ** 2 ? MAP_SIZE_NAMES.large : '',
       kind === null ? '' : MAP_KIND_NAMES[kind],
       seed === null ? '' : `Seed ${formatSeed(seed)}`,
       opened === null ? '' : `Opened ${new Date(opened).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`,

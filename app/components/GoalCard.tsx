@@ -28,7 +28,7 @@ export interface GoalCardProps {
   skyscraper: TileCoord | null;
   /** One just earned, or null. Announced last. */
   landmark: Tool | null;
-  city: ToolCity & { largeMap: boolean };
+  city: ToolCity & { mapTiles: number };
   paused: boolean;
   onDismiss: () => void;
   /** Moves the map to the place that a sentence speaks of, or to the gap between two. See GameSession.showTile. */
@@ -38,7 +38,7 @@ export interface GoalCardProps {
 }
 
 export function GoalCard({ status, unsaved, reached, people, skyscraper, landmark, city, paused, onDismiss, onShow, panelOpen }: GoalCardProps) {
-  const message = reached !== null ? milestoneMessage(reached, city.population, city.largeMap) : people !== null ? peopleMessage(people, city.milestone, city.largeMap) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
+  const message = reached !== null ? milestoneMessage(reached, city.population, city.mapTiles) : people !== null ? peopleMessage(people, city.milestone, city.mapTiles) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
   // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
   useReadingTime(reached ?? people ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
   const { goal, notice, needs, advice, place, parkAt } = message ? besideMessage(status) : status;

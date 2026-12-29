@@ -13,6 +13,7 @@ import type { TaxRate } from '@/game/core/taxes';
 import { Tool } from '@/game/tools';
 
 const MEGACITY = MILESTONES.length - 1;
+const [NORMAL, LARGE] = [64 * 64, 96 * 96];
 const ALL_SERVICES = missingForNext(1, []);
 const ALL_ZONES: readonly BuildingType[] = ['residential', 'commercial', 'industrial'];
 
@@ -21,7 +22,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. A Megacity has taken the hint about Low tax already. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.largeMap ?? false, false), largeMap: false, fewServices: false, unserved: { lacking: 0, total: 100 }, landHolds: false, landHeld: NONE_HELD, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: milestone === MEGACITY ? 'low' : 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.mapTiles ?? NORMAL, false), mapTiles: NORMAL, fewServices: false, unserved: { lacking: 0, total: 100 }, landHolds: false, landHeld: NONE_HELD, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: milestone === MEGACITY ? 'low' : 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -151,14 +152,14 @@ describe('milestoneStatus', () => {
   });
 
   it('on a large map there is more to aim for', () => {
-    const goal = (population: number) => status(population, MEGACITY, { largeMap: true }).goal?.name;
+    const goal = (population: number) => status(population, MEGACITY, { mapTiles: LARGE }).goal?.name;
     expect([39_999, 40_000, 60_000, 74_999, 75_000].map(goal)).toEqual(['40,000 people', '60,000 people', '75,000 people', '75,000 people', null]);
   });
 
   it('a city that swings about the last goal keeps the card without a bar until it is well below', () => {
     let before = false;
     const bars = [39_500, 40_000, 39_999, 39_000, 40_100, 38_999, 39_500, 39_999, 40_000].map((population) => {
-      before = pastLastGoal(population, false, before);
+      before = pastLastGoal(population, NORMAL, before);
       return status(population, MEGACITY, { pastGoals: before }).goal?.name;
     });
     expect(bars).toEqual(['40,000 people', null, null, null, null, '40,000 people', '40,000 people', '40,000 people', null]);
@@ -476,15 +477,15 @@ describe('milestoneMessage', () => {
     [4, 'Your city is now a', 'Metropolis!', [Tool.NUCLEAR_PLANT, Tool.AIRPORT, ...LANDMARKS, Tool.SUBWAY], 'Unlocked: Nuclear Plant, Airport, Botanical Garden, Sky Tower and Subway.', 'A Megacity needs a landmark. Put parks near 2,000 residents for the Garden, or grow 400 jobs in skyscrapers for the Sky Tower.'],
     [5, 'Your metropolis is now a', 'Megacity!', [Tool.FUSION_PLANT], 'Unlocked: Fusion Plant.', 'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.'],
   ])('tier %i, in at most 35 words below the pictures', (to, lead, tier, unlocks, gives, body) => {
-    expect(milestoneMessage(to, MILESTONES[to].population, false)).toEqual({ lead, tier, unlocks, gives, body });
+    expect(milestoneMessage(to, MILESTONES[to].population, NORMAL)).toEqual({ lead, tier, unlocks, gives, body });
     expect(body.split(' ').length).toBeLessThanOrEqual(35);
   });
 
   it('a Megacity aims at the first target of at least 1.25 times its people', () => {
-    const body = (population: number, largeMap = false) => milestoneMessage(MEGACITY, population, largeMap).body;
+    const body = (population: number, mapTiles = NORMAL) => milestoneMessage(MEGACITY, population, mapTiles).body;
     expect([8000, 12_800, 14_000, 30_000, 32_000].map((population) => body(population).match(/hold ([\d,]+) people/)?.[1])).toEqual(['16,000', '16,000', '24,000', '40,000', '40,000']);
     expect(body(33_000)).toMatch(/^Few cities get this far\. Start another city on a new map from the Menu\.$/);
-    expect(body(33_000, true)).toMatch(/hold 60,000 people\?/);
+    expect(body(33_000, LARGE)).toMatch(/hold 60,000 people\?/);
   });
 
   it('leaves the goal and a warning in red above it, but no needs and no advice', () => {
@@ -617,15 +618,15 @@ describe('locked tools', () => {
 
 describe('peopleMessage', () => {
   it('says how many people the city has, and asks for the next number', () => {
-    expect(peopleMessage(16_000, MEGACITY, false)).toEqual({ lead: 'Your city now has', tier: '16,000 people!', unlocks: [], gives: 'Few cities get this far.', body: 'Can yours hold 24,000 people?' });
-    expect(peopleMessage(40_000, MEGACITY, true).body).toBe('Can yours hold 60,000 people?');
+    expect(peopleMessage(16_000, MEGACITY, NORMAL)).toEqual({ lead: 'Your city now has', tier: '16,000 people!', unlocks: [], gives: 'Few cities get this far.', body: 'Can yours hold 24,000 people?' });
+    expect(peopleMessage(40_000, MEGACITY, LARGE).body).toBe('Can yours hold 60,000 people?');
   });
 
   it('calls the city complete at the last number of its map, once it is a Megacity', () => {
     const last = { gives: 'Your city is complete.', body: 'Look around, or start another one from the Menu.' };
-    expect(peopleMessage(40_000, MEGACITY, false)).toMatchObject(last);
-    expect(peopleMessage(75_000, MEGACITY, true)).toMatchObject(last);
-    expect(peopleMessage(40_000, METROPOLIS, false)).toMatchObject({ gives: 'Few cities get this far.', body: 'Now make it a Megacity.' });
+    expect(peopleMessage(40_000, MEGACITY, NORMAL)).toMatchObject(last);
+    expect(peopleMessage(75_000, MEGACITY, LARGE)).toMatchObject(last);
+    expect(peopleMessage(40_000, METROPOLIS, NORMAL)).toMatchObject({ gives: 'Few cities get this far.', body: 'Now make it a Megacity.' });
   });
 });
 
@@ -637,6 +638,6 @@ describe('messageMs', () => {
   });
 
   it('gives every tier a time that fits its message', () => {
-    for (let tier = 1; tier < MILESTONES.length; tier++) expect(messageMs(milestoneMessage(tier, 100, false))).toBeLessThan(40_000);
+    for (let tier = 1; tier < MILESTONES.length; tier++) expect(messageMs(milestoneMessage(tier, 100, NORMAL))).toBeLessThan(40_000);
   });
 });

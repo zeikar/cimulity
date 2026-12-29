@@ -219,7 +219,7 @@ function NewGame({ blocked, startRef, seedText, onSeedText, kind, onKind, size, 
       <h2 className="text-[20px] font-bold">New Game</h2>
       {/* Smaller in a low window, or the scroll to Start would hide what a choice of land changes. */}
       <div className="flex aspect-[2/1] w-full max-w-[400px] [@media(height<31rem)]:max-w-[260px] items-center justify-center self-center roomy-beside:max-w-[480px]">
-        {rgba ? <MapPicture rgba={rgba} /> : <span className="text-dim">Type a seed, or press Random Map.</span>}
+        {rgba ? <MapPicture rgba={rgba} width={MAP_SIZES[size]} /> : <span className="text-dim">Type a seed, or press Random Map.</span>}
       </div>
       {/* In a low window side by side where they fit, for the same reason. */}
       <div className="flex w-full max-w-[400px] flex-wrap gap-x-2 gap-y-4 self-center roomy-beside:max-w-[480px] [@media(height<31rem)]:max-w-none">
@@ -292,7 +292,7 @@ function CityPicture({ city, className }: { city: SavedCity; className: string }
   const rgba = useMemo(() => (shown === null && world ? cityPicture(world) : null), [shown, world]);
   // eslint-disable-next-line @next/next/no-img-element -- The text of the picture is in the page already.
   if (shown !== null) return <img src={shown} alt="" className={`aspect-3/2 max-w-full shrink-0 rounded-lg object-cover ${className}`} onError={() => setDamaged(true)} />;
-  return rgba && <div className={`max-w-full shrink-0 ${className}`}><MapPicture rgba={rgba} /></div>;
+  return rgba && <div className={`max-w-full shrink-0 ${className}`}><MapPicture rgba={rgba} width={world!.getMap().getWidth()} /></div>;
 }
 
 function CityText({ city }: { city: SavedCity }) {

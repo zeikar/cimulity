@@ -15,8 +15,8 @@ import { clamp01, type QuadWriter } from './quadWriter';
 export type Feast = 'tier' | 'people' | 'last' | 'year';
 export const FEAST_SECONDS: Record<Feast, number> = { tier: 12, people: 20, last: 40, year: 12 };
 
-export const feastFor = (people: number | null, largeMap: boolean): Feast =>
-  people === null ? 'tier' : people === peopleToAimFor(largeMap).at(-1) ? 'last' : 'people';
+export const feastFor = (people: number | null, mapTiles: number): Feast =>
+  people === null ? 'tier' : people === peopleToAimFor(mapTiles).at(-1) ? 'last' : 'people';
 
 /**
  * Seconds of play from any feast, or from the opening of the city, to one for the new year. A year takes 360, 180 or 120 at the three

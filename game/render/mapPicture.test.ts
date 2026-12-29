@@ -6,8 +6,8 @@ import { MAP_SIZES } from '../core/mapSizes';
 import { cityPicture, seedPicture } from './mapPicture';
 import { TILE_COLORS, WATER_COLOR } from './visuals/palette';
 
-const pixel = (rgba: Uint8ClampedArray, x: number, y: number) => {
-  const i = (y * 64 + x) * 4;
+const pixel = (rgba: Uint8ClampedArray, x: number, y: number, width = 64) => {
+  const i = (y * width + x) * 4;
   return (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
 };
 
@@ -23,6 +23,16 @@ describe('mapPicture', () => {
     const world = new World(MAP_SIZES.large, MAP_SIZES.large, { regenerate: false });
     world.regenerateTerrain(7, 'river');
     expect(seedPicture(7, 'river', 'large')).toEqual(cityPicture(world));
+  });
+
+  it.each([[96, 64], [64, 96]])('draws all of a map of %i by %i tiles', (w, h) => {
+    const world = new World(w, h, { regenerate: false });
+    world.regenerateTerrain(7);
+    world.getMap().setTile(w - 1, h - 1, { ...world.getMap().getTile(w - 1, h - 1)!, type: TileType.ROAD });
+    const picture = cityPicture(world);
+    expect(picture).toHaveLength(w * h * 4);
+    expect(pixel(picture, w - 1, h - 1, w)).toBe(TILE_COLORS.road);
+    for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) expect(pixel(picture, x, y, w) === WATER_COLOR).toBe(world.isWater(x, y));
   });
 
   it('paints water where the game has water, and built tiles in their palette colour', () => {
