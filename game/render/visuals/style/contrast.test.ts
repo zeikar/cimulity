@@ -195,6 +195,8 @@ describe.each(WEATHERS)('the ground in $season, cloud $cloud, fog $fog, wet $wet
       expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season !== 'winter' ? 3.7 : DARK.includes(hour) ? 2.7 : 2.6);
       const [r, , b] = channels(rocks[0]);
       if (DARK.includes(hour)) expect(r, `at ${hour}`).toBeGreaterThan(b);
+      // Any warmer, it is olive brown among blue green meadows.
+      if (hour >= 22.4 || hour <= 5) expect(b, `at ${hour}`).toBeGreaterThan(0.9 * r);
     }
   });
 

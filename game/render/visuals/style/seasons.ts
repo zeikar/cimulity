@@ -132,6 +132,6 @@ export function onSnow(light: Daylight, share: number): Daylight {
     // No snow lies on water.
     water: times(light.water, lightBetween(ground, light.ground)),
     // On ground that is less blue it takes less to keep rock grey, and least at night: with all of it rock would be mud.
-    rock: mixColor(light.rock, 0xffffff, share * (1 / 3 + 0.15 * light.street)),
+    rock: mixColor(light.rock, 0xffffff, share * (1 / 3 + 0.1 * light.street)),
   };
 }

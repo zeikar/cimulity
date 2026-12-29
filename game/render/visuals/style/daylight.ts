@@ -20,7 +20,7 @@ export interface Daylight {
   ground: number;
   /** On water, over that of the ground, which leaves blue almost as it is: a lake would shine like noon in a dark land. */
   water: number;
-  /** On bare rock, over that of the ground: grey takes all of its blue, and a hilltop would look like a lake. */
+  /** On bare rock, over that of the ground: grey takes all of its blue, and a hilltop would look like a lake. At night it leaves an even grey: with less blue rock is olive. */
   rock: number;
   /** Behind the map. */
   sky: number;
@@ -44,7 +44,7 @@ export interface Daylight {
 /** The four of them at night. */
 const BY_LAMPS = { road: 0xb8a0c0, paved: 0xfff4ff, plot: 0xe0d8e4, pane: 0x464658 } as const;
 
-const NIGHT = [0x746eb6, 0x5852a4, 0x4c6ed4, 0xb4ac94, 0xf6b84a, 0x1c2456, 0x6a78c0, 0.35, 1] as const;
+const NIGHT = [0x746eb6, 0x5852a4, 0x4c6ed4, 0xb4ac94, 0xffb85f, 0x1c2456, 0x6a78c0, 0.35, 1] as const;
 const DAY = [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xa9c3cc, 0xffe8b8, 0, 0] as const;
 
 /**
@@ -56,7 +56,7 @@ const HOURS: readonly (readonly [number, number, number, number, number, number,
   [0, ...NIGHT],
   [4.4, ...NIGHT],
   // First grey, then a pink sunrise and a cool, fresh morning.
-  [5.2, 0x9088c4, 0x7274b8, 0x7c94e4, 0xc4b8a4, 0xffcc78, 0x5a66a0, 0xd8a8cc, 0.5, 0.9],
+  [5.2, 0x9088c4, 0x7274b8, 0x7c94e4, 0xc4b8a4, 0xffcc84, 0x5a66a0, 0xd8a8cc, 0.5, 0.9],
   [5.9, 0xf4c2c6, 0xa9a2d6, 0xbcc0ec, 0xffffd8, 0xffe8bc, 0xb09cc4, 0xffb0a8, 0.85, 0.3],
   [6.4, 0xffe6d6, 0xcfcdea, 0xf0f7f6, 0xffffff, 0xfff4e0, 0xc4c4d8, 0xffd4c0, 0.7, 0],
   [8, 0xfdfcfa, 0xe9f1ff, 0xf1f8fb, 0xffffff, 0xffffff, 0xa6cbdc, 0xfff0dc, 0.25, 0],
@@ -68,7 +68,7 @@ const HOURS: readonly (readonly [number, number, number, number, number, number,
   [19.3, 0xffc48a, 0xac90d4, 0xfae6d6, 0xffe8ff, 0xffecd0, 0xe2a69a, 0xffa040, 1, 0],
   [20.1, 0xffae98, 0x8878c8, 0xd8d4e0, 0xffe0f4, 0xffe4b0, 0xbc80ac, 0xff7a58, 1, 0],
   [20.8, 0xc484b8, 0x7268bc, 0x9ca8e8, 0xf0f0c8, 0xffe4a8, 0x6f5e9c, 0xe8708c, 0.9, 0.7],
-  [21.6, 0x867cc0, 0x625eb0, 0x6884dc, 0xccc0a8, 0xfccc70, 0x384484, 0x9a80c4, 0.6, 1],
+  [21.6, 0x867cc0, 0x625eb0, 0x6884dc, 0xccc0a8, 0xfccc78, 0x384484, 0x9a80c4, 0.6, 1],
   [22.6, ...NIGHT],
   [24, ...NIGHT],
 ];
