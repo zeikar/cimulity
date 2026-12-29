@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { structureFootprintSize } from '@/game/core/StructureMap';
 import type { Street } from '@/game/render/streetSides';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { HOSPITAL } from '../style/buildingColors';
+import { HOSPITAL, POWER_PLANT } from '../style/buildingColors';
 import { WHITE } from '../style/sharedColors';
 import { LIGHT, inShade } from '../style/tone';
 import { drawCivicBuilding, formCount, type CivicType } from './civicBuildings';
@@ -78,6 +78,15 @@ describe('drawCivicBuilding', () => {
     for (const [type, form] of LOOKS) {
       const kits = STREETS.map((street) => draw(type, form, street));
       for (const { top, chimneys } of kits) expect({ top, chimneys }).toEqual({ top: kits[0].top, chimneys: kits[0].chimneys });
+    }
+  });
+
+  it('has a bolt that shines at night on every coal plant, one for each street, and slim chimneys beside the cooling tower of the nuclear one', () => {
+    const wide = Math.min(...draw('nuclear_plant', 0, 'SW').chimneys.map(({ radius }) => radius));
+    for (let form = 0; form < formCount('power_plant'); form++) for (const [street, count] of [['away', 0], ['SW', 1], ['SE', 1], ['SW+SE', 2]] as const) {
+      const { shapes, chimneys } = draw('power_plant', form, street);
+      expect(shapes.filter(({ lit, color }) => lit && color === POWER_PLANT.bolt)).toHaveLength(count);
+      for (const { radius } of chimneys) expect(radius).toBeLessThan(wide / 3);
     }
   });
 

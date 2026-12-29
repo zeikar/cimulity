@@ -2,11 +2,12 @@
 
 import type { HarbourType, LandmarkType, StructureType } from '@/game/core/StructureMap';
 import type { Street } from '@/game/render/streetSides';
-import { CIVIC_WINDOWS, FIRE, POLICE, POWER_PLANT, ROOF_UNIT, SKYLIGHT } from '../style/buildingColors';
+import { CIVIC_WINDOWS, FIRE, POLICE, ROOF_UNIT, SKYLIGHT } from '../style/buildingColors';
 import { CONCRETE, METAL, METAL_DARK, WHITE } from '../style/sharedColors';
 import { inShade } from '../style/tone';
 import { BuildingKit, both, wallPx, type Wall } from './buildingKit';
 import { bins, looksAt, parkedCar, planFor, shutter, tree, type Plan } from './civicParts';
+import { brickPlant, steelPlant } from './coalPlants';
 import { hospitalSlab, oldHospital, roundHospital } from './hospitals';
 import { fracToLocal, massingBoxFaces } from './massingGeometry';
 import { park, type ParkGround } from './parkDrawing';
@@ -217,53 +218,6 @@ function garageDoors(k: BuildingKit, w: Wall, count: number): void {
   }
 }
 
-// ---- power plant: two cooling towers, hall with a yellow bolt at the street ----
-
-/** Never turned towards the street: its smoke must stay where it is. */
-function powerPlant(k: BuildingKit, street: Street): void {
-  coolingTower(k, 0.55, 0.55);
-  coolingTower(k, 1.45, 0.55);
-
-  const base = { x0: 0.12, y0: 1.08, x1: 1.88, y1: 1.86 };
-  const hall = k.box(base, 0, 25, POWER_PLANT.hall, POWER_PLANT.roof);
-  for (const w of both(hall)) {
-    k.patch(w, 0, 1, 21, 25, POWER_PLANT.bolt);
-    // The bolt or a door for deliveries takes the left end of the wall.
-    const sign = wallPx(w, 24);
-    k.windows(w, 5, 15, 1, { lit: CIVIC_WINDOWS.lit, dark: METAL_DARK, pitch: 9, fill: 0.6, u0: sign, u1: 0.98, share: 0.7 });
-    if (!looksAt(street, w)) shutter(k, w, wallPx(w, 5), wallPx(w, 19), 15);
-  }
-  k.rim(base, 25, WHITE, POWER_PLANT.roof);
-  k.flat({ x0: 0.28, y0: 1.24, x1: 1.72, y1: 1.5 }, 25, SKYLIGHT, true);
-  for (const w of both(hall)) if (looksAt(street, w)) boltSign(k, w);
-}
-
-function coolingTower(k: BuildingKit, x: number, y: number): void {
-  const { tower, band, mouth } = POWER_PLANT;
-  k.chimney(
-    x,
-    y,
-    [
-      [0, 0.44, tower],
-      [16, 0.37, tower],
-      [34, 0.31, tower],
-      [50, 0.29, tower],
-      [62, 0.31, band],
-      [68, 0.33, 0],
-    ],
-    mouth,
-    12,
-  );
-}
-
-function boltSign(k: BuildingKit, w: Wall): void {
-  const px = wallPx(w, 1);
-  const u = 12 * px;
-  k.patch(w, u - 9 * px, u + 9 * px, 1, 20, POWER_PLANT.sign);
-  const bolt = [[2, 19], [-6, 9], [-1, 9], [-3, 2], [6, 12], [1, 12]];
-  k.poly(bolt.map(([dx, z]) => w.at(u + dx * px, z)), POWER_PLANT.bolt);
-}
-
 type Recipe = (k: BuildingKit, street: Street) => void;
 
 /** What each type can look like. The first is the one on the toolbar, and of a water tower the one of a harbour. */
@@ -272,7 +226,7 @@ const RECIPES: Record<Exclude<CivicType, 'park'>, readonly Recipe[]> = {
   fire_station: [hoseTowerFire, vaultFire],
   hospital: [hospitalSlab, roundHospital, oldHospital],
   school: [belfrySchool, modernSchool, courtyardSchool],
-  power_plant: [powerPlant],
+  power_plant: [brickPlant, steelPlant],
   wind_turbine: [windTurbine],
   solar_farm: [solarFarm],
   nuclear_plant: [nuclearPlant],

@@ -162,6 +162,7 @@ export default defineConfig({
         'game/render/visuals/polygon/parkDrawing.ts',
         'game/render/visuals/polygon/parkPlan.ts',
         'game/render/visuals/polygon/plantBuildings.ts',
+        'game/render/visuals/polygon/coalPlants.ts',
         'game/render/visuals/polygon/landmarks.ts',
         'game/render/visuals/polygon/sidePlan.ts',
         'game/render/visuals/polygon/harbourBuilding.ts',

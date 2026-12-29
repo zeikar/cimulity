@@ -1,4 +1,4 @@
-/** Which of the forms of its type a building gets that stands more than once in a city: a hospital, a school, a central station. Pure. */
+/** Which of the forms of its type a building gets that stands more than once in a city: a hospital, a coal plant, a central station. Pure. */
 
 import type { Structure, StructureType } from '../core/StructureMap';
 

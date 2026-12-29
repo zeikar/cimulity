@@ -1,7 +1,7 @@
-/** Recipes of the plants that a city can do without; the coal plant is in civicBuildings.ts. Pure. */
+/** Recipes of the plants that a city can do without; the coal plants are in coalPlants.ts. Pure. */
 
 import type { Street } from '@/game/render/streetSides';
-import { CIVIC_WINDOWS, FUSION, NUCLEAR, POWER_PLANT, SOLAR, WIND } from '../style/buildingColors';
+import { CIVIC_WINDOWS, FUSION, NUCLEAR, SOLAR, WIND } from '../style/buildingColors';
 import { METAL, METAL_DARK, WHITE } from '../style/sharedColors';
 import { inShade } from '../style/tone';
 import { BuildingKit, both, wallPx, type Shape, type Wall } from './buildingKit';
@@ -74,7 +74,7 @@ const trefoil = (k: BuildingKit, w: Wall, u: number, z: number): void => {
 /** One high cooling tower, two domes, and the hall with the turbines. */
 export function nuclearPlant(k: BuildingKit, street: Street): void {
   k.flat({ x0: 0.06, y0: 0.06, x1: 2.94, y1: 2.94 }, 0, NUCLEAR.yard);
-  const { tower, mouth } = POWER_PLANT;
+  const { tower, mouth } = NUCLEAR;
   k.chimney(0.82, 0.82, [[0, 0.66, tower], [18, 0.56, tower], [38, 0.46, tower], [56, 0.42, tower], [66, 0.44, NUCLEAR.stripe], [74, 0.47, 0]], mouth, 16);
   for (const y of [0.62, 1.56]) {
     k.round(2.3, y, [[0, 0.42, NUCLEAR.wall], [17, 0.42, NUCLEAR.stripe], [21, 0.42, NUCLEAR.dome], [29, 0.37, NUCLEAR.dome], [35, 0.26, NUCLEAR.dome], [39, 0.1, 0]], WHITE, 14);

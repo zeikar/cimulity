@@ -125,10 +125,13 @@ export const FIRE = { red: 0xe0705c, darkRed: 0xb9564a, roof: 0xe2d4c0, stripe: 
 /** `sign`: the square below the white cross, deeper than the edge of the roof, or the cross would be too pale on it. */
 export const HOSPITAL = { wall: 0xfdf9f0, roof: 0xebe5da, red: 0xe8483a, teal: 0x5fbfc0, sign: 0x1f9a9c, door: 0x4f98a6, glass: 0xd2f0f5, glassDark: 0x84b9ca, deck: 0x7d8794, ring: 0xf6d65a, slate: 0x6fa9ad } as const;
 export const SCHOOL = { wall: 0xf7dc98, roof: 0x72abaa, bell: 0xb8965a, door: 0xc8705c, court: 0xe8a177, track: 0xc8705c, panels: [0xe8604c, 0x5d93d4, 0xf6bf4a] } as const;
-export const POWER_PLANT = { tower: 0xf3e9dc, band: 0xe06a55, mouth: 0x857c7c, hall: 0xb4bac4, roof: 0x8d92a0, sign: 0x4a4f60, bolt: 0xffdb4a } as const;
+export const POWER_PLANT = {
+  brick: 0xbd7a5f, trim: 0xf0dcc0, slate: 0x7a7f94, steel: 0xb4bac4, roof: 0x8d92a0, shaft: 0xf3e9dc, ring: 0xe06a55, mouth: 0x857c7c,
+  coal: 0x55525e, coalLight: 0x7d7a88, yard: 0xc3b6ab, sign: 0x4a4f60, bolt: 0xffdb4a,
+} as const;
 export const WIND = { mast: 0xf4f1ea, blade: 0xfcfaf4, tip: 0xe8604c, hub: 0xaeb4bd, slab: 0xd6d0c6 } as const;
 export const SOLAR = { cell: 0x4a78b8, cellDark: 0x3a629c, line: 0xb9d2ea, frame: 0xd9e2ea, post: 0x8a929e, gravel: 0xddd2b8, hut: 0xf0e4cf, hutRoof: 0xe0a24a } as const;
-export const NUCLEAR = { dome: 0xe4e8ea, wall: 0xf0ebe0, stripe: 0x4f9d8f, hall: 0xc9d6d6, roof: 0x8fa9a8, sign: 0xffd23f, signInk: 0x3a3f4a, yard: 0xd8d2c6 } as const;
+export const NUCLEAR = { tower: 0xf3e9dc, mouth: 0x857c7c, dome: 0xe4e8ea, wall: 0xf0ebe0, stripe: 0x4f9d8f, hall: 0xc9d6d6, roof: 0x8fa9a8, sign: 0xffd23f, signInk: 0x3a3f4a, yard: 0xd8d2c6 } as const;
 export const FUSION = { hall: 0xf4f2ee, roof: 0xc9cfe0, ring: 0x8b93b8, ringDark: 0x5d648a, glow: 0x5fd8e8, core: 0xc9fbff, coil: 0xe8a04c, yard: 0xdcdde4 } as const;
 /** Glass greener than that of the offices, and not so green that it would take the colour of a season. */
 export const LANDMARK = { glass: 0x7ccebf, glassDark: 0x4aa297, red: 0xe8604c, gold: 0xf2bf4a, lavender: 0xa78fd8, maple: 0xe2674f, door: 0x4d8f80 } as const;

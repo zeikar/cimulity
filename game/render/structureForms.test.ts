@@ -9,7 +9,7 @@ import { Turn, type Direction } from './turn';
 import { formCount } from './visuals/polygon/civicBuildings';
 
 const SIZE = 64;
-const TYPES: StructureType[] = ['hospital', 'school', 'fire_station', 'police_station'];
+const TYPES: StructureType[] = ['hospital', 'school', 'fire_station', 'police_station', 'power_plant'];
 
 const far = ({ anchor: a }: Standing, { anchor: b }: Standing) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 

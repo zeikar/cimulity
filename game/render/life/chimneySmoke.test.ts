@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
 import { silhouetteOf, type PickTarget } from '../buildingPick';
+import { seenFrom } from '../cityView';
 import { DepthOrder } from '../depthOrder';
 import { tileToScreenWithHeight } from '../IsoTransform';
+import { placeOf } from '../structureLook';
+import { Turn } from '../turn';
 import { BuildingKit } from '../visuals/polygon/buildingKit';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
@@ -70,22 +73,44 @@ describe('smokingChimneys', () => {
     expect(kit.chimneys).toEqual([{ ...top, radius: expect.closeTo(Math.max(...rim.map(({ x }) => x)) - top.x) }]);
   });
 
-  it.each([[2, 2], [1, 2], [2, 1]])('are the stacks of a factory of %i by %i at work, as its look has them, and the towers of the power plant', (w, h) => {
+  it.each([[2, 2], [1, 2], [2, 1]])('are the stacks of a factory of %i by %i at work, as its look has them, and those of the power plant', (w, h) => {
     const world = poweredWorld();
     addBuilding(world, 6, 3, { w, h });
     const plant = world.getMap().getBuildings().getBuildingAt(6, 3)!;
     const stacks = drawZoneBuilding({ ...zoneLookOf(plant), condition: 'normal' }).chimneys;
-    const towers = drawCivicBuilding('power_plant', 0, 'away').chimneys;
+    const own = drawCivicBuilding('power_plant', 0, 'away').chimneys;
     expect(stacks.length).toBeGreaterThan(0);
-    expect(towers).toHaveLength(2);
+    expect(own).toHaveLength(2);
     const at = (tile: { x: number; y: number }, { x, y }: { x: number; y: number }) => {
       const origin = tileToScreenWithHeight(tile, world.getTerrain().getRenderHeight(tile.x, tile.y));
       return { x: origin.x + x, y: origin.y + y };
     };
     expect(smokeOf(world).map(({ x, y }) => ({ x, y }))).toEqual([
-      ...towers.map((tower) => at(PLANT, tower)),
+      ...own.map((stack) => at(PLANT, stack)),
       ...stacks.map((stack) => at({ x: 6, y: 3 }, stack)),
     ]);
+  });
+
+  it('are those of the form that a power plant has, whichever way the map is turned', () => {
+    const world = poweredWorld();
+    for (const x of [6, 12]) world.getStructureMap().addStructure({ type: 'power_plant', anchor: { x, y: 0 }, footprint: square(x, 0) });
+    const counts = new Set<number>();
+    for (const direction of [0, 1, 2, 3] as const) {
+      const view = seenFrom(world, new Turn(direction, 30, 30));
+      const depth = new DepthOrder();
+      depth.update(view);
+      const smoking = smokingChimneys(view, depth, EVERYWHERE);
+      const mouths = [...view.getStructureMap().iterStructures()].flatMap((plant) => {
+        const { street, form } = placeOf(view, plant);
+        const { chimneys } = drawCivicBuilding('power_plant', plant.id, street, undefined, form);
+        counts.add(chimneys.length);
+        const origin = tileToScreenWithHeight(plant.anchor, view.getTerrain().getRenderHeight(plant.anchor.x, plant.anchor.y));
+        return chimneys.map(({ x, y, radius }) => ({ x: origin.x + x, y: origin.y + y, radius }));
+      });
+      const inOrder = (all: { x: number; y: number; radius: number }[]) => all.map(({ x, y, radius }) => ({ x, y, radius })).sort((a, b) => a.x - b.x || a.y - b.y);
+      expect(inOrder(smoking)).toEqual(inOrder(mouths));
+    }
+    expect([...counts].sort()).toEqual([1, 2]);
   });
 
   it('are the two outer stacks of a factory with three', () => {
@@ -236,7 +261,9 @@ describe('drawPuffs', () => {
   });
 
   it('draws the steam of cooling towers soft', () => {
-    const [tower] = smokeOf(poweredWorld());
+    const world = new World(30, 30);
+    world.getStructureMap().addStructure({ type: 'nuclear_plant', anchor: PLANT, footprint: Array.from({ length: 9 }, (_, i) => ({ x: i % 3, y: Math.floor(i / 3) })) });
+    const [tower] = smokeOf(world);
     expect(puffsAbove(tower, 5).every(({ soft }) => soft)).toBe(true);
     expect(puffsAbove({ ...tower, radius: 4 }, 5).some(({ soft }) => soft)).toBe(false);
   });

@@ -1,5 +1,5 @@
 /**
- * Smoke from factories at work and steam from the coal and nuclear plants. A factory that is dark, abandoned or without a single
+ * Smoke from coal plants and factories at work, and steam from nuclear plants. A factory that is dark, abandoned or without a single
  * worker has none, so the smoke says something about it. Nothing is remembered: the puffs follow from the clock.
  */
 
@@ -12,6 +12,7 @@ import { covers, silhouetteOf, type PickTarget } from '../buildingPick';
 import { buildingEmploymentShares } from '../dataViewColors';
 import type { DepthOrder } from '../depthOrder';
 import { tileToScreenWithHeight } from '../IsoTransform';
+import { placeOf } from '../structureLook';
 import { hash01, type Chimney } from '../visuals/polygon/buildingKit';
 import { drawCivicBuilding } from '../visuals/polygon/civicBuildings';
 import { drawZoneBuilding, lookKey, zoneLookOf } from '../visuals/polygon/zoneBuildings';
@@ -79,8 +80,11 @@ export function smokingChimneys(world: CityView, depth: DepthOrder, view: View):
     });
   };
   // First, so the few big ones never fall to the cap.
-  for (const { type, id, anchor } of world.getStructureMap().iterStructures()) {
-    if (type === 'power_plant' || type === 'nuclear_plant') add(anchor, id, chimneysOf(type, () => drawCivicBuilding(type, id, 'away')));
+  for (const structure of world.getStructureMap().iterStructures()) {
+    const { type, id, anchor } = structure;
+    if (type !== 'power_plant' && type !== 'nuclear_plant') continue;
+    const { form } = placeOf(world, structure);
+    add(anchor, id, chimneysOf(`${type} ${form}`, () => drawCivicBuilding(type, id, 'away', undefined, form)));
   }
   // The flows name cells of core.
   const employment = employmentOf(coreOf(world));

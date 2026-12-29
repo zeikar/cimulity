@@ -156,15 +156,16 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
     }
   },
   [Tool.POWER_PLANT](k) {
-    const { tower, band, mouth, hall: wall, roof, sign: panel, bolt } = POWER_PLANT;
+    const { shaft, ring, mouth, brick, slate, sign: panel, bolt, coal } = POWER_PLANT;
     ground(k, PAVING);
-    for (const x of [0.28, 0.76]) {
-      k.round(x, 0.28, [[0, 0.23, tower], [16, 0.17, tower], [27, 0.15, tower], [33, 0.17, band], [39, 0.18, 0]], mouth, 8);
+    for (const x of [0.2, 0.62]) {
+      k.round(x, 0.2, [[0, 0.1, shaft], [21, 0.085, ring], [27, 0.08, WHITE], [33, 0.075, ring], [39, 0.07, 0]], mouth, 6);
     }
-    const hall = k.box(rect(0.04, 0.55, 0.96, 0.95), 0, 17, wall, roof);
-    k.patch(hall.sw, 0, 1, 0, 17, panel);
-    k.patch(hall.se, 0, 1, 13, 17, bolt);
-    sign(k, hall.sw, 0.5, 8.5, [[3, 8], [-7, -1], [-1, -1], [-3, -8], [7, 1], [1, 1]], bolt);
+    const hall = k.gable(rect(0.04, 0.4, 0.7, 0.95), 0, 16, 7, 'x', brick, slate);
+    k.patch(hall.sw, 0, 1, 0, 16, panel);
+    sign(k, hall.sw, 0.5, 8, [[3, 8], [-7, -1], [-1, -1], [-3, -8], [7, 1], [1, 1]], bolt);
+    k.pane(hall.se, 0.28, 0.72, 3, 15, CIVIC_WINDOWS.lit);
+    k.round(0.8, 0.66, [[0, 0.19, coal], [7, 0.13, coal], [12, 0, 0]], coal, 6);
   },
   [Tool.WIND_TURBINE](k) {
     ground(k, TILE_COLORS.grass);
@@ -184,7 +185,7 @@ const RECIPES: Record<Tool, (k: BuildingKit) => void> = {
   },
   [Tool.NUCLEAR_PLANT](k) {
     ground(k, PAVING);
-    const { tower, mouth } = POWER_PLANT;
+    const { tower, mouth } = NUCLEAR;
     k.round(0.32, 0.32, [[0, 0.27, tower], [17, 0.2, tower], [28, 0.18, tower], [34, 0.2, NUCLEAR.stripe], [40, 0.21, 0]], mouth, 8);
     k.round(0.68, 0.68, [[0, 0.26, NUCLEAR.wall], [9, 0.26, NUCLEAR.stripe], [13, 0.26, NUCLEAR.dome], [20, 0.22, NUCLEAR.dome], [26, 0.12, NUCLEAR.dome], [28, 0.03, 0]], WHITE, 9);
   },
