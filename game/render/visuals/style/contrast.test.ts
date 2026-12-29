@@ -188,15 +188,27 @@ describe.each(WEATHERS)('the ground in $season, cloud $cloud, fog $fog, wet $wet
     }
   });
 
-  it('a hilltop of rock and a lake: rock stays a warm grey', () => {
+  it('a hilltop of rock and a lake: rock stays a warm grey, but in winter its snow is as blue at night as all snow', () => {
     for (const hour of QUARTERS) {
-      const { rocks, lakes } = groundIn(season, lightAt(hour));
+      const { rocks, lakes, ice, grass } = groundIn(season, lightAt(hour));
+      const isNight = hour >= 22.4 || hour <= 5;
+      const blueness = (color: number) => { const [r, , b] = channels(color); return b / r; };
+      if (season === 'winter') {
+        expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(isNight ? 15 : DARK.includes(hour) ? 4 : 2.6);
+        // A lake has ice then. Even without its line and ledges rock is as far from it as by day.
+        expect(worst(rocks.slice(0, 1), ice), `at ${hour}`).toBeGreaterThan(4.1);
+        // From the first half of the dusk on. Any less, it is khaki among blue snow; any more, it is ice.
+        if (lightAt(hour).street >= 0.5) {
+          expect(blueness(rocks[0]), `at ${hour}`).toBeGreaterThan(1.1);
+          expect(blueness(rocks[0]), `at ${hour}`).toBeLessThan(blueness(grass));
+        }
+        continue;
+      }
       // In the dusk both are as light as each other, so without red and green they are close.
-      expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(hour >= 22.4 || hour <= 5 ? 7.5 : season !== 'winter' ? 3.7 : DARK.includes(hour) ? 2.7 : 2.6);
-      const [r, , b] = channels(rocks[0]);
-      if (DARK.includes(hour)) expect(r, `at ${hour}`).toBeGreaterThan(b);
+      expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(isNight ? 7.5 : 3.7);
+      if (DARK.includes(hour)) expect(blueness(rocks[0]), `at ${hour}`).toBeLessThan(1);
       // Any warmer, it is olive brown among blue green meadows.
-      if (hour >= 22.4 || hour <= 5) expect(b, `at ${hour}`).toBeGreaterThan(0.9 * r);
+      if (isNight) expect(blueness(rocks[0]), `at ${hour}`).toBeGreaterThan(0.9);
     }
   });
 
