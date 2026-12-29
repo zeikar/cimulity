@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LandValueMap } from './LandValueMap';
 import { GameMap } from './Map';
+import { createRng } from './prng';
 import { World } from './World';
 import { StructureMap, type StructureType } from './StructureMap';
 import { ServiceCoverageMap } from './ServiceCoverageMap';
@@ -447,6 +448,23 @@ describe('LandValueMap', () => {
       expect(lossTwo).toBeCloseTo(0.20 * (6 / 7), 6);
       expect(lossTwo).toBeLessThan(0.20 * (6 / 7 + 5 / 7));
     });
+  });
+
+  it('every tile has the nearest road within 6 tiles, and the congestion that weighs the most there', () => {
+    const [w, h] = [31, 24];
+    const random = createRng(7);
+    const roads = Array.from({ length: 20 }, () => ({ x: Math.floor(random() * w), y: Math.floor(random() * h), c: Math.floor(random() * 256) }));
+    const map = makeMap(w, h, roads.map(({ x, y }) => ({ x, y, type: TileType.ROAD })));
+    const traffic = congestedTraffic(w, h, roads);
+    const land = new LandValueMap(w, h);
+    land.recompute(map, new StructureMap(w, h), zeroCoverage(w, h), traffic);
+    const expected = Array.from({ length: w * h }, (_, i) => {
+      const [x, y] = [i % w, Math.floor(i / w)];
+      const near = roads.map((road) => ({ part: Math.max(0, 1 - Math.max(Math.abs(road.x - x), Math.abs(road.y - y)) / 7), c: traffic.getCongestionNormalized(road.x, road.y) }));
+      return 0.4 * Math.max(...near.map(({ part }) => part)) - 0.2 * Math.max(...near.map(({ part, c }) => part * c));
+    });
+    expect(expected.filter((value) => value === 0).length).toBeGreaterThan(5);
+    land.getRaw().forEach((value, i) => expect(value).toBeCloseTo(expected[i], 6));
   });
 
   describe('getCongestionPenalty: the points ACTUALLY subtracted', () => {

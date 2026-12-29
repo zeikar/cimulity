@@ -91,13 +91,15 @@ export function workplaceLots(map: GameMap, type: BuildingType): Rect[] {
   return map.getBuildings().getAllBuildings().filter((building) => building.type === type).map(({ footprint }) => lotBboxOf(footprint));
 }
 
-/** Raises `scores` round `lot` to 1 on it, falling linearly to 1 / (radius + 1) at the edge of the radius. */
-function spread(scores: Float32Array | Float64Array, lot: Rect, radius: number, w: number, h: number): void {
+/** Raises `scores` round `lot` to `most` on it, falling linearly to `most` / (radius + 1) at the edge of the radius. */
+function spread(scores: Float32Array | Float64Array, lot: Rect, radius: number, w: number, h: number, most = 1): void {
   const [right, bottom] = [lot.x + lot.w - 1, lot.y + lot.h - 1];
+  const left = Math.max(0, lot.x - radius), end = Math.min(w - 1, right + radius);
   for (let y = Math.max(0, lot.y - radius); y <= Math.min(h - 1, bottom + radius); y++) {
-    for (let x = Math.max(0, lot.x - radius); x <= Math.min(w - 1, right + radius); x++) {
-      const chebyshev = Math.max(lot.x - x, x - right, lot.y - y, y - bottom, 0);
-      scores[y * w + x] = Math.max(scores[y * w + x], 1 - chebyshev / (radius + 1));
+    const dy = Math.max(lot.y - y, y - bottom, 0);
+    for (let x = left; x <= end; x++) {
+      const score = most * (1 - Math.max(lot.x - x, x - right, dy) / (radius + 1));
+      if (score > scores[y * w + x]) scores[y * w + x] = score;
     }
   }
 }
@@ -199,50 +201,20 @@ export class LandValueMap {
     const h = this.height;
 
     // Stage 1: road proximity score per tile.
-    // For each tile, find Chebyshev distance to nearest ROAD within radius 6.
-    // adjacent (dist=1) → score=1.0, radius edge (dist=6) → score ~0.167,
-    // same tile (dist=0) → tile IS a road, score=1.0.
-    // normalise: score = 1 - (dist / (ROAD_RADIUS + 1)); clamped to [0,1].
+    // 1 on a road, 1 - 1/7 beside one, 1/7 at ROAD_RADIUS from the nearest one, and 0 beyond.
     //
-    // The same scan also accumulates the congestion penalty score: each ROAD tile in the box
-    // contributes its normalized congestion times the SAME distance weight, and the STRONGEST
+    // Each road also contributes its normalized congestion times the SAME distance weight, and the STRONGEST
     // contribution wins (max, not sum) — one jammed arterial two tiles away still hurts when
     // the nearest road is quiet, but two jammed roads do not stack into a double penalty.
+    //
+    // From the roads outwards: most tiles are none, and each would look at all 169 round it.
     const roadScores = new Float32Array(w * h);
     const congestionScores = new Float32Array(w * h);
-
-    for (let ty = 0; ty < h; ty++) {
-      for (let tx = 0; tx < w; tx++) {
-        let minDist = Infinity;
-        let maxCongestion = 0;
-
-        const r0 = Math.max(0, ty - ROAD_RADIUS);
-        const r1 = Math.min(h - 1, ty + ROAD_RADIUS);
-        const c0 = Math.max(0, tx - ROAD_RADIUS);
-        const c1 = Math.min(w - 1, tx + ROAD_RADIUS);
-
-        for (let ny = r0; ny <= r1; ny++) {
-          for (let nx = c0; nx <= c1; nx++) {
-            const tile = map.getTile(nx, ny);
-            if (tile !== null && tile.type === TileType.ROAD) {
-              const chebyshev = Math.max(Math.abs(nx - tx), Math.abs(ny - ty));
-              if (chebyshev < minDist) minDist = chebyshev;
-              const weighted =
-                traffic.getCongestionNormalized(nx, ny) * (1 - chebyshev / (ROAD_RADIUS + 1));
-              if (weighted > maxCongestion) maxCongestion = weighted;
-            }
-          }
-        }
-
-        let score = 0;
-        if (minDist !== Infinity) {
-          // dist=0 (road tile itself) → 1 - 0/(6+1) = 1.0
-          // dist=6 → 1 - 6/7 ≈ 0.143
-          score = Math.max(0, 1 - minDist / (ROAD_RADIUS + 1));
-        }
-        roadScores[ty * w + tx] = score;
-        congestionScores[ty * w + tx] = maxCongestion;
-      }
+    for (const { x, y, type } of map.iterateTiles()) {
+      if (type !== TileType.ROAD) continue;
+      const lot = { x, y, w: 1, h: 1 }, congestion = traffic.getCongestionNormalized(x, y);
+      spread(roadScores, lot, ROAD_RADIUS, w, h);
+      if (congestion > 0) spread(congestionScores, lot, ROAD_RADIUS, w, h, congestion);
     }
 
     // Stage 3: proximity to amenities, water, shops and industry.
