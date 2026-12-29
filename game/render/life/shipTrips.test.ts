@@ -35,6 +35,14 @@ function realRoutes(): { world: World; route: ShipRoute }[] {
 }
 
 const REAL = realRoutes();
+
+it('never leads over water that freezes in winter', () => {
+  for (const { world, route } of REAL) {
+    const { freezes } = watersOf(world);
+    expect(route.tiles.some(({ x, y }) => freezes(x, y))).toBe(false);
+  }
+});
+
 /** Each moment of a whole trip there and back. */
 function* wholeTrip(route: ShipRoute, kind: ShipKind = 'container'): Generator<{ ship: Ship; place: NonNullable<ReturnType<typeof shipPlace>> }> {
   for (const state of ['out', 'in'] as const) for (let since = 0; since <= legSeconds(route, state === 'out'); since += 0.25) {

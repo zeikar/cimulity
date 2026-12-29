@@ -41,7 +41,7 @@ export const SEASON_GROUND = {
     GRASS: { base: 0xe9ebf5, light: 0xfff8ec, dark: 0xbccbee },
     PARK: { base: 0xe6e9f4, light: 0xfbf6ee, dark: 0xbccaec },
     HOME_YARD: { base: 0xe8eaf3, light: 0xfcf7ee, dark: 0xc9d5ee },
-    SAND: { base: 0xeadfca, light: 0xf8f2e6, dark: 0xd3cabc },
+    SAND: { base: 0xe4dacd, light: 0xf6f3f0, dark: 0xcfc6c0 },
     ROCK: { base: 0xc4c2cb, light: 0xf3f1f0, dark: 0xa2a0ae },
     DIRT: { base: 0xd6c2ae, light: 0xf1e9e0, dark: 0xbda28a },
     SHOP_YARD: { base: 0xe9dfd6, light: 0xf6f0e9, joint: 0xcfc4bb },

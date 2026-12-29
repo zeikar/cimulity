@@ -9,6 +9,7 @@ import { SEA_LEVEL } from '../../core/Terrain';
 import type { World } from '../../core/World';
 import { createRng } from '../../core/prng';
 import type { ScreenCoord, TileCoord } from '../../types/coordinates';
+import { FREEZE, frozenCorners } from '../frozenLakes';
 import { clamp01 } from './quadWriter';
 
 /** `isOpen` may be asked about tiles outside the map, where no boat can go. */
@@ -17,6 +18,8 @@ export interface Waters {
   height: number;
   /** Water in all four corners, no viaduct over it, and no ships on it. */
   isOpen(x: number, y: number): boolean;
+  /** Is there ice on it in winter? */
+  freezes(x: number, y: number): boolean;
 }
 
 export const MAX_BOATS = 4;
@@ -52,6 +55,8 @@ export interface Boat {
   done: number;
   /** Counts all boats of the city: each has the next colours, and every second one stays ashore in winter. */
   number: number;
+  /** Its lake does in winter. */
+  freezes: boolean;
   age: number;
   /** Seconds since its water was taken from it, 0 before. */
   leaving: number;
@@ -67,10 +72,12 @@ export function watersOf(world: World, lanes: readonly TileCoord[] = []): Waters
   const taken = new Set(lanes.map(({ x, y }) => `${x},${y}`));
   const terrain = world.getTerrain();
   const rails = world.getRails();
+  const frozen = frozenCorners(terrain);
   return {
     width: world.getMap().getWidth(),
     height: world.getMap().getHeight(),
     isOpen: (x, y) => world.isWater(x, y) && !world.isBridge(x, y) && !rails.has(x, y) && !taken.has(`${x},${y}`) && Math.max(...Object.values(terrain.getTileCornerHeights(x, y))) <= SEA_LEVEL,
+    freezes: (x, y) => frozen[y * (terrain.getWidth() + 1) + x] === 1,
   };
 }
 
@@ -151,12 +158,16 @@ export class BoatTrips {
   /** The land or a track has changed. A boat keeps its course as long as that is clear; the others fade away. */
   plan(waters: Waters): void {
     this.waters = waters;
-    const { width, height, isOpen } = waters;
+    const { width, height, isOpen, freezes } = waters;
+    const isInIce = ({ points: [{ x, y }] }: Course) => freezes(Math.floor(x), Math.floor(y));
     const random = createRng(this.seed);
     // Asked once for each tile, because the courses that are tried ask some hundred thousand times.
     const open = Uint8Array.from({ length: width * height }, (_, i) => (isOpen(i % width, Math.floor(i / width)) ? 1 : 0));
     const isFree = (course: Course) => isClear(course, (x, y) => x >= 0 && y >= 0 && x < width && y < height && open[y * width + x] === 1);
-    for (const boat of this.boats) if (!isFree(boat.course)) boat.leaving ||= 1e-3;
+    for (const boat of this.boats) {
+      if (!isFree(boat.course)) boat.leaving ||= 1e-3;
+      boat.freezes = isInIce(boat.course);
+    }
 
     const sailing = () => this.boats.filter(({ leaving }) => leaving === 0);
     const lakes = lakesOf(open, width, height);
@@ -175,7 +186,7 @@ export class BoatTrips {
       const free = courses.filter((course) => isFree(course) && this.boats.every((boat) => areApart(course, boat.course)));
       if (free.length === 0) continue;
       const course = free.reduce((a, b) => (b.length > a.length ? b : a));
-      this.boats.push({ course, done: random() * course.length, number: this.launched++, age: this.isNew ? FADE_SECONDS : 0, leaving: 0 });
+      this.boats.push({ course, done: random() * course.length, number: this.launched++, freezes: isInIce(course), age: this.isNew ? FADE_SECONDS : 0, leaving: 0 });
     }
     this.isNew = false;
   }
@@ -210,6 +221,9 @@ export function boatPlace({ course: { points, at, length }, done }: Boat, behind
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dir: { x: dx / way, y: dy / way } };
 }
 
-/** 0..1. `snow`: how much of the winter is there. */
-export const boatOpacity = ({ age, leaving, number }: Boat, snow: number): number =>
-  clamp01(Math.min(age, FADE_SECONDS - leaving) / FADE_SECONDS) * (number % 2 === 1 ? 1 - snow : 1);
+/** 0..1, for a boat that has to be ashore before the first ice. `snow`: how much of the winter is there. */
+export const beforeIce = (snow: number): number => clamp01(1 - snow / FREEZE.from);
+
+/** 0..1. */
+export const boatOpacity = ({ age, leaving, number, freezes }: Boat, snow: number): number =>
+  clamp01(Math.min(age, FADE_SECONDS - leaving) / FADE_SECONDS) * (freezes ? beforeIce(snow) : number % 2 === 1 ? 1 - snow : 1);

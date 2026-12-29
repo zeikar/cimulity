@@ -98,6 +98,8 @@ export default defineConfig({
         'game/render/mapEdge.ts',
         'game/render/cloudField.ts',
         'game/render/waterDepth.ts',
+        'game/render/frozenLakes.ts',
+        'game/render/IceMarks.ts',
         'game/render/districtPixels.ts',
         'game/render/meadows.ts',
         'game/render/WaterLight.ts',

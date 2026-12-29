@@ -9,7 +9,7 @@
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
 import { BINS, GLASSES, HOME_DOORS, NO_POWER_GLASS, OFFICE_GLASSES } from '../style/buildingColors';
 import { LAMP_GROUPS, NOON, blockLight, isLeafy, lowSun, mixColor, plateLight, times, type Daylight } from '../style/daylight';
-import { BRIDGE, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
+import { BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
 import { FLATS, LOT_FLATS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, shareOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, glassInShade, inShade } from '../style/tone';
 import { PARKING } from '../style/yardColors';
@@ -33,7 +33,7 @@ const MOST_PANES = 256;
 const COUNT = PANES + MOST_PANES;
 
 /** Flat paint in the lights `road` and `paved`. */
-export const ROADWAY: readonly number[] = [ROAD.asphalt, SQUARE.tile, BRIDGE.under, LONG_BRIDGE.under, PARKING.base, PARKING.bay];
+export const ROADWAY: readonly number[] = [ROAD.asphalt, SQUARE.tile, BRIDGE.under.color, PARKING.base, PARKING.bay];
 export const PAVED: readonly number[] = [ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone];
 /** `NO_POWER_GLASS` in every shade that a wall can have. */
 const DARK_GLASS: ReadonlySet<number> = new Set(Array.from({ length: 101 }, (_, i) => glassInShade(NO_POWER_GLASS, i / 100)));

@@ -3,7 +3,7 @@ import {
   ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, NO_POWER_GLASS, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, blockLight, daylightAt, inWeather, isLeafy, plateLight, sheenOf, times, type Daylight } from './daylight';
-import { BRIDGE, DIRT, GRASS, LONG_BRIDGE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
+import { BRIDGE, DIRT, GRASS, LAKE_ICE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
 import { WHITE } from './sharedColors';
@@ -83,8 +83,9 @@ function groundIn(season: Season, daylight: Daylight) {
   const empty = (type: keyof typeof ZONES) => times(lit(zone(type)), plot);
   const sheen = sheenOf(daylight);
   /** At the shore and far out. Between them the water passes the blue of a shop zone, but there it has water on all sides. */
+  const winter = season === 'winter' ? 1 : 0;
   const lakes = [0, 2 * DEEPEST].map((away) => {
-    const { color, cover } = depthColor(away, water, sheen);
+    const { color, cover } = depthColor(away, water, sheen, winter);
     return lit(over(color, cover, times(WATER.base, water)));
   });
   return {
@@ -94,7 +95,9 @@ function groundIn(season: Season, daylight: Daylight) {
     rock: times(lit(pictures.ROCK.base), rock), rocks: Object.values(pictures.ROCK).map((color) => times(lit(color), rock)),
     homeYard: lit(pictures.HOME_YARD.base), shopYard: lit(pictures.SHOP_YARD.base), plantYard: lit(pictures.PLANT_YARD.base),
     road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), concrete: paint(PLANT_PAVEMENT.base), square: [SQUARE.stone, SQUARE.tile].map(paint), lakes,
-    under: [BRIDGE, LONG_BRIDGE].map(({ under }) => paint(under)),
+    ice: [LAKE_ICE.clear, LAKE_ICE.snow].map(lit),
+    /** Below a bridge, over all of `lakes` and `ice`. */
+    under: (water: readonly number[]) => water.map((color) => over(paint(BRIDGE.under.color), BRIDGE.under.cover, color)),
     home: empty('zone_residential'), shop: empty('zone_commercial'), plant: empty('zone_industrial'), line: lit(ZONE_MARK.color),
     // As dark as the west side of a hill one step high.
     slope: lit(over(slope.shade, 0.36 * deeperShade(daylight.street), pictures.GRASS.base)),
@@ -129,6 +132,13 @@ const GROUND_PAIRS: readonly (readonly [string, (g: Ground) => readonly [readonl
   ['the yards of shops and of plants', (g) => [[g.shopYard], [g.plantYard]], 10, null],
   ['a slope and level ground', (g) => [[g.slope], [g.grass]], 4.9, 4.9],
 ];
+/** The same for what there is only in winter. */
+const WINTER_PAIRS: typeof GROUND_PAIRS = [
+  // No lake has both once the winter is there.
+  ['ice and open water', (g) => [g.ice, g.lakes], 10, 5.7],
+  // A beach and the white line of the shore lie between them.
+  ['ice that the wind has swept, and land', (g) => [g.ice.slice(0, 1), [g.grass, g.sand]], 7, 6],
+];
 /** What is closer in a season, and what tells it apart then. */
 const CLOSER: Partial<Record<Season, Record<string, readonly [number, number | null]>>> = {
   autumn: {
@@ -156,7 +166,9 @@ describe.each(WEATHERS)('the ground in $season, cloud $cloud, fog $fog, wet $wet
   const lightAt = (hour: number) => inWeather(daylightAt(hour), weather);
   const NOON = lightAt(12);
 
-  it.each(GROUND_PAIRS)('%s', (name, pair, day, dark) => {
+  const pairs = season === 'winter' ? [...GROUND_PAIRS, ...WINTER_PAIRS] : GROUND_PAIRS;
+
+  it.each(pairs)('%s', (name, pair, day, dark) => {
     const [byDay, byLamps] = CLOSER[season]?.[name] ?? [day, dark];
     expect(worst(...pair(groundIn(season, NOON)))).toBeGreaterThan(byDay);
     if (byLamps !== null) for (const hour of DARK) expect(worst(...pair(groundIn(season, lightAt(hour)))), `at ${hour}`).toBeGreaterThan(byLamps);
@@ -165,7 +177,7 @@ describe.each(WEATHERS)('the ground in $season, cloud $cloud, fog $fog, wet $wet
   it('all of them by a low sun, which leaves a little less between some', () => {
     for (const hour of BRIGHT) {
       const ground = groundIn(season, lightAt(hour));
-      for (const [name, pair, day, dark] of GROUND_PAIRS) {
+      for (const [name, pair, day, dark] of pairs) {
         const byLamps = (CLOSER[season]?.[name] ?? [day, dark])[1];
         // Zones lie at the shore, not far out.
         const seen = name === 'a shop zone and water' ? { ...ground, lakes: ground.lakes.slice(0, 1) } : ground;
@@ -184,10 +196,12 @@ describe.each(WEATHERS)('the ground in $season, cloud $cloud, fog $fog, wet $wet
     }
   });
 
-  it('the water below a bridge is darker than any other', () => {
+  it('the water below a bridge is darker than any other, and the ice there than any other ice, but not black', () => {
     for (const hour of [12, ...DARK]) {
-      const { under, lakes } = groundIn(season, lightAt(hour));
-      expect(Math.max(...under.map(light)), `at ${hour}`).toBeLessThan(0.95 * Math.min(...lakes.map(light)));
+      const { under, lakes, ice } = groundIn(season, lightAt(hour));
+      expect(Math.max(...under(lakes).map(light)), `at ${hour}`).toBeLessThan(0.95 * Math.min(...lakes.map(light)));
+      expect(Math.max(...under(ice).map(light)), `at ${hour}`).toBeLessThan(0.95 * Math.min(...ice.map(light)));
+      if (season === 'winter') expect(Math.min(...under(ice).map(light)), `at ${hour}`).toBeGreaterThan(0.2 * Math.min(...ice.map(light)));
     }
   });
 

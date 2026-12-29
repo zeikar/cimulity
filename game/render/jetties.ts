@@ -96,8 +96,8 @@ const ROWING = { along: 0.84, beside: 0.24, length: 0.2, half: 0.08, rim: 3 };
 /** From the bow round one side to the stern, as parts of the length and of half the width. */
 const PLAN = [[1, 0], [0.4, 0.85], [-0.3, 1], [-1, 0.6], [-1, -0.6], [-0.3, -1], [0.4, -0.85]] as const;
 
-/** In px from the back corner of the beach tile, at the height of the water. `way` in the picture. */
-export function jettyShapes(way: TileCoord, boat: number): Shape[] {
+/** In px from the back corner of the beach tile, at the height of the water. `way` in the picture. `isBehind`: the boat, seen from this side. */
+export function jettyShapes(way: TileCoord, boat: number): { pier: Shape[]; rowing: Shape[]; isBehind: boolean } {
   const at = (along: number, across: number, up: number): Point =>
     fracToLocal(0.5 + way.x * along - way.y * across, 0.5 + way.y * along + way.x * across, up);
   const strip = (from: number, to: number, half: number, up: number): Point[] => [at(from, -half, up), at(to, -half, up), at(to, half, up), at(from, half, up)];
@@ -138,5 +138,5 @@ export function jettyShapes(way: TileCoord, boat: number): Shape[] {
     { points: hull(0, 1.1), color: SHADOW_COLOR, alpha: 0.2 }, ...walls,
     { points: top, color: BOATS[boat], outline: true }, { points: inside, color: inShade(WOOD, LIGHT.left) }, seat(0.05), seat(-0.08),
   ];
-  return near === 1 ? [...pier, ...rowing] : [...rowing, ...pier];
+  return { pier, rowing, isBehind: near !== 1 };
 }

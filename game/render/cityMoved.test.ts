@@ -24,6 +24,7 @@ import { seenFrom } from './cityView';
 import { DecorationRenderer } from './DecorationRenderer';
 import { banksOf } from './FogBanks';
 import { ISO_CONFIG, screenToTileRaw, tileToScreen } from './IsoTransform';
+import { iceMarks } from './IceMarks';
 import { JettyRenderer } from './JettyRenderer';
 import { Construction } from './life/construction';
 import { Herds, grazers } from './life/herds';
@@ -130,7 +131,7 @@ const old = town();
  */
 const DICE = {
   byPlace: [
-    'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/herds', 'render/life/waterFrames',
+    'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/IceMarks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/herds', 'render/life/waterFrames',
     'render/mapEdge', 'render/meadows', 'render/structureLook', 'render/towerForms', 'render/waterDepth',
     ...['decorationPlacement', 'parkPlan', 'roadDrawing', 'shoreLine', 'slopeShade', 'towerLawn', 'yardPlan', 'zoneBuildings', 'zoneLooks'].map((name) => `render/visuals/polygon/${name}`),
   ],
@@ -243,7 +244,7 @@ function drawn(world: World, direction: Direction, shift: TileCoord): Record<str
   structureRenderer.render(city, depth, bounds, 'none', false);
   new DecorationRenderer(plants, {} as Renderer).render(city, depth, bounds, false, 1);
   new RailRenderer(rails).render(city, depth, 'none', false);
-  new JettyRenderer(jetties).render(city, depth, false);
+  new JettyRenderer(jetties).render(city, depth, false, 0);
   new BridgeRenderer(bridges).render(tiles.getSpans(), turn, depth, false);
   for (const [layer, shapes] of [['getBusStops', busStopShapes], ['getEntrances', entranceShapes]] as const) new StopRenderer(stops, layer, shapes).render(city, depth, false);
   new UtilityStatusOverlay(badges, buildings, registry, structureRenderer).render(city, depth, bounds, construction, 1);
@@ -258,6 +259,9 @@ function drawn(world: World, direction: Direction, shift: TileCoord): Record<str
   items.meadows = pixelsOf(MEADOW_TEXTURE, turn, 0);
   new WaterDepth().render(city, 0xffffff, { shore: 0xffcc99, far: 0xff9966, cover: 0.6 });
   items.depth = pixelsOf(DEPTH_FILL.texture, turn, 1);
+  new WaterDepth().render(city, 0xffffff, undefined, 1);
+  items.ice = pixelsOf(DEPTH_FILL.texture, turn, 1);
+  items.iceMarks = iceMarks(city).map(({ kind, points }) => shape({ x: 0, y: 0 }, points, kind));
   return items;
 }
 

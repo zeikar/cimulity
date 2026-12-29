@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../core/World';
 import { daylightAt, sheenOf } from './visuals/style/daylight';
+import { LAKE_ICE, WATER } from './visuals/style/groundColors';
 import { seenFrom } from './cityView';
 import { tileToScreen } from './IsoTransform';
 import { Turn } from './turn';
-import { DEEPEST, DEPTH_FILL, WaterDepth, depthColor, depthUv, waterDepth } from './waterDepth';
+import { FREEZE } from './frozenLakes';
+import { DEEPEST, DEPTH_FILL, WaterDepth, depthColor, depthUv, iceBegins, waterDepth } from './waterDepth';
 
 const [WIDTH, HEIGHT] = [32, 24];
 
@@ -55,6 +57,19 @@ describe('the depth of water', () => {
     const green = (color: number) => (color >> 8) & 255;
     expect(green(shore.color)).toBeGreaterThan(green(deep.color) + 80);
     expect(depthColor(1.6, 0xffffff).cover).toBeLessThan(Math.min(shore.cover, deep.cover) / 2);
+  });
+
+  it('is darker and less green in winter, at the shore and far out', () => {
+    for (const away of [0, 1.6, DEEPEST]) {
+      const seen = (winter: number) => {
+        const { color, cover } = depthColor(away, 0xffffff, undefined, winter);
+        return [16, 8, 0].map((shift) => ((color >> shift) & 255) * cover + ((WATER.base >> shift) & 255) * (1 - cover));
+      };
+      const [summer, half, winter] = [0, 0.5, 1].map(seen);
+      expect(winter[1]).toBeLessThan(summer[1] - 15);
+      expect(half[1]).toBeLessThan(summer[1]);
+      expect(half[1]).toBeGreaterThan(winter[1]);
+    }
   });
 
   it('gives back the low sun, far out more than at the shore, and nothing of it at noon or at night', () => {
@@ -120,5 +135,35 @@ describe('the picture of the depth', () => {
     const left = open().map((now, i) => now / plain[i]);
     expect(Math.max(...left)).toBeLessThan(0.8);
     expect(Math.max(...left) - Math.min(...left)).toBeGreaterThan(0.1);
+  });
+
+  it('freezes a lake from its shore to its middle in the course of the winter, and leaves the sea open', () => {
+    const inland = lake(6, 5, 20, 19), sea = lake(0, 0, 14, HEIGHT);
+    const begins = (world: World) => {
+      const at = iceBegins(world, waterDepth(world)), dense = Math.sqrt(at.length / (WIDTH * HEIGHT));
+      return (x: number, y: number) => at[Math.floor(y * dense) * WIDTH * dense + Math.floor(x * dense)];
+    };
+    const [shore, off, middle] = [[6.2, 12.2], [8.2, 12.2], [13.2, 12.2]].map(([x, y]) => begins(inland)(x, y));
+    expect(shore).toBeGreaterThanOrEqual(FREEZE.from);
+    expect(off).toBeGreaterThan(shore);
+    expect(middle).toBeGreaterThan(off);
+    // Beside the shore line too, for it runs through the pixels.
+    expect(begins(inland)(5.6, 12.2)).toBe(Math.fround(FREEZE.from));
+    expect(begins(sea)(6.2, 12.2)).toBeGreaterThan(1);
+
+    const depth = new WaterDepth();
+    /** How much of the ice covers a place. */
+    const iceAt = (world: World, winter: number, x: number, y: number) => {
+      depth.render(world, 0xffffff, undefined, winter);
+      return pixelAt(x, y)[3] / 255 / LAKE_ICE.cover;
+    };
+    expect(iceAt(inland, 0.5, 6.2, 12.2)).toBeGreaterThan(0.99);
+    expect(iceAt(inland, 0.5, 13.2, 12.2)).toBeLessThan(0.9);
+    // Thick everywhere when the winter is there, but for the clear water below it.
+    for (const x of [6.2, 9.2, 13.2, 19.2]) expect(iceAt(inland, FREEZE.to, x, 12.2)).toBeGreaterThan(0.99);
+    const [red, , blue] = pixelAt(13.2, 12.2);
+    expect(red).toBeGreaterThan(150);
+    expect(blue).toBeGreaterThan(red);
+    expect(iceAt(sea, 1, 6.2, 12.2)).toBeLessThan(0.9);
   });
 });

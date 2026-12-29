@@ -50,6 +50,7 @@ import type { Feast } from './life/feast';
 import { FogBanks } from './FogBanks';
 import { WeatherClock, snowShare } from './weatherClock';
 import { StreetGlow } from './StreetGlow';
+import { IceMarks } from './IceMarks';
 import { WaterDepth } from './waterDepth';
 import { WaterLight } from './WaterLight';
 import { WetStreets } from './WetStreets';
@@ -208,6 +209,7 @@ export class PixiApp {
   private districtLight: DistrictLight | null = null;
   private waterLight: WaterLight | null = null;
   private readonly waterDepth = new WaterDepth();
+  private iceMarks: IceMarks | null = null;
   private readonly year = new SeasonClock();
   private seasonPainter: SeasonPainter | null = null;
   private feastRenderer: FeastRenderer | null = null;
@@ -347,6 +349,7 @@ export class PixiApp {
     this.selectionContainer.sortableChildren = false;
 
     this.groundContainer.addChild(this.terrainContainer, this.mapEdgeContainer);
+    this.iceMarks = new IceMarks(this.groundContainer);
     this.backdrop = new Backdrop(this.app.stage);
     // It is what shows while the pictures of the map are on their way. Drawn before the canvas is in the page, where it would be black without a picture.
     this.backdrop.showLight(backdropAt(daylightAt(this.clock.hour)));
@@ -443,7 +446,8 @@ export class PixiApp {
       const colorOf = this.buildingColors.of(this.dataView, this.world);
       if (this.groundContainer && this.groundFilter && viewing !== Boolean(this.groundContainer.filters?.length)) this.groundContainer.filters = viewing ? [this.groundFilter] : [];
       this.renderDaylight((this.app?.ticker.deltaMS ?? 0) / 1000);
-      this.waterDepth.render(this.city, this.light.water, sheenOf(this.light));
+      const winter = shareOf('winter', this.seasonPainter?.shown ?? SUMMER);
+      this.waterDepth.render(this.city, this.light.water, sheenOf(this.light), winter);
       if (this.tileRenderer && this.world) {
         const reached = this.reachRenderer?.tints();
         const tintOf = viewing ? (building: BuildingView) => colorOf(building) ?? NO_DATA_COLOR : reached;
@@ -463,6 +467,7 @@ export class PixiApp {
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.city);
+      this.iceMarks?.render(this.city, depth.revision, winter);
       if (this.camera) this.reachRenderer?.render(surfaceOf(this.city), this.city.getTerrainRevision() + depth.revision, 1 / Math.min(1, this.camera.getZoom()), this.turn, this.dataView);
       if (this.structureRenderer && this.world) {
         const turns = !viewing && !this.reducedMotion.matches && this.camera && this.camera.getZoom() > FADE_ZOOM[0];
@@ -472,7 +477,7 @@ export class PixiApp {
       if (this.completeFor > 2) this.drawnBounds = wantedBounds;
       const visibleBounds = this.drawnBounds;
       this.bridgeRenderer?.render(this.tileRenderer?.getSpans() ?? [], this.turn, depth, viewing);
-      this.jettyRenderer?.render(this.city, depth, viewing);
+      this.jettyRenderer?.render(this.city, depth, viewing, winter);
       this.railRenderer?.render(this.city, depth, this.dataView, low);
       for (const stops of this.stopRenderers) stops.render(this.city, depth, viewing);
       if (turning && this.completeFor < 4) {
@@ -492,7 +497,7 @@ export class PixiApp {
         this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2) * (1 - 0.45 * this.drawnWeather.wet));
         // The colours of a data view and of low blocks are answers.
         const far = viewing || low ? 0 : farAt(this.camera.getZoom());
-        this.districtLight?.render(this.city, depth.revision, far, this.light, shareOf('winter', this.seasonPainter?.shown ?? SUMMER), (this.app?.ticker.deltaMS ?? 0) / 1000);
+        this.districtLight?.render(this.city, depth.revision, far, this.light, winter, (this.app?.ticker.deltaMS ?? 0) / 1000);
       }
       // Low blocks have no windows. In the others the lamps come on later than in the streets, and so does their light on the water.
       this.waterLight?.render(this.city, depth.revision, low ? 0 : this.light.street ** 2);
@@ -1146,6 +1151,7 @@ export class PixiApp {
     this.streetGlow?.destroy();
     this.districtLight?.destroy();
     this.waterLight?.destroy();
+    this.iceMarks?.destroy();
     if (this.seasonPainter) {
       this.seasonPainter.destroy();
       // Water, rock, empty zones and the shade of slopes go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
@@ -1209,6 +1215,7 @@ export class PixiApp {
     this.streetGlow = null;
     this.districtLight = null;
     this.waterLight = null;
+    this.iceMarks = null;
     this.seasonPainter = null;
     this.feastRenderer = null;
     this.snowfall = null;

@@ -3,12 +3,13 @@ import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
 import { SEA_LEVEL } from '../../core/Terrain';
 import { createRng } from '../../core/prng';
+import { FREEZE } from '../frozenLakes';
 import { APART, BoatTrips, CLEAR, MAX_BOATS, boatOpacity, boatPlace, watersOf, watersRevision, type Waters } from './boatTrips';
 
 const FRAME = 1 / 60;
 
 /** `~` open water, all else is not. */
-const waters = (rows: string[]): Waters => ({ width: rows[0].length, height: rows.length, isOpen: (x, y) => rows[y]?.[x] === '~' });
+const waters = (rows: string[]): Waters => ({ width: rows[0].length, height: rows.length, isOpen: (x, y) => rows[y]?.[x] === '~', freezes: () => false });
 const map = (width: number, height: number, isOpen: (x: number, y: number) => boolean) =>
   waters(Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => (isOpen(x, y) ? '~' : '.')).join('')));
 /** Two lakes with a strip of land between them. */
@@ -161,7 +162,28 @@ describe('BoatTrips', () => {
     expectClear(trips, lake(7));
   });
 
-  it('leaves half of them ashore in winter', () => {
+  it('has none on a lake that freezes, before the first ice comes and until the last is gone', () => {
+    const { boats } = launch({ ...map(60, 30, (x) => x !== 30), freezes: (x) => x < 30 });
+    const [inland, open] = [true, false].map((freezes) => boats.filter((boat) => boat.freezes === freezes));
+    expect(inland.length).toBeGreaterThan(0);
+    expect(open.length).toBeGreaterThan(0);
+    expect(inland.every(({ course: { points: [{ x }] } }) => x < 30)).toBe(true);
+    for (const boat of inland) {
+      expect(boatOpacity(boat, 0)).toBe(1);
+      expect(boatOpacity(boat, FREEZE.from / 2)).toBeCloseTo(0.5);
+      for (const snow of [FREEZE.from, 0.5, 1]) expect(boatOpacity(boat, snow)).toBe(0);
+    }
+    for (const boat of open) expect(boatOpacity(boat, FREEZE.from)).toBe(boat.number % 2 === 0 ? 1 : 1 - FREEZE.from);
+  });
+
+  it('knows anew which lakes freeze when the land changes', () => {
+    const one = map(30, 14, (x) => x > 0 && x < 29);
+    const trips = launch({ ...one, freezes: () => true });
+    trips.plan(one);
+    expect(trips.boats.every(({ freezes }) => !freezes)).toBe(true);
+  });
+
+  it('leaves half of the others ashore in winter', () => {
     const { boats } = launch(map(60, 30, (x) => x !== 30));
     expect(boats).toHaveLength(4);
     expect(boats.map((boat) => boatOpacity(boat, 1))).toEqual([1, 0, 1, 0]);

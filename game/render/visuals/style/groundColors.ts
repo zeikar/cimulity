@@ -10,12 +10,18 @@ export const WATER = { base: 0x63b4d1, light: 0x9bd9e6, dark: 0x4fa3c4 } as cons
 /** What lies over water by its depth, and how much it covers: along the shore `to` so many tiles from it, and `from` so many tiles on ever deeper. */
 export const SHALLOW = { color: 0x78d8da, cover: 0.44, to: 2 } as const;
 export const DEEP = { color: 0x2262a0, cover: 0.56, from: 1.2 } as const;
+/** The same in winter: grey and dark. */
+export const COLD = { shallow: { color: 0x748898, cover: 0.72, to: 4 }, deep: { color: 0x324e74, cover: 0.6, from: 0 } } as const;
+/** On lakes: where the wind has swept it, and under the snow. */
+export const LAKE_ICE = { clear: 0xa4c0da, snow: 0xd6e2f0, cover: 0.96 } as const;
+/** Cracks in it and their dark side, and the shine on it. */
+export const ICE_MARK = { light: 0xffffff, dark: 0x7fa8c4 } as const;
 /** The line where a beach meets the water. */
 export const FOAM = 0xfffaee;
-/** Of a bridge; `under` is the water below its arches, darker than any other at every hour. */
-export const BRIDGE = { wall: 0xd9bf9b, cap: 0xfff7e6, joint: 0xb99a74, under: 0x1f5068 } as const;
+/** Of a bridge; `under` lies over the water or the ice below it and covers so much of it, so that it is darker than any other water at every hour. */
+export const BRIDGE = { wall: 0xd9bf9b, cap: 0xfff7e6, joint: 0xb99a74, under: { color: 0x0c2634, cover: 0.62 } } as const;
 /** The same of a long bridge, whose slim deck lies on piers. */
-export const LONG_BRIDGE = { wall: 0xc9ccd0, cap: 0xf1ece2, joint: 0x9aa0aa, under: 0x225468 } as const;
+export const LONG_BRIDGE = { wall: 0xc9ccd0, cap: 0xf1ece2, joint: 0x9aa0aa } as const;
 /** On slopes: what lies over the ground in the shade and in the sun, and how strongly, per step of brightness. */
 export const SLOPE = {
   grass: { shade: 0x4a8a3c, sun: 0xe3f285, strength: [3, 5.5] },

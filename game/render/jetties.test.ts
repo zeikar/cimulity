@@ -97,7 +97,7 @@ describe('jettyShapes', () => {
 
   it('stays on its two tiles, away from the sailing boats, and shows its boat from every side', () => {
     for (const way of WAYS) for (const boat of BOATS.keys()) {
-      const shapes = jettyShapes(way, boat);
+      const { pier, rowing } = jettyShapes(way, boat), shapes = [...pier, ...rowing];
       expect(shapes.some(({ color, outline }) => color === BOATS[boat] && outline)).toBe(true);
       // On the ground: how far each point is from the middle of the beach tile, along the way and across it.
       const [zero, along, across] = [fracToLocal(0.5, 0.5, 0), fracToLocal(way.x, way.y, 0), fracToLocal(-way.y, way.x, 0)];

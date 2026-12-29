@@ -1,7 +1,7 @@
 /**
  * Water by its depth: turquoise along the shore, deep blue in the middle of a lake or at sea. One soft picture with a few pixels
  * for each tile, and every shape of water on the ground is filled with its part of it. So the colour ends at the shore line, hills
- * and bridges hide it, and a new light or season paints this picture and draws no tile again.
+ * and bridges hide it, and a new light or season paints this picture and draws no tile again. In winter the ice of the lakes is in it, too.
  */
 
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
@@ -9,9 +9,10 @@ import { MAP_SIZES } from '../core/mapSizes';
 import { SEA_LEVEL } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
 import { turnOf, type CityView } from './cityView';
+import { FREEZE, frozenCorners } from './frozenLakes';
 import { noise } from './visuals/polygon/decorationPlacement';
 import { mixColor, times, type Sheen } from './visuals/style/daylight';
-import { DEEP, SHALLOW } from './visuals/style/groundColors';
+import { COLD, DEEP, LAKE_ICE, SHALLOW } from './visuals/style/groundColors';
 
 /** Pixels for each tile along a side: with one, a round bay would have corners. */
 const DENSE = 2;
@@ -51,6 +52,25 @@ export function waterDepth(world: CityView): Float32Array {
   });
 }
 
+/** Tiles by which ice grows out from the shore while it gets thick. */
+const ICE_EDGE = 0.9;
+/** How fast it grows, in tiles for all of the winter. */
+const GROWTH = (DEEPEST + UNEVEN.by + ICE_EDGE) / (FREEZE.to - FREEZE.from);
+/** The share of the winter at which ice begins to cover each pixel of `depth`, first at the shore; 2 where water stays open. Pure. */
+export function iceBegins(world: CityView, depth: Float32Array): Float32Array {
+  const terrain = world.getTerrain();
+  const frozen = frozenCorners(terrain);
+  const [across, corners, down] = [terrain.getWidth() * DENSE, terrain.getWidth() + 1, terrain.getHeight()];
+  return depth.map((away, n) => {
+    const [x, y] = [Math.floor((n % across) / DENSE), Math.floor(n / across / DENSE)];
+    // The pixels beside a lake too, or a line of water would stay open along the shore.
+    for (let vy = Math.max(0, y - 1); vy <= Math.min(down, y + 2); vy++) for (let vx = Math.max(0, x - 1); vx <= Math.min(corners - 1, x + 2); vx++) {
+      if (frozen[vy * corners + vx] === 1) return FREEZE.from + away / GROWTH;
+    }
+    return 2;
+  });
+}
+
 const ramp = (from: number, to: number, value: number): number => Math.min(1, Math.max(0, (value - from) / (to - from)));
 
 const CLEAR: Sheen = { shore: 0, far: 0, cover: 0 };
@@ -58,14 +78,15 @@ const CLEAR: Sheen = { shore: 0, far: 0, cover: 0 };
 /**
  * What lies over the water `away` tiles from the shore in `light`, that on water over that of the ground, with a low sun on it: a colour
  * and how much it covers. The dusk takes only brightness from the turquoise: without its blue it would be sand for who cannot tell red
- * from green. Pure.
+ * from green. `winter`: how much of it is there. Pure.
  */
-export function depthColor(away: number, light: number, sheen: Sheen = CLEAR): { color: number; cover: number } {
-  const shallow = SHALLOW.cover * (1 - ramp(0, SHALLOW.to, away));
-  const deep = DEEP.cover * ramp(DEEP.from, DEEPEST + UNEVEN.by, away);
+export function depthColor(away: number, light: number, sheen: Sheen = CLEAR, winter = 0): { color: number; cover: number } {
+  const now = (summer: number, cold: number) => summer + (cold - summer) * winter;
+  const shallow = now(SHALLOW.cover, COLD.shallow.cover) * (1 - ramp(0, now(SHALLOW.to, COLD.shallow.to), away));
+  const deep = now(DEEP.cover, COLD.deep.cover) * ramp(now(DEEP.from, COLD.deep.from), DEEPEST + UNEVEN.by, away);
   const cover = 1 - (1 - shallow) * (1 - deep);
   const brightness = (light >> 16) * 0x010101;
-  const color = mixColor(times(SHALLOW.color, brightness), times(DEEP.color, light), cover === 0 ? 0 : deep / cover);
+  const color = mixColor(times(mixColor(SHALLOW.color, COLD.shallow.color, winter), brightness), times(mixColor(DEEP.color, COLD.deep.color, winter), light), cover === 0 ? 0 : deep / cover);
   // Less at the shore, which has to stay water at a glance.
   const far = ramp(0, 0.7 * DEEPEST, away);
   const mirrored = sheen.cover * (0.65 + 0.35 * far);
@@ -76,6 +97,9 @@ export function depthColor(away: number, light: number, sheen: Sheen = CLEAR): {
 /** The low sun lies on the water in broad soft streaks across the picture, as wind leaves them: its cover comes in so many shares. */
 const STREAKS = 8;
 const STREAK = { along: 9, across: 1.1, least: 0.6, salt: 31 } as const;
+
+/** Snow that the wind leaves on ice, along the same way: from which noise on, and from which it covers all. */
+const DRIFT = { along: 3.4, across: 1.5, from: 0.3, to: 0.7, salt: 37 } as const;
 
 /** One more pixel on every side: Pixi repeats every texture of a fill, so at the edge of the map it would take in some of the other edge. */
 const RIM = 1;
@@ -102,28 +126,33 @@ export class WaterDepth {
   /** They stay where they are on the screen, whatever the land. */
   private readonly streaks = new Uint8Array(SIDE * SIDE);
   private streaksFor = '';
+  /** See `iceBegins`, and how much snow lies on it, 0..1. */
+  private readonly begins = new Float32Array(SIDE * SIDE);
+  private readonly drifts = new Float32Array(SIDE * SIDE);
 
-  /** `light`: the one on water, over that of the ground. `sheen`: the low sun on it. */
-  render(world: CityView, light: number, sheen = CLEAR): void {
+  /** `light`: the one on water, over that of the ground. `sheen`: the low sun on it. `winter`: how much of it is there. */
+  render(world: CityView, light: number, sheen = CLEAR, winter = 0): void {
     const revision = world.getTerrainRevision();
-    const paintedFor = `${revision} ${light} ${Object.values(sheen).join()}`;
+    const paintedFor = `${revision} ${light} ${winter} ${Object.values(sheen).join()}`;
     if (paintedFor === this.paintedFor) return;
     this.paintedFor = paintedFor;
     if (revision !== this.revision) {
       this.revision = revision;
       this.layStreaks(turnOf(world).began);
-      const depth = waterDepth(world);
+      const depth = waterDepth(world), begins = iceBegins(world, depth);
       const [across, down] = [world.getTerrain().getWidth() * DENSE, world.getTerrain().getHeight() * DENSE];
       const inside = (i: number, size: number) => Math.min(size - 1, Math.max(0, i - RIM));
       for (let j = 0, n = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, n++) {
-        this.shades[n] = this.streaks[n] * SHADES + Math.round((depth[inside(j, down) * across + inside(i, across)] / (DEEPEST + UNEVEN.by)) * (SHADES - 1));
+        const at = inside(j, down) * across + inside(i, across);
+        this.shades[n] = this.streaks[n] * SHADES + Math.round((depth[at] / (DEEPEST + UNEVEN.by)) * (SHADES - 1));
+        this.begins[n] = begins[at];
       }
     }
     const colors = new Uint8Array(STREAKS * SHADES * 4);
     for (let i = 0; i < SHADES; i++) {
       // Without the sun and with all of it. What a streak has of it lies between the two.
       const [clear, full] = [CLEAR, sheen].map((of) => {
-        const { color, cover } = depthColor((i / (SHADES - 1)) * (DEEPEST + UNEVEN.by), light, of);
+        const { color, cover } = depthColor((i / (SHADES - 1)) * (DEEPEST + UNEVEN.by), light, of, winter);
         return [color >> 16, (color >> 8) & 255, color & 255, 255].map((c) => c * cover);
       });
       for (let streak = 0; streak < STREAKS; streak++) {
@@ -133,7 +162,19 @@ export class WaterDepth {
     }
     const whole = new Uint32Array(colors.buffer);
     this.shades.forEach((shade, n) => { pixels[n] = whole[shade]; });
+    if (winter > 0) this.freeze(winter);
     texture.source.update();
+  }
+
+  /** Snow lies on ice, so it has the light of the ground. */
+  private freeze(winter: number): void {
+    const parts = new Uint8Array(pixels.buffer);
+    const [clear, snowy] = [LAKE_ICE.clear, LAKE_ICE.snow].map((color) => [color >> 16, (color >> 8) & 255, color & 255, 255]);
+    this.begins.forEach((begin, n) => {
+      if (begin >= winter) return;
+      const ice = LAKE_ICE.cover * Math.min(1, ((winter - begin) * GROWTH) / ICE_EDGE);
+      for (let k = 0; k < 4; k++) parts[n * 4 + k] = parts[n * 4 + k] * (1 - ice) + (clear[k] + (snowy[k] - clear[k]) * this.drifts[n]) * ice;
+    });
   }
 
   private layStreaks({ x: x0, y: y0 }: TileCoord): void {
@@ -142,6 +183,7 @@ export class WaterDepth {
     for (let n = 0; n < SIDE * SIDE; n++) {
       const [x, y] = [(n % SIDE) / DENSE - x0, Math.floor(n / SIDE) / DENSE - y0];
       this.streaks[n] = Math.min(STREAKS - 1, noise((x - y) / STREAK.along + 100, (x + y) / STREAK.across, 1, STREAK.salt) * STREAKS);
+      this.drifts[n] = ramp(DRIFT.from, DRIFT.to, noise((x - y) / DRIFT.along + 100, (x + y) / DRIFT.across, 1, DRIFT.salt));
     }
   }
 }

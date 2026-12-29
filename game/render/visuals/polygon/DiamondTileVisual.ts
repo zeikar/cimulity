@@ -259,6 +259,14 @@ const ARCH = { from: 0.2, to: 0.8, height: 8, stones: 1.3 } as const;
 /** Px of the deck of a long bridge, below the road. */
 const SLIM = 4;
 
+/** The water that one sees below a bridge, in its shade: with its depth, and so with the ice of a lake. */
+function fillBelow(gfx: Graphics, points: readonly ScreenCoord[]): void {
+  fillPoly(gfx, points, WATER_COLOR);
+  const flat = points.flatMap(({ x, y }) => [x, y]);
+  gfx.poly(flat).fill(DEPTH_FILL);
+  gfx.poly(flat).fill({ ...groundPaint(BRIDGE.under.color), alpha: BRIDGE.under.cover });
+}
+
 /** The walls of a bridge of stone, or the edges of a slim deck. Where a side faces the viewer one sees its arches or the water below, and else only the parapet from within. */
 function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: boolean, onTile: (point: TilePoint) => ScreenCoord, slim = false): void {
   const colors = slim ? LONG_BRIDGE : BRIDGE;
@@ -278,10 +286,12 @@ function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: b
     if (dx + dy > 0) {
       if (wet[0] && wet[1]) {
         const shadow = [at(0, -deep[0]), at(1, -deep[1]), at(1, -deep[1] - WET), at(0, -deep[0] - WET)];
-        gfx.poly(shadow.flatMap(({ x, y }) => [x, y])).fill({ color: BRIDGE.under, alpha: 0.35 });
+        gfx.poly(shadow.flatMap(({ x, y }) => [x, y])).fill({ color: BRIDGE.under.color, alpha: 0.35 });
       }
       // On the bank the deck lies on stone.
-      if (slim) fillPoly(gfx, [at(0, 0), at(1, 0), at(1, -deep[1]), at(0, -deep[0])], wet[0] && wet[1] ? colors.under : inShade(BRIDGE.wall, light));
+      const side = [at(0, 0), at(1, 0), at(1, -deep[1]), at(0, -deep[0])];
+      if (slim && wet[0] && wet[1]) fillBelow(gfx, side);
+      else if (slim) fillPoly(gfx, side, inShade(BRIDGE.wall, light));
       const foot = (end: 0 | 1) => (slim ? -Math.min(SLIM, deep[end]) : -deep[end]);
       fillPoly(gfx, [at(0, PARAPET), at(1, PARAPET), at(1, foot(1)), at(0, foot(0))], wall);
       fillPoly(gfx, [at(0, 0.4), at(1, 0.4), at(1, -0.4), at(0, -0.4)], joint);
@@ -294,7 +304,7 @@ function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: b
           return at((from + to) / 2 - ((to - from) / 2 + grow / 32 / arches) * Math.cos(angle), -deep[0] + (ARCH.height + grow) * Math.sin(angle));
         });
         fillPoly(gfx, arch(ARCH.stones), joint);
-        fillPoly(gfx, arch(0), BRIDGE.under);
+        fillBelow(gfx, arch(0));
       }
     }
     // One across the tile stands beside the road and not on it, where the corners of the next tiles would show before it.
