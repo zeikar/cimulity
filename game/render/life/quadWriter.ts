@@ -97,14 +97,19 @@ export class QuadWriter {
   }
 }
 
-/** The hull of two circles, on the screen. */
-export function drawLimb(out: QuadWriter, from: ScreenCoord, r0: number, to: ScreenCoord, r1: number, color: number, shade: number, opacity: number): void {
+/** The rim of the hull of two circles, on the screen. */
+export function limbRim(from: ScreenCoord, r0: number, to: ScreenCoord, r1: number): ScreenCoord[] {
   const size = Math.max(r0, r1), corners = size > 2 ? 6 : size > 1 ? 4 : 3;
   const way = Math.atan2(to.y - from.y, to.x - from.x);
   const half = ({ x, y }: ScreenCoord, r: number, start: number) => Array.from({ length: corners }, (_, i) => {
     const angle = start + (Math.PI * i) / (corners - 1);
     return { x: x + r * Math.cos(angle), y: y + r * Math.sin(angle) };
   });
-  const rim = [...half(from, r0, way + Math.PI / 2), ...half(to, r1, way - Math.PI / 2)];
-  for (let i = 0, last = rim.length - 1; i < corners - 1; i++) out.quad([rim[i], rim[i + 1], rim[last - 1 - i], rim[last - i]], color, shade, opacity);
+  return [...half(from, r0, way + Math.PI / 2), ...half(to, r1, way - Math.PI / 2)];
+}
+
+/** The same, filled. */
+export function drawLimb(out: QuadWriter, from: ScreenCoord, r0: number, to: ScreenCoord, r1: number, color: number, shade: number, opacity: number): void {
+  const rim = limbRim(from, r0, to, r1);
+  for (let i = 0, last = rim.length - 1; i < rim.length / 2 - 1; i++) out.quad([rim[i], rim[i + 1], rim[last - 1 - i], rim[last - i]], color, shade, opacity);
 }

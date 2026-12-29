@@ -136,6 +136,8 @@ export default defineConfig({
         'game/render/railGeometry.ts',
         'game/render/bridgeGeometry.ts',
         'game/render/jetties.ts',
+        'game/render/beach.ts',
+        'game/render/beachShapes.ts',
         'game/render/startTile.ts',
         'game/render/mapPicture.ts',
         'game/render/visuals/visualRegistry.ts',

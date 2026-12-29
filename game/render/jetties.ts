@@ -28,11 +28,13 @@ const CORNERS = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
 const REACH = 3;
 const SALT = 57;
 
-/** Where the ground has room for one, in tiles of core. Ask again only when the ground changes: that takes much longer than `jettiesOf`. */
-export function landingsOf(world: World): Jetty[] {
+/** A tile of the beach with the water straight before it and nothing on its sand; `place`: see `Turn.place`. */
+interface Shore extends TileCoord { way: TileCoord; place: TileCoord }
+
+export function straightShores(world: World): Shore[] {
   const terrain = world.getTerrain();
   const heightAt = endlessHeights(terrain);
-  const landings: Jetty[] = [];
+  const shores: Shore[] = [];
   for (let y = 0; y < terrain.getHeight(); y++) for (let x = 0; x < terrain.getWidth(); x++) {
     if (!world.isWater(x, y)) continue;
     // Straight across a straight shore: the two corners ahead are wet and the two behind are dry.
@@ -41,14 +43,24 @@ export function landingsOf(world: World): Jetty[] {
       return isAhead === heightAt(x + u, y + v) <= SEA_LEVEL;
     }));
     if (way === undefined) continue;
-    // Never two side by side, and about every third place has one.
-    const { x: px, y: py } = turnOf(world).place({ x, y });
-    const pick = decoHash(px, py, SALT);
-    if ([-1, 1].some((side) => decoHash(px - side * way.y, py + side * way.x, SALT) >= pick)) continue;
-    if (beachObject(px, py, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL) !== null) continue;
-    landings.push({ x, y, way, boat: pick % BOATS.length });
+    const place = turnOf(world).place({ x, y });
+    if (beachObject(place.x, place.y, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL) === null) shores.push({ x, y, way, place });
   }
-  return landings;
+  return shores;
+}
+
+/** The dice of a place on the shore if they are higher than those to its left and right, and else null: never two side by side, and about every third place. */
+export function shorePick({ way, place: { x, y } }: Shore, salt: number): number | null {
+  const pick = decoHash(x, y, salt);
+  return [-1, 1].some((side) => decoHash(x - side * way.y, y + side * way.x, salt) >= pick) ? null : pick;
+}
+
+/** Where the ground has room for one, in tiles of core. Ask again only when the ground changes: that takes much longer than `jettiesOf`. */
+export function landingsOf(world: World): Jetty[] {
+  return straightShores(world).flatMap((shore) => {
+    const pick = shorePick(shore, SALT);
+    return pick === null ? [] : [{ x: shore.x, y: shore.y, way: shore.way, boat: pick % BOATS.length }];
+  });
 }
 
 /** Those of the landings where people live and nothing is in the way, not even another jetty: in a corner or a narrow channel two can lead to the same tile. */

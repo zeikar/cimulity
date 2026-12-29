@@ -67,8 +67,8 @@ The codebase follows a strict layered architecture to maintain clean separation 
 │  - IsoTransform (coordinate conversion)                      │
 │  - turn, cityView (the city as seen from one of four sides)  │
 │  - TileRenderer, StructureRenderer, DecorationRenderer,      │
-│    BridgeRenderer, JettyRenderer, RailRenderer,              │
-│    StopRenderer (bus stops, subway entrances),               │
+│    BridgeRenderer, JettyRenderer, BeachRenderer,             │
+│    RailRenderer, StopRenderer (bus stops, subway entrances), │
 │    SelectionRenderer, GhostRenderer, ReachRenderer,          │
 │    TunnelRenderer,                                           │
 │    LifeRenderer (cars, people, animals, all that moves),     │
@@ -234,6 +234,9 @@ cimulity/
 │   │   ├── bridgeGeometry.ts     # Its trusses, pylons, towers and cables (pure)
 │   │   ├── JettyRenderer.ts      # Jetties with rowing boats, where homes stand near water
 │   │   ├── jetties.ts            # Their places and shapes (pure)
+│   │   ├── BeachRenderer.ts      # Who is on the beaches near homes in summer
+│   │   ├── beach.ts              # At which places, and when (pure)
+│   │   ├── beachShapes.ts        # Parasols, sandcastles, sunbathers and swimmers (pure)
 │   │   ├── RailRenderer.ts       # Viaducts and gatehouses
 │   │   ├── railGeometry.ts       # Their course and shapes (pure)
 │   │   ├── StopRenderer.ts       # Bus stops, and entrances of the subway
@@ -427,7 +430,7 @@ The map can be seen from four sides (`Direction` in `turn.ts`: 0 to 3 quarter tu
 | Cars | `seenCar` in `carTraffic.ts` |
 | People, animals, boats and planes | `LifeRenderer` |
 | The street that a balloon or a rocket went up from | `FeastRenderer` |
-| Jetties, and the side their boat lies on | `JettyRenderer` (`Turn.way`) |
+| Jetties, and the side their boat lies on; who is on the beach | `JettyRenderer`, `BeachRenderer` (`Turn.way`) |
 | Hover, selection, marks, previews, reach, the tile of the tool, lists of changed tiles | The renderer that draws them, or `PixiApp` |
 
 What is chosen by the place of a tile, by a hash or by counting, must not change when new land lies before the first one. So it counts from the tile where the city began, `World.getOrigin()`, which is 0,0 for every city without new land:
@@ -725,6 +728,7 @@ Roads, zones, parks and placed buildings shape the ground they need (`game/tools
 - **Bus stops** (`busStopShapes.ts`, `StopRenderer`): what stands at one follows from its road (`roadAutoTile`, `onPavement`), as seen from the side of the picture: a shelter on both pavements of a straight road, one on the closed side of a tee, and else only the sign, at the back corner of the tile, where the pavement is always free. A shelter keeps to the outer 0.13 of the tile (`SHELTER`), because people walk from 0.148 on, and before a gate of a park nobody turns in or out across it (`hasStop` in `FootTraffic`). Every corner of it has the height of the ground there. It brings a slab of its own, because a road out of town has no pavement. All far shelters of a road layer are one drawing behind its traffic; each near one is a drawing before it, at the place of its tile. `streetFurniture` leaves the tile of a stop free, and in `CarTraffic` no car enters or leaves a building there. The glass and the sign are lit by power on the road; a data view shows all of it grey.
 - **Subway entrances** (`entranceShapes` in `subwayShapes.ts`): a second `StopRenderer` draws them, on the same ground and by the same rules as the shelters, and lamps, trees, cars and people on their way into a park leave their tiles alone in the same way. Each is a stair under a glass roof that slopes down with it, away from the sign, on a stone foot and dark behind its glass, which a shelter is not, from all four sides. Its flight is a plain slope, because steps of that size look like teeth. The square sign with three steps is the same as on the button of the tool. In the Subway view the grey entrance stays under its dot.
 - **Jetties** (`jetties.ts`, `JettyRenderer`): decoration that follows from the city, so nothing of it is saved. `landingsOf` finds the places on straight shores, never two side by side, and changes only with the ground; `jettiesOf` keeps those with a lived-in home within three tiles behind the beach, no other building between, open water ahead that no other jetty reaches into, and no bridge or track beside them. A jetty is shorter than the tile that the sailing boats keep away from shores. All with the same way and boat share two `GraphicsContext`s, one for the jetty and one for its boat, which is ashore in winter (`beforeIce`). Data views hide them.
+- **Beaches** (`beach.ts`, `beachShapes.ts`, `BeachRenderer`): still pictures by the same pattern, so they cost a frame nothing but their few drawings: four kinds in four paints, for each side and for shores of one and of two steps. `beachPlaces` throws its own dice for the shores that `jetties.ts` finds, and leaves out every landing place and the water before it, so no scene ever has to make room for a jetty; `beachesOf` keeps those with a lived-in home within five tiles, no building right behind them, which would stand over them, and no bridge, track or quay. `beachOpacity` lets them come and go one after the other, by the hour, the share of the summer and the rain. Those under the preview of a tool are hidden. Whoever is not there has only an opacity of 0: hidden by `visible`, each that comes or goes would make Pixi collect the whole stage again.
 - **Cars, people, trains, boats, planes, animals and smoke** (`game/render/life/`): decoration that only reads core and has seeded generators of its own, so the simulation, the save and the random numbers of the game do not know it.
   - `CarTraffic` keeps cars on the roads in view, more and slower ones where `TrafficMap` is heavier, none where it is 0, and at most `MAX_CARS`. A car has no trip from the labor market: it wanders along roads with traffic, more likely into the busier ones, and starts and ends at an occupied building or out of view. Cars never drive through each other: one that waits long at a junction turns another way, and in a jam that does not clear it fades out. A car whose road the player cuts stops at the cut and fades there; one on a tile that is bulldozed fades where it stands, or in a paused game, where nothing moves on, is gone at once.
   - Buses are cars of `CarTraffic` with a `service` in place of the chance at every junction: the cells of a way of `getBuses()` between two stops that are neighbours on it, and at its end another one, back only if there is no other. One for every two stops with riders in view, `MAX_BUSES` (12) at most and half at night, inside `MAX_CARS`; they say nothing about how many ride. A bus stands `STOP_SECONDS` (2) in its lane at each stop, and the cars behind keep their distance as from any other. At the last stop it turns round on its tile, once nobody comes towards it, and until then others pass it (`isBeforeTurn`). It cannot turn another way in a jam, so where one has waited long the cars let it go first (`letIn`). It fades when its road is cut or its way is gone. All kinds share one headway and one circle to turn in, so a bus is hardly longer than a van, and height, white roof and a row of windows tell it apart.

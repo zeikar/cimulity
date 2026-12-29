@@ -23,6 +23,7 @@ import { BuildingColors, GROUND_MATRIX, NO_DATA_COLOR, greyGround } from './data
 import { StructureRenderer } from './StructureRenderer';
 import { BridgeRenderer } from './BridgeRenderer';
 import { JettyRenderer } from './JettyRenderer';
+import { BeachRenderer } from './BeachRenderer';
 import { RailRenderer } from './RailRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { FADE_ZOOM, LifeRenderer, PACE } from './life/LifeRenderer';
@@ -164,6 +165,7 @@ export class PixiApp {
   private structureRenderer: StructureRenderer | null = null;
   private bridgeRenderer: BridgeRenderer | null = null;
   private jettyRenderer: JettyRenderer | null = null;
+  private beachRenderer: BeachRenderer | null = null;
   private railRenderer: RailRenderer | null = null;
   /** Of the bus stops and of the subway. */
   private stopRenderers: StopRenderer[] = [];
@@ -386,6 +388,7 @@ export class PixiApp {
     this.structureRenderer = new StructureRenderer(this.buildingContainer, construction);
     this.bridgeRenderer = new BridgeRenderer(this.buildingContainer);
     this.jettyRenderer = new JettyRenderer(this.buildingContainer);
+    this.beachRenderer = new BeachRenderer(this.buildingContainer);
     this.railRenderer = new RailRenderer(this.buildingContainer);
     this.stopRenderers = [new StopRenderer(this.buildingContainer, 'getBusStops', busStopShapes), new StopRenderer(this.buildingContainer, 'getEntrances', entranceShapes)];
     this.lifeRenderer = new LifeRenderer(this.buildingContainer);
@@ -478,6 +481,9 @@ export class PixiApp {
       const visibleBounds = this.drawnBounds;
       this.bridgeRenderer?.render(this.tileRenderer?.getSpans() ?? [], this.turn, depth, viewing);
       this.jettyRenderer?.render(this.city, depth, viewing, winter);
+      const planned = this.selectionRenderer?.getDragPreview();
+      this.beachRenderer?.render(this.city, depth, viewing, { hour: this.clock.hour, summer: shareOf('summer', this.seasonPainter?.shown ?? SUMMER), rain: this.weather.falling },
+        planned ? [...planned.standardTiles, ...planned.rejectedTiles, ...planned.affectedFootprintTiles] : []);
       this.railRenderer?.render(this.city, depth, this.dataView, low);
       for (const stops of this.stopRenderers) stops.render(this.city, depth, viewing);
       if (turning && this.completeFor < 4) {
@@ -1143,6 +1149,7 @@ export class PixiApp {
     this.structureRenderer?.destroy();
     this.bridgeRenderer?.destroy();
     this.jettyRenderer?.destroy();
+    this.beachRenderer?.destroy();
     this.railRenderer?.destroy();
     for (const stops of this.stopRenderers) stops.destroy();
     this.decorationRenderer?.destroy();
@@ -1207,6 +1214,7 @@ export class PixiApp {
     this.structureRenderer = null;
     this.bridgeRenderer = null;
     this.jettyRenderer = null;
+    this.beachRenderer = null;
     this.railRenderer = null;
     this.stopRenderers = [];
     this.decorationRenderer = null;
