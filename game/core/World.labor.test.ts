@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { World } from './World';
+import { World, ZONE_GROWTH_INTERVAL } from './World';
 import { POPULATION_PER_TILE_LEVEL } from './growthConstants';
 import { TileType, createTile } from './Tile';
 
@@ -318,6 +318,28 @@ describe('World demand-feedback integration', () => {
     world.markDemandDirty();
     expect(world.getDemand()).toEqual(demand);
     expect(count).toHaveBeenCalledTimes(2);
+  });
+
+  it('a growth pass counts labor again only when it empties a building or lets people in', () => {
+    const world = makeWorldWithRoadRow([
+      { id: 1, type: 'residential', x: 0, level: 1 },
+      { id: 2, type: 'commercial', x: 5, level: 1 },
+    ]);
+    world.getDemand();
+    world.getTrafficMap();
+    const count = vi.spyOn(world, 'recomputeLabor');
+    const growthPass = () => { for (let day = 0; day < ZONE_GROWTH_INTERVAL; day++) world.tick(); };
+    // Nothing has power here, so nothing grows either.
+    growthPass();
+    expect(count).toHaveBeenCalledTimes(0);
+
+    // Too high for the land it stands on.
+    const home = world.getMap().getBuildings().getBuilding(1)!;
+    home.level = 5;
+    growthPass();
+    expect(home.abandoned).toBe(true);
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(world.getLaborMarket().getEmployed()).toBe(0);
   });
 
   it('empty-city bootstrap through World', () => {

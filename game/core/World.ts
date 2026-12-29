@@ -1501,6 +1501,9 @@ export class World {
       const canGrow = upkeepFunded && hasPower;
       const harbours = workingHarbours(this, 'harbour');
       const hasAirport = workingAirports(this).length > 0;
+      // Picked out once: it is asked for every building below, and a large city has hundreds of parks among its structures.
+      const centres = [...this.structures.iterStructures()].filter(({ type }) => type === 'central_station' || type === 'sky_tower');
+      const downtowns = { iterStructures: () => centres };
 
       // Recomputed here rather than read through getHappiness(): the abandonment sweep below does
       // not mark happiness dirty, so a cached score would depend on whether the HUD had read it.
@@ -1568,7 +1571,10 @@ export class World {
         }
       }
 
+      // The jobs are as they were counted unless the sweep emptied a building or let people in again.
+      const isLaborFresh = this.laborIsFreshForDemand && changedBuildingIds.length === 0;
       this.markDemandDirty();
+      this.laborIsFreshForDemand = isLaborFresh;
       const demandVec = this.getDemand();
       // More floor on the same land: demand must clear DENSITY_DEMAND_BAR, which a balanced city never does. Within a
       // central station's or the Sky Tower's reach any demand above GROWTH_DEMAND_THRESHOLD is
@@ -1577,7 +1583,7 @@ export class World {
       const isFloorWanted = (type: BuildingType, { x, y }: { x: number; y: number }) =>
         demandVec[type] >= DENSITY_DEMAND_BAR[type] ||
         (demandVec[type] > GROWTH_DEMAND_THRESHOLD &&
-          (isDowntown(this.structures, x, y) || (type === 'industrial' && isNear(harbours, x, y)) || (type === 'commercial' && hasAirport)));
+          (isDowntown(downtowns, x, y) || (type === 'industrial' && isNear(harbours, x, y)) || (type === 'commercial' && hasAirport)));
 
       // Every lot is measured anew: it gives up land beside a street that is not its own, also when that street is new,
       // and takes free land behind it, also when that was zoned later.
