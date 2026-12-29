@@ -88,8 +88,8 @@ export const MILESTONES: readonly Milestone[] = [
   unlocks: (Object.keys(REQUIRED_MILESTONE) as StructureType[]).filter((type) => REQUIRED_MILESTONE[type] === index && !isLandmark(type) && !isHarbour(type) && type !== 'airport' && !(isPowerPlant(type) && kindOf(type) !== type)),
 }));
 
-/** What is left to aim for at the last tier. They are no tiers: nothing is unlocked or saved. */
-const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [16_000, 24_000, 32_000, 40_000];
+/** What is left to aim for at the last tier. They are no tiers: nothing is unlocked or saved. Nearer to each other at first, because from 8,000 to 24,000 people a city takes longest. */
+const PEOPLE_AFTER_THE_LAST_TIER: readonly number[] = [12_000, 16_000, 20_000, 24_000, 32_000, 40_000];
 /** One half as wide again holds about half as many more. */
 const PEOPLE_ON_A_WIDER_MAP: readonly number[] = [...PEOPLE_AFTER_THE_LAST_TIER, 50_000];
 /** A large map holds about twice as many. */

@@ -7,7 +7,7 @@ import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import { NONE_HELD } from '@/game/core/landHeld';
 import { LANDMARKS } from '@/game/core/landmarks';
-import { BUS_FROM, CITY, MILESTONES, METROPOLIS, missingForGrowth, missingForNext } from '@/game/core/milestones';
+import { BUS_FROM, CITY, MILESTONES, METROPOLIS, missingForGrowth, missingForNext, peopleToAimFor } from '@/game/core/milestones';
 import type { NextStep } from '@/game/core/nextStep';
 import type { TaxRate } from '@/game/core/taxes';
 import { Tool } from '@/game/tools';
@@ -137,10 +137,15 @@ describe('milestoneStatus', () => {
 
   it('at Megacity the goal is a number of people, and past the last one the card stays, with nothing to fill', () => {
     const goal = (population: number) => status(population, MEGACITY).goal;
-    expect(goal(8000)).toEqual({ name: '16,000 people', progress: 0.5, count: '8,000' });
+    expect(goal(8000)).toEqual({ name: '12,000 people', progress: 0, count: '8,000' });
     expect(goal(15_999)).toMatchObject({ name: '16,000 people', count: '15,999' });
-    expect(goal(16_000)).toMatchObject({ name: '24,000 people', count: '16,000' });
-    expect([7999, 16_000, 24_000, 32_000, 39_999].map((population) => goal(population)?.name)).toEqual(['16,000 people', '24,000 people', '32,000 people', '40,000 people', '40,000 people']);
+    // The bar begins anew at each of them.
+    expect(goal(16_000)).toEqual({ name: '20,000 people', progress: 0, count: '16,000' });
+    expect(goal(18_000)).toEqual({ name: '20,000 people', progress: 0.5, count: '18,000' });
+    expect(goal(36_000).progress).toBe(0.5);
+    // One that has lost people since it became a Megacity.
+    expect(goal(5000)).toEqual({ name: '12,000 people', progress: 0, count: '5,000' });
+    expect([7999, 12_000, 16_000, 20_000, 24_000, 32_000, 39_999].map((population) => goal(population)?.name)).toEqual(['12,000', '16,000', '20,000', '24,000', '32,000', '40,000', '40,000'].map((people) => `${people} people`));
     const past = { tier: 'Megacity', goal: { name: null, progress: null, count: '41,230 people' }, notice: null, needs: null, advice: 'Zone more blocks, and give them all four services.' };
     expect(goal(40_000)).toEqual({ ...past.goal, count: '40,000 people' });
     expect(status(41_230, MEGACITY)).toEqual(past);
@@ -148,7 +153,7 @@ describe('milestoneStatus', () => {
     expect(status(41_230, MEGACITY, { slowed: true }).advice).toMatch(/^Unhappy/);
     expect(status(41_230, MEGACITY, { nextStep: { firstHome: false, what: 'slope', types: ['residential'], partly: true } }).advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
     // Its conditions are met for good, whatever happens to them later.
-    expect(status(9000, MEGACITY, { happiness: 0.2, centralStations: 0, landmarks: [], money: 0 }).needs).toBe('Save 4,000 for one more Central Station.');
+    expect(status(9000, MEGACITY, { happiness: 0.2, centralStations: 0, landmarks: [], money: 0 }).needs).toBe('Save 400,000 for the Garden or Sky Tower.');
   });
 
   it('on a large map there is more to aim for', () => {
@@ -247,7 +252,9 @@ describe('milestoneStatus', () => {
     const advice = (rest: Partial<MilestoneInput>, milestone = MEGACITY) => status(20_000, milestone, { nextTaxRate: 'normal', ...rest }).advice;
     expect(advice({})).toBe(RICH);
     expect(advice({ wanted: ['residential'], landHolds: true, landHeld: { waiting: 40, total: 100, park: { at: { x: 1, y: 1 }, helps: 9 } } })).toBe(RICH);
-    for (const rest of [{ nextTaxRate: 'low' }, { monthlyUpkeep: 120_001 }, { centralStations: 6, landmarks: LANDMARKS }, { landmarks: ['sky_tower'] }] as const) expect(advice(rest)).not.toBe(RICH);
+    for (const rest of [{ nextTaxRate: 'low' }, { monthlyUpkeep: 120_001 }, { landmarks: ['sky_tower'] }] as const) expect(advice(rest)).not.toBe(RICH);
+    // No further station is worth the wait for it.
+    for (const centralStations of [5, 6, 7]) expect(advice({ centralStations, landmarks: LANDMARKS, money: 0 })).toBe(RICH);
     expect(advice({}, METROPOLIS)).not.toBe(RICH);
     expect(advice({ slowed: true })).toMatch(/^Unhappy/);
     expect(advice({ wanted: ['commercial'], unemployed: 5, employed: 100, jobsCapacity: 170 })).toMatch(/^Workers without a job/);
@@ -297,28 +304,21 @@ describe('milestoneStatus', () => {
       expect(unhappy({})).toMatch(/: cut taxes or add parks\.$/);
     });
 
-    it('are what a Megacity hears of between its sixth and its seventh station, always with advice until something can be built', () => {
+    it('are all that a Megacity is asked to save for, always with advice below, also when one can be built', () => {
       const [garden, tower] = LANDMARKS;
       const steps: [Partial<MilestoneInput>, string | null][] = [
-        [{ centralStations: 5, landmarks: [tower], money: 971_999 }, 'Save 972,000 for one more Central Station.'],
-        [{ centralStations: 5, landmarks: [tower], money: 972_000 }, 'You can build one more Central Station. See busy roads in Data.'],
-        // A landmark that can be paid for today comes before a station to save for, or that can be built too.
-        [{ centralStations: 5, landmarks: [garden], landmarkProgress: EARNED, money: 799_999 }, 'Save 972,000 for one more Central Station.'],
-        [{ centralStations: 5, landmarks: [garden], landmarkProgress: EARNED, money: 800_000 }, 'You can build the Sky Tower now.'],
-        [{ centralStations: 5, landmarks: [garden], landmarkProgress: EARNED, money: 972_000 }, 'You can build the Sky Tower now.'],
-        [{ centralStations: 6, landmarks: [tower] }, 'For the Garden, put parks near 2,000 residents (1,240 now).'],
-        [{ centralStations: 6, landmarks: [garden] }, 'For the Sky Tower, grow skyscrapers with 400 jobs (300 now).'],
-        [{ centralStations: 6, landmarks: [tower], landmarkProgress: EARNED, money: 799_999 }, 'Save 800,000 for the Garden.'],
-        [{ centralStations: 6, landmarks: [garden], landmarkProgress: EARNED, money: 800_000 }, 'You can build the Sky Tower now.'],
+        [{ landmarks: [tower] }, 'For the Garden, put parks near 2,000 residents (1,240 now).'],
+        [{ landmarks: [garden] }, 'For the Sky Tower, grow skyscrapers with 400 jobs (300 now).'],
+        [{ landmarks: [tower], landmarkProgress: EARNED, money: 799_999 }, 'Save 800,000 for the Garden.'],
+        [{ landmarks: [garden], landmarkProgress: EARNED, money: 800_000 }, 'You can build the Sky Tower now.'],
         // A Megacity of an older save, or one whose landmark was bulldozed.
-        [{ centralStations: 7, landmarks: [] }, 'For the Garden, put parks near 2,000 residents (1,240 now).'],
-        [{ centralStations: 7, landmarks: [], landmarkProgress: EARNED, money: 0 }, 'Save 400,000 for the Garden or Sky Tower.'],
-        [{ centralStations: 6, money: 2_915_999 }, 'Save 2,916,000 for one more Central Station.'],
-        [{ centralStations: 6, money: 2_916_000 }, 'You can build one more Central Station. See busy roads in Data.'],
-        [{ centralStations: 7 }, null],
+        [{ landmarks: [] }, 'For the Garden, put parks near 2,000 residents (1,240 now).'],
+        [{ landmarks: [], landmarkProgress: EARNED, money: 0 }, 'Save 400,000 for the Garden or Sky Tower.'],
+        [{ money: 0 }, null],
+        [{ money: 5_000_000 }, null],
       ];
       for (const [rest, needs] of steps) {
-        for (const population of [9000, 45_000]) expect(megacity(rest, population)).toMatchObject({ needs, advice: needs?.startsWith('You can build') ? null : BLOCKS });
+        for (const population of [9000, 45_000]) for (const centralStations of [0, 5, 6, 7]) expect(megacity({ centralStations, ...rest }, population)).toMatchObject({ needs, advice: BLOCKS });
         expect(needs?.length ?? 0).toBeLessThanOrEqual(70);
       }
     });
@@ -475,17 +475,20 @@ describe('milestoneMessage', () => {
     [2, 'Your village is now a', 'Town!', [Tool.WIND_TURBINE, Tool.PARK, Tool.BUS_STOP], 'Unlocked: Wind Turbine, Park and Bus Stop.', 'Put a park on a garden in the middle of a built-up block: buildings near it can reach level 5. A bus stop near homes and one near jobs take people off the roads.'],
     [3, 'Your town is now a', 'City!', [Tool.SOLAR_FARM, Tool.CENTRAL_STATION, Tool.HARBOUR, Tool.FERRY_TERMINAL, Tool.RAIL], 'Unlocked: Solar Farm, Central Station, Harbour, Ferry Terminal and Rail.', 'Put a Central Station by your busiest roads: it halves traffic, and buildings round it can grow denser. In Stats you can now choose the tax.'],
     [4, 'Your city is now a', 'Metropolis!', [Tool.NUCLEAR_PLANT, Tool.AIRPORT, ...LANDMARKS, Tool.SUBWAY], 'Unlocked: Nuclear Plant, Airport, Botanical Garden, Sky Tower and Subway.', 'A Megacity needs a landmark. Put parks near 2,000 residents for the Garden, or grow 400 jobs in skyscrapers for the Sky Tower.'],
-    [5, 'Your metropolis is now a', 'Megacity!', [Tool.FUSION_PLANT], 'Unlocked: Fusion Plant.', 'Few cities get this far. Can yours hold 16,000 people? Or start another city on a new map from the Menu.'],
+    [5, 'Your metropolis is now a', 'Megacity!', [Tool.FUSION_PLANT], 'Unlocked: Fusion Plant.', 'Few cities get this far. Can yours hold 12,000 people? Or start another city on a new map from the Menu.'],
   ])('tier %i, in at most 35 words below the pictures', (to, lead, tier, unlocks, gives, body) => {
     expect(milestoneMessage(to, MILESTONES[to].population, NORMAL)).toEqual({ lead, tier, unlocks, gives, body });
     expect(body.split(' ').length).toBeLessThanOrEqual(35);
   });
 
-  it('a Megacity aims at the first target of at least 1.25 times its people', () => {
+  it('a Megacity aims at the number of people that is its goal', () => {
     const body = (population: number, mapTiles = NORMAL) => milestoneMessage(MEGACITY, population, mapTiles).body;
-    expect([8000, 12_800, 14_000, 30_000, 32_000].map((population) => body(population).match(/hold ([\d,]+) people/)?.[1])).toEqual(['16,000', '16,000', '24,000', '40,000', '40,000']);
-    expect(body(33_000)).toMatch(/^Few cities get this far\. Start another city on a new map from the Menu\.$/);
-    expect(body(33_000, LARGE)).toMatch(/hold 60,000 people\?/);
+    const populations = [8000, 9601, 11_999, 12_000, 14_000, 30_000, 32_000, 39_999];
+    const aims = populations.map((population) => body(population).match(/hold ([\d,]+ people)\?/)?.[1]);
+    expect(aims).toEqual(['12,000 people', '12,000 people', '12,000 people', '16,000 people', '16,000 people', '32,000 people', '40,000 people', '40,000 people']);
+    expect(aims).toEqual(populations.map((population) => status(population, MEGACITY).goal.name));
+    expect(body(40_000)).toMatch(/^Few cities get this far\. Start another city on a new map from the Menu\.$/);
+    expect(body(40_000, LARGE)).toMatch(/hold 60,000 people\?/);
   });
 
   it('leaves the goal and a warning in red above it, but no needs and no advice', () => {
@@ -618,8 +621,12 @@ describe('locked tools', () => {
 
 describe('peopleMessage', () => {
   it('says how many people the city has, and asks for the next number', () => {
-    expect(peopleMessage(16_000, MEGACITY, NORMAL)).toEqual({ lead: 'Your city now has', tier: '16,000 people!', unlocks: [], gives: 'Few cities get this far.', body: 'Can yours hold 24,000 people?' });
+    expect(peopleMessage(16_000, MEGACITY, NORMAL)).toEqual({ lead: 'Your city now has', tier: '16,000 people!', unlocks: [], gives: 'Few cities get this far.', body: 'Can yours hold 20,000 people?' });
     expect(peopleMessage(40_000, MEGACITY, LARGE).body).toBe('Can yours hold 60,000 people?');
+    // Never the same words twice in a row, and those of 12,000 not after the message for the last tier either.
+    expect(milestoneMessage(MEGACITY, 8000, NORMAL).body).toMatch(/^Few cities get this far\./);
+    const [moving, few] = ['People keep moving in.', 'Few cities get this far.'];
+    expect(peopleToAimFor(LARGE).map((people) => peopleMessage(people, MEGACITY, LARGE).gives)).toEqual([moving, few, moving, few, moving, few, moving, 'Your city is complete.']);
   });
 
   it('calls the city complete at the last number of its map, once it is a Megacity', () => {

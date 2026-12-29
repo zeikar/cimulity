@@ -108,7 +108,7 @@ describe('missingForGrowth', () => {
 
 describe('peopleToAimFor', () => {
   it('ends at a number that a map of so many tiles can hold', () => {
-    const last = (w: number, h: number) => peopleToAimFor(w * h).slice(3);
+    const last = (w: number, h: number) => peopleToAimFor(w * h).slice(5);
     expect(last(64, 64)).toEqual([40_000]);
     expect(last(96, 64)).toEqual([40_000, 50_000]);
     expect(last(64, 96)).toEqual([40_000, 50_000]);

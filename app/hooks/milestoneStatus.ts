@@ -119,7 +119,7 @@ export type MilestoneStatus = {
   notice: { tone: 'bad' | 'warn'; text: string; at?: TileCoord | null; to?: TileCoord | null } | null;
   /** What the first home or else the next tier still waits for, which also explains a full bar that does not advance. At the last tier, what to build next. */
   needs: string | null;
-  /** What to do meanwhile: only without a notice, and with `needs` only until that can be built. */
+  /** What to do meanwhile: only without a notice, and before the last tier with `needs` only until that can be built. */
   advice: string | null;
   /** Where the land is, if `needs` or `advice` says that some needs a road. Its own notice has its own place. */
   place?: TileCoord;
@@ -241,13 +241,13 @@ export function fewServices({ lacking, total }: Unserved, before: boolean): bool
 
 function goalOf({ population, mapTiles, milestone, pastGoals }: MilestoneInput): Goal {
   const next = MILESTONES[milestone + 1];
-  const people = next?.population ?? (pastGoals ? undefined : peopleToAimFor(mapTiles).find((target) => population < target));
+  if (next !== undefined) return { name: next.name, progress: Math.min(1, population / next.population), count: `${formatNumber(population)} / ${formatNumber(next.population)}` };
+  const targets = peopleToAimFor(mapTiles);
+  const people = pastGoals ? undefined : targets.find((target) => population < target);
   if (people === undefined) return { name: null, progress: null, count: `${formatNumber(population)} people` };
-  return {
-    name: next?.name ?? `${formatNumber(people)} people`,
-    progress: Math.min(1, population / people),
-    count: next === undefined ? formatNumber(population) : `${formatNumber(population)} / ${formatNumber(people)}`,
-  };
+  // From the last goal on, or the bar would never look emptier than two thirds again.
+  const from = targets.findLast((target) => target <= population) ?? MILESTONES[milestone].population;
+  return { name: `${formatNumber(people)} people`, progress: Math.max(0, (population - from) / (people - from)), count: formatNumber(population) };
 }
 
 /** The next rate down must pay the bills, or the budget warning would ask to raise the tax again. */
@@ -310,27 +310,23 @@ function missingBuilding(input: MilestoneInput): Wish | null {
 }
 
 /**
- * At the last tier: a sixth station, then the landmarks, then a seventh station. The sixth brings more people than a second
- * landmark for about the same money; an eighth would cost 8.7 million. But a landmark that can be paid for today comes first,
- * or the card would ask to save beside its button. In 14 played cities no number of people came more than 40 days later for it.
+ * At the last tier: the landmark that is left. No sixth station for 972,000 and no seventh for 2,916,000: in twelve pairs of played cities one that built the sixth, and
+ * mostly the seventh too, had 24,000 people between 2% later and 6% earlier than the one that built neither, and spent much of that time saving for them.
  */
-function nextWish({ milestone, centralStations, landmarks, landmarkProgress, money }: MilestoneInput): Wish | null {
+function nextWish({ milestone, landmarks, landmarkProgress, money }: MilestoneInput): Wish | null {
   if (milestone < MILESTONES.length - 1) return null;
-  const save = (what: string, cost: number, now: string): Wish => cost > money
-    ? { text: `Save ${formatNumber(cost)} for ${what}.`, tooDear: true, canBuild: false }
-    : { text: `You can build ${what}${now}`, tooDear: false, canBuild: true };
   const left = LANDMARKS.filter((type) => !landmarks.includes(type));
+  if (left.length === 0) return null;
   const earned = left.filter((type) => landmarkReady(type, landmarkProgress));
-  const landmark = earned.length === 0 ? null : save(`the ${landmarkNames(earned)}`, structureCost(earned[0], 0, landmarks.length), ' now.');
-  if (landmark?.canBuild) return landmark;
-  if (centralStations >= 6 && left.length > 0) {
-    if (landmark !== null) return landmark;
+  if (earned.length === 0) {
     const text = left[0] === 'sky_tower'
       ? `For the Sky Tower, grow skyscrapers with ${SKYSCRAPER_JOBS_NEEDED} jobs (${formatNumber(landmarkProgress.skyscraperJobs)} now).`
       : `For the Garden, put ${landmarkNeeds('botanical_garden', landmarkProgress)}.`;
     return { text, tooDear: false, canBuild: false };
   }
-  return centralStations >= 7 ? null : save('one more Central Station', structureCost('central_station', centralStations), '. See busy roads in Data.');
+  const cost = structureCost(earned[0], 0, landmarks.length);
+  if (cost > money) return { text: `Save ${formatNumber(cost)} for the ${landmarkNames(earned)}.`, tooDear: true, canBuild: false };
+  return { text: `You can build the ${landmarkNames(earned)} now.`, tooDear: false, canBuild: true };
 }
 
 function isUnhappy({ milestone, slowed, lack }: MilestoneInput): boolean {
@@ -382,7 +378,8 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const needs = first ?? building?.text ?? null;
   // The missing buildings are a goal for hours too. Beside them, land that waits for power or a road would seem to need them.
   const waiting = missing !== null && (nextStep?.what === 'join' || nextStep?.what === 'road') && !(nextStep.partly && isUnhappy(input)) ? stepText(nextStep, false) : null;
-  const advice = notice !== null || building?.canBuild ? null : first === null ? adviceOf(input) : waiting;
+  // Before the last tier the building is the next thing to do. After it nothing waits for the landmark, and whoever wants none still needs advice.
+  const advice = notice !== null || (building?.canBuild && milestone < MILESTONES.length - 1) ? null : first === null ? adviceOf(input) : waiting;
   // The card often says something else than the next step.
   const place = nextStep?.at && [needs, advice].includes(stepText(nextStep, false)) ? nextStep.at : undefined;
   const parkAt = advice !== null && advice === parkAdvice(input) ? input.landHeld.park!.at : undefined;
@@ -426,9 +423,9 @@ export function besideMessage({ tier, goal, notice }: MilestoneStatus): Mileston
   return { tier, goal, notice: notice?.tone === 'bad' ? notice : null, needs: null, advice: null };
 }
 
-/** The first target that is not nearly reached already. */
+/** Names the same number as the goal on the card above it. */
 function farCity(population: number, mapTiles: number): string {
-  const target = peopleToAimFor(mapTiles).find((people) => people >= 1.25 * population);
+  const target = peopleToAimFor(mapTiles).find((people) => population < people);
   return `Few cities get this far. ${target === undefined ? 'Start' : `Can yours hold ${formatNumber(target)} people? Or start`} another city on a new map from the Menu.`;
 }
 
@@ -449,13 +446,14 @@ const MOST_WITH_NEW_LAND = peopleToAimFor(MAP_SIZES.normal * (MAP_SIZES.normal +
 
 /** The message for the number `people` of peopleToAimFor. A city can have so many and be no Megacity yet: then that stays its goal. */
 export function peopleMessage(people: number, milestone: number, mapTiles: number): MilestoneMessage {
-  const next = peopleToAimFor(mapTiles).find((target) => target > people);
+  const targets = peopleToAimFor(mapTiles), next = targets.find((target) => target > people);
   const isLast = next === undefined && milestone === MILESTONES.length - 1;
   return {
     lead: 'Your city now has',
     tier: `${formatNumber(people)} people!`,
     unlocks: [],
-    gives: isLast ? 'Your city is complete.' : 'Few cities get this far.',
+    // The message for the last tier says the second of these too.
+    gives: isLast ? 'Your city is complete.' : targets.indexOf(people) % 2 === 0 ? 'People keep moving in.' : 'Few cities get this far.',
     body: isLast ? (offersLand(people, mapTiles, false) ? `Open new land, and it can grow to ${formatNumber(MOST_WITH_NEW_LAND)} people.` : 'Look around, or start another one from the Menu.') : next === undefined ? 'Now make it a Megacity.' : `Can yours hold ${formatNumber(next)} people?`,
   };
 }
