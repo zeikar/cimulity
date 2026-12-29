@@ -392,12 +392,11 @@ function adviceOf(input: MilestoneInput): string | null {
 }
 
 /**
- * Without people nothing is earned, and nothing can be sold. Shops pay tax too, and people can come back to homes that
- * stand empty. With a plant, whatever else is missing takes at least one more tile of zone. While anything is dark,
- * the next month's end brings enough to start.
+ * Without people nothing is earned, and nothing can be sold. While any building stands, also an empty one, an unpaid month
+ * brings enough to start; see HELPED_BELOW. With a plant, whatever else is missing takes at least one more tile of zone.
  */
-function cannotStart({ population, missingForGrowth, blackout, nextStep, money }: MilestoneInput): string | null {
-  if (blackout !== null || population > 0 || !nextStep?.firstHome || nextStep.what === 'wait') return null;
+function cannotStart({ unserved, missingForGrowth, nextStep, money }: MilestoneInput): string | null {
+  if (unserved.total > 0 || !nextStep?.firstHome || nextStep.what === 'wait') return null;
   const noPlant = missingForGrowth.includes('power_plant');
   if (money >= leastToStart(!noPlant)) return null;
   return `Not enough money left ${noPlant ? 'for a Power Plant' : 'to build anything'}. Start a new city from the Menu.`;

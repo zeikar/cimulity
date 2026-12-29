@@ -4,7 +4,7 @@ import { Tool } from '../tools/Tool';
 import { BLACKOUT_HAPPINESS } from './blackout';
 import { buildingCapacity } from './buildingCapacity';
 import { MILESTONES } from './milestones';
-import { COAL_OUTPUT, isNearlyShort, isShort, outputOf, PEOPLE_PER_MW, plantOutput, powerUse } from './powerPlants';
+import { COAL_OUTPUT, canSparePlant, isNearlyShort, isShort, outputOf, PEOPLE_PER_MW, plantOutput, powerUse } from './powerPlants';
 import { World, ZONE_GROWTH_INTERVAL } from './World';
 import { footprintCells } from './zoneGrowth';
 
@@ -81,6 +81,41 @@ describe('powerUse', () => {
     const at = (need: number) => [isNearlyShort({ need, supply: 400 }), isShort({ need, supply: 400 })];
     expect([360, 361, 400, 401].map(at)).toEqual([[false, false], [true, false], [true, false], [false, true]]);
     expect(isShort({ need: 0, supply: 0 }), 'an empty map').toBe(false);
+  });
+});
+
+describe('a plant to spare', () => {
+  it('is one without which the others beside a road make enough and still reach every building', () => {
+    const world = town();
+    pass(world, 4);
+    expect(canSparePlant(world), 'the only one').toBe(false);
+    executeClick(Tool.POWER_PLANT, { x: 20, y: 15 }, world);
+    expect(canSparePlant(world), 'one without a road, which helps nobody').toBe(true);
+    executeClick(Tool.BULLDOZE, { x: 20, y: 15 }, world);
+
+    // A second street with homes and a plant of its own: neither plant reaches the other street.
+    executeDrag(Tool.ROAD, { x: 0, y: 14 }, { x: 10, y: 14 }, world);
+    executeClick(Tool.POWER_PLANT, { x: 0, y: 12 }, world);
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 3, y: 15 }, { x: 8, y: 15 }, world);
+    pass(world, 4);
+    expect(canSparePlant(world)).toBe(false);
+    executeDrag(Tool.ROAD, { x: 23, y: 5 }, { x: 23, y: 14 }, world);
+    executeDrag(Tool.ROAD, { x: 11, y: 14 }, { x: 23, y: 14 }, world);
+    expect(canSparePlant(world), 'once the streets meet').toBe(true);
+  });
+
+  it('is none where the city would soon need another one again', () => {
+    const world = town();
+    outgrow(world);
+    const seen = [];
+    for (let x = 14; x < 22; x += 2) {
+      executeClick(Tool.POWER_PLANT, { x, y: 3 }, world);
+      const { need, supply } = powerUse(world), rest = { need, supply: supply - COAL_OUTPUT };
+      expect(canSparePlant(world)).toBe(!isShort(rest) && !isNearlyShort(rest));
+      seen.push(canSparePlant(world));
+    }
+    expect(seen).toContain(true);
+    expect(seen).toContain(false);
   });
 });
 

@@ -7,8 +7,10 @@
 import { buildingCapacity } from './buildingCapacity';
 import { isBuildingPowered } from './PowerMap';
 import { touchesRoad } from './roadGraph';
+import { propagateThroughRoadNetwork } from './roadNetworkPropagation';
 import { isPowerPlant } from './StructureMap';
 import type { PlantType, Structure, StructureType } from './StructureMap';
+import { TileType } from './Tile';
 import type { World } from './World';
 
 /** People and jobs, as the population counts them, that one MW is enough for. */
@@ -66,3 +68,16 @@ export const isShort = ({ need, supply }: PowerUse): boolean => need > supply;
 
 /** Not short yet, but soon. */
 export const isNearlyShort = (use: PowerUse): boolean => !isShort(use) && use.need > NEARLY_SHORT * use.supply;
+
+/** Whether one of the plants could go: the others beside a road make enough, so that the city need not soon build one again, and still reach every building. */
+export function canSparePlant(world: World): boolean {
+  const map = world.getMap(), structures = world.getStructureMap(), power = world.getPowerMap();
+  const lit = [...map.getBuildings().iterBuildings()].filter((building) => isBuildingPowered(building, power));
+  const { need, supply } = powerUse(world);
+  return structures.getAllStructures().filter(({ type }) => isPowerPlant(type)).some((plant) => {
+    const rest = supply - (touchesRoad(map, plant.footprint) ? outputOf(world, plant) : 0);
+    if (rest === 0 || need > NEARLY_SHORT * rest) return false;
+    const reached = propagateThroughRoadNetwork(map, structures, (type) => type === TileType.ROAD, (other) => isPowerPlant(other.type) && other !== plant);
+    return lit.every(({ footprint }) => footprint.some(({ x, y }) => reached[y * map.getWidth() + x] === 1));
+  });
+}

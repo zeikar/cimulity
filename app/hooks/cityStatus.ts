@@ -8,7 +8,7 @@ import { landHolds } from '@/game/core/landHeld';
 import { CITY } from '@/game/core/milestones';
 import { isShort } from '@/game/core/powerPlants';
 import { TAX } from '@/game/core/taxes';
-import { ZONE_COST, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
+import { HELPED_BELOW, POWER_PLANT_COST, ZONE_COST, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import { budgetStatus } from './budgetStatus';
 import type { BudgetStatus } from './budgetStatus';
@@ -22,7 +22,7 @@ import { canLowerTax, fewServices, milestoneStatus, pastLastGoal } from './miles
 import type { MilestoneStatus } from './milestoneStatus';
 import { lastSpell } from './sampleStats';
 import type { StatsSample } from './sampleStats';
-import { DEMAND_NOUNS, listNames } from './toolInfo';
+import { DEMAND_NOUNS, formatNumber, listNames } from './toolInfo';
 
 /** Demand moves at every growth pass, and nobody could follow advice that changed with it. */
 const WANTED_TICKS = 2 * ZONE_GROWTH_INTERVAL;
@@ -62,7 +62,14 @@ function roadlessWorkplaces({ nextSteps }: TickUpdate): NextStep | null {
 function budgetOf(sim: TickUpdate, wanted: readonly BuildingType[]): BudgetStatus {
   // All three names would take a line more than the card has.
   const what = wanted.length === BUILDING_TYPES.length ? 'more land' : listNames(wanted.map((type) => DEMAND_NOUNS[type]));
-  return budgetStatus({ ...sim, taxCanRise: sim.milestone >= CITY && sim.nextTaxRate !== 'high', zone: what !== '' && sim.money >= ZONE_COST ? what : null });
+  return budgetStatus({
+    ...sim,
+    taxCanRise: sim.milestone >= CITY && sim.nextTaxRate !== 'high',
+    zone: what !== '' && sim.money >= ZONE_COST ? what : null,
+    // Two at most, or the card needs a line more than it has. A plant costs as much as a hundred tiles of road, and a Settlement has no services.
+    spare: listNames([...(sim.plantToSpare ? ['plants'] : []), ...(sim.plantToSpare && sim.milestone > 0 ? [] : ['roads']), ...(sim.milestone > 0 ? ['services'] : [])]),
+    help: sim.population < HELPED_BELOW ? `The month's end brings ${formatNumber(POWER_PLANT_COST)}.` : null,
+  });
 }
 
 function migrationOf(sim: TickUpdate): MigrationStatus {

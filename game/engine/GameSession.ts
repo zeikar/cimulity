@@ -59,7 +59,7 @@ import { reachAt } from '../core/reach';
 import { CityNotes } from './cityNotes';
 import { PeopleNews } from './peopleNews';
 import { blackout } from '../core/blackout';
-import { powerUse, type PowerUse } from '../core/powerPlants';
+import { canSparePlant, powerUse, type PowerUse } from '../core/powerPlants';
 import type { Blackout } from '../core/blackout';
 import type { MapKind } from '../core/mapKinds';
 import type { TaxRate } from '../core/taxes';
@@ -256,6 +256,8 @@ export interface TickUpdate {
   blackout: Blackout | null;
   /** What the city uses and what its plants make; see powerPlants.ts. */
   power: PowerUse;
+  /** The city earns less than its upkeep, and a plant could go; see canSparePlant. */
+  plantToSpare: boolean;
   /** The rate `monthlyIncome` is at, and the one that comes into force at the month's end. */
   taxRate: TaxRate;
   nextTaxRate: TaxRate;
@@ -306,7 +308,7 @@ const nextStepsNow = remembered<readonly NextStep[]>(
 const littleLandNow = remembered((world) => world.getLandRevision(), littleLand);
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved' | 'landHeld'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'plantToSpare' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved' | 'landHeld'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   const lines = world ? lineRidersNow(world) : { train: 0, subway: 0 };
@@ -319,6 +321,7 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     offRoad: world ? offRoad(world.getMap(), structures) : [],
     blackout: world && blackout(world),
     power: world ? powerUse(world) : { need: 0, supply: 0 },
+    plantToSpare: world !== null && world.monthlyTaxIncome() + monthlyFares + monthlyVisitorIncome < world.monthlyUpkeep() && canSparePlant(world),
     taxRate: world?.getTaxRate() ?? 'normal',
     nextTaxRate: world?.getNextTaxRate() ?? 'normal',
     centralStations: centralStationCount(structures),

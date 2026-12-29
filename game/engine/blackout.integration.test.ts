@@ -1,5 +1,5 @@
 /**
- * What a blackout costs, the help at the end of its months, and that every city can come back from it.
+ * What a blackout costs, the help at the end of its months and of the unpaid ones of a small town, and that every city can come back.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { BLACKOUT_HAPPINESS, blackout } from '../core/blackout';
 import { FUNDING_FULL_PER_MILLE, fundingPerMille } from '../core/serviceFunding';
 import type { TaxRate } from '../core/taxes';
 import { TileType, createTile } from '../core/Tile';
-import { DAYS_PER_MONTH, HAPPINESS_W_BUDGET, HAPPINESS_W_JOBS, POWER_PLANT_COST, budgetHealthScore } from '../core/World';
+import { DAYS_PER_MONTH, HAPPINESS_W_BUDGET, HAPPINESS_W_JOBS, HELPED_BELOW, POWER_PLANT_COST, budgetHealthScore } from '../core/World';
 import type { World } from '../core/World';
 import { Tool } from '../tools/Tool';
 import { executeClick, executeDrag } from './CommandDispatcher';
@@ -111,10 +111,32 @@ describe('the help at the end of a month', () => {
     return world;
   };
 
-  it('does not come while every building has power', () => {
-    const world = shop({}, 3);
+  it('comes to a town with power only below 60 people, for a month that went unpaid, and does not count as upkeep paid', () => {
+    const world = shop({ count: 3 }, 3);
+    place(world, Tool.POWER_PLANT, 11, 3);
+    place(world, Tool.POWER_PLANT, 13, 3);
+    executeDrag(Tool.ROAD, { x: 7, y: 5 }, { x: 10, y: 5 }, world);
+    expect(blackout(world)).toBeNull();
+    const [tax, due] = [world.monthlyTaxIncome(), world.monthlyUpkeep()];
+    expect(tax).toBeLessThan(due);
+    expect(settle(world, 0)).toEqual({ money: POWER_PLANT_COST, funding: fundingPerMille(tax, due) });
+    // The next month is paid from the help, brings none, and still counts as unpaid.
+    expect(settle(world)).toEqual({ money: POWER_PLANT_COST + tax - due, funding: fundingPerMille(tax, due) });
+    expect(settle(world, due - tax)).toEqual({ money: 0, funding: FUNDING_FULL_PER_MILLE });
+    expect(settle(world, due - tax - 1).money).toBe(POWER_PLANT_COST);
+
+    for (let x = 6; world.getPopulation() < HELPED_BELOW; x++) build(world, x, 6);
+    world.setMoney(20_000);
+    for (let x = 0; x < 20; x += 2) place(world, Tool.POWER_PLANT, x, 10);
+    expect(world.getPopulation()).toBe(HELPED_BELOW);
     expect(blackout(world)).toBeNull();
     expect(world.monthlyTaxIncome()).toBeLessThan(world.monthlyUpkeep());
+    expect(settle(world, 0).money).toBe(0);
+  });
+
+  it('never comes to an empty map: without a building a new city is the way out', () => {
+    const world = flatWorld();
+    executeDrag(Tool.ROAD, { x: 2, y: 5 }, { x: 6, y: 5 }, world);
     expect(settle(world, 0).money).toBe(0);
   });
 

@@ -23,6 +23,12 @@ export type BudgetInput = {
   taxCanRise: boolean;
   /** Names what the city wants more of; null when nothing is, or not even one tile can be paid. */
   zone: string | null;
+  /** Names what can be bulldozed to save upkeep. */
+  spare: string;
+  /** Whether `spare` names plants. */
+  plantToSpare: boolean;
+  /** Says what a month that goes unpaid brings; null where it brings nothing. */
+  help: string | null;
 };
 
 export type BudgetStatus = {
@@ -33,8 +39,10 @@ export type BudgetStatus = {
   warning: string | null;
 };
 
+const sentence = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}.`;
+
 export function budgetStatus(input: BudgetInput): BudgetStatus {
-  const { population, money, monthlyIncome, monthlyFees, monthlyUpkeep, serviceFundingPerMille, taxCanRise, zone } = input;
+  const { population, money, monthlyIncome, monthlyFees, monthlyUpkeep, serviceFundingPerMille, taxCanRise, zone, spare, plantToSpare, help } = input;
   const netFlow = monthlyIncome + monthlyFees - monthlyUpkeep;
   // WHY "funded N%", not a service level: this is the share of last month's
   // upkeep bill actually PAID (see fundingPerMille in game/core/serviceFunding.ts),
@@ -50,6 +58,7 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
   // treasury can't absorb one month's deficit, not only once it is already empty.
   const nextUnpaid = netFlow < 0 && money < -netFlow;
 
+  const earn = taxCanRise ? 'raise the tax' : zone && `zone ${zone}`;
   let warning: string | null = null;
   if (population === 0) {
     // It gives no advice: the line below it on the card names what the first home waits for. Nor does it say that growth
@@ -60,15 +69,17 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
     // WHY underfunded wins over the runway forecast: underfunded is a LIVE consequence
     // (growth is frozen right now, as of the last settlement), while runwayMonths is a
     // projection of what might happen later. A live consequence always outranks a forecast.
-    // Without a deficit it says how long the freeze lasts, because the next month is paid in full without the
-    // player. With one it does not say "zone": a zone tile costs money, and an unpaid month leaves none, or at
-    // most the help of a blackout, which is there for repairs. Bulldozing and a higher tax work without any.
+    // Without a deficit it says how long the freeze lasts, because the next month is paid in full without the player.
+    // With one it asks to zone only while there is money, which is the help of a small town or of a blackout.
+    // Without any it names that help, or whoever has nothing to spare would not know what to wait for.
     // Roads too: a young city has no services to spare, and it was long streets that ruined it.
-    warning = `Upkeep only ${fundedPercent}% paid: no growth${netFlow < 0 ? `. ${taxCanRise ? 'Raise the tax or bulldoze' : 'Bulldoze'} spare roads and services.` : ' until a full month is paid.'}`;
+    // A spare plant goes first: it costs far more than one zone brings, so a small town that only zoned often stayed stuck.
+    const bulldoze = `bulldoze spare ${spare}`;
+    const cure = !earn ? bulldoze : plantToSpare ? `${bulldoze}, or ${earn}` : `${earn} or ${bulldoze}`;
+    warning = `Upkeep only ${fundedPercent}% paid: no growth${netFlow < 0 ? `. ${sentence(cure)}${!earn && nextUnpaid && help !== null ? ` ${help}` : ''}` : ' until a full month is paid.'}`;
   } else if (nextUnpaid || runsOut) {
     const what = nextUnpaid ? 'Next month goes unpaid and stops growth.' : `The money runs out in about ${months}.`;
-    const earn = taxCanRise ? 'Raise the tax' : zone && `Zone ${zone}`;
-    warning = `${what} ${earn ? `${earn} or cut` : 'Cut'} spare roads and services.`;
+    warning = `${what} ${sentence(`${earn ? `${earn} or cut` : 'cut'} spare ${spare}`)}`;
   }
 
   return { netFlow, fundedPercent, underfunded, runwayMonths, warning };

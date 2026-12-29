@@ -578,7 +578,26 @@ describe('the advice from Village on, with every building in place', () => {
       expect(warning({ money, demand: { residential: 0, commercial: 0, industrial: 0 } })).toBe(`${lead} Cut spare roads and services.`);
     }
     expect(warning({ money: 4, demand: { residential: 1, commercial: 0, industrial: 0 } })).toBe('Next month goes unpaid and stops growth. Cut spare roads and services.');
-    expect(warning({ money: 4, serviceFundingPerMille: 550 })).toBe('Upkeep only 55% paid: no growth. Bulldoze spare roads and services.');
+    expect(warning({ money: 4, serviceFundingPerMille: 550 })).toBe("Upkeep only 55% paid: no growth. Bulldoze spare roads and services. The month's end brings 1,000.");
+    expect(warning({ money: 5, serviceFundingPerMille: 550, demand: { residential: 1, commercial: 0, industrial: 0 } })).toBe('Upkeep only 55% paid: no growth. Zone homes or bulldoze spare roads and services.');
+  });
+
+  it('names plants before roads where one could go, and what an unpaid month brings a small town, in no more lines', () => {
+    const { world } = new City(1).build(...BUILT, ...FULL).grow(3);
+    const warning = (change: Partial<TickUpdate>) => {
+      const sim = { ...tickUpdate(world), population: 59, monthlyIncome: 0, monthlyUpkeep: 400, plantToSpare: true, demand: { residential: 0, commercial: 1, industrial: 1 }, ...change };
+      const text = cityStatus(sim, [sampleOf(sim)]).milestone.notice!.text;
+      expect(cardLines(text), text).toBeLessThanOrEqual(3);
+      return text;
+    };
+    expect(warning({ money: 4800 })).toBe('The money runs out in about 12 months. Zone shops and industry or cut spare plants and services.');
+    expect(warning({ money: 100, milestone: 0 })).toBe('Next month goes unpaid and stops growth. Zone shops and industry or cut spare plants and roads.');
+    const unpaid = 'Upkeep only 55% paid: no growth. Bulldoze spare';
+    expect(warning({ money: 0, serviceFundingPerMille: 550 })).toBe(`${unpaid} plants and services. The month's end brings 1,000.`);
+    expect(warning({ money: 0, serviceFundingPerMille: 550, plantToSpare: false })).toBe(`${unpaid} roads and services. The month's end brings 1,000.`);
+    expect(warning({ money: 0, serviceFundingPerMille: 550, plantToSpare: false, milestone: 0 })).toBe(`${unpaid} roads. The month's end brings 1,000.`);
+    expect(warning({ money: 5, serviceFundingPerMille: 550 })).toBe(`${unpaid} plants and services, or zone shops and industry.`);
+    expect(warning({ money: 0, serviceFundingPerMille: 550, population: 60 })).toBe(`${unpaid} plants and services.`);
   });
 
   it('says of emptied buildings in no more than three lines how to fill them again', () => {

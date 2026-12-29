@@ -132,7 +132,7 @@ describe('milestoneStatus', () => {
       expect(status(900, CITY, all)).toMatchObject({ notice: { tone: 'bad', text: expect.stringMatching(/^No power in 6 of 52/), at: { x: 3, y: 4 } }, advice: null });
       const nobody: Partial<MilestoneInput> = { ...all, blackout: { ...DARK, lostTax: 0, cause: 'plant', at: null }, money: 0, nextStep: { firstHome: true, what: 'plant', types: ['residential'], partly: false } };
       expect(status(0, 0, nobody)).toMatchObject({ notice: { text: expect.stringMatching(/^No power in 6 of 52 .* for repairs\.$/) } });
-      expect(status(0, 0, { ...nobody, blackout: null }).notice?.text).toMatch(/Start a new city/);
+      expect(status(0, 0, { ...nobody, blackout: null, unserved: { lacking: 0, total: 0, empty: 0 } }).notice?.text).toMatch(/Start a new city/);
     });
   });
 

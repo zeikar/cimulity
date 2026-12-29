@@ -138,9 +138,12 @@ export const ZONE_COST = 5;
 export const BULLDOZE_COST = 2;
 /**
  * Cost to place a power plant (2×2 footprint). 10% of STARTING_FUNDS by design. Also what every month ends with at
- * least while a building has no power, so that a blackout can always be repaired; see the settlement in `World.tick`.
+ * least while a building has no power, so that a blackout can always be repaired, and an unpaid month in a small town;
+ * see the settlement in `World.tick`.
  */
 export const POWER_PLANT_COST = 1000;
+/** Below so many people an unpaid month brings the same help: one home earns less than one plant costs, so a town without money could not even zone. From here on the tax carries what it takes to live. */
+export const HELPED_BELOW = MILESTONES[1].population;
 /** Cost to place one of the plants that a city can do without. Per MW they are dearer than coal: what they save is land value or land. */
 export const WIND_TURBINE_COST = 500;
 export const SOLAR_FARM_COST = 4000;
@@ -1483,7 +1486,9 @@ export class World {
       const wasUnpaid = this.serviceFunding < FUNDING_FULL_PER_MILLE;
       this.serviceFunding = fundingPerMille(wasUnpaid ? Math.min(due, income) : paid, due);
       // Abandoned buildings count too: without this a city whose homes all stand empty would have no way back.
-      if (this.money < POWER_PLANT_COST && [...this.map.getBuildings().iterBuildings()].some((b) => !isBuildingPowered(b, this.getPowerMap()))) {
+      const buildings = [...this.map.getBuildings().iterBuildings()];
+      const isPoor = paid < due && buildings.length > 0 && this.getPopulation() < HELPED_BELOW;
+      if (this.money < POWER_PLANT_COST && (isPoor || buildings.some((b) => !isBuildingPowered(b, this.getPowerMap())))) {
         this.earn(POWER_PLANT_COST - this.money);
         // Also when savings paid the rest, or the month after would take this help for savings.
         this.serviceFunding = fundingPerMille(Math.min(due, income), due);
