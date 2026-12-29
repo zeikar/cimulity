@@ -17,7 +17,8 @@ import type { ToolCommand } from './ToolCommand';
 import type { HarbourType, StructureType } from '../core/StructureMap';
 import { isHarbour, isLandmark, isStructureType, landmarksIn, structureFootprintSize } from '../core/StructureMap';
 import { landmarkProgress, landmarkReady } from '../core/landmarks';
-import { BUS_FROM, SUBWAY_FROM, requiredMilestone } from '../core/milestones';
+import { BUS_FROM, SUBWAY_FROM, requiredMilestone, worksThroughRoad } from '../core/milestones';
+import { touchesRoad } from '../core/roadGraph';
 import { canCarryStop } from '../core/buses';
 import { harbourPlaces, harbourWay, quays, seaLanes } from '../core/harbour';
 import { gradeBuilding, gradeRoad, gradeLand, isStructuredCell } from './grading';
@@ -386,8 +387,25 @@ function classifyStructurePlacement(
   return 'emit';
 }
 
-const canStand = (world: World, type: HarbourType, { x, y }: TileCoord, lanes: Int32Array): boolean =>
-  classifyStructurePlacement(world, x, y, type, true, lanes) === 'emit' && gradeBuilding(world, structureFootprint({ x, y }, type), MIN_LAND_ELEVATION).misfits.size === 0;
+const canStand = (world: World, type: StructureType, { x, y }: TileCoord, lanes?: Int32Array): boolean =>
+  classifyStructurePlacement(world, x, y, type, true, lanes) === 'emit' && gradeBuilding(world, structureFootprint({ x, y }, type), isHarbour(type) ? MIN_LAND_ELEVATION : undefined).misfits.size === 0;
+
+/**
+ * The anchor that a pointer means for a building of several tiles: its own tile. Where that is refused, or leaves a building that works
+ * through a road without one, the nearest that covers this tile and does touch a road, or nobody could build it from the tile beside the
+ * street on two of its four sides. Every place covers the tile, so a double click builds one only. If one
+ * stands there already it is that one, or the preview would jump off what was just built.
+ */
+export function siteNear(world: World, type: StructureType, tile: TileCoord): TileCoord {
+  const standing = world.getStructureMap().getStructureAt(tile.x, tile.y);
+  if (standing?.type === type) return standing.anchor;
+  const joins = (at: TileCoord) => touchesRoad(world.getMap(), structureFootprint(at, type));
+  if (canStand(world, type, tile) && (!worksThroughRoad(type) || joins(tile))) return tile;
+  return structureFootprint({ x: 0, y: 0 }, type)
+    .sort((a, b) => a.x + a.y - b.x - b.y)
+    .map(({ x, y }) => ({ x: tile.x - x, y: tile.y - y }))
+    .find((at) => joins(at) && canStand(world, type, at)) ?? tile;
+}
 
 /** The anchors of all places where a harbour can be built now. */
 export function harbourSites(world: World, type: HarbourType): TileCoord[] {

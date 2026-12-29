@@ -12,7 +12,7 @@ import { Tool } from '../tools/Tool';
 import { snapRoadDragPath } from '../tools/RoadTool';
 import { rectDragPath } from '../tools/BulldozeTool';
 import { trackWay } from '../tools/RailTool';
-import { buildToolCommands, buildToolPreview, harbourSiteNear, isStructuredCell, layOut, structureFootprint } from '../tools';
+import { buildToolCommands, buildToolPreview, harbourSiteNear, isStructuredCell, layOut, siteNear, structureFootprint } from '../tools';
 import { BRIDGE_COST, BRIDGE_UPKEEP, BUS_STOP_COST, ROAD_COST, ROAD_UPKEEP, RAIL_COST, SUBWAY_COST, TUNNEL_COST, ZONE_COST, BULLDOZE_COST, SETTLEMENT_RESERVE, leastToStart, structureCost, structureUpkeep, terrainPrice } from '../core/World';
 import { centralStationCount, centralStations } from '../core/downtown';
 import { NO_CHANGERS, busForecast, canCarryStop, splitBus } from '../core/buses';
@@ -68,16 +68,17 @@ function pathForTool(
     case Tool.PARK:
       return rectDragPath(start, end);
     case Tool.POWER_PLANT:
-    case Tool.WIND_TURBINE:
     case Tool.SOLAR_FARM:
     case Tool.NUCLEAR_PLANT:
     case Tool.FUSION_PLANT:
-    case Tool.WATER_TOWER:
     case Tool.POLICE_STATION:
     case Tool.FIRE_STATION:
     case Tool.HOSPITAL:
     case Tool.SCHOOL:
     case Tool.CENTRAL_STATION:
+      return [siteNear(world, tool, start)];
+    case Tool.WIND_TURBINE:
+    case Tool.WATER_TOWER:
     case Tool.AIRPORT:
     case Tool.BOTANICAL_GARDEN:
     case Tool.SKY_TOWER:

@@ -1884,6 +1884,98 @@ describe('central_station structure', () => {
   });
 });
 
+describe('a building of several tiles finds the road', () => {
+  const SEVERAL = [Tool.POWER_PLANT, Tool.SOLAR_FARM, Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.CENTRAL_STATION] as const;
+  const plan = (tool: Tool, at: TileCoord, world: World) => planAction(tool, at, at, world);
+  const isRoad = (world: World, x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
+
+  /** A square of four streets on level land of a new map, a fifth across it, homes on one side and a plant. */
+  function town(seed: number): World {
+    const world = new World(64, 64, { regenerate: false });
+    world.reset({ regenerate: true, seed, kind: 'plains' });
+    unlocked(world).setMoney(1e7);
+    const height = (x: number, y: number) => world.getTerrain().getVertexHeight(x, y);
+    for (let x = 4; x < 48; x += 4) for (let y = 4; y < 48; y += 4) {
+      const [left, right, top, bottom] = [x, x + 12, y, y + 12];
+      const streets = [[left, top, right, top], [left, bottom, right, bottom], [left, top, left, bottom], [right, top, right, bottom], [left, y + 6, right, y + 6]];
+      const heights = new Set(Array.from({ length: 14 * 14 }, (_, i) => height(x + (i % 14), y + Math.floor(i / 14))));
+      if (heights.size !== 1 || heights.has(SEA_LEVEL)) continue;
+      for (const [x0, y0, x1, y1] of streets) executeDrag(Tool.ROAD, { x: x0, y: y0 }, { x: x1, y: y1 }, world);
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: x + 1, y: y + 1 }, { x: x + 5, y: y + 2 }, world);
+      executeClick(Tool.POWER_PLANT, { x: x + 8, y: y + 10 }, world);
+      return world;
+    }
+    throw new Error('no such land for the town');
+  }
+
+  it.each([1, 2, 3])('from at least 9 in 10 of the tiles beside the streets of a town (seed %i)', (seed) => {
+    const world = town(seed);
+    const beside = [...world.getMap().iterateTiles()].filter(({ x, y, type }) =>
+      (type === TileType.GRASS || type === TileType.DIRT) && !world.isWater(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isRoad(world, x + dx, y + dy)));
+    expect(beside.length).toBeGreaterThan(60);
+    for (const tool of SEVERAL) {
+      let works = 0;
+      for (const at of beside) {
+        const { reason, offRoad, preview } = plan(tool, at, world);
+        expect(preview.pathTiles).toContainEqual({ x: at.x, y: at.y });
+        if (reason === null && !offRoad) works++;
+      }
+      expect(works / beside.length, tool).toBeGreaterThanOrEqual(0.9);
+    }
+  });
+
+  it.each(SEVERAL)('%s from each side of a street, once, and the click builds what the preview shows', (tool) => {
+    const { w } = structureFootprintSize(tool);
+    // The tile beside the street, and the anchor of the building on it.
+    for (const [at, x, y] of [[{ x: 10, y: 9 }, 10, 10 - w], [{ x: 10, y: 11 }, 10, 11], [{ x: 9, y: 4 }, 10 - w, 4], [{ x: 11, y: 4 }, 11, 4]] as const) {
+      const world = makeWorld(21);
+      world.setMoney(1e6);
+      executeDrag(Tool.ROAD, at.y === 4 ? { x: 10, y: 0 } : { x: 0, y: 10 }, at.y === 4 ? { x: 10, y: 20 } : { x: 20, y: 10 }, world);
+      const { preview, offRoad } = plan(tool, at, world);
+      expect(preview.pathTiles[0]).toEqual({ x, y });
+      expect(offRoad).toBe(false);
+      expect(executeClick(tool, at, world).changedTiles).toEqual(preview.pathTiles);
+      const before = serializeWorld(world);
+      // The preview stays on what was built.
+      expect(plan(tool, at, world)).toMatchObject({ reason: 'building', preview: { rejected: preview.pathTiles } });
+      executeClick(tool, at, world);
+      expect(serializeWorld(world)).toBe(before);
+    }
+  });
+
+  it('or stands at the pointer: far from every road, and where nothing near touches one', () => {
+    const world = makeWorld(21);
+    world.setMoney(1e6);
+    executeDrag(Tool.ROAD, { x: 0, y: 10 }, { x: 20, y: 10 }, world);
+    for (const tool of SEVERAL) for (const at of [{ x: 3, y: 2 }, { x: 3, y: 14 }]) expect(plan(tool, at, world).preview.pathTiles[0], tool).toEqual(at);
+    // At the edge of the map, with no road near, the reason stays that of the tile.
+    expect(plan(Tool.POLICE_STATION, { x: 20, y: 3 }, world).reason).toBe('off-map');
+    // Beside the street, but in a gap too narrow for it.
+    executeDrag(Tool.PARK, { x: 5, y: 9 }, { x: 5, y: 8 }, world);
+    executeDrag(Tool.PARK, { x: 7, y: 9 }, { x: 7, y: 8 }, world);
+    expect(plan(Tool.POLICE_STATION, { x: 6, y: 9 }, world)).toMatchObject({ reason: 'building', preview: { pathTiles: { 0: { x: 6, y: 9 } } } });
+  });
+
+  it('a Central Station, which works without a road, moves only where it cannot stand at the pointer', () => {
+    const world = makeWorld(21);
+    executeDrag(Tool.ROAD, { x: 10, y: 0 }, { x: 10, y: 20 }, world);
+    // One tile of grass would stay between it and the street.
+    expect(plan(Tool.CENTRAL_STATION, { x: 7, y: 4 }, world).preview.pathTiles[0]).toEqual({ x: 7, y: 4 });
+    expect(plan(Tool.CENTRAL_STATION, { x: 12, y: 4 }, world).preview.pathTiles[0]).toEqual({ x: 12, y: 4 });
+    expect(plan(Tool.CENTRAL_STATION, { x: 9, y: 4 }, world).preview.pathTiles[0]).toEqual({ x: 8, y: 4 });
+    // A school in the first of these does go to the street.
+    expect(plan(Tool.SCHOOL, { x: 12, y: 4 }, world).preview.pathTiles[0]).toEqual({ x: 11, y: 4 });
+  });
+
+  it('leaves landmarks, airports and what covers one tile where the pointer is', () => {
+    const world = makeWorld(21);
+    earnLandmarks(world, 0, 0);
+    executeDrag(Tool.ROAD, { x: 20, y: 0 }, { x: 20, y: 20 }, world);
+    for (const tool of [Tool.AIRPORT, Tool.SKY_TOWER, Tool.WATER_TOWER, Tool.WIND_TURBINE, Tool.PARK]) expect(plan(tool, { x: 19, y: 14 }, world).preview.pathTiles, tool).toContainEqual({ x: 19, y: 14 });
+    for (const tool of [Tool.AIRPORT, Tool.SKY_TOWER]) expect(plan(tool, { x: 19, y: 14 }, world).reason, tool).not.toBeNull();
+  });
+});
+
 describe('planAction, what a placed building leaves', () => {
   const at = { x: 2, y: 2 };
   const leaves = (tool: Tool, money: number, world = makeWorld(12), end = at) => {

@@ -202,6 +202,9 @@ describe('plannedBuildings', () => {
     expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: true });
     world.setMoney(100_000);
     world.getMap().setTile(6, 6, createTile(6, 6, TileType.ROAD));
+    expect(hospital()).toEqual({ type: 'hospital', anchors: [{ x: 4, y: 5 }], refused: false });
+    // A road in every place that covers the tile.
+    for (const [x, y] of [[4, 4], [4, 6], [6, 4]]) world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
     expect(hospital()).toEqual({ type: 'hospital', anchors: [at], refused: true });
   });
 

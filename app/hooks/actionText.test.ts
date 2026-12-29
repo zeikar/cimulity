@@ -337,17 +337,19 @@ describe('stripText', () => {
   });
 
   it('says in amber that no road touches a building that works only through one, and still places it', () => {
-    const world = new World(12, 12, { regenerate: false });
+    const world = new World(16, 16, { regenerate: false });
     world.setMilestone(5);
     world.setMoney(1_000_000);
-    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 11, y: 5 }, world);
+    executeDrag(Tool.ROAD, { x: 0, y: 5 }, { x: 15, y: 5 }, world);
     const look = (tool: Tool, y: number) => {
       const at = { x: 4, y };
       return strip(planAction(tool, at, at, world));
     };
-    const throughRoads = TOOLS.filter((tool) => look(tool, 7)?.text.endsWith('No road touches it here.'));
+    const throughRoads = TOOLS.filter((tool) => look(tool, 9)?.text.endsWith('No road touches it here.'));
     expect(throughRoads).toEqual([Tool.POWER_PLANT, Tool.WIND_TURBINE, Tool.SOLAR_FARM, Tool.NUCLEAR_PLANT, Tool.FUSION_PLANT, Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL, Tool.AIRPORT]);
     for (const tool of throughRoads) expect(look(tool, 6)?.tone, tool).toBe('plain');
+    // From one tile further the larger ones go to the road, and those of one tile cannot.
+    expect(throughRoads.filter((tool) => look(tool, 7)?.tone === 'warn')).toEqual([Tool.WIND_TURBINE, Tool.WATER_TOWER, Tool.AIRPORT]);
     // Its south edge touches the road from here, although the tile under the pointer does not.
     expect(look(Tool.POLICE_STATION, 3)?.tone).toBe('plain');
     expect(look(Tool.WATER_TOWER, 3)).toEqual({ tone: 'warn', text: 'Water Tower 800, then 160 a month. No road touches it here.' });
@@ -666,7 +668,7 @@ describe('refusalText', () => {
     [Tool.PARK, 6, 6, 'There is water here. Use Raise first.'],
     [Tool.PARK, 6, 3, EMPTY],
     [Tool.WATER_TOWER, 6, 3, FLAT],
-    [Tool.POLICE_STATION, 7, 2, 'That goes past the edge of the map.'],
+    [Tool.POLICE_STATION, 7, 0, 'That goes past the edge of the map.'],
     [Tool.ROAD, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.ROAD, 0, 3, 'A building is in the way. Bulldoze it first.'],
     [Tool.ROAD, 6, 3, EVEN],
