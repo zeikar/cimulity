@@ -10,6 +10,7 @@ import type { ScreenCoord } from '@/game/types/coordinates';
 import { tileFillColor, WATER_COLOR, cornersRenderAsWater, TILE_COLORS } from '../palette';
 import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
 import { DEPTH_FILL } from '../../waterDepth';
+import { waterPiece } from '../../life/waterFrames';
 import { MEADOW_TEXTURE, meadowUv } from '../../meadows';
 import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
@@ -32,8 +33,8 @@ import { cornerShade, type CornerShade } from './slopeShade';
 import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
 
 // UV of a corner from its shared integer grid-vertex coord. Neighbouring tiles
-// feed identical coords for a shared corner, so the texture is seamless across
-// tile boundaries.
+// of land feed identical coords for a shared corner, so the texture is seamless
+// across tile boundaries.
 export function terrainCornerUv(vx: number, vy: number): Uv {
   return { u: vx * TEXTURE_PX_PER_TILE, v: vy * TEXTURE_PX_PER_TILE };
 }
@@ -105,11 +106,20 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   // Geometry from tileCornerHeights via projectTileCornerScreen. In-bounds
   // adjacencies are continuous — no wall renderer. Light and shade flow from corner to
   // corner. Corner UVs come from the shared integer grid-vertex coords so textures are
-  // seamless across tiles.
+  // seamless across tiles; those of water are moved to a piece of the picture that is plain at its edges.
   const { x, y, turn = NOT_TURNED } = input;
   const light: CornerShade | null = cornerShade(heightAt);
+  // All 4 corners submerged ⟹ both triangles are water. Then the base is water too, so that the
+  // sub-pixel seam between the two triangles doesn't leak the land colour.
+  const isWater = cornersRenderAsWater(input.type, [c.topH, c.rightH, c.bottomH, c.leftH]);
+  const isNatural = input.type === 'grass' || isRoad;
+  const shore = isNatural && isShore(heightAt);
+  // Its place in the picture of the water, from its own place there.
+  const piece = isWater || shore ? waterPiece(turn.coreTile({ x, y })) : { x, y };
+  const [aside, along] = [piece.x - x, piece.y - y];
+  const [du, dv] = isWater && !shore ? [aside, along] : [0, 0];
   const corner = (i: number, side: 'top' | 'right' | 'bottom' | 'left', height: number, vx: number, vy: number): Corner =>
-    ({ p: projectTileCornerScreen({ x, y }, side, height), uv: terrainCornerUv(vx, vy), light: light?.[i] ?? 1 });
+    ({ p: projectTileCornerScreen({ x, y }, side, height), uv: terrainCornerUv(vx + du, vy + dv), light: light?.[i] ?? 1 });
   const top    = corner(0, 'top',    c.topH,    x,     y);
   const right  = corner(1, 'right',  c.rightH,  x + 1, y);
   const bottom = corner(2, 'bottom', c.bottomH, x + 1, y + 1);
@@ -129,12 +139,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     : zone && input.sameZone ? getPlotTexture() // A yard covers that of a lot.
     : null;
   const landTint = zone ? fillColor : 0xffffff;
-  const isNatural = input.type === 'grass' || isRoad;
 
-  // All 4 corners submerged ⟹ both triangles are water. Then the base is water too, so that the
-  // sub-pixel seam between the two triangles doesn't leak the land colour.
-  const isWater = cornersRenderAsWater(input.type, [c.topH, c.rightH, c.bottomH, c.leftH]);
-  const shore = isNatural && isShore(heightAt);
   const around = [top.p, right.p, bottom.p, left.p];
   const isRoadAt = input.roadNeighbors ?? (() => false);
   const road = isRoad ? roadAutoTile(isRoadAt) : null;
@@ -177,10 +182,10 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     if (isShaded) shadeTri(gfx, tri, strip);
   }
 
-  const fill = (loops: TilePoint[][], texture: Texture | null, plain: number, tint = 0xffffff) => {
+  const fill = (loops: TilePoint[][], texture: Texture | null, plain: number, tint = 0xffffff, matrix = LEVEL) => {
     for (const loop of loops) {
       gfx.poly(loop.flatMap((point) => { const p = onTile(point); return [p.x, p.y]; }))
-        .fill(texture ? { texture, matrix: LEVEL, color: tint, textureSpace: 'global' } : { color: plain });
+        .fill(texture ? { texture, matrix, color: tint, textureSpace: 'global' } : { color: plain });
     }
   };
   const rock = isNatural && !isWater && !isCovered ? rockParts(heightAt) : [];
@@ -190,7 +195,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     const { sand, foam, water } = shoreParts(x, y, heightAt, turn);
     fill(sand, getSandTexture(), SAND.base, slopeTint(0xffffff, meanLight, SAND_SHADE));
     for (const loop of foam) fillPoly(gfx, loop.map(onTile), FOAM);
-    fill(water, getWaterTexture(), WATER_COLOR);
+    fill(water, getWaterTexture(), WATER_COLOR, 0xffffff, LEVEL.clone().translate((along - aside) * 32, (-aside - along) * 16));
     for (const loop of water) gfx.poly(loop.map(onTile).flatMap(({ x, y }) => [x, y])).fill(DEPTH_FILL);
   }
 

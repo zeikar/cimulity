@@ -115,14 +115,15 @@ const GROUNDS = {
   // Half as wide as the grass: none of the others lies in such wide pieces that one could see it repeat.
   park: ground(6, PARK.base, 12, meadow(PARK, 5, 19, 3)),
   'yard-residential': ground(6, HOME_YARD.base, 13, grassy(HOME_YARD, 14, 34, 0)),
-  // Round spots: on the screen every one is a short flat glint, whichever way the map is turned. A few together, then calm water.
-  water: ground(6, WATER.base, 14, ({ next, at }) => [
-    ...many(8, (i) => patch(next, ...at(), 70 + next() * 70, i % 2 ? WATER.light : WATER.dark, i % 2 ? 0.045 : 0.075, 13, 0.62)),
-    ...many(8, () => {
-      const [x, y] = at();
-      return many(2 + Math.floor(next() * 4), (i) => dot(x + (i ? next() - 0.5 : 0) * 74, y + (i ? next() - 0.5 : 0) * 74, i ? 2.2 + next() * 2 : 5 + next() * 2, WATER.light, i ? 0.7 : 0.55));
-    }),
-  ]),
+  // A sheet of 36 pieces of one tile each, and the first has nothing: `waterPiece` says which one lies where. So nothing crosses their edges, and the water between is plain.
+  // Round spots: on the screen every one is a short flat glint, whichever way the map is turned. A few together.
+  water: ground(6, WATER.base, 14, ({ next }) => many(36, (i) => {
+    const spot = (r, alpha) => {
+      const inside = () => 5 + r + next() * (TILE - 2 * (5 + r));
+      return dot((i % 6) * TILE + inside(), Math.floor(i / 6) * TILE + inside(), r, WATER.light, alpha);
+    };
+    return i === 0 ? [] : [spot(5 + next() * 2, 0.55), ...many(1 + Math.floor(next() * 4), () => [spot(2.2 + next() * 2, 0.7)])];
+  })),
   sand: ground(6, SAND.base, 15, ({ next, at }) => [
     ...many(9, (i) => patch(next, ...at(), 34 + next() * 50, i % 2 ? SAND.light : SAND.dark, i % 2 ? 0.5 : 0.25)),
     ...many(34, () => dot(...at(), 1.4 + next(), SAND.dark)),

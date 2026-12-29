@@ -3,6 +3,9 @@
  * under them. Pure; `faceTexture.ts` puts the pictures into the one texture that all water shares.
  */
 
+import type { TileCoord } from '../../types/coordinates';
+import { decoHash, noise } from '../visuals/polygon/decorationPlacement';
+
 export const WATER_FRAMES = 6;
 export const WATER_FRAME_SECONDS = 0.36;
 
@@ -22,4 +25,19 @@ export function waterFrame(still: Uint8ClampedArray, width: number, height: numb
     for (let y = 0; y < height; y++) target[y * width + x] = source[((y + lift + height) % height) * width + x];
   }
   return moved;
+}
+
+/** The picture has so many pieces of one tile along each side. The first one is plain water. */
+export const WATER_PIECES = 6;
+const SALT = 14;
+
+/**
+ * The piece that lies on a tile of core. The whole picture side by side would be a lattice on the open sea. Most tiles are plain,
+ * and the others lie closer here and there, as gusts leave them; but a small lake has some too.
+ */
+export function waterPiece({ x, y }: TileCoord): TileCoord {
+  const n = decoHash(x, y, SALT);
+  if ((n % 1000) / 1000 >= 0.1 + 0.3 * noise(x, y, 5, SALT) ** 2) return { x: 0, y: 0 };
+  const piece = 1 + (Math.floor(n / 1000) % (WATER_PIECES ** 2 - 1));
+  return { x: piece % WATER_PIECES, y: Math.floor(piece / WATER_PIECES) };
 }

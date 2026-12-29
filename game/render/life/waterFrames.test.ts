@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WATER_FRAMES, waterFrame } from './waterFrames';
+import { MAP_SIZES } from '../../core/mapSizes';
+import { WATER_FRAMES, WATER_PIECES, waterFrame, waterPiece } from './waterFrames';
 
 const SIZE = 48;
 const frames = Array.from({ length: WATER_FRAMES }, (_, i) => i);
@@ -40,5 +41,39 @@ describe('waterFrame', () => {
     const still = picture(20);
     waterFrame(still, SIZE, SIZE, 1);
     expect(still).toEqual(picture(20));
+  });
+});
+
+describe('waterPiece', () => {
+  const SIDE = MAP_SIZES.large;
+  const pieces = Array.from({ length: SIDE * SIDE }, (_, i) => waterPiece({ x: i % SIDE, y: Math.floor(i / SIDE) }));
+  const isPlain = ({ x, y }: { x: number; y: number }) => x === 0 && y === 0;
+
+  it('leaves most of the sea plain, and gives every small lake a glint', () => {
+    const plain = pieces.filter(isPlain).length / pieces.length;
+    expect(plain).toBeGreaterThan(0.7);
+    expect(plain).toBeLessThan(0.9);
+    for (let y = 0; y < SIDE; y += 8) for (let x = 0; x < SIDE; x += 8) {
+      const lake = Array.from({ length: 64 }, (_, i) => waterPiece({ x: x + (i % 8), y: y + Math.floor(i / 8) }));
+      expect(lake.filter((piece) => !isPlain(piece)).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('repeats itself nowhere: no way across the sea leads from glints to the same glints more often than by chance', () => {
+    const marked = pieces.flatMap((piece, i) => (isPlain(piece) ? [] : [{ piece, x: i % SIDE, y: Math.floor(i / SIDE) }]));
+    for (let dy = 0; dy <= 12; dy++) for (let dx = 0; dx <= 12; dx++) {
+      if (dx + dy === 0) continue;
+      const inside = marked.filter(({ x, y }) => x + dx < SIDE && y + dy < SIDE);
+      const same = inside.filter(({ piece, x, y }) => {
+        const there = pieces[(y + dy) * SIDE + x + dx];
+        return there.x === piece.x && there.y === piece.y;
+      });
+      expect(same.length / inside.length).toBeLessThan(0.05);
+    }
+  });
+
+  it('stays in the picture, and uses all of it', () => {
+    expect(new Set(pieces.map(({ x, y }) => `${x},${y}`)).size).toBe(WATER_PIECES ** 2);
+    for (const { x, y } of pieces) expect(Math.min(x, y) >= 0 && Math.max(x, y) < WATER_PIECES).toBe(true);
   });
 });
