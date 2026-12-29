@@ -114,6 +114,8 @@ function Menu({ idle, onPlay }: { idle: boolean; onPlay: () => void }) {
   };
 
   const start = (seed: number) => {
+    // Another tab may have taken the last place since the menu showed.
+    if ((listCities()?.length ?? 0) >= MAX_CITIES) return show('menu');
     if (newCity(seed, kind, size)) return enter();
     // With storage blocked the notice above the button already says it.
     if (cities === null || window.confirm("This city cannot be saved: the browser's storage is full or blocked. Play anyway?")) {

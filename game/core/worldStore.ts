@@ -446,10 +446,10 @@ export function saveWorld(world: World): boolean {
     setUnsaved(false);
     if (isNew) {
       store.__cimulityCity = city;
-      const opened = store.__cimulityOpened = Date.now();
       updateIndex((index) => {
         index.next = city + 1;
-        index.cities[city] = { seed: store.__cimulitySeed, kind: store.__cimulityKind, opened };
+        index.cities[city] = { seed: store.__cimulitySeed, kind: store.__cimulityKind };
+        store.__cimulityOpened = takeFromOtherTabs(index, city);
       });
     }
     return true;
@@ -612,10 +612,12 @@ export function openCity(city: number): boolean {
   return true;
 }
 
-/** Writes down a time later than that of every tab that has the city, also when the clock was set back; see cityLost. */
+/**
+ * Writes down a time later than that of every tab that has the city, also when the clock was set back; see cityLost. Later than that of
+ * every other city too, or one opened while the clock was ahead would stay the one to continue with.
+ */
 function takeFromOtherTabs(index: CityIndex, city: number): number {
-  const last = index.cities[city]?.opened;
-  const opened = Math.max(Date.now(), Number.isSafeInteger(last) ? (last as number) + 1 : 0);
+  const opened = Math.max(Date.now(), ...Object.values(index.cities).map(({ opened }) => (Number.isSafeInteger(opened) ? (opened as number) + 1 : 0)));
   index.cities[city] = { ...index.cities[city], opened };
   return opened;
 }

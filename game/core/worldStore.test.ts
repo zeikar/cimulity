@@ -513,6 +513,30 @@ describe('cities', () => {
     }
   });
 
+  it('lists the last opened first also after a visit with the clock ahead', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      const numbers = () => listCities()!.map(({ number }) => number);
+      newCity(1);
+      newCity(2);
+      vi.setSystemTime(now + 2 * 365 * 24 * 3600 * 1000);
+      openCity(1);
+      vi.setSystemTime(now + 1000);
+      expect(numbers()).toEqual([1, 2]);
+      openCity(2);
+      expect(numbers()).toEqual([2, 1]);
+      newCity(3);
+      expect(numbers()).toEqual([3, 2, 1]);
+      // This tab still has it.
+      getWorld().setMoney(333);
+      expect(saveWorld(getWorld())).toBe(true);
+      expect(listCities()![0].world!.getMoney()).toBe(333);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports a damaged city, refuses to open it, and leaves its data and the current city alone', () => {
     newCity(1);
     const current = getWorld();
