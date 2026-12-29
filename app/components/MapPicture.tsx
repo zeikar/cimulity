@@ -1,6 +1,4 @@
-'use client';
-
-import { useEffect, useRef } from 'react';
+import { TileCanvas } from './TileCanvas';
 
 /**
  * The map as the diamond the game shows, cut like it at its lower edge: a canvas turned 45 degrees and halved in height.
@@ -13,19 +11,14 @@ export function MapPicture({ rgba, width }: {
   /** Tiles from west to east. */
   width: number;
 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
   const height = rgba.length / 4 / width;
   /** Of the box, in percent. */
   const [across, down] = [width, height].map((side, i) => (100 * Math.SQRT2 * side * (i + 1)) / (width + height));
-  useEffect(() => {
-    ref.current?.getContext('2d')?.putImageData(new ImageData(rgba, width, height), 0, 0);
-  }, [rgba, width, height]);
   return (
     <div aria-hidden className="relative aspect-[2/1] w-full overflow-hidden drop-shadow-[0_3px_0_var(--color-rim)]">
-      <canvas
-        ref={ref}
+      <TileCanvas
+        rgba={rgba}
         width={width}
-        height={height}
         className="absolute"
         style={{
           left: `${50 - across / 2}%`,

@@ -54,6 +54,7 @@ import { unserved } from '../core/growthBlockers';
 import type { Unserved } from '../core/growthBlockers';
 import { NONE_HELD, landHeld } from '../core/landHeld';
 import type { LandHeld } from '../core/landHeld';
+import { newLandIn } from '../core/openLand';
 import { reachAt } from '../core/reach';
 import { CityNotes } from './cityNotes';
 import { PeopleNews } from './peopleNews';
@@ -1004,6 +1005,8 @@ export class GameSession {
     if (this.visit) {
       pixiApp.showView(this.visit.view);
       this.callbacks.onTurn?.(this.visit.view.direction);
+      const { newLand } = this.visit;
+      if (newLand) pixiApp.glideTo(newLandIn(newLand, world.getMap().getWidth(), world.getMap().getHeight()));
     }
 
     const camera = pixiApp.getCamera();

@@ -4,6 +4,7 @@ import { MILESTONES } from '@/game/core/milestones';
 import { formatSeed } from '@/game/core/seed';
 import type { MapKind } from '@/game/core/mapKinds';
 import { MAP_SIZES, type MapSize } from '@/game/core/mapSizes';
+import { LAND_FROM } from '@/game/core/openLand';
 import type { SavedCity } from '@/game/core/worldStore';
 
 export const MAP_KIND_NAMES: Record<MapKind, string> = {
@@ -15,6 +16,12 @@ export const MAP_KIND_NAMES: Record<MapKind, string> = {
 };
 
 export const MAP_SIZE_NAMES: Record<MapSize, string> = { normal: 'Normal', large: 'Large' };
+
+/** In New Game, about the size that is chosen. */
+export const MAP_SIZE_NOTES: Record<MapSize, string> = {
+  normal: `New land on one side at ${LAND_FROM.toLocaleString('en-US')} people`,
+  large: 'All its land from the start',
+};
 
 export interface CitySummary {
   title: string;

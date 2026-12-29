@@ -54,9 +54,13 @@ export function cityPicture(world: World): Uint8ClampedArray<ArrayBuffer> {
   return draw(map.getWidth(), map.getHeight(), (vx, vy) => terrain.getVertexHeight(vx, vy), (x, y) => map.getTile(x, y)!.type);
 }
 
+/** Empty land with these corners, by row: what lies beside a city. */
+export function landPicture(heights: readonly (readonly number[])[]): Uint8ClampedArray<ArrayBuffer> {
+  return draw(heights[0].length - 1, heights.length - 1, (vx, vy) => heights[vy][vx], () => TileType.GRASS);
+}
+
 /** The untouched map a seed makes, without building a World. */
 export function seedPicture(seed: number, kind: MapKind, size: MapSize): Uint8ClampedArray<ArrayBuffer> {
   const side = MAP_SIZES[size];
-  const heights = projectTileHeightsToVertexHeights(generateTerrain(side, side, seed, kind).elevations);
-  return draw(side, side, (vx, vy) => heights[vy][vx], () => TileType.GRASS);
+  return landPicture(projectTileHeightsToVertexHeights(generateTerrain(side, side, seed, kind).elevations));
 }

@@ -1,17 +1,17 @@
 'use client';
 
 /**
- * One slot at the top left: the way to the next tier, and for a while below it the message for the tier or the number of people just reached, the first skyscraper or a landmark just earned, in place of what the next tier needs.
+ * One slot at the top left: the way to the next tier, and for a while below it the message for the tier or the number of people just reached, the first skyscraper or a landmark just earned, or the offer of new land, in place of what the next tier needs.
  */
 
-import { besideMessage, landmarkMessage, messageMs, milestoneMessage, peopleMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
+import { LAND_MESSAGES, besideMessage, landmarkMessage, messageMs, milestoneMessage, peopleMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
 import type { MilestoneStatus } from '@/app/hooks/milestoneStatus';
 import { TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolCity } from '@/app/hooks/toolInfo';
 import type { Tool } from '@/game/tools';
 import type { TileCoord } from '@/game/types/coordinates';
 import { Glyph, ToolIcon } from './icons';
-import { BUTTON } from './ui';
+import { BUTTON, GO } from './ui';
 import { MESSAGE_ID, useReadingTime } from './useReadingTime';
 
 const CARD = 'pointer-events-auto min-h-0 touch-pan-y goes-on overflow-y-auto sheet rounded-xl px-3 py-2.5 text-[13px]';
@@ -22,7 +22,9 @@ export interface GoalCardProps {
   unsaved: boolean;
   /** Tier just reached, or null when there is nothing to announce. */
   reached: number | null;
-  /** One of peopleToAimFor just reached, or null. A new tier is announced first. */
+  /** The city can open new land, and the player has not read so yet, or it has just been opened. Announced after a new tier, and before all the rest. */
+  land: keyof typeof LAND_MESSAGES | null;
+  /** One of peopleToAimFor just reached, or null. */
   people: number | null;
   /** Where a skyscraper has just come up, or null. Announced after both. */
   skyscraper: TileCoord | null;
@@ -31,16 +33,18 @@ export interface GoalCardProps {
   city: ToolCity & { mapTiles: number };
   paused: boolean;
   onDismiss: () => void;
+  /** The way from `land` to its sides. */
+  onChooseLand: () => void;
   /** Moves the map to the place that a sentence speaks of, or to the gap between two. See GameSession.showTile. */
   onShow: (tile: TileCoord, to: TileCoord | null) => void;
   /** A panel is open, which on a phone is a sheet that needs the goal's room. */
   panelOpen: boolean;
 }
 
-export function GoalCard({ status, unsaved, reached, people, skyscraper, landmark, city, paused, onDismiss, onShow, panelOpen }: GoalCardProps) {
-  const message = reached !== null ? milestoneMessage(reached, city.population, city.mapTiles) : people !== null ? peopleMessage(people, city.milestone, city.mapTiles) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
+export function GoalCard({ status, unsaved, reached, land, people, skyscraper, landmark, city, paused, onDismiss, onChooseLand, onShow, panelOpen }: GoalCardProps) {
+  const message = reached !== null ? milestoneMessage(reached, city.population, city.mapTiles) : land ? LAND_MESSAGES[land] : people !== null ? peopleMessage(people, city.milestone, city.mapTiles) : skyscraper ? skyscraperMessage(skyscraper) : landmark && landmarkMessage(landmark, city);
   // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
-  useReadingTime(reached ?? people ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
+  useReadingTime(reached ?? land ?? people ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
   const { goal, notice, needs, advice, place, parkAt } = message ? besideMessage(status) : status;
   const show = (at: TileCoord | null | undefined, to: TileCoord | null = null) => at && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(at, to)}>Show</button>;
   return (
@@ -70,11 +74,11 @@ export function GoalCard({ status, unsaved, reached, people, skyscraper, landmar
       <div role="status" id={MESSAGE_ID} className="flex min-h-0 flex-col">
         {message && (
           // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
-          <div key={reached ?? people ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
+          <div key={reached ?? land ?? people ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
             {/* At 22px "Botanical Garden" and its picture leave no room for the button. */}
             <div className="flex items-center justify-between gap-3">
               <p className="text-[12px]">{message.lead} <strong className={`flex h-7 items-center whitespace-nowrap ${message.tier.length > 12 ? 'gap-1.5 text-[18px]' : 'gap-2 text-[22px]'}`}>{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>
-              <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>
+              {message !== LAND_MESSAGES.offer && <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={onDismiss}>Dismiss</button>}
             </div>
             {message.unlocks.length > 1 ? (
               // Each name below its picture, as on the toolbar, so the row is no higher than the names in a sentence.
@@ -90,6 +94,12 @@ export function GoalCard({ status, unsaved, reached, people, skyscraper, landmar
             )}
             <p className="mt-1 text-dim">{message.body}</p>
             {show(message.at)}
+            {message === LAND_MESSAGES.offer && (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button className={`${BUTTON} ${GO} h-11`} onClick={onChooseLand}>Choose</button>
+                <button className={`${BUTTON} h-11`} onClick={onDismiss}>Later</button>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { MapPicture } from './MapPicture';
 import { StatusBar } from './StatusBar';
 import { BUTTON, GO, ON } from './ui';
-import { MAP_KIND_NAMES, MAP_SIZE_NAMES, citySummary } from '@/app/hooks/citySummary';
+import { MAP_KIND_NAMES, MAP_SIZE_NAMES, MAP_SIZE_NOTES, citySummary } from '@/app/hooks/citySummary';
 import { MAP_KINDS, type MapKind } from '@/game/core/mapKinds';
 import { MAP_SIZES, type MapSize } from '@/game/core/mapSizes';
 import { formatSeed, parseSeed, randomSeed } from '@/game/core/seed';
@@ -232,6 +232,7 @@ function NewGame({ blocked, startRef, seedText, onSeedText, kind, onKind, size, 
           {(Object.keys(MAP_SIZES) as MapSize[]).map((choice) => (
             <button key={choice} type="button" aria-pressed={size === choice} className={`${BUTTON} h-11 ${size === choice ? ON : ''}`} onClick={() => onSize(choice)}>{MAP_SIZE_NAMES[choice]}</button>
           ))}
+          <p className="col-span-full text-center text-[12px] text-dim [@media(height<31rem)]:hidden">{MAP_SIZE_NOTES[size]}</p>
         </div>
       </div>
       {/* Next to Start: the focus scrolls Start into view, and anything further away may be out of sight in a small window. */}

@@ -13,6 +13,7 @@ import { TileInfoPanel } from './TileInfoPanel';
 import { DataViewPanel } from './DataViewPanel';
 import { StatsPanel } from './StatsPanel';
 import { SightsPanel } from './SightsPanel';
+import { LandPanel } from './LandPanel';
 import { DebugPanel } from './DebugPanel';
 import { Toolbar } from './Toolbar';
 import { ToolStrip } from './ToolStrip';
@@ -40,9 +41,11 @@ import { shownView } from '@/app/hooks/dataViews';
 import { servicesStrip } from '@/app/hooks/tileText';
 import { TOOL_GROUPS, TOOL_INFO } from '@/app/hooks/toolInfo';
 import type { ToolGroup } from '@/app/hooks/toolInfo';
+import { LAND_FROM, offersLand } from '@/game/core/openLand';
+import type { Side } from '@/game/core/openLand';
 import { isLandmark } from '@/game/core/StructureMap';
 import type { TaxRate } from '@/game/core/taxes';
-import { discardNewCity, getWorld, hasUnsavedPlay, saveWorld, watchUnsavedPlay } from '@/game/core/worldStore';
+import { discardNewCity, getWorld, hasUnsavedPlay, knowsLand, rememberKnowsLand, saveWorld, watchUnsavedPlay } from '@/game/core/worldStore';
 
 // Without the debug panel, camera and FPS updates have no reader, so panning must not render React.
 const IS_DEV = process.env.NODE_ENV === 'development';
@@ -60,12 +63,20 @@ const isPhone = () => window.matchMedia('(width < 40rem)').matches;
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 const paperIn = (light: number): string => hex(times(PAPER, light));
 
-export function CityScreen({ onMenu }: { onMenu: () => void }) {
+export function CityScreen({ land, onMenu, onOpenLand }: {
+  /** The player has just chosen a side: this is the larger city, or the city as it was, because the larger one could not be saved. */
+  land: 'opened' | 'failed' | null;
+  onMenu: () => void;
+  /** Ends this screen: the larger city gets one of its own. */
+  onOpenLand: (side: Side) => void;
+}) {
   // Minimal React state: only UI display values
   const [selectedTile, setSelectedTile] = useState<TileCoord | null>(null);
   /** Tile info, shown on top of Data, Stats or Sights. `right` and `low` say where the click was, so that its panel opens away from it. */
   const [inspect, setInspect] = useState<{ info: TileInfo; right: boolean; low: boolean } | null>(null);
-  const [panel, setPanel] = useState<'data' | 'stats' | 'sights' | null>(null);
+  const [panel, setPanel] = useState<'data' | 'stats' | 'sights' | 'land' | null>(land === 'failed' ? 'land' : null);
+  /** Until the panel that says so is closed. */
+  const [landFailed, setLandFailed] = useState(land === 'failed');
   const middleRef = useRef<HTMLDivElement>(null);
   const [fps, setFps] = useState<number>(0);
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
@@ -75,6 +86,12 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const [reachedMilestone, setReachedMilestone] = useState<number | null>(null);
   /** The number of people that a message is announcing; null once dismissed or timed out. */
   const [reachedPeople, setReachedPeople] = useState<number | null>(null);
+  /** A city whose player knows of the offer had it before, so the lower number holds. */
+  const [landOffered, setLandOffered] = useState(() => offersLand(sim.population, sim.mapTiles, landFailed || knowsLand()));
+  /** The message about new land is still to come, or shows. */
+  const [landIsNews, setLandIsNews] = useState(() => !knowsLand());
+  /** The same for the one after a side was opened. */
+  const [openedIsNews, setOpenedIsNews] = useState(land === 'opened');
   /** Where the city got a skyscraper; null once dismissed or timed out. */
   const [skyscraper, setSkyscraper] = useState<TileCoord | null>(null);
   /** Those just earned, as long as their messages wait or show. */
@@ -142,6 +159,10 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const handleSimUpdate = (update: TickUpdate) => {
     setSim(update);
+    const offered = offersLand(update.population, update.mapTiles, landOffered);
+    setLandOffered(offered);
+    // Or it would open by itself when the offer is back.
+    if (!offered) setPanel((open) => (open === 'land' ? null : open));
     const earned = earnedLandmarks(update).filter((tool) => !knownLandmarksRef.current.includes(tool));
     if (earned.length > 0) {
       knownLandmarksRef.current = [...knownLandmarksRef.current, ...earned];
@@ -163,16 +184,20 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     setInspect({ info, right: screen.x > middle.right - RIGHT_PANEL_ZONE, low: screen.y > middle.top + middle.height / 2 });
   }, []);
 
+  const switchPanel = (to: typeof panel) => {
+    setPanel(to);
+    setLandFailed(false);
+  };
   /** Closing tile info brings back the panel under it. */
   const closePanel = () => {
     if (inspect) setInspect(null);
-    else setPanel(null);
+    else switchPanel(null);
   };
 
   const showing = inspect ? 'tile' : panel;
-  const handlePanelButton = (which: 'data' | 'stats' | 'sights') => {
+  const handlePanelButton = (which: 'data' | 'stats' | 'sights' | 'land') => {
     setInspect(null);
-    setPanel(showing === which ? null : which);
+    switchPanel(showing === which ? null : which);
   };
 
   const handleMilestone = (tier: number) => {
@@ -258,14 +283,27 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     : null;
 
   const tierShown = reachedMilestone !== null;
-  const peopleShown = !tierShown && reachedPeople !== null;
-  const skyscraperShown = !tierShown && !peopleShown && skyscraper !== null;
+  const landShown = tierShown ? null : openedIsNews ? 'opened' : landOffered && landIsNews ? 'offer' : null;
+  const peopleShown = !tierShown && !landShown && reachedPeople !== null;
+  const skyscraperShown = !tierShown && !landShown && !peopleShown && skyscraper !== null;
   /** Closes the one of the messages that shows. */
   const dismissMessage = () => {
     if (tierShown) setReachedMilestone(null);
-    else if (peopleShown) setReachedPeople(null);
+    else if (landShown === 'opened') setOpenedIsNews(false);
+    else if (landShown) {
+      setLandIsNews(false);
+      rememberKnowsLand();
+      // The message says how many people there are.
+      setReachedPeople((people) => (people === LAND_FROM ? null : people));
+    } else if (peopleShown) setReachedPeople(null);
     else if (skyscraperShown) setSkyscraper(null);
     else setNewLandmarks((prev) => prev.slice(1));
+  };
+
+  const chooseLand = () => {
+    dismissMessage();
+    setInspect(null);
+    switchPanel('land');
   };
 
   const handleShow = (tile: TileCoord, to: TileCoord | null) => {
@@ -316,6 +354,8 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // The view buttons keep the foot of the right column. In a low window they stand to the left of a panel there, which needs all the height.
   const besidePanel = showing !== null && !inspect?.right;
   const size = `sm:w-[272px] sm:self-start ${inspect?.right ? 'sm:max-h-full' : 'sm:max-h-[calc(100%-64px)] low-beside:max-h-full'}`;
+  /** Over the free middle column too. */
+  const wide = 'sm:col-span-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:max-h-[calc(100%-64px)] sm:max-w-full sm:self-start sm:justify-self-end low-beside:col-span-1 low-beside:col-start-3 low-beside:max-h-full';
   const tileInfo = inspect && <TileInfoPanel info={inspect.info} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
@@ -388,16 +428,18 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'} ${besidePanel ? 'low-beside:grid-rows-[fit-content(calc(100%-66px))_minmax(0,1fr)]' : ''}`}>
           {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
           <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
-            <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} people={clearFor ? null : reachedPeople} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} paused={paused} onDismiss={dismissMessage} onShow={handleShow} panelOpen={showing !== null} />
+            <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} land={clearFor ? null : landShown} people={clearFor ? null : reachedPeople} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} paused={paused} onDismiss={dismissMessage} onChooseLand={chooseLand} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}
-          <ViewButtons besidePanel={besidePanel} direction={direction} low={low} always={LOW_VIEWS.has(shown)} daytime={daytime} phase={phase} byDay={shown !== 'none'} sights={showing === 'sights'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} onSights={() => handlePanelButton('sights')} />
+          <ViewButtons besidePanel={besidePanel} direction={direction} low={low} always={LOW_VIEWS.has(shown)} daytime={daytime} phase={phase} byDay={shown !== 'none'} sights={showing === 'sights'} land={landOffered ? showing === 'land' : null} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} onSights={() => handlePanelButton('sights')} onLand={landShown ? chooseLand : () => handlePanelButton('land')} />
           {!inspect?.low && tileInfo}
           {showing === 'data' && <DataViewPanel active={shown} milestone={sim.milestone} season={season} onSelect={handleDataView} onSeason={handleSeason} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}
-          {/* Wide enough for three pictures side by side, over the free middle column too. */}
-          {showing === 'sights' && <SightsPanel world={getWorld()} className={`${bottom} sm:col-span-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:max-h-[calc(100%-64px)] sm:w-[384px] sm:max-w-full sm:self-start sm:justify-self-end low-beside:col-span-1 low-beside:col-start-3 low-beside:max-h-full`} onShow={handleSight} onClose={closePanel} />}
+          {/* Wide enough for three pictures side by side. */}
+          {showing === 'sights' && <SightsPanel world={getWorld()} className={`${bottom} ${wide} sm:w-[384px]`} onShow={handleSight} onClose={closePanel} />}
+          {/* On a phone as high as it needs: with half of the window, its picture would be cut. */}
+          {showing === 'land' && <LandPanel world={getWorld()} direction={direction} failed={landFailed} className={`${wide} sm:w-[336px]`} onOpen={onOpenLand} onClose={closePanel} />}
           {IS_DEV && (
             <DebugPanel
               selectedTile={selectedTile}

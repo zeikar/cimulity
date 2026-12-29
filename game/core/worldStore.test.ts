@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { currentLand, getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, watchUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity, savePicture } from './worldStore';
+import { currentLand, getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, watchUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity, savePicture, openNewLand, knowsLand, rememberKnowsLand } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -782,6 +782,56 @@ describe('coming back to a city', () => {
   });
 });
 
+describe('new land', () => {
+  const VIEW = { paused: true, speed: 2, view: { x: 10, y: 20, zoom: 1, direction: 1 } } as const;
+  const size = () => [getWorld().getMap().getWidth(), getWorld().getMap().getHeight()];
+
+  it('saves the larger city in place of the old one, and goes on with it as it was left', () => {
+    newCity(23, 'river');
+    getWorld().setMoney(4321);
+    const visit = { ...VIEW };
+    rememberVisit(visit);
+    expect(openNewLand('north')).toBe(true);
+    expect(size()).toEqual([64, 96]);
+    expect(getWorld().getMoney()).toBe(4321);
+    expect(serializeWorld(getWorld())).toBe(fakeStorage._data[STORAGE_KEY]);
+    expect(currentLand()).toMatchObject({ seed: 23, kind: 'river' });
+    expect(listCities()).toHaveLength(1);
+    expect(lastVisit()).toEqual({ ...VIEW, newLand: 'north' });
+    // The engine knows the season of the city by this object.
+    expect(lastVisit()).toBe(visit);
+  });
+
+  it('leaves city and save alone where the larger one does not fit', () => {
+    newCity(23, 'river');
+    rememberVisit({ ...VIEW });
+    const [world, save] = [getWorld(), fakeStorage._data[STORAGE_KEY]];
+    const { setItem } = fakeStorage;
+    fakeStorage.setItem = (key, value) => {
+      if (key === STORAGE_KEY && value.length > save.length) throw new Error('QuotaExceededError');
+      setItem(key, value);
+    };
+    expect(openNewLand('north')).toBe(false);
+    expect(getWorld()).toBe(world);
+    expect(fakeStorage._data[STORAGE_KEY]).toBe(save);
+    expect(lastVisit()).toEqual(VIEW);
+    expect(saveWorld(getWorld())).toBe(true);
+  });
+
+  it('is news once for each city, and leaves the saves as they are', () => {
+    newCity(1);
+    const save = fakeStorage._data[STORAGE_KEY];
+    expect(knowsLand()).toBe(false);
+    rememberKnowsLand();
+    expect(knowsLand()).toBe(true);
+    newCity(2);
+    expect(knowsLand()).toBe(false);
+    openCity(1);
+    expect(knowsLand()).toBe(true);
+    expect(fakeStorage._data[STORAGE_KEY]).toBe(save);
+  });
+});
+
 describe('one city in two tabs', () => {
   /** Runs `act` as another tab: the same storage, but its own World and city. */
   function inTab(tab: Record<string, unknown>, act: () => void): void {
@@ -828,6 +878,18 @@ describe('one city in two tabs', () => {
     inTab(other, () => { openCity(2); saveMoney(200); });
     discardNewCity();
     expect(listCities()!.map((c) => [c.number, c.world!.getMoney()]).sort()).toEqual([[1, 100], [2, 200]]);
+  });
+
+  it('only the newest one opens new land, and the older one cannot write the smaller city back', () => {
+    const larger = () => JSON.parse(fakeStorage._data[STORAGE_KEY]).h === 96;
+    inTab(other, () => { openCity(1); });
+    expect(openNewLand('north')).toBe(false);
+    expect(larger()).toBe(false);
+    inTab(other, () => { expect(openNewLand('north')).toBe(true); });
+    expect(larger()).toBe(true);
+    saveMoney(7);
+    expect(larger()).toBe(true);
+    expect(savedMoney()).toBe(100);
   });
 
   it('taking it back loads what the other tab saved, and stops that one', () => {

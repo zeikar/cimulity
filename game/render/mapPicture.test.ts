@@ -3,7 +3,8 @@ import { World } from '../core/World';
 import { TileType } from '../core/Tile';
 import { MAP_KINDS } from '../core/mapKinds';
 import { MAP_SIZES } from '../core/mapSizes';
-import { cityPicture, seedPicture } from './mapPicture';
+import { landBeside, newLandIn, openLand } from '../core/openLand';
+import { cityPicture, landPicture, seedPicture } from './mapPicture';
 import { TILE_COLORS, WATER_COLOR } from './visuals/palette';
 
 const pixel = (rgba: Uint8ClampedArray, x: number, y: number, width = 64) => {
@@ -33,6 +34,18 @@ describe('mapPicture', () => {
     expect(picture).toHaveLength(w * h * 4);
     expect(pixel(picture, w - 1, h - 1, w)).toBe(TILE_COLORS.road);
     for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) expect(pixel(picture, x, y, w) === WATER_COLOR).toBe(world.isWater(x, y));
+  });
+
+  it('shows the land beside a city as the larger city then has it', () => {
+    const world = new World(64, 64, { regenerate: false });
+    world.regenerateTerrain(23, 'river');
+    const land = { seed: 23, kind: 'river' } as const;
+    const opened = cityPicture(openLand(world, 'east', land));
+    const { x: left } = newLandIn('east', 96, 64);
+    const beside = landPicture(landBeside(world, land).find(({ side }) => side === 'east')!.heights);
+    expect(beside).toHaveLength(32 * 64 * 4);
+    // Its first tiles touch the city: what is known of them alone gives another shade.
+    for (let y = 1; y < 63; y++) for (let x = 1; x < 31; x++) expect(pixel(beside, x, y, 32)).toBe(pixel(opened, left + x, y, 96));
   });
 
   it('paints water where the game has water, and built tiles in their palette colour', () => {

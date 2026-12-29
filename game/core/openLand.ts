@@ -4,6 +4,7 @@
  */
 
 import type { TileCoord } from '../types/coordinates';
+import type { Rect } from './buildingFootprint';
 import { workingHarbours } from './harbour';
 import { deserializeWorldInto, serializeWorld } from './mapSerialization';
 import type { MapKind } from './mapKinds';
@@ -18,6 +19,9 @@ export const SIDES = ['north', 'east', 'south', 'west'] as const;
 export type Side = (typeof SIDES)[number];
 
 export const TRACT_DEPTH = 32;
+/** People from whom on a city may open new land, and below whom it no longer may: one that swings about the first number must not get the offer and lose it again every few days. */
+export const LAND_FROM = 24_000;
+const LAND_UNTIL = 23_000;
 /** With less land than this share of its tiles, a tract is the open sea. */
 const LEAST_LAND = 0.4;
 /** From these shares of its tiles on, water and hills are worth a word; a hill begins at height HILL. */
@@ -37,13 +41,20 @@ export interface Tract {
   readonly water: 'coast' | 'river' | 'lakes' | null;
   /** Why it cannot be opened: there is hardly any land, or a harbour or ferry terminal that works now would get no ships. */
   readonly closed: 'sea' | 'ships' | null;
+  /** Heights of its corners, by row, for a picture of it. */
+  readonly heights: readonly (readonly number[])[];
 }
 
-/** The tract on every side of a city that can still get one; none for any other. Harbours on every side can close them all, until one is gone. */
-export function landBeside(city: World, land: CityLand): Tract[] {
+/** Whether a city can open new land. `before`: it could a moment ago. */
+export function offersLand(population: number, mapTiles: number, before: boolean): boolean {
+  return mapTiles === SIZE ** 2 && population >= (before ? LAND_UNTIL : LAND_FROM);
+}
+
+/** The tract on each of `sides` of a city that can still get one; none for any other. Harbours on every side can close them all, until one is gone. */
+export function landBeside(city: World, land: CityLand, sides: readonly Side[] = SIDES): Tract[] {
   if (!hasSides(city)) return [];
   const made = madeOf(land);
-  return SIDES.map((side) => survey(city, side, made).tract);
+  return sides.map((side) => survey(city, side, made).tract);
 }
 
 /** The same city with the land on `side` open. What stands and lies in it stays as it is, tile by tile, and `getOrigin` tells where it is now. */
@@ -56,6 +67,17 @@ export function openLand(city: World, side: Side, land: CityLand): World {
 
 const SIZE = MAP_SIZES.normal;
 const hasSides = (city: World): boolean => city.getMap().getWidth() === SIZE && city.getMap().getHeight() === SIZE;
+
+/** The new tiles of a city of `width` by `height` that has opened the land on `side`. */
+export function newLandIn(side: Side, width: number, height: number): Rect {
+  const isAcross = side === 'west' || side === 'east';
+  return {
+    x: side === 'east' ? width - TRACT_DEPTH : 0,
+    y: side === 'south' ? height - TRACT_DEPTH : 0,
+    w: isAcross ? TRACT_DEPTH : width,
+    h: isAcross ? height : TRACT_DEPTH,
+  };
+}
 
 /** What the seed made and makes, whatever the player did since. */
 const madeOf = ({ seed, kind }: CityLand) => ({ ...generateLand(SIZE, SIZE, seed, kind), kind });
@@ -72,7 +94,9 @@ function survey(city: World, side: Side, made: Made): { tract: Tract; larger: ()
   const hasMainWater = share(({ x, y }) => made.isMainWater(x, y)) >= MUCH_WATER / 2;
   const water = wet < MUCH_WATER ? null : hasMainWater && (made.kind === 'coast' || made.kind === 'river') ? made.kind : 'lakes';
   const closed = 1 - wet < LEAST_LAND ? 'sea' : losesShips(city, larger) ? 'ships' : null;
-  return { tract: { side, hasHills: share(({ corners }) => Math.max(...corners) >= HILL) >= MANY_HILLS, water, closed }, larger };
+  const { x, y, w, h } = newLandIn(side, heights[0].length - 1, heights.length - 1);
+  const own = heights.slice(y, y + h + 1).map((row) => row.slice(x, x + w + 1));
+  return { tract: { side, hasHills: share(({ corners }) => Math.max(...corners) >= HILL) >= MANY_HILLS, water, closed, heights: own }, larger };
 }
 
 interface NewTile extends TileCoord {

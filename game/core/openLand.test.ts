@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { workingHarbours } from './harbour';
 import { MAP_KINDS, type MapKind } from './mapKinds';
 import { serializeWorld, worldOfSave } from './mapSerialization';
-import { SIDES, TRACT_DEPTH, landBeside, openLand, type Side } from './openLand';
+import { LAND_FROM, SIDES, TRACT_DEPTH, landBeside, newLandIn, offersLand, openLand, type Side } from './openLand';
 import { createRng } from './prng';
 import { MAX_PLAYER_SLOPE_DELTA, SEA_LEVEL } from './Terrain';
 import { TileType, createTile } from './Tile';
@@ -104,6 +104,26 @@ describe('openLand', () => {
     expect(words(45, 'coast')[2]).toEqual(['south', 'flat', 'lakes', null]);
   });
 
+  it.each(SIDES)('shows beforehand what it then opens: %s', (side) => {
+    const land = { seed: 23, kind: 'river' } as const;
+    const world = fresh(23, 'river');
+    const opened = openLand(world, side, land);
+    const { x, y, w, h } = newLandIn(side, opened.getMap().getWidth(), opened.getMap().getHeight());
+    expect(w * h).toBe(SIZE * TRACT_DEPTH);
+    const { heights } = landBeside(world, land).find((tract) => tract.side === side)!;
+    expect(heights).toEqual(cornersOf(opened).slice(y, y + h + 1).map((row) => row.slice(x, x + w + 1)));
+    // None of it is old land.
+    const origin = opened.getOrigin();
+    expect(x >= origin.x + SIZE || x + w <= origin.x || y >= origin.y + SIZE || y + h <= origin.y).toBe(true);
+  });
+
+  it('is offered from 24,000 people on and until fewer than 23,000 are left, to a map of the normal size only', () => {
+    expect(LAND_FROM).toBe(24_000);
+    const offers = (people: number[], tiles = SIZE * SIZE) => people.reduce<boolean[]>((all, count) => [...all, offersLand(count, tiles, all.at(-1) ?? false)], []);
+    expect(offers([23_999, 24_000, 23_500, 23_000, 22_999, 23_500, 24_000])).toEqual([false, true, true, true, false, false, true]);
+    for (const tiles of [96 * 64, 96 * 96]) expect(offers([60_000], tiles)).toEqual([false]);
+  });
+
   it('refuses the open sea, a large city and one that has its new land', () => {
     const land = { seed: 7, kind: 'coast' } as const;
     const world = fresh(7, 'coast');
@@ -143,6 +163,7 @@ describe('openLand', () => {
       const world = withBays([side]);
       expect(workingHarbours(world)).toHaveLength(1);
       expect(landBeside(world, land).filter(({ closed }) => closed)).toMatchObject([{ side, closed: 'ships' }]);
+      expect(landBeside(world, land, [side])).toMatchObject([{ side, closed: 'ships' }]);
       expect(() => openLand(world, side, land)).toThrow('ships');
       for (const other of SIDES.filter((one) => one !== side)) expect(workingHarbours(openLand(world, other, land))).toHaveLength(1);
     });

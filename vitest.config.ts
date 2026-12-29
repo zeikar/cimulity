@@ -203,6 +203,7 @@ export default defineConfig({
         'app/hooks/actionText.ts',
         'app/hooks/tileText.ts',
         'app/hooks/sightText.ts',
+        'app/hooks/landText.ts',
         'app/components/toolMiniatures.ts',
         'app/hooks/citySummary.ts',
         'app/hooks/laborStatus.ts',

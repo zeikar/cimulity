@@ -4,6 +4,8 @@
 import { LANDMARKS, PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
 import type { LandmarkProgress } from '@/game/core/landmarks';
 import { BUS_FROM, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, peopleToAimFor, requiredMilestone } from '@/game/core/milestones';
+import { LAND_FROM, TRACT_DEPTH, offersLand } from '@/game/core/openLand';
+import { MAP_SIZES } from '@/game/core/mapSizes';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
 import { POWER_PLANT_COST, leastToStart, structureCost } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
@@ -442,6 +444,8 @@ export function milestoneMessage(to: number, population: number, mapTiles: numbe
   };
 }
 
+const MOST_WITH_NEW_LAND = peopleToAimFor(MAP_SIZES.normal * (MAP_SIZES.normal + TRACT_DEPTH)).at(-1)!;
+
 /** The message for the number `people` of peopleToAimFor. A city can have so many and be no Megacity yet: then that stays its goal. */
 export function peopleMessage(people: number, milestone: number, mapTiles: number): MilestoneMessage {
   const next = peopleToAimFor(mapTiles).find((target) => target > people);
@@ -451,9 +455,27 @@ export function peopleMessage(people: number, milestone: number, mapTiles: numbe
     tier: `${formatNumber(people)} people!`,
     unlocks: [],
     gives: isLast ? 'Your city is complete.' : 'Few cities get this far.',
-    body: isLast ? 'Look around, or start another one from the Menu.' : next === undefined ? 'Now make it a Megacity.' : `Can yours hold ${formatNumber(next)} people?`,
+    body: isLast ? (offersLand(people, mapTiles, false) ? `Open new land, and it can grow to ${formatNumber(MOST_WITH_NEW_LAND)} people.` : 'Look around, or start another one from the Menu.') : next === undefined ? 'Now make it a Megacity.' : `Can yours hold ${formatNumber(next)} people?`,
   };
 }
+
+export const LAND_MESSAGES: Record<'offer' | 'opened', MilestoneMessage> = {
+  /** The city can open new land. Also for one that had the people before there was any to open. */
+  offer: {
+    lead: `With ${formatNumber(LAND_FROM)} people, your city gets`,
+    tier: 'New land!',
+    unlocks: [],
+    gives: 'Choose a side to open. It is free.',
+    body: 'You can open one side only.',
+  },
+  opened: {
+    lead: 'Your city now has',
+    tier: 'New land!',
+    unlocks: [],
+    gives: 'Build roads into it.',
+    body: `With it, your city can grow to ${formatNumber(MOST_WITH_NEW_LAND)} people.`,
+  },
+};
 
 /** The message when a city without a skyscraper gets one, on `at`. */
 export function skyscraperMessage(at: TileCoord): MilestoneMessage {

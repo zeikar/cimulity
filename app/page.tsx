@@ -1,15 +1,18 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { CityScreen } from './components/CityScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { OtherTabScreen } from './components/OtherTabScreen';
 import { addCityEntry, leaveCityEntry } from './components/cityEntry';
-import { hasUnsavedPlay, watchForOtherTab, watchUnsavedPlay } from '@/game/core/worldStore';
+import type { Side } from '@/game/core/openLand';
+import { hasUnsavedPlay, openNewLand, watchForOtherTab, watchUnsavedPlay } from '@/game/core/worldStore';
 
 /** Always one of these alone: with the game unmounted there is no simulation, autosave or shortcut behind the others. */
 export default function Page() {
-  const [screen, setScreen] = useState<'home' | 'city' | 'other-tab'>('home');
+  const [screen, setScreen] = useState<'home' | 'city' | 'closed' | 'other-tab'>('home');
+  const [land, setLand] = useState<'opened' | 'failed' | null>(null);
   useEffect(() => {
     if (screen === 'city') return watchForOtherTab(() => setScreen('other-tab'));
     if (screen !== 'home') return;
@@ -34,10 +37,18 @@ export default function Page() {
 
   const play = () => {
     addCityEntry();
+    setLand(null);
+    setScreen('city');
+  };
+  const openLand = (side: Side) => {
+    // At once, not with the next render: a game that is closed saves its city, which must not come after the larger one.
+    flushSync(() => setScreen('closed'));
+    setLand(openNewLand(side) ? 'opened' : 'failed');
     setScreen('city');
   };
   const menu = () => setScreen('home');
-  if (screen === 'city') return <CityScreen onMenu={menu} />;
+  if (screen === 'city') return <CityScreen land={land} onMenu={menu} onOpenLand={openLand} />;
+  if (screen === 'closed') return null;
   if (screen === 'other-tab') return <OtherTabScreen onPlay={play} onMenu={menu} />;
   return <HomeScreen onPlay={play} />;
 }

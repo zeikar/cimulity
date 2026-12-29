@@ -76,7 +76,7 @@ import type { TileCoord, ScreenCoord } from '../types/coordinates';
 
 export { isWebGLSupported } from 'pixi.js';
 
-/** The point of the picture in the middle of the window, in px at zoom 1, the zoom, and the side the map is seen from. */
+/** The place in the middle of the window as if at sea level, in tiles of core counted from where the city began, so that new land does not move it; the zoom, and the side the map is seen from. */
 export interface CameraView {
   x: number;
   y: number;
@@ -120,6 +120,9 @@ const PORTION_MS = 40;
 
 /** How long the picture before a turn takes to fade. */
 const TURN_FADE_MS = 150;
+
+/** The way to new land: seconds in which the player finds the place where they were, seconds of the way itself, and tiles from every edge of the land to where it ends at least. In a small window or close up they are fewer: the land begins no farther from the middle than this share of the way to the edge of the window, so that the city stays in view. */
+const [GLIDE_WAIT, GLIDE_SECONDS, GLIDE_INTO, GLIDE_IN_VIEW] = [0.8, 2, 12, 0.4];
 
 /** Seconds that the map has to stand still before the buildings out of view are painted, and how long a frame may do that. */
 const STILL_FOR = 0.5;
@@ -237,6 +240,8 @@ export class PixiApp {
   private oldPicture: HTMLCanvasElement | null = null;
   /** What the last turn went round. Good while neither the camera nor the marked or selected tile changes, so that four turns lead back exactly. */
   private pivot: (PlaceToKeep & { selected: TileCoord | null; view: CameraView }) | null = null;
+  /** The way of the map to a place, in px of the picture, how long it has gone on, and the view it has led to so far; null while none is under way. */
+  private glide: { from: ScreenCoord; to: ScreenCoord; seconds: number; view: string } | null = null;
   /** Tiles changed since the last frame. */
   private changedTiles: TileCoord[] = [];
   private construction: Construction | null = null;
@@ -419,6 +424,7 @@ export class PixiApp {
       // A window moved to a sharper screen keeps its size, so no resize event tells it. The change event of a resolution query can come late or never.
       if (this.app && this.app.renderer.resolution !== (window.devicePixelRatio || 1)) this.resize(this.app.screen.width, this.app.screen.height);
       this.takeTurn();
+      this.stepGlide((this.app?.ticker.deltaMS ?? 0) / 1000);
       const turning = this.oldPicture !== null;
       const wantedBounds = this.computeVisibleBounds();
       const viewing = this.dataView !== 'none';
@@ -764,7 +770,8 @@ export class PixiApp {
 
   getView(): CameraView {
     const { width, height } = this.app!.screen;
-    return { ...this.camera!.screenToWorld({ x: width / 2, y: height / 2 }), zoom: this.camera!.getZoom(), direction: this.turn.direction };
+    const { x, y } = this.camera!.screenToWorld({ x: width / 2, y: height / 2 });
+    return { ...this.turn.place(this.turn.corePoint(screenToTileRaw(x, y))), zoom: this.camera!.getZoom(), direction: this.turn.direction };
   }
 
   /** Go to what getView() gave; the window can have another size by now. */
@@ -775,9 +782,36 @@ export class PixiApp {
     const { width, height } = this.app!.screen;
     const camera = this.camera!;
     camera.zoomAround(zoom - camera.getZoom(), { x: 0, y: 0 });
-    const at = camera.worldToScreen({ x, y });
+    const origin = this.world.getOrigin();
+    const at = camera.worldToScreen(tileToScreen(this.turn.point({ x: x + origin.x, y: y + origin.y })));
     camera.pan(width / 2 - at.x, height / 2 - at.y);
     this.notifyCameraUpdate();
+  }
+
+  /** Let the map glide to the part of `land` that is nearest to the middle of the window, up to GLIDE_INTO tiles inside it. Whoever moves the map meanwhile ends it. */
+  glideTo({ x, y, w, h }: Rect): void {
+    const { width, height } = this.app!.screen;
+    const from = this.camera!.screenToWorld({ x: width / 2, y: height / 2 });
+    const place = this.turn.corePoint(screenToTileRaw(from.x, from.y));
+    const into = Math.min(GLIDE_INTO, GLIDE_IN_VIEW * Math.min(width / ISO_CONFIG.TILE_WIDTH, height / ISO_CONFIG.TILE_HEIGHT) / this.camera!.getZoom());
+    const inside = (at: number, first: number, size: number) => Math.min(first + size - into, Math.max(first + into, at));
+    const to = tileToScreen(this.turn.point({ x: inside(place.x, x, w), y: inside(place.y, y, h) }));
+    this.glide = { from, to, seconds: this.reducedMotion.matches ? GLIDE_SECONDS : -GLIDE_WAIT, view: Object.values(this.getView()).join() };
+  }
+
+  private stepGlide(seconds: number): void {
+    const { glide } = this;
+    if (glide === null) return;
+    if (Object.values(this.getView()).join() !== glide.view) {
+      this.glide = null;
+      return;
+    }
+    glide.seconds += seconds;
+    const way = Math.min(1, Math.max(0, glide.seconds / GLIDE_SECONDS));
+    const share = way * way * (3 - 2 * way);
+    this.centerOnPoint({ x: glide.from.x + (glide.to.x - glide.from.x) * share, y: glide.from.y + (glide.to.y - glide.from.y) * share });
+    glide.view = Object.values(this.getView()).join();
+    if (way === 1) this.glide = null;
   }
 
   private computeVisibleBounds(): VisibleTileBounds | undefined {

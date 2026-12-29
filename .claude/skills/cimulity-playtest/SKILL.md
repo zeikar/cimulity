@@ -197,7 +197,7 @@ You are blind to the visual channel the game teaches through (utility badges, ov
 | Town | 300 | one each of those five | park, wind turbine, bus stop |
 | City | 800 | one park | central station, harbour, ferry terminal, rail, solar farm, tax choice in Stats |
 | Metropolis | 2,500 | one central station | services reach 27 road tiles instead of 18; landmarks can be earned; nuclear plant, airport and subway |
-| Megacity | 8,000 | happiness 75%, 5 central stations and 1 landmark | fusion plant; the last tier; the goal card then shows 16,000, 24,000, 32,000 and 40,000 people, on a large map then 60,000 and 75,000, and each has a message and a feast once per visit |
+| Megacity | 8,000 | happiness 75%, 5 central stations and 1 landmark | fusion plant; the last tier; the goal card then shows 16,000, 24,000, 32,000 and 40,000 people, with new land then 50,000, on a large map then 60,000 and 75,000, and each has a message and a feast once per visit. At 24,000 a map of the normal size can open new land on one side: `Choose` in the message, or the button `New land` at the lower right |
 
 **Landmarks**, one of each per city, from Metropolis on. The Botanical Garden asks for 2,000 residents within 4 tiles of a park and makes every park reach 6 tiles instead of 4; the Sky Tower asks for 400 jobs in skyscrapers and lets buildings within 12 tiles grow denser, as round a station. A button is on the toolbar only from when the landmark is earned until it stands; the keys work at any time, and the line above the toolbar then says how far the city is (`Botanical Garden needs parks near 2,000 residents (1,240 now).`). Placing one plays the sound of a new tier and puts Select in hand. It needs no road or power, and what it gives ends when it is bulldozed.
 

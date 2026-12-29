@@ -1,4 +1,4 @@
-/** How the map is looked at: a turn to either side, all buildings low, the time of day, and the page of sights. Once it is turned, a small map joins the buttons and leads back. */
+/** How the map is looked at: a turn to either side, all buildings low, the time of day, and the page of sights. Once it is turned, a small map joins the buttons and leads back, and so does the way to new land while there is any to open. */
 
 import { useEffect, useState } from 'react';
 import type { Phase } from '@/game/render/dayClock';
@@ -36,15 +36,18 @@ export interface ViewButtonsProps {
   byDay: boolean;
   /** The page of sights is open. */
   sights: boolean;
+  /** Whether the panel of new land is open; null while the city has none to open. */
+  land: boolean | null;
   /** By quarters, clockwise on the screen. */
   onTurn: (quarters: number) => void;
   onTurnBack: () => void;
   onLowToggle: () => void;
   onDaytimeNext: () => void;
   onSights: () => void;
+  onLand: () => void;
 }
 
-export function ViewButtons({ besidePanel, direction, low, always, daytime, phase, byDay, sights, onTurn, onTurnBack, onLowToggle, onDaytimeNext, onSights }: ViewButtonsProps) {
+export function ViewButtons({ besidePanel, direction, low, always, daytime, phase, byDay, sights, land, onTurn, onTurnBack, onLowToggle, onDaytimeNext, onSights, onLand }: ViewButtonsProps) {
   const [cx, cy] = FIRST_CORNER[direction];
   const pressed = low || always;
   const says = DAYTIME_LABELS[daytime];
@@ -72,12 +75,13 @@ export function ViewButtons({ besidePanel, direction, low, always, daytime, phas
   const isOver = (label?.text === VIEW_IS_LOW && !always) || (label?.text === VIEW_IS_BY_DAY && !byDay);
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
-    <div data-panel role="group" aria-label="View" className={`pointer-events-auto relative flex shrink-0 sheet gap-1 self-end rounded-xl p-1 max-sm:mt-auto sm:col-start-3 sm:row-start-2 sm:justify-self-end ${besidePanel ? 'low-beside:col-span-2 low-beside:col-start-1' : ''}`}>
+    <div data-panel role="group" aria-label="View" className={`pointer-events-auto relative flex shrink-0 justify-end sheet gap-1 self-end rounded-xl p-1 max-sm:mt-auto max-sm:max-w-full max-sm:flex-wrap sm:col-start-3 sm:row-start-2 sm:justify-self-end ${besidePanel ? 'low-beside:col-span-2 low-beside:col-start-1' : ''}`}>
       {/* Always there, or a screen reader would miss its first words. `z-1`: it lies over the foot of a panel, whose fade (`goes-on`) comes later in the page. */}
       <div role="status" className="pointer-events-none absolute right-0 bottom-full z-1 pb-3 text-[13px] whitespace-nowrap">
         {label && !isOver && <div className="sheet rounded-xl px-3 py-1.5">{label.text}</div>}
       </div>
-      {/* First, so that the others never move. */}
+      {/* These two first, so that the others never move. */}
+      {land !== null && <button className={`${SQUARE} ${land ? ON : 'text-good'}`} title="New land: choose a side to open" aria-label="New land" aria-expanded={land} onClick={onLand}><Glyph name="land" className="size-7" /></button>}
       {back && (
         <button className={`${SQUARE} text-warn`} title="Turn the map back" aria-label="Turn the map back to its first side" onClick={onTurnBack}>
           <svg aria-hidden viewBox="0 0 20 20" className="size-7 overflow-visible">

@@ -26,6 +26,8 @@ const GLYPHS = {
   lowSun: <path {...stroke} strokeWidth={1.8} d="M1.5 15h17M5.5 15a4.5 4.5 0 0 1 9 0M10 5.2v2.2M3.2 8.2l1.6 1.6M16.8 8.2l-1.6 1.6" />,
   moon: <path {...stroke} strokeWidth={1.8} d="M16.5 12.2A7.2 7.2 0 1 1 8 3.3a5.8 5.8 0 0 0 8.5 8.9z" />,
   sights: <path {...stroke} strokeWidth={1.8} d="M5.5 10.5a3.7 3.7 0 0 1 0 7.4a3.7 3.7 0 0 1 0-7.4zM14.5 10.5a3.7 3.7 0 0 1 0 7.4a3.7 3.7 0 0 1 0-7.4zM2 13L4.2 4.5q.4-1.5 2-1.5 1.8 0 1.8 1.8V11M18 13l-2.2-8.5q-.4-1.5-2-1.5-1.8 0-1.8 1.8V11M8 7h4M9.2 13.5h1.6" />,
+  // The city, and new land on one side of it.
+  land: <><path {...stroke} strokeWidth={1.8} d="M7.7 9.2l6 3.8-6 3.8-6-3.8z" /><path fill="currentColor" stroke="currentColor" strokeWidth={1} strokeLinejoin="round" d="M10.3 7.1l3.2-2 5.8 3.7-3.2 2z" /></>,
   close: <path {...stroke} d="M5 5l10 10M15 5L5 15" />,
   yes: <path {...stroke} d="M4 10.5l4 4 8-9" />,
   lock: <><path fill="currentColor" d="M5 9h10v8H5z" /><path {...stroke} d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,

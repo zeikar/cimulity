@@ -624,8 +624,11 @@ describe('peopleMessage', () => {
 
   it('calls the city complete at the last number of its map, once it is a Megacity', () => {
     const last = { gives: 'Your city is complete.', body: 'Look around, or start another one from the Menu.' };
-    expect(peopleMessage(40_000, MEGACITY, NORMAL)).toMatchObject(last);
+    expect(peopleMessage(50_000, MEGACITY, 96 * 64)).toMatchObject(last);
     expect(peopleMessage(75_000, MEGACITY, LARGE)).toMatchObject(last);
+    // One of the normal size can still get more.
+    expect(peopleMessage(40_000, MEGACITY, NORMAL)).toMatchObject({ gives: last.gives, body: 'Open new land, and it can grow to 50,000 people.' });
+    expect(peopleMessage(40_000, MEGACITY, 96 * 64).body).toBe('Can yours hold 50,000 people?');
     expect(peopleMessage(40_000, METROPOLIS, NORMAL)).toMatchObject({ gives: 'Few cities get this far.', body: 'Now make it a Megacity.' });
   });
 });

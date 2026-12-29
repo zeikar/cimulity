@@ -20,7 +20,7 @@ import { World } from './World';
 import { serializeWorld, worldOfSave } from './mapSerialization';
 import { isMapKind, type MapKind } from './mapKinds';
 import { MAP_SIZES, type MapSize } from './mapSizes';
-import type { CityLand } from './openLand';
+import { openLand, type CityLand, type Side } from './openLand';
 import type { SpeedMultiplier } from './GameLoop';
 
 // Storage key bumped to 'cimulity:save:v21' to match WORLD_SAVE_VERSION = 21.
@@ -64,6 +64,8 @@ export interface CityVisit {
   speed: SpeedMultiplier;
   /** Written and read by the renderer alone: see CameraView in PixiApp. */
   view: { x: number; y: number; zoom: number; direction: 0 | 1 | 2 | 3 };
+  /** Where land was opened since, which the player has not seen yet. */
+  newLand?: Side;
 }
 
 export function rememberVisit(visit: CityVisit): void {
@@ -485,7 +487,7 @@ export interface SavedCity {
 interface CityIndex {
   /** Numbers are never reused, or a forgotten tab could save a deleted city over a new one. */
   next: number;
-  cities: Record<string, { seed?: unknown; kind?: unknown; opened?: unknown; deleted?: unknown }>;
+  cities: Record<string, { seed?: unknown; kind?: unknown; opened?: unknown; deleted?: unknown; knowsLand?: unknown }>;
 }
 
 function readIndex(): CityIndex {
@@ -543,6 +545,38 @@ function landOf({ seed, kind }: { seed?: unknown; kind?: unknown } = {}): CityLa
 export function currentLand(): CityLand {
   const city = store.__cimulityCity ?? 1;
   return landOf(city === 0 ? { seed: store.__cimulitySeed, kind: store.__cimulityKind } : readIndex().cities[city]);
+}
+
+/** Whether the player has read that the current city can open new land. In the index, because the save of a city without new land stays as it always was. */
+export function knowsLand(): boolean {
+  return readIndex().cities[store.__cimulityCity ?? 1]?.knowsLand === true;
+}
+
+export function rememberKnowsLand(): void {
+  const city = store.__cimulityCity ?? 1;
+  // One that could not be saved yet has no entry, and is played in this visit only.
+  if (city !== 0) updateIndex((index) => { index.cities[city] = { ...index.cities[city], knowsLand: true }; });
+}
+
+/**
+ * Open the land on `side` of the current city, save the larger one in its place and make it the current one. False, with the city as it
+ * was, when the save does not fit. No game may run meanwhile: one that is closed afterwards would write its own city over the larger one.
+ */
+export function openNewLand(side: Side): boolean {
+  const city = store.__cimulityCity ?? 1;
+  if (city === 0 || cityLost()) return false;
+  const larger = serializeWorld(openLand(getWorld(), side, currentLand()));
+  try {
+    write(cityKey(city), larger);
+  } catch {
+    // Storage is full or blocked: the save of the city as it was is still there.
+    return false;
+  }
+  if (!openCity(city)) return false;
+  // Changed, not copied: the engine keeps the season of the city by this very object.
+  const visit = lastVisit();
+  if (visit) visit.newLand = side;
+  return true;
 }
 
 /** Every saved city, last opened first; null when the browser blocks storage. */
