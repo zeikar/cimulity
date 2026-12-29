@@ -88,7 +88,11 @@ export class StreetGlow {
       const geometry = new MeshGeometry({ positions, uvs, indices });
       geometry.batchMode = 'no-batch'; // As in quadMesh.
       this.mesh = this.container.addChild(new Mesh({ geometry, texture: this.texture }));
-    } else this.mesh.geometry.positions = positions;
+    } else {
+      Object.assign(this.mesh.geometry, { positions, uvs, indices });
+      // Seen from the next side, a map that is longer than it is wide changes places.
+      this.texture!.source.resize(w, h);
+    }
   }
 
   destroy(): void {

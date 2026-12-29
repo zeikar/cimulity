@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { generateTerrain, DEFAULT_NEWCITY_SEED } from './terrainGenerator';
+import { generateLand, generateTerrain, DEFAULT_NEWCITY_SEED } from './terrainGenerator';
+import { MAP_KINDS, type MapKind } from './mapKinds';
 import {
   Terrain,
   MAX_ELEVATION,
@@ -116,6 +117,33 @@ describe('generateTerrain', () => {
         }
       }
     }
+  });
+});
+
+describe('the maps of older cities', () => {
+  // Never write new numbers here: a saved city opens its land with the seed it began on, and coasts and rivers would end at its old edge.
+  const checksum = (rows: number[][]) => rows.flat().reduce((sum, height) => Math.imul(sum ^ height, 0x01000193) >>> 0, 0x811c9dc5);
+  it.each<[MapKind, number, number[]]>([
+    ['lakes', 64, [0x8e51f703, 0x258e0a58, 0x4b9967f0, 0xfe8c7d2c]],
+    ['lakes', 96, [0xaab855db, 0xa63cb3ad, 0x88c3c570, 0x65b7daea]],
+    ['river', 64, [0x725929b7, 0x953f5b12, 0xea0a22a8, 0xd5e59776]],
+    ['river', 96, [0xabeaad1f, 0xab1c88c4, 0x687ae9bd, 0x3bc4b4c6]],
+    ['coast', 64, [0x1fd4b905, 0x6e4cff24, 0xceacf8d6, 0x4dedb961]],
+    ['coast', 96, [0x5ee8a68b, 0x10047e8b, 0x8c827da3, 0x81b4fd89]],
+    ['plains', 64, [0x1128ee0c, 0xbafc2749, 0xb5538cf5, 0x3ff7ace0]],
+    ['plains', 96, [0x34add125, 0xff449ec4, 0x3dfe7c8c, 0x4b640f95]],
+    ['hills', 64, [0x8aaa4ffb, 0x5e401dae, 0x9417559c, 0x42a0f4a0]],
+    ['hills', 96, [0x6c7e88d3, 0x55ba3e1c, 0x3c6acbef, 0x601d0b4b]],
+  ])('are made as ever: %s, %i tiles a side', (kind, side, sums) => {
+    expect(sums.map((_, i) => checksum(generateTerrain(side, side, Math.imul(i + 1, 0x9e3779b1) >>> 0, kind).elevations))).toEqual(sums);
+  });
+
+  it.each(MAP_KINDS)('go on beyond their edges, the same however much of it is asked for: %s', (kind) => {
+    const { elevations, beyond } = generateLand(64, 64, 5, kind);
+    const west = beyond(-32, 0, 32, 64);
+    expect(beyond(-20, 30, 7, 5)).toEqual(west.slice(30, 35).map((row) => row.slice(12, 19)));
+    // Beside the edge the heights are nearly those on it.
+    expect(elevations.reduce((sum, row, y) => sum + Math.abs(row[0] - west[y][31]), 0) / 64).toBeLessThan(0.5);
   });
 });
 

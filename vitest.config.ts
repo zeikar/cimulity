@@ -145,6 +145,7 @@ export default defineConfig({
         'game/core/waterMask.ts',
         'game/core/mapKinds.ts',
         'game/core/terrainGenerator.ts',
+        'game/core/openLand.ts',
         'game/render/terrain/tileCornerHeights.ts',
         'game/render/terrain/terrainZIndex.ts',
         'game/render/visuals/polygon/cubePalette.ts',

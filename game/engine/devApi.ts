@@ -7,6 +7,7 @@
  *   - center the camera on a tile with `dev.setCameraTile(x, y)`
  *   - force a renderer refresh with `dev.markDirty()`
  *   - look at a feast with `dev.feast()`
+ *   - see what lies beside the city with `dev.landBeside()` and get it with one side open from `dev.openLand(side)`
  *   - reset the world with `dev.resetWorld()` (delegates to `GameSession.resetWorld()`)
  *
  * Prod builds strip this entirely via the `NODE_ENV === 'development'` gate +
@@ -30,6 +31,9 @@ import { isStructureType } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import type { Building, BuildingType } from '../core/Building';
 import { lotBboxOf } from '../core/buildingFootprint';
+import { serializeWorld } from '../core/mapSerialization';
+import { landBeside, openLand, type Side, type Tract } from '../core/openLand';
+import { currentLand } from '../core/worldStore';
 import type { Frontage } from '../core/buildingFootprint';
 
 export interface SeedBuildingSpec {
@@ -90,6 +94,10 @@ export interface DevApi {
     resetFlat(): void;
     /** The feast for a new tier, for a number of people, for the last one or for the new year: balloons by day, fireworks from dusk to dawn. */
     feast(kind?: Feast): void;
+    /** What lies on each side of the open city, and which sides cannot be opened; none for a city that is not 64x64. */
+    landBeside(): Tract[];
+    /** The save of the open city with the land on `side` open. The running city stays as it is: put the save into localStorage where no game runs, because one that closes writes its own. */
+    openLand(side: Side): string;
   };
 }
 
@@ -225,6 +233,8 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
       feast(kind: Feast = 'tier'): void {
         pixiApp.startFeast(kind);
       },
+      landBeside: () => landBeside(world, currentLand()),
+      openLand: (side) => serializeWorld(openLand(world, side, currentLand())),
     },
   };
 }

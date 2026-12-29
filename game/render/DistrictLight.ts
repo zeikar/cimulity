@@ -101,8 +101,18 @@ export class DistrictLight {
     const isLaid = this.laidFor === city.getTerrainRevision();
     this.laidFor = city.getTerrainRevision();
     if (this.textures.length > 0) {
-      this.textures.forEach(({ source }, i) => { source.resource = pictures[i]; source.update(); });
-      if (!isLaid) this.meshes[0].geometry.getBuffer('aPosition').data = landMesh(city, width, height).positions;
+      this.textures.forEach(({ source }, i) => {
+        source.resource = pictures[i];
+        // Seen from the next side, a map that is longer than it is wide changes places.
+        source.resize(width, height);
+        source.update();
+      });
+      if (!isLaid) {
+        const [{ geometry }, { positions, uvs, indices }] = [this.meshes[0], landMesh(city, width, height)];
+        geometry.getBuffer('aPosition').data = positions;
+        geometry.getBuffer('aUV').data = uvs;
+        geometry.indexBuffer.data = indices;
+      }
       return;
     }
     const { positions, uvs, indices } = landMesh(city, width, height);

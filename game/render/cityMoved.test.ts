@@ -134,7 +134,9 @@ const DICE = {
     ...['decorationPlacement', 'parkPlan', 'roadDrawing', 'shoreLine', 'slopeShade', 'towerLawn', 'yardPlan', 'zoneBuildings', 'zoneLooks'].map((name) => `render/visuals/polygon/${name}`),
   ],
   byNumber: [
-    'core/prng', 'core/terrainGenerator', 'render/StructureRenderer',
+    'core/prng', 'render/StructureRenderer',
+    // The ground is made once and then saved.
+    'core/terrainGenerator', 'core/valueNoise',
     // Dust on a building site is gone within a second.
     ...['Downfall', 'Rings', 'boatTrips', 'carTraffic', 'chimneySmoke', 'construction', 'feast', 'footTraffic', 'shipShape', 'walkerShape'].map((name) => `render/life/${name}`),
     ...['balcony', 'buildingKit', 'drawCentralStation', 'faceTexture', 'harbourBuilding', 'homeTowers', 'offices', 'recipeParts', 'seasonPictures', 'shopTrades', 'skyscrapers', 'skyscrapersGiant', 'skyscrapersLarge', 'towerParts'].map((name) => `render/visuals/polygon/${name}`),

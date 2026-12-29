@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { installDevApi, uninstallDevApi, type DevApiHooks } from './devApi';
+import { serializeWorld, worldOfSave } from '../core/mapSerialization';
 import { World } from '../core/World';
 import { TileType } from '../core/Tile';
 
@@ -115,5 +116,18 @@ describe('installDevApi hook-dispatch', () => {
     globalThis.__cimulity!.dev.resetFlat();
 
     expect(mocks.resetFlat).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('land beside the city', () => {
+  it('says what lies there, and gives the save of the larger city without changing the open one', () => {
+    const world = new World(64, 64, { regenerate: false });
+    installDevApi(world, stubPixiApp, makeHooks().hooks);
+    const before = serializeWorld(world);
+    const { dev } = globalThis.__cimulity!;
+    expect(dev.landBeside().map(({ side, closed }) => [side, closed])).toEqual([['north', null], ['east', null], ['south', null], ['west', null]]);
+    const opened = worldOfSave(dev.openLand('west'))!;
+    expect([opened.getMap().getWidth(), opened.getMap().getHeight(), opened.getOrigin()]).toEqual([96, 64, { x: 32, y: 0 }]);
+    expect(serializeWorld(world)).toBe(before);
   });
 });

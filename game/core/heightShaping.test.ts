@@ -8,12 +8,12 @@ const DEFAULT_NEWCITY_SEED = 0xC15A1E11;
 
 describe('shapeHeightmap', () => {
   it('(a) determinism — same input yields same output', () => {
-    const noise = fbm2d(8, 8, createRng(1));
+    const noise = fbm2d(8, 8, createRng(1)).grid;
     expect(shapeHeightmap(noise, 8)).toEqual(shapeHeightmap(noise, 8));
   });
 
   it('(b) integer range — all outputs in [0, maxElevation]', () => {
-    const noise = fbm2d(16, 16, createRng(2));
+    const noise = fbm2d(16, 16, createRng(2)).grid;
     const result = shapeHeightmap(noise, MAX_ELEVATION);
     for (const row of result) {
       for (const v of row) {
@@ -25,7 +25,7 @@ describe('shapeHeightmap', () => {
   });
 
   it('(c) distribution — driven with fbm2d(64,64,createRng(DEFAULT_NEWCITY_SEED))', () => {
-    const noise = fbm2d(64, 64, createRng(DEFAULT_NEWCITY_SEED));
+    const noise = fbm2d(64, 64, createRng(DEFAULT_NEWCITY_SEED)).grid;
     const result = shapeHeightmap(noise, MAX_ELEVATION);
     const flat = result.flat();
     const total = flat.length;

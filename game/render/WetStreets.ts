@@ -380,9 +380,11 @@ export class WetStreets {
     if (wet > 0 && drawnFor !== this.drawnFor) {
       this.drawnFor = drawnFor;
       this.streets = streetsOf(city);
-      const { cells, width } = this.streets;
+      const { cells, width, height } = this.streets;
       if (this.ground) {
         this.ground.resource = cells;
+        // Seen from the next side, a map that is longer than it is wide changes places.
+        this.ground.resize(width, height);
         this.ground.update();
       } else this.ground = greyPicture(cells, width);
     }

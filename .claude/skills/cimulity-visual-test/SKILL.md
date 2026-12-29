@@ -214,6 +214,8 @@ A pure HMR update without a reload often won't show the change because the exist
 | `.dev.feast(kind?)` | The feast over a city with streets: `'tier'` (12 s), `'people'` (20 s), `'last'` (40 s, balloons and fireworks by day) or `'year'` (12 s, both by day too). Balloons by day, fireworks at any other hour, so hold the hour first. A feast that would end before the running one does not start. |
 | `.dev.resetFlat()` | Empty, flat, all-grass map at Settlement. |
 | `.dev.resetWorld()` | Empty the open city: default generated terrain, Settlement. |
+| `.dev.landBeside()` | What lies on each side of a 64x64 city, and which sides cannot be opened and why. |
+| `.dev.openLand(side)` | The save of the city with the land in the `'north'`, `'east'`, `'south'` or `'west'` open. The running game does not change: store the text as `cimulity:save:v21` in a page where no game runs, such as the home screen, because a game that closes writes its own save. |
 | `.world.setMilestone(n)` | Set the population tier, 0 (Settlement) to 5 (Megacity). Every building but the landmarks is unlocked from 3 (City) on. |
 
 Defined in [game/engine/devApi.ts](../../../game/engine/devApi.ts). Installed by [GameSession.start](../../../game/engine/GameSession.ts). Uninstalled on `GameSession.dispose()` and stripped in production.

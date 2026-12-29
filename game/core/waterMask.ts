@@ -1,7 +1,11 @@
-export function buildWaterMask(
+/** Tiles beyond the edge of a map over which its pull on the lakes ends. */
+const PULL_ENDS = 4;
+
+/** Where the lakes of a map lie, and which places beyond its edges are lakes too: `value` is the noise there, `away` the tiles from the edge. */
+export function buildLakes(
   noiseGrid: number[][],
   opts?: { waterFraction?: number; edgeBandWidth?: number; edgeBiasWeight?: number }
-): boolean[][] {
+): { mask: boolean[][]; isLakeBeyond: (value: number, away: number) => boolean } {
   const H = noiseGrid.length;
   const W = H > 0 ? noiseGrid[0].length : 0;
 
@@ -29,5 +33,7 @@ export function buildWaterMask(
     mask[Math.floor(idx / W)][idx % W] = true;
   }
 
-  return mask;
+  // As low as the highest lake of the map.
+  const limit = waterCount > 0 ? entries[waterCount - 1].score : -Infinity;
+  return { mask, isLakeBeyond: (value, away) => value - edgeBiasWeight * Math.max(0, 1 - away / PULL_ENDS) <= limit };
 }

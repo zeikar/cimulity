@@ -7,8 +7,10 @@ export function isMapKind(value: unknown): value is MapKind {
   return (MAP_KINDS as readonly unknown[]).includes(value);
 }
 
+/** For any place, also beyond the edges of the map. */
 interface Land {
-  noise: number[][];
+  /** What the land makes of the noise `value` there. */
+  shape: (value: number, x: number, y: number) => number;
   /** Share of the map that is made lakes, besides `isWet`. More becomes water, because one low corner is enough for a tile. */
   lakes: number;
   /** River or sea, whatever the noise says there. */
@@ -29,27 +31,26 @@ function winding(length: number, rng: () => number): (along: number) => number {
 }
 
 /** Low beside the water, so that the shore is a beach and no cliff. */
-function sinkTowards(noise: number[][], distance: (x: number, y: number) => number): number[][] {
-  return noise.map((row, y) => row.map((value, x) => {
+function sinkTowards(distance: (x: number, y: number) => number): Land['shape'] {
+  return (value, x, y) => {
     const t = Math.min(1, Math.max(0, distance(x, y)) / RISE);
     return value * (0.4 + 0.6 * t * t * (3 - 2 * t));
-  }));
+  };
 }
 
 export function shapeLand(kind: MapKind, noise: number[][], rng: () => number): Land {
   const height = noise.length;
   const width = noise[0].length;
-  const map = (change: (value: number) => number) => noise.map((row) => row.map(change));
   switch (kind) {
     case 'lakes':
-      return { noise, lakes: 0.12, isWet: DRY };
+      return { shape: (value) => value, lakes: 0.12, isWet: DRY };
     case 'plains':
-      return { noise: map((value) => 0.3 + (value - 0.3) * 0.5), lakes: 0.05, isWet: DRY };
+      return { shape: (value) => 0.3 + (value - 0.3) * 0.5, lakes: 0.05, isWet: DRY };
     case 'hills': {
       // Around the mean of the map: a plain factor would turn half of a high map into rock. With more than 1.4 a few
       // seeds get a slope that the terrain tools could not make.
       const mean = noise.flat().reduce((sum, value) => sum + value, 0) / (width * height);
-      return { noise: map((value) => Math.min(1, Math.max(0, 0.53 + (value - mean) * 1.4))), lakes: 0.05, isWet: DRY };
+      return { shape: (value) => Math.min(1, Math.max(0, 0.53 + (value - mean) * 1.4)), lakes: 0.05, isWet: DRY };
     }
     case 'river': {
       const upright = rng() < 0.5;
@@ -62,7 +63,7 @@ export function shapeLand(kind: MapKind, noise: number[][], rng: () => number): 
         // Where the river runs aslant, the tiles straight across it are further from it than they seem.
         return Math.abs(at - course(along)) / Math.hypot(1, course(along + 0.5) - course(along - 0.5));
       };
-      return { noise: sinkTowards(noise, distance), lakes: 0.02, isWet: (x, y) => distance(x, y) < 1.2 };
+      return { shape: sinkTowards(distance), lakes: 0.02, isWet: (x, y) => distance(x, y) < 1.2 };
     }
     case 'coast': {
       const side = Math.floor(rng() * 4);
@@ -74,7 +75,7 @@ export function shapeLand(kind: MapKind, noise: number[][], rng: () => number): 
         const [along, at] = upright ? [y, x] : [x, y];
         return (side < 2 ? at : across - 1 - at) - depth - across * 0.06 * wind(along);
       };
-      return { noise: sinkTowards(noise, distance), lakes: 0.02, isWet: (x, y) => distance(x, y) < 0 };
+      return { shape: sinkTowards(distance), lakes: 0.02, isWet: (x, y) => distance(x, y) < 0 };
     }
   }
 }

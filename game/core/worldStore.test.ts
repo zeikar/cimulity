@@ -18,7 +18,7 @@ import { WORLD_SAVE_VERSION, serializeWorld } from './mapSerialization';
 // the fake localStorage at import-resolution time (but the functions call
 // `typeof localStorage` at runtime, so we just need the global in place when
 // they run).
-import { getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, watchUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity, savePicture } from './worldStore';
+import { currentLand, getWorld, saveWorld, clearSave, listCities, openCity, newCity, deleteCity, reopenCity, watchForOtherTab, hasUnsavedPlay, watchUnsavedPlay, isCityDeleted, keepAsNewCity, rememberVisit, lastVisit, discardNewCity, savePicture } from './worldStore';
 
 // ---- fake localStorage ----
 
@@ -485,6 +485,14 @@ describe('cities', () => {
     index.cities[3].kind = 'moon';
     fakeStorage._data['cimulity:cities:v21'] = JSON.stringify(index);
     expect(listCities()!.map((c) => [c.number, c.kind]).sort()).toEqual([[1, 'lakes'], [2, null], [3, null]]);
+    // The same for the city that is open.
+    expect([1, 2, 3].map((city) => openCity(city) && currentLand())).toEqual([{ seed: 7, kind: 'lakes' }, {}, { seed: 9, kind: undefined }]);
+  });
+
+  it('knows the land of a city that could not be saved yet', () => {
+    vi.spyOn(fakeStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    expect(newCity(7, 'hills')).toBe(false);
+    expect(currentLand()).toEqual({ seed: 7, kind: 'hills' });
   });
 
   it('saves each city under its own key and lists the last opened first', () => {

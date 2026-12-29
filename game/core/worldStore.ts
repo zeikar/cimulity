@@ -20,6 +20,7 @@ import { World } from './World';
 import { serializeWorld, worldOfSave } from './mapSerialization';
 import { isMapKind, type MapKind } from './mapKinds';
 import { MAP_SIZES, type MapSize } from './mapSizes';
+import type { CityLand } from './openLand';
 import type { SpeedMultiplier } from './GameLoop';
 
 // Storage key bumped to 'cimulity:save:v21' to match WORLD_SAVE_VERSION = 21.
@@ -533,20 +534,30 @@ function install(world: World, city: number): void {
   store.__cimulityNew = undefined;
 }
 
+/** What the index knows of the map a city began on. Before there were kinds, every map was one of lakes. */
+function landOf({ seed, kind }: { seed?: unknown; kind?: unknown } = {}): CityLand {
+  return Number.isSafeInteger(seed) ? { seed: seed as number, kind: kind === undefined ? 'lakes' : isMapKind(kind) ? kind : undefined } : {};
+}
+
+/** The same of the current city, for the land beside it. */
+export function currentLand(): CityLand {
+  const city = store.__cimulityCity ?? 1;
+  return landOf(city === 0 ? { seed: store.__cimulitySeed, kind: store.__cimulityKind } : readIndex().cities[city]);
+}
+
 /** Every saved city, last opened first; null when the browser blocks storage. */
 export function listCities(): SavedCity[] | null {
   try {
     const { cities } = readIndex();
     return cityNumbers()
       .map((number): SavedCity => {
-        const { seed, kind, opened } = cities[number] ?? {};
-        const known = Number.isSafeInteger(seed);
+        const { opened } = cities[number] ?? {};
+        const land = landOf(cities[number]);
         return {
           number,
           world: loadCity(number),
-          seed: known ? (seed as number) : null,
-          // Before there were kinds, every map was one of lakes.
-          kind: !known ? null : kind === undefined ? 'lakes' : isMapKind(kind) ? kind : null,
+          seed: land.seed ?? null,
+          kind: land.kind ?? null,
           opened: Number.isSafeInteger(opened) ? (opened as number) : null,
           picture: localStorage.getItem(PICTURE_KEY + number),
         };

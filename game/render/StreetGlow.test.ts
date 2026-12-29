@@ -1,11 +1,14 @@
-import { Container, type Mesh, type MeshGeometry } from 'pixi.js';
-import { describe, expect, it } from 'vitest';
+import { Container, type BufferImageSource, type Mesh, type MeshGeometry } from 'pixi.js';
+import { describe, expect, it, vi } from 'vitest';
 import { ELEVATION_HEIGHT } from '../core/Terrain';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
-import { seenFrom } from './cityView';
+import { seenFrom, type CityView } from './cityView';
+import { DistrictLight } from './DistrictLight';
 import { StreetGlow, streetLight } from './StreetGlow';
 import { Turn } from './turn';
+import { daylightAt } from './visuals/style/daylight';
+import { WetStreets } from './WetStreets';
 
 const [WIDTH, HEIGHT] = [16, 9];
 const STREET = 5;
@@ -67,5 +70,48 @@ describe('the light of the streets on the ground', () => {
       const { x, y } = turn.coreTile({ x: i % turn.width, y: Math.floor(i / turn.width) });
       expect(value).toBe(light[at(x, y)]);
     });
+  });
+});
+
+describe('a picture with pixels for each tile, on a map that is longer than it is wide', () => {
+  const pictureOf = ({ width, height, resource }: BufferImageSource) => ({ width, height, resource });
+  const landOf = ({ geometry }: Mesh) => [...['aPosition', 'aUV'].map((name) => geometry.getBuffer(name).data), geometry.indexBuffer.data];
+  const sources = (mesh: Mesh, names: string[]) => names.map((name) => pictureOf((mesh.shader!.resources as Record<string, BufferImageSource>)[name]));
+
+  it.each<[string, () => (view: CityView) => unknown]>([
+    ['StreetGlow', () => {
+      const [parent, revisions] = [new Container(), { last: 0 }];
+      const glow = new StreetGlow(parent);
+      return (view) => {
+        glow.render(view, ++revisions.last, 1);
+        const mesh = parent.children[0] as Mesh<MeshGeometry>;
+        return [landOf(mesh), pictureOf(mesh.texture.source as BufferImageSource)];
+      };
+    }],
+    ['DistrictLight', () => {
+      const [ground, above, revisions] = [new Container(), new Container(), { last: 0 }];
+      const light = new DistrictLight(ground, above);
+      return (view) => {
+        light.render(view, ++revisions.last, 1, daylightAt(12), 0, 1);
+        return [ground, above].map(({ children: [mesh] }) => [landOf(mesh as Mesh), sources(mesh as Mesh, ['uBefore', 'uCity'])]);
+      };
+    }],
+    ['WetStreets', () => {
+      const [parent, revisions] = [new Container(), { last: 0 }];
+      const streets = new WetStreets(parent);
+      return (view) => {
+        streets.render(view, ++revisions.last, { wet: 1, falling: 0, street: 1, sky: 0, low: false, zoom: 1 }, 0.1);
+        return parent.children.map((mesh) => sources(mesh as Mesh, ['uStreets']));
+      };
+    }],
+  ])('is after a turn as if it was made for that side: %s', (_, make) => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+    const world = town();
+    const turned = make();
+    turned(world);
+    for (const side of [1, 2, 3, 0] as const) {
+      const view = seenFrom(world, new Turn(side, WIDTH, HEIGHT));
+      expect(turned(view)).toEqual(make()(view));
+    }
   });
 });
