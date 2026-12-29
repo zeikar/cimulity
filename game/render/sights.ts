@@ -2,8 +2,11 @@
 
 import { bridgeSpans } from '../core/bridgeSpans';
 import { isSkyscraper, type Building } from '../core/Building';
+import { lotBboxOf } from '../core/buildingFootprint';
+import { ZONE_MAX_LEVEL } from '../core/growthConstants';
 import { structureFootprintSize } from '../core/StructureMap';
 import type { World } from '../core/World';
+import { extendStructureToward } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
 import { turnOf } from './cityView';
 import { parksOf } from './structureLook';
@@ -49,6 +52,18 @@ function nameOf(world: World, building: Building, form: number | undefined): Bui
 export function buildingNameAt(world: World, { x, y }: TileCoord): BuildingName | undefined {
   const building = world.getMap().getBuildings().getBuildingAt(x, y);
   return building ? nameOf(world, building, isSkyscraper(building) ? towerForms(world).get(building.id) : undefined) : undefined;
+}
+
+/** Whether the next step, a deeper building or the next level, makes something else of a building with a name. What comes after the last level the land decides, and the info of a skyscraper says it. */
+export function losesNameNext(world: World, { x, y }: TileCoord): boolean {
+  const building = world.getMap().getBuildings().getBuildingAt(x, y);
+  if (!building) return false;
+  const deeper = extendStructureToward(building.structureRect, lotBboxOf(building.footprint), building.frontage);
+  if (deeper === null && building.level === ZONE_MAX_LEVEL) return false;
+  const next = deeper ? { ...building, structureRect: deeper } : { ...building, level: building.level + 1 };
+  // The form is only that of towers, which stand on the last level and are as deep as their land.
+  const name = nameOf(world, building, undefined);
+  return name !== undefined && nameOf(world, next, undefined) !== name;
 }
 
 /** The place of the first of each that the city has. */

@@ -447,6 +447,12 @@ describe('tileText on everything else', () => {
     expect(shop(4)).toContain('or near a Central Station or the Sky Tower, or once the city has a working Airport.');
   });
 
+  it('says that the next step takes a look away right after what that step needs', () => {
+    const info = home(['land-value'], { level: 4 });
+    const [growth, ...rest] = tileText(info, TOWN, 'House with a boat').lines;
+    expect(tileText(info, TOWN, 'House with a boat', null, true).lines).toEqual([growth, { tone: 'plain', text: 'The next step takes this look away.' }, ...rest]);
+  });
+
   it('calls whoever shows on a beach by name, with a line of their own before the useful one', () => {
     const sea: TileInfo = { ...land, ground: 'water' }, water = tileText(sea, TOWN);
     for (const beach of BEACH_SCENES) {

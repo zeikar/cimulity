@@ -4,7 +4,7 @@ import type { Rect } from '../core/buildingFootprint';
 import { structureFootprintSize, type StructureType } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
-import { SIGHTS, buildingNameAt, sightTiles, sightsOf, towerSight, type Sight } from './sights';
+import { SIGHTS, buildingNameAt, losesNameNext, sightTiles, sightsOf, towerSight, type Sight } from './sights';
 import { towerForms } from './towerForms';
 import { FACTORIES, FORMS, GARDEN_TOWER, QUARTERS, charmAt, drawZoneBuilding, tradeAt, zoneLookOf } from './visuals/polygon/zoneBuildings';
 import { KETTLE, LOG, SOLAR, WHEAT } from './visuals/style/buildingColors';
@@ -82,6 +82,25 @@ describe('buildingNameAt', () => {
       expect([1, 2, 3, 4, 5].map((level) => nameOf({ type, level }, rect))).toEqual([undefined, undefined, charm, charm, undefined]);
       expect(nameOf({ type, level: 4, abandoned: true }, rect)).toBeUndefined();
     }
+  });
+
+  it('knows when the next step takes the look of a building away', () => {
+    const everywhere = cells({ x: 0, y: 2, w: SIZE, h: SIZE - 2 });
+    const loses = (rect: Rect, more: Partial<Building>) => {
+      const world = empty();
+      shop(world, rect, { density: 0, ...more });
+      return losesNameNext(world, rect);
+    };
+    const type = 'residential', house = { ...everywhere.find(({ x, y }) => charmAt(x, y) === 'boat')!, w: 1, h: 1 };
+    expect([1, 2, 3, 4, 5].map((level) => loses(house, { type, level }))).toEqual([false, false, false, true, false]);
+    expect(loses(house, { type, level: 4, abandoned: true })).toBe(false);
+    // On a lot three deep it covers a second tile before it gains a level.
+    const deep = { ...house, y: house.y - 2, h: 3 };
+    expect([3, 4].map((level) => loses(deep, { type, level, structureRect: house }))).toEqual([true, true]);
+    const shopOf = (trade: string) => ({ ...everywhere.find(({ x, y }) => tradeAt(x, y) === trade)!, w: 1, h: 1 });
+    expect([1, 2, 3, 4, 5].map((level) => loses(shopOf('store'), { level })), 'a market hall').toEqual([false, false, true, false, false]);
+    expect([1, 2, 3, 4, 5].some((level) => loses(shopOf('cinema'), { level }) || loses(house, { type: 'industrial', level }))).toBe(false);
+    expect(losesNameNext(empty(), at)).toBe(false);
   });
 
   it('names no ordinary shop, no ordinary home, no abandoned factory and no empty tile', () => {

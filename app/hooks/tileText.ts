@@ -223,7 +223,7 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
   }
 }
 
-function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'title' | 'note'> {
+function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number, losesName: boolean): Omit<TileText, 'title' | 'note'> {
   const { type, level, density, land, allowed, abandoned, tax, upkeep, blockers } = building;
   const needed = abandoned ? landValueNeeded(type, level) : landValueForNextStep(type, level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
@@ -236,6 +236,8 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
   return {
     lines: [
       growthLine(info, building, milestone),
+      // The line above may ask for a park, which nobody who loves the boat on the roof would build.
+      ...(losesName ? [{ tone: 'plain' as const, text: 'The next step takes this look away.' }] : []),
       // Of an older city, or a new street took land behind it.
       ...(density > allowed.density ? [{ tone: 'plain' as const, text: 'It is higher than this land allows now, but it may stay.' }] : []),
       ...workplaceLines(type),
@@ -392,9 +394,9 @@ const BEACH_TEXT: Record<BeachScene, readonly [name: string, line: string]> = {
 
 /**
  * `milestone` is the current tier: a sentence must not send the player to a tool that is still locked, and it decides how far services reach. `name`: what one can call the building by its look.
- * `beach`: what shows on this tile of the shore now; whoever sees it means that, and not the water.
+ * `losesName`: the next step makes something else of it. `beach`: what shows on this tile of the shore now; whoever sees it means that, and not the water.
  */
-export function tileText(info: TileInfo, milestone: number, name?: string, beach: BeachScene | null = null): TileText {
+export function tileText(info: TileInfo, milestone: number, name?: string, beach: BeachScene | null = null, losesName = false): TileText {
   const { building, structure } = info;
   const at = `Tile ${info.x}, ${info.y}`;
   // For the frame after another tile was selected `beach` is still that of the last one.
@@ -406,5 +408,5 @@ export function tileText(info: TileInfo, milestone: number, name?: string, beach
   // An abandoned building keeps its capacity, but nobody is in it.
   const people = `${formatNumber(building.abandoned ? 0 : building.capacity)} ${building.type === 'residential' ? 'residents' : 'jobs'}`;
   const kind = `${ZONE_NAMES[building.type]}, level ${building.level} of ${ZONE_MAX_LEVEL}`;
-  return { title: name ?? kind, note: `${name === undefined ? '' : `${kind}. `}${at}. ${people}`, ...buildingText(info, building, milestone) };
+  return { title: name ?? kind, note: `${name === undefined ? '' : `${kind}. `}${at}. ${people}`, ...buildingText(info, building, milestone, losesName) };
 }

@@ -29,7 +29,7 @@ import { PAPER } from '@/game/render/visuals/style/sharedColors';
 import { LOW_VIEWS, type DataView } from '@/game/render/dataView';
 import type { BeachScene } from '@/game/render/beachShapes';
 import type { Phase } from '@/game/render/dayClock';
-import { buildingNameAt } from '@/game/render/sights';
+import { buildingNameAt, losesNameNext } from '@/game/render/sights';
 import type { Direction } from '@/game/render/turn';
 import type { Daytime, SeasonChoice } from '@/game/storedChoice';
 import type { TileCoord, ScreenCoord } from '@/game/types/coordinates';
@@ -365,7 +365,7 @@ export function CityScreen({ land, onMenu, onOpenLand }: {
   /** Over the free middle column too. */
   const wide = 'sm:col-span-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:max-h-[calc(100%-64px)] sm:max-w-full sm:self-start sm:justify-self-end low-beside:col-span-1 low-beside:col-start-3 low-beside:max-h-full';
   const buildingName = inspect && buildingNameAt(getWorld(), inspect.info);
-  const tileInfo = inspect && <TileInfoPanel info={inspect.info} name={buildingName ? BUILDING_NAMES[buildingName] : undefined} beach={beachScene} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : 'max-sm:max-h-[calc(50%-36px)] max-sm:shrink-0'} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
+  const tileInfo = inspect && <TileInfoPanel info={inspect.info} name={buildingName ? BUILDING_NAMES[buildingName] : undefined} losesName={inspect.info.building !== null && losesNameNext(getWorld(), inspect.info)} beach={beachScene} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : 'max-sm:max-h-[calc(50%-36px)] max-sm:shrink-0'} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
     <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: opening.sky }}>
