@@ -166,4 +166,19 @@ describe('the picture of the depth', () => {
     expect(blue).toBeGreaterThan(red);
     expect(iceAt(sea, 1, 6.2, 12.2)).toBeLessThan(0.9);
   });
+
+  it('lays no ice on open water beside a lake that only a beach parts from it', () => {
+    const world = lake(0, 0, 12, HEIGHT);
+    const set = (x: number, y: number, height: number) => world.getTerrain().unsafeSetVertexHeight(x, y, height);
+    // One tile of beach, with a row of wet corners across it, and then the lake.
+    for (let y = 6; y <= 18; y++) for (let x = 13; x <= 20; x++) set(x, y, 0);
+    for (let y = 6; y <= 18; y++) if (y !== 12) set(13, y, 1);
+    const at = iceBegins(world, waterDepth(world)), dense = Math.sqrt(at.length / (WIDTH * HEIGHT));
+    for (let y = 0; y < HEIGHT * dense; y++) for (let x = 0; x < WIDTH * dense; x++) {
+      const begins = at[y * WIDTH * dense + x], [tx, ty] = [(x + 0.5) / dense, (y + 0.5) / dense];
+      // Half a tile of beach has none, too, because the picture is soft.
+      if (tx < 12.5) expect(begins, `${tx},${ty}`).toBe(2);
+      if (tx > 14 && tx < 20 && ty > 6 && ty < 18) expect(begins, `${tx},${ty}`).toBeLessThan(FREEZE.to);
+    }
+  });
 });

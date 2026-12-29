@@ -11,21 +11,33 @@ export const beforeIce = (snow: number): number => Math.max(0, Math.min(1, 1 - s
 
 /** For each corner of the tiles, row by row: 1 in a lake that freezes. */
 export function frozenCorners(terrain: TerrainView): Uint8Array {
-  const [across, down] = [terrain.getWidth() + 1, terrain.getHeight() + 1];
-  const isWet = Uint8Array.from({ length: across * down }, (_, n) => (terrain.getVertexHeight(n % across, Math.floor(n / across)) <= SEA_LEVEL ? 1 : 0));
-  const frozen = Uint8Array.from(isWet);
-  // From the edge inwards.
-  const open = Array.from(isWet.keys()).filter((n) => isWet[n] === 1 && (n % across === 0 || n % across === across - 1 || n < across || n >= across * (down - 1)));
-  for (const n of open) frozen[n] = 0;
-  for (const n of open) {
-    const x = n % across;
-    // Also where two corners of a tile meet: the drawn water runs through there.
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const next = n + dy * across + dx;
-      if (x + dx < 0 || x + dx >= across || next < 0 || next >= frozen.length || frozen[next] === 0) continue;
-      frozen[next] = 0;
-      open.push(next);
-    }
+  const [w, h] = [terrain.getWidth(), terrain.getHeight()];
+  const across = w + 1;
+  const frozen = new Uint8Array(across * (h + 1));
+  for (let y = 0, n = 0; y <= h; y++) for (let x = 0; x <= w; x++, n++) frozen[n] = terrain.getVertexHeight(x, y) <= SEA_LEVEL ? 1 : 0;
+  // By tiles, because water is drawn on those with four wet corners: a row of wet corners between two lakes is a beach.
+  const water = new Uint8Array(w * h);
+  for (let y = 0, n = 0; y < h; y++) for (let x = 0; x < w; x++, n++) {
+    const at = y * across + x;
+    water[n] = frozen[at] & frozen[at + 1] & frozen[at + across] & frozen[at + across + 1];
   }
+  const open: number[] = [];
+  const reach = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h || water[y * w + x] === 0) return;
+    water[y * w + x] = 0;
+    open.push(y * w + x);
+  };
+  // From the edge inwards.
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) reach(x, y);
+  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) reach(x, y);
+  for (const n of open) {
+    const [x, y] = [n % w, Math.floor(n / w)];
+    for (const at of [y * across + x, (y + 1) * across + x]) frozen[at] = frozen[at + 1] = 0;
+    // Also where two tiles only meet at a corner: the drawn water runs through there.
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) reach(x + dx, y + dy);
+  }
+  // A puddle of a few wet corners there has no such tile.
+  for (let x = 0; x <= w; x++) frozen[x] = frozen[h * across + x] = 0;
+  for (let y = 0; y <= h; y++) frozen[y * across] = frozen[y * across + w] = 0;
   return frozen;
 }

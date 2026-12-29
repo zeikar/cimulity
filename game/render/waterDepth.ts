@@ -56,19 +56,31 @@ export function waterDepth(world: CityView): Float32Array {
 const ICE_EDGE = 0.9;
 /** How fast it grows, in tiles for all of the winter. */
 const GROWTH = (DEEPEST + UNEVEN.by + ICE_EDGE) / (FREEZE.to - FREEZE.from);
+/** For each pixel of a tile: the corners of the tile and of those round it, from the nearest on. */
+const NEAREST = Array.from({ length: DENSE * DENSE }, (_, n) => {
+  const away = ([x, y]: readonly [number, number]) => Math.hypot(x - ((n % DENSE) + 0.5) / DENSE, y - (Math.floor(n / DENSE) + 0.5) / DENSE);
+  return Array.from({ length: 16 }, (_, k) => [(k % 4) - 1, Math.floor(k / 4) - 1] as const).sort((a, b) => away(a) - away(b));
+});
 /** The share of the winter at which ice begins to cover each pixel of `depth`, first at the shore; 2 where water stays open. Pure. */
 export function iceBegins(world: CityView, depth: Float32Array): Float32Array {
   const terrain = world.getTerrain();
   const frozen = frozenCorners(terrain);
-  const [across, corners, down] = [terrain.getWidth() * DENSE, terrain.getWidth() + 1, terrain.getHeight()];
-  return depth.map((away, n) => {
-    const [x, y] = [Math.floor((n % across) / DENSE), Math.floor(n / across / DENSE)];
-    // The pixels beside a lake too, or a line of water would stay open along the shore.
-    for (let vy = Math.max(0, y - 1); vy <= Math.min(down, y + 2); vy++) for (let vx = Math.max(0, x - 1); vx <= Math.min(corners - 1, x + 2); vx++) {
-      if (frozen[vy * corners + vx] === 1) return FREEZE.from + away / GROWTH;
-    }
-    return 2;
-  });
+  const [w, h] = [terrain.getWidth(), terrain.getHeight()];
+  const begins = new Float32Array(depth.length).fill(2);
+  const isOnMap = (vx: number, vy: number) => vx >= 0 && vy >= 0 && vx <= w && vy <= h;
+  const isFrozen = (vx: number, vy: number) => isOnMap(vx, vy) && frozen[vy * (w + 1) + vx] === 1;
+  const isWet = (vx: number, vy: number) => isOnMap(vx, vy) && terrain.getVertexHeight(vx, vy) <= SEA_LEVEL;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!NEAREST[0].some(([dx, dy]) => isFrozen(x + dx, y + dy))) continue;
+    // The pixels beside a lake too, or a line of water would stay open along the shore. But on the other side of a beach there can be open water.
+    NEAREST.forEach((corners, k) => {
+      const nearest = corners.find(([dx, dy]) => isWet(x + dx, y + dy));
+      if (nearest === undefined || !isFrozen(x + nearest[0], y + nearest[1])) return;
+      const n = (y * DENSE + Math.floor(k / DENSE)) * w * DENSE + x * DENSE + (k % DENSE);
+      begins[n] = FREEZE.from + depth[n] / GROWTH;
+    });
+  }
+  return begins;
 }
 
 const ramp = (from: number, to: number, value: number): number => Math.min(1, Math.max(0, (value - from) / (to - from)));
