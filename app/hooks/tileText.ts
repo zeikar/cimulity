@@ -11,7 +11,7 @@ import { VISITOR_SPENDING } from '@/game/core/visitors';
 import { landValueForNextStep } from '@/game/core/growthBlockers';
 import type { GrowthBlocker } from '@/game/core/growthBlockers';
 import { GIANT, GIANT_RADIUS, JOINED_MAX_TILES, ZONE_MAX_LEVEL, landValueNeeded } from '@/game/core/growthConstants';
-import { GARDEN_PARK_RADIUS, PARK_RADIUS, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN, parkEffect } from '@/game/core/LandValueMap';
+import { GARDEN_PARK_RADIUS, PARK_RADIUS, SERVICE_WEIGHT, WATER_RADIUS, WORKPLACE_EFFECT_BESIDE, WORKPLACE_RADIUS, ZONE_KIND_GAIN, parkEffect } from '@/game/core/LandValueMap';
 import { plantHarmRadius } from '@/game/core/powerPlants';
 import { SERVICE_COVERAGE_THRESHOLD } from '@/game/core/ServiceCoverageMap';
 import { isLandmark, type PlantType, type StructureType } from '@/game/core/StructureMap';
@@ -132,8 +132,21 @@ function workplaceLines(type: BuildingType): TileText['lines'] {
   return [{ tone: 'plain', text }];
 }
 
-function landValueHint(info: TileInfo, { type, land, roomForShop }: TileBuildingInfo, needed: number, milestone: number): string {
-  if (info.landValue + info.congestionPenalty >= needed) return `Traffic takes ${trafficLoss(info)} of it: add a second road.`;
+/** Kept over what is needed, or it would not be enough after all: a new building shifts the traffic a little. */
+const SPARE = 0.01;
+/** Tiles by road. Nearer than this hardly anyone finds a place for a service. */
+const LEAST_WAY = 4;
+
+/** Which service covers this building worst, and how far away another one can stand to add `gain`; null where it would have to be too near, or no land that near is free (`site`). */
+function nearerService({ coverage, fireCoverage, hospitalCoverage, schoolCoverage, serviceRange }: TileInfo, site: number | null, gain: number): { name: string; upTo: string } | null {
+  const covers = [coverage, fireCoverage, hospitalCoverage, schoolCoverage], weakest = Math.min(...covers);
+  const way = Math.floor((1 - weakest - (gain * covers.length) / SERVICE_WEIGHT) * serviceRange);
+  const service = SERVICES[covers.indexOf(weakest)];
+  return site === null || way < Math.max(LEAST_WAY, site) ? null : { name: `nearer ${SERVICE_NAMES[service]}${service === 'police' || service === 'fire' ? ' station' : ''}`, upTo: `up to ${way} tiles away by road` };
+}
+
+/** What is enough by itself, then what is only together, then what helps. tileTextTown.test.ts builds what it names. */
+function landValueHint(info: TileInfo, { type, land, roomForShop, parkBeside, serviceSite }: TileBuildingInfo, needed: number, milestone: number): string {
   // Industry right beside a home also adds to its mix of zones, which goes away with it. That the jobs may then be a
   // longer drive past this home cannot be known here; where that costs too much, the next hint names the traffic.
   const lostMix = info.industryLoss > WORKPLACE_EFFECT_BESIDE - 0.01 ? ZONE_KIND_GAIN : 0;
@@ -145,9 +158,18 @@ function landValueHint(info: TileInfo, { type, land, roomForShop }: TileBuilding
     const tier = toolLockedUntil(Tool.WIND_TURBINE, milestone);
     return `A coal or nuclear plant nearby takes ${nearbyPercent(info.plantLoss)} of it: ${tier === null ? 'build a clean one instead' : `a clean one unlocks at ${tier}`}.`;
   }
+  const gap = needed - info.landValue + SPARE;
+  // Said only where no other land would do, or the player tries the buildings beside the door and is told to bulldoze one.
+  const park = `park${parkBeside?.onYard ? ' on a yard' : ''} right beside its door`;
+  if (parkBeside !== null && parkBeside.gain >= gap) return `A ${park} is enough.`;
+  const service = nearerService(info, serviceSite, gap);
+  if (service !== null) return `A ${service.name} is enough, ${service.upTo}.`;
+  if (info.landValue + info.congestionPenalty >= needed) return `Traffic takes ${trafficLoss(info)} of it: add a second road.`;
   // Only where one is enough by itself: for most homes it is not. It must stand beside the street corner, where land value
   // is measured: at the far end of a wide lot it gives next to nothing. Without free ground there, a neighbour would have to go for it.
   if (type === 'residential' && land.width === 1 && roomForShop && info.landValue + WORKPLACE_EFFECT_BESIDE - info.shopGain >= needed) return 'A shop right beside it raises it.';
+  const both = parkBeside !== null && parkBeside.gain > 0 ? nearerService(info, serviceSite, gap - parkBeside.gain) : null;
+  if (both !== null) return `It takes a ${park} and a ${both.name}, ${both.upTo}.`;
   // Right beside water or another park it would add next to nothing.
   const helps = info.amenityGain < parkEffect(1, info.parkRadius) - 0.02;
   if (helps && toolLockedUntil(Tool.PARK, milestone) === null) return `A park within ${info.parkRadius} tiles raises it.`;

@@ -20,7 +20,7 @@ const land: TileInfo = {
   x: 29, y: 38, type: TileType.GRASS, powered: false, watered: false,
   coverage: 0, serviceCovered: false, fireCoverage: 0, fireServiceCovered: false,
   hospitalCoverage: 0, hospitalServiceCovered: false, schoolCoverage: 0, schoolServiceCovered: false,
-  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, plantLoss: 0, airportLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, busStop: null, entrance: null, rail: null, parkRadius: 4,
+  landValue: 0.315, congestionPenalty: 0, industryLoss: 0, plantLoss: 0, airportLoss: 0, shopGain: 0, waterGain: 0, amenityGain: 0, traffic: 0, ground: 'flat', bridge: null, emptyZone: null, building: null, structure: null, busStop: null, entrance: null, rail: null, parkRadius: 4, serviceRange: 24,
 };
 
 const MEDIUM = { density: 1, floorAreaRatio: 500, floors: 8 } as const;
@@ -29,9 +29,12 @@ const HIGH = { density: 2, floorAreaRatio: 800, floors: 20 } as const;
 function home(blockers: GrowthBlocker[], building: Partial<TileBuildingInfo> = {}, tile: Partial<TileInfo> = {}): TileInfo {
   return {
     ...land, type: TileType.ZONE_RESIDENTIAL, powered: true, watered: true, ...tile,
-    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, land: { width: 1, depth: 2 }, allowed: MEDIUM, largest: false, joins: false, roomForShop: true, blockers, ...building },
+    building: { type: 'residential', level: 3, density: 0, abandoned: false, capacity: 25, tax: 750, upkeep: 300, besideRoad: true, land: { width: 1, depth: 2 }, allowed: MEDIUM, largest: false, joins: false, roomForShop: true, parkBeside: null, serviceSite: 0, blockers, ...building },
   };
 }
+
+/** So well covered that no nearer service helps. */
+const COVERED = { coverage: 0.9, fireCoverage: 0.9, hospitalCoverage: 0.9, schoolCoverage: 0.9 };
 
 const line = (info: TileInfo, milestone = TOWN) => tileText(info, milestone).lines[0];
 
@@ -154,15 +157,17 @@ describe('tileText on a building', () => {
   });
 
   it('says what raises the land value', () => {
-    const short = (tile: Partial<TileInfo>, milestone: number, level = 3) => line(home(['land-value'], { level }, tile), milestone).text;
+    const short = (tile: Partial<TileInfo>, milestone: number, level = 3) => line(home(['land-value'], { level }, { ...COVERED, ...tile }), milestone).text;
     expect(short({ landValue: 0.58, congestionPenalty: 0.085 }, VILLAGE)).toBe('Not growing. Level 4 needs 65% land value. Traffic takes 8% of it: add a second road.');
     expect(short({ landValue: 0.5, congestionPenalty: 0.085 }, TOWN)).toBe('Not growing. Level 4 needs 65% land value. A park within 4 tiles raises it.');
     expect(short({ landValue: 0.5, congestionPenalty: 0.085 }, VILLAGE)).toBe('Not growing. Level 4 needs 65% land value. Better service cover raises it.');
     expect(short({ landValue: 0.7 }, TOWN, 5)).toBe('Not growing. It needs 85% land value. A park within 4 tiles raises it.');
   });
 
-  it('names what is missing by itself: traffic, then industry, then a shop, before a park', () => {
-    const hint = (tile: Partial<TileInfo>, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], building, tile)).text;
+  it('names what is missing by itself: industry, then traffic, then a shop, before a park that only helps', () => {
+    const hint = (tile: Partial<TileInfo>, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], building, { ...COVERED, ...tile })).text;
+    expect(hint({ landValue: 0.6, congestionPenalty: 0.08, industryLoss: 0.06 })).toMatch(/Industry within 4 tiles takes 6% of it: /);
+    // Its loss is large enough, but not without what it adds to the mix of zones.
     expect(hint({ landValue: 0.58, congestionPenalty: 0.08, industryLoss: 0.08 })).toMatch(/Traffic takes 8% of it: add a second road\.$/);
     expect(hint({ landValue: 0.61, congestionPenalty: 0.03, industryLoss: 0.0799999 })).toBe('Not growing. Level 4 needs 65% land value. Industry within 4 tiles takes 8% of it: zone that land for homes, or drag Bulldoze over all of it.');
     expect(hint({ landValue: 0.61, plantLoss: 0.05 })).toMatch(/ A coal or nuclear plant nearby takes 5% of it: build a clean one instead\.$/);
@@ -185,6 +190,37 @@ describe('tileText on a building', () => {
     expect(hint({ landValue: 0.62 }, { type: 'commercial' })).toMatch(/A park within 4 tiles raises it\.$/);
   });
 
+  it('names what is enough by itself before all that only helps: a park, then a nearer service; and both where it takes both', () => {
+    const hint = (tile: Partial<TileInfo>, gain: number | null, building: Partial<TileBuildingInfo> = {}) => line(home(['land-value'], { parkBeside: gain === null ? null : { gain, onYard: false }, ...building }, { ...COVERED, ...tile })).text.replace('Not growing. Level 4 needs 65% land value. ', '');
+    const PARK = 'A park right beside its door is enough.';
+    const far = { hospitalCoverage: 0.3 };
+    expect(hint({ landValue: 0.6, ...far }, 0.2)).toBe(PARK);
+    expect(hint({ landValue: 0.6, ...far }, null)).toBe('A nearer Hospital is enough, up to 5 tiles away by road.');
+    expect(hint({ landValue: 0.6, ...far, serviceRange: 36 }, 0.05), 'the park adds too little').toBe('A nearer Hospital is enough, up to 7 tiles away by road.');
+    expect(hint({ landValue: 0.6, fireCoverage: 0.3, schoolCoverage: 0.4 }, null)).toMatch(/^A nearer Fire station is enough/);
+    // Only a site next door would do.
+    expect(hint({ landValue: 0.585, ...far }, null, { roomForShop: false })).toBe('A park within 4 tiles raises it.');
+    expect(hint({ landValue: 0.5, ...far }, 0.15)).toBe('It takes a park right beside its door and a nearer Hospital, up to 14 tiles away by road.');
+    expect(hint({ landValue: 0.5, ...far }, null)).toBe('A park within 4 tiles raises it.');
+    // Nor would one for which no land that near is free: then what comes next.
+    const sites = [5, 6, null].map((serviceSite) => hint({ landValue: 0.6, ...far, congestionPenalty: 0.08 }, null, { serviceSite }));
+    expect(sites).toEqual(['A nearer Hospital is enough, up to 5 tiles away by road.', ...Array(2).fill('Traffic takes 8% of it: add a second road.')]);
+    expect([14, 15].map((serviceSite) => hint({ landValue: 0.5, ...far }, 0.15, { serviceSite }))).toEqual([expect.stringMatching(/^It takes a park/), 'A park within 4 tiles raises it.']);
+    // A player tries the buildings beside the door first, and is told to bulldoze one.
+    const onYard = (gain: number) => ({ parkBeside: { gain, onYard: true } });
+    expect(hint({ landValue: 0.6 }, null, onYard(0.2))).toBe('A park on a yard right beside its door is enough.');
+    expect(hint({ landValue: 0.5, ...far }, null, onYard(0.15))).toBe('It takes a park on a yard right beside its door and a nearer Hospital, up to 14 tiles away by road.');
+    // Exactly what is missing is none too much: a garden that goes, or a new way to work, shifts the traffic.
+    expect(hint({ landValue: 0.58 }, 0.07)).not.toBe(PARK);
+    // Traffic alone, and a shop, come after both.
+    const jammed = { landValue: 0.6, congestionPenalty: 0.08 };
+    expect([hint(jammed, 0.2), hint({ ...jammed, ...far }, null), hint(jammed, null)]).toEqual([PARK, 'A nearer Hospital is enough, up to 5 tiles away by road.', 'Traffic takes 8% of it: add a second road.']);
+    expect(hint({ landValue: 0.6 }, 0.2), 'a shop would do too').toBe(PARK);
+    expect(hint({ landValue: 0.58, ...far }, 0.05), 'better one thing than two').toBe('A shop right beside it raises it.');
+    // Workplaces are told the same.
+    expect(hint({ landValue: 0.6 }, 0.2, { type: 'commercial' })).toBe(PARK);
+  });
+
   it('names a shop only for a lot one tile wide, where either side is enough: at the far end of a wide one it is not', () => {
     const [narrow, wide] = ([1, 2] as const).map((width): Parameters<typeof town>[0] => ['residential', 8, 3, width]);
     expect(line(servedHome(211, narrow)).text).toBe('Not growing. Level 5 needs 85% land value. A shop right beside it raises it.');
@@ -200,7 +236,7 @@ describe('tileText on a building', () => {
   });
 
   it('asks less land value of industry', () => {
-    const { lines, checks } = tileText(home(['land-value'], { type: 'industrial' }, { landValue: 0.4 }), TOWN);
+    const { lines, checks } = tileText(home(['land-value'], { type: 'industrial' }, { ...COVERED, landValue: 0.4 }), TOWN);
     expect(lines[0].text).toBe('Not growing. Level 4 needs 45% land value. A park within 4 tiles raises it.');
     expect(checks!.landValue).toEqual({ label: 'Land value, 45% needed', value: '40%', passed: false });
     expect(line(home(['abandoned'], { type: 'industrial', abandoned: true })).text).toMatch(/^Abandoned\. Level 3 needs 25% land value\./);

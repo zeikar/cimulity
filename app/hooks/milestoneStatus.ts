@@ -14,7 +14,7 @@ import type { Unserved } from '@/game/core/growthBlockers';
 import type { LandHeld } from '@/game/core/landHeld';
 import type { NextStep } from '@/game/core/nextStep';
 import type { LandmarkType, StructureType } from '@/game/core/StructureMap';
-import { isNearlyShort, isShort } from '@/game/core/powerPlants';
+import { isNearlyShort, isShort, plantOutput } from '@/game/core/powerPlants';
 import type { PowerUse } from '@/game/core/powerPlants';
 import { TAX } from '@/game/core/taxes';
 import type { TaxRate } from '@/game/core/taxes';
@@ -258,7 +258,7 @@ function noticeOf(input: MilestoneInput): MilestoneStatus['notice'] {
   if (emptied !== null && !onlyNoWater) return { tone: 'bad', text: emptied.text };
   const low = isNearlyShort(power);
   if (laborWarning !== null && emptied === null && offRoad.length === 0 && !low) return { tone: 'warn', text: laborWarning, at: laborAt };
-  if (low && lost.length === 0) return { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. Build another plant by a road soon.` };
+  if (low && lost.length === 0) return { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. ${milestone >= requiredMilestone('fusion_plant') && money >= structureCost('fusion_plant', 0) ? `A ${TOOL_INFO[Tool.FUSION_PLANT].name} makes ${formatNumber(plantOutput('fusion_plant', 0))}.` : 'Build another plant by a road soon.'}` };
   if (offRoad.length === 0 && lost.length === 0) return null;
   if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
   const text = `No road touches: ${buildingList(offRoad)}.`;

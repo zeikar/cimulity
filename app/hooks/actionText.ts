@@ -227,10 +227,12 @@ function shoreText({ toWater, toLand }: ActionPlan): string {
 /** Tools that give a building all or nothing, so that a further one can be of no use to those in reach. */
 const ALL_OR_NOTHING: ReadonlySet<Tool> = new Set([Tool.WATER_TOWER, Tool.POLICE_STATION, Tool.FIRE_STATION, Tool.HOSPITAL, Tool.SCHOOL]);
 
-/** Which buildings gain from one of ALL_OR_NOTHING. It never says that one does nothing: a nearer service can still raise land value. */
-function gainText({ buildings: { size }, served }: Reach): string {
+/** Which buildings gain from one of ALL_OR_NOTHING. It never says that one does nothing: a nearer service can still raise land value, and says so where a phone has `room` for it. */
+function gainText(tool: Tool, { buildings: { size }, served }: Reach, room = true): string {
   if (size > 0) return `${count(size, 'building')} ${size === 1 ? 'gains' : 'gain'}.`;
-  return served.size > 0 ? 'All buildings in reach have it already.' : 'No building in reach yet.';
+  if (served.size === 0) return 'No building in reach yet.';
+  if (tool === Tool.WATER_TOWER) return 'All buildings in reach have it already.';
+  return `All in reach have it.${room ? ' Nearer is better for land value.' : ''}`;
 }
 
 /** What the action will cost and take away, where that is more than the price in the description. */
@@ -278,7 +280,7 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
   if (plan.takes !== null) return `${name} ${formatNumber(cost)}${earth}. ${PARK_TAKES[plan.takes]}${left}`;
   if (plan.output !== null) {
     // Buildings that have power already gain by a further plant too: it is what they all use that counts.
-    const lit = reach !== null && !offRoad && reach.buildings.size > 0 ? ` ${gainText(reach)}` : '';
+    const lit = reach !== null && !offRoad && reach.buildings.size > 0 ? ` ${gainText(tool, reach)}` : '';
     // Two lines at 390 px have no room for all of it. What stops the plant from working at all counts most.
     const makes = offRoad ? ` ${OFF_ROAD}` : ` Makes ${formatNumber(plan.output)} MW${city.power.supply === 0 ? '' : `; the city uses ${powerText(city.power)}`}.${lit}`;
     return `${name} ${priceText(cost, upkeep, earth)}.${left}${makes}`;
@@ -290,7 +292,7 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
   }
   // It costs a fortune, and a further one gives the shops nothing.
   if (tool === Tool.AIRPORT && !offRoad && reach !== null && reach.buildings.size === 0 && reach.served.size > 0) return `${name} ${priceText(cost, upkeep, earth)}.${left} The shops of the city have one already.`;
-  const gain = reach !== null && !offRoad && ALL_OR_NOTHING.has(tool) ? ` ${gainText(reach)}` : '';
+  const gain = reach !== null && !offRoad && ALL_OR_NOTHING.has(tool) ? ` ${gainText(tool, reach, earth === '' || left === '')}` : '';
   if (gain !== '' && groundCost === 0 && left === '') {
     // Where all have it, what it is good for is no news.
     const isKnown = reach!.buildings.size === 0 && reach!.served.size > 0;

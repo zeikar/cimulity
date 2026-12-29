@@ -387,7 +387,8 @@ function classifyStructurePlacement(
   return 'emit';
 }
 
-const canStand = (world: World, type: StructureType, { x, y }: TileCoord, lanes?: Int32Array): boolean =>
+/** Whether this building can stand with its corner there, whatever it costs. A park may take a garden. */
+export const canStand = (world: World, type: StructureType, { x, y }: TileCoord, lanes?: Int32Array): boolean =>
   classifyStructurePlacement(world, x, y, type, true, lanes) === 'emit' && gradeBuilding(world, structureFootprint({ x, y }, type), isHarbour(type) ? MIN_LAND_ELEVATION : undefined).misfits.size === 0;
 
 /**

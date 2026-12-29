@@ -103,7 +103,7 @@ const LEGENDS: Record<Exclude<DataView, 'none'>, { legend: React.ReactNode; note
         <Swatch color={WORKPLACE_COLORS.industrial} label="Industry" />
       </Ramp>
     ),
-    note: `Homes have the colour of their land, or grey if abandoned. Grey land: worth nothing yet, build a road near it. Land gains near parks and water; homes also gain near shops and lose near industry. Level 4 needs ${percent('residential', 4)}, level 5 needs ${percent('residential', 5)}, shops ${percent('commercial', 5)}; industry ${percent('industrial', 4)} and ${percent('industrial', 5)}.`,
+    note: `Homes have the colour of their land, or grey if abandoned. Grey land: worth nothing yet, build a road near it. Land gains near parks, water and services; homes also gain near shops and lose near industry. Level 4 needs ${percent('residential', 4)}, level 5 needs ${percent('residential', 5)}, shops ${percent('commercial', 5)}; industry ${percent('industrial', 4)} and ${percent('industrial', 5)}.`,
   },
   subway: {
     legend: (

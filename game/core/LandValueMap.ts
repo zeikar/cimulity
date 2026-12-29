@@ -38,6 +38,7 @@ import type { TrafficMap } from './TrafficMap';
 import type { BuildingType } from './Building';
 import { lotBboxOf } from './buildingFootprint';
 import type { Rect } from './buildingFootprint';
+import type { TileCoord } from '../types/coordinates';
 import { CENTRAL_STATION_RADIUS } from './downtown';
 import { NOISE_RADIUS } from './airport';
 import { plantHarmRadius } from './powerPlants';
@@ -52,7 +53,8 @@ export const WATER_RADIUS = PARK_RADIUS;
 const PARK_BOOST_MAX = 0.25; // tunable
 const ROAD_WEIGHT = 0.40;      // tunable
 const DIVERSITY_WEIGHT = 0.10; // tunable
-const SERVICE_WEIGHT = 0.50;   // tunable
+/** Of the average cover of the four services. */
+export const SERVICE_WEIGHT = 0.50;   // tunable
 /**
  * Coefficient of the congestion penalty — the loss when a fully congested road sits on the
  * tile ITSELF. A building never stands on a road, so the largest loss actually reachable
@@ -78,6 +80,16 @@ export const ZONE_KIND_GAIN = DIVERSITY_WEIGHT / 3;
 export const WORKPLACE_EFFECT_BESIDE =WORKPLACE_EFFECT_MAX * (1 - 1 / (WORKPLACE_RADIUS + 1));
 /** What a park `distance` tiles away gives, where parks reach `radius` tiles. */
 export const parkEffect = (distance: number, radius: number): number => PARK_BOOST_MAX * Math.max(0, 1 - distance / (radius + 1));
+
+/** What the door of a building loses when a park takes `at`: on zoned land that can be the last tile of its kind beside it. */
+export function zoneKindLoss(map: GameMap, door: TileCoord, at: TileCoord): number {
+  const { type } = map.getTile(at.x, at.y)!;
+  if (!isZoneType(type) || Math.max(Math.abs(door.x - at.x), Math.abs(door.y - at.y)) > 1) return 0;
+  for (let y = door.y - 1; y <= door.y + 1; y++) {
+    for (let x = door.x - 1; x <= door.x + 1; x++) if ((x !== at.x || y !== at.y) && map.getTile(x, y)?.type === type) return 0;
+  }
+  return ZONE_KIND_GAIN;
+}
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));

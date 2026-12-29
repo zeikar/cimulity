@@ -30,7 +30,7 @@ import type { Building, BuildingType } from '../core/Building';
 import { isHarbour, isLandmark, isPowerPlant } from '../core/StructureMap';
 import { visitorSpending } from '../core/visitors';
 import type { Structure, StructureType } from '../core/StructureMap';
-import { parkRadius } from '../core/LandValueMap';
+import { parkEffect, parkRadius, zoneKindLoss } from '../core/LandValueMap';
 import { centralStations } from '../core/downtown';
 import { hasShips, seaLanes, workingHarbours } from '../core/harbour';
 import { railLines, railNetworks } from '../core/railway';
@@ -45,9 +45,10 @@ import { isBuildingWatered } from '../core/WaterMap';
 import { SERVICE_COVERAGE_THRESHOLD_RAW } from '../core/ServiceCoverageMap';
 import { buildingCapacity } from '../core/buildingCapacity';
 import { contains, lotBboxOf } from '../core/buildingFootprint';
-import { touchesRoad } from '../core/roadGraph';
+import { ORTHOGONAL, touchesRoad } from '../core/roadGraph';
 import { landAllowance, type LandAllowance } from '../core/landAllowance';
 import { classifyEmptyZoneSpawnBlock, lotWidthAlongFrontage } from '../core/zoneGrowth';
+import { canStand, structureFootprint } from '../tools/ToolActions';
 
 export interface TileBuildingInfo {
   readonly type: BuildingType;
@@ -71,6 +72,15 @@ export interface TileBuildingInfo {
   readonly joins: boolean;
   /** A shop fits right beside its street corner, on ground that at most the garden of a neighbour covers. */
   readonly roomForShop: boolean;
+  /** Null where no park can stand right beside its door. */
+  readonly parkBeside: {
+    /** Land value that it adds, at the worst of the places there. */
+    readonly gain: number;
+    /** Every place there is the garden of a building. */
+    readonly onYard: boolean;
+  } | null;
+  /** Tiles by road from its door to the nearest free place for a service; null where none is in reach of one. */
+  readonly serviceSite: number | null;
   /** Why it does not take its next growth step, first reason first; empty when nothing is in the way. */
   readonly blockers: readonly GrowthBlocker[];
 }
@@ -134,6 +144,8 @@ export interface TileInfo {
   readonly amenityGain: number;
   /** How far every park of the city reaches now. */
   readonly parkRadius: number;
+  /** Tiles of road at which the cover of a service falls to 0 now. */
+  readonly serviceRange: number;
   /** Congestion of this road tile in [0, 1]; 0 off the road. */
   readonly traffic: number;
   readonly ground: 'flat' | 'slope' | 'water';
@@ -220,6 +232,39 @@ function hasRoomForShop(world: World, building: Building): boolean {
   }));
 }
 
+/** Beside any tile of its side at the street: nobody can know that the first one counts as the door. */
+function parkBeside(world: World, building: Building): TileBuildingInfo['parkBeside'] {
+  const { structureRect: { x, y, w, h }, frontage } = building;
+  const map = world.getMap(), door = doorOf(building), radius = parkRadius(world.getStructureMap().iterStructures());
+  const [right, bottom] = frontage === 'N' || frontage === 'S' ? [x + w - 1, door.y] : [door.x, y + h - 1];
+  const gains: number[] = [];
+  let onYard = true;
+  for (let ty = door.y - 1; ty <= bottom + 1; ty++) for (let tx = door.x - 1; tx <= right + 1; tx++) {
+    const at = { x: tx, y: ty };
+    if (!canStand(world, 'park', at)) continue;
+    gains.push(parkEffect(Math.max(Math.abs(tx - door.x), Math.abs(ty - door.y)), radius) - world.getLandValue().getAmenityGain(door.x, door.y) - zoneKindLoss(map, door, at));
+    onYard &&= map.getBuildings().getBuildingAt(tx, ty) !== null;
+  }
+  return gains.length === 0 ? null : { gain: Math.min(...gains), onYard };
+}
+
+/** Along the same roads as the cover. Of the four services any will do: all take the same land. */
+function serviceSite(world: World, building: Building): number | null {
+  const map = world.getMap(), type = 'hospital', seen = new Set<number>();
+  const roadsBeside = (cells: TileCoord[]) => cells.flatMap(({ x, y }) => ORTHOGONAL.map(({ dx, dy }) => ({ x: x + dx, y: y + dy }))).filter(({ x, y }) => {
+    const key = y * map.getWidth() + x;
+    return map.getTile(x, y)?.type === TileType.ROAD && !seen.has(key) && seen.add(key);
+  });
+  // Every place that covers a tile beside the road; those that cover the road itself are refused.
+  const hasPlace = ({ x, y }: TileCoord) => ORTHOGONAL.some(({ dx, dy }) => structureFootprint({ x: x + dx - 1, y: y + dy - 1 }, type).some((at) => canStand(world, type, at)));
+  let roads = roadsBeside([doorOf(building)]);
+  for (let way = 0; way < world.serviceRange() && roads.length > 0; way++) {
+    if (roads.some(hasPlace)) return way;
+    roads = roadsBeside(roads);
+  }
+  return null;
+}
+
 /**
  * Building readout. Pulled out of the return-object ternary because `lot`
  * (lotBboxOf(building.footprint)) is shared by two fields (land,
@@ -243,6 +288,8 @@ function buildingInfo(world: World, building: Building, powered: boolean): TileB
     largest: Math.min(building.structureRect.w, building.structureRect.h) >= JOINED_MAX_TILES,
     joins: isGrownToJoin(building),
     roomForShop: hasRoomForShop(world, building),
+    parkBeside: parkBeside(world, building),
+    serviceSite: serviceSite(world, building),
     blockers: growthBlockers(world, building),
   };
 }
@@ -368,6 +415,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     waterGain: world.getLandValue().getWaterGain(gradedCoord.x, gradedCoord.y),
     amenityGain: world.getLandValue().getAmenityGain(gradedCoord.x, gradedCoord.y),
     parkRadius: parkRadius(world.getStructureMap().iterStructures()),
+    serviceRange: world.serviceRange(),
     traffic: world.getTrafficMap().getCongestionNormalized(coord.x, coord.y),
     ground: world.isWater(coord.x, coord.y) ? 'water' : isFlat(world, coord, coord) ? 'flat' : 'slope',
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,

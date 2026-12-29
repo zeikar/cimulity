@@ -381,7 +381,8 @@ describe('stripText', () => {
     it.each<[Tool, number, number, string, string?]>([
       [Tool.POLICE_STATION, 12, 30, 'Police 800, then 160 a month. Buildings need it to grow past level 1. 12 buildings gain.'],
       [Tool.WATER_TOWER, 1, 0, 'Water Tower 800, then 160 a month. Buildings need water to grow past level 1. 1 building gains.'],
-      [Tool.SCHOOL, 0, 30, 'School 800, then 160 a month. All buildings in reach have it already.'],
+      [Tool.SCHOOL, 0, 30, 'School 800, then 160 a month. All in reach have it. Nearer is better for land value.'],
+      [Tool.WATER_TOWER, 0, 30, 'Water Tower 800, then 160 a month. All buildings in reach have it already.'],
       [Tool.HOSPITAL, 0, 0, 'Hospital 800, then 160 a month. Buildings need it to grow past level 1. No building in reach yet.'],
     ])('says of %s how many of those in reach gain: %i, and %i have it', (tool, gain, have, text, touchHint) => {
       expect(over(tool, reach(gain, have), { cost: TOOL_INFO[tool].cost(NEW) })).toEqual({ tone: 'plain', text, touchHint });
@@ -395,7 +396,11 @@ describe('stripText', () => {
   });
 
   it('says it beside the price of the ground and what little is left, in two lines of a phone', () => {
-      expect(over(Tool.FIRE_STATION, reach(0, 9), { cost: 920, groundCost: 120 })?.text).toBe('Fire 920 (120 for the ground), then 160 a month. All buildings in reach have it already.');
+      expect(over(Tool.FIRE_STATION, reach(0, 9), { cost: 920, groundCost: 120 })?.text).toBe('Fire 920 (120 for the ground), then 160 a month. All in reach have it. Nearer is better for land value.');
+      const dear = over(Tool.HOSPITAL, reach(0, 9), { cost: 5600, groundCost: 4800, leaves: 1234 })!.text;
+      expect(dear).toBe('Hospital 5,600 (4,800 for the ground), then 160 a month. This leaves 1,234. All in reach have it.');
+      expect(over(Tool.HOSPITAL, reach(0, 9), { cost: 5600, groundCost: 4800 })!.text.length).toBeLessThanOrEqual(119);
+      expect(over(Tool.HOSPITAL, reach(0, 9), { leaves: 1234 })!.text).toBe('Hospital 800, then 160 a month. This leaves 1,234. All in reach have it. Nearer is better for land value.');
       const longest = over(Tool.WATER_TOWER, reach(0, 9), { cost: 5600, groundCost: 4800, leaves: 1234 });
       expect(longest).toEqual({ tone: 'warn', text: 'Water Tower 5,600 (4,800 for the ground), then 160 a month. This leaves 1,234. All buildings in reach have it already.' });
       expect(longest!.text.length).toBeLessThanOrEqual(119);

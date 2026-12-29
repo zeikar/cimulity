@@ -5,7 +5,7 @@
 
 import { doorOf } from './Building';
 import type { World } from './World';
-import { ZONE_KIND_GAIN, parkEffect, parkRadius } from './LandValueMap';
+import { parkEffect, parkRadius, zoneKindLoss } from './LandValueMap';
 import { growthBlockers, landValueForNextStep } from './growthBlockers';
 import { isShort, powerUse } from './powerPlants';
 import { isZoneType } from './Tile';
@@ -62,19 +62,11 @@ export function landHeld(world: World, canBuild: (at: TileCoord) => boolean): La
       for (let tx = Math.max(0, x - reach); tx <= Math.min(w - 1, x + reach); tx++) helped[ty * w + tx]++;
     }
   }
-  /** On zoned land a park can take the last tile of its kind from beside a door. */
   const helps = (at: TileCoord): number => {
-    const { type } = map.getTile(at.x, at.y)!;
-    if (!isZoneType(type)) return helped[at.y * w + at.x];
-    const isLast = (door: TileCoord) => {
-      for (let y = door.y - 1; y <= door.y + 1; y++) {
-        for (let x = door.x - 1; x <= door.x + 1; x++) if ((x !== at.x || y !== at.y) && map.getTile(x, y)?.type === type) return false;
-      }
-      return true;
-    };
+    if (!isZoneType(map.getTile(at.x, at.y)!.type)) return helped[at.y * w + at.x];
     return waiting.filter((door) => {
       const distance = Math.max(Math.abs(door.x - at.x), Math.abs(door.y - at.y));
-      return distance <= door.reach && (distance > 1 || !isLast(door) || door.isEnough(distance, ZONE_KIND_GAIN));
+      return distance <= door.reach && door.isEnough(distance, zoneKindLoss(map, door, at));
     }).length;
   };
   const isZoned = (i: number) => Number(isZoneType(map.getTile(i % w, Math.floor(i / w))!.type));

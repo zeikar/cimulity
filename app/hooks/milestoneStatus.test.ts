@@ -96,6 +96,10 @@ describe('milestoneStatus', () => {
     const low = { need: 372, supply: 400 }, short = { need: 1480, supply: 1200 };
     expect(status(900, CITY, { power: { need: 360, supply: 400 } }).notice).toBeNull();
     expect(status(900, CITY, { power: low }).notice).toEqual({ tone: 'warn', text: 'Power is running low: 372 of 400 MW in use. Build another plant by a road soon.' });
+    // Where another coal plant lasts a day.
+    const last = (milestone: number, money: number) => status(20_000, milestone, { power: { need: 1900, supply: 2000 }, money }).notice?.text;
+    expect(last(MEGACITY, 400_000)).toBe('Power is running low: 1,900 of 2,000 MW in use. A Fusion Plant makes 10,000.');
+    for (const text of [last(MEGACITY, 399_999), last(METROPOLIS, 400_000)]) expect(text).toBe('Power is running low: 1,900 of 2,000 MW in use. Build another plant by a road soon.');
     expect(status(900, CITY, { power: low, laborWarning: 'jobs', offRoad: ['police_station'] }).notice?.text).toMatch(/^Power is running low/);
     expect(status(900, CITY, { power: low, laborWarning: 'jobs', missingForGrowth: ['fire_station'] }).notice?.text).toBe('Buildings cannot grow without: Fire.');
     expect(status(900, CITY, { power: low, budgetWarning: 'money' }).notice?.text).toBe('money');

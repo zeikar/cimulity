@@ -385,6 +385,8 @@ describe('inspectTile', () => {
       largest: false,
       joins: true,
       roomForShop: true,
+      parkBeside: null,
+      serviceSite: null,
       blockers: ['full'],
     });
     expect(info!.structure).toBeNull();
@@ -428,6 +430,70 @@ describe('inspectTile', () => {
     world.getRails().set(7, 4, false);
     world.getTerrain().unsafeSetVertexHeight(8, 4, 2);
     expect(hasRoom(6)).toBe(false);
+  });
+
+  it('counts what a park beside the door adds at the worst place there that can take one', () => {
+    const world = new World(16, 10, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 6 }, { x: 15, y: 6 }, world);
+    const home = (x: number, w: number) => {
+      const footprint = [...Array(w * 2).keys()].map((i) => ({ x: x + (i % w), y: 4 + Math.floor(i / w) }));
+      for (const c of footprint) world.getMap().setTile(c.x, c.y, createTile(c.x, c.y, TileType.ZONE_RESIDENTIAL));
+      world.getMap().getBuildings().addBuilding({ type: 'residential', footprint, anchor: { x, y: 4 }, level: 3, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 5, w, h: 1 } });
+    };
+    const beside = (x: number) => inspectTile(world, { x, y: 5 })!.building!.parkBeside;
+    const adds = (x: number) => beside(x)!.gain;
+    home(4, 1);
+    home(8, 2);
+    expect(beside(4), 'before parks unlock').toBeNull();
+    world.setMilestone(2);
+    expect(adds(4)).toBeCloseTo(0.2);
+    // At its far end it stands two tiles from the corner where land value counts.
+    expect(adds(8)).toBeCloseTo(0.15);
+    // It could take the last shop land beside the door.
+    home(13, 1);
+    expect(adds(13)).toBeCloseTo(0.2);
+    world.getMap().setTile(12, 5, createTile(12, 5, TileType.ZONE_COMMERCIAL));
+    expect(adds(13)).toBeCloseTo(0.2 - 0.1 / 3);
+    // Each promise is kept wherever the park goes: beside it, or on the garden of a home.
+    for (const [x, at] of [[8, { x: 10, y: 5 }], [4, { x: 4, y: 4 }]] as const) {
+      const before = inspectTile(world, { x, y: 5 })!;
+      expect(executeClick(Tool.PARK, at, world).changedTiles).toEqual([at]);
+      expect(inspectTile(world, { x, y: 5 })!.landValue).toBeCloseTo(before.landValue + before.building!.parkBeside!.gain);
+    }
+    expect(adds(4)).toBeCloseTo(0);
+  });
+
+  it('says whether a park beside the door would have to take a yard', () => {
+    const world = new World(9, 4, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 3 }, { x: 8, y: 3 }, world);
+    world.setMilestone(2);
+    for (const x of [3, 4, 5]) {
+      const footprint = [{ x, y: 1 }, { x, y: 2 }];
+      for (const c of footprint) world.getMap().setTile(c.x, c.y, createTile(c.x, c.y, TileType.ZONE_RESIDENTIAL));
+      world.getMap().getBuildings().addBuilding({ type: 'residential', footprint, anchor: footprint[0], level: 3, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 2, w: 1, h: 1 } });
+    }
+    expect([3, 4, 5].map((x) => inspectTile(world, { x, y: 2 })!.building!.parkBeside!.onYard)).toEqual([false, true, false]);
+  });
+
+  it('counts the tiles by road to the nearest place where a service can stand, as far as its cover', () => {
+    const world = new World(40, 5, { regenerate: false });
+    executeDrag(Tool.ROAD, { x: 0, y: 2 }, { x: 39, y: 2 }, world);
+    world.setMilestone(2);
+    // Zones take all the land, so nothing stands free.
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 0 }, { x: 39, y: 1 }, world);
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 0, y: 3 }, { x: 39, y: 4 }, world);
+    world.getMap().getBuildings().addBuilding({ type: 'residential', footprint: [{ x: 4, y: 1 }], anchor: { x: 4, y: 1 }, level: 3, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x: 4, y: 1, w: 1, h: 1 } });
+    const site = () => inspectTile(world, { x: 4, y: 1 })!.building!.serviceSite;
+    expect(site()).toBeNull();
+    executeDrag(Tool.BULLDOZE, { x: 28, y: 3 }, { x: 29, y: 4 }, world);
+    expect(site(), 'where the cover has faded to nothing').toBeNull();
+    executeDrag(Tool.BULLDOZE, { x: 14, y: 3 }, { x: 14, y: 4 }, world);
+    expect(site(), 'too narrow').toBeNull();
+    executeDrag(Tool.BULLDOZE, { x: 15, y: 3 }, { x: 15, y: 4 }, world);
+    expect(site()).toBe(10);
+    // As its cover says once it stands there.
+    expect(executeClick(Tool.HOSPITAL, { x: 14, y: 3 }, world).changedTiles).toHaveLength(4);
+    expect(inspectTile(world, { x: 4, y: 1 })!.hospitalCoverage).toBeCloseTo(1 - 10 / world.serviceRange(), 2);
   });
 
   it('says of a bus stop how many others it is joined to, whether two of them are far enough apart for a bus, and who uses it', () => {
