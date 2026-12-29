@@ -21,6 +21,9 @@ export const QUARTERS = 4;
 /** What a shop can be instead of one more office with a shop below it. */
 export type Trade = 'cinema' | 'hotel' | 'store' | 'bank';
 
+/** What a small house can have of its own. */
+export type Charm = 'turret' | 'timber' | 'boat' | 'winterGarden' | 'ivy' | 'bakery';
+
 export type ZoneLook = {
   type: BuildingType;
   level: number;
@@ -34,6 +37,8 @@ export type ZoneLook = {
   variant: number;
   /** Only of shops that `canHaveTrade`. */
   trade?: Trade;
+  /** Only of homes that `canHaveCharm`. */
+  charm?: Charm;
   /** The way the street runs in the picture. Only of homes that turn their gables to it, and of shops that have their court there. */
   street?: Axis;
   /** Only of Medium shops: one tile wide along its street, where fewer floors are allowed. */
@@ -97,6 +102,19 @@ export function tradeAt(x: number, y: number): Trade | undefined {
 
 /** A kiosk is too small for one, and a skyscraper has a form of its own. */
 export const canHaveTrade = ({ type, level, density }: Pick<ZoneLook, 'type' | 'level' | 'density'>): boolean => type === 'commercial' && level > 1 && density < 2;
+
+const CHARMS: readonly (Charm | undefined)[] = ['turret', undefined, 'bakery', undefined, 'timber', undefined, 'boat', undefined, 'winterGarden', undefined, 'ivy', undefined, undefined];
+
+/** The same for small houses: about one in eight has something of its own, and never two alike side by side. */
+export function charmAt(x: number, y: number): Charm | undefined {
+  const [i, j] = [x >> 1, y >> 1];
+  if (Math.floor(hash01(i, j, 61) * 4) !== (x & 1) + 2 * (y & 1)) return undefined;
+  return CHARMS[restOf(i + 5 * j, CHARMS.length)];
+}
+
+/** On one tile, from the level at which a house is large enough for one until it becomes a block of flats. */
+export const canHaveCharm = ({ type, level, density, w, h }: Pick<ZoneLook, 'type' | 'level' | 'density' | 'w' | 'h'>): boolean =>
+  type === 'residential' && density === 0 && (level === 3 || level === 4) && w * h === 1;
 
 /** Tiles between the middles of two neighbourhoods. */
 const QUARTER_SIZE = 12;

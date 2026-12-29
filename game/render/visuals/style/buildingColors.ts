@@ -41,6 +41,14 @@ export const HOME_TOWER_WALLS = [
 /** Balconies and roof edges of flats: cream, and peach on brick, where cream would flash. */
 export const BALCONY = { onPale: 0xfdedcb, onBrick: 0xf5d2b0 } as const;
 export const HOME_DOORS = [0xa8674a, 0x5c9a86, 0xcf5f52, 0x5f7fae] as const;
+/** Half-timbered: the beams and the plaster between them. */
+export const TIMBER = { beam: 0x8a5a41, plaster: 0xfdf3da } as const;
+/** On a flat roof: hull, the strip along its edge, the wood inside and the seats. */
+export const ROWING_BOAT = { hull: 0xe0574a, strake: 0xfdf5e2, wood: 0xd9a066, seat: 0xf4dcae } as const;
+/** Panes of a winter garden, and what grows behind them: too pale to take the colour of a season. */
+export const CONSERVATORY = { pane: 0xa9dbe0, roof: 0xd3f0f0, plant: 0x7fae96 } as const;
+/** A pretzel, and the stripes of the awning. */
+export const BAKERY = { crust: 0xc77a34, stripe: 0xe08a4a } as const;
 export const HOME_CHIMNEY = [0xc98a6e, 0x8c6458] as const;
 export const HOME_PLINTH = 0xc9a283;
 

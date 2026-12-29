@@ -141,7 +141,7 @@ const DICE = {
     'core/terrainGenerator', 'core/valueNoise',
     // Dust on a building site is gone within a second.
     ...['Downfall', 'Rings', 'birds', 'boatTrips', 'carTraffic', 'chimneySmoke', 'construction', 'feast', 'footTraffic', 'shipShape', 'walkerShape'].map((name) => `render/life/${name}`),
-    ...['balcony', 'buildingKit', 'coalPlants', 'drawCentralStation', 'faceTexture', 'harbourBuilding', 'homeTowers', 'offices', 'recipeParts', 'seasonPictures', 'shopTrades', 'skyscrapers', 'skyscrapersGiant', 'skyscrapersLarge', 'towerParts'].map((name) => `render/visuals/polygon/${name}`),
+    ...['balcony', 'buildingKit', 'coalPlants', 'drawCentralStation', 'faceTexture', 'harbourBuilding', 'homeCharms', 'homeTowers', 'offices', 'recipeParts', 'seasonPictures', 'shopTrades', 'skyscrapers', 'skyscrapersGiant', 'skyscrapersLarge', 'towerParts'].map((name) => `render/visuals/polygon/${name}`),
   ],
 };
 

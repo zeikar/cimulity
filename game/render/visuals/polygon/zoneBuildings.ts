@@ -11,7 +11,7 @@ import { tradeShop } from './shopTrades';
 import { skyscraper } from './skyscrapers';
 import { WILD } from '../style/yardColors';
 import { NOT_TURNED, type Turn } from '../../turn';
-import { canHaveTrade, formAt, lamplightOf, lookVariant, quarterAt, tradeAt, type ZoneLook } from './zoneLooks';
+import { canHaveCharm, canHaveTrade, charmAt, formAt, lamplightOf, lookVariant, quarterAt, tradeAt, type ZoneLook } from './zoneLooks';
 
 export * from './zoneLooks';
 
@@ -24,7 +24,7 @@ export function zoneLookOf(b: { id: number; type: BuildingType; level: number; d
   const turn = b.turn ?? NOT_TURNED;
   const corner = turn.place(doorOf({ structureRect: turn.coreRect(b.structureRect), frontage: b.frontage }));
   const { w, h } = b.structureRect;
-  const look: Omit<ZoneLook, 'condition'> = { type: b.type, level: b.level, density: b.density, w, h, form: b.form ?? formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id), trade: canHaveTrade(b) ? tradeAt(corner.x, corner.y) : undefined };
+  const look: Omit<ZoneLook, 'condition'> = { type: b.type, level: b.level, density: b.density, w, h, form: b.form ?? formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id), trade: canHaveTrade(b) ? tradeAt(corner.x, corner.y) : undefined, charm: canHaveCharm({ ...b, w, h }) ? charmAt(corner.x, corner.y) : undefined };
   const alongX = (b.frontage === 'N' || b.frontage === 'S') === (turn.direction % 2 === 0);
   if (b.type === 'commercial' && b.density === 1) look.slim = (alongX ? w : h) === 1;
   // Or it would have a second drawing just like the first from every other side.
@@ -32,8 +32,8 @@ export function zoneLookOf(b: { id: number; type: BuildingType; level: number; d
   return { ...look, street: alongX ? 'x' : 'y' };
 }
 
-export const lookKey = ({ type, level, density, w, h, form, quarter, variant, trade, street, slim }: Omit<ZoneLook, 'condition'>): string =>
-  `${type}:${level}:${density}:${w}x${h}:${form}:${quarter}:${variant}:${trade ?? ''}:${street ?? ''}:${slim ? 'slim' : ''}`;
+export const lookKey = ({ type, level, density, w, h, form, quarter, variant, trade, charm, street, slim }: Omit<ZoneLook, 'condition'>): string =>
+  `${type}:${level}:${density}:${w}x${h}:${form}:${quarter}:${variant}:${trade ?? charm ?? ''}:${street ?? ''}:${slim ? 'slim' : ''}`;
 
 export function drawZoneBuilding(look: ZoneLook): BuildingKit {
   const k = new BuildingKit(look.condition, look.variant);

@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BuildingType } from '@/game/core/Building';
 import { landAllowance } from '@/game/core/landAllowance';
 import { MAX_BUILDING_LIFT_PX } from '@/game/render/viewportCulling';
-import { BINS, CLAY, COPPER, CROWN_LIGHT, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, OFFICE_GLASSES, SHIP_HULL, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, WHEAT } from '../style/buildingColors';
-import { LAMPLIGHTS } from '../style/daylight';
+import { BAKERY, BINS, CLAY, CONSERVATORY, COPPER, CROWN_LIGHT, DECK, GLASSES, HOME_DOORS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, KETTLE, LANDMARK, LOADING_DOOR, LOG, NO_POWER_GLASS, OFFICE_GLASSES, ROWING_BOAT, SHIP_HULL, SHOP_ROOFS, SHOP_WALLS, SHUTTER, SIGNS, SOLAR, STACKS, TIMBER, WHEAT } from '../style/buildingColors';
+import { LAMPLIGHTS, isLeafy } from '../style/daylight';
 import { LOOKS } from '../style/seasons';
-import { CREAM, LEAF, METAL_DARK, POOL, WHITE } from '../style/sharedColors';
+import { CREAM, LEAF, LEAF_2, METAL_DARK, POOL, WHITE } from '../style/sharedColors';
 import { LIGHT, SHADOW_COLOR, glassInShade, inGroundShadow, inShade } from '../style/tone';
 import { TERRACE, WILD } from '../style/yardColors';
 import { NOT_TURNED, Turn } from '../../turn';
@@ -15,27 +15,32 @@ import { massingBoxFaces, type Point } from './massingGeometry';
 import { isPainted } from './homes';
 import { WAY } from './roadDrawing';
 import {
-  FORMS, HOME_TOWER_PX, LARGE_FORMS, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, SLIM_SHOP_PX, TOP_PX, drawZoneBuilding, formAt, lamplightOf, lookKey, lookVariant, quarterAt, canHaveTrade, silhouetteTopPx, skyscraperClass, topRange, tradeAt, zoneLookOf, type Trade, type ZoneLook,
+  FORMS, HOME_TOWER_PX, LARGE_FORMS, LOOK_VARIANTS, QUARTERS, SKYSCRAPER_PX, SLIM_SHOP_PX, TOP_PX, drawZoneBuilding, formAt, lamplightOf, lookKey, lookVariant, quarterAt, canHaveCharm, canHaveTrade, charmAt, silhouetteTopPx, skyscraperClass, topRange, tradeAt, zoneLookOf, type Charm, type Trade, type ZoneLook,
 } from './zoneBuildings';
 
 const TYPES: BuildingType[] = ['residential', 'commercial', 'industrial'];
 const TRADES: Trade[] = ['cinema', 'hotel', 'store', 'bank'];
-/** Every use, and every trade that a shop can have. */
-const KINDS: Pick<ZoneLook, 'type' | 'trade'>[] = [...TYPES.map((type) => ({ type })), ...TRADES.map((trade) => ({ type: 'commercial' as const, trade }))];
+const CHARMS: Charm[] = ['turret', 'timber', 'boat', 'winterGarden', 'ivy', 'bakery'];
+/** Every use, every trade that a shop can have, and all that a small house can have of its own. */
+const KINDS: Pick<ZoneLook, 'type' | 'trade' | 'charm'>[] = [...TYPES.map((type) => ({ type })), ...TRADES.map((trade) => ({ type: 'commercial' as const, trade })), ...CHARMS.map((charm) => ({ type: 'residential' as const, charm }))];
 const CONDITIONS: Condition[] = ['normal', 'unpowered', 'derelict'];
 const numbers = (n: number) => Array.from({ length: n }, (_, i) => i);
-const look = (l: Partial<ZoneLook>): ZoneLook =>
-  ({ type: 'residential', level: 5, density: 0, w: 1, h: 1, form: 0, quarter: 0, variant: 0, condition: 'normal', ...l });
+const look = (l: Partial<ZoneLook>): ZoneLook => {
+  const all = { type: 'residential' as const, level: 5, density: 0 as const, w: 1, h: 1, form: 0, quarter: 0, variant: 0, condition: 'normal' as const, ...l };
+  return canHaveCharm(all) ? all : { ...all, charm: undefined };
+};
 const draw = (l: Partial<ZoneLook>) => drawZoneBuilding(look(l));
 /** Every state that a building can be in. */
 const STATES = [...[1, 2, 3, 4, 5].map((level) => ({ level, density: 0 as const })), { level: 5, density: 1 as const }, { level: 5, density: 2 as const }];
-const statesOf = ({ type, trade }: Pick<ZoneLook, 'type' | 'trade'>) => STATES.filter((state) => !trade || canHaveTrade({ type, ...state }));
+const statesOf = ({ type, trade, charm }: Pick<ZoneLook, 'type' | 'trade' | 'charm'>) => STATES.filter((state) => (!trade || canHaveTrade({ type, ...state })) && (!charm || canHaveCharm({ type, ...state, w: 1, h: 1 })));
+const nameOf = ({ type, trade, charm }: Pick<ZoneLook, 'type' | 'trade' | 'charm'>) => trade ?? charm ?? type;
 
-/** The quarters in which homes of this state are drawn in a way of their own: painted houses at the harbour, along either street, and dormers in the garden quarter. */
-const placesOf = (level: number, density: 0 | 1 | 2, form: number): Pick<ZoneLook, 'quarter' | 'street'>[] => [
+/** Where homes of this state are drawn in a way of their own: painted houses at the harbour, along either street, dormers in the garden quarter, and on one tile those with something of their own. */
+const placesOf = (level: number, density: 0 | 1 | 2, form: number): Pick<ZoneLook, 'quarter' | 'street' | 'charm'>[] => [
   { quarter: 0 },
   ...(level > 3 && density < 2 && (form === 0 || form === 3) ? [{ quarter: 1 }] : []),
   ...(isPainted({ type: 'residential', level, density, quarter: 3, form }) ? [{ quarter: 3, street: 'x' as const }, { quarter: 3, street: 'y' as const }] : []),
+  ...(canHaveCharm({ type: 'residential', level, density, w: 1, h: 1 }) ? CHARMS.map((charm) => ({ quarter: 0, charm })) : []),
 ];
 
 /** The ways the street of a building can run in the picture. Most shops look different along each. */
@@ -69,7 +74,8 @@ describe('the windows of all buildings', () => {
       if (u0 + aside < 0 || u1 - aside > 1) over.add(`${name}: ${(u0 + aside).toFixed(2)} to ${(u1 - aside).toFixed(2)}`);
     });
     for (const kind of KINDS) for (const { level, density } of statesOf(kind)) for (const w of [1, 2, 3]) for (const h of [1, 2, 3]) for (let form = 0; form < FORMS; form++) {
-      name = `${kind.trade ?? kind.type} L${level}D${density} ${w}x${h} form ${form}`;
+      if (kind.charm && w * h > 1) continue;
+      name = `${nameOf(kind)} L${level}D${density} ${w}x${h} form ${form}`;
       draw({ ...kind, level, density, w, h, form });
     }
     expect(draws).toHaveBeenCalled();
@@ -86,11 +92,12 @@ describe('the doors of homes', () => {
     const wrong: string[] = [];
     for (const { level, density } of STATES) for (let form = 0; form < FORMS; form++) for (const place of placesOf(level, density, form)) for (let variant = 0; variant < 12; variant++) {
       for (const [w, h] of [1, 2, 3, 4].flatMap((a) => [1, 2, 3, 4].map((b) => [a, b]))) {
+        if (place.charm && w * h > 1) continue;
         // High homes on more than one tile have a street without a hedge, see frontAt, and only fully grown homes merge to two tiles each way.
         if ((density === 2 && w * h > 1) || (level < 5 && Math.min(w, h) > 1)) continue;
         for (const side of ['SW', 'SE'] as const) {
           const doors = doorsOf(look({ level, density, form, ...place, variant, w, h }), side);
-          const label = `L${level}D${density} quarter ${place.quarter} ${place.street ?? ''} form ${form} v${variant} ${w}x${h} ${side}`;
+          const label = `L${level}D${density} quarter ${place.quarter} ${place.street ?? place.charm ?? ''} form ${form} v${variant} ${w}x${h} ${side}`;
           if (doors.length === 0) wrong.push(`${label}: none`);
           for (const [a, b] of doors) {
             const tile = Math.floor((a + b) / 2);
@@ -107,6 +114,7 @@ describe('the doors of homes', () => {
     const hidden: string[] = [];
     for (const { level, density } of STATES) for (const form of numbers(FORMS)) for (const place of placesOf(level, density, form)) for (const variant of numbers(LOOK_VARIANTS)) {
       for (const w of [1, 2, 3, 4]) for (const h of [1, 2, 3, 4]) for (const side of ['SW', 'SE'] as const) {
+        if (place.charm && w * h > 1) continue;
         if (level < 5 && Math.min(w, h) > 1) continue;
         const shapes = draw({ level, density, form, ...place, variant, w, h }).shapes.filter(({ front }) => !front || front.includes(side));
         const seen = shapes.map((door, i) => {
@@ -117,7 +125,7 @@ describe('the doors of homes', () => {
           const later = shapes.slice(i + 1).filter((shape) => shape.line === undefined && !shape.alpha && !isDoor(shape, side));
           return spots.filter((spot) => !later.some(({ points }) => contains(points, spot))).length / spots.length;
         });
-        if (Math.max(...seen) < 1 / 3) hidden.push(`L${level}D${density} quarter ${place.quarter} ${place.street ?? ''} form ${form} v${variant} ${w}x${h} ${side}: ${Math.max(...seen).toFixed(2)}`);
+        if (Math.max(...seen) < 1 / 3) hidden.push(`L${level}D${density} quarter ${place.quarter} ${place.street ?? place.charm ?? ''} form ${form} v${variant} ${w}x${h} ${side}: ${Math.max(...seen).toFixed(2)}`);
       }
     }
     expect(hidden).toEqual([]);
@@ -304,6 +312,7 @@ describe('snow on the roofs of shops', () => {
 describe('the back of homes', () => {
   it('has a door of glass in the place of every front door, which covers it at a street', () => {
     for (const state of STATES) for (const form of numbers(FORMS)) for (const place of placesOf(state.level, state.density, form)) for (const variant of [0, 5, 11]) for (const [w, h] of [[1, 1], [2, 1], [1, 3], [2, 2]]) {
+      if (place.charm && w * h > 1) continue;
       const { shapes } = draw({ ...state, form, ...place, variant, w, h });
       for (const [side, light] of [['SW', LIGHT.left], ['SE', LIGHT.right]] as const) {
         const frames = shapes.filter(({ front, color }) => !front && color === inShade(CREAM, light)).map(({ points }) => JSON.stringify(points));
@@ -315,6 +324,7 @@ describe('the back of homes', () => {
   it('has slabs before its doors, and none of them shines in the shadow of its own home, which lies below them', () => {
     const middle = (points: Point[], key: 'x' | 'y') => points.reduce((sum, point) => sum + point[key], 0) / points.length;
     for (const state of STATES) for (const form of numbers(FORMS)) for (const place of placesOf(state.level, state.density, form)) for (const variant of [0, 5]) for (const [w, h] of [[1, 1], [2, 1], [1, 2], [2, 2]]) {
+      if (place.charm && w * h > 1) continue;
       if ((state.density === 2 && w * h > 1) || (state.level < 5 && w * h > 2)) continue;
       const { shapes, masses } = draw({ ...state, form, ...place, variant, w, h });
       const name = `${JSON.stringify(state)} form ${form} v${variant} ${w}x${h}`;
@@ -395,6 +405,26 @@ describe('where a look comes from', () => {
     expect(lookKey(at({}))).not.toBe(lookKey({ ...at({}), trade: undefined }));
   });
 
+  it('about one small house in eight has something of its own, each of the six occurs, and two of a kind are never close', () => {
+    const places = numbers(4096).flatMap((i) => { const at = { x: (i % 64) - 32, y: (i >> 6) - 32 }; const charm = charmAt(at.x, at.y); return charm ? [{ ...at, charm }] : []; });
+    expect(places.length / 4096).toBeGreaterThan(0.1);
+    expect(places.length / 4096).toBeLessThan(0.15);
+    for (const charm of CHARMS) expect(places.filter((place) => place.charm === charm).length, charm).toBeGreaterThan(4096 * 0.012);
+    const close = places.filter((a, i) => places.some((b, j) => i !== j && a.charm === b.charm && Math.hypot(a.x - b.x, a.y - b.y) < 5));
+    expect(close).toEqual([]);
+  });
+
+  it('a house keeps what its place gives it from level 3 to 4 and from every side, and nothing else has any of it', () => {
+    const { x, y } = numbers(64).map((i) => ({ x: i, y: 9 })).find((at) => charmAt(at.x, at.y))!;
+    const at = (more: { type?: BuildingType; level?: number; density?: 0 | 1 | 2 }, turn = NOT_TURNED, w = 1) =>
+      zoneLookOf({ id: 7, type: 'residential', level: 4, density: 0, frontage: 'S', structureRect: turn.rect({ x, y, w, h: 1 }), turn, ...more });
+    const own = charmAt(x, y);
+    expect(STATES.map((state) => at(state).charm)).toEqual([undefined, undefined, own, own, undefined, undefined, undefined]);
+    for (const direction of [0, 1, 2, 3] as const) expect(lookKey(at({}, new Turn(direction, 64, 64)))).toBe(lookKey(at({})));
+    expect([at({ type: 'commercial' }).charm, at({ type: 'industrial' }).charm, at({}, NOT_TURNED, 2).charm]).toEqual([undefined, undefined, undefined]);
+    expect(lookKey(at({}))).not.toBe(lookKey({ ...at({}), charm: undefined }));
+  });
+
   it('a shop knows the way of its street in the picture only if its drawing depends on it: any other has one drawing for every side', () => {
     const shop = { type: 'commercial' as const, structureRect: { x: 5, y: 9, w: 2, h: 2 } };
     const streets = numbers(4096).flatMap((id) => [{ level: 1, density: 0 as const }, { level: 3, density: 0 as const }].map((state) => {
@@ -463,7 +493,7 @@ describe('homes that only one quarter has', () => {
   it('at the harbour gables that look at the street, on every lot and from every side', () => {
     const gable = vi.spyOn(BuildingKit.prototype, 'gable');
     // A place of each painted form.
-    const places = [0, 1, 4].map((form) => numbers(4096).map((i) => ({ x: i % 64, y: i >> 6 })).find(({ x, y }) => quarterAt(x, y) === 3 && formAt(x, y) === form && y > 0 && x > 0)!);
+    const places = [0, 1, 4].map((form) => numbers(4096).map((i) => ({ x: i % 64, y: i >> 6 })).find(({ x, y }) => quarterAt(x, y) === 3 && formAt(x, y) === form && !charmAt(x, y) && y > 0 && x > 0)!);
     for (const { x, y } of places) for (const frontage of ['N', 'S', 'E', 'W'] as const) for (const direction of [0, 1, 2, 3] as const) for (const [w, h] of [[1, 1], [2, 1], [1, 2]]) {
       const turn = new Turn(direction, 64, 64);
       // The street corner is on the tile of the place.
@@ -504,6 +534,31 @@ describe('homes that only one quarter has', () => {
     }
     prop.mockRestore();
     mansard.mockRestore();
+  });
+});
+
+describe('houses with something of their own', () => {
+  const colorsOf = (l: Partial<ZoneLook>, street = 'SW+SE') => new Set(draw({ level: 4, ...l }).shapes.filter(({ front }) => !front || (front as readonly string[]).includes(street)).map(({ color }) => color));
+  const inLights = (color: number) => [color, inShade(color, LIGHT.left)];
+
+  it.each([['timber', TIMBER.beam], ['boat', ROWING_BOAT.hull], ['winterGarden', CONSERVATORY.pane], ['ivy', LEAF.shade], ['bakery', BAKERY.crust]] as const)('%s: shows what names it from every side, in every quarter, and no other house does', (charm, mark) => {
+    for (const quarter of numbers(QUARTERS)) for (const variant of numbers(LOOK_VARIANTS)) for (const street of ['SW', 'SE', 'SW+SE', 'away']) {
+      expect(colorsOf({ charm, quarter, variant }, street).has(mark), `${quarter} ${variant} ${street}`).toBe(true);
+      // Gardens have leaves too.
+      if (charm !== 'ivy') expect(inLights(mark).some((color) => colorsOf({ quarter, variant }, street).has(color))).toBe(false);
+    }
+  });
+
+  it('the bakery has its awning only at a street, and its sign shines at night, but not without power', () => {
+    expect(['SW', 'SE', 'SW+SE', 'away'].map((street) => colorsOf({ charm: 'bakery' }, street).has(BAKERY.stripe) || colorsOf({ charm: 'bakery' }, street).has(inShade(BAKERY.stripe, LIGHT.left)))).toEqual([true, true, true, false]);
+    const shining = (condition: Condition) => draw({ level: 4, charm: 'bakery', condition }).shapes.filter(({ lit }) => lit).length;
+    expect(shining('normal')).toBeGreaterThan(0);
+    expect(shining('unpowered')).toBe(0);
+  });
+
+  it('ivy takes the colours of the seasons, and the plants behind glass do not', () => {
+    for (const color of [LEAF.shade, LEAF.light, LEAF_2.light].flatMap(inLights)) expect(isLeafy(color)).toBe(true);
+    for (const color of inLights(CONSERVATORY.plant)) expect(isLeafy(color)).toBe(false);
   });
 });
 
@@ -565,6 +620,13 @@ describe('height', () => {
     });
   });
 
+  it('a house with something of its own ends as high as its state says', () => {
+    for (const charm of CHARMS) for (const level of [3, 4]) for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) {
+      const home = look({ charm, level, form, variant });
+      expect(drawZoneBuilding(home).top, `${charm} ${level} ${form} ${variant}`).toBeCloseTo(silhouetteTopPx(home));
+    }
+  });
+
   it('neighbours of the same state differ in height', () => {
     for (const type of TYPES) for (const state of STATES) {
       const tops = numbers(FORMS).map((form) => silhouetteTopPx(look({ type, ...state, form })));
@@ -577,7 +639,8 @@ describe('every size, state, form and condition', () => {
   it('stays inside the lot and below the culling limit, and has a drawing of its own', () => {
     const problems = new Set<string>();
     for (const kind of KINDS) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of statesOf(kind)) for (const street of streetsOf(kind)) {
-      const type = kind.trade ?? kind.type;
+      if (kind.charm && w * h > 1) continue;
+      const type = nameOf(kind);
       const outlines = new Set<string>();
       for (const form of numbers(FORMS)) for (const variant of numbers(LOOK_VARIANTS)) {
         const kit = draw({ ...kind, w, h, ...state, form, variant, street, quarter: variant % QUARTERS, condition: CONDITIONS[variant % 3] });
@@ -642,10 +705,11 @@ describe('every size, state, form and condition', () => {
 
   it('a block of flats covers about half of its tiles, a house and a small tower less, and most of the room round flats lies towards the viewer', () => {
     for (const [level, density, most, sizes] of [[4, 0, 0.43, [[1, 1], [2, 1], [1, 3]]], [5, 0, 0.62, [[1, 1], [2, 1], [1, 3], [2, 2]]], [5, 1, 0.62, [[1, 1], [2, 1], [1, 3], [2, 2]]], [5, 2, 0.5, [[1, 1]]]] as const) for (const form of numbers(FORMS)) for (const place of placesOf(level, density, form)) for (const variant of [0, 1]) for (const [w, h] of sizes) {
+      if (place.charm && w * h > 1) continue;
       const { masses } = draw({ level, density, form, ...place, variant, w, h });
       const free = numbers(400 * w * h).map((i) => ({ x: ((i % (20 * w)) + 0.5) / 20, y: (Math.floor(i / (20 * w)) + 0.5) / 20 }))
         .filter(({ x, y }) => !masses.some(({ rect }) => x > rect.x0 && x < rect.x1 && y > rect.y0 && y < rect.y1));
-      const name = `L${level} D${density} quarter ${place.quarter} ${place.street ?? ''} form ${form} v${variant} ${w}x${h}`;
+      const name = `L${level} D${density} quarter ${place.quarter} ${place.street ?? place.charm ?? ''} form ${form} v${variant} ${w}x${h}`;
       const covered = 1 - free.length / (400 * w * h);
       expect(covered, name).toBeGreaterThan(level < 5 ? 0.3 : 0.35);
       expect(covered, name).toBeLessThan(most);
@@ -669,11 +733,12 @@ describe('every size, state, form and condition', () => {
     const problems = new Set<string>();
     const [round, chimney] = (['round', 'chimney'] as const).map((part) => vi.spyOn(BuildingKit.prototype, part));
     for (const kind of KINDS) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) for (const state of statesOf(kind)) {
+      if (kind.charm && w * h > 1) continue;
       for (const form of numbers(FORMS)) for (const variant of [0, 3, 6, 13]) {
         round.mockClear();
         chimney.mockClear();
         const { badge, shapes } = draw({ ...kind, w, h, ...state, form, variant });
-        const name = `${kind.trade ?? kind.type} ${w}x${h} L${state.level} D${state.density} form ${form} look ${variant}`;
+        const name = `${nameOf(kind)} ${w}x${h} L${state.level} D${state.density} form ${form} look ${variant}`;
         const stacks = new BuildingKit('normal', 0);
         // The round parts of offices are houses, and a badge may stand on those.
         for (const args of [...(kind.type === 'industrial' ? round : chimney).mock.calls]) stacks.round(args[0], args[1], args[2], args[3], args[4]);
@@ -724,9 +789,9 @@ describe('factories of five trades', () => {
 });
 
 describe('conditions', () => {
-  it.each(KINDS)('$type $trade: losing power or people changes colours, never the shape', (kind) => {
-    for (const state of kind.trade ? statesOf(kind) : [STATES[4]]) for (const form of numbers(FORMS)) {
-      const [normal, unpowered, derelict] = CONDITIONS.map((condition) => draw({ ...kind, ...state, form, w: 2, condition }));
+  it.each(KINDS)('$type $trade $charm: losing power or people changes colours, never the shape', (kind) => {
+    for (const state of kind.trade || kind.charm ? statesOf(kind) : [STATES[4]]) for (const form of numbers(FORMS)) {
+      const [normal, unpowered, derelict] = CONDITIONS.map((condition) => draw({ ...kind, ...state, form, w: kind.charm ? 1 : 2, condition }));
       const colours = (kit: typeof normal) => kit.shapes.map((s) => s.color).join();
       const byDay = (kit: typeof normal) => kit.shapes.flatMap((s) => (s.lamp === undefined ? [s.points] : []));
       expect(new Set([normal, unpowered, derelict].map(colours)).size).toBe(3);
