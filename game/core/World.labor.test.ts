@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { World } from './World';
 import { POPULATION_PER_TILE_LEVEL } from './growthConstants';
 import { TileType, createTile } from './Tile';
@@ -304,6 +304,20 @@ describe('World demand-feedback integration', () => {
 
     // The only changed input is labor reachability; the drop proves the force-refresh fired.
     expect(severedResidential).toBeLessThan(connectedResidential);
+  });
+
+  it('the panels, which ask for the traffic and the demand after a change, have labor counted once', () => {
+    const world = makeConnectedFixture();
+    world.markLaborDirty();
+    const count = vi.spyOn(world, 'recomputeLabor');
+    world.getTrafficMap();
+    const demand = world.getDemand();
+    expect(count).toHaveBeenCalledTimes(1);
+
+    // Marked again, it is counted again, also with the traffic as it was.
+    world.markDemandDirty();
+    expect(world.getDemand()).toEqual(demand);
+    expect(count).toHaveBeenCalledTimes(2);
   });
 
   it('empty-city bootstrap through World', () => {

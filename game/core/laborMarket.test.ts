@@ -235,6 +235,24 @@ describe('computeLaborMarket — no-road-access commercial', () => {
 });
 
 describe('computeLaborMarket — no reachable job', () => {
+  it('homes after the one that found all jobs taken find none either, but those on other roads do', () => {
+    const w = 12;
+    // Three levels of jobs for eight of workers on the upper road, five for four on the lower one.
+    const map = makeMap(w, 10, [...roadRow(1, 0, 9), ...roadRow(5, 0, 9)]);
+    const bm = new BuildingMap(w, 10);
+    for (const x of [1, 3, 5, 7]) addBuilding(bm, x, 0, 'residential', 'S', { level: 2 });
+    addBuilding(bm, 9, 0, 'commercial', 'S', { level: 3 });
+    for (const x of [1, 3]) addBuilding(bm, x, 4, 'residential', 'S', { level: 2 });
+    addBuilding(bm, 9, 4, 'commercial', 'S', { level: 5 });
+
+    const r = computeLaborMarket(map, new StructureMap(w, 10), bm);
+    expect(r.flows.map(({ originNode, count }) => [originNode, count / POPULATION_PER_TILE_LEVEL])).toEqual([
+      [idxOf(w, 1, 1), 2], [idxOf(w, 3, 1), 1], [idxOf(w, 1, 5), 2], [idxOf(w, 3, 5), 2],
+    ]);
+    expect(r.unemployed).toBe(5 * POPULATION_PER_TILE_LEVEL);
+    expect(r.reachableUnfilledJobs).toBe(POPULATION_PER_TILE_LEVEL);
+  });
+
   it('leaves all workers unemployed when segments are disconnected', () => {
     // Origin segment and job segment are separate road cells.
     const w = 12;

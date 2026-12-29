@@ -479,6 +479,8 @@ export class World {
   private buses: Buses = NO_BUSES;
   private labor: LaborMarketMap | null = null;
   private laborDirty: boolean = false;
+  /** True when labor was counted after demand was last marked: what marks demand has changed the jobs, or who looks for one. */
+  private laborIsFreshForDemand: boolean = false;
 
   constructor(mapWidth: number, mapHeight: number, opts?: { regenerate?: boolean }) {
     this.map = new GameMap(mapWidth, mapHeight);
@@ -1049,6 +1051,7 @@ export class World {
     if (this.labor === null) this.labor = new LaborMarketMap();
     this.labor.recompute(this.map, this.structures, this.map.getBuildings());
     this.laborDirty = false;
+    this.laborIsFreshForDemand = true;
   }
 
   /** Workers that found a job (drains labor on read). */
@@ -1068,6 +1071,7 @@ export class World {
 
   markDemandDirty(): void {
     this.demandDirty = true;
+    this.laborIsFreshForDemand = false;
   }
 
   getDemand(): DemandVector {
@@ -1075,9 +1079,9 @@ export class World {
       this.demand = new Demand();
     }
     if (this.demandDirty) {
-      // Force-refresh labor before reading scalars — mirrors recomputeTraffic's force-refresh
-      // pattern; no cycle since recomputeLabor never calls getDemand.
-      this.recomputeLabor();
+      // Refresh labor before reading scalars, unless the traffic has just done so: after a growth pass the panels
+      // ask for both. No cycle since recomputeLabor never calls getDemand.
+      if (!this.laborIsFreshForDemand) this.recomputeLabor();
       const labor = this.getLaborMarket();
       this.demand.recompute(this.map.getBuildings(), {
         employed: labor.getEmployed(),
@@ -1269,7 +1273,7 @@ export class World {
     const regenerate = opts?.regenerate ?? true;
     const seed = opts?.seed ?? terrainGenerator.DEFAULT_NEWCITY_SEED;
 
-    this.demandDirty = true;
+    this.markDemandDirty();
     this.map.reset();
     this.structures.clear();
     this.rails.clear();

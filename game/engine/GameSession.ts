@@ -348,8 +348,8 @@ export function tickUpdate(world: World): TickUpdate {
     population: world.getPopulation(),
     money: world.getMoney(),
     date: world.getDate(),
-    // Force-refreshes labor when demandDirty (which markLaborDirty always sets
-    // alongside laborDirty), so employed/unemployed/jobsCapacity here are always plain reads.
+    // Labor is fresh after this (getDemand counts it unless the traffic just has), so
+    // employed/unemployed/jobsCapacity here are always plain reads.
     demand: world.getDemand(),
     happiness,
     congestion: world.getTrafficMap().getCongestionIndex(),

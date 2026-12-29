@@ -122,9 +122,15 @@ export function computeLaborMarket(
 
   // Per-origin forward BFS over road nodes.
   const visited = new Uint8Array(nodeCount);
+  // Roads whose jobs are all taken. Every search from there would walk the whole network and find none.
+  const isFull = new Uint8Array(nodeCount);
 
   for (const origin of origins) {
     let workersLeft = origin.workers;
+    if (isFull[origin.node] === 1) {
+      unemployed += workersLeft;
+      continue;
+    }
     visited.fill(0);
     visited[origin.node] = 1;
     let ring = [origin.node];
@@ -156,6 +162,7 @@ export function computeLaborMarket(
     }
 
     unemployed += workersLeft; // any workers with no reachable job
+    if (workersLeft > 0) for (let node = 0; node < nodeCount; node++) isFull[node] |= visited[node];
   }
 
   // One search from every home at once: the searches above stop early, so they do not know every
