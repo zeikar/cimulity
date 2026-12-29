@@ -38,7 +38,7 @@ import { Flights, flightRoutes, planePlace, type Flight } from './flights';
 import { PLANE_SWATCHES, drawPlane } from './planeShape';
 import { ShipTrips, isAtQuay, shipPlace, shipRoutes, type Ship } from './shipTrips';
 import { SHIP_SWATCHES, drawShip } from './shipShape';
-import { HERD_SWATCHES, drawAnimal } from './herdShape';
+import { HERD_SWATCHES, PALE_GOAT, drawAnimal } from './herdShape';
 import { Herds, grazers, herdOpacity, type Herd } from './herds';
 import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from './footTraffic';
 import { ParkLayers, stepsOf, zInPark } from './parkLayers';
@@ -52,14 +52,17 @@ const SMOKE_ON_SNOW = 0xc3cadb;
 /**
  * What the light makes of them, in the same order. Cars have their lamps on all day, trains and buses those behind their windows
  * while the streets have. Smoke has the light of its chimney: in that of the ground, white is a bright blue at night. A low sun
- * shines through it: with all of the red of the walls it would look like fire. `snow`: how much of it lies, 0..1.
+ * shines through it: with all of the red of the walls it would look like fire. A white goat has most of the light of the rock that
+ * it stands on: with none of it, it is bright blue on a grey hill at night, and with all of it hard to see there. `snow`: how much of it lies, 0..1.
  */
 export const swatchesIn = (light: Daylight, snow = 0): number[] => {
-  const { ground, built, street } = light;
+  const { ground, built, rock, street } = light;
+  const onGoat = times(ground, mixColor(rock, 0xffffff, 0.25));
   const onSmoke = times(mixColor(0xffffff, SMOKE_ON_SNOW, snow), mixColor(built, 0xffffff, 0.5 * lowSun(light)));
   return SWATCHES.map((color) => {
     if (CAR_LAMPS.includes(color)) return color;
     if ((color === TRAIN.window || color === BUS.window) && street > 0.5) return LAMPLIGHT;
+    if (PALE_GOAT.includes(color)) return times(color, onGoat);
     return SMOKE_SWATCHES.includes(color) ? times(color, onSmoke) : times(color, ground);
   });
 };
@@ -84,7 +87,7 @@ export const PACE = [0, 1, 1.3, 1.6];
 
 /** Cars, trains, boats, planes, birds, smoke and dust are gone below the first zoom and fully there from the second. */
 export const FADE_ZOOM = [0.42, 0.5] as const;
-/** The same for people, deer and sheep, who are only specks before. */
+/** The same for people and herds, who are only specks before. */
 const PEOPLE_FADE = [0.6, 0.8] as const;
 const shareOfFade = (zoom: number, [from, to]: readonly [number, number]) => clamp01((zoom - from) / (to - from));
 

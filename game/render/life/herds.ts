@@ -1,8 +1,8 @@
 /**
- * Where the deer and the sheep are, and what they do. They only decorate: nothing of them is saved, and a city has the same each time it is opened.
+ * Where the deer, the sheep and the mountain goats are, and what they do. They only decorate: nothing of them is saved, and a city has the same each time it is opened.
  *
  * Open land is cut into squares by place (see `Turn.place`), and every second one has a herd on a block of 2x2 clear, flat tiles: deer
- * beside a wood, sheep on dry grass. Whether a block will do depends on its own square alone, so land that opens beside a city moves none.
+ * beside a wood, sheep on dry grass, and goats instead of either on bare rock. Whether a block will do depends on its own square alone, so land that opens beside a city moves none.
  */
 
 import { TileType } from '../../core/Tile';
@@ -12,6 +12,7 @@ import { tileToScreen } from '../IsoTransform';
 import { greenAt } from '../meadows';
 import { isEmptyLand, startTile } from '../startTile';
 import { decoHash, landTreesForCell } from '../visuals/polygon/decorationPlacement';
+import { ROCK_MIN_HEIGHT } from '../visuals/polygon/shoreLine';
 import { HERD_STRIDE, type Animal, type Pose } from './herdShape';
 import { clamp01 } from './quadWriter';
 
@@ -37,7 +38,7 @@ const TILES_PER_SECOND = 0.16;
 const NOD_SECONDS = 0.7;
 
 export interface Herd {
-  kind: 'deer' | 'sheep';
+  kind: 'deer' | 'sheep' | 'goats';
   /** The place of the first tile of its block. */
   place: TileCoord;
   /** Its square. */
@@ -66,9 +67,10 @@ function herdFor(world: World, { x, y }: TileCoord, anyone = false): Herd['kind'
     if (isInside) return null;
     trees++;
   }
-  if (trees >= WOOD) return 'deer';
-  if (greenAt(x + 1, y + 1) < DRY) return 'sheep';
-  return anyone ? 'deer' : null;
+  const isWood = trees >= WOOD, isDry = greenAt(x + 1, y + 1) < DRY;
+  if (!isWood && !isDry && !anyone) return null;
+  if (terrain.getVertexHeight(x + 1 + ox, y + 1 + oy) > ROCK_MIN_HEIGHT) return 'goats';
+  return isDry && !isWood ? 'sheep' : 'deer';
 }
 
 export class Herds {
@@ -76,9 +78,9 @@ export class Herds {
   private first: string | null = null;
   private isNew = true;
 
-  /** The city has changed. A herd stays as long as its block is clear, or fades away while another one appears in its square. */
+  /** The city has changed. A herd stays as long as its block is clear and as much rock or meadow as before, or fades away while another one appears in its square. */
   plan(world: World): void {
-    for (const herd of this.herds) if (herdFor(world, herd.place, true) === null) herd.leaving ||= 1e-3;
+    for (const herd of this.herds) if (herdFor(world, herd.place, true) !== herd.kind) herd.leaving ||= 1e-3;
     const origin = world.getOrigin();
     const add = (kind: Herd['kind'], place: TileCoord, square: string) => this.herds.push({ kind, place, square, age: this.isNew ? FADE_SECONDS : 0, leaving: 0 });
     // Only there: the view of a city can be anywhere, and its herds would not be the same when it is opened again.
@@ -136,11 +138,17 @@ export const herdOpacity = ({ kind, age, leaving }: Herd, snow: number): number 
 
 export interface Grazer { animal: Animal; at: ScreenCoord; dir: ScreenCoord; pose: Pose }
 
+/** `dice`: 0..1. */
+function animalsOf(kind: Herd['kind'], dice: number): Animal[] {
+  if (kind === 'deer') return dice < 0.6 ? ['stag', 'doe', 'fawn'] : ['doe', 'fawn'];
+  if (kind === 'goats') return dice < 0.5 ? ['billy', 'nanny', 'kid'] : ['billy', 'nanny', 'nanny', 'kid'];
+  return [...Array<Animal>(2 + Math.floor(dice * 3)).fill('sheep'), 'lamb'];
+}
+
 /** All of a herd after `seconds` of a clock, at places: each has its own part of the block, grazes, looks up now and then and takes a few steps. */
 export function grazers({ kind, place }: Herd, seconds: number): Grazer[] {
   const part = (...of: number[]) => (decoHash(place.x, place.y, ...of, SALT) % 1000) / 1000;
-  const young: Animal = kind === 'deer' ? 'fawn' : 'lamb';
-  const animals: Animal[] = kind === 'deer' ? (part(1) < 0.6 ? ['stag', 'doe', young] : ['doe', young]) : [...Array<Animal>(2 + Math.floor(part(1) * 3)).fill('sheep'), young];
+  const animals = animalsOf(kind, part(1));
   return animals.map((animal, i) => {
     const turn = (part(2) + i / animals.length) * 2 * Math.PI;
     const home = { x: place.x + 1 + ROUND * Math.cos(turn), y: place.y + 1 + ROUND * Math.sin(turn) };
@@ -159,7 +167,7 @@ export function grazers({ kind, place }: Herd, seconds: number): Grazer[] {
     /** 1 between two moments, and on the way there before and after. */
     const during = (start: number, end: number) => clamp01(Math.min(since - start, end - since) / NOD_SECONDS);
     const arrived = way / TILES_PER_SECOND, look = arrived + (round - arrived) * (0.25 + 0.4 * part(7, i, n));
-    const nod = during(arrived, round) * (1 - during(look, look + (kind === 'deer' ? 3.5 : 2)));
+    const nod = during(arrived, round) * (1 - during(look, look + (kind === 'sheep' ? 2 : 3.5)));
     return { animal, at, dir, pose: { down: nod * nod * (3 - 2 * nod), phase: null } };
   });
 }

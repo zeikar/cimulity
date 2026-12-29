@@ -1,4 +1,4 @@
-/** What deer and sheep look like: round flat shapes in the clear colours, shades and outline of the trees they stand beside. In px at zoom 1. */
+/** What deer, sheep and mountain goats look like: round flat shapes in the clear colours, shades and outline of the trees they stand beside. In px at zoom 1. */
 
 import type { ScreenCoord } from '../../types/coordinates';
 import { DARK_INK, SHADOW_COLOR } from '../visuals/style/tone';
@@ -6,11 +6,14 @@ import { QuadWriter, drawLimb, type Stamp } from './quadWriter';
 
 const COAT = 0xc98552, FAWN_COAT = 0xdb9c64, BELLY = 0xf3dcb8, HOOF = 0x5b4038, ANTLER = 0xb08a62;
 const WOOL = 0xfdf7ea, FLEECE_SHADE = 0xdcd3cf, FACE = 0x5f4d55;
-export const HERD_SWATCHES: readonly number[] = [COAT, FAWN_COAT, BELLY, HOOF, ANTLER, WOOL, FLEECE_SHADE, FACE, DARK_INK, SHADOW_COLOR];
+const GREY_COAT = 0xf1eeec, GREY_SHADE = 0xc4bfc4, BROWN_COAT = 0x9c6b4c, HORN = 0x75615c;
+/** Those of a goat that are bright blue in the light of the ground at night. */
+export const PALE_GOAT: readonly number[] = [GREY_COAT, GREY_SHADE];
+export const HERD_SWATCHES: readonly number[] = [COAT, FAWN_COAT, BELLY, HOOF, ANTLER, WOOL, FLEECE_SHADE, FACE, ...PALE_GOAT, BROWN_COAT, HORN, DARK_INK, SHADOW_COLOR];
 
-export type Animal = 'stag' | 'doe' | 'fawn' | 'sheep' | 'lamb';
+export type Animal = 'stag' | 'doe' | 'fawn' | 'sheep' | 'lamb' | 'billy' | 'nanny' | 'kid';
 /** Of a full-grown one. */
-const SIZE: Record<Animal, number> = { stag: 0.98, doe: 0.9, fawn: 0.64, sheep: 1, lamb: 0.66 };
+const SIZE: Record<Animal, number> = { stag: 0.98, doe: 0.9, fawn: 0.64, sheep: 1, lamb: 0.66, billy: 1.08, nanny: 0.96, kid: 0.7 };
 /** Tiles from one step of a foot to its next. */
 export const HERD_STRIDE = 0.26;
 
@@ -115,6 +118,45 @@ function sheep(isLamb: boolean, { down, phase }: Pose, reach: number): Figure {
   return figure;
 }
 
+/** Of the horns from their root on, along the head and across it: a billy's reach far back over its neck. */
+const HORNS = { billy: [[0.3, 1.1], [-2, 4.2], [-5, 5.2], [-7.8, 3.4]], nanny: [[0.3, 1.1], [-1.2, 3.5], [-3.6, 4.4]] } as const;
+
+/** A billy is grey-white, a nanny brown, and their kid is brown with a pale face and belly. */
+function goat(animal: 'billy' | 'nanny' | 'kid', { down, phase }: Pose, reach: number): Figure {
+  const figure = new Figure();
+  const [coat, under, socks] = animal === 'billy' ? [GREY_COAT, GREY_SHADE, GREY_SHADE] : [BROWN_COAT, GREY_COAT, BROWN_COAT];
+  legs(figure, phase, reach, [[[-2.9, 6.6], 0.5], [[3.5, 6.6], 0]], 0.75, socks, 0.75, HOOF);
+  figure.next();
+  legs(figure, phase, reach, [[[-4.1, 6.6], 0], [[2.4, 6.6], 0.5]], 0.82, socks, 1, HOOF);
+  const nape = between([6, 14], [8, 5.6], down), nose = between([9.9, 11.9], [9.4, 1.8], down);
+  // A short tail that stands up, a deep body and a strong neck.
+  figure.add([-6, 10.4], 0.9, [-7.4, 12], 0.6, coat)
+    .add([-3.7, 9], 2.9, [0, 9], 2.8, coat).add([0, 9], 2.8, [3.2, 9.4], 3.1, coat).add([3.7, 10], 2.7, nape, 1.6, coat);
+  figure.add([-3.2, 6.7], 0.8, [3.2, 6.9], 0.9, under, 1, false);
+  // The long hair of the old one hangs down from its chest and flanks.
+  if (animal === 'billy') for (const [x, z] of [[-3.6, 6.4], [-1.4, 6.1], [0.8, 6.1], [4, 6.8], [5.2, 8.4]] as const) figure.add([x, z], 0.9, [x - 0.5, z - 1.5], 0.45, GREY_SHADE);
+  figure.next();
+  const long = Math.hypot(nose[0] - nape[0], nose[1] - nape[1]), [ax, az] = [(nose[0] - nape[0]) / long, (nose[1] - nape[1]) / long];
+  const on = ([along, up]: Spot): Spot => [nape[0] + ax * along - az * up, nape[1] + az * along + ax * up];
+  if (animal !== 'kid') {
+    const horn = HORNS[animal], thick = animal === 'billy' ? 1.05 : 0.7;
+    for (let i = 1; i < horn.length; i++) figure.add(on(horn[i - 1]), thick * (1 - (i - 1) * 0.22), on(horn[i]), thick * (1 - i * 0.22), HORN);
+    // The beard hangs straight down, whatever way the head is held.
+    const chin = on([3, -0.9]), length = animal === 'billy' ? 3.9 : 2.6;
+    figure.add(chin, 0.95, [chin[0] - 0.5, Math.max(0.5, chin[1] - length)], 0.35, animal === 'billy' ? GREY_SHADE : GREY_COAT);
+  }
+  figure.add(on([-0.6, 0.4]), 0.8, on([-3, -0.5]), 0.5, coat, 0.86);
+  figure.add(nape, animal === 'kid' ? 2.1 : 1.8, nose, 1.05, coat).add(between(nape, nose, 0.7), 0.95, nose, 0.8, animal === 'billy' ? GREY_SHADE : GREY_COAT, 1, false);
+  figure.add(nose, 0.45, nose, 0.45, HOOF, 0.7, false).add(on([1.1, 0.5]), 0.5, on([1.1, 0.5]), 0.5, DARK_INK, 0.6, false);
+  return figure;
+}
+
+const figureOf = (animal: Animal, pose: Pose, reach: number): Figure => {
+  if (animal === 'sheep' || animal === 'lamb') return sheep(animal === 'lamb', pose, reach);
+  if (animal === 'billy' || animal === 'nanny' || animal === 'kid') return goat(animal, pose, reach);
+  return deer(animal, pose, reach);
+};
+
 /** Those that stand still, as nearly all do at any moment: an animal has 80 quads. Up to 1.5 MB. */
 const stamps = new Map<string, Stamp>();
 const MOST_STAMPS = 300;
@@ -143,11 +185,10 @@ function drawFigure(out: QuadWriter, ground: ScreenCoord, dir: ScreenCoord, pose
   // It is seen from its side whatever way it goes, but its feet lie along that way.
   const slope = Math.max(-0.3, Math.min(0.3, down / Math.max(1, Math.abs(across))));
   const place = ([along, z]: Spot): ScreenCoord => ({ x: ground.x + s * k * along, y: ground.y + k * (along * slope - z) });
-  const isSheep = animal === 'sheep' || animal === 'lamb';
-  const flat = isSheep ? 3.4 : 4.2;
+  const flat = animal === 'sheep' || animal === 'lamb' ? 3.4 : 4.2;
   // To the left, as those of the trees.
   const [tail, chest] = [-flat, flat].map((along) => { const { x, y } = place([along, 0]); return { x: x - 1.6, y: y + 0.4 }; });
   drawLimb(out, tail, 2.1 * k, chest, 2.1 * k, SHADOW_COLOR, 1, 0.3 * opacity);
   const reach = (HERD_STRIDE * Math.abs(across)) / 4 / k;
-  (isSheep ? sheep(animal === 'lamb', pose, reach) : deer(animal, pose, reach)).draw(out, place, k, opacity);
+  figureOf(animal, pose, reach).draw(out, place, k, opacity);
 }

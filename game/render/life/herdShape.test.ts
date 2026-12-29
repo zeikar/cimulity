@@ -3,7 +3,7 @@ import { HERD_STRIDE, HERD_SWATCHES, drawAnimal, type Animal, type Pose } from '
 import { QuadWriter } from './quadWriter';
 
 const HERE = { x: 100, y: 50 };
-const ANIMALS: Animal[] = ['stag', 'doe', 'fawn', 'sheep', 'lamb'];
+const ANIMALS: Animal[] = ['stag', 'doe', 'fawn', 'sheep', 'lamb', 'billy', 'nanny', 'kid'];
 const WAYS = Array.from({ length: 8 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 4), y: Math.sin((i * Math.PI) / 4) }));
 
 function draw(animal: Animal, pose: Pose, dir = WAYS[0], opacity = 1) {
@@ -26,7 +26,7 @@ describe('drawAnimal', () => {
       expect(Math.min(...points.map(({ y }) => y))).toBeGreaterThan(-8);
     }
     expect(top('stag', STANDING)).toBeGreaterThan(top('doe', STANDING) + 4);
-    for (const [young, old] of [['fawn', 'doe'], ['lamb', 'sheep']] as const) expect(top(young, STANDING)).toBeLessThan(0.8 * top(old, STANDING));
+    for (const [young, old] of [['fawn', 'doe'], ['lamb', 'sheep'], ['kid', 'nanny']] as const) expect(top(young, STANDING)).toBeLessThan(0.8 * top(old, STANDING));
   });
 
   it('looks to the side it goes to, and lowers its head to the grass', () => {
@@ -35,6 +35,18 @@ describe('drawAnimal', () => {
     expect(reach({ x: 1, y: 0 })).toBeGreaterThan(0);
     expect(reach({ x: 0, y: 1 })).toBeLessThan(0);
     for (const animal of ['doe', 'fawn'] as const) expect(top(animal, { down: 1, phase: null })).toBeLessThan(top(animal, STANDING));
+  });
+
+  it('gives grown goats horns and a beard, the billy the longest ones, and a white and a brown coat', () => {
+    const [GREY, BROWN, HORN] = [8, 10, 11];
+    /** The points of one colour. */
+    const inColor = (animal: Animal, color: number, pose = STANDING) => draw(animal, pose).points.filter(({ u }) => Math.floor(u * HERD_SWATCHES.length) === color);
+    const long = (animal: Animal) => { const xs = inColor(animal, HORN).map(({ x }) => x); return Math.max(...xs) - Math.min(...xs); };
+    expect(long('billy')).toBeGreaterThan(1.5 * long('nanny'));
+    expect(inColor('kid', HORN)).toEqual([]);
+    expect([inColor('billy', BROWN).length, inColor('billy', GREY).length > 50, inColor('nanny', BROWN).length > 50, inColor('kid', BROWN).length > 50]).toEqual([0, true, true, true]);
+    // The pale beard is all that a nanny has more of it than her kid.
+    expect(inColor('nanny', GREY).length).toBeGreaterThan(inColor('kid', GREY).length);
   });
 
   it('keeps a foot at its place on the ground while the body goes on', () => {

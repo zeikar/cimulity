@@ -10,6 +10,7 @@ import { parksOf } from '../structureLook';
 import { Turn } from '../turn';
 import { BUS, TRAIN } from '../visuals/style/buildingColors';
 import { parkObjectsForCell } from '../visuals/polygon/parkPlan';
+import { ROCK } from '../visuals/style/groundColors';
 import { LAMPLIGHT, NOON, daylightAt, times } from '../visuals/style/daylight';
 import { SUMMER } from '../visuals/style/seasons';
 import { Birds } from './birds';
@@ -19,6 +20,7 @@ import { CarTraffic } from './carTraffic';
 import { SMOKE_SWATCHES } from './chimneySmoke';
 import { Construction } from './construction';
 import { FootTraffic, type Walker } from './footTraffic';
+import { PALE_GOAT } from './herdShape';
 import { Herds } from './herds';
 import { LifeRenderer, swatchesIn } from './LifeRenderer';
 
@@ -198,6 +200,16 @@ it('gives smoke the light of its chimney, so that it is not blue at night', () =
   const day = swatchesIn(NOON);
   const { built } = daylightAt(23);
   for (const smoke of SMOKE_SWATCHES) expect(swatchesIn(daylightAt(23))[day.indexOf(smoke)]).toBe(times(smoke, built));
+});
+
+it('takes most of the blue of the night from a white goat on grey rock, and leaves it paler than the rock', () => {
+  const day = swatchesIn(NOON), light = daylightAt(23), rock = times(times(ROCK.base, light.ground), light.rock);
+  const blueness = (color: number) => (color & 255) - (color >> 16), green = (color: number) => (color >> 8) & 255;
+  for (const coat of PALE_GOAT) {
+    const goat = swatchesIn(light)[day.indexOf(coat)];
+    expect(blueness(goat)).toBeLessThan(0.35 * blueness(times(coat, light.ground)));
+    expect(green(goat)).toBeGreaterThan(1.1 * green(rock));
+  }
 });
 
 it('has paler smoke by a low sun than the walls, or it would look like fire', () => {
