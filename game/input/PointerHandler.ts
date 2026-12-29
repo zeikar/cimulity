@@ -69,6 +69,7 @@ export class PointerHandler {
     this.canvas.addEventListener('pointerup', this.handlePointerUp);
     this.canvas.addEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
+    this.canvas.addEventListener('touchend', this.handleTouchEnd);
   }
 
   /** True from the press on, so that edge panning does not start under a drag that moves the map. */
@@ -274,6 +275,12 @@ export class PointerHandler {
     if (this.gesture === null && this.lastHoverTile !== null) this.clearHover();
   };
 
+  /** After a tap the browser clicks what is at its place by then: a button, if the sheet that the tap opened has just moved one there. */
+  private handleTouchEnd = (event: TouchEvent): void => {
+    // Once the finger has moved, Chrome lets nobody prevent this, and no click comes.
+    if (event.cancelable) event.preventDefault();
+  };
+
   private tilesEqual(a: TileCoord | null, b: TileCoord | null): boolean {
     if (a === null && b === null) return true;
     if (a === null || b === null) return false;
@@ -286,5 +293,6 @@ export class PointerHandler {
     this.canvas.removeEventListener('pointerup', this.handlePointerUp);
     this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
+    this.canvas.removeEventListener('touchend', this.handleTouchEnd);
   }
 }

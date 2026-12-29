@@ -55,6 +55,9 @@ const IS_DEV = process.env.NODE_ENV === 'development';
 /** A click this close to the right edge of the map would be under a panel opened there. */
 const RIGHT_PANEL_ZONE = 300;
 
+/** Px of the view buttons, which a sheet at the bottom of a phone pushes up: the tapped tile must not be behind them either. */
+const VIEW_ROW = 56;
+
 /** How long the toolbar points out a new tool. */
 const FRESH_MS = 10_000;
 
@@ -183,7 +186,7 @@ export function CityScreen({ land, onMenu, onOpenLand }: {
   const handleTileInspect = useCallback((info: TileInfo | null, screen: ScreenCoord) => {
     const middle = middleRef.current?.getBoundingClientRect();
     if (!info || !middle) return setInspect(null);
-    setInspect({ info, right: screen.x > middle.right - RIGHT_PANEL_ZONE, low: screen.y > middle.top + middle.height / 2 });
+    setInspect({ info, right: screen.x > middle.right - RIGHT_PANEL_ZONE, low: screen.y > middle.top + (middle.height - VIEW_ROW) / 2 });
   }, []);
 
   const switchPanel = (to: typeof panel) => {
@@ -359,7 +362,7 @@ export function CityScreen({ land, onMenu, onOpenLand }: {
   /** Over the free middle column too. */
   const wide = 'sm:col-span-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:max-h-[calc(100%-64px)] sm:max-w-full sm:self-start sm:justify-self-end low-beside:col-span-1 low-beside:col-start-3 low-beside:max-h-full';
   const buildingName = inspect && buildingNameAt(getWorld(), inspect.info);
-  const tileInfo = inspect && <TileInfoPanel info={inspect.info} name={buildingName ? BUILDING_NAMES[buildingName] : undefined} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : bottom} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
+  const tileInfo = inspect && <TileInfoPanel info={inspect.info} name={buildingName ? BUILDING_NAMES[buildingName] : undefined} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : 'max-sm:max-h-[calc(50%-36px)] max-sm:shrink-0'} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
     <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: opening.sky }}>
@@ -429,8 +432,8 @@ export function CityScreen({ land, onMenu, onOpenLand }: {
         />
         {/* Tile info below the goal card keeps about half of a low window. */}
         <div ref={middleRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-2 pt-3 sm:grid sm:pb-2.5 sm:grid-cols-[304px_minmax(0,1fr)_272px] ${inspect?.right ? 'sm:grid-rows-[fit-content(50%)_minmax(0,1fr)]' : 'sm:grid-rows-[fit-content(100%)_minmax(0,1fr)]'} ${besidePanel ? 'low-beside:grid-rows-[fit-content(calc(100%-66px))_minmax(0,1fr)]' : ''}`}>
-          {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. */}
-          <div className={inspect?.low ? 'flex max-h-1/2 flex-col gap-2.5 sm:contents' : 'contents'}>
+          {/* A sheet at the top shares the upper half with the message, or that would cover the tapped tile. Both sheets give up half of the room that the view buttons take. */}
+          <div className={inspect?.low ? 'flex max-h-[calc(50%-36px)] flex-col gap-2.5 sm:contents' : 'contents'}>
             <GoalCard status={milestone} unsaved={unsaved} reached={clearFor ? null : reachedMilestone} land={clearFor ? null : landShown} people={clearFor ? null : reachedPeople} skyscraper={clearFor ? null : skyscraper} landmark={clearFor ? null : newLandmarks[0] ?? null} city={sim} paused={paused} onDismiss={dismissMessage} onChooseLand={chooseLand} onShow={handleShow} panelOpen={showing !== null} />
             {inspect?.low && tileInfo}
           </div>

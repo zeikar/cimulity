@@ -142,6 +142,18 @@ describe('PointerHandler — gestures', () => {
     expect(calls.onTileHover.mock.lastCall).toEqual([null]);
   });
 
+  it('keeps the browser from clicking whatever a tap has brought to its place, until it is detached', () => {
+    const { handler, canvas } = setup('pans');
+    const touchEnd = (cancelable: boolean) => {
+      const event = { type: 'touchend', cancelable, preventDefault: vi.fn() };
+      canvas.dispatchEvent(event as unknown as Event);
+      return event.preventDefault.mock.calls.length;
+    };
+    expect([true, false].map(touchEnd)).toEqual([1, 0]);
+    handler.detach();
+    expect(touchEnd(true)).toBe(0);
+  });
+
   it('hovers and clicks what is drawn under the pointer, and the ground where nothing is', () => {
     // A tower on (5, 5) covers everything left of tile (7, 5).
     const { calls, at, mouse, touch } = setup('pans', ({ x }) => (x < at(7, 5)[0] ? { x: 5, y: 5 } : null));
