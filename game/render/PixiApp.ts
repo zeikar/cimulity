@@ -482,7 +482,7 @@ export class PixiApp {
       this.bridgeRenderer?.render(this.tileRenderer?.getSpans() ?? [], this.turn, depth, viewing);
       this.jettyRenderer?.render(this.city, depth, viewing, winter);
       const planned = this.selectionRenderer?.getDragPreview();
-      this.beachRenderer?.render(this.city, depth, viewing, { hour: this.clock.hour, summer: shareOf('summer', this.seasonPainter?.shown ?? SUMMER), rain: this.weather.falling },
+      this.beachRenderer?.render(this.city, depth, viewing, { hour: this.clock.hour, summer: shareOf('summer', this.seasonPainter?.shown ?? SUMMER), winter, rain: this.weather.falling },
         planned ? [...planned.standardTiles, ...planned.rejectedTiles, ...planned.affectedFootprintTiles] : []);
       this.railRenderer?.render(this.city, depth, this.dataView, low);
       for (const stops of this.stopRenderers) stops.render(this.city, depth, viewing);

@@ -172,7 +172,7 @@ const pond: Draw = (k, paint) => {
   paint(shore(-0.03), SAND.base);
   paint(shore(0), WATER.base);
   for (const [x, y, r] of [[0.3, 0.66, 0.045], [0.37, 0.72, 0.035], [0.7, 0.3, 0.04]]) k.disc(x, y, 0, r, LAWN);
-  k.disc(0.3, 0.66, 0.8, 0.016, FLOWERS[2]);
+  afloat(k, () => k.disc(0.3, 0.66, 0.8, 0.016, FLOWERS[2]));
   for (const [x, y] of [[0.62, 0.74], [0.73, 0.68]]) duck(k, x, y);
   bridge(k, [0.5, 0.1], [0.5, 0.9], 0.085, WOOD_DARK);
 };
@@ -371,18 +371,29 @@ const lake: DrawQuarter = (k, paint, frost, quarter) => {
   }
 };
 
+/** What `draw` draws is not there while there is ice. */
+function afloat(k: BuildingKit, draw: () => void): void {
+  const from = k.shapes.length;
+  draw();
+  for (const shape of k.shapes.slice(from)) shape.afloat = true;
+}
+
 function duck(k: BuildingKit, x: number, y: number): void {
-  k.disc(x, y, 1, 0.034, WHITE);
-  k.disc(x + 0.022, y - 0.022, 3, 0.019, WHITE);
+  afloat(k, () => {
+    k.disc(x, y, 1, 0.034, WHITE);
+    k.disc(x + 0.022, y - 0.022, 3, 0.019, WHITE);
+  });
 }
 
 /** Along x, with the bow to the back. */
 function rowingBoat(k: BuildingKit, x: number, y: number, color: number): void {
   const hull = (d: number, z: number) => [[-0.17, 0], [-0.09, -0.055], [0.12, -0.05], [0.12, 0.05], [-0.09, 0.055]].map(([dx, dy]) => fracToLocal(x + dx * d, y + dy * d, z));
-  k.poly(hull(1, 0), inShade(color, 0.7));
-  k.poly(hull(1, 1.8), color, true);
-  k.poly(hull(0.68, 1.6), WOOD);
-  k.line([fracToLocal(x + 0.01, y - 0.05, 1.8), fracToLocal(x + 0.01, y + 0.05, 1.8)], WHITE, 1.2);
+  afloat(k, () => {
+    k.poly(hull(1, 0), inShade(color, 0.7));
+    k.poly(hull(1, 1.8), color, true);
+    k.poly(hull(0.68, 1.6), WOOD);
+    k.line([fracToLocal(x + 0.01, y - 0.05, 1.8), fracToLocal(x + 0.01, y + 0.05, 1.8)], WHITE, 1.2);
+  });
 }
 
 const pitch: DrawQuarter = (k, paint, frost, quarter) => {

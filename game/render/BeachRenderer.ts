@@ -1,9 +1,9 @@
-/** Draws who is on the beaches in summer, see beach.ts, among the buildings. All of one look share a drawing. */
+/** Draws who is on the beaches in summer, and snowmen there in winter, see beach.ts, among the buildings. All of one look share a drawing. */
 
 import { Graphics, type Container, type GraphicsContext } from 'pixi.js';
 import { SEA_LEVEL } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
-import { beachOpacity, beachPlaces, beachesOf, type BeachPlace } from './beach';
+import { beachOpacity, beachPlaces, beachesOf, type BeachPlace, type BeachTime } from './beach';
 import { beachShapes } from './beachShapes';
 import { coreOf, turnOf, type CityView } from './cityView';
 import type { DepthOrder } from './depthOrder';
@@ -21,13 +21,13 @@ export class BeachRenderer {
   constructor(private readonly buildingContainer: Container) {}
 
   /** Call it once the draw order of the frame is known. `hidden`: a data view is on. `planned`: tiles of core under the preview of a tool, which nobody stands on. */
-  render(city: CityView, depth: DepthOrder, hidden: boolean, now: { hour: number; summer: number; rain: number }, planned: readonly TileCoord[]): void {
-    this.place(city, depth, hidden || now.summer === 0);
+  render(city: CityView, depth: DepthOrder, hidden: boolean, now: BeachTime, planned: readonly TileCoord[]): void {
+    this.place(city, depth, hidden || now.summer + now.winter === 0);
     for (const { scene, graphics } of this.drawn) {
       // Also on the tile ahead, where somebody may be in the water.
       const inTheWay = planned.some(({ x, y }) => (x === scene.x && y === scene.y) || (x === scene.x + scene.way.x && y === scene.y + scene.way.y));
       // Never by `visible`: Pixi would collect the whole stage again for each of them.
-      graphics.alpha = inTheWay ? 0 : beachOpacity(scene.turn, now);
+      graphics.alpha = inTheWay ? 0 : beachOpacity(scene, now);
     }
   }
 

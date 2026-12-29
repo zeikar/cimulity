@@ -27,6 +27,8 @@ export type Shape = {
   lamp?: number;
   /** Snow over the roof below it: only there while it lies on the roofs of this group. */
   snow?: number;
+  /** On the water of a lake that freezes: gone while there is ice. */
+  afloat?: true;
   /** A pane, which gives back a low sun. */
   glass?: true;
   /** Towards the sun or away from it, for a pane and half of a round body. Those have so many forms that `isAway` cannot tell. */

@@ -128,6 +128,7 @@ export default defineConfig({
         'game/render/life/herdShape.ts',
         'game/render/life/parkWalks.ts',
         'game/render/life/parkLayers.ts',
+        'game/render/life/skaters.ts',
         'game/render/life/walkerShape.ts',
         'game/render/life/quadWriter.ts',
         'game/render/life/scaffold.ts',

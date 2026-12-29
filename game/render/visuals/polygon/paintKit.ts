@@ -7,7 +7,7 @@ import type { BuildingKit, Mass, Shape } from './buildingKit';
 import { boxed, boxesMeet, type Boxed } from './streetFront';
 import { MITER_LIMIT, OUTLINE_PX } from '@/game/render/buildingPick';
 import { greyOf } from '@/game/render/dataViewColors';
-import { byLamp, inDaylight, inSnow, isOverlay, onLowBlock, summerFill, unlit, type LowBlock } from './lightPicture';
+import { byLamp, inDaylight, inSnow, isOverlay, onLowBlock, onOpenWater, summerFill, unlit, type LowBlock } from './lightPicture';
 
 /** Shadows lie on the ground, below every building in the same container. */
 export const SHADOW_Z = -1_000_000;
@@ -20,7 +20,7 @@ const LOOK_BACK = 12;
 const MITER = 2.5;
 
 const isAlike = (a: Shape, b: Shape): boolean =>
-  !a.outline && !b.outline && a.color === b.color && a.line === b.line && a.lit === b.lit && a.lamp === b.lamp && a.snow === b.snow && a.glass === b.glass && (a.alpha ?? 1) === (b.alpha ?? 1) && isAway(a) === isAway(b);
+  !a.outline && !b.outline && a.color === b.color && a.line === b.line && a.lit === b.lit && a.lamp === b.lamp && a.snow === b.snow && a.afloat === b.afloat && a.glass === b.glass && (a.alpha ?? 1) === (b.alpha ?? 1) && isAway(a) === isAway(b);
 
 /**
  * Shapes of one look share a fill or a stroke, because every one keeps more than a kilobyte in memory. One moves back to those
@@ -64,8 +64,8 @@ export function paintFaces(kit: Pick<BuildingKit, 'shapes'>, whole?: 'park' | Lo
   // Pixi stops batching a context at 200 vertices, and most buildings have more.
   ctx.batchMode = 'batch';
   for (const shapes of fillsOf(kit.shapes)) {
-    const [{ color, line, outline, alpha = 1, lit, lamp, snow, glass, side }] = shapes;
-    const light = (of: number) => (lit ? { color: of } : lamp !== undefined ? byLamp(of, lamp) : snow !== undefined ? inSnow(of, snow) : whole === 'block' || whole === 'plate' ? onLowBlock(of, whole) : inDaylight(of, whole === 'park', isAway(shapes[0]), glass && side === 'sun'));
+    const [{ color, line, outline, alpha = 1, lit, lamp, snow, afloat, glass, side }] = shapes;
+    const light = (of: number) => (lit ? { color: of } : lamp !== undefined ? byLamp(of, lamp) : snow !== undefined ? inSnow(of, snow) : afloat ? onOpenWater(of) : whole === 'block' || whole === 'plate' ? onLowBlock(of, whole) : inDaylight(of, whole === 'park', isAway(shapes[0]), glass && side === 'sun'));
     for (const { points } of shapes) ctx.poly(flat(points), line === undefined);
     if (line !== undefined) {
       ctx.stroke({ ...light(color), width: line, alpha, miterLimit: MITER_LIMIT });

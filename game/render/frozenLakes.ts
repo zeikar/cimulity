@@ -6,6 +6,9 @@ import type { TerrainView } from './cityView';
 /** The share of the winter at which there is the first ice, when the first snow lies, and at which the deepest lake is under it. */
 export const FREEZE = { from: 0.2, to: 0.9 } as const;
 
+/** 0..1, for a boat that has to be ashore before the first ice. `snow`: how much of the winter is there. */
+export const beforeIce = (snow: number): number => Math.max(0, Math.min(1, 1 - snow / FREEZE.from));
+
 /** For each corner of the tiles, row by row: 1 in a lake that freezes. */
 export function frozenCorners(terrain: TerrainView): Uint8Array {
   const [across, down] = [terrain.getWidth() + 1, terrain.getHeight() + 1];

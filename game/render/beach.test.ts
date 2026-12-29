@@ -26,11 +26,14 @@ const key = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
 const ahead = ({ x, y, way }: Pick<BeachPlace, 'x' | 'y' | 'way'>) => ({ x: x + way.x, y: y + way.y });
 
 describe('beachesOf', () => {
-  it('has every kind on the shores of a lake, each before open water and never two side by side', () => {
+  it('has every kind, and snowmen, on the shores of a lake, each before open water and never two side by side', () => {
     const world = homesRound(lakeWorld());
     const beaches = beachesIn(world);
     expect(new Set(beaches.map(({ way }) => key(way))).size).toBe(4);
-    expect(new Set(beaches.map(({ kind }) => kind)).size).toBe(4);
+    expect(new Set(beaches.map(({ kind }) => kind)).size).toBe(5);
+    // Each where there is something in summer too.
+    const summer = beaches.filter(({ kind }) => kind !== 'snowman');
+    expect(new Set(beaches.map(key)).size).toBe(summer.length);
     for (const place of beaches) {
       expect([place.x, place.y].filter((at) => at === 9 || at === 50)).toHaveLength(1);
       expect(Object.values(world.getTerrain().getTileCornerHeights(ahead(place).x, ahead(place).y))).toEqual([0, 0, 0, 0]);
@@ -38,8 +41,8 @@ describe('beachesOf', () => {
       expect(place.turn).toBeGreaterThanOrEqual(0);
       expect(place.turn).toBeLessThanOrEqual(1);
     }
-    expect(beaches.length).toBeGreaterThan(160 / 8);
-    expect(beaches.length).toBeLessThan(160 / 2);
+    expect(summer.length).toBeGreaterThan(160 / 8);
+    expect(summer.length).toBeLessThan(160 / 2);
   });
 
   it('leaves the jetties their places, and the water before them', () => {
@@ -61,7 +64,7 @@ describe('beachesOf', () => {
 
   it('stays away from what is built, and comes back when that is gone', () => {
     const world = homesRound(lakeWorld());
-    const all = beachesIn(world), [first, ...others] = all;
+    const all = beachesIn(world), [first] = all, others = all.filter((place) => key(place) !== key(first));
     const behind = { x: first.x - first.way.x, y: first.y - first.way.y };
     const [map, rails] = [world.getMap(), world.getRails()];
     for (const tile of [first, ahead(first)]) {
@@ -99,9 +102,9 @@ describe('beachesOf', () => {
 });
 
 describe('beachOpacity', () => {
-  const NOON = { hour: 12, summer: 1, rain: 0 };
+  const NOON = { hour: 12, summer: 1, winter: 0, rain: 0 };
   const TURNS = [0, 0.3, 0.7, 1];
-  const all = (now: Partial<typeof NOON>) => TURNS.map((turn) => beachOpacity(turn, { ...NOON, ...now }));
+  const all = (now: Partial<typeof NOON>) => TURNS.map((turn) => beachOpacity({ kind: 'parasol', turn }, { ...NOON, ...now }));
 
   it('is there on a dry day in summer, from the hour in which a city is opened, and at no other time', () => {
     for (const hour of [8, 12, 17]) expect(all({ hour })).toEqual([1, 1, 1, 1]);
@@ -110,5 +113,12 @@ describe('beachOpacity', () => {
 
   it('comes and goes one after the other', () => {
     for (const now of [{ hour: 7.3 }, { hour: 17.9 }, { summer: 0.75 }, { rain: 0.17 }]) expect(new Set(all(now))).toEqual(new Set([0, 1]));
+  });
+
+  it('has the snowmen in winter at every hour, and one after the other on the way there', () => {
+    const snowmen = (winter: number, now: Partial<typeof NOON> = {}) => TURNS.map((turn) => beachOpacity({ kind: 'snowman', turn }, { ...NOON, summer: 0, ...now, winter }));
+    for (const now of [{}, { hour: 0 }, { rain: 1 }]) expect(snowmen(1, now)).toEqual([1, 1, 1, 1]);
+    for (const winter of [0, 0.2, 0.5]) expect(snowmen(winter)).toEqual([0, 0, 0, 0]);
+    expect(new Set(snowmen(0.75))).toEqual(new Set([0, 1]));
   });
 });

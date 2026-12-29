@@ -29,6 +29,7 @@ import { JettyRenderer } from './JettyRenderer';
 import { BeachRenderer } from './BeachRenderer';
 import { Construction } from './life/construction';
 import { Herds, grazers } from './life/herds';
+import { iceOf, rinksOf, skatersOn } from './life/skaters';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { MEADOW_TEXTURE } from './meadows';
 import { RailRenderer } from './RailRenderer';
@@ -132,7 +133,7 @@ const old = town();
  */
 const DICE = {
   byPlace: [
-    'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/IceMarks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/herds', 'render/life/waterFrames',
+    'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/IceMarks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/herds', 'render/life/skaters', 'render/life/waterFrames',
     'render/mapEdge', 'render/meadows', 'render/structureLook', 'render/towerForms', 'render/waterDepth',
     ...['decorationPlacement', 'parkPlan', 'roadDrawing', 'shoreLine', 'slopeShade', 'towerLawn', 'yardPlan', 'zoneBuildings', 'zoneLooks'].map((name) => `render/visuals/polygon/${name}`),
   ],
@@ -246,7 +247,7 @@ function drawn(world: World, direction: Direction, shift: TileCoord): Record<str
   new DecorationRenderer(plants, {} as Renderer).render(city, depth, bounds, false, 1);
   new RailRenderer(rails).render(city, depth, 'none', false);
   new JettyRenderer(jetties).render(city, depth, false, 0);
-  new BeachRenderer(beach).render(city, depth, false, { hour: 12, summer: 1, rain: 0 }, []);
+  for (const [summer, winter] of [[1, 0], [0, 1]]) new BeachRenderer(beach).render(city, depth, false, { hour: 12, summer, winter, rain: 0 }, []);
   new BridgeRenderer(bridges).render(tiles.getSpans(), turn, depth, false);
   for (const [layer, shapes] of [['getBusStops', busStopShapes], ['getEntrances', entranceShapes]] as const) new StopRenderer(stops, layer, shapes).render(city, depth, false);
   new UtilityStatusOverlay(badges, buildings, registry, structureRenderer).render(city, depth, bounds, construction, 1);
@@ -258,6 +259,7 @@ function drawn(world: World, direction: Direction, shift: TileCoord): Record<str
   const { x: ox, y: oy } = world.getOrigin(), herds = new Herds();
   herds.plan(world);
   items.herds = herds.herds.flatMap((herd) => grazers(herd, 100).map(({ animal, at, dir }) => ({ at: tileToScreen(turn.point({ x: at.x + ox, y: at.y + oy })), what: [animal, ...Object.values(turn.way(dir)).map((n) => text(n))].join(' ') })));
+  items.skaters = rinksOf(world, iceOf(world)).flatMap((rink) => skatersOn(rink, 10, { hour: 12, snow: 1 }).map(({ at, look, phase }) => ({ at: tileToScreen(turn.point(at)), what: [look.top, look.hair, phase, ...Object.values(turn.way(at.dir))].map((n) => text(n)).join(' ') })));
   items.meadows = pixelsOf(MEADOW_TEXTURE, turn, 0);
   new WaterDepth().render(city, 0xffffff, { shore: 0xffcc99, far: 0xff9966, cover: 0.6 });
   items.depth = pixelsOf(DEPTH_FILL.texture, turn, 1);

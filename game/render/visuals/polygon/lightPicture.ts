@@ -2,7 +2,7 @@
  * The light of the time of day as a picture of a few pixels. Every fill of a building is multiplied with one of them, so a new
  * light is a new picture and no new drawing: one pixel for what is built, one for walls that face away from the sun, one for what lies on the ground, two for low blocks,
  * and one for each group of windows, which goes from clear to white, as does one for the snow on each group of roofs. Lit panes and snow lie as fills of
- * their own over the look of a summer day. What else changes, with the season or by a low sun, is a white fill that takes all its colour from a pixel:
+ * their own over the look of a summer day, and what swims on the lake of a park has a pixel that is clear while there is ice. What else changes, with the season or by a low sun, is a white fill that takes all its colour from a pixel:
  * flat paint on the ground, plants, pools, slabs, and glass towards the sun.
  */
 
@@ -10,6 +10,7 @@ import { BufferImageSource, Matrix, Texture } from 'pixi.js';
 import { BINS, GLASSES, HOME_DOORS, NO_POWER_GLASS, OFFICE_GLASSES } from '../style/buildingColors';
 import { LAMP_GROUPS, NOON, blockLight, isLeafy, lowSun, mixColor, plateLight, times, type Daylight } from '../style/daylight';
 import { BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, ROAD, SQUARE } from '../style/groundColors';
+import { beforeIce } from '../../frozenLakes';
 import { FLATS, LOT_FLATS, SNOW_GROUPS, SUMMER, lookOf, roofSnow, shareOf, type SeasonNow } from '../style/seasons';
 import { LIGHT, glassInShade, inShade } from '../style/tone';
 import { PARKING } from '../style/yardColors';
@@ -23,7 +24,9 @@ const DARK_PANE = 3;
 /** Low blocks, and those with the sign of a structure. */
 const LOW = { block: 4, plate: 5 } as const;
 export type LowBlock = keyof typeof LOW;
-const LAMPS = 6;
+/** What swims on the lakes of parks. */
+const AFLOAT = 6;
+const LAMPS = 7;
 const SNOWS = LAMPS + LAMP_GROUPS;
 const FLAT = SNOWS + SNOW_GROUPS;
 const PLANTS = FLAT + FLATS.length;
@@ -85,6 +88,9 @@ function paint(): void {
     put(SNOWS + group, daylight.ground);
     for (let k = 0; k < 4; k++) pixels[(SNOWS + group) * 4 + k] *= share;
   });
+  put(AFLOAT, daylight.ground);
+  const open = beforeIce(shareOf('winter', season));
+  for (let k = 0; k < 4; k++) pixels[AFLOAT * 4 + k] *= open;
   const blooming = 1 - shareOf('winter', season);
   FLATS.forEach((color, i) => {
     put(FLAT + i, times(look.flat(color), ROADWAY.includes(color) ? daylight.road : PAVED.includes(color) ? daylight.paved : 0xffffff));
@@ -143,6 +149,8 @@ export function groundPaint(color: number, tint = 0xffffff) {
 
 /** For one that is only there while the lamps of `group` are on. */
 export const byLamp = (color: number, group: number) => ({ color, ...styles[LAMPS + group] });
+/** For one that is only there while there is no ice. */
+export const onOpenWater = (color: number) => ({ color, ...styles[AFLOAT] });
 /** For one that is only there while snow lies on the roofs of `group`. */
 export const inSnow = (color: number, group: number) => ({ color, ...styles[SNOWS + group] });
 

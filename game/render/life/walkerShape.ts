@@ -14,6 +14,7 @@ export const HAIRS = [0xc4c0c6, 0x443b49, 0x6b4838, 0x9a6040, 0xe9bd62, 0xc8653a
 const TOPS = [0xe8604c, 0x5d93d4, 0xf6bf4a, 0x4fb0a8, 0xfcf8f1, 0xf08aa0, 0x9a7cc8, 0xf0904a];
 /** Trousers and skirts. */
 const LEGWEAR = [0x5f7fbc, 0x6b6580, 0xd9bb8c, 0x9a6d54, 0x4f9ba0];
+const TIGHTS = LEGWEAR[1];
 const SHOE = 0x5a4c54;
 const WHITE = 0xfcf8f1;
 const BAGS = [WHITE, 0xe8604c, 0xc4935e];
@@ -51,7 +52,8 @@ const looks = (count: number, child: boolean): Look[] => Array.from({ length: co
 export const GROWN_UPS: readonly Look[] = looks(36, false);
 export const CHILDREN: readonly Look[] = looks(12, true);
 
-export type Wear = 'light' | 'usual' | 'warm';
+/** `onIce`: on skates, in a short jacket with hat and scarf. */
+export type Wear = 'light' | 'usual' | 'warm' | 'onIce';
 
 const LINE = { alpha: 0.55, width: 0.45 };
 /** Of the side to the left on the screen, as on walls. */
@@ -78,16 +80,17 @@ const at = (c: number, outline: readonly (readonly [height: number, half: number
 /** All above the legs. `right`: they look to the right of the screen; `near`: towards the viewer. */
 function drawBody(out: QuadWriter, look: Look, wear: Wear, right: boolean, near: boolean): void {
   const s = right ? 1 : -1;
-  const warm = wear === 'warm';
+  const isLong = wear === 'warm';
+  const warm = isLong || wear === 'onIce';
   const underUmbrella = warm && look.umbrella;
   if (underUmbrella) shape(out, at(s * 1.9, [[5, 0.32], [14, 0.32]]), DARK_INK);
-  const hem = warm ? 2.7 : look.skirt ? 2.5 : 3.7;
-  const wide = warm || look.skirt ? 2.4 : 1.9;
+  const hem = isLong ? 2.7 : look.skirt ? 2.5 : 3.7;
+  const wide = isLong || look.skirt ? 2.4 : 1.9;
   const body: Outline = at(0, [[hem, wide], [6.6, 1.95], [8, 1.3]]);
   line(out, body);
   shape(out, body.map(([z, l]) => [z, l, 0.1]), TOPS[look.top], SHADE);
   shape(out, body.map(([z, , r]) => [z, 0.1, r]), TOPS[look.top]);
-  if (look.skirt && !warm) shape(out, at(0, [[hem, wide], [4.8, 1.9]]), LEGWEAR[look.legs]);
+  if (look.skirt && !isLong) shape(out, at(0, [[hem, wide], [4.8, 1.9]]), LEGWEAR[look.legs]);
 
   const c = s * 0.25;
   const hair = HAIRS[look.hair];
@@ -127,6 +130,15 @@ function foot(phase: number): { along: number; up: number } {
   return t < 0.5 ? { along: 1 - 4 * t, up: 0 } : { along: 4 * t - 3, up: Math.sin((t - 0.5) * 2 * Math.PI) * 0.9 };
 }
 const STANDING = { along: 0, up: 0 };
+/** On the ice each foot glides under the body for one half of the stride, and pushes off far to the back in the other. */
+function skate(phase: number): { along: number; up: number } {
+  const t = phase - Math.floor(phase);
+  const push = t < 0.5 ? 0 : Math.sin((t - 0.5) * 2 * Math.PI);
+  return { along: 0.5 - 2.8 * push, up: 0.5 * push };
+}
+/** Of a skater to the front, in px for each px of height. */
+const LEAN = 0.16;
+const BLADE = HAIRS[0];
 
 /** A quad from one short level line to another. */
 function limb(out: QuadWriter, x0: number, y0: number, half0: number, x1: number, y1: number, half1: number, color: number, shade: number, opacity: number): void {
@@ -143,15 +155,16 @@ function shadow(out: QuadWriter, { x, y }: ScreenCoord, k: number, opacity: numb
 
 /** Whole, round their place on the ground. `s`, `t`: 1 or -1, for the way along the axes of the screen; `phase`: as for drawWalker. */
 function drawFigure(out: QuadWriter, look: Look, wear: Wear, s: number, t: number, phase: number | null): void {
+  const onIce = wear === 'onIce';
   const k = look.child ? 0.85 : 1.2;
   const [right, near] = [s > 0, t > 0];
   shadow(out, { x: 0, y: 0 }, k, 1);
 
   const reach = STRIDE * 32 / 4;
-  const feet = phase === null ? [STANDING, STANDING] : [foot(phase), foot(phase + 0.5)];
-  const bob = phase === null ? 0 : 0.35 * Math.abs(Math.cos(phase * 2 * Math.PI));
+  const feet = phase === null ? [STANDING, STANDING] : [0, 0.5].map((half) => (onIce ? skate : foot)(phase + half));
+  const bob = phase === null || onIce ? 0 : 0.35 * Math.abs(Math.cos(phase * 2 * Math.PI));
   const skin = SKINS[look.skin];
-  const legs = look.skirt && wear !== 'warm' ? skin : LEGWEAR[look.legs];
+  const legs = !look.skirt || wear === 'warm' ? LEGWEAR[look.legs] : onIce ? TIGHTS : skin;
   // The leg farther from the viewer first.
   const order = right === near ? [0, 1] : [1, 0];
   for (const lined of [true, false]) for (const i of order) {
@@ -160,6 +173,7 @@ function drawFigure(out: QuadWriter, look: Look, wear: Wear, s: number, t: numbe
     if (lined) limb(out, fx, fy + LINE.width, 1.2 * k, x, -4.3 * k, 1.2 * k, DARK_INK, 1, LINE.alpha);
     else {
       limb(out, fx, fy, 0.65 * k, x, -4.3 * k, 0.75 * k, legs, i === 0 ? SHADE : 1, 1);
+      if (onIce) limb(out, fx + 0.25 * s * k, fy + 0.7, 1.3 * k, fx + 0.25 * s * k, fy, 1.3 * k, BLADE, 1, 1);
       limb(out, fx + 0.25 * s * k, fy + 0.1, 0.85 * k, fx, fy - 0.9 * k, 0.65 * k, SHOE, 1, 1);
     }
   }
@@ -167,10 +181,12 @@ function drawFigure(out: QuadWriter, look: Look, wear: Wear, s: number, t: numbe
   const body = new QuadWriter(out.colors);
   drawBody(body, look, wear, right, near);
   const { positions, uvs } = body.stamp();
-  out.append({ positions: positions.map((p) => p * k), uvs }, 0, -bob * k, 1);
+  const lean = onIce ? LEAN * s : 0;
+  // Over the hips.
+  out.append({ positions: positions.map((p, i) => (i % 2 === 0 ? p - lean * (positions[i + 1] + 4) : p) * k), uvs }, 0, -bob * k, 1);
 
   // The arm that one sees swings against the leg of its side.
-  const [shoulder, y] = [-1.2 * s * k, -bob * k];
+  const [shoulder, y] = [(-1.2 * s + lean * 3) * k, -bob * k];
   const hand = shoulder + feet[1].along * 1.2 * s * k;
   limb(out, hand, y - 4.1 * k, 0.8 * k, shoulder, y - 7.2 * k, 0.8 * k, DARK_INK, 1, 0.3);
   limb(out, hand, y - 4.6 * k, 0.45 * k, shoulder, y - 7.1 * k, 0.55 * k, wear === 'light' ? skin : TOPS[look.top], 0.88, 1);
@@ -183,11 +199,11 @@ function drawFigure(out: QuadWriter, look: Look, wear: Wear, s: number, t: numbe
 
 /** Pictures of a stride. A foot is never farther than a quarter of a px from its place. */
 const STEPS = 16;
-const WEARS = { light: 0, usual: 1, warm: 2 } as const;
+const WEARS = { light: 0, usual: 1, warm: 2, onIce: 3 } as const;
 const stamps = new Map<Look, (Stamp | undefined)[]>();
 /** The colours that the stamps are for. */
 let stampedIn: readonly number[] | null = null;
-/** Up to 18 MB, once a whole year was seen. */
+/** Up to 29 MB, once a whole year was seen, skaters among them. */
 export const forgetStamps = (): void => stamps.clear();
 
 /** `ground`: where they stand on the screen. `dir`: the way they go in the tiles of the picture. `phase`: strides walked, or null for one who stands. */

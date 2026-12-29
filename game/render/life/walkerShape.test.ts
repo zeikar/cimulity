@@ -69,6 +69,24 @@ describe('drawWalker', () => {
     }
   });
 
+  it('glides on one foot on the ice while the other one pushes far to the back, and leans to the front', () => {
+    const look = GROWN_UPS.find(({ umbrella, bag, skirt, hair }) => !umbrella && bag === null && !skirt && hair > 0)!;
+    const blades = (phase: number) => draw(look, 'onIce', WAYS[0], phase).filter(({ color }) => color === HAIRS[0]).map(({ xs, ys }) => ({ x: (xs[0] + xs[1]) / 2 - HERE.x, y: Math.max(...ys) - HERE.y }));
+    for (const phase of [0.25, 0.75]) {
+      const [pushing, gliding] = blades(phase).sort((a, b) => a.x - b.x);
+      expect(gliding.x - pushing.x).toBeGreaterThan(2.5);
+      expect(pushing.y).toBeLessThan(gliding.y);
+    }
+    // Wider than on foot, and no taller.
+    for (const dir of WAYS) for (const phase of [0, 0.25, 0.75]) {
+      const quads = draw(look, 'onIce', dir, phase);
+      expect(Math.max(...quads.flatMap(({ xs }) => xs.map((x) => Math.abs(x - HERE.x))))).toBeLessThan(10);
+      expect(top(quads)).toBeLessThan(18);
+    }
+    const middle = (wear: Wear) => { const xs = draw(look, wear, WAYS[0], 0).filter(({ ys }) => Math.max(...ys) < HERE.y - 13).flatMap((quad) => quad.xs); return (Math.min(...xs) + Math.max(...xs)) / 2; };
+    expect(middle('onIce') - middle('warm')).toBeGreaterThan(1);
+  });
+
   it('is the same picture wherever it stands, and fades as a whole', () => {
     const look = GROWN_UPS[0];
     const [clear, half] = [draw(look), draw(look, 'usual', WAYS[0], null, 0.5)];

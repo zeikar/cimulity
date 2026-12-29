@@ -210,3 +210,70 @@ it('darkens smoke before snow, and nothing else', () => {
   const [day, onSnow] = [swatchesIn(NOON), swatchesIn(NOON, 1)];
   expect(day.filter((color, i) => color !== onSnow[i])).toEqual([...SMOKE_SWATCHES]);
 });
+
+/** All points that are drawn in the layers of a container. */
+const pointsIn = (container: Container) => container.children.filter((child) => child instanceof Mesh).flatMap(({ zIndex, geometry }) => {
+  const positions = [...geometry.getBuffer('aPosition').data];
+  return positions.flatMap((x, i) => (i % 2 === 0 && positions[i + 1] !== 0 ? [{ x, y: positions[i + 1], zIndex }] : []));
+});
+const WINTER = { from: 'winter', to: 'winter', t: 0 } as const;
+
+it('takes the skaters off the ice also in a paused game, when the player chooses another season or hour', () => {
+  vi.spyOn(Birds.prototype, 'step').mockImplementation(() => {});
+  vi.spyOn(Herds.prototype, 'plan').mockImplementation(() => {});
+  vi.spyOn(BoatTrips.prototype, 'plan').mockImplementation(() => {});
+  const world = new World(24, 24, { regenerate: false });
+  for (let y = 8; y <= 17; y++) for (let x = 8; x <= 17; x++) world.getTerrain().unsafeSetVertexHeight(x, y, 0);
+  for (let x = 8; x < 17; x++) {
+    world.getMap().setTile(x, 5, createTile(x, 5, TileType.ZONE_RESIDENTIAL));
+    world.getMap().getBuildings().addBuilding({ type: 'residential', footprint: [{ x, y: 5 }], anchor: { x, y: 5 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { x, y: 5, w: 1, h: 1 } });
+  }
+  const all = { minX: 0, minY: 0, maxX: 23, maxY: 23 };
+  const depth = new DepthOrder(), container = new Container(), life = new LifeRenderer(container);
+  depth.update(world);
+  const drawnAt = (speed: number, now: Parameters<LifeRenderer['render']>[10], zoom = 1) => {
+    life.render(world, depth, () => [], { terrain: all, buildings: all }, { left: -800, right: 800, top: 0, bottom: 900, zoom }, 0.1, speed, new Construction(), [], false, now);
+    return pointsIn(container).length;
+  };
+  expect(drawnAt(1, { hour: 12, season: WINTER })).toBeGreaterThan(0);
+  expect(drawnAt(0, { hour: 12, season: SUMMER })).toBe(0);
+  expect(drawnAt(0, { hour: 12, season: WINTER })).toBeGreaterThan(0);
+  expect(drawnAt(0, { hour: 23, season: WINTER })).toBe(0);
+  expect(drawnAt(0, { hour: 12, season: WINTER })).toBeGreaterThan(0);
+  // Too far out to be seen.
+  expect(drawnAt(1, { hour: 12, season: WINTER }, 0.55)).toBe(0);
+  life.destroy();
+  vi.restoreAllMocks();
+});
+
+it('draws two skaters on the great lake of a park, before its ice and behind the tree on its island, from all four sides', () => {
+  vi.spyOn(Birds.prototype, 'step').mockImplementation(() => {});
+  vi.spyOn(Herds.prototype, 'plan').mockImplementation(() => {});
+  vi.spyOn(FootTraffic.prototype, 'step').mockImplementation(() => {});
+  const world = new World(24, 24, { regenerate: false });
+  for (const tile of footprintCells({ x: 8, y: 8, w: 7, h: 7 })) {
+    world.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, TileType.PARK));
+    world.getStructureMap().addStructure({ type: 'park', anchor: tile, footprint: [tile] });
+  }
+  const parks = parksOf(world), lake = [...parks.values()].find(({ look, part }) => look === 'lake' && part?.size === 3 && part.x + part.y === 0)!;
+  const all = { minX: 0, minY: 0, maxX: 23, maxY: 23 };
+  for (const direction of [0, 1, 2, 3] as const) {
+    const turn = new Turn(direction, 24, 24), seen = seenFrom(world, turn), depth = new DepthOrder(), container = new Container();
+    depth.update(seen);
+    const life = new LifeRenderer(container);
+    life.render(seen, depth, () => [], { terrain: all, buildings: all }, { left: -800, right: 800, top: 0, bottom: 900, zoom: 1 }, 0.1, 1, new Construction(), [], false, { hour: 12, season: WINTER }, parks);
+    const rect = turn.rect({ x: lake.x, y: lake.y, w: 3, h: 3 });
+    const middle = tileToScreenWithHeight({ x: rect.x + 1.5, y: rect.y + 1.5 }, seen.getTerrain().getRenderHeight(rect.x, rect.y));
+    const points = pointsIn(container);
+    expect(points.length).toBeGreaterThan(0);
+    for (const { x, y, zIndex } of points) {
+      expect(x).toBeLessThan(middle.x);
+      expect(Math.abs(x - middle.x)).toBeLessThan(96);
+      expect(Math.abs(y - middle.y)).toBeLessThan(48);
+      expect(zIndex).toBeGreaterThan(depth.zIndexAt(rect.x, rect.y + 1));
+      expect(zIndex).toBeLessThan(depth.zIndexAt(rect.x + 1, rect.y + 1));
+    }
+    life.destroy();
+  }
+  vi.restoreAllMocks();
+});

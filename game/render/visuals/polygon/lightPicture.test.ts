@@ -9,8 +9,9 @@ import { LIGHT, glassInShade, ink, inShade } from '../style/tone';
 import type { Shape } from './buildingKit';
 import { drawCivicBuilding, formCount } from './civicBuildings';
 import { drawLandmark } from './landmarks';
-import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, onLowBlock, showDaylight, showSeason, summerFill, unlit } from './lightPicture';
+import { byLamp, groundPaint, inDaylight, inSnow, isOverlay, onLowBlock, onOpenWater, showDaylight, showSeason, summerFill, unlit } from './lightPicture';
 import { BLOCK_LOOKS } from './parkPlan';
+import { FREEZE } from '../../frozenLakes';
 import { SIDES } from '../../streetSides';
 import { FORMS, LOOK_VARIANTS, QUARTERS, canHaveTrade, drawZoneBuilding } from './zoneBuildings';
 
@@ -139,6 +140,20 @@ it('shows a season in its pixels, and then the summer again', () => {
   showSeason(SUMMER);
   expect(now()).toEqual(summer);
   expect(snow()).toEqual(Array(SNOW_GROUPS).fill([0, 0, 0, 0]));
+});
+
+it('lets what swims on the lakes of parks go before the first ice', () => {
+  const afloat = () => lightOn(onOpenWater(WALL), 0, 0);
+  expect(afloat()).toEqual([0x40, 0x50, 0x60, 255]);
+  showSeason({ from: 'autumn', to: 'winter', t: FREEZE.from / 2 });
+  expect(afloat()).toEqual([0x20, 0x28, 0x30, 127]);
+  for (const t of [FREEZE.from, 0.6, 1]) {
+    showSeason({ from: 'autumn', to: 'winter', t });
+    expect(afloat()).toEqual([0, 0, 0, 0]);
+  }
+  showSeason(SUMMER);
+  // Not one of the things that a data view leaves out, or the lake would lose its boats there.
+  expect(isOverlay(onOpenWater(WALL))).toBe(false);
 });
 
 it('tells the colour of a plant, and which fills lie over the look of a summer day', () => {

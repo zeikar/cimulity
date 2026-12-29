@@ -9,7 +9,7 @@ import { SEA_LEVEL } from '../../core/Terrain';
 import type { World } from '../../core/World';
 import { createRng } from '../../core/prng';
 import type { ScreenCoord, TileCoord } from '../../types/coordinates';
-import { FREEZE, frozenCorners } from '../frozenLakes';
+import { beforeIce, frozenCorners } from '../frozenLakes';
 import { clamp01 } from './quadWriter';
 
 /** `isOpen` may be asked about tiles outside the map, where no boat can go. */
@@ -42,7 +42,8 @@ const CORNERS = 96;
 /** Where the wind blows to: always the same way over the map, so that all sails agree from every side. */
 export const WIND: ScreenCoord = { x: 0.92, y: -0.39 };
 
-interface Course {
+/** A closed one. */
+export interface Course {
   points: ScreenCoord[];
   /** Distance of every point from the first, and at the end the whole length. */
   at: number[];
@@ -62,7 +63,7 @@ export interface Boat {
   leaving: number;
 }
 
-/** On the water, with the way ahead as a unit vector. */
+/** On the water or the ice, with the way ahead as a unit vector. */
 export interface BoatPlace extends ScreenCoord {
   dir: ScreenCoord;
 }
@@ -87,8 +88,17 @@ export function watersRevision(world: World): string {
   return [world.getTerrainRevision(), world.getRails().revision, ...bridges].join(' ');
 }
 
+export function courseOf(points: ScreenCoord[]): Course {
+  const at = [0];
+  points.forEach((a, i) => {
+    const b = points[(i + 1) % points.length];
+    at.push(at[i] + Math.hypot(b.x - a.x, b.y - a.y));
+  });
+  return { points, at, length: at[points.length] };
+}
+
 /** An oval with a few soft waves in it. */
-function layCourse(middle: ScreenCoord, long: number, wide: number, waves: number, random: () => number): Course {
+export function layCourse(middle: ScreenCoord, long: number, wide: number, waves: number, random: () => number): Course {
   const [angle, second, third] = [random(), random(), random()].map((n) => n * 2 * Math.PI);
   const way = random() < 0.5 ? 1 : -1;
   const points = Array.from({ length: CORNERS }, (_, i) => {
@@ -97,12 +107,22 @@ function layCourse(middle: ScreenCoord, long: number, wide: number, waves: numbe
     const [x, y] = [long * wave * Math.cos(t), wide * wave * Math.sin(t)];
     return { x: middle.x + x * Math.cos(angle) - y * Math.sin(angle), y: middle.y + x * Math.sin(angle) + y * Math.cos(angle) };
   });
-  const at = [0];
-  for (let i = 0; i < CORNERS; i++) {
-    const [a, b] = [points[i], points[(i + 1) % CORNERS]];
-    at.push(at[i] + Math.hypot(b.x - a.x, b.y - a.y));
-  }
-  return { points, at, length: at[CORNERS] };
+  return courseOf(points);
+}
+
+/** After so many tiles of the way. */
+export function courseAt({ points, at, length }: Course, way: number): BoatPlace {
+  const distance = ((way % length) + length) % length;
+  let i = 0;
+  while (i < points.length - 1 && at[i + 1] <= distance) i++;
+  const t = (distance - at[i]) / (at[i + 1] - at[i]);
+  const point = (n: number) => points[(n + points.length) % points.length];
+  const [a, b] = [point(i), point(i + 1)];
+  // From corner to corner it turns evenly, or it would twitch.
+  const [before, after] = [point(i - 1), point(i + 2)];
+  const [dx, dy] = [(b.x - before.x) * (1 - t) + (after.x - a.x) * t, (b.y - before.y) * (1 - t) + (after.y - a.y) * t];
+  const far = Math.hypot(dx, dy);
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dir: { x: dx / far, y: dy / far } };
 }
 
 function isClear({ points }: Course, isOpen: Waters['isOpen']): boolean {
@@ -207,23 +227,8 @@ export class BoatTrips {
 }
 
 /** The boat, or the water `behind` tiles after it on its course. */
-export function boatPlace({ course: { points, at, length }, done }: Boat, behind = 0): BoatPlace {
-  const distance = (((done - behind) % length) + length) % length;
-  let i = 0;
-  while (i < CORNERS - 1 && at[i + 1] <= distance) i++;
-  const t = (distance - at[i]) / (at[i + 1] - at[i]);
-  const point = (n: number) => points[(n + CORNERS) % CORNERS];
-  const [a, b] = [point(i), point(i + 1)];
-  // From corner to corner it turns evenly, or it would twitch.
-  const [before, after] = [point(i - 1), point(i + 2)];
-  const [dx, dy] = [(b.x - before.x) * (1 - t) + (after.x - a.x) * t, (b.y - before.y) * (1 - t) + (after.y - a.y) * t];
-  const way = Math.hypot(dx, dy);
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dir: { x: dx / way, y: dy / way } };
-}
+export const boatPlace = ({ course, done }: Boat, behind = 0): BoatPlace => courseAt(course, done - behind);
 
-/** 0..1, for a boat that has to be ashore before the first ice. `snow`: how much of the winter is there. */
-export const beforeIce = (snow: number): number => clamp01(1 - snow / FREEZE.from);
-
-/** 0..1. */
+/** 0..1. `snow`: how much of the winter is there. */
 export const boatOpacity = ({ age, leaving, number, freezes }: Boat, snow: number): number =>
   clamp01(Math.min(age, FADE_SECONDS - leaving) / FADE_SECONDS) * (freezes ? beforeIce(snow) : number % 2 === 1 ? 1 - snow : 1);

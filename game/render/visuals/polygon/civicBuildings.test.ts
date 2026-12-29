@@ -63,6 +63,16 @@ describe('drawCivicBuilding', () => {
     expect(drawn.size).toBeGreaterThanOrEqual(PARK_LOOKS.length + 4 * BLOCK_LOOKS.length);
   });
 
+  it('has three boats on a great lake and two on a small one, which are gone with the ducks while there is ice', () => {
+    const lakeOf = (size: number) => Array.from({ length: size * size }, (_, i) => drawCivicBuilding('park', 0, 'away', { look: 'lake', joins: [true, true, true, true], part: { x: i % size, y: Math.floor(i / size), size } }).shapes).flat();
+    for (const [size, boats] of [[2, 2], [3, 3]]) {
+      const afloat = lakeOf(size).filter((shape) => shape.afloat);
+      expect(afloat.filter(({ outline }) => outline)).toHaveLength(boats);
+      expect(afloat.length).toBe(boats * 4 + 6 * 2);
+    }
+    expect(drawCivicBuilding('park', 0, 'away', { look: 'pond', joins: [false, false, false, false] }).shapes.filter((shape) => shape.afloat)).toHaveLength(2 * 2 + 1);
+  });
+
   it('every one is drawn differently, also from behind', () => {
     for (const street of STREETS) expect(new Set(LOOKS.map(([type, form]) => JSON.stringify(draw(type, form, street).shapes))).size).toBe(LOOKS.length);
   });

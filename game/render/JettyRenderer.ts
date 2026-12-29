@@ -5,7 +5,7 @@ import { SEA_LEVEL } from '../core/Terrain';
 import { coreOf, turnOf, type CityView } from './cityView';
 import type { DepthOrder } from './depthOrder';
 import { tileToScreenWithHeight } from './IsoTransform';
-import { beforeIce } from './life/boatTrips';
+import { beforeIce } from './frozenLakes';
 import { jettiesOf, jettyShapes, landingsOf, type Jetty } from './jetties';
 import { destroySharing, paintFaces } from './visuals/polygon/paintKit';
 

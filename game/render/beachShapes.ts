@@ -1,4 +1,4 @@
-/** What people do on a beach in summer, and what they leave there: still pictures in the clear colours, shades and outline of the jetties and of the people in the streets. Pure. */
+/** What people do on a beach in summer and in the snow, and what they leave there: still pictures in the clear colours, shades and outline of the jetties and of the people in the streets. Pure. */
 
 import { ELEVATION_HEIGHT } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
@@ -7,10 +7,11 @@ import { HAIRS, SKINS } from './life/walkerShape';
 import type { Shape } from './visuals/polygon/buildingKit';
 import { fracToLocal, type Point } from './visuals/polygon/massingGeometry';
 import { FOAM } from './visuals/style/groundColors';
+import { snowIn } from './visuals/style/seasons';
 import { CAR_COLORS, WHITE, WOOD_DARK } from './visuals/style/sharedColors';
 import { DARK_INK, DETAIL_LINE, SHADOW_COLOR, inShade, ink } from './visuals/style/tone';
 
-export const BEACH_SCENES = ['parasol', 'castle', 'sunbather', 'swimmer'] as const;
+export const BEACH_SCENES = ['parasol', 'castle', 'sunbather', 'swimmer', 'snowman'] as const;
 export type BeachScene = (typeof BEACH_SCENES)[number];
 
 const [, RED, BLUE, YELLOW, TEAL] = CAR_COLORS;
@@ -168,7 +169,30 @@ function swimmer(scene: Scene, { color, skin, hair }: Paint): void {
   for (const eye of [-0.6, 0.9]) scene.poly(limbRim(up(eye, 8.4), 0.3, up(eye, 8.7), 0.3), DARK_INK);
 }
 
-const DRAW: Record<BeachScene, (scene: Scene, paint: Paint) => void> = { parasol, castle, sunbather, swimmer };
+const CARROT = 0xf0904a;
+
+function snowman(scene: Scene, { color, other }: Paint): void {
+  const HERE = 0.2;
+  scene.shadow([HERE, 0], 0.13);
+  const { x, y } = scene.at(HERE, 0);
+  const up = (right: number, z: number): Point => ({ x: x + right, y: y - z });
+  const balls = [[3.6, 4.7], [9.4, 3.5], [14.1, 2.6]] as const;
+  // Arms of twigs.
+  for (const side of [-1, 1]) for (const [from, to] of [[up(side * 2.6, 10), up(side * 7.4, 12.6)], [up(side * 5.6, 11.6), up(side * 6, 14)]]) scene.poly([from, to], WOOD_DARK, { line: 1 });
+  scene.body(...balls.map(([z, r]): Limb => [up(0, z), r, up(0, z + 0.1), r, snowIn(0.7)]));
+  // The sun comes from the upper right.
+  for (const [z, r] of balls) scene.poly(limbRim(up(r * 0.18, z + r * 0.18), r * 0.8, up(r * 0.18, z + r * 0.18 + 0.1), r * 0.8), snowIn(1));
+  for (const z of [8.4, 10.4]) scene.poly(limbRim(up(0.3, z), 0.45, up(0.3, z + 0.1), 0.45), DARK_INK);
+  scene.lined([up(-2.7, 12.6), up(2.7, 12.6), up(2.6, 10.8), up(-2.6, 10.8)], color);
+  scene.lined([up(-2.6, 12), up(-0.6, 12), up(-0.9, 7.6), up(-2.9, 7.6)], color);
+  for (const eye of [-0.7, 1.2]) scene.poly(limbRim(up(eye, 14.6), 0.4, up(eye, 14.7), 0.4), DARK_INK);
+  // A line would take all of its colour.
+  scene.poly([up(0, 14.4), up(0.1, 12.8), up(4.2, 13.2)], CARROT);
+  scene.lined([up(-2.1, 16), up(2.1, 16), up(1.8, 18.7), up(-1.8, 18.7)], other);
+  scene.lined([up(-3.2, 16.6), up(3.2, 16.6), up(3.2, 15.6), up(-3.2, 15.6)], other);
+}
+
+const DRAW: Record<BeachScene, (scene: Scene, paint: Paint) => void> = { parasol, castle, sunbather, swimmer, snowman };
 
 /** In px from the back corner of the beach tile, at the height of the water. `way` in the picture, from the beach to the water; `rise`: steps from there up to the land behind it. */
 export function beachShapes(kind: BeachScene, way: TileCoord, rise: number, paint: number): Shape[] {

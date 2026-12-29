@@ -11,7 +11,7 @@ import type { Rect } from '../../core/buildingFootprint';
 import { workingHarbours } from '../../core/harbour';
 import { structureFootprintSize } from '../../core/StructureMap';
 import { TileType } from '../../core/Tile';
-import type { ScreenCoord } from '../../types/coordinates';
+import type { ScreenCoord, TileCoord } from '../../types/coordinates';
 import type { PickTarget } from '../buildingPick';
 import { footprintCells } from '../../core/zoneGrowth';
 import { tileToScreen, tileToScreenWithHeight } from '../IsoTransform';
@@ -42,6 +42,7 @@ import { HERD_SWATCHES, drawAnimal } from './herdShape';
 import { Herds, grazers, herdOpacity, type Herd } from './herds';
 import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from './footTraffic';
 import { ParkLayers, stepsOf, zInPark } from './parkLayers';
+import { PARK_TILE, iceOf, isSkating, parkRinksOf, rinksOf, skatersOn, type Ice, type Rink, type Skater } from './skaters';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, facing, forgetStamps, type Wear } from './walkerShape';
 
@@ -72,6 +73,8 @@ const BOATS = -1;
 const BEFORE_QUAY = 0.25;
 /** From the place of the front half of its block: a herd before all behind it. */
 const ON_BLOCK = 0.3;
+/** From the place of the tile that a round in a park is on: the skaters on its ice, and behind the tree on the island. */
+const ON_LAKE = 0.3;
 /** From the place of an airport: a plane on its ground. In the air it is before everything, or it would fly through houses. */
 const ON_TARMAC = 0.25;
 const SKY = 1e9;
@@ -148,6 +151,10 @@ function blockOf({ place }: Herd, world: CityView): Rect {
   return turnOf(world).rect({ x: place.x + origin.x, y: place.y + origin.y, w: 2, h: 2 });
 }
 
+/** The tiles of the picture under a great lake. */
+const lakeAt = ({ x, y }: TileCoord, turn: Turn): Rect => turn.rect({ x, y, w: 3, h: 3 });
+const lakeLayer = ({ x, y }: Rect, depth: DepthOrder): number => depth.zIndexAt(x + PARK_TILE.x, y + PARK_TILE.y) + ON_LAKE;
+
 /** Behind it is all that ends before its two middle tiles, and before it all that begins after them. */
 const herdLayer = ({ x, y }: Rect, depth: DepthOrder): number => Math.max(depth.zIndexAt(x + 1, y), depth.zIndexAt(x, y + 1)) + ON_BLOCK;
 
@@ -156,6 +163,12 @@ export class LifeRenderer {
   private readonly people = new FootTraffic();
   private readonly herds = new Herds();
   private readonly birds = new Birds();
+  private rinks: Rink[] = [];
+  private parkRinks: (Rink & TileCoord)[] = [];
+  private ice: Ice | null = null;
+  /** The ground and the city that the skaters know, only once there is anybody on the ice. */
+  private iceFor = -1;
+  private rinksFor = -1;
   /** The city that they know. */
   private plannedFor = -1;
   private readonly boats = new BoatTrips();
@@ -178,6 +191,8 @@ export class LifeRenderer {
   private low = false;
   /** What the points of the meshes were written for. */
   private drawn: View | null = null;
+  /** The time of that frame: a paused game stays as it is unless the player chooses another one. */
+  private drawnTime: { hour: number; season: SeasonNow } | null = null;
   /** Seconds since then, by the frame clock and at the pace of the game. */
   private since = 0;
   private waiting = 0;
@@ -247,14 +262,24 @@ export class LifeRenderer {
       // In time for the layers.
       this.lastBounds = '';
     }
-    this.prepareLayers(world, depth, buildings, bounds, view, construction, trains.length > 0);
+    const snow = shareOf('winter', now.season);
+    const skating = peopleOpacity > 0 && isSkating(snow);
+    if (skating && this.rinksFor !== depth.revision) {
+      if (this.ice === null || this.iceFor !== core.getTerrainRevision()) this.ice = iceOf(core);
+      this.iceFor = core.getTerrainRevision();
+      this.rinks = rinksOf(core, this.ice);
+      this.parkRinks = parks ? parkRinksOf(parks) : [];
+      this.rinksFor = depth.revision;
+    }
+    this.prepareLayers(world, depth, buildings, bounds, view, construction, trains.length > 0, skating);
     this.since += seconds;
     this.waiting += seconds * PACE[speed];
     const { drawn } = this;
     if (drawn !== null && !cityChanged && !this.building) {
       const viewMoved = drawn.left !== view.left || drawn.top !== view.top || drawn.right !== view.right || drawn.bottom !== view.bottom;
       // The meshes lie on the map, so a drag moves them without new points.
-      if (viewMoved ? this.since < DRAG_STEP : this.waiting === 0) return;
+      const isSameTime = this.drawnTime?.hour === now.hour && this.drawnTime.season === now.season;
+      if (viewMoved ? this.since < DRAG_STEP : this.waiting === 0 && isSameTime) return;
     }
 
     this.clock += this.waiting;
@@ -266,6 +291,7 @@ export class LifeRenderer {
     this.birds.step(this.waiting, view, turn, now);
     if (peopleOpacity > 0) this.people.step(this.waiting, view, turn, peopleOut(now.hour, shareOf('winter', now.season)), (x, y, side) => this.traffic.isClear(x, y, side));
     this.drawn = view;
+    this.drawnTime = now;
     this.building = construction.isActive();
     this.since = 0;
     this.waiting = 0;
@@ -278,6 +304,16 @@ export class LifeRenderer {
         return { ...turn.point(at), dir: turn.way(at.dir) };
       };
       drawBoat(this.layer(BOATS).writer, place, turn.way(WIND), boat.number, opacity * boatOpacity(boat, shareOf('winter', now.season)));
+    }
+    if (skating) {
+      const today = { hour: now.hour, snow };
+      this.drawSkaters(BOATS, this.rinks.flatMap((rink) => skatersOn(rink, this.clock, today)).map((skater) => ({ ...skater, at: { ...turn.point(skater.at), dir: turn.way(skater.at.dir) } })), 0, peopleOpacity);
+      for (const rink of this.parkRinks) {
+        const lake = lakeAt(rink, turn);
+        if (!isBuildingVisible(footprintCells(lake), bounds.buildings)) continue;
+        const skaters = skatersOn(rink, this.clock, today).map(({ at, ...skater }) => ({ ...skater, at: { ...at, x: lake.x + at.x, y: lake.y + at.y } }));
+        this.drawSkaters(lakeLayer(lake, depth), skaters, world.getTerrain().getRenderHeight(lake.x, lake.y), peopleOpacity);
+      }
     }
     for (const ship of this.ships.ships) {
       const seen = shipPlace(ship);
@@ -344,6 +380,14 @@ export class LifeRenderer {
     for (const { animal, at, dir, pose } of animals.sort((a, b) => a.at.x + a.at.y - b.at.x - b.at.y)) drawAnimal(writer, tileToScreenWithHeight(at, lift), turn.way(dir), pose, animal, opacity);
   }
 
+  /** In the picture, on ice at the height `lift`. */
+  private drawSkaters(z: number, skaters: readonly Skater[], lift: number, opacity: number): void {
+    const { writer } = this.layer(z);
+    for (const { at, look, phase, opacity: own } of [...skaters].sort((a, b) => a.at.x + a.at.y - b.at.x - b.at.y)) {
+      if (own > 0) drawWalker(writer, tileToScreenWithHeight(at, lift), at.dir, phase, look, 'onIce', opacity * own);
+    }
+  }
+
   private drawPeople(walker: Walker, at: ScreenCoord, world: CityView, surface: TerrainView, depth: DepthOrder, season: SeasonNow, opacity: number): void {
     const turn = turnOf(world);
     const { stroll } = walker.piece;
@@ -390,10 +434,10 @@ export class LifeRenderer {
 
   /** Have all layers ready when other tiles come into view or the city changes, because then the stage changes anyway. */
   private prepareLayers(
-    world: CityView, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: VisibleTileBounds, view: View, construction: Construction, hasTrains: boolean,
+    world: CityView, depth: DepthOrder, buildings: () => readonly PickTarget[], bounds: VisibleTileBounds, view: View, construction: Construction, hasTrains: boolean, skating: boolean,
   ): void {
     const withPeople = view.zoom > PEOPLE_FADE[0];
-    const key = `${boundsKey(bounds.terrain)} ${withPeople}`;
+    const key = `${boundsKey(bounds.terrain)} ${withPeople} ${skating}`;
     const cityChanged = depth.revision !== this.lastRevision;
     if (cityChanged) this.smokeZ.clear();
     else if (key === this.lastBounds) return;
@@ -415,9 +459,13 @@ export class LifeRenderer {
     }
     if (cityChanged) this.dustZ = dustZIndices(construction.clouds(), depth, buildings());
     for (const dust of construction.clouds()) used.add(this.dustZ.get(dust)!);
-    if (this.boats.boats.length + this.ships.ships.length > 0) used.add(BOATS);
+    if (this.boats.boats.length + this.ships.ships.length + (skating ? this.rinks.length : 0) > 0) used.add(BOATS);
     for (const ship of this.ships.ships) used.add(quayLayer(ship, turnOf(world), depth));
     if (!this.low) used.add(SKY);
+    for (const rink of skating ? this.parkRinks : []) {
+      const lake = lakeAt(rink, turnOf(world));
+      if (isBuildingVisible(footprintCells(lake), bounds.buildings)) used.add(lakeLayer(lake, depth));
+    }
     if (withPeople) for (const herd of this.herds.herds) {
       const block = blockOf(herd, world);
       if (isBuildingVisible(footprintCells(block), bounds.buildings)) used.add(herdLayer(block, depth));
