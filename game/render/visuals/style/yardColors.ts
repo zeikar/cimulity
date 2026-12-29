@@ -6,6 +6,8 @@ export const HOME_YARD = { base: 0xaac85a, light: 0xb4d166, dark: 0xa0be50 } as 
 export const SHOP_YARD = { base: 0xeddabe, light: 0xf5e6cf, joint: 0xd8c1a0 } as const;
 /** Concrete apron, darker than any pavement and greyer than a road. */
 export const PLANT_YARD = { base: 0xbcaaa0, light: 0xc7b6ab, joint: 0xa79488 } as const;
+/** What shows of a yard without a texture. */
+export const YARD_GROUND = { residential: HOME_YARD.base, commercial: SHOP_YARD.base, industrial: PLANT_YARD.base } as const;
 
 /** Behind shops, a little lighter and warmer than a road, so that nobody takes it for one. */
 export const PARKING = { base: 0xc8b6a8, bay: 0xbdaa9d, line: 0xfaf1e2 } as const;

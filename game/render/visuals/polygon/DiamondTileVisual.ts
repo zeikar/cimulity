@@ -15,6 +15,7 @@ import { MEADOW_TEXTURE, meadowUv } from '../../meadows';
 import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { TileType } from '@/game/core/Tile';
+import type { BuildingType } from '@/game/core/Building';
 import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
 import { planDiamondShading } from './diamondShading';
 import { ELEVATION_HEIGHT, SEA_LEVEL, roadHeight } from '@/game/core/Terrain';
@@ -25,6 +26,7 @@ import { isStructureType } from '@/game/core/StructureMap';
 import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
 import { BRIDGE, FOAM, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
+import { YARD_GROUND } from '../style/yardColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
 import { NOT_TURNED } from '../../turn';
 import { groundPaint } from './lightPicture';
@@ -97,7 +99,10 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const color = tileFillColor(input.type, input.level, input.tileElevation);
   // A road tile's ground is ordinary grass, or pavement in town; the road is painted on it.
   const isRoad = input.type === TileType.ROAD;
-  const fillColor = isRoad ? TILE_COLORS.grass : color;
+  const zone = input.type === 'zone_residential' || input.type === 'zone_commercial' || input.type === 'zone_industrial';
+  // Zoomed out, the buildings and their yards can come seconds after the ground. Until then a lot looks as its yard will.
+  const lotOf = zone && !input.sameZone ? input.type.replace('zone_', '') as BuildingType : null;
+  const fillColor = isRoad ? TILE_COLORS.grass : lotOf ? YARD_GROUND[lotOf] : color;
   // Without the land round it a tile looks as if that went on level from its corners.
   const landAt = input.vertexHeight ?? ((dx: number, dy: number) => (dy < 1 ? (dx < 1 ? c.topH : c.rightH) : dx < 1 ? c.leftH : c.bottomH));
   // A bridge hides all of the water below it but what shows under its arches.
@@ -131,15 +136,15 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   // Undeveloped zone tiles get a near-white plot texture tinted by the zone hue (level-aware, like
   // the flat colour); every other texture carries its own colour. Placed buildings stand on the
   // same paving as shop lots; the park has its own lawn.
-  const zone = input.type === 'zone_residential' || input.type === 'zone_commercial' || input.type === 'zone_industrial';
   const landFill: Texture | null =
     input.type === 'grass' || isRoad ? getGrassTexture()
     : input.type === 'park' ? getParkTexture()
     : input.type === 'dirt' ? getDirtTexture()
     : isStructureType(input.type) ? getYardTexture('commercial')
-    : zone && input.sameZone ? getPlotTexture() // A yard covers that of a lot.
+    : lotOf ? getYardTexture(lotOf)
+    : zone ? getPlotTexture()
     : null;
-  const landTint = zone ? fillColor : 0xffffff;
+  const landTint = zone && !lotOf ? fillColor : 0xffffff;
 
   const around = [top.p, right.p, bottom.p, left.p];
   const isRoadAt = input.roadNeighbors ?? (() => false);
@@ -167,7 +172,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const halves: Tri[] = diagonal === 'tb' ? [[bottom, left, top], [bottom, right, top]] : [[left, top, right], [left, bottom, right]];
   const strip = light ? getShadeTexture(isNatural || input.type === 'park' ? 'grass' : 'neutral') : null;
   // Beside level ground a lot keeps its own colour.
-  const isShaded = strip !== null && !isWater && !isStructureType(input.type);
+  const isShaded = strip !== null && !isWater && !isStructureType(input.type) && !lotOf;
   const meanLight = light ? (light[0] + light[1] + light[2] + light[3]) / 4 : 1;
 
   // At a shore the picture of the meadows is empty.

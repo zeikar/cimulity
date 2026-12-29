@@ -21,7 +21,7 @@ vi.mock('@/game/render/visuals/palette', async (importOriginal) => {
 // No texture loads without a browser.
 vi.mock('./faceTexture', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./faceTexture')>();
-  return { ...actual, getGrassTexture: vi.fn(actual.getGrassTexture), getShadeTexture: vi.fn(actual.getShadeTexture) };
+  return { ...actual, getGrassTexture: vi.fn(actual.getGrassTexture), getShadeTexture: vi.fn(actual.getShadeTexture), getYardTexture: vi.fn(actual.getYardTexture), getPlotTexture: vi.fn(actual.getPlotTexture) };
 });
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -29,13 +29,17 @@ import { Container, Graphics, Texture, type GraphicsContext, type Matrix } from 
 import { roadAutoTile } from '@/game/render/roadAutoTile';
 import { decoHash } from './decorationPlacement';
 import { isSquare, roadShapes, streetGreen } from './roadDrawing';
-import { tileFillColor } from '@/game/render/visuals/palette';
+import { TILE_COLORS, tileFillColor } from '@/game/render/visuals/palette';
 import { MEADOW_TEXTURE, meadowUv } from '../../meadows';
 import { projectTileCornerScreen } from '../../IsoTransform';
 import { DiamondTileVisual } from './DiamondTileVisual';
-import { getGrassTexture, getShadeTexture, lightAt, shadeAt, SHADE } from './faceTexture';
+import { groundPaint } from './lightPicture';
+import { getGrassTexture, getPlotTexture, getShadeTexture, getYardTexture, lightAt, shadeAt, SHADE } from './faceTexture';
 import { BRIGHTEST, DARKEST } from '../lighting';
 import { TileType } from '@/game/core/Tile';
+import type { TileVisualInput } from '../TileVisual';
+import { ZONE_MARK } from '../style/groundColors';
+import { HOME_YARD, PLANT_YARD, SHOP_YARD } from '../style/yardColors';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 
 const baseInput = {
@@ -198,5 +202,45 @@ describe('DiamondTileVisual on a slope', () => {
       expect(seen.x).toBeCloseTo(corner.x);
       expect(seen.y).toBeCloseTo(corner.y);
     }
+  });
+});
+
+describe('DiamondTileVisual of a zone', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const fills = (input: Partial<TileVisualInput>) => {
+    const fill = vi.spyOn(Graphics.prototype, 'fill').mockClear();
+    DiamondTileVisual.mount({ ...baseInput, cornerHeights: { topH: 1, rightH: 1, bottomH: 1, leftH: 1 }, ...input }, new Container());
+    return fill.mock.calls.map(([style]) => style as unknown as { texture?: Texture; color: number });
+  };
+  const USES = [
+    [TileType.ZONE_RESIDENTIAL, 'residential', HOME_YARD.base], [TileType.ZONE_COMMERCIAL, 'commercial', SHOP_YARD.base], [TileType.ZONE_INDUSTRIAL, 'industrial', PLANT_YARD.base],
+  ] as const;
+
+  it.each(USES)('%s: lies as the yard of its building until that is drawn', (type, use) => {
+    const yard = new Texture();
+    vi.mocked(getYardTexture).mockImplementation((asked) => (asked === use ? yard : null));
+    vi.mocked(getShadeTexture).mockReturnValue(new Texture());
+    expect(fills({ type, level: 3 })).toEqual([expect.objectContaining({ texture: yard, color: 0xffffff })]);
+    // Nor does the slope next to a lot shade it, as it does not shade the yard.
+    const besideSlope = fills({ type, level: 3, vertexHeight: (dx, dy) => (dx > 1 || dy > 1 ? 2 : 1) });
+    expect(besideSlope).toEqual([expect.objectContaining({ texture: yard, color: 0xffffff })]);
+  });
+
+  it.each(USES)('%s: has the plain colour of the yard without a texture', (type, _, plain) => {
+    vi.mocked(getYardTexture).mockReturnValue(null);
+    expect(fills({ type, level: 3 })).toEqual([groundPaint(plain)]);
+  });
+
+  it.each(USES)('%s: keeps colour, border and sign while it is empty', (type) => {
+    const plot = new Texture();
+    vi.mocked(getPlotTexture).mockReturnValue(plot);
+    vi.mocked(getYardTexture).mockReturnValue(new Texture());
+    const [ground, ...marks] = fills({ type, sameZone: (dx, dy) => dx === 0 && dy === 0 });
+    expect(ground).toMatchObject({ texture: plot, color: TILE_COLORS[type] });
+    expect(marks.length).toBeGreaterThan(4);
+    expect(new Set(marks.map(({ color }) => color))).toEqual(new Set([ZONE_MARK.color]));
   });
 });

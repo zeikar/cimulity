@@ -50,7 +50,7 @@ export interface TileVisualInput {
   amongPlants?: boolean;
   /** What stands on the neighbour at (dx, dy), for the green edge of a street. For ROAD tiles only. */
   fronts?: (dx: number, dy: number) => Front | null;
-  /** Is the tile at offset (dx, dy) of the same zone? For the line round an area. Only of ZONE tiles without a building, whose yard covers line and sign. */
+  /** Is the tile at offset (dx, dy) of the same zone? For the line round an area. Only of ZONE tiles without a building: one of a lot looks like its yard. */
   sameZone?: (dx: number, dy: number) => boolean;
   /** Part of a long bridge: a slim deck, on the piers and cables that BridgeRenderer draws. */
   slimDeck?: boolean;

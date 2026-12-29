@@ -1,15 +1,12 @@
 import { Container, Graphics } from 'pixi.js';
 import { projectTileCornerScreen } from '@/game/render/IsoTransform';
 import { computeTerrainZIndex } from '@/game/render/terrain/terrainZIndex';
-import { HOME_YARD, PLANT_YARD, SHOP_YARD } from '../style/yardColors';
+import { YARD_GROUND } from '../style/yardColors';
 import type { BuildingType } from '@/game/core/Building';
 import type { TerrainView } from '@/game/render/cityView';
 import type { TileCoord } from '@/game/types/coordinates';
 import { fillTextured, terrainCornerUv } from './DiamondTileVisual';
 import { getYardTexture } from './faceTexture';
-
-/** What shows without a texture. */
-const PLAIN: Record<BuildingType, number> = { residential: HOME_YARD.base, commercial: SHOP_YARD.base, industrial: PLANT_YARD.base };
 
 /**
  * Half a step above its own tile, below the next one. With equal keys the later mount would win,
@@ -63,7 +60,7 @@ function drawYardDiamond(
   const texture = getYardTexture(type);
   const shape = [top, right, bottom, left];
   if (texture === null) {
-    gfx.poly(shape.flatMap((p) => [p.x, p.y])).fill({ color: PLAIN[type] });
+    gfx.poly(shape.flatMap((p) => [p.x, p.y])).fill({ color: YARD_GROUND[type] });
   } else {
     // The same corners of the texture as the ground of the tiles, so that it goes on from yard to yard.
     const [u, v] = [x - began.x, y - began.y];
