@@ -166,7 +166,7 @@ class CardPlayer {
     const land = text.match(/zone (?:more )?(.*) (?:beside a road|by a road near services)\.$/);
     const plant = text === 'Homes need power: build a Power Plant beside the road.' || /^Short of power: |^Power is running low: /.test(text);
     if (buildings) this.build(buildings[1].split(', '));
-    else if (text === 'People need homes: zone Residential beside a road.') this.zone(HOMES);
+    else if (/^Draw a road, then zone homes beside it\.$|^People need homes: zone Residential beside a road\.$/.test(text)) this.zone(HOMES);
     else if (plant) {
       const { x, y } = this.take(POWER_PLANT);
       this.add(POWER_PLANT, x, y);

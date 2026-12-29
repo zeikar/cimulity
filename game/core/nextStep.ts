@@ -18,11 +18,11 @@ export interface NextStep {
   /** No home stands yet. */
   readonly firstHome: boolean;
   /**
-   * 'zone': zone more land. 'plant-road': no road touches a plant. 'join': the roads of the zone and
-   * of the plant do not meet. 'wait': buildings start by themselves at the next growth pass, homes
-   * within three.
+   * 'first-road': no road and no zone for homes yet. 'zone': zone more land. 'plant-road': no road
+   * touches a plant. 'join': the roads of the zone and of the plant do not meet. 'wait': buildings
+   * start by themselves at the next growth pass, homes within three.
    */
-  readonly what: 'zone' | 'slope' | 'road' | 'plant' | 'plant-road' | 'join' | 'wait';
+  readonly what: 'first-road' | 'zone' | 'slope' | 'road' | 'plant' | 'plant-road' | 'join' | 'wait';
   /** The zones it is about. */
   readonly types: readonly BuildingType[];
   /** The step is about empty land while buildings of the same type stand. */
@@ -101,7 +101,12 @@ function stepFor(world: World, type: BuildingType, stands: boolean): Pick<NextSt
 export function nextSteps(world: World): readonly NextStep[] {
   const buildings = [...world.getMap().getBuildings().iterBuildings()];
   const homes = buildings.filter(({ type }) => type === 'residential');
-  if (homes.length === 0) return [{ firstHome: true, ...stepFor(world, 'residential', false), types: ['residential'], partly: false }];
+  if (homes.length === 0) {
+    const step = stepFor(world, 'residential', false);
+    // Whoever zones first draws the street beside or through it later, but "beside a road" sends a beginner to look for one.
+    const what = step.what === 'zone' && ![...world.getMap().iterateTiles()].some(({ type }) => type === TileType.ROAD) ? 'first-road' : step.what;
+    return [{ firstHome: true, ...step, what, types: ['residential'], partly: false }];
+  }
   if (!homes.some((home) => isBuildingPowered(home, world.getPowerMap()))) {
     const haveRoad = homes.some(({ footprint }) => touchesRoad(world.getMap(), footprint));
     return [{ firstHome: false, what: haveRoad ? missingPower(world) : 'road', types: ['residential'], partly: false }];

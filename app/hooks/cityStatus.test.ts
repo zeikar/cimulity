@@ -87,6 +87,7 @@ class City {
 }
 
 const NO_HOMES = 'People need homes: zone Residential beside a road.';
+const NO_STREET = 'Draw a road, then zone homes beside it.';
 const NO_ROAD = 'The Residential zone needs a road beside it.';
 const NO_PLANT = 'Homes need power: build a Power Plant beside the road.';
 const LONELY_PLANT = "No road touches the Power Plant. Join it to the zone's road.";
@@ -101,14 +102,16 @@ const PLANT: Action = [POWER_PLANT, 10, 8];
 describe('the card of a city without homes', () => {
   it.each<[string, [Action, string][]]>([
     ['zones first', [[[HOMES, 10, 11, 12, 12], NO_ROAD], [[SHOPS, 14, 11, 14, 12], NO_ROAD], [[INDUSTRY, 16, 11, 16, 12], NO_ROAD], [STREET, NO_PLANT], [PLANT, SOON]]],
-    ['plant first', [[[POWER_PLANT, 10, 5], NO_HOMES], [[HOMES, 10, 11, 12, 12], NO_ROAD], [STREET, LONELY_PLANT], [[ROAD, 9, 5, 9, 7], APART], [[ROAD, 9, 8, 9, 10], SOON]]],
+    ['plant first', [[[POWER_PLANT, 10, 5], NO_STREET], [[HOMES, 10, 11, 12, 12], NO_ROAD], [STREET, LONELY_PLANT], [[ROAD, 9, 5, 9, 7], APART], [[ROAD, 9, 8, 9, 10], SOON]]],
+    ['zones first, then a street through them', [[[HOMES, 10, 8, 14, 12], NO_ROAD], [STREET, NO_PLANT], [[POWER_PLANT, 20, 8], SOON]]],
+    ['the only road is gone', [[STREET, NO_HOMES], [[BULLDOZE, 10, 10, 30, 10], NO_STREET]]],
     ['road first', [[STREET, NO_HOMES], [[HOMES, 10, 11, 20, 14], NO_PLANT], [[POWER_PLANT, 30, 30], LONELY_PLANT], [[ROAD, 29, 30, 29, 33], APART], [PLANT, SOON]]],
     ['only shops first', [[STREET, NO_HOMES], [PLANT, NO_HOMES], [[SHOPS, 14, 11, 16, 14], NO_HOMES], [[HOMES, 10, 11, 12, 14], SOON]]],
     ['homes on a slope', [[STREET, NO_HOMES], [PLANT, NO_HOMES], [[TERRAIN_UP, 14, 12, 18, 12], NO_HOMES], [[HOMES, 14, 11, 18, 11], SLOPE], [[HOMES, 20, 11], SOON]]],
-    ['a slope at the road, flat ground behind', [[[TERRAIN_UP, 14, 12, 18, 12], NO_HOMES], [[HOMES, 14, 11, 18, 16], NO_ROAD], [STREET, SLOPE]]],
+    ['a slope at the road, flat ground behind', [[[TERRAIN_UP, 14, 12, 18, 12], NO_STREET], [[HOMES, 14, 11, 18, 16], NO_ROAD], [STREET, SLOPE]]],
   ])('%s: each step is the one that is missing, and only the last one brings people', (_, steps) => {
     const city = new City();
-    expect(city.card.needs).toBe(NO_HOMES);
+    expect(city.card.needs).toBe(NO_STREET);
     for (const [action, sentence] of steps) {
       if (city.card.needs !== SOON) expect(city.grow(1).population).toBe(0);
       expect(city.build(action).card).toMatchObject({ notice: null, needs: sentence, advice: null });
@@ -120,7 +123,7 @@ describe('the card of a city without homes', () => {
   it('says it at every tier, before the buildings of the next one', () => {
     for (const milestone of [1, 5]) {
       const city = new City(milestone).build([POWER_PLANT, 30, 30]);
-      expect(city.card).toMatchObject({ notice: null, needs: NO_HOMES });
+      expect(city.card).toMatchObject({ notice: null, needs: NO_STREET });
       city.build(STREET, PLANT, [HOMES, 10, 11, 20, 14]).grow(1);
       expect(city.card.needs).not.toBe(SOON);
     }
@@ -148,7 +151,7 @@ describe('the card of a city without homes', () => {
         if (needs === SOON) break;
       }
     }
-    expect([...seen].sort()).toEqual([NO_HOMES, NO_ROAD, NO_PLANT, LONELY_PLANT, APART, SLOPE, SOON].sort());
+    expect([...seen].sort()).toEqual([NO_STREET, NO_HOMES, NO_ROAD, NO_PLANT, LONELY_PLANT, APART, SLOPE, SOON].sort());
   });
 });
 
@@ -168,7 +171,7 @@ describe('a city that spent its money before the first home', () => {
   });
 
   it.each<[string, Action[], string]>([
-    ['nothing is zoned', [PLANT], NO_HOMES],
+    ['nothing is zoned', [PLANT], NO_STREET],
     ['the zone has no road', [PLANT, [HOMES, 10, 11, 12, 12]], NO_ROAD],
     ['no road touches the plant', [[HOMES, 10, 11, 12, 12], STREET, [POWER_PLANT, 30, 30]], LONELY_PLANT],
     ['the zone is on a slope', [STREET, PLANT, [TERRAIN_UP, 14, 12, 18, 12], [HOMES, 14, 11, 18, 11]], SLOPE],
@@ -185,7 +188,7 @@ describe('a city that spent its money before the first home', () => {
   it('says why the money runs out while there is still some, and what to do for people', () => {
     const city = new City().build(PLANT);
     city.world.setMoney(1475);
-    expect(city.run(1).card).toMatchObject({ notice: { tone: 'bad', text: 'Nobody lives here to pay tax: the money runs out in about 8 months.' }, needs: NO_HOMES, advice: null });
+    expect(city.run(1).card).toMatchObject({ notice: { tone: 'bad', text: 'Nobody lives here to pay tax: the money runs out in about 8 months.' }, needs: NO_STREET, advice: null });
   });
 
   it('stays silent while people can still come without money', () => {

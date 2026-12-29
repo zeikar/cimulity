@@ -94,6 +94,10 @@ function pathForTool(
   }
 }
 
+const isZoned = (world: World, { x, y }: TileCoord): boolean => isZoneType(world.getMap().getTile(x, y)!.type);
+
+const clearingCost = (tile: TileCoord, world: World): number => (isZoned(world, tile) ? BULLDOZE_COST : 0);
+
 /**
  * Cost for a single command, keyed on the tile type being written.
  * Only bulldoze writes DIRT, and GRASS where it takes away a bridge, so BULLDOZE_COST is charged
@@ -103,7 +107,7 @@ function pathForTool(
  *
  * Cost is per-command. A power-plant placement pays POWER_PLANT_COST once. The price of a central
  * station or landmark counts those standing before the batch, and no batch places two: only parks
- * are placed by dragging. The same goes for a subway entrance and its tunnel to the nearest one. A park on zoned land pays for the clearing too, as with Bulldoze before it.
+ * are placed by dragging. The same goes for a subway entrance and its tunnel to the nearest one. A park or road on zoned land pays for the clearing too, as with Bulldoze before it.
  * A remove-structure pays BULLDOZE_COST once per plant — drag-rect dedup
  * happens at the tool layer, so one plant cannot be billed twice.
  */
@@ -111,8 +115,7 @@ function commandCost(cmd: ToolCommand, world: World): number {
   if (cmd.kind === 'vertex-edit') return tilesTouching(cmd.writes, world.getTerrain().getWidth(), world.getTerrain().getHeight()).length * terrainPrice(world.getMilestone(), world.getPopulation());
   if (cmd.kind === 'place-structure') {
     const standing = world.getStructureMap().getAllStructures();
-    const clearing = isZoneType(world.getMap().getTile(cmd.x, cmd.y)!.type) ? BULLDOZE_COST : 0;
-    return structureCost(cmd.structureType, centralStationCount(standing), landmarksIn(standing).length) + clearing;
+    return structureCost(cmd.structureType, centralStationCount(standing), landmarksIn(standing).length) + clearingCost(cmd, world);
   }
   if (cmd.kind === 'remove-structure') return BULLDOZE_COST;
   if (cmd.kind === 'track') return cmd.on ? RAIL_COST : BULLDOZE_COST;
@@ -123,7 +126,7 @@ function commandCost(cmd: ToolCommand, world: World): number {
     return SUBWAY_COST + TUNNEL_COST * (nearestEntrance(entrances.cells(), cmd.y * width + cmd.x, width)?.tiles ?? 0);
   }
   const t = cmd.tile.type;
-  if (t === TileType.ROAD) return world.isWater(cmd.x, cmd.y) ? BRIDGE_COST : ROAD_COST;
+  if (t === TileType.ROAD) return (world.isWater(cmd.x, cmd.y) ? BRIDGE_COST : ROAD_COST) + clearingCost(cmd, world);
   if (isZoneType(t)) return ZONE_COST;
   return BULLDOZE_COST;
 }
@@ -526,6 +529,8 @@ export interface ActionPlan {
   readonly yard: BuildingType | null;
   /** The zoned land that a park takes: the yard of a building of this use, or 'empty' land without one. Null for all else. */
   readonly takes: BuildingType | 'empty' | null;
+  /** Zoned tiles that a road takes. */
+  readonly zonesTaken: number;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
   /** Of a power plant: what it makes here, in MW. Null for all else. */
@@ -590,8 +595,8 @@ function yardInTheWay(refused: readonly TileCoord[], world: World): BuildingType
 /** See ActionPlan.takes. */
 function takenZone(tool: Tool, tiles: readonly TileCoord[], world: World): ActionPlan['takes'] {
   if (tool !== Tool.PARK || tiles.length !== 1) return null;
-  const [{ x, y }] = tiles, map = world.getMap();
-  return isZoneType(map.getTile(x, y)!.type) ? map.getBuildings().getBuildingAt(x, y)?.type ?? 'empty' : null;
+  const [{ x, y }] = tiles;
+  return isZoned(world, { x, y }) ? world.getMap().getBuildings().getBuildingAt(x, y)?.type ?? 'empty' : null;
 }
 
 /** What the action would do for the trains, by the rules of the simulation. */
@@ -742,7 +747,8 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     if (reason !== null) preview = { ...preview, rejected: preview.pathTiles, affectedBuildingIds: new Set() };
   }
 
-  const bridges = commands.filter((c) => c.kind === 'tile' && c.tile.type === TileType.ROAD && world.isWater(c.x, c.y)).length;
+  const paved = commands.flatMap((c) => (c.kind === 'tile' && c.tile.type === TileType.ROAD ? [c] : []));
+  const bridges = paved.filter((c) => world.isWater(c.x, c.y)).length;
   // A landmark comes too late to need the warning: its city has long earned a living.
   let addedUpkeep: number | null = null;
   if (isStructureType(tool)) addedUpkeep = isLandmark(tool) ? null : builds * structureUpkeep(tool);
@@ -774,6 +780,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     reason,
     yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
+    zonesTaken: reason === null ? paved.filter((c) => isZoned(world, c)).length : 0,
     offRoad,
     visitors,
     output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool, heightAfter(ground, tiles[0], world)) : null,

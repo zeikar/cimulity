@@ -173,6 +173,7 @@ function growMore(input: MilestoneInput): string {
 export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand: boolean): string {
   const zone = partly ? `Some ${ZONE_NAMES[types[0]]} land` : `The ${ZONE_NAMES[types[0]]} zone`;
   switch (what) {
+    case 'first-road': return 'Draw a road, then zone homes beside it.';
     case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
     // Only old saves have zones on slopes. Zoned anew, land takes the height of its road where it can.
     // Partly, it can be one tile anywhere; the ground has a mark there (zoneMarks.ts).

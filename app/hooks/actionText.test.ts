@@ -18,7 +18,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, busStopsRemoved: 0, entrancesRemoved: 0, bridges: 0, rail: null, bus: null, subway: null, station: null, reason: null, yard: null, takes: null, offRoad: false, output: null, visitors: null, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, busStopsRemoved: 0, entrancesRemoved: 0, bridges: 0, rail: null, bus: null, subway: null, station: null, reason: null, yard: null, takes: null, zonesTaken: 0, offRoad: false, output: null, visitors: null, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -669,7 +669,6 @@ describe('refusalText', () => {
     [Tool.PARK, 6, 3, EMPTY],
     [Tool.WATER_TOWER, 6, 3, FLAT],
     [Tool.POLICE_STATION, 7, 0, 'That goes past the edge of the map.'],
-    [Tool.ROAD, 0, 1, 'This land is zoned. Bulldoze it first.'],
     [Tool.ROAD, 0, 3, 'A building is in the way. Bulldoze it first.'],
     [Tool.ROAD, 6, 3, EVEN],
     [Tool.ROAD, 0, 0, 'There is a road here already.'],
@@ -745,6 +744,18 @@ describe('refusalText', () => {
     expect(world.getMap().getBuildings().getBuildingAt(1, 1)).not.toBeNull();
     executeClick(Tool.PARK, { x: 1, y: 3 }, world);
     expect(says(Tool.ROAD, 1, 2, 4)).toBe('A building is in the way. Bulldoze it first.');
+  });
+
+  it('says how many zoned tiles a road takes, of a tap only after it', () => {
+    const world = new World(12, 12, { regenerate: false });
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 2 }, { x: 4, y: 4 }, world);
+    const says = (x: number, toX = x) => {
+      const plan = planAction(Tool.ROAD, { x, y: 3 }, { x: toX, y: 3 }, world);
+      return [strip(plan), afterText(plan)];
+    };
+    expect(says(0, 7)).toEqual([{ tone: 'plain', text: 'Road, 8 tiles, 86, then 16 a month. Takes 3 zoned tiles.' }, null]);
+    expect(says(2)).toEqual([{ tone: 'plain', text: 'Road, 1 tile, 12, then 2 a month. Takes 1 zoned tile.' }, 'Takes 1 zoned tile.']);
+    expect(says(1)).toEqual([{ tone: 'plain', text: expect.stringMatching(/^Road 10 a tile/), touchHint: 'Two fingers move the map.' }, null]);
   });
 
   it('says what a park on zoned land takes, and that a drag of parks takes none', () => {

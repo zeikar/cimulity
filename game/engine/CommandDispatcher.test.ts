@@ -89,9 +89,9 @@ describe('CommandDispatcher tile tools', () => {
     expect(world.getTerrain().getVertexHeight(0, 0)).toBe(1);
   });
 
-  it('planAction(ROAD) on a 3-tile path with one zoned tile flags allOrNothingBlocked and reports rejection without mutation', () => {
+  it('planAction(ROAD) on a 3-tile path with one tile of park flags allOrNothingBlocked and reports rejection without mutation', () => {
     const world = makeWorld(8);
-    executeClick(Tool.ZONE_RESIDENTIAL, { x: 1, y: 0 }, world);
+    executeClick(Tool.PARK, { x: 1, y: 0 }, world);
     const preview = planAction(Tool.ROAD, { x: 0, y: 0 }, { x: 2, y: 0 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]);
     expect(preview.rejected).toContainEqual({ x: 1, y: 0 });
@@ -862,12 +862,12 @@ describe('planAction preview of a click', () => {
     expect(preview.rejected).toEqual([]);
   });
 
-  it('ROAD over zoned land (classifier rejects) → pathTiles [tile], rejected [tile]', () => {
+  it('ROAD over zoned land (which it takes) → pathTiles [tile], rejected EMPTY', () => {
     const world = makeWorld8();
     executeClick(Tool.ZONE_RESIDENTIAL, { x: 3, y: 3 }, world);
     const preview = planAction(Tool.ROAD, { x: 3, y: 3 }, { x: 3, y: 3 }, world).preview;
     expect(preview.pathTiles).toEqual([{ x: 3, y: 3 }]);
-    expect(preview.rejected).toEqual([{ x: 3, y: 3 }]);
+    expect(preview.rejected).toEqual([]);
   });
 
   it('ROAD over an existing ROAD tile (classifier returns skip, not reject) → pathTiles [tile], rejected EMPTY', () => {
@@ -2067,7 +2067,6 @@ describe('planAction reasons', () => {
     ['slope', Tool.WATER_TOWER, held(wedge)],
     ['building', Tool.ROAD, home],
     ['building', Tool.ROAD, park],
-    ['zone', Tool.ROAD, zone],
     ['slope', Tool.ROAD, held(wedge)],
     ['same', Tool.ROAD, road],
     ['building', Tool.ZONE_COMMERCIAL, park],
@@ -2186,6 +2185,72 @@ describe('planAction reasons', () => {
     expect(planAction(Tool.PARK, { x: 4, y: 4 }, at, world).reason).toBe('same');
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 5, y: 2 }, { x: 5, y: 4 }, world);
     expect(planAction(Tool.PARK, at, { x: 5, y: 4 }, world).reason).toBe('zone');
+  });
+
+  describe('a road through zoned land', () => {
+    const [from, to] = [{ x: 0, y: 3 }, { x: 5, y: 3 }];
+    /** Homes land on 3x3 tiles in the way of a road along y 3. */
+    const block = () => {
+      const world = makeWorld(8);
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 2 }, { x: 4, y: 4 }, world);
+      return world;
+    };
+    const typesOn = (world: World, y: number) => [0, 1, 2, 3, 4, 5].map((x) => world.getMap().getTile(x, y)!.type);
+
+    it('takes the tiles without a building for the price of the road and of Bulldoze, and says how many', () => {
+      const world = block(), money = world.getMoney();
+      const cost = 3 * ROAD_COST + 3 * (ROAD_COST + BULLDOZE_COST);
+      expect(cost).toBe(3 * 10 + 3 * 12);
+      expect(planAction(Tool.ROAD, from, to, world)).toMatchObject({ reason: null, tiles: 6, changes: 6, cost, zonesTaken: 3, takes: null, removes: [], preview: { rejected: [] } });
+      expect(executeDrag(Tool.ROAD, from, to, world)).toMatchObject({ changedTiles: { length: 6 }, removedBuildingIds: [], cutBuildingIds: [] });
+      expect(money - world.getMoney()).toBe(cost);
+      expect(typesOn(world, 3)).toEqual(Array(6).fill(TileType.ROAD));
+      for (const y of [2, 4]) expect(typesOn(world, y).filter(isZoneType)).toHaveLength(3);
+      expect(deserializeWorldInto(new World(8, 8), serializeWorld(world))).toBe(true);
+      expect(planAction(Tool.ROAD, from, to, world)).toMatchObject({ reason: 'same', zonesTaken: 0 });
+    });
+
+    it('makes the same city as Bulldoze and Road', () => {
+      const [once, twice] = [block(), block()];
+      executeDrag(Tool.ROAD, from, to, once);
+      executeDrag(Tool.BULLDOZE, { x: 2, y: 3 }, { x: 4, y: 3 }, twice);
+      executeDrag(Tool.ROAD, from, to, twice);
+      for (let day = 0; day < 60; day++) [once, twice].forEach((world) => world.tick());
+      expect(serializeWorld(once)).toBe(serializeWorld(twice));
+    });
+
+    it.each([['a house', 3], ['its garden', 4]])('is refused as a whole by %s, and nothing is paid', (_, y) => {
+      const world = block();
+      world.getMap().getBuildings().addBuilding({
+        type: 'residential', footprint: [{ x: 3, y: 3 }, { x: 3, y: 4 }], anchor: { x: 3, y: 3 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { x: 3, y: 3, w: 1, h: 1 },
+      });
+      const before = serializeWorld(world);
+      expect(planAction(Tool.ROAD, { x: 0, y }, { x: 5, y }, world)).toMatchObject({ reason: 'building', cost: 0, zonesTaken: 0, yard: y === 4 ? 'residential' : null, preview: { allOrNothingBlocked: true, rejected: [{ x: 3, y }] } });
+      expect(executeDrag(Tool.ROAD, { x: 0, y }, { x: 5, y }, world).changedTiles).toEqual([]);
+      expect(serializeWorld(world)).toBe(before);
+    });
+
+    it('needs the money for all of it', () => {
+      const world = block();
+      world.setMoney(65);
+      const before = serializeWorld(world);
+      expect(planAction(Tool.ROAD, from, to, world)).toMatchObject({ reason: 'money', cost: 66, zonesTaken: 0 });
+      expect(executeDrag(Tool.ROAD, from, to, world).changedTiles).toEqual([]);
+      expect(serializeWorld(world)).toBe(before);
+      world.setMoney(66);
+      expect(executeDrag(Tool.ROAD, from, to, world).changedTiles).toHaveLength(6);
+    });
+
+    it('brings houses to both sides of a street through the middle of a block', () => {
+      const world = new World(16, 16, { regenerate: false });
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: 4, y: 5 }, { x: 8, y: 9 }, world);
+      executeDrag(Tool.ROAD, { x: 2, y: 7 }, { x: 12, y: 7 }, world);
+      executeClick(Tool.POWER_PLANT, { x: 11, y: 8 }, world);
+      for (let day = 0; day < 200; day++) world.tick();
+      const homes = [...world.getMap().getBuildings().iterBuildings()];
+      expect(homes.some(({ anchor }) => anchor.y < 7)).toBe(true);
+      expect(homes.some(({ anchor }) => anchor.y > 7)).toBe(true);
+    });
   });
 
   describe('a park on zoned land', () => {

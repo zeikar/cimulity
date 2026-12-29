@@ -63,13 +63,13 @@ function isRefusal(c: PlaceClassification): c is Refusal {
   return c !== 'emit' && c !== 'skip';
 }
 
+/** A road goes through zoned land where nothing stands and no garden or yard lies: a street drawn after its zones is no mistake. */
 function classifyRoadTile(world: World, x: number, y: number): PlaceClassification {
   const map = world.getMap();
   const tile = map.getTile(x, y);
   if (!tile) return 'off-map';
   if (tile.type === TileType.ROAD) return 'skip';
-  if (isZoneType(tile.type)) return map.getBuildings().getBuildingAt(x, y) ? 'building' : 'zone';
-  return isStructureType(tile.type) || isQuay(world, x, y) ? 'building' : 'emit';
+  return map.getBuildings().getBuildingAt(x, y) || isStructureType(tile.type) || isQuay(world, x, y) ? 'building' : 'emit';
 }
 
 function classifyZoneTile(

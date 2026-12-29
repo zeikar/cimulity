@@ -43,6 +43,7 @@ const PARK_TAKES: Record<NonNullable<ActionPlan['takes']>, string> = {
   industrial: 'Takes a yard: the building stays, but may grow less.',
   empty: 'Takes zoned land.',
 };
+const zonesTakenText = (n: number): string => `Takes ${count(n, 'zoned tile')}.`;
 /** A drag goes round zoned land. */
 const PARK_ONE_BY_ONE = 'This land is zoned. A click on a single tile puts a park there.';
 
@@ -96,7 +97,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
 const OFF_ROAD = 'No road touches it here.';
 
 /** What to say after an action that worked, or null. */
-export function afterText({ reason, takes, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand, bus, subway }: ActionPlan): string | null {
+export function afterText({ reason, takes, zonesTaken, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand, bus, subway }: ActionPlan): string | null {
   if (reason !== null) return null;
   // A drag had its strip for longer.
   const tap = tiles === 1;
@@ -104,6 +105,7 @@ export function afterText({ reason, takes, offRoad, tiles, groundCost, bridges, 
     // Without money the road cannot follow, so this comes first.
     ...(tap && leaves !== null ? [`You have ${formatNumber(leaves)} left, and no month adds to it yet.`] : []),
     ...(takes !== null ? [PARK_TAKES[takes]] : []),
+    ...(tap && zonesTaken > 0 ? [zonesTakenText(zonesTaken)] : []),
     ...(offRoad ? [`${OFF_ROAD} It does nothing until one does.`] : []),
     // It costs its upkeep all the same.
     ...(bus?.more === 0 ? [busEffect(bus)] : []),
@@ -233,7 +235,7 @@ function gainText({ buildings: { size }, served }: Reach): string {
 
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Reach | null): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, busStopsRemoved, entrancesRemoved, bridges, rail, bus, subway, station, sloped, offRoad, leaves } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, busStopsRemoved, entrancesRemoved, bridges, rail, bus, subway, station, sloped, offRoad, leaves, zonesTaken } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(groundCost);
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
@@ -295,10 +297,10 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
     return `${name} ${priceText(cost, upkeep)}.${isKnown ? '' : ` ${TOOL_INFO[tool].effect!(city)}`}${gain}`;
   }
   // The description has the price of one tile on land.
-  if (group === 'Road' && (tiles > 1 || bridges > 0 || groundCost > 0 || left !== '')) {
+  if (group === 'Road' && (tiles > 1 || bridges > 0 || groundCost > 0 || zonesTaken > 0 || left !== '')) {
     const over = bridges === 0 ? '' : tiles === 1 ? ' A bridge.' : ` ${formatNumber(bridges)} over water.`;
     // All or nothing: what it leaves out is road already.
-    return `${name}, ${count(changes, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}${left}`;
+    return `${name}, ${count(changes, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}${zonesTaken === 0 ? '' : ` ${zonesTakenText(zonesTaken)}`}${left}`;
   }
   // The description has the price of a building or of one tile, but not that of the ground.
   if (groundCost === 0 && left === '' && ((group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;

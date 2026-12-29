@@ -24,6 +24,10 @@ const refusals = (tool: Tool, tiles: TileCoord[]): (Refusal | null)[] => {
   const { refused } = layOut(tool, tiles, world);
   return tiles.map((tile) => refused.get(tile) ?? null);
 };
+/** A home on (2, 2) with a garden on (2, 3), both zoned before. */
+const addHome = () => world.getMap().getBuildings().addBuilding({
+  type: 'residential', footprint: [2, 3].map((y) => ({ x: 2, y })), anchor: { x: 2, y: 2 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { x: 2, y: 2, w: 1, h: 1 },
+});
 const ground = (...writes: VertexWrite[]) => ({ kind: 'vertex-edit', direction: 'level', writes });
 
 describe('buildToolCommands - normal tile tools', () => {
@@ -66,9 +70,12 @@ describe('buildToolCommands - normal tile tools', () => {
     expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
 
-  it('ROAD skips zoned tiles', () => {
-    world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
-    expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
+  it('ROAD takes a zoned tile, but not the house on one or its garden', () => {
+    for (const y of [2, 3]) world.getMap().setTile(2, y, createTile(2, y, TileType.ZONE_RESIDENTIAL));
+    const road = (y: number) => buildToolCommands(Tool.ROAD, [{ x: 2, y }], world, { x: 2, y });
+    for (const y of [2, 3]) expect(road(y)).toEqual([{ kind: 'tile', x: 2, y, tile: createTile(2, y, TileType.ROAD) }]);
+    addHome();
+    for (const y of [2, 3]) expect(road(y)).toEqual([]);
   });
 
   it('ROAD places on a uniform N-S ramp (coplanar non-flat)', () => {
@@ -147,9 +154,10 @@ describe('buildToolCommands - normal tile tools', () => {
 });
 
 describe('buildToolCommands - ROAD drag transactional', () => {
-  it('Test A (zoned land in path): any-reject causes transactional empty result', () => {
-    world.getMap().setTile(3, 3, createTile(3, 3, TileType.ZONE_RESIDENTIAL));
-    const commands = buildToolCommands(Tool.ROAD, [{ x: 1, y: 1 }, { x: 2, y: 2 }, { x: 3, y: 3 }], world, { x: 1, y: 1 });
+  it('Test A (a garden in path): any-reject causes transactional empty result', () => {
+    for (const y of [2, 3]) world.getMap().setTile(2, y, createTile(2, y, TileType.ZONE_RESIDENTIAL));
+    addHome();
+    const commands = buildToolCommands(Tool.ROAD, [{ x: 0, y: 3 }, { x: 1, y: 3 }, { x: 2, y: 3 }], world, { x: 0, y: 3 });
     expect(commands).toEqual([]);
   });
 
@@ -174,10 +182,10 @@ describe('buildToolCommands - ROAD drag transactional', () => {
     expect(commands()).toEqual([]);
   });
 
-  it('Test D (zoned tile in path): any-reject causes transactional empty result', () => {
+  it('Test D (zoned tile without a building in path): is paved like the rest', () => {
     world.getMap().setTile(2, 1, createTile(2, 1, TileType.ZONE_RESIDENTIAL));
     const commands = buildToolCommands(Tool.ROAD, [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }], world, { x: 0, y: 1 });
-    expect(commands).toEqual([]);
+    expect(commands).toEqual([0, 1, 2].map((x) => ({ kind: 'tile', x, y: 1, tile: createTile(x, 1, TileType.ROAD) })));
   });
 
   it('Test E (existing-road is skip, not reject): drag still commits remaining tiles', () => {
@@ -1556,7 +1564,7 @@ describe('layOut', () => {
     world.getMap().setTile(2, 0, createTile(2, 0, TileType.ZONE_COMMERCIAL));
     world.getMap().setTile(3, 0, createTile(3, 0, TileType.PARK));
     const path = [0, 1, 2, 3].map((x) => ({ x, y: 0 }));
-    expect(refusals(Tool.ROAD, path)).toEqual([null, null, 'zone', 'building']);
+    expect(refusals(Tool.ROAD, path)).toEqual([null, null, null, 'building']);
     expect(refusals(Tool.ZONE_COMMERCIAL, path)).toEqual([null, 'road', null, 'building']);
     expect(refusals(Tool.BULLDOZE, path)).toEqual([null, null, null, null]);
   });
@@ -1567,8 +1575,8 @@ describe('layOut', () => {
     world.getTerrain().unsafeSetVertexHeight(2, 2, 2);
     const path = [{ x: 2, y: 2 }, { x: 2, y: 3 }];
     expect(refusals(Tool.ROAD, path)).toEqual(['slope', null]);
-    world.getMap().setTile(2, 3, createTile(2, 3, TileType.ZONE_COMMERCIAL));
-    expect(refusals(Tool.ROAD, path)).toEqual([null, 'zone']);
+    world.getMap().setTile(2, 3, createTile(2, 3, TileType.PARK));
+    expect(refusals(Tool.ROAD, path)).toEqual([null, 'building']);
   });
 
   it('names a track before the road below it, and only for what cannot go under it', () => {
