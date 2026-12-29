@@ -91,6 +91,12 @@ function loadTexture(url: string, resolution = 1): Promise<Texture | null> {
   // No asset loader without a browser (headless vitest mounts visuals directly).
   if (typeof window === 'undefined') return Promise.resolve(null);
   return Assets.load<Texture>({ src: url, data: { ...SMOOTH, resolution, addressMode: resolution === 1 ? 'repeat' : 'clamp-to-edge' } })
+    .then((texture) => {
+      // Pixi leaves its listener on a picture that it throws away after a minute unused. In the next city, whose renderer is another,
+      // the first new light on that picture would call the dead one and end the ticker. In `data` it has no effect.
+      texture.source.autoGarbageCollect = false;
+      return texture;
+    })
     .catch((err) => {
       console.warn(`[faceTexture] failed to load ${url}`, err);
       return null;
