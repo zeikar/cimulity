@@ -4,8 +4,10 @@ import type { Rect } from '../core/buildingFootprint';
 import { structureFootprintSize, type StructureType } from '../core/StructureMap';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
-import { SIGHTS, sightTiles, sightsOf, towerSight, type Sight } from './sights';
-import { FORMS, GARDEN_TOWER, QUARTERS, tradeAt } from './visuals/polygon/zoneBuildings';
+import { SIGHTS, buildingNameAt, sightTiles, sightsOf, towerSight, type Sight } from './sights';
+import { towerForms } from './towerForms';
+import { FACTORIES, FORMS, GARDEN_TOWER, QUARTERS, drawZoneBuilding, tradeAt, zoneLookOf } from './visuals/polygon/zoneBuildings';
+import { KETTLE, LOG, SOLAR, WHEAT } from './visuals/style/buildingColors';
 
 const SIZE = 48;
 const empty = () => new World(SIZE, SIZE, { regenerate: false });
@@ -27,6 +29,72 @@ describe('towerSight', () => {
     const named = new Set(all.slice(FORMS - 1).flat());
     expect(named).toEqual(new Set(SIGHTS.slice(SIGHTS.indexOf('gables'))));
     expect(new Set(all[FORMS - 1]).size).toBe(QUARTERS);
+  });
+});
+
+describe('buildingNameAt', () => {
+  const at = { x: 8, y: 8 };
+  const nameOf = (more: Partial<Building>, rect: Rect = { ...at, w: 1, h: 1 }) => {
+    const world = empty();
+    shop(world, rect, { density: 0, ...more });
+    return buildingNameAt(world, { x: rect.x + rect.w - 1, y: rect.y });
+  };
+
+  /** What stands before or on each works and on no other: a gear is the only ring of 40 points. */
+  const MARKS: Record<(typeof FACTORIES)[number], (shape: { color: number; points: readonly unknown[] }) => boolean> = {
+    machine_works: ({ points }) => points.length === 40,
+    brewery: ({ color }) => color === KETTLE.band,
+    sawmill: ({ color }) => color === LOG.end,
+    grain_mill: ({ color }) => color === WHEAT,
+    assembly_plant: ({ color }) => color === SOLAR.cell,
+  };
+
+  it('names a factory by what is drawn on it, from level 4 on', () => {
+    const seen = new Set<string>();
+    for (const [w, h] of [[1, 1], [2, 2]]) for (const density of [0, 1, 2] as const) for (let x = 4; x < 14; x++) {
+      const world = empty(), rect = { x, y: 8, w, h };
+      const building = shop(world, rect, { type: 'industrial', density, level: density === 0 ? 4 : 5 });
+      const { shapes } = drawZoneBuilding({ ...zoneLookOf(building), condition: 'normal' });
+      const name = buildingNameAt(world, rect);
+      expect(FACTORIES.filter((factory) => shapes.some(MARKS[factory])), `${x}, ${w}, ${density}`).toEqual([name]);
+      seen.add(name!);
+      building.level = 3;
+      if (density > 0) continue;
+      expect(buildingNameAt(world, rect)).toBeUndefined();
+      expect(FACTORIES.filter((factory) => drawZoneBuilding({ ...zoneLookOf(building), condition: 'normal' }).shapes.some(MARKS[factory]))).toEqual([]);
+    }
+    expect(seen.size).toBe(FACTORIES.length);
+  });
+
+  it('names a shop by its trade, a store below level 4 as a market hall, and one of level 1 not at all', () => {
+    for (const trade of ['cinema', 'hotel', 'store', 'bank'] as const) {
+      const rect = { ...cells({ x: 0, y: 0, w: SIZE, h: SIZE }).find(({ x, y }) => tradeAt(x, y) === trade)!, w: 1, h: 1 };
+      expect([1, 2, 3, 4, 5].map((level) => nameOf({ level }, rect))).toEqual([undefined, ...(trade === 'store' ? ['market', 'market'] : [trade, trade]), trade, trade]);
+      expect(nameOf({ density: 1 }, rect)).toBe(trade);
+      expect(nameOf({ level: 4, abandoned: true }, rect)).toBeUndefined();
+    }
+  });
+
+  it('names no ordinary shop, no home, no abandoned factory and no empty tile', () => {
+    const plain = cells({ x: 0, y: 0, w: SIZE, h: SIZE }).find(({ x, y }) => tradeAt(x, y) === undefined)!;
+    expect(nameOf({ level: 4 }, { ...plain, w: 1, h: 1 })).toBeUndefined();
+    for (const density of [0, 1, 2] as const) expect(nameOf({ type: 'residential', density }, { ...at, w: 2, h: 2 })).toBeUndefined();
+    expect(nameOf({ type: 'industrial', abandoned: true })).toBeUndefined();
+    expect(buildingNameAt(empty(), at)).toBeUndefined();
+  });
+
+  it('names each skyscraper as the tower that stands there, not as its place alone would have it', () => {
+    const world = empty();
+    for (let y = 0; y < SIZE; y += 4) for (let x = 0; x < SIZE; x += 4) shop(world, { x, y, w: 3, h: 3 });
+    const forms = towerForms(world);
+    const alone = [];
+    for (const building of world.getMap().getBuildings().iterBuildings()) {
+      const { quarter, form } = zoneLookOf(building);
+      const name = buildingNameAt(world, building.structureRect);
+      expect(name).toBe(towerSight({ quarter, form: forms.get(building.id)! }));
+      alone.push(towerSight({ quarter, form }) === name);
+    }
+    expect(alone).toContain(false);
   });
 });
 

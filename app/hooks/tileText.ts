@@ -200,7 +200,7 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
   }
 }
 
-function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'note'> {
+function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: number): Omit<TileText, 'title' | 'note'> {
   const { type, level, density, land, allowed, abandoned, tax, upkeep, blockers } = building;
   const needed = abandoned ? landValueNeeded(type, level) : landValueForNextStep(type, level);
   const yesNo = (label: string, passed: boolean): TileCheck => ({ label, value: passed ? 'yes' : 'no', passed });
@@ -211,7 +211,6 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
   const loss = trafficLoss(info);
   const densityName = isSkyscraper(building) ? 'High, a skyscraper' : DENSITY_NAMES[density];
   return {
-    title: `${ZONE_NAMES[type]}, level ${level} of ${ZONE_MAX_LEVEL}`,
     lines: [
       growthLine(info, building, milestone),
       // Of an older city, or a new street took land behind it.
@@ -359,12 +358,13 @@ function groundText(info: TileInfo, milestone: number): Omit<TileText, 'note'> {
   };
 }
 
-/** `milestone` is the current tier: a sentence must not send the player to a tool that is still locked, and it decides how far services reach. */
-export function tileText(info: TileInfo, milestone: number): TileText {
+/** `milestone` is the current tier: a sentence must not send the player to a tool that is still locked, and it decides how far services reach. `name`: what one can call the building by its look. */
+export function tileText(info: TileInfo, milestone: number, name?: string): TileText {
   const { building, structure } = info;
   const at = `Tile ${info.x}, ${info.y}`;
   if (building === null) return { note: at, ...(structure === null ? groundText(info, milestone) : structureText(structure, milestone, info.parkRadius)) };
   // An abandoned building keeps its capacity, but nobody is in it.
   const people = `${formatNumber(building.abandoned ? 0 : building.capacity)} ${building.type === 'residential' ? 'residents' : 'jobs'}`;
-  return { note: `${at}. ${people}`, ...buildingText(info, building, milestone) };
+  const kind = `${ZONE_NAMES[building.type]}, level ${building.level} of ${ZONE_MAX_LEVEL}`;
+  return { title: name ?? kind, note: `${name === undefined ? '' : `${kind}. `}${at}. ${people}`, ...buildingText(info, building, milestone) };
 }

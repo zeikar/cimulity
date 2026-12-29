@@ -23,6 +23,9 @@ export type Trade = 'cinema' | 'hotel' | 'store' | 'bank';
 
 /** What a small house can have of its own. */
 export type Charm = 'turret' | 'timber' | 'boat' | 'winterGarden' | 'ivy' | 'bakery';
+/** What an industry makes from level 4 on, in the order of the forms: see TRADES in factories.ts. */
+export const FACTORIES = ['machine_works', 'brewery', 'sawmill', 'grain_mill', 'assembly_plant'] as const;
+export const FACTORY_LEVEL = 4;
 
 export type ZoneLook = {
   type: BuildingType;

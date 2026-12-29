@@ -63,6 +63,13 @@ describe('tileText on a building', () => {
     expect(tileText(home(['abandoned'], { abandoned: true }), TOWN).note).toBe('Tile 29, 38. 0 residents');
   });
 
+  it('has the name of one with a look of its own as the title, and changes nothing else', () => {
+    const shop = home(['demand'], { type: 'commercial', level: 2, capacity: 10 });
+    const { title, note, ...rest } = tileText(shop, TOWN, 'Cinema');
+    expect([title, note]).toEqual(['Cinema', 'Commercial, level 2 of 5. Tile 29, 38. 10 jobs']);
+    expect(tileText(shop, TOWN)).toEqual({ title: 'Commercial, level 2 of 5', note: 'Tile 29, 38. 10 jobs', ...rest });
+  });
+
   it.each<[GrowthBlocker[], string, string]>([
     [[], 'good', 'Growing. The next step comes by itself.'],
     [['abandoned', 'road'], 'warn', 'Abandoned. Level 3 needs 45% land value. It fills again when the value recovers.'],

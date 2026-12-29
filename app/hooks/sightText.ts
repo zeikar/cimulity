@@ -1,10 +1,10 @@
-/** The page of sights: their groups, names, and how a city gets each. Pure. */
+/** The page of sights: their groups, names, and how a city gets each; and what tile info calls a building by its look. Pure. */
 
 import { LONG_BRIDGES, type LongBridge } from '@/game/core/bridgeSpans';
 import { GIANT } from '@/game/core/growthConstants';
 import { HIGH_NEEDS } from '@/game/core/landAllowance';
 import { PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED } from '@/game/core/landmarks';
-import { STORE_LEVEL, type Sight } from '@/game/render/sights';
+import { STORE_LEVEL, type BuildingName, type Sight } from '@/game/render/sights';
 import { Tool } from '@/game/tools';
 import { toolLockedUntil } from './milestoneStatus';
 import { formatNumber, TOOL_INFO } from './toolInfo';
@@ -64,4 +64,14 @@ export const SIGHT_TEXT: Record<Sight, SightText> = {
   bud: large('Glass bud'),
   twins: { name: 'Lantern towers', how: `The first two skyscrapers to join on ${GIANT_LAND}` },
   garden_tower: { name: 'Garden spiral', how: `The next two skyscrapers to join on ${GIANT_LAND}` },
+};
+
+export const BUILDING_NAMES: Record<BuildingName, string> = {
+  ...(Object.fromEntries(Object.entries(SIGHT_TEXT).map(([sight, { name }]) => [sight, name])) as Record<Sight, string>),
+  market: 'Market hall',
+  machine_works: 'Machine works',
+  brewery: 'Brewery',
+  sawmill: 'Sawmill',
+  grain_mill: 'Grain mill',
+  assembly_plant: 'Assembly plant',
 };

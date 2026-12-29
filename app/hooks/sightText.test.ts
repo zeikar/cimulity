@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { SIGHTS } from '@/game/render/sights';
-import { SIGHT_GROUPS, SIGHT_TEXT } from './sightText';
+import { BUILDING_NAMES, SIGHT_GROUPS, SIGHT_TEXT } from './sightText';
 
 describe('the page of sights', () => {
   it('has every sight once', () => {
     expect(SIGHT_GROUPS.flatMap(({ sights }) => sights).toSorted()).toEqual([...SIGHTS].toSorted());
     expect(new Set(SIGHTS.map((sight) => SIGHT_TEXT[sight].name)).size).toBe(SIGHTS.length);
+  });
+
+  it('shows 28, and tile info calls a building as the page does', () => {
+    expect(SIGHTS).toHaveLength(28);
+    for (const sight of SIGHTS) expect(BUILDING_NAMES[sight]).toBe(SIGHT_TEXT[sight].name);
+    expect(new Set(Object.values(BUILDING_NAMES)).size).toBe(34);
+    expect(BUILDING_NAMES.assembly_plant).toBe('Assembly plant');
   });
 
   it('says how a city gets each, by the numbers of the rules', () => {

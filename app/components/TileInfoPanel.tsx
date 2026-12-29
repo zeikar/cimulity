@@ -18,8 +18,8 @@ function Check({ label, value, passed }: TileCheck) {
   );
 }
 
-export function TileInfoPanel({ info, milestone, className, onClose }: { info: TileInfo; milestone: number; className: string; onClose: () => void }) {
-  const { title, note, lines, checks, facts } = tileText(info, milestone);
+export function TileInfoPanel({ info, name, milestone, className, onClose }: { info: TileInfo; name: string | undefined; milestone: number; className: string; onClose: () => void }) {
+  const { title, note, lines, checks, facts } = tileText(info, milestone, name);
   return (
     <Panel title={title} note={note} className={className} onClose={onClose}>
       {lines.map(({ tone, text }) => <p key={text} className={`mb-1.5 ${TONES[tone]}`}>{text}</p>)}

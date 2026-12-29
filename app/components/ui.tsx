@@ -26,7 +26,7 @@ export function Panel({ ref, title, note, className, onClose, children, foot }: 
       <div className="relative flex shrink-0 items-start justify-between gap-2 pl-3">
         <div className="min-w-0 py-2">
           <h2 className="text-[16px] font-bold">{title}</h2>
-          {note && <p className="text-[12px] text-dim">{note}</p>}
+          {note && <p className="text-[12px] text-pretty text-dim">{note}</p>}
         </div>
         {onClose && (
           <button className="flex size-11 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-xl hover:bg-button-hover" aria-label="Close" title="Close" onClick={onClose}>

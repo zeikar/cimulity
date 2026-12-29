@@ -1,7 +1,7 @@
-/** What of a city is a sight, and where one of each stands. Nothing of it is kept: it follows from the city as it is now. Pure. */
+/** What of a city is a sight, and where one of each stands, and what one can call a building by its look. Nothing of it is kept: it follows from the city as it is now. Pure. */
 
 import { bridgeSpans } from '../core/bridgeSpans';
-import { isSkyscraper } from '../core/Building';
+import { isSkyscraper, type Building } from '../core/Building';
 import { structureFootprintSize } from '../core/StructureMap';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
@@ -9,7 +9,7 @@ import { turnOf } from './cityView';
 import { parksOf } from './structureLook';
 import { towerForms } from './towerForms';
 import { parkKey } from './visuals/polygon/parkPlan';
-import { FORMS, GARDEN_TOWER, SIGNATURE, TWINS, zoneLookOf, type ZoneLook } from './visuals/polygon/zoneBuildings';
+import { FACTORIES, FACTORY_LEVEL, FORMS, GARDEN_TOWER, SIGNATURE, TWINS, zoneLookOf, type ZoneLook } from './visuals/polygon/zoneBuildings';
 
 /** Of each quarter, in the order of the quarters. */
 export const SIGNATURE_TOWERS = ['gables', 'terraces', 'jar', 'liner'] as const;
@@ -23,6 +23,9 @@ export const SIGHTS = [
 ] as const;
 export type Sight = (typeof SIGHTS)[number];
 
+/** What one can call a building by its look. Some are too common to be a sight. */
+export type BuildingName = Sight | 'market' | (typeof FACTORIES)[number];
+
 /** A department store before this level is a market hall. */
 export const STORE_LEVEL = 4;
 
@@ -32,19 +35,31 @@ export function towerSight({ form, quarter }: Pick<ZoneLook, 'form' | 'quarter'>
   return form === SIGNATURE ? SIGNATURE_TOWERS[quarter] : LARGE_TOWERS[form - FORMS];
 }
 
+/** Undefined for one like any other, and for an abandoned one: boarded up, it is nothing to see. `form`: that of a tower, see towerForms. */
+function nameOf(world: World, building: Building, form: number | undefined): BuildingName | undefined {
+  if (building.abandoned) return undefined;
+  const look = zoneLookOf({ ...building, turn: turnOf(world), form });
+  if (isSkyscraper(look)) return towerSight(look);
+  if (look.type === 'industrial') return look.level >= FACTORY_LEVEL ? FACTORIES[look.form] : undefined;
+  return look.trade === 'store' && look.density === 0 && look.level < STORE_LEVEL ? 'market' : look.trade;
+}
+
+/** Of the building on `tile`. */
+export function buildingNameAt(world: World, { x, y }: TileCoord): BuildingName | undefined {
+  const building = world.getMap().getBuildings().getBuildingAt(x, y);
+  return building ? nameOf(world, building, isSkyscraper(building) ? towerForms(world).get(building.id) : undefined) : undefined;
+}
+
 /** The place of the first of each that the city has. */
 export function sightsOf(world: World): ReadonlyMap<Sight, TileCoord> {
   const found = new Map<Sight, TileCoord>();
   const add = (sight: Sight | undefined, tile: TileCoord): void => { if (sight && !found.has(sight)) found.set(sight, tile); };
+  const isSight = (name: BuildingName | undefined): name is Sight => SIGHTS.some((sight) => sight === name);
 
   const forms = towerForms(world);
   for (const building of world.getMap().getBuildings().iterBuildings()) {
-    // Boarded up, it is nothing to see.
-    if (building.abandoned) continue;
-    const { x, y } = building.structureRect;
-    const look = zoneLookOf({ ...building, turn: turnOf(world), form: forms.get(building.id) });
-    if (isSkyscraper(building)) add(towerSight(look), { x, y });
-    else if (look.trade !== 'store' || building.density > 0 || building.level >= STORE_LEVEL) add(look.trade, { x, y });
+    const { x, y } = building.structureRect, name = nameOf(world, building, forms.get(building.id));
+    if (isSight(name)) add(name, { x, y });
   }
   for (const { type, anchor } of world.getStructureMap().iterStructures()) {
     const { w, h } = structureFootprintSize(type);

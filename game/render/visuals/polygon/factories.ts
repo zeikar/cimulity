@@ -7,7 +7,7 @@ import { LIGHT, inShade, ink } from '../style/tone';
 import { PLANT_YARD } from '../style/yardColors';
 import type { FracRect, Point } from './massingGeometry';
 import { BOTH_SIDES, endSide, longAxis, longSide, lot, onAxis, onCircle, rectOnAxis, split, type Span } from './recipeParts';
-import { silhouetteTopPx, type ZoneLook } from './zoneLooks';
+import { FACTORY_LEVEL, silhouetteTopPx, type ZoneLook } from './zoneLooks';
 
 const HALL_WINDOWS = { ...PLANT_WINDOWS, pitch: 8, fill: 0.7 };
 
@@ -40,7 +40,7 @@ export function factory(k: BuildingKit, look: ZoneLook): void {
   const along: Span = [0.1 + stackStrip, long - 0.1];
   // Its height stays below the stacks at every level; the forms fill it differently.
   const hallTop = level === 2 ? top : [0, 0, 0, 26, 31, 35][level] + density * 9;
-  if (level < 4) {
+  if (level < FACTORY_LEVEL) {
     HALLS[form](k, axis, along, across, hallTop, level, style);
     if (level === 3) badgeClearOfStacks(k, axis, along, across, ...ROOF_SPOT[form]);
     return;
@@ -209,6 +209,7 @@ const APRON = 0.46;
 
 type Trade = (k: BuildingKit, axis: Axis, along: Span, across: Span, top: number, isGrown: boolean, density: number, style: PlantStyle) => void;
 
+/** In the order of FACTORIES, which names them in tile info. */
 const TRADES: readonly Trade[] = [
   // Machine works: a gear on the wall, and a yellow gantry crane over the apron.
   (k, axis, along, across, top, isGrown, density, style) => {
