@@ -32,7 +32,7 @@ import { visitorSpending } from '../core/visitors';
 import type { Structure, StructureType } from '../core/StructureMap';
 import { parkEffect, parkRadius, zoneKindLoss } from '../core/LandValueMap';
 import { centralStations } from '../core/downtown';
-import { hasShips, seaLanes, workingHarbours } from '../core/harbour';
+import { hasShips, isLandlocked, seaLanes, workingHarbours } from '../core/harbour';
 import { railLines, railNetworks } from '../core/railway';
 import { GROWTH_DEMAND_THRESHOLD } from '../core/Demand';
 import { growthBlockers, type GrowthBlocker } from '../core/growthBlockers';
@@ -177,8 +177,8 @@ export interface TileInfo {
     readonly bus: BusChange | null;
     /** Null for everything but a power plant: what it makes beside a road, in MW, and what the whole city uses and has. */
     readonly plant: { readonly output: number; readonly city: PowerUse } | null;
-    /** Null for everything but a harbour: whether ships can reach it. */
-    readonly ships: boolean | null;
+    /** Null for everything but a harbour: whether ships can reach it. 'dry': none can, because no water is left before its quay. */
+    readonly ships: boolean | 'dry' | null;
     /** Null for everything but a ferry terminal that works: what its visitors spend a month. */
     readonly visitors: number | null;
   } | null;
@@ -319,6 +319,10 @@ function stationRail(world: World, { id, type }: Structure): NonNullable<TileInf
   };
 }
 
+function shipsAt(world: World, harbour: Structure): boolean | 'dry' {
+  return hasShips(world, harbour, seaLanes(world)) || (isLandlocked(world, harbour) && 'dry');
+}
+
 function visitorsOf(world: World, structure: Structure): number | null {
   if (structure.type !== 'ferry_terminal') return null;
   const working = workingHarbours(world, 'ferry_terminal').filter(({ id }) => id === structure.id);
@@ -421,7 +425,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,
-    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), subway: structure.type === 'central_station' && isOnSubway(world, structure) ? { riders: ridersOn('subway', world, structure.id) } : null, bus: structure.type === 'central_station' ? busChange(world, structure.id) : null, plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? hasShips(world, structure, seaLanes(world)) : null, visitors: visitorsOf(world, structure) } : null,
+    structure: structure ? { type: structure.type, connected: isConnected(world, structure), rail: stationRail(world, structure), subway: structure.type === 'central_station' && isOnSubway(world, structure) ? { riders: ridersOn('subway', world, structure.id) } : null, bus: structure.type === 'central_station' ? busChange(world, structure.id) : null, plant: isPowerPlant(structure.type) ? { output: outputOf(world, structure), city: powerUse(world) } : null, ships: isHarbour(structure.type) ? shipsAt(world, structure) : null, visitors: visitorsOf(world, structure) } : null,
     busStop: busStopInfo(world, coord),
     entrance: entranceInfo(world, coord),
     rail: world.getRails().has(coord.x, coord.y) ? { trains: hasTrains(world, coord) } : null,

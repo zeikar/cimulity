@@ -24,6 +24,7 @@ import { StructureRenderer } from './StructureRenderer';
 import { BridgeRenderer } from './BridgeRenderer';
 import { JettyRenderer } from './JettyRenderer';
 import { BeachRenderer } from './BeachRenderer';
+import type { BeachScene } from './beachShapes';
 import { RailRenderer } from './RailRenderer';
 import { DecorationRenderer } from './DecorationRenderer';
 import { FADE_ZOOM, LifeRenderer, PACE } from './life/LifeRenderer';
@@ -110,6 +111,8 @@ export interface PixiAppCallbacks {
   onPhase: (phase: Phase) => void;
   /** The light on the paper of signs and panels changes; also once at the start. */
   onPaperLight: (light: number) => void;
+  /** Somebody else, or nobody, shows on the beach tile that is selected. */
+  onBeachScene: (scene: BeachScene | null) => void;
   /** The browser took the graphics context away and does not give it back: the picture stands still for good. */
   onContextLost: () => void;
 }
@@ -153,6 +156,7 @@ export class PixiApp {
   private selectedOutline: BuildingOutline | null = null;
   private hoverTile: TileCoord | null = null;
   private selectedTile: TileCoord | null = null;
+  private beachScene: BeachScene | null = null;
   private toolTile: TileCoord | null = null;
   private sightTiles: ReadonlyArray<TileCoord> = [];
   private marksStops = false;
@@ -484,6 +488,8 @@ export class PixiApp {
       const planned = this.selectionRenderer?.getDragPreview();
       this.beachRenderer?.render(this.city, depth, viewing, { hour: this.clock.hour, summer: shareOf('summer', this.seasonPainter?.shown ?? SUMMER), winter, rain: this.weather.falling },
         planned ? [...planned.standardTiles, ...planned.rejectedTiles, ...planned.affectedFootprintTiles] : []);
+      const beachScene = (this.selectedTile && this.beachRenderer?.sceneAt(this.selectedTile)) ?? null;
+      if (beachScene !== this.beachScene) this.callbacks.onBeachScene((this.beachScene = beachScene));
       this.railRenderer?.render(this.city, depth, this.dataView, low);
       for (const stops of this.stopRenderers) stops.render(this.city, depth, viewing);
       if (turning && this.completeFor < 4) {
@@ -846,14 +852,14 @@ export class PixiApp {
     return { left: -x / zoom, top: -y / zoom, right: (width - x) / zoom, bottom: (height - y) / zoom, zoom };
   }
 
-  /** Tile of the building, structure, track, bus stop or subway entrance drawn at `point` in world px, or null where none is, as during a turn. */
+  /** Tile of the building, structure, track, bus stop, subway entrance or somebody on a beach drawn at `point` in world px, or null where none is, as during a turn. */
   pickDrawn(point: ScreenCoord): TileCoord | null {
     if (this.oldPicture) return null;
     this.pointedAt = point;
     const buildings = this.pickTargets();
     // What one sees through one also points through. Select, which fades nothing but for a sight, may come a frame before the towers are solid again.
     const solid = this.tilesToSee().length === 0 ? buildings : buildings.filter((target) => !this.seeThrough.isFaded(target));
-    const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => [...stops.pickTargets(this.city)])]);
+    const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? []), ...(this.beachRenderer?.pickTargets(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => [...stops.pickTargets(this.city)])]);
     if (tile === null) return null;
     // One tile stands for a building from every side: its first one in core.
     const { x, y } = this.turn.coreTile(tile);

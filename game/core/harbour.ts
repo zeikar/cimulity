@@ -108,6 +108,12 @@ const harboursIn = (world: World): Structure[] => [...world.getStructureMap().it
 /** Whether ships reach one that stands. */
 export const hasShips = (world: World, { anchor, way }: Pick<Structure, 'anchor' | 'way'>, lanes: Int32Array): boolean => isLane(world, basinOf(anchor, wayOf({ way })), lanes);
 
+/** Whether the quay ends on land. A tile counts as water only with all its corners under it: the quay holds the corners it shares with the next row, which can never rise. */
+export function isLandlocked(world: World, { anchor, way }: Pick<Structure, 'anchor' | 'way'>): boolean {
+  const terrain = world.getTerrain();
+  return rowOf(anchor, wayOf({ way }), 2).every(({ x, y }) => tileVertices(x, y).some(([vx, vy]) => terrain.getVertexHeight(vx, vy) > SEA_LEVEL));
+}
+
 /** The harbours that do something: a road touches them and ships come. Of both types, or of one. */
 export function workingHarbours(world: World, only?: HarbourType): Structure[] {
   const harbours = harboursIn(world).filter(({ type }) => only === undefined || type === only);

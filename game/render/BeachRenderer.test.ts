@@ -4,6 +4,7 @@ import { createTile, TileType } from '../core/Tile';
 import { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 import { BeachRenderer } from './BeachRenderer';
+import { frontmostAt } from './buildingPick';
 import { DepthOrder } from './depthOrder';
 
 const SIZE = 40;
@@ -25,7 +26,7 @@ function setUp() {
     return did;
   };
   const seen = () => stage.children.filter((scene) => scene.visible && scene.alpha > 0).length;
-  return { render, collected, seen };
+  return { world, renderer, render, collected, seen };
 }
 
 describe('BeachRenderer', () => {
@@ -55,5 +56,42 @@ describe('BeachRenderer', () => {
       expect(seen()).toBe(0);
     }
     expect(collected()).toBe(false);
+  });
+
+  it('is found under a pointer by what is drawn, also where that covers another tile', () => {
+    const { world, renderer, render } = setUp();
+    render({});
+    const targets = [...renderer.pickTargets(world)];
+    expect(targets.length).toBeGreaterThan(5);
+    for (const { silhouette: { minX, maxX, minY, maxY }, at, tile } of targets) {
+      const point = { x: at.x + (minX + maxX) / 2, y: at.y + (minY + maxY) / 2 };
+      expect(frontmostAt(point, targets), JSON.stringify(tile)).toEqual(tile);
+      expect(renderer.sceneAt(tile)).not.toBeNull();
+    }
+    render({ hour: 0 });
+    expect([...renderer.pickTargets(world)]).toEqual([]);
+  });
+
+  it('names who shows on a tile, only while they show there', () => {
+    const { world, renderer, render } = setUp();
+    const named = () => {
+      const kinds = new Map<string, Set<number>>();
+      for (const { x, y } of world.getMap().iterateTiles()) {
+        const kind = renderer.sceneAt({ x, y });
+        if (kind) kinds.set(kind, (kinds.get(kind) ?? new Set()).add(x));
+      }
+      return kinds;
+    };
+    render({});
+    // The beach is column 19: a swimmer is in the water before it.
+    expect(Object.fromEntries(named())).toEqual({ parasol: new Set([19]), castle: new Set([19]), sunbather: new Set([19]), swimmer: new Set([20]) });
+    for (const now of [{ hour: 0 }, { rain: 1 }, { summer: 0 }]) {
+      render(now);
+      expect(named().size).toBe(0);
+    }
+    render({ hour: 0, summer: 0, winter: 1, rain: 1 });
+    expect([...named().keys()]).toEqual(['snowman']);
+    renderer.render(world, new DepthOrder(), true, { ...DAY, summer: 0, winter: 1 }, []);
+    expect(named().size, 'in a data view').toBe(0);
   });
 });

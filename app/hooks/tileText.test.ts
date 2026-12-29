@@ -10,6 +10,7 @@ import type { StructureType } from '@/game/core/StructureMap';
 import { TileType, createTile } from '@/game/core/Tile';
 import { executeClick, executeDrag, inspectTile } from '@/game/engine';
 import type { TileBuildingInfo, TileInfo } from '@/game/engine';
+import { BEACH_SCENES } from '@/game/render/beachShapes';
 import { Tool } from '@/game/tools';
 
 const SETTLEMENT = 0;
@@ -446,11 +447,25 @@ describe('tileText on everything else', () => {
     expect(shop(4)).toContain('or near a Central Station or the Sky Tower, or once the city has a working Airport.');
   });
 
+  it('calls whoever shows on a beach by name, with a line of their own before the useful one', () => {
+    const sea: TileInfo = { ...land, ground: 'water' }, water = tileText(sea, TOWN);
+    for (const beach of BEACH_SCENES) {
+      const { title, note, lines, ...rest } = tileText(sea, TOWN, undefined, beach);
+      expect({ ...rest, lines: lines.slice(1) }).toEqual({ checks: null, facts: water.facts, lines: water.lines });
+      expect(title).not.toBe('Water');
+      expect(note).toBe('Water. Tile 29, 38');
+      expect(lines[0].tone).toBe('plain');
+    }
+    expect(tileText(sea, TOWN, undefined, 'snowman')).toMatchObject({ title: 'Snowman', lines: [{ text: 'Will be water in spring.' }, {}] });
+    expect(tileText(land, TOWN, undefined, 'snowman'), 'dry land that was selected just after').toEqual(tileText(land, TOWN));
+  });
+
   it('says of a harbour what it gives, and what it still needs', () => {
-    const at = (connected: boolean, ships: boolean) => tileText({ ...land, structure: { type: 'harbour', connected, rail: null, subway: null, bus: null, plant: null, ships, visitors: null } }, 3).lines.map(({ text }) => text);
+    const at = (connected: boolean, ships: boolean | 'dry') => tileText({ ...land, structure: { type: 'harbour', connected, rail: null, subway: null, bus: null, plant: null, ships, visitors: null } }, 3).lines.map(({ text }) => text);
     const gives = 'Within 10 tiles fully grown industry can grow denser on ordinary demand.';
     expect(at(true, true)).toEqual([gives]);
     expect(at(true, false)).toEqual(['No ship can reach it, so it does nothing. Open a way for them to the edge of the map, three tiles wide.', gives]);
+    expect(at(true, 'dry')).toEqual(['The sea has gone. The captain is still waiting. No ship can reach it, so it does nothing. Open a way for them to the edge of the map, three tiles wide.', gives]);
     expect(at(false, true)).toContain('Not connected. Put a road next to it.');
   });
 

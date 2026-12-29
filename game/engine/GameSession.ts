@@ -7,6 +7,7 @@
  */
 
 import { PixiApp, isWebGLSupported } from '../render/PixiApp';
+import type { BeachScene } from '../render/beachShapes';
 import { LOW_VIEWS, type DataView } from '../render/dataView';
 import { distanceToDeck, type DrawnDeck } from '../render/buildingPick';
 import type { GridGround } from '../render/gridLines';
@@ -415,6 +416,8 @@ export interface GameSessionCallbacks {
   onMuteChange?: (muted: boolean) => void;
   /** The side the map is seen from: at start for a city left before, then after every turn. */
   onTurn?: (direction: Direction) => void;
+  /** Fires when somebody else, or nobody, shows on the tile whose info is open. */
+  onBeachScene?: (scene: BeachScene | null) => void;
   /** Fires on every toggle; a session starts with the buildings as they are. */
   onLowChange?: (low: boolean) => void;
   /** Fires with the first picture for the stored choice, then for every other one. */
@@ -976,6 +979,7 @@ export class GameSession {
       onLow: () => this.pointerHandler?.followMap(),
       onPhase: (phase) => this.callbacks.onPhaseChange?.(phase),
       onPaperLight: (light) => this.callbacks.onPaperLight?.(light),
+      onBeachScene: (scene) => this.callbacks.onBeachScene?.(scene),
       onContextLost: () => {
         // The player must not come back to a city that went on unseen.
         this.gameLoop?.setPaused(true);

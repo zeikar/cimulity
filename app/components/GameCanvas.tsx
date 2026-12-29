@@ -14,6 +14,7 @@ import { GameSession } from '@/game/engine';
 import type { ActionPlan, PlannedAction, TileInfo, TickUpdate } from '@/game/engine';
 import { Tool } from '@/game/tools';
 import type { TaxRate } from '@/game/core/taxes';
+import type { BeachScene } from '@/game/render/beachShapes';
 import type { DataView } from '@/game/render/dataView';
 import type { Phase } from '@/game/render/dayClock';
 import type { Direction } from '@/game/render/turn';
@@ -58,6 +59,8 @@ export interface GameCanvasProps {
   onPhaseChange?: (phase: Phase) => void;
   /** Engine → React mirror callback for the light on the paper of panels: none by day and by night, some dozens in a dusk. */
   onPaperLight?: (light: number) => void;
+  /** Engine → React mirror callback for who shows on the selected tile of a beach. */
+  onBeachScene?: (scene: BeachScene | null) => void;
   /** Engine → React mirror callback for the choice of the season. */
   onSeasonChange?: (season: SeasonChoice) => void;
   /** The map could not be drawn, so there is no game. */
@@ -117,6 +120,7 @@ export function GameCanvas({
   onDaytimeChange,
   onPhaseChange,
   onPaperLight,
+  onBeachScene,
   onSeasonChange,
   onMapFailed,
   commandSpeedRef,
@@ -162,6 +166,7 @@ export function GameCanvas({
     onDaytimeChange,
     onPhaseChange,
     onPaperLight,
+    onBeachScene,
     onSeasonChange,
     onMapFailed,
   });
@@ -191,6 +196,7 @@ export function GameCanvas({
     onDaytimeChange: (daytime: Daytime) => callbacksRef.current.onDaytimeChange?.(daytime),
     onPhaseChange: (phase: Phase) => callbacksRef.current.onPhaseChange?.(phase),
     onPaperLight: (light: number) => callbacksRef.current.onPaperLight?.(light),
+    onBeachScene: (scene: BeachScene | null) => callbacksRef.current.onBeachScene?.(scene),
     onSeasonChange: (season: SeasonChoice) => callbacksRef.current.onSeasonChange?.(season),
     onMapFailed: (webGLOff: boolean) => callbacksRef.current.onMapFailed?.(webGLOff),
   });
@@ -227,6 +233,7 @@ export function GameCanvas({
       onDaytimeChange,
       onPhaseChange,
       onPaperLight,
+      onBeachScene,
       onSeasonChange,
       onMapFailed,
     };

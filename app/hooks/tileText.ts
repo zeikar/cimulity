@@ -18,6 +18,7 @@ import { isLandmark, type PlantType, type StructureType } from '@/game/core/Stru
 import { TileType } from '@/game/core/Tile';
 import { BRIDGE_UPKEEP, BUS_STOP_UPKEEP, ROAD_UPKEEP, SUBWAY_UPKEEP, structureUpkeep } from '@/game/core/World';
 import type { BusChange, TileBuildingInfo, TileInfo } from '@/game/engine';
+import type { BeachScene } from '@/game/render/beachShapes';
 import { Tool } from '@/game/tools';
 import type { StripText } from './actionText';
 import { toolLockedUntil } from './milestoneStatus';
@@ -315,7 +316,7 @@ function structureText(structure: NonNullable<TileInfo['structure']>, milestone:
     title: TOOL_INFO[type].name,
     lines: [
       ...(connected || WORKS_WITHOUT_ROAD.has(type) ? [] : [{ tone: 'warn' as const, text: 'Not connected. Put a road next to it.' }]),
-      ...(ships === false ? [{ tone: 'warn' as const, text: 'No ship can reach it, so it does nothing. Open a way for them to the edge of the map, three tiles wide.' }] : []),
+      ...(ships === false || ships === 'dry' ? [{ tone: 'warn' as const, text: `${ships === 'dry' ? 'The sea has gone. The captain is still waiting. ' : ''}No ship can reach it, so it does nothing. Open a way for them to the edge of the map, three tiles wide.` }] : []),
       { tone: 'plain', text: STRUCTURE_EFFECTS[type](milestone, parks) },
       ...stationLines(structure),
       ...(isLandmark(type) && !connected ? [{ tone: 'plain' as const, text: 'Dark at night: no road with power beside it.' }] : []),
@@ -380,10 +381,27 @@ function groundText(info: TileInfo, milestone: number): Omit<TileText, 'note'> {
   };
 }
 
-/** `milestone` is the current tier: a sentence must not send the player to a tool that is still locked, and it decides how far services reach. `name`: what one can call the building by its look. */
-export function tileText(info: TileInfo, milestone: number, name?: string): TileText {
+/** Who or what is on a beach: its name, and a line that asks for nothing. */
+const BEACH_TEXT: Record<BeachScene, readonly [name: string, line: string]> = {
+  parasol: ['Parasol', 'Two towels, both taken.'],
+  castle: ['Sandcastle', 'No tax, no upkeep.'],
+  sunbather: ['Sunbather', 'Busy doing nothing.'],
+  swimmer: ['Swimmer', 'Not looking for work.'],
+  snowman: ['Snowman', 'Will be water in spring.'],
+};
+
+/**
+ * `milestone` is the current tier: a sentence must not send the player to a tool that is still locked, and it decides how far services reach. `name`: what one can call the building by its look.
+ * `beach`: what shows on this tile of the shore now; whoever sees it means that, and not the water.
+ */
+export function tileText(info: TileInfo, milestone: number, name?: string, beach: BeachScene | null = null): TileText {
   const { building, structure } = info;
   const at = `Tile ${info.x}, ${info.y}`;
+  // For the frame after another tile was selected `beach` is still that of the last one.
+  if (beach !== null && info.ground === 'water') {
+    const { title, lines, ...rest } = groundText(info, milestone), [who, line] = BEACH_TEXT[beach];
+    return { ...rest, title: who, note: `${title}. ${at}`, lines: [{ tone: 'plain', text: line }, ...lines] };
+  }
   if (building === null) return { note: at, ...(structure === null ? groundText(info, milestone) : structureText(structure, milestone, info.parkRadius)) };
   // An abandoned building keeps its capacity, but nobody is in it.
   const people = `${formatNumber(building.abandoned ? 0 : building.capacity)} ${building.type === 'residential' ? 'residents' : 'jobs'}`;

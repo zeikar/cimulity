@@ -36,6 +36,9 @@ const SNOWMEN = 3;
 const keyOf = ({ x, y }: TileCoord): string => `${x},${y}`;
 const aheadOf = ({ x, y, way }: TileCoord & { way: TileCoord }): TileCoord => ({ x: x + way.x, y: y + way.y });
 
+/** The tile on which it stands in the picture: only a swimmer is out in the water. */
+export const groundOf = (place: BeachPlace): TileCoord => (place.kind === 'swimmer' ? aheadOf(place) : { x: place.x, y: place.y });
+
 /** Where the ground has room, in tiles of core. Ask again only when it changes. A place where a jetty could ever come is left to it. */
 export function beachPlaces(world: World): BeachPlace[] {
   const heightsAt = ({ x, y }: TileCoord) => Object.values(world.getTerrain().getTileCornerHeights(x, y));

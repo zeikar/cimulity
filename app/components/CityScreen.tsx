@@ -27,6 +27,7 @@ import { isPageZoomed, watchPageZoom } from '@/game/input/pageZoom';
 import { backdropAt, daylightAt, onPaper, times } from '@/game/render/visuals/style/daylight';
 import { PAPER } from '@/game/render/visuals/style/sharedColors';
 import { LOW_VIEWS, type DataView } from '@/game/render/dataView';
+import type { BeachScene } from '@/game/render/beachShapes';
 import type { Phase } from '@/game/render/dayClock';
 import { buildingNameAt } from '@/game/render/sights';
 import type { Direction } from '@/game/render/turn';
@@ -120,6 +121,8 @@ export function CityScreen({ land, onMenu, onOpenLand }: {
   const [daytime, setDaytime] = useState<Daytime>('passes');
   const [phase, setPhase] = useState<Phase>('day');
   const [season, setSeason] = useState<SeasonChoice>('passes');
+  /** Who shows on the tile whose info is open. */
+  const [beachScene, setBeachScene] = useState<BeachScene | null>(null);
   const [mapFailed, setMapFailed] = useState<{ webGLOff: boolean } | null>(null);
   const pageZoomed = useSyncExternalStore(watchPageZoom, isPageZoomed, () => false);
   const unsaved = useSyncExternalStore(watchUnsavedPlay, hasUnsavedPlay, () => false);
@@ -362,7 +365,7 @@ export function CityScreen({ land, onMenu, onOpenLand }: {
   /** Over the free middle column too. */
   const wide = 'sm:col-span-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:max-h-[calc(100%-64px)] sm:max-w-full sm:self-start sm:justify-self-end low-beside:col-span-1 low-beside:col-start-3 low-beside:max-h-full';
   const buildingName = inspect && buildingNameAt(getWorld(), inspect.info);
-  const tileInfo = inspect && <TileInfoPanel info={inspect.info} name={buildingName ? BUILDING_NAMES[buildingName] : undefined} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : 'max-sm:max-h-[calc(50%-36px)] max-sm:shrink-0'} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
+  const tileInfo = inspect && <TileInfoPanel info={inspect.info} name={buildingName ? BUILDING_NAMES[buildingName] : undefined} beach={beachScene} milestone={sim.milestone} className={`${size} ${inspect.low ? 'max-sm:order-first' : 'max-sm:max-h-[calc(50%-36px)] max-sm:shrink-0'} ${inspect.right ? 'sm:col-start-1 sm:row-start-2' : right}`} onClose={closePanel} />;
 
   return (
     <div className={`fixed inset-0 overflow-hidden ${pageZoomed ? '**:touch-pinch-zoom!' : ''}`} style={{ backgroundColor: opening.sky }}>
@@ -402,6 +405,7 @@ export function CityScreen({ land, onMenu, onOpenLand }: {
         onDaytimeChange={setDaytime}
         onPhaseChange={setPhase}
         onPaperLight={lightPaper}
+        onBeachScene={setBeachScene}
         onSeasonChange={setSeason}
         onMapFailed={(webGLOff) => setMapFailed({ webGLOff })}
         dataView={shown}

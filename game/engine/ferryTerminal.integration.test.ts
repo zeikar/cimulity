@@ -89,6 +89,18 @@ describe('a ferry terminal', () => {
     expect(cut.monthlyVisitorIncome()).toBe(0);
   });
 
+  it('is known to have lost the sea once all of it before the quay is filled in, not sooner', () => {
+    const world = city(12);
+    build(world);
+    const ships = () => inspectTile(world, AT)!.structure!.ships;
+    expect(ships()).toBe(true);
+    // Before one of its three tiles, then before the others. The shore under the quay stays, and slopes up from there.
+    executeDrag(Tool.TERRAIN_UP, { x: 0, y: SHORE + 2 }, { x: AT.x - 1, y: SIZE - 1 }, world);
+    expect(ships()).toBe(false);
+    executeDrag(Tool.TERRAIN_UP, { x: AT.x + 1, y: SHORE + 2 }, { x: SIZE - 1, y: SIZE - 1 }, world);
+    expect(ships()).toBe('dry');
+  });
+
   it('pays with the month, and again after the city is saved and opened', () => {
     const world = city(12);
     build(world);
