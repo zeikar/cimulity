@@ -68,7 +68,7 @@ describe('tileText on a building', () => {
     [['abandoned', 'road'], 'warn', 'Abandoned. Level 3 needs 45% land value. It fills again when the value recovers.'],
     [['road'], 'warn', 'Not growing. It has no road in front.'],
     [['unpaid'], 'warn', "Not growing. Last month's upkeep was not fully paid."],
-    [['water'], 'warn', 'Not growing. Join its road to a water tower.'],
+    [['water'], 'warn', 'Not growing. Its road must lead to a water tower.'],
     [['school', 'land-value'], 'warn', 'Not growing. Needs more School cover.'],
     [['police', 'school'], 'warn', 'Not growing. Needs more Police and School cover.'],
     [['police', 'fire', 'hospital', 'school'], 'warn', 'Not growing. Needs more Police, Fire, Hospital and School cover.'],
@@ -128,7 +128,7 @@ describe('tileText on a building', () => {
 
   it('says first that it has no power and what that costs, also when fully grown, but not when abandoned', () => {
     const dark = { powered: false };
-    const join = { tone: 'warn', text: 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' };
+    const join = { tone: 'warn', text: 'No power: it pays half its tax and does not grow. Its road must lead to a Power Plant.' };
     const tax = (info: TileInfo) => tileText(info, TOWN).facts.find(({ label }) => label === 'Tax income')!.value;
     for (const blockers of [['power'], ['road', 'power'], ['full']] as GrowthBlocker[][]) expect(line(home(blockers, {}, dark))).toEqual(join);
     expect(line(home(['road', 'power'], { besideRoad: false }, dark))).toEqual({ tone: 'warn', text: 'No road beside it, so no power: it pays half its tax and does not grow.' });
@@ -354,7 +354,7 @@ describe('tileText on everything else', () => {
     ['a track with trains over land', { rail: { trains: true } }, { title: 'Rail', lines: [{ tone: 'good', text: 'A train runs here.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a track without trains over water', { ground: 'water', rail: { trains: false } }, { title: 'Rail', lines: [{ tone: 'warn', text: 'No train yet. The track must join two Central Stations.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }, RAISES], facts: [{ label: 'Land value', value: '31%' }] }],
-    ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Join the road to a power plant.' }, LOWERS] }],
+    ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Its road must lead to a power plant.' }, LOWERS] }],
     ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Buildings need flat ground, so this tile stays empty. Bulldoze it, zone flat land.' }] }],
     ['a zone without demand', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'demand' }, { lines: [{ tone: 'plain', text: 'There is no demand for more shops now.' }, RAISES] }],
     ['a zone that fills soon', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'soon' }, { title: 'Residential zone', lines: [{ tone: 'plain', text: 'A building will start here soon.' }], facts: [{ label: 'Land value for homes', value: '31%' }] }],

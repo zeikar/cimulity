@@ -24,6 +24,7 @@ import { railLines, ridersIfJoined, splitRiders } from '../core/railway';
 import { reachOfStructure, stationLand } from '../core/reach';
 import { worksThroughRoad } from '../core/milestones';
 import { plantHarmRadius, plantOutput } from '../core/powerPlants';
+import { blackout } from '../core/blackout';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
 import { contains } from '../core/buildingFootprint';
@@ -695,13 +696,16 @@ function moreVisitors(footprint: readonly TileCoord[], world: World): number {
 
 /**
  * What is left after building `tool` for `cost` and a further `upkeep` a month, less what it brings, if the city could not go on with it: no month
- * adds to it, and once the next one is paid it is less than leastToStart.
+ * adds to it, and once the next one is paid it is less than leastToStart. Never while a blackout goes on, because every month then ends with enough
+ * for a plant. A plant that a road touches can end it, or a road once a plant stands, and the help with it.
  */
-function tooLittleLeft(tool: Tool, cost: number, upkeep: number, world: World): number | null {
+function tooLittleLeft(tool: Tool, cost: number, upkeep: number, offRoad: boolean, world: World): number | null {
   const left = world.getMoney() - cost;
   const balance = world.monthlyTaxIncome() + world.monthlyFees() - world.monthlyUpkeep() - upkeep;
   const plantStands = isPowerPlant(tool) || world.getStructureMap().getAllStructures().some((s) => isPowerPlant(s.type));
-  return balance <= 0 && left + balance < leastToStart(plantStands) ? left : null;
+  if (balance > 0 || left + balance >= leastToStart(plantStands)) return null;
+  const canEndBlackout = isPowerPlant(tool) ? !offRoad : tool === Tool.ROAD && plantStands;
+  return !canEndBlackout && blackout(world) !== null ? null : left;
 }
 
 /**
@@ -784,7 +788,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     offRoad,
     visitors,
     output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool, heightAfter(ground, tiles[0], world)) : null,
-    leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep - (offRoad ? 0 : visitors ?? 0), world) : null,
+    leaves: reason === null && addedUpkeep !== null ? tooLittleLeft(tool, cost, addedUpkeep - (offRoad ? 0 : visitors ?? 0), offRoad, world) : null,
     sloped: [...preview.refused.values()].filter((refusal) => refusal === 'slope').length,
     ...shoreChanges(ground, reason === null ? reshaped : [], world),
   };

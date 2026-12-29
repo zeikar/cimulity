@@ -2020,6 +2020,26 @@ describe('planAction, what a placed building leaves', () => {
     expect([1011, 1012].map((money) => leaves(Tool.ROAD, money))).toEqual([1001, null]);
   });
 
+  it('is not named while a blackout goes on, which brings enough for repairs every month, but for what can end it', () => {
+    const world = makeWorld(12);
+    executeDrag(Tool.ROAD, { x: 5, y: 5 }, { x: 10, y: 5 }, world);
+    const hut = { x: 7, y: 6 };
+    world.getMap().getBuildings().addBuilding({ type: 'residential', footprint: [hut], anchor: hut, level: 1, density: 0, age: 0, abandoned: true, frontage: 'N', structureRect: { ...hut, w: 1, h: 1 } });
+    // Far from the road, so the hut stays dark. The help is 1,000 at the end of the month.
+    expect(planAction(Tool.POWER_PLANT, at, at, world).offRoad).toBe(true);
+    expect([Tool.POWER_PLANT, Tool.WATER_TOWER].map((tool) => leaves(tool, 1000, world))).toEqual([null, null]);
+    const beside = { x: 5, y: 3 };
+    world.setMoney(1000);
+    expect(planAction(Tool.POWER_PLANT, beside, beside, world)).toMatchObject({ offRoad: false, leaves: 0 });
+    // A road can only join a plant that stands.
+    expect(leaves(Tool.ROAD, 10, world)).toBeNull();
+    world.setMoney(1000);
+    executeClick(Tool.POWER_PLANT, at, world);
+    world.setMoney(10);
+    const free = { x: 0, y: 9 };
+    expect(planAction(Tool.ROAD, free, free, world).leaves).toBe(0);
+  });
+
   it('is never named for a landmark, for a zone, or for what is refused', () => {
     const world = makeWorld(20);
     earnLandmarks(world, 0, 0);

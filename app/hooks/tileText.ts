@@ -174,12 +174,13 @@ function growthLine(info: TileInfo, building: TileBuildingInfo, milestone: numbe
       return plain(`Fully grown. With fully grown neighbours of the same zone it can become one building of up to ${JOINED_MAX_TILES} by ${JOINED_MAX_TILES} tiles, if their lots together fill a rectangle.${next}`);
     }
     case 'road': return warn('Not growing. It has no road in front.');
-    case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Join its road to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
+    // Of plant and tower it cannot be known here whether one stands: "join" would send the player to look for it.
+    case 'power': return warn(besideRoad ? 'No power: it pays half its tax and does not grow. Its road must lead to a Power Plant.' : 'No road beside it, so no power: it pays half its tax and does not grow.');
     case 'shortage': return warn('Not growing. The city is short of power: it needs another plant beside a road.');
     case 'unpaid': return warn("Not growing. Last month's upkeep was not fully paid.");
     case 'water': {
       const tier = toolLockedUntil(Tool.WATER_TOWER, milestone);
-      return warn(tier === null ? 'Not growing. Join its road to a water tower.' : `Buildings need water to grow. ${TOOL_INFO[Tool.WATER_TOWER].name} unlocks at ${tier}.`);
+      return warn(tier === null ? 'Not growing. Its road must lead to a water tower.' : `Buildings need water to grow. ${TOOL_INFO[Tool.WATER_TOWER].name} unlocks at ${tier}.`);
     }
     case 'police':
     case 'fire':
@@ -244,7 +245,7 @@ function buildingText(info: TileInfo, building: TileBuildingInfo, milestone: num
 function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: BuildingType): TileText['lines'][number] {
   switch (state) {
     case 'road': return { tone: 'warn', text: 'No road reaches this zone.' };
-    case 'power': return { tone: 'warn', text: 'No power. Join the road to a power plant.' };
+    case 'power': return { tone: 'warn', text: 'No power. Its road must lead to a power plant.' };
     case 'slope': return { tone: 'warn', text: 'Buildings need flat ground, so this tile stays empty. Bulldoze it, zone flat land.' };
     case 'shortage': return { tone: 'warn', text: 'The city is short of power. It needs another plant beside a road.' };
     case 'demand': return { tone: 'plain', text: `There is no demand for more ${DEMAND_NOUNS[type]} now.` };
