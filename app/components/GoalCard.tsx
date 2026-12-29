@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * One slot at the top left: the way to the next tier, and for a while below it the message for the tier or the number of people just reached, the first skyscraper or a landmark just earned, or the offer of new land, in place of what the next tier needs.
+ * One card at the top left: the way to the next tier, and for a while in its lower half the message for the tier or the number of people just reached, the first skyscraper or a landmark just earned, or the offer of new land, in place of what the next tier needs.
  */
 
 import { LAND_MESSAGES, besideMessage, landmarkMessage, messageMs, milestoneMessage, peopleMessage, skyscraperMessage } from '@/app/hooks/milestoneStatus';
@@ -14,7 +14,7 @@ import { Glyph, ToolIcon } from './icons';
 import { BUTTON, GO } from './ui';
 import { MESSAGE_ID, useReadingTime } from './useReadingTime';
 
-const CARD = 'pointer-events-auto min-h-0 touch-pan-y goes-on overflow-y-auto sheet rounded-xl px-3 py-2.5 text-[13px]';
+const CARD = 'pointer-events-auto min-h-0 touch-pan-y goes-on overflow-y-auto sheet rounded-xl px-3 py-2 text-[13px] sm:py-2.5';
 
 export interface GoalCardProps {
   status: MilestoneStatus;
@@ -46,35 +46,39 @@ export function GoalCard({ status, unsaved, reached, land, people, skyscraper, l
   // Only the news that shows has a timer: a skyscraper must not hold the message for a tier longer.
   useReadingTime(reached ?? land ?? people ?? skyscraper ?? landmark, message ? messageMs(message) : 0, paused, onDismiss);
   const { goal, notice, needs, advice, place, parkAt } = message ? besideMessage(status) : status;
-  const show = (at: TileCoord | null | undefined, to: TileCoord | null = null) => at && <button className={`${BUTTON} mt-1.5 h-11 px-4`} onClick={() => onShow(at, to)}>Show</button>;
+  /** A sentence with the way to the place it speaks of beside it: below it, the button would take more room on the map than the sentence. */
+  const line = (text: string | null | undefined, look: string, at?: TileCoord | null, to: TileCoord | null = null) => text && (
+    <div className="mt-1 flex items-center justify-between gap-2.5">
+      <p className={look}>{text}</p>
+      {at && <button className={`${BUTTON} h-11 shrink-0 px-3`} onClick={() => onShow(at, to)}>Show</button>}
+    </div>
+  );
   return (
     // data-panel: CameraController does not scroll the map while the mouse is over it.
     <div data-panel className="flex min-h-0 flex-col">
-      <section aria-label="Goal" className={`${CARD} ${unsaved || notice?.tone === 'bad' ? 'sheet-bad' : notice ? 'sheet-warn' : ''} ${message ? 'mb-3 shrink-0' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
-        <div className="flex justify-between gap-2 text-[14px]">
+      <section aria-label="Goal" className={`${CARD} ${unsaved || notice?.tone === 'bad' ? 'sheet-bad' : notice ? 'sheet-warn' : ''} ${message ? 'shrink-0 rounded-b-none' : ''} ${panelOpen ? 'max-sm:hidden' : ''}`}>
+        {/* On a phone the bar is in the same line, between the two. */}
+        <div className="flex items-center justify-between gap-x-2 gap-y-1.5 text-[14px] whitespace-nowrap max-sm:[&>span]:order-1 sm:flex-wrap">
           <strong>{goal.name === null ? status.tier : `Next: ${goal.name}`}</strong>
           <span>{goal.count}</span>
+          {goal.progress !== null && (
+            <div className="h-2.5 overflow-hidden rounded-full border-[1.5px] border-edge bg-well max-sm:flex-1 sm:w-full">
+              <div className="box-content h-full border-r-[1.5px] border-edge bg-zone-r" style={{ width: `${goal.progress * 100}%` }} />
+            </div>
+          )}
         </div>
-        {goal.progress !== null && (
-          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border-[1.5px] border-edge bg-well">
-            <div className="box-content h-full border-r-[1.5px] border-edge bg-zone-r" style={{ width: `${goal.progress * 100}%` }} />
-          </div>
-        )}
         {/* The longest that fits in one line. */}
-        {unsaved && <p className="mt-1.5 font-medium text-bad">Not saved: storage full or blocked.</p>}
-        {notice && <p className={`mt-1.5 font-medium ${notice.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{notice.text}</p>}
-        {show(notice?.at, notice?.to)}
-        {needs && <p className="mt-1.5">{needs}</p>}
-        {advice && <p className="mt-1.5 text-dim">{advice}</p>}
-        {show(place)}
-        {show(parkAt, parkAt)}
+        {unsaved && <p className="mt-1 font-medium text-bad">Not saved: storage full or blocked.</p>}
+        {line(notice?.text, `font-medium ${notice?.tone === 'bad' ? 'text-bad' : 'text-warn'}`, notice?.at, notice?.to)}
+        {line(needs, '', advice === null ? place : null)}
+        {line(advice, 'text-dim', parkAt ?? place, parkAt)}
       </section>
       {/* Always mounted, because screen readers announce changes inside a live region, not its arrival.
           The goal stays outside it: its live population would be read out at every change. */}
       <div role="status" id={MESSAGE_ID} className="flex min-h-0 flex-col">
         {message && (
           // A key of its own, so that the next tier arrives like this one if it comes before this one has gone.
-          <div key={reached ?? land ?? people ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} border-l-6 border-on motion-safe:animate-arrive`}>
+          <div key={reached ?? land ?? people ?? (skyscraper ? 'skyscraper' : landmark)} className={`${CARD} ${panelOpen ? 'sm:rounded-t-none' : 'rounded-t-none'} border-l-6 border-on motion-safe:animate-arrive`}>
             {/* At 22px "Botanical Garden" and its picture leave no room for the button. */}
             <div className="flex items-center justify-between gap-3">
               <p className="text-[12px]">{message.lead} <strong className={`flex h-7 items-center whitespace-nowrap ${message.tier.length > 12 ? 'gap-1.5 text-[18px]' : 'gap-2 text-[22px]'}`}>{message.tier}{message.unlocks.length === 1 && <ToolIcon tool={message.unlocks[0]} className="size-7!" />}</strong></p>
@@ -92,8 +96,7 @@ export function GoalCard({ status, unsaved, reached, land, people, skyscraper, l
             ) : (
               <p className="mt-1">{message.gives}</p>
             )}
-            <p className="mt-1 text-dim">{message.body}</p>
-            {show(message.at)}
+            {line(message.body, 'text-dim', message.at)}
             {message === LAND_MESSAGES.offer && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button className={`${BUTTON} ${GO} h-11`} onClick={onChooseLand}>Choose</button>

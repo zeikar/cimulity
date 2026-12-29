@@ -37,6 +37,16 @@ describe('GoalCard', () => {
     expect(card({ status: { ...status, place }, landmark: Tool.SKY_TOWER })).not.toContain('Show');
   });
 
+  it('has the button in one row with the sentence that names the place, and none beside another sentence', () => {
+    const at = { x: 1, y: 1 };
+    const [needs, advice, text] = ['Draw a road.', 'A park here helps 11.', 'No power in 9 of 20 buildings.'];
+    const lines = (status: Partial<MilestoneStatus>) => [...card({ status: { ...NOTHING_LEFT, ...status } }).matchAll(/<div[^>]*><p[^>]*>([^<]+)<\/p>(<button[^>]*>Show<\/button>)?<\/div>/g)].map(([, line, button]) => [line, button !== undefined]);
+    expect(lines({ needs, place: at })).toEqual([[needs, true]]);
+    expect(lines({ needs, advice, place: at })).toEqual([[needs, false], [advice, true]]);
+    expect(lines({ needs, advice, parkAt: at })).toEqual([[needs, false], [advice, true]]);
+    expect(lines({ notice: { tone: 'bad', text, at }, needs })).toEqual([[text, true], [needs, false]]);
+  });
+
   it('keeps the way to the next tier above a message', () => {
     const status = { ...NOTHING_LEFT, goal: { name: 'Town', progress: 0.5, count: '150 / 300' }, needs: 'Town also needs: School.' };
     expect(card({ status, reached: 1 })).toMatch(/<strong>Next: Town<\/strong><span>150 \/ 300<\/span>.*Village!/);
