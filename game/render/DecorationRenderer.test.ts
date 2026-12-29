@@ -244,7 +244,7 @@ describe('DecorationRenderer', () => {
     };
     const land = new World(64, 64, { regenerate: false });
     for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x++) land.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
-    // Group 2 is green in spring, and the round trees of group 3 are red in autumn.
+    // Group 2 is green in spring, and the low trees of group 3 are red in autumn.
     expect(labels(land, 64)).toEqual(['tree00', 'tree01', 'tree10', 'tree11', 'tree13']);
     expect(labels(town(), SIZE).some((label) => label.endsWith('2'))).toBe(true);
     pictures.mockRestore();

@@ -50,7 +50,7 @@ export function noise(x: number, y: number, size: number, salt: number): number 
   return (at(gx, gy) * (1 - tx) + at(gx + 1, gy) * tx) * (1 - ty) + (at(gx, gy + 1) * (1 - tx) + at(gx + 1, gy + 1) * tx) * ty;
 }
 
-/** Round, tall (both with blossom in spring), fir and the others by name. A clump is three oaks in one picture. */
+/** Low and wide, tall (both with blossom in spring), fir and the others by name. A clump is three oaks in one picture. */
 export type TreeKind = 'tree0' | 'tree1' | 'tree2' | 'oak' | 'birch' | 'poplar' | 'pine' | 'willow' | 'clump' | 'bush';
 export type DecoKind = TreeKind | 'fir' | 'street-tree' | 'planter' | 'lamp' | 'boulders' | 'reeds' | 'bench';
 

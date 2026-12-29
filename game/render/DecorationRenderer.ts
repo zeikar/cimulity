@@ -91,7 +91,7 @@ const GROUPS = Array.from({ length: TREE_GROUPS }, (_, group) => group);
 /** Those with blossom in spring. All others are in two groups, for the sheet of their pictures would be a third larger. */
 const BLOSSOM: readonly string[] = ['tree0', 'tree1', 'street-tree'] satisfies DecoKind[];
 const groupsOf = (kind: string): readonly number[] => (BLOSSOM.includes(kind) ? GROUPS : kind in TURNING ? [1, 3] : [0]);
-/** This one has no blossom in spring, and the round trees of the other are red in autumn. */
+/** This one has no blossom in spring, and the low trees of the other are red in autumn. */
 const [GREEN_GROUP, RED_GROUP] = [2, 3];
 /** The groups for open land and roadsides, where trees stand in groves and rows of one colour: without the two above that have another one. */
 const GROVE_GROUPS: Partial<Record<DecoKind, readonly number[]>> = { tree0: [0, 1], tree1: [0, 1, 3] };

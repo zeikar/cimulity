@@ -13,7 +13,7 @@ export const SEASON_GROUND = {
     LEAF: { light: 0xa9d35c, shade: 0x79a83f, glow: 0xc8e686, line: 0x56842e },
     LEAF_2: { light: 0xa9d35c, shade: 0x79a83f, glow: 0xc8e686, line: 0x56842e },
     CROWN: { light: 0xf9c0d0, shade: 0xe695b0, glow: 0xfee6ec, line: 0xa55f7c },
-    TALL_CROWN: { light: 0xfdf6ee, shade: 0xe6d3cf, glow: 0xffffff, line: 0x9a7f7c },
+    TALL_CROWN: { light: 0xfdf6ee, shade: 0xd9c0c6, glow: 0xffffff, line: 0x8f6f74 },
     OAK: { light: 0xa6c848, shade: 0x789a34, glow: 0xc6df70, line: 0x577528 },
     BIRCH: { light: 0xd3e272, shade: 0xa3be4c, glow: 0xeaf3a4, line: 0x6f8a36 },
     POPLAR: { light: 0x9fd05c, shade: 0x6fa544, glow: 0xc0e484, line: 0x4c7d34 },
@@ -50,7 +50,7 @@ export const SEASON_GROUND = {
     LEAF_2: { light: 0xf4f3f3, shade: 0x7f9484, glow: 0xffffff, line: 0x62705f },
     PINE: { light: 0x6f9f7c, shade: 0x4c7d66, glow: 0xffffff, line: 0x2f5b4c },
     /** Its bare twigs hang below the snow. */
-    WILLOW: { light: 0xc9ae78, shade: 0xa88a58, glow: 0xf1ece4, line: 0x6b6480 },
+    WILLOW: { light: 0xcdbfae, shade: 0xa99a8e, glow: 0xf1ece4, line: 0x6b6480 },
     WILD: { light: 0xf1ece4, shade: 0xa5967c, glow: 0xffffff },
     FLOWERS: [0xf4f1ec, 0xe4e9f2, 0xf4f1ec, 0xffffff],
     YEW: { light: 0xa9c2ab, shade: 0x7d9c84, dark: 0x5f7d6c },

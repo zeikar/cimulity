@@ -32,7 +32,7 @@ describe('zInPark', () => {
     const people = new FootTraffic();
     people.plan(pavementsOf(world));
     /** From the middle of the picture to each side, in px at full size, without the thin edge of a crown. */
-    const reach: Partial<Record<DecoKind, number>> = { oak: 19, willow: 20, tree0: 17, tree1: 13, birch: 13, fir: 14, bush: 8, bench: 9, lamp: 3 };
+    const reach: Partial<Record<DecoKind, number>> = { oak: 19, willow: 20, tree0: 17, tree1: 14, birch: 13, fir: 14, bush: 8, bench: 9, lamp: 3 };
     for (const direction of [0, 1, 2, 3] as const) {
       const turn = new Turn(direction, SIZE, SIZE), depth = new DepthOrder();
       depth.update(seenFrom(world, turn));
