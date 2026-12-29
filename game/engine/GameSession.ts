@@ -1130,7 +1130,7 @@ export class GameSession {
         this.hasSkyscraper = tile !== null;
       }
       // Only to be seen, so it needs no turn among the messages and sounds; after a feast of this very tick it is not due.
-      if (this.pixiApp && isNewYearFeast(dayBefore, elapsedDays, milestone, this.pixiApp.restedFromFeast())) this.pixiApp.startFeast('year');
+      if (this.pixiApp && isNewYearFeast(dayBefore, elapsedDays, milestone, this.pixiApp.restedFromFeast(), update.blackout !== null)) this.pixiApp.startFeast('year');
       this.lastSyncedMilestone = milestone;
       // One sound at a time: what is not told now is still news at the next tick.
       if (!celebrates) this.playCityNote(update);

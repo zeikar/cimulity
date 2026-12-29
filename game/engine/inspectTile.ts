@@ -156,6 +156,8 @@ export interface TileInfo {
       readonly riders: number;
       /** Another station stands. */
       readonly others: boolean;
+      /** One tile of track touches both this station and another one. */
+      readonly across: boolean;
     } | null;
     /** Null for everything but a central station from which people can ride the subway. */
     readonly subway: { readonly riders: number } | null;
@@ -258,10 +260,15 @@ function ridersOn(line: 'train' | 'subway', world: World, id: number): number {
 function stationRail(world: World, { id, type }: Structure): NonNullable<TileInfo['structure']>['rail'] {
   if (type !== 'central_station') return null;
   const stations = centralStations(world.getStructureMap().iterStructures());
+  const lines = railLines(world.getRails(), stations);
   return {
-    joined: railNetworks(railLines(world.getRails(), stations)).has(id),
+    joined: railNetworks(lines).has(id),
     riders: ridersOn('train', world, id),
     others: stations.length > 1,
+    across: lines.some(({ stops }) => {
+      const own = stops.find(({ station }) => station.id === id);
+      return own !== undefined && stops.some((stop) => stop !== own && stop.at === own.at);
+    }),
   };
 }
 

@@ -26,9 +26,9 @@ export const feastFor = (people: number | null, mapTiles: number): Feast =>
 export const REST = 150;
 const yearOf = (day: number): number => Math.floor(day / (DAYS_PER_MONTH * MONTHS_PER_YEAR));
 
-/** `before` and `now`: days of the city. `rested`: seconds of play since the last feast, or since the city was opened. */
-export const isNewYearFeast = (before: number, now: number, milestone: number, rested: number): boolean =>
-  yearOf(now) > yearOf(before) && milestone >= TOWN && rested >= REST;
+/** `before` and `now`: days of the city. `rested`: seconds of play since the last feast, or since the city was opened. Nobody has a party in the dark. */
+export const isNewYearFeast = (before: number, now: number, milestone: number, rested: number, blackout: boolean): boolean =>
+  yearOf(now) > yearOf(before) && milestone >= TOWN && rested >= REST && !blackout;
 
 export interface Launch {
   kind: 'balloon' | 'rocket';

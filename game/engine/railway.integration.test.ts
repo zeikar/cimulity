@@ -149,14 +149,14 @@ describe('what the tools say beforehand', () => {
   it('Rail counts the riders it then has, and tile info tells of the trains', () => {
     const world = joinable();
     const before = inspectTile(world, WEST)!;
-    expect(before.structure!.rail).toEqual({ joined: false, riders: 0, others: true });
+    expect(before.structure!.rail).toEqual({ joined: false, riders: 0, others: true, across: false });
 
     const plan = planAction(Tool.RAIL, WEST, EAST, world);
     expect(plan.rail).toEqual({ more: expect.any(Number), joins: true });
     expect(plan.rail!.more).toBeGreaterThan(0);
     executeDrag(Tool.RAIL, WEST, EAST, world);
     expect(world.getRiders().riders).toBe(plan.rail!.more);
-    expect(inspectTile(world, WEST)!.structure!.rail).toEqual({ joined: true, riders: plan.rail!.more, others: true });
+    expect(inspectTile(world, WEST)!.structure!.rail).toEqual({ joined: true, riders: plan.rail!.more, others: true, across: false });
     const track = plan.preview.pathTiles[4];
     expect(inspectTile(world, track)!.rail).toEqual({ trains: true });
     expect(inspectTile(world, at(0, 0))!.rail).toBeNull();
@@ -167,13 +167,28 @@ describe('what the tools say beforehand', () => {
     expect(planAction(Tool.RAIL, track, track, world).rail).toEqual(plan.rail);
   });
 
+  it('tile info knows a station whose next one is a single tile of track away, also on a longer line', () => {
+    const across = (stations: [number, number][], ...rails: ReturnType<typeof at>[][]) => {
+      const world = flatWorld();
+      world.setMilestone(CITY);
+      world.setMoney(1_000_000);
+      for (const [x, y] of stations) place(world, Tool.CENTRAL_STATION, x, y);
+      for (const [from, to] of rails) executeDrag(Tool.RAIL, from, to, world);
+      return stations.map(([x, y]) => inspectTile(world, at(x, y))!.structure!.rail!.across);
+    };
+    expect(across([[3, 17], [6, 17]])).toEqual([false, false]);
+    expect(across([[3, 17], [6, 17]], [at(5, 17), at(5, 17)])).toEqual([true, true]);
+    expect(across([[3, 17], [7, 17]], [at(5, 17), at(6, 17)])).toEqual([false, false]);
+    expect(across([[3, 17], [6, 17], [17, 17]], [at(5, 17), at(5, 19)], [at(5, 19), at(17, 19)])).toEqual([true, true, false]);
+  });
+
   it('a further station counts the riders it has once tracks join them all, and the first one says nothing', () => {
     const world = town(12, [[3, 17]]);
     world.setMoney(1_000_000);
     const empty = flatWorld();
     empty.setMilestone(CITY);
     expect(planAction(Tool.CENTRAL_STATION, EAST, EAST, empty)).toMatchObject({ reason: null, rail: null });
-    expect(inspectTile(world, WEST)!.structure!.rail).toEqual({ joined: false, riders: 0, others: false });
+    expect(inspectTile(world, WEST)!.structure!.rail).toEqual({ joined: false, riders: 0, others: false, across: false });
     const { rail } = planAction(Tool.CENTRAL_STATION, EAST, EAST, world);
     expect(rail!.joins).toBe(true);
     expect(rail!.more).toBeGreaterThan(0);

@@ -428,30 +428,32 @@ describe('tileText on everything else', () => {
       return { more: lines.slice(1), facts };
     };
     const upkeep = { label: 'Upkeep', value: '600 a month' };
-    expect(at({ joined: false, riders: 0, others: false })).toEqual({ more: [], facts: [upkeep] });
-    expect(at({ joined: false, riders: 0, others: true })).toEqual({
+    expect(at({ joined: false, riders: 0, others: false, across: false })).toEqual({ more: [], facts: [upkeep] });
+    expect(at({ joined: false, riders: 0, others: true, across: false })).toEqual({
       more: [{ tone: 'plain', text: 'Join it to another station with Rail: people who live near one and work near the other take the train.' }],
       facts: [upkeep],
     });
-    expect(at({ joined: true, riders: 1240, others: true })).toEqual({
+    expect(at({ joined: true, riders: 1240, others: true, across: false })).toEqual({
       more: [{ tone: 'good', text: 'Joined by rail.' }],
       facts: [{ label: 'Take the train here', value: '1,240' }, upkeep],
     });
+    // The shortest railway in the world.
+    expect(at({ joined: true, riders: 80, others: true, across: true }).more).toEqual([{ tone: 'good', text: 'Joined by rail. The next stop is across the street.' }]);
     // Whoever has the subway needs no hint about Rail.
-    expect(at({ joined: false, riders: 0, others: true }, { riders: 1310 })).toEqual({
+    expect(at({ joined: false, riders: 0, others: true, across: false }, { riders: 1310 })).toEqual({
       more: [{ tone: 'good', text: 'Joined by subway.' }],
       facts: [{ label: 'Take the subway here', value: '1,310' }, upkeep],
     });
-    expect(at({ joined: true, riders: 1240, others: true }, { riders: 0 })).toEqual({
+    expect(at({ joined: true, riders: 1240, others: true, across: false }, { riders: 0 })).toEqual({
       more: [{ tone: 'good', text: 'Joined by rail and subway.' }],
       facts: [{ label: 'Take the train here', value: '1,240' }, { label: 'Take the subway here', value: '0' }, upkeep],
     });
     // A bus stop is worth a word where people could change, and its name once it stands.
-    expect(at({ joined: true, riders: 1240, others: true }, null, { stops: 0, changes: 0 })).toEqual({
+    expect(at({ joined: true, riders: 1240, others: true, across: false }, null, { stops: 0, changes: 0 })).toEqual({
       more: [{ tone: 'good', text: 'Joined by rail.' }, { tone: 'plain', text: 'A bus stop beside it brings people from farther out.' }],
       facts: [{ label: 'Take the train here', value: '1,240' }, upkeep],
     });
-    expect(at({ joined: true, riders: 1240, others: true }, { riders: 0 }, { stops: 2, changes: 85 })).toEqual({
+    expect(at({ joined: true, riders: 1240, others: true, across: false }, { riders: 0 }, { stops: 2, changes: 85 })).toEqual({
       more: [{ tone: 'good', text: 'Joined by rail, subway and bus.' }],
       facts: [{ label: 'Take the train here', value: '1,240' }, { label: 'Take the subway here', value: '0' }, { label: 'Change here', value: '85' }, upkeep],
     });

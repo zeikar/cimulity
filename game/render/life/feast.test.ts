@@ -52,7 +52,7 @@ describe('isNewYearFeast', () => {
     const at: number[] = [];
     for (let tick = 1; tick <= 40 * 60 * speed; tick++) {
       const now = tick / speed;
-      if (isNewYearFeast(day + tick - 1, day + tick, milestone, (now - (at.at(-1) ?? 0)) * counted)) at.push(now);
+      if (isNewYearFeast(day + tick - 1, day + tick, milestone, (now - (at.at(-1) ?? 0)) * counted, false)) at.push(now);
     }
     return at;
   };
@@ -78,9 +78,13 @@ describe('isNewYearFeast', () => {
     expect(feasts(1, 0, TOWN + 3)).toHaveLength(6);
   });
 
+  it('is not for a city in a blackout', () => {
+    expect([true, false].map((blackout) => isNewYearFeast(359, 360, TOWN, 300, blackout))).toEqual([false, true]);
+  });
+
   it('needs only one tick that begins the year, also when a slow frame takes several days at once', () => {
-    expect(isNewYearFeast(358, 363, TOWN, 300)).toBe(true);
-    expect(isNewYearFeast(360, 363, TOWN, 300)).toBe(false);
+    expect(isNewYearFeast(358, 363, TOWN, 300, false)).toBe(true);
+    expect(isNewYearFeast(360, 363, TOWN, 300, false)).toBe(false);
   });
 });
 

@@ -56,6 +56,29 @@ describe('milestoneStatus', () => {
     expect(status(900, 2, { missingForNext: ['park'] }).needs).toBe('City also needs: Park.');
   });
 
+  it('is proud of a tier with ten times the people of the next one, where that leaves room for what is missing', () => {
+    const needs = (population: number, missing: MilestoneInput['missingForNext'], milestone = 1) => status(population, milestone, { missingForNext: missing }).needs;
+    expect(needs(5470, ['police_station', 'fire_station'])).toBe('The largest village in the world! Town also needs: Police, Fire.');
+    expect(needs(3000, ['school'])).toBe('The largest village in the world! Town also needs: School.');
+    expect(needs(2999, ['school'])).toBe('Town also needs: School.');
+    expect(needs(8000, ['park'], 2)).toBe('The largest town in the world! City also needs: Park.');
+    expect(needs(5470, ALL_SERVICES)).toBe('Town also needs: Water Tower, Police, Fire, Hospital, School.');
+    expect(lockedToolMessage(Tool.PARK, { population: 5470, milestone: 1, landmarks: [], centralStations: 0, landmarkProgress: NEARLY, subwayEntrances: 0, railRiders: 0 }, ['school'])).toBe('Park unlocks at Town: population 5,470 / 300. Town also needs: School.');
+  });
+
+  it('knows from City on that the homes were bulldozed, and still says what to do', () => {
+    const needs = (population: number, milestone: number, what: NextStep['what'] = 'zone') => status(population, milestone, { nextStep: { firstHome: true, what, types: ['residential'], partly: false } }).needs;
+    for (const milestone of [CITY, METROPOLIS, MEGACITY]) {
+      expect(needs(0, milestone)).toBe('Very quiet here. Zone Residential beside a road: someone may return.');
+      expect(needs(0, milestone, 'first-road')).toBe('Very quiet here. Draw a road, then zone homes beside it.');
+      expect(needs(5465, milestone)).toBe('5,465 work here, nobody sleeps here. Zone Residential by a road.');
+      expect(needs(5465, milestone, 'first-road')).toBe('Draw a road, then zone homes beside it.');
+      expect(needs(0, milestone, 'plant')).toBe('Homes need power: build a Power Plant beside the road.');
+    }
+    expect(needs(0, 2)).toBe('People need homes: zone Residential beside a road.');
+    expect(needs(0, 0, 'first-road')).toBe('Draw a road, then zone homes beside it.');
+  });
+
   it('shows one notice: money, then jobs, then a lost building; the goal and the missing list stay', () => {
     const all = { budgetWarning: 'money', laborWarning: 'jobs', missingForGrowth: ['power_plant', 'school'], missingForNext: ['school'] } as const;
     expect(status(130, 1, all)).toMatchObject({ goal: { count: '130 / 300' }, notice: { tone: 'bad', text: 'money' }, needs: 'Town also needs: School.', advice: null });

@@ -3,7 +3,7 @@
 
 import { LANDMARKS, PARK_RESIDENTS_NEEDED, SKYSCRAPER_JOBS_NEEDED, landmarkReady } from '@/game/core/landmarks';
 import type { LandmarkProgress } from '@/game/core/landmarks';
-import { BUS_FROM, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, peopleToAimFor, requiredMilestone } from '@/game/core/milestones';
+import { BUS_FROM, CITY, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, peopleToAimFor, requiredMilestone } from '@/game/core/milestones';
 import { LAND_FROM, TRACT_DEPTH, offersLand } from '@/game/core/openLand';
 import { MAP_SIZES } from '@/game/core/mapSizes';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
@@ -140,6 +140,13 @@ function missingLine(milestone: number, missing: readonly StructureType[]): stri
   return missing.length === 0 ? null : `${MILESTONES[milestone + 1].name} also needs: ${buildingList(missing)}.`;
 }
 
+/** The same on the card. A city far too large for its tier has earned a smile, where that leaves a line of 35 characters for what is missing. */
+function missingOnCard({ population, milestone, missingForNext }: MilestoneInput): string | null {
+  const line = missingLine(milestone, missingForNext);
+  if (line === null || line.length > 35 || population < 10 * MILESTONES[milestone + 1].population) return line;
+  return `The largest ${MILESTONES[milestone].name.toLowerCase()} in the world! ${line}`;
+}
+
 /** People without a job beside jobs without people. */
 const APART = 'Workers without a job have no road to the open jobs: build one.';
 
@@ -184,6 +191,15 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
     case 'join': return `${zone} has no power: join its road to the Power Plant's.`;
     case 'wait': return firstHome ? 'People are about to move in.' : 'More buildings are on the way.';
   }
+}
+
+/** What a city without a home waits for. From City on it had hundreds of them, and the words for a new map would sound as if nobody had noticed. */
+function firstHomeText({ population, milestone }: MilestoneInput, step: NextStep): string {
+  if (milestone >= CITY && step.what === 'zone') {
+    // The population counts who works here too, which this explains.
+    return population > 0 ? `${formatNumber(population)} work here, nobody sleeps here. Zone Residential by a road.` : 'Very quiet here. Zone Residential beside a road: someone may return.';
+  }
+  return `${milestone >= CITY && step.what === 'first-road' && population === 0 ? 'Very quiet here. ' : ''}${stepText(step, false)}`;
 }
 
 /** How large the blackout is and what it costs, then the way out, then the help that makes sure there is one. */
@@ -388,12 +404,12 @@ function cannotStart({ population, missingForGrowth, blackout, nextStep, money }
 }
 
 export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
-  const { milestone, missingForNext, nextStep } = input;
+  const { milestone, nextStep } = input;
   const dead = cannotStart(input);
   if (dead !== null) return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice: { tone: 'bad', text: dead }, needs: null, advice: null };
   const notice = noticeOf(input);
-  const missing = nextStep?.firstHome ? null : missingLine(milestone, missingForNext);
-  const first = nextStep?.firstHome ? stepText(nextStep, false) : missing ?? missingHappiness(input);
+  const missing = nextStep?.firstHome ? null : missingOnCard(input);
+  const first = nextStep?.firstHome ? firstHomeText(input, nextStep) : missing ?? missingHappiness(input);
   // These are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides. A wish has to wait while
   // something is badly wrong; what the next tier needs stays, because it explains the bar.
   const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? (notice?.tone === 'bad' ? null : nextWish(input));

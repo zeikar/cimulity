@@ -123,7 +123,7 @@ describe('the card of a city without homes', () => {
   it('says it at every tier, before the buildings of the next one', () => {
     for (const milestone of [1, 5]) {
       const city = new City(milestone).build([POWER_PLANT, 30, 30]);
-      expect(city.card).toMatchObject({ notice: null, needs: NO_STREET });
+      expect(city.card).toMatchObject({ notice: null, needs: milestone === 1 ? NO_STREET : `Very quiet here. ${NO_STREET}` });
       city.build(STREET, PLANT, [HOMES, 10, 11, 20, 14]).grow(1);
       expect(city.card.needs).not.toBe(SOON);
     }

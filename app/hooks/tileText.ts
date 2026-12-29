@@ -283,7 +283,7 @@ function entranceLines({ entrances, stations, usable, bus }: NonNullable<TileInf
 /** What the trains and the subway do for a station, or the trains could do. */
 function stationLines({ rail, subway, bus }: NonNullable<TileInfo['structure']>): TileText['lines'] {
   const joined = [...(rail?.joined ? ['rail'] : []), ...(subway ? ['subway'] : []), ...(bus && bus.stops > 0 ? ['bus'] : [])];
-  if (joined.length > 0) return [{ tone: 'good', text: `Joined by ${listNames(joined)}.` }, ...busAdvice(bus)];
+  if (joined.length > 0) return [{ tone: 'good', text: `Joined by ${listNames(joined)}.${rail?.across ? ' The next stop is across the street.' : ''}` }, ...busAdvice(bus)];
   if (!rail?.others) return [];
   return [{ tone: 'plain', text: `Join it to another station with ${TOOL_INFO[Tool.RAIL].name}: people who live near one and work near the other take the train.` }];
 }
