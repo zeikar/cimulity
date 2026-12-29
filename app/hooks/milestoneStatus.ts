@@ -6,7 +6,7 @@ import type { LandmarkProgress } from '@/game/core/landmarks';
 import { BUS_FROM, CITY, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, peopleToAimFor, requiredMilestone } from '@/game/core/milestones';
 import { LAND_FROM, TRACT_DEPTH, offersLand } from '@/game/core/openLand';
 import { MAP_SIZES } from '@/game/core/mapSizes';
-import { isLandmark, isStructureType } from '@/game/core/StructureMap';
+import { isLandmark, isStructureType, structureFootprintSize } from '@/game/core/StructureMap';
 import { PARK_COST, POWER_PLANT_COST, ROAD_COST, leastToStart, structureCost } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
@@ -28,6 +28,12 @@ import { DEMAND_NOUNS, TOOL_INFO, ZONE_NAMES, formatNumber, listNames, percentDo
 const ZONE_BLOCKS = 'Zone more blocks, and give them all four services.';
 const ZONE_BLOCKS_AT_CITY = 'Zone more blocks, on the hills and at the water too.';
 const ENOUGH_STATIONS = 'Enough stations stand: now zone more blocks for more people.';
+/** The same three where no free tile is left beside a road. */
+const ROAD_FOR_BLOCKS = 'Draw a road for more blocks, and give them all four services.';
+const ROAD_FOR_BLOCKS_AT_CITY = 'Draw a road for more blocks, on the hills and at the water too.';
+const ENOUGH_STATIONS_FOR_A_ROAD = 'Enough stations stand: draw a road and zone blocks for more people.';
+/** Below the buildings that the next tier needs, where none of them has a place. */
+const ROAD_FOR_A_SITE = 'Draw a road first: no place beside the others is large enough.';
 /** Where no block fits any more. */
 const FILL_GAPS = 'Little land is left: zone the gaps, and put parks near homes with none.';
 
@@ -95,6 +101,9 @@ export type MilestoneInput = {
   nextStep: NextStep | null;
   /** See nextStep.ts. */
   littleLand: boolean;
+  roadsFull: boolean;
+  /** See hasSite in ToolActions.ts. */
+  noSite: boolean;
   employed: number;
   unemployed: number;
   /** 0 means that no shop or industry stands. */
@@ -135,6 +144,11 @@ function buildingList(types: readonly StructureType[]): string {
   return types.map((type) => (type === 'power_plant' ? 'Power Plant' : TOOL_INFO[type].name)).join(', ');
 }
 
+/** Whether one of them needs a place that no road has left. A water tower or a park fits any gap. */
+function lacksSite(missing: readonly StructureType[], noSite: boolean): boolean {
+  return noSite && missing.some((type) => structureFootprintSize(type).w > 1);
+}
+
 /** Null when nothing is missing. */
 function missingLine(milestone: number, missing: readonly StructureType[]): string | null {
   return missing.length === 0 ? null : `${MILESTONES[milestone + 1].name} also needs: ${buildingList(missing)}.`;
@@ -150,14 +164,14 @@ function missingOnCard({ population, milestone, missingForNext }: MilestoneInput
 /** People without a job beside jobs without people. */
 const APART = 'Workers without a job have no road to the open jobs: build one.';
 
-function zoneMore(types: readonly BuildingType[], jobsStand: boolean, nearServices = false): string {
-  // Both do not fit beside "more".
-  const [more, where] = nearServices ? ['', 'by a road near services'] : ['more ', 'beside a road'];
+function zoneMore(types: readonly BuildingType[], jobsStand: boolean, roadsFull: boolean, nearServices = false): string {
+  // Both do not fit beside "more", nor does either beside the road that has to come first.
+  const [zone, where] = roadsFull ? ['draw a road, zone', 'beside it'] : nearServices ? ['zone', 'by a road near services'] : ['zone more', 'beside a road'];
   const homes = types.includes('residential');
   // Workplaces alone are wanted for want of jobs, but shops alone also for want of shops.
-  if (!homes && types.includes('industrial')) return jobsStand ? `Homes need jobs: zone ${more}shops and industry ${where}.` : 'Homes need jobs: zone commercial and industrial too.';
-  if (homes && types.length === 1) return `Shops and industry need workers: zone ${more}homes ${where}.`;
-  return `To grow, zone ${more}${listNames(types.map((type) => DEMAND_NOUNS[type]))} ${where}.`;
+  if (!homes && types.includes('industrial')) return jobsStand ? `Homes need jobs: ${zone} shops and industry ${where}.` : `Homes need jobs: ${roadsFull ? 'draw a road, zone commercial and industrial by it' : 'zone commercial and industrial too'}.`;
+  if (homes && types.length === 1) return `Shops and industry need workers: ${zone} homes ${where}.`;
+  return `To grow, ${zone} ${listNames(types.map((type) => DEMAND_NOUNS[type]))} ${where}.`;
 }
 
 /** While so many buildings wait for land value that more blocks would only add to them. */
@@ -167,21 +181,21 @@ function parkAdvice({ landHolds, landHeld: { waiting, park } }: MilestoneInput):
 
 /** The next step from Village on: what the city asks for most. */
 function growMore(input: MilestoneInput): string {
-  const { population, milestone, wanted, centralStations, littleLand } = input;
-  if (wanted.length < 3) return zoneMore(wanted, true, true);
+  const { population, milestone, wanted, centralStations, littleLand, roadsFull } = input;
+  if (wanted.length < 3) return zoneMore(wanted, true, roadsFull, true);
   const park = parkAdvice(input);
   if (park !== null) return park;
   if (littleLand) return FILL_GAPS;
-  if (milestone === METROPOLIS - 1) return ZONE_BLOCKS_AT_CITY;
+  if (milestone === METROPOLIS - 1) return roadsFull ? ROAD_FOR_BLOCKS_AT_CITY : ZONE_BLOCKS_AT_CITY;
   const { population: people, centralStations: stations } = MILESTONES[METROPOLIS + 1];
-  return milestone === METROPOLIS && population < people && centralStations >= stations! ? ENOUGH_STATIONS : ZONE_BLOCKS;
+  return milestone === METROPOLIS && population < people && centralStations >= stations! ? (roadsFull ? ENOUGH_STATIONS_FOR_A_ROAD : ENOUGH_STATIONS) : roadsFull ? ROAD_FOR_BLOCKS : ZONE_BLOCKS;
 }
 
-export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand: boolean): string {
+export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand: boolean, roadsFull: boolean): string {
   const zone = partly ? `Some ${ZONE_NAMES[types[0]]} land` : `The ${ZONE_NAMES[types[0]]} zone`;
   switch (what) {
     case 'first-road': return 'Draw a road, then zone homes beside it.';
-    case 'zone': return firstHome ? 'People need homes: zone Residential beside a road.' : zoneMore(types, jobsStand);
+    case 'zone': return firstHome ? `People need homes: ${roadsFull ? 'draw a road, zone Residential beside it' : 'zone Residential beside a road'}.` : zoneMore(types, jobsStand, roadsFull);
     // Only old saves have zones on slopes. Zoned anew, land takes the height of its road where it can.
     // Partly, it can be one tile anywhere; the ground has a mark there (zoneMarks.ts).
     case 'slope': return `${partly ? `Marked ${ZONE_NAMES[types[0]]} land` : zone} is on a slope. Bulldoze it, zone flat land.`;
@@ -194,12 +208,13 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
 }
 
 /** What a city without a home waits for. From City on it had hundreds of them, and the words for a new map would sound as if nobody had noticed. */
-function firstHomeText({ population, milestone }: MilestoneInput, step: NextStep): string {
+function firstHomeText({ population, milestone, roadsFull, noSite }: MilestoneInput, step: NextStep): string {
+  if (step.what === 'plant' && noSite) return 'Homes need power: build a Power Plant beside a new road.';
   if (milestone >= CITY && step.what === 'zone') {
     // The population counts who works here too, which this explains.
     return population > 0 ? `${formatNumber(population)} work here, nobody sleeps here. Zone Residential by a road.` : 'Very quiet here. Zone Residential beside a road: someone may return.';
   }
-  return `${milestone >= CITY && step.what === 'first-road' && population === 0 ? 'Very quiet here. ' : ''}${stepText(step, false)}`;
+  return `${milestone >= CITY && step.what === 'first-road' && population === 0 ? 'Very quiet here. ' : ''}${stepText(step, false, roadsFull)}`;
 }
 
 /** How large the blackout is and what it costs, then the way out, then the help that makes sure there is one. */
@@ -245,11 +260,11 @@ function emptiedText({ milestone, unserved: { empty, total }, missingForGrowth, 
  * a lost service is worse, because then nothing grows already.
  */
 function noticeOf(input: MilestoneInput): MilestoneStatus['notice'] {
-  const { milestone, money, missingForNext, missingForGrowth, offRoad, blackout, power, nextStep, budgetWarning, laborWarning, laborAt } = input;
+  const { milestone, money, missingForNext, missingForGrowth, offRoad, blackout, power, nextStep, noSite, budgetWarning, laborWarning, laborAt } = input;
   if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at, to: blackout.to };
   const emptied = nextStep?.firstHome ? null : emptiedText(input);
   if (budgetWarning !== null) return { tone: 'bad', text: emptied !== null && money >= emptied.cost ? emptied.text : budgetWarning };
-  if (isShort(power)) return { tone: 'bad', text: `Short of power: ${formatNumber(power.need)} MW needed, ${formatNumber(power.supply)} made. Nothing grows until another plant stands beside a road.` };
+  if (isShort(power)) return { tone: 'bad', text: `Short of power: ${formatNumber(power.need)} MW needed, ${formatNumber(power.supply)} made. Nothing grows until another plant stands beside a ${noSite ? 'new ' : ''}road.` };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
@@ -258,9 +273,9 @@ function noticeOf(input: MilestoneInput): MilestoneStatus['notice'] {
   if (emptied !== null && !onlyNoWater) return { tone: 'bad', text: emptied.text };
   const low = isNearlyShort(power);
   if (laborWarning !== null && emptied === null && offRoad.length === 0 && !low) return { tone: 'warn', text: laborWarning, at: laborAt };
-  if (low && lost.length === 0) return { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. ${milestone >= requiredMilestone('fusion_plant') && money >= structureCost('fusion_plant', 0) ? `A ${TOOL_INFO[Tool.FUSION_PLANT].name} makes ${formatNumber(plantOutput('fusion_plant', 0))}.` : 'Build another plant by a road soon.'}` };
+  if (low && lost.length === 0) return { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. ${milestone >= requiredMilestone('fusion_plant') && money >= structureCost('fusion_plant', 0) ? `A ${TOOL_INFO[Tool.FUSION_PLANT].name} makes ${formatNumber(plantOutput('fusion_plant', 0))}.` : `Build another plant by a ${noSite ? 'new ' : ''}road soon.`}` };
   if (offRoad.length === 0 && lost.length === 0) return null;
-  if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
+  if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow${lacksSite(lost, noSite) ? '. Draw a road, then build' : ' without'}: ${buildingList(lost)}.` };
   const text = `No road touches: ${buildingList(offRoad)}.`;
   if (lost.length === 0) return { tone: 'bad', text: `${text} ${offRoad.length === 1 ? 'It does' : 'They do'} nothing yet.` };
   return { tone: 'bad', text: `Missing: ${buildingList(lost)}. ${text}` };
@@ -314,12 +329,12 @@ function raiseTax({ money, nextTaxRate, monthlyIncome, monthlyFees, monthlyUpkee
 }
 
 function missingStations(input: MilestoneInput): Wish | null {
-  const { milestone, centralStations, money } = input;
+  const { milestone, centralStations, money, noSite } = input;
   const next = MILESTONES[milestone + 1];
   if (next?.centralStations === undefined || centralStations >= next.centralStations) return null;
   const cost = structureCost('central_station', centralStations);
   const tooDear = cost > money;
-  const how = tooDear ? `The next costs ${formatNumber(cost)}${raiseTax(input, cost)}.` : 'See busy roads in Data.';
+  const how = tooDear ? `The next costs ${formatNumber(cost)}${raiseTax(input, cost)}.` : noSite ? 'Draw a road for one.' : 'See busy roads in Data.';
   return { text: `${next.name} needs ${next.centralStations} Central Stations (${centralStations} now). ${how}`, tooDear, canBuild: !tooDear };
 }
 
@@ -380,7 +395,7 @@ function adviceOf(input: MilestoneInput): string | null {
   const tooHigh = input.nextTaxRate === 'high' && canLowerTax(input) && missingBuilding(input) === null;
   const unserved = input.fewServices && input.milestone >= PROBLEM_ADVICE_FROM;
   // Land left over beside buildings that stand holds a city back less than unhappiness, a high tax or missing services do.
-  if (nextStep !== null && (roadForJobs || !((unhappy || tooHigh || unserved) && nextStep.partly))) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0);
+  if (nextStep !== null && (roadForJobs || !((unhappy || tooHigh || unserved) && nextStep.partly))) return nextStep.what === 'zone' && apart ? APART : stepText(nextStep, jobsCapacity > 0, input.roadsFull);
   if (unhappy && lack === 'traffic' && input.milestone >= SUBWAY_FROM) return FULL_ROADS_ADVICE;
   if (unhappy) return lack === 'jobs' && apart ? APART : UNHAPPY_ADVICE[lack!];
   if (tooHigh) return LOWER_TAX_ADVICE;
@@ -413,12 +428,15 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   // something is badly wrong; what the next tier needs stays, because it explains the bar.
   const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? (notice?.tone === 'bad' ? null : nextWish(input));
   const needs = first ?? building?.text ?? null;
-  // The missing buildings are a goal for hours too. Beside them, land that waits for power or a road would seem to need them.
-  const waiting = missing !== null && (nextStep?.what === 'join' || nextStep?.what === 'road') && !(nextStep.partly && isUnhappy(input)) ? stepText(nextStep, false) : null;
+  // The missing buildings are a goal for hours too. Beside them, land that waits for power or a road would seem to need them,
+  // and where no road has a place for any of them, nobody could build one.
+  const waiting = missing === null ? null
+    : lacksSite(input.missingForNext, input.noSite) ? ROAD_FOR_A_SITE
+    : (nextStep?.what === 'join' || nextStep?.what === 'road') && !(nextStep.partly && isUnhappy(input)) ? stepText(nextStep, false, input.roadsFull) : null;
   // Before the last tier the building is the next thing to do. After it nothing waits for the landmark, and whoever wants none still needs advice.
   const advice = notice !== null || (building?.canBuild && milestone < MILESTONES.length - 1) ? null : first === null ? adviceOf(input) : waiting;
   // The card often says something else than the next step.
-  const place = nextStep?.at && [needs, advice].includes(stepText(nextStep, false)) ? nextStep.at : undefined;
+  const place = nextStep?.at && [needs, advice].includes(stepText(nextStep, false, input.roadsFull)) ? nextStep.at : undefined;
   const parkAt = advice !== null && advice === parkAdvice(input) ? input.landHeld.park!.at : undefined;
   return { tier: MILESTONES[milestone].name, goal: goalOf(input), notice, needs, advice, place, parkAt };
 }

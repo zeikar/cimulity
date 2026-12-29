@@ -38,6 +38,11 @@ describe('laborWarning', () => {
     expect(warning(employed, unemployed, jobsCapacity)).toBe(text);
   });
 
+  it('asks for a road first where no free tile is left beside one', () => {
+    const labor = laborStatus({ employed: 80, unemployed: 20, jobsCapacity: 80 });
+    expect(laborWarning(labor, steady(labor.rate), null, true)).toBe('20% of workers have no job. Draw a road, zone commercial or industrial land beside it.');
+  });
+
   it('stays away for the 8 ticks homes are ahead of shops, and comes after 16', () => {
     const labor = laborStatus({ employed: 0, unemployed: 30, jobsCapacity: 0 });
     let history = steady(0, 10);

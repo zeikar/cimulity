@@ -42,6 +42,7 @@ import { PARK_COST, STARTING_FUNDS, EMPTY_CITY_HAPPINESS, ZONE_GROWTH_INTERVAL }
 import { EMPTY_CITY_DEMAND } from '../core/Demand';
 import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import type { ToolResult } from '../tools';
+import { hasSite } from '../tools/ToolActions';
 import type { GameLoopTickInfo, SpeedMultiplier } from '../core/GameLoop';
 import { TILE_COLORS } from '../render/visuals/palette';
 import { BUS_STOP, SUBWAY } from '../render/visuals/style/buildingColors';
@@ -49,7 +50,7 @@ import { installDevApi, uninstallDevApi } from './devApi';
 import { FUNDING_FULL_PER_MILLE } from '../core/serviceFunding';
 import { isSkyscraper } from '../core/Building';
 import { CITY, METROPOLIS, missingForGrowth, missingForNext, offRoad } from '../core/milestones';
-import { littleLand, nextSteps, wantedTypes } from '../core/nextStep';
+import { littleLand, nextSteps, roadsFull, wantedTypes } from '../core/nextStep';
 import { remembered } from '../core/remembered';
 import { unserved } from '../core/growthBlockers';
 import type { Unserved } from '../core/growthBlockers';
@@ -284,6 +285,9 @@ export interface TickUpdate {
   /** See nextStep.ts. */
   nextSteps: readonly NextStep[];
   littleLand: boolean;
+  roadsFull: boolean;
+  /** See hasSite in ToolActions.ts. */
+  noSite: boolean;
   /** See growthBlockers.ts. */
   unserved: Unserved;
   /** See landHeld.ts. None below City, where the card asks for the first of each building. */
@@ -307,9 +311,11 @@ const nextStepsNow = remembered<readonly NextStep[]>(
 );
 
 const littleLandNow = remembered((world) => world.getLandRevision(), littleLand);
+const roadsFullNow = remembered((world) => world.getLandRevision(), roadsFull);
+const hasSiteNow = remembered((world) => world.getLandRevision(), hasSite);
 
 /** What the goal card, Stats and the toolbar need, for every place that emits a TickUpdate. */
-function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'plantToSpare' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'unserved' | 'landHeld'> {
+function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts' | 'milestone' | 'missingForNext' | 'missingForGrowth' | 'offRoad' | 'blackout' | 'power' | 'plantToSpare' | 'taxRate' | 'nextTaxRate' | 'centralStations' | 'landmarks' | 'landmarkProgress' | 'railRiders' | 'subwayRiders' | 'subwayEntrances' | 'busRiders' | 'busStops' | 'monthlyFares' | 'monthlyVisitorIncome' | 'monthlyFees' | 'nextSteps' | 'littleLand' | 'roadsFull' | 'noSite' | 'unserved' | 'landHeld'> {
   const milestone = world?.getMilestone() ?? 0;
   const structures = world?.getStructureMap().getAllStructures() ?? [];
   const lines = world ? lineRidersNow(world) : { train: 0, subway: 0 };
@@ -339,6 +345,8 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     monthlyFees: monthlyFares + monthlyVisitorIncome,
     nextSteps: world ? nextStepsNow(world) : [],
     littleLand: world !== null && littleLandNow(world),
+    roadsFull: world !== null && roadsFullNow(world),
+    noSite: world !== null && !hasSiteNow(world),
     unserved: world ? unserved(world) : { lacking: 0, total: 0, empty: 0 },
     landHeld: world && milestone >= CITY ? landHeldNow(world) : NONE_HELD,
   };

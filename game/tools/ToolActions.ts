@@ -391,6 +391,12 @@ function classifyStructurePlacement(
 export const canStand = (world: World, type: StructureType, { x, y }: TileCoord, lanes?: Int32Array): boolean =>
   classifyStructurePlacement(world, x, y, type, true, lanes) === 'emit' && gradeBuilding(world, structureFootprint({ x, y }, type), isHarbour(type) ? MIN_LAND_ELEVATION : undefined).misfits.size === 0;
 
+/** Whether a coal plant or a service, which take 2 by 2 tiles each, has a place beside any road without bulldozing. Only tiles, ground and tracks decide it. */
+export function hasSite(world: World): boolean {
+  for (const tile of world.getMap().iterateTiles()) if (touchesRoad(world.getMap(), structureFootprint(tile, 'power_plant')) && canStand(world, 'power_plant', tile)) return true;
+  return false;
+}
+
 /**
  * The anchor that a pointer means for a building of several tiles: its own tile. Where that is refused, or leaves a building that works
  * through a road without one, the nearest that covers this tile and does touch a road, or nobody could build it from the tile beside the

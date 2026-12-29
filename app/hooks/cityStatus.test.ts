@@ -427,6 +427,41 @@ describe('the advice from Village on, with every building in place', () => {
     expect(littleLand()).toBe(true);
   });
 
+  it('asks for another road once no free, flat tile lies beside the one there is, and to zone again beside the next', () => {
+    const city = new City(5), { world } = city;
+    const full = () => tickUpdate(world).roadsFull;
+    executeDrag(ROAD, { x: 5, y: 5 }, { x: 16, y: 5 }, world);
+    expect(full()).toBe(false);
+    executeDrag(HOMES, { x: 4, y: 4 }, { x: 17, y: 6 }, world);
+    expect(full()).toBe(true);
+    // The free tile that is left lies on a slope, then under a track.
+    executeClick(BULLDOZE, { x: 8, y: 6 }, world);
+    expect(full()).toBe(false);
+    world.getTerrain().unsafeSetVertexHeight(8, 7, 2);
+    expect(full()).toBe(true);
+    world.getTerrain().unsafeSetVertexHeight(8, 7, 1);
+    expect(full()).toBe(false);
+    world.getRails().set(8, 6, true);
+    expect(full()).toBe(true);
+    executeDrag(ROAD, { x: 16, y: 10 }, { x: 24, y: 10 }, world);
+    expect(full()).toBe(false);
+  });
+
+  it('asks a village for a road where none has a place for a building that is still missing, though single tiles are free', () => {
+    const SITE = 'Draw a road first: no place beside the others is large enough.';
+    const { WATER_TOWER, POLICE_STATION, FIRE_STATION, HOSPITAL, SCHOOL } = Tool;
+    const city = new City(1).build([ROAD, 10, 10, 21, 10], PLANT, [WATER_TOWER, 12, 9], [POLICE_STATION, 13, 8], [FIRE_STATION, 15, 8], [HOSPITAL, 17, 8], [HOMES, 10, 11, 20, 12], [SHOPS, 22, 10, 22, 11]).grow(1);
+    // The row beside the hospital has a place for it.
+    expect(city.card).toMatchObject({ needs: 'Town also needs: School.', advice: null });
+    // Now only single tiles are free, which are enough to zone and for a water tower.
+    city.build([HOMES, 20, 9, 21, 9], [SHOPS, 9, 10]);
+    expect(tickUpdate(city.world)).toMatchObject({ roadsFull: false, noSite: true });
+    expect(city.card).toMatchObject({ notice: null, needs: 'Town also needs: School.', advice: SITE });
+    city.build([ROAD, 9, 10, 4, 10]);
+    expect(city.card).toMatchObject({ needs: 'Town also needs: School.', advice: null });
+    expect(city.build([SCHOOL, 5, 11]).card.needs).toBeNull();
+  });
+
   it('does not take a town that has used all its roads for a full map', () => {
     const { world } = new City(5);
     // One street with a row on both sides, and the open map behind them.

@@ -22,7 +22,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. A Megacity has taken the hint about Low tax already. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.mapTiles ?? NORMAL, false), mapTiles: NORMAL, fewServices: false, unserved: { lacking: 0, total: 100, empty: 0 }, landHolds: false, landHeld: NONE_HELD, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: milestone === MEGACITY ? 'low' : 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.mapTiles ?? NORMAL, false), mapTiles: NORMAL, fewServices: false, unserved: { lacking: 0, total: 100, empty: 0 }, landHolds: false, landHeld: NONE_HELD, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: milestone === MEGACITY ? 'low' : 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, roadsFull: false, noSite: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -41,6 +41,37 @@ describe('milestoneStatus', () => {
     }
     expect(status(41_230, 5, { littleLand, wanted: ['residential'] }).advice).toBe('Shops and industry need workers: zone homes by a road near services.');
     expect(status(41_230, 5, { littleLand, slowed: true }).advice).toMatch(/^Unhappy/);
+  });
+
+  it('asks for a road first where no free tile is left beside one, or no place for a building that is needed, within the room of the card', () => {
+    const roadsFull = true, noSite = true;
+    const step = (what: 'zone' | 'plant', types: MilestoneInput['wanted'], firstHome = false) => ({ firstHome, what, types, partly: false });
+    const low = { need: 390, supply: 400 }, short = { need: 406, supply: 400 };
+    const texts = [
+      [status(150, 1, { roadsFull }).advice, 'Draw a road for more blocks, and give them all four services.'],
+      [status(1250, 3, { roadsFull }).advice, 'Draw a road for more blocks, on the hills and at the water too.'],
+      [status(2000, 4, { roadsFull }).advice, 'Enough stations stand: draw a road and zone blocks for more people.'],
+      [status(200, 2, { roadsFull, wanted: ['residential'] }).advice, 'Shops and industry need workers: draw a road, zone homes beside it.'],
+      [status(200, 2, { roadsFull, wanted: ['commercial', 'industrial'] }).advice, 'Homes need jobs: draw a road, zone shops and industry beside it.'],
+      [status(40, 0, { roadsFull, nextStep: step('zone', ALL_ZONES) }).advice, 'To grow, draw a road, zone homes, shops and industry beside it.'],
+      [status(40, 0, { roadsFull, jobsCapacity: 0, nextStep: step('zone', ['commercial', 'industrial']) }).advice, 'Homes need jobs: draw a road, zone commercial and industrial by it.'],
+      [status(0, 0, { roadsFull, nextStep: step('zone', ['residential'], true) }).needs, 'People need homes: draw a road, zone Residential beside it.'],
+      [status(2000, 4, { noSite, power: short }).notice?.text, 'Short of power: 406 MW needed, 400 made. Nothing grows until another plant stands beside a new road.'],
+      [status(2000, 4, { noSite, power: low }).notice?.text, 'Power is running low: 390 of 400 MW in use. Build another plant by a new road soon.'],
+      [status(0, 0, { noSite, nextStep: step('plant', ['residential'], true) }).needs, 'Homes need power: build a Power Plant beside a new road.'],
+      [status(150, 1, { noSite, missingForNext: ['fire_station'] }).advice, 'Draw a road first: no place beside the others is large enough.'],
+      [status(2000, 4, { noSite, centralStations: 3 }).needs, 'Megacity needs 5 Central Stations (3 now). Draw a road for one.'],
+      [status(900, 3, { noSite, missingForGrowth: ALL_SERVICES }).notice?.text, 'Buildings cannot grow. Draw a road, then build: Water Tower, Police, Fire, Hospital, School.'],
+    ] as const;
+    for (const [text, expected] of texts) {
+      expect(text).toBe(expected);
+      expect(text!.match(/(?=\S).{1,35}(?= |$)/g)!.length, expected).toBeLessThanOrEqual(/ MW |cannot grow/.test(expected) ? 3 : 2);
+    }
+    // A water tower or a park needs no more than the gaps that are left.
+    expect(status(150, 1, { noSite, missingForNext: ['water_tower'] })).toMatchObject({ needs: 'Town also needs: Water Tower.', advice: null });
+    expect(status(900, 3, { noSite, missingForGrowth: ['water_tower'] }).notice?.text).toBe('Buildings cannot grow without: Water Tower.');
+    // Gaps are what is left there.
+    expect(status(2000, 4, { roadsFull, littleLand: true }).advice).toMatch(/^Little land is left/);
   });
 
   it('lists only what is missing, in place of the advice, and that explains a full bar', () => {

@@ -116,7 +116,7 @@ export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { 
     fewServices: samples[samples.length - 1].fewServices,
     landHolds: samples[samples.length - 1].landHolds,
     budgetWarning: budget.warning,
-    laborWarning: laborWarning(labor, samples, stepForJobs),
+    laborWarning: laborWarning(labor, samples, stepForJobs, sim.roadsFull),
     // While jobs are open, the warning speaks of them and not of the step.
     laborAt: labor.openings === 0 ? stepForJobs?.at : undefined,
     slowed,

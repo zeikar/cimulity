@@ -49,13 +49,19 @@ export function missingPower(world: World): 'plant' | 'plant-road' | 'join' {
 /** With up to so many places for a field of 2 by 2 tiles far from the roads a map is nearly full: 60 played cities had at most 78, or 530 and more. */
 const FEW_FIELDS = 200;
 
+const isOpen = (type: TileType | undefined) => type === TileType.GRASS || type === TileType.DIRT;
+
+/** Whether no free, flat tile lies beside any road: then "zone beside a road" can only be done after another road. */
+export function roadsFull(world: World): boolean {
+  const map = world.getMap(), rails = world.getRails();
+  for (const { x, y, type } of map.iterateTiles()) if (isOpen(type) && touchesRoad(map, [{ x, y }]) && !rails.has(x, y) && world.canBuildAt(x, y, 1, 1)) return false;
+  return true;
+}
+
 /** Whether only gaps are left to zone: no free, flat field of 2 by 2 tiles lies beside a road, and few anywhere else. */
 export function littleLand(world: World): boolean {
   const map = world.getMap(), rails = world.getRails();
-  const isFree = ({ x, y }: TileCoord) => {
-    const type = map.getTile(x, y)?.type;
-    return (type === TileType.GRASS || type === TileType.DIRT) && !rails.has(x, y);
-  };
+  const isFree = ({ x, y }: TileCoord) => isOpen(map.getTile(x, y)?.type) && !rails.has(x, y);
   let fields = 0;
   for (const { x, y } of map.iterateTiles()) {
     const field = [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];

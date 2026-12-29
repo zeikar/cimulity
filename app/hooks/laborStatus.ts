@@ -56,11 +56,11 @@ function lasted(samples: readonly StatsSample[]): boolean {
 }
 
 /** `samples` end with the present. Without `nextStep` it takes for granted that zoned land can fill. */
-export function laborWarning(labor: LaborStatus, samples: readonly StatsSample[], nextStep: NextStep | null = null): string | null {
+export function laborWarning(labor: LaborStatus, samples: readonly StatsSample[], nextStep: NextStep | null = null, roadsFull = false): string | null {
   if (labor.workforce < WARNING_MIN_WORKFORCE || !lasted(samples)) return null;
   const share = `${labor.ratePercent}% of workers have no job.`;
-  if (labor.openings === 0 && nextStep !== null && nextStep.what !== 'zone') return `${share} ${stepText(nextStep, labor.jobsCapacity > 0)}`;
-  if (labor.openings === 0) return `${share} Zone commercial or industrial land beside a road.`;
+  if (labor.openings === 0 && nextStep !== null && nextStep.what !== 'zone') return `${share} ${stepText(nextStep, labor.jobsCapacity > 0, roadsFull)}`;
+  if (labor.openings === 0) return `${share} ${roadsFull ? 'Draw a road, zone commercial or industrial land beside it' : 'Zone commercial or industrial land beside a road'}.`;
   if (labor.openings === 1) return `${share} 1 job is open, but no road joins it.`;
   return `${share} ${formatNumber(labor.openings)} jobs are open, but no road joins them.`;
 }
