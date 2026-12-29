@@ -13,16 +13,20 @@ import { structureFootprintSize } from '../../core/StructureMap';
 import { TileType } from '../../core/Tile';
 import type { ScreenCoord } from '../../types/coordinates';
 import type { PickTarget } from '../buildingPick';
+import { footprintCells } from '../../core/zoneGrowth';
+import { tileToScreen, tileToScreenWithHeight } from '../IsoTransform';
 import { coreOf, surfaceOf, turnOf, type CityView, type TerrainView } from '../cityView';
 import type { DepthOrder } from '../depthOrder';
 import type { Turn } from '../turn';
-import { boundsKey, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
+import { boundsKey, isBuildingVisible, isTileVisible, iterateVisibleTiles, stepPx, type VisibleTileBounds } from '../viewportCulling';
 import { BUS, TRAIN } from '../visuals/style/buildingColors';
 import { LAMPLIGHT, lowSun, mixColor, times, type Daylight } from '../visuals/style/daylight';
 import { shareOf, type SeasonNow } from '../visuals/style/seasons';
 import { CAR_COLORS } from '../visuals/style/sharedColors';
 import { fracToLocal } from '../visuals/polygon/massingGeometry';
 import type { ParkPlans } from '../visuals/polygon/parkPlan';
+import { BIRD_SWATCHES, drawBird } from './birdShape';
+import { Birds, flying } from './birds';
 import { BOAT_SWATCHES, drawBoat } from './boatShape';
 import { BoatTrips, WIND, boatOpacity, boatPlace, watersOf, watersRevision } from './boatTrips';
 import { CarTraffic, carOpacity, carPose, groundLift, isInFarLane, seenCar, streetsOf, type View } from './carTraffic';
@@ -34,12 +38,14 @@ import { Flights, flightRoutes, planePlace, type Flight } from './flights';
 import { PLANE_SWATCHES, drawPlane } from './planeShape';
 import { ShipTrips, isAtQuay, shipPlace, shipRoutes, type Ship } from './shipTrips';
 import { SHIP_SWATCHES, drawShip } from './shipShape';
+import { HERD_SWATCHES, drawAnimal } from './herdShape';
+import { Herds, grazers, herdOpacity, type Herd } from './herds';
 import { FootTraffic, pavementsOf, peopleOut, walkerOpacity, type Walker } from './footTraffic';
 import { ParkLayers, stepsOf, zInPark } from './parkLayers';
 import { TRAIN_SWATCHES, drawCarriage, trainParts, type TrainRun } from './trainRun';
 import { STRIDE, WALKER_SWATCHES, drawDog, drawWalker, facing, forgetStamps, type Wear } from './walkerShape';
 
-const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES, ...BOAT_SWATCHES, ...SHIP_SWATCHES, ...PLANE_SWATCHES];
+const SWATCHES = [...CAR_SWATCHES, ...SMOKE_SWATCHES, ...DUST_SWATCHES, ...TRAIN_SWATCHES, ...WALKER_SWATCHES, ...BOAT_SWATCHES, ...SHIP_SWATCHES, ...PLANE_SWATCHES, ...HERD_SWATCHES, ...BIRD_SWATCHES];
 /** White smoke cannot be seen before snow. */
 const SMOKE_ON_SNOW = 0xc3cadb;
 /**
@@ -64,6 +70,8 @@ const TRAINS = 0.2;
 const BOATS = -1;
 /** From the place of a harbour: a ship before its quay. */
 const BEFORE_QUAY = 0.25;
+/** From the place of the front half of its block: a herd before all behind it. */
+const ON_BLOCK = 0.3;
 /** From the place of an airport: a plane on its ground. In the air it is before everything, or it would fly through houses. */
 const ON_TARMAC = 0.25;
 const SKY = 1e9;
@@ -71,9 +79,9 @@ const SKY = 1e9;
 /** Pace by game speed. A fast game moves a little faster on the map, too: at three times the speed it would be frantic. */
 export const PACE = [0, 1, 1.3, 1.6];
 
-/** Cars, trains, boats, planes, smoke and dust are gone below the first zoom and fully there from the second. */
+/** Cars, trains, boats, planes, birds, smoke and dust are gone below the first zoom and fully there from the second. */
 export const FADE_ZOOM = [0.42, 0.5] as const;
-/** The same for people, who are only specks before. */
+/** The same for people, deer and sheep, who are only specks before. */
 const PEOPLE_FADE = [0.6, 0.8] as const;
 const shareOfFade = (zoom: number, [from, to]: readonly [number, number]) => clamp01((zoom - from) / (to - from));
 
@@ -134,9 +142,20 @@ function quayLayer({ route: { anchor, way } }: Ship, turn: Turn, depth: DepthOrd
 /** The corner of its airport in the picture. */
 const airportAt = ({ route: { anchor } }: Flight, turn: Turn): Rect => turn.rect({ ...anchor, ...structureFootprintSize('airport') });
 
+/** The tiles of the picture on which a herd stands. */
+function blockOf({ place }: Herd, world: CityView): Rect {
+  const origin = coreOf(world).getOrigin();
+  return turnOf(world).rect({ x: place.x + origin.x, y: place.y + origin.y, w: 2, h: 2 });
+}
+
+/** Behind it is all that ends before its two middle tiles, and before it all that begins after them. */
+const herdLayer = ({ x, y }: Rect, depth: DepthOrder): number => Math.max(depth.zIndexAt(x + 1, y), depth.zIndexAt(x, y + 1)) + ON_BLOCK;
+
 export class LifeRenderer {
   private readonly traffic = new CarTraffic();
   private readonly people = new FootTraffic();
+  private readonly herds = new Herds();
+  private readonly birds = new Birds();
   /** The city that they know. */
   private plannedFor = -1;
   private readonly boats = new BoatTrips();
@@ -216,7 +235,11 @@ export class LifeRenderer {
       }
       this.boatsFor = waters;
     }
-    if (cityChanged) this.flights.plan(flightRoutes(core));
+    const turn = turnOf(world);
+    if (cityChanged) {
+      this.flights.plan(flightRoutes(core));
+      this.herds.plan(core);
+    }
     const peopleOpacity = shareOfFade(view.zoom, PEOPLE_FADE);
     if (peopleOpacity > 0 && this.plannedFor !== depth.revision) {
       this.people.plan(pavementsOf(core, parks));
@@ -235,11 +258,12 @@ export class LifeRenderer {
     }
 
     this.clock += this.waiting;
-    const turn = turnOf(world);
     this.traffic.step(this.waiting, streetsOf(coreOf(world)), view, turn, peopleOpacity > 0 ? this.people : undefined, now.hour > 21 || now.hour < 6);
     this.boats.step(this.waiting);
     this.ships.step(this.waiting);
     this.flights.step(this.waiting);
+    this.herds.step(this.waiting);
+    this.birds.step(this.waiting, view, turn, now);
     if (peopleOpacity > 0) this.people.step(this.waiting, view, turn, peopleOut(now.hour, shareOf('winter', now.season)), (x, y, side) => this.traffic.isClear(x, y, side));
     this.drawn = view;
     this.building = construction.isActive();
@@ -274,6 +298,12 @@ export class LifeRenderer {
       const layer = this.layer(seen.z > 0 ? SKY : depth.zIndexAt(corner.x, corner.y) + ON_TARMAC);
       drawPlane(layer.writer, { ...seen, ...at, dir: turn.way(seen.dir) }, groundLift(surface, { x: corner.x + 0.5, y: corner.y + 0.5 }), plane.number, opacity * seen.opacity * construction.inUse(corner));
     }
+    if (peopleOpacity > 0) for (const herd of this.herds.herds) this.drawHerd(herd, world, depth, bounds, peopleOpacity * herdOpacity(herd, shareOf('winter', now.season)));
+    const { flock } = this.birds;
+    if (flock !== null && !low) {
+      const birds = flying(flock).map((bird) => ({ beat: bird.beat, at: tileToScreen(turn.point(bird)) }));
+      for (const { beat, at } of birds.sort((a, b) => a.at.y - b.at.y)) drawBird(this.layer(SKY).writer, at, turn.way(flock.dir), beat, flock.kind, opacity);
+    }
     // Those on one road can hide each other.
     const onRoad: { depth: number; draw: () => void }[] = [];
     const isRoad = (x: number, y: number) => world.getMap().getTile(x, y)?.type === TileType.ROAD;
@@ -303,6 +333,15 @@ export class LifeRenderer {
       drawPuffs(this.layer(this.dustZ.get(dust)!).writer, construction.puffsOf(dust), opacity, DUST_SWATCHES);
     }
     for (const layer of this.layers.values()) layer.upload();
+  }
+
+  private drawHerd(herd: Herd, world: CityView, depth: DepthOrder, bounds: VisibleTileBounds, opacity: number): void {
+    const block = blockOf(herd, world);
+    if (opacity === 0 || !isBuildingVisible(footprintCells(block), bounds.buildings)) return;
+    const { writer } = this.layer(herdLayer(block, depth));
+    const [turn, origin, lift] = [turnOf(world), coreOf(world).getOrigin(), world.getTerrain().getRenderHeight(block.x, block.y)];
+    const animals = grazers(herd, this.clock).map((grazer) => ({ ...grazer, at: turn.point({ x: grazer.at.x + origin.x, y: grazer.at.y + origin.y }) }));
+    for (const { animal, at, dir, pose } of animals.sort((a, b) => a.at.x + a.at.y - b.at.x - b.at.y)) drawAnimal(writer, tileToScreenWithHeight(at, lift), turn.way(dir), pose, animal, opacity);
   }
 
   private drawPeople(walker: Walker, at: ScreenCoord, world: CityView, surface: TerrainView, depth: DepthOrder, season: SeasonNow, opacity: number): void {
@@ -378,7 +417,11 @@ export class LifeRenderer {
     for (const dust of construction.clouds()) used.add(this.dustZ.get(dust)!);
     if (this.boats.boats.length + this.ships.ships.length > 0) used.add(BOATS);
     for (const ship of this.ships.ships) used.add(quayLayer(ship, turnOf(world), depth));
-    if (!this.low && this.flights.planes.length > 0) used.add(SKY);
+    if (!this.low) used.add(SKY);
+    if (withPeople) for (const herd of this.herds.herds) {
+      const block = blockOf(herd, world);
+      if (isBuildingVisible(footprintCells(block), bounds.buildings)) used.add(herdLayer(block, depth));
+    }
     for (const plane of this.low ? [] : this.flights.planes) {
       const corner = airportAt(plane, turnOf(world));
       used.add(depth.zIndexAt(corner.x, corner.y) + ON_TARMAC);

@@ -1,23 +1,25 @@
-import { Container, Sprite, Texture } from 'pixi.js';
+import { Container, Mesh, Sprite, Texture } from 'pixi.js';
 import { expect, it, vi } from 'vitest';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
 import { footprintCells } from '../../core/zoneGrowth';
 import { seenFrom } from '../cityView';
 import { DepthOrder } from '../depthOrder';
-import { screenToTileRaw, tileToScreen } from '../IsoTransform';
+import { screenToTileRaw, tileToScreen, tileToScreenWithHeight } from '../IsoTransform';
 import { parksOf } from '../structureLook';
 import { Turn } from '../turn';
 import { BUS, TRAIN } from '../visuals/style/buildingColors';
 import { parkObjectsForCell } from '../visuals/polygon/parkPlan';
 import { LAMPLIGHT, NOON, daylightAt, times } from '../visuals/style/daylight';
 import { SUMMER } from '../visuals/style/seasons';
+import { Birds } from './birds';
 import { BoatTrips } from './boatTrips';
 import { CAR_LAMPS } from './carShape';
 import { CarTraffic } from './carTraffic';
 import { SMOKE_SWATCHES } from './chimneySmoke';
 import { Construction } from './construction';
 import { FootTraffic, type Walker } from './footTraffic';
+import { Herds } from './herds';
 import { LifeRenderer, swatchesIn } from './LifeRenderer';
 
 it('lets no car wait for people who stand still because they are too far away to be seen', () => {
@@ -88,7 +90,9 @@ it('has all layers ready before anybody walks into a park, and shows people behi
   const all = { minX: 0, minY: 0, maxX: 24, maxY: 24 };
   /** From the middle of a tree to each side, in px. */
   const REACH = 12;
-  // One at a time, so that the layer that is not empty is theirs.
+  // One at a time, and no animals, so that the layer that is not empty is theirs.
+  vi.spyOn(Birds.prototype, 'step').mockImplementation(() => {});
+  vi.spyOn(Herds.prototype, 'plan').mockImplementation(() => {});
   const { step } = FootTraffic.prototype;
   let alone: Walker | undefined;
   vi.spyOn(FootTraffic.prototype, 'step').mockImplementation(function (this: FootTraffic, ...args) {
@@ -136,6 +140,47 @@ it('has all layers ready before anybody walks into a park, and shows people behi
     expect(layers).toBeLessThan(trees.length / 2);
     expect(render(0.55) - trees.length).toBeLessThan(5);
     life.destroy();
+  }
+  vi.restoreAllMocks();
+});
+
+it('draws a herd before what stands behind its block and behind what stands before it from all four sides, and only close up', () => {
+  vi.spyOn(Birds.prototype, 'step').mockImplementation(() => {});
+  vi.spyOn(BoatTrips.prototype, 'plan').mockImplementation(() => {});
+  const plan = vi.spyOn(Herds.prototype, 'plan');
+  const all = { minX: 0, minY: 0, maxX: 63, maxY: 63 };
+  for (const seed of [1, 2, 3]) {
+    const world = new World(64, 64, { regenerate: false });
+    world.regenerateTerrain(seed);
+    for (const direction of [0, 1, 2, 3] as const) {
+      const turn = new Turn(direction, 64, 64), seen = seenFrom(world, turn), depth = new DepthOrder(), container = new Container();
+      depth.update(seen);
+      const life = new LifeRenderer(container);
+      const drawnAt = (zoom: number) => {
+        life.render(seen, depth, () => [], { terrain: all, buildings: all }, { left: -900, right: 900, top: 500, bottom: 1500, zoom }, 0.1, 1, new Construction(), [], false, { hour: 12, season: SUMMER });
+        return container.children.map((child) => {
+          const positions = [...(child as Mesh).geometry.getBuffer('aPosition').data];
+          // The unused end of a buffer is all 0.
+          const points = positions.flatMap((x, i) => (i % 2 === 0 && positions[i + 1] !== 0 ? [{ x, y: positions[i + 1] }] : []));
+          return { zIndex: child.zIndex, minX: Math.min(...points.map(({ x }) => x)), maxX: Math.max(...points.map(({ x }) => x)), minY: Math.min(...points.map(({ y }) => y)), maxY: Math.max(...points.map(({ y }) => y)) };
+        }).filter(({ minX }) => minX < Infinity);
+      };
+      const meshes = drawnAt(1);
+      const { herds } = plan.mock.contexts.at(-1) as Herds;
+      expect(herds.length).toBeGreaterThan(3);
+      expect(meshes).toHaveLength(herds.length);
+      for (const { place } of herds) {
+        const cells = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => turn.tile({ x: place.x + dx, y: place.y + dy }));
+        const [x, y] = [Math.min(...cells.map((cell) => cell.x)), Math.min(...cells.map((cell) => cell.y))];
+        const middle = tileToScreenWithHeight({ x: x + 1, y: y + 1 }, seen.getTerrain().getRenderHeight(x, y));
+        // The block is 128 by 64 px, and a head reaches over its edge.
+        const mesh = meshes.find(({ minX, maxX, minY, maxY }) => minX > middle.x - 64 && maxX < middle.x + 64 && minY > middle.y - 60 && maxY < middle.y + 32)!;
+        for (const [dx, dy] of [[-1, 0], [-1, 1], [0, -1], [1, -1], [-1, -1]]) if (x + dx >= 0 && y + dy >= 0) expect(depth.zIndexAt(x + dx, y + dy)).toBeLessThan(mesh.zIndex);
+        for (const [dx, dy] of [[2, 0], [2, 1], [0, 2], [1, 2], [2, 2]]) expect(depth.zIndexAt(x + dx, y + dy)).toBeGreaterThan(mesh.zIndex);
+      }
+      expect(drawnAt(0.55)).toEqual([]);
+      life.destroy();
+    }
   }
   vi.restoreAllMocks();
 });

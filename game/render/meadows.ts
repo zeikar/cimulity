@@ -20,7 +20,7 @@ const GREENS = { size: 7, salt: 31 } as const;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
 /** At a place (see `Turn.place`), as all here: from -1 where the grass is dry to 1 where it is deep green. */
-const greenAt = (x: number, y: number): number => smooth(clamp01((noise(x, y, GREENS.size, GREENS.salt) - 0.5) * 1.4 + 0.5)) * 2 - 1;
+export const greenAt = (x: number, y: number): number => smooth(clamp01((noise(x, y, GREENS.size, GREENS.salt) - 0.5) * 1.4 + 0.5)) * 2 - 1;
 
 /** A drift of flowers, in tiles of core: most of it of one colour of MEADOW.flowers, and some of the next one. */
 interface Drift { x: number; y: number; r: number; flower: number }

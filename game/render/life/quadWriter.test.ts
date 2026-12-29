@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QuadWriter, colorPicture } from './quadWriter';
+import { QuadWriter, colorPicture, drawLimb } from './quadWriter';
 
 const COLORS = [0x000000, 0xff8040, 0xffffff];
 const SQUARE = [{ x: 1, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 4 }, { x: 1, y: 4 }];
@@ -41,6 +41,19 @@ describe('QuadWriter', () => {
     out.quad(SQUARE, 0xffffff);
     out.end();
     expect(out.positions.some((value, i) => i >= 8 && value !== 0)).toBe(false);
+  });
+
+  it('draws a limb as the hull of two circles, in whole and without a gap', () => {
+    const out = new QuadWriter(COLORS);
+    drawLimb(out, { x: 0, y: 0 }, 3, { x: 10, y: 0 }, 1, 0xffffff, 1, 1);
+    const points = Array.from({ length: out.length * 4 }, (_, i) => ({ x: out.positions[2 * i], y: out.positions[2 * i + 1] }));
+    const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+    expect(Math.min(...ys)).toBeCloseTo(-3);
+    expect(Math.max(...ys)).toBeCloseTo(3);
+    expect(Math.min(...xs)).toBeLessThan(-2.8);
+    expect(Math.max(...xs)).toBeGreaterThan(10.8);
+    // Each piece begins on the side where the one before it ended.
+    for (let i = 1; i < out.length; i++) expect([points[4 * i], points[4 * i + 3]]).toEqual([points[4 * i - 3], points[4 * i - 2]]);
   });
 
   it('writes a stamp again elsewhere, also a faded one and more than there is room for', () => {

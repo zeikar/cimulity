@@ -26,6 +26,7 @@ import { banksOf } from './FogBanks';
 import { ISO_CONFIG, screenToTileRaw, tileToScreen } from './IsoTransform';
 import { JettyRenderer } from './JettyRenderer';
 import { Construction } from './life/construction';
+import { Herds, grazers } from './life/herds';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
 import { MEADOW_TEXTURE } from './meadows';
 import { RailRenderer } from './RailRenderer';
@@ -129,7 +130,7 @@ const old = town();
  */
 const DICE = {
   byPlace: [
-    'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/waterFrames',
+    'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/herds', 'render/life/waterFrames',
     'render/mapEdge', 'render/meadows', 'render/structureLook', 'render/towerForms', 'render/waterDepth',
     ...['decorationPlacement', 'parkPlan', 'roadDrawing', 'shoreLine', 'slopeShade', 'towerLawn', 'yardPlan', 'zoneBuildings', 'zoneLooks'].map((name) => `render/visuals/polygon/${name}`),
   ],
@@ -138,8 +139,8 @@ const DICE = {
     // The ground is made once and then saved.
     'core/terrainGenerator', 'core/valueNoise',
     // Dust on a building site is gone within a second.
-    ...['Downfall', 'Rings', 'boatTrips', 'carTraffic', 'chimneySmoke', 'construction', 'feast', 'footTraffic', 'shipShape', 'walkerShape'].map((name) => `render/life/${name}`),
-    ...['balcony', 'buildingKit', 'drawCentralStation', 'faceTexture', 'harbourBuilding', 'homeTowers', 'offices', 'recipeParts', 'seasonPictures', 'shopTrades', 'skyscrapers', 'skyscrapersGiant', 'skyscrapersLarge', 'towerParts'].map((name) => `render/visuals/polygon/${name}`),
+    ...['Downfall', 'Rings', 'birds', 'boatTrips', 'carTraffic', 'chimneySmoke', 'construction', 'feast', 'footTraffic', 'shipShape', 'walkerShape'].map((name) => `render/life/${name}`),
+    ...['balcony', 'buildingKit', 'coalPlants', 'drawCentralStation', 'faceTexture', 'harbourBuilding', 'homeTowers', 'offices', 'recipeParts', 'seasonPictures', 'shopTrades', 'skyscrapers', 'skyscrapersGiant', 'skyscrapersLarge', 'towerParts'].map((name) => `render/visuals/polygon/${name}`),
   ],
 };
 
@@ -251,6 +252,9 @@ function drawn(world: World, direction: Direction, shift: TileCoord): Record<str
   items.fog = banksOf(city, depth, { minX: 0, maxX: turn.width - 1, minY: 0, maxY: turn.height - 1 }).map(({ x, y, size, strength, at }) => ({ at: { x, y }, what: [size, strength, at.x, at.y].map((n) => text(n)).join(' ') }));
   items.puddles = roadTiles(city).map(({ quad, uvs }) => shape({ x: 0, y: 0 }, quad, uvs.flat().map((n) => text(n)).join()));
   items.mirrors = mirrorsOf(city, streetsOf(city)).map(({ quad, down, look, color }) => shape({ x: 0, y: 0 }, quad, [down, look, color].map((n) => text(n)).join(' ')));
+  const { x: ox, y: oy } = world.getOrigin(), herds = new Herds();
+  herds.plan(world);
+  items.herds = herds.herds.flatMap((herd) => grazers(herd, 100).map(({ animal, at, dir }) => ({ at: tileToScreen(turn.point({ x: at.x + ox, y: at.y + oy })), what: [animal, ...Object.values(turn.way(dir)).map((n) => text(n))].join(' ') })));
   items.meadows = pixelsOf(MEADOW_TEXTURE, turn, 0);
   new WaterDepth().render(city, 0xffffff, { shore: 0xffcc99, far: 0xff9966, cover: 0.6 });
   items.depth = pixelsOf(DEPTH_FILL.texture, turn, 1);

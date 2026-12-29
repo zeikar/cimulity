@@ -19,6 +19,15 @@ const TOWN_REACH = 4;
 /** The window is a diamond on the screen, and a phone shows only its tiles up to this difference between x and y. */
 const PHONE_REACH = 5;
 
+const isBuilt = (type: TileType): boolean => type !== TileType.GRASS && type !== TileType.DIRT;
+
+/** As before the first street or zone. */
+export function isEmptyLand(world: World): boolean {
+  const map = world.getMap();
+  for (let i = 0; i < map.getWidth() * map.getHeight(); i++) if (isBuilt(map.getTileByIndex(i).type)) return false;
+  return true;
+}
+
 export function startTile(world: World): TileCoord {
   const map = world.getMap();
   const terrain = world.getTerrain();
@@ -31,8 +40,7 @@ export function startTile(world: World): TileCoord {
   const water: number[] = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const type = map.getTile(x, y)!.type;
-      built.push(type === TileType.GRASS || type === TileType.DIRT ? 0 : 1);
+      built.push(isBuilt(map.getTile(x, y)!.type) ? 1 : 0);
       flat.push(terrain.isFlatTile(x, y, isWater) ? 1 : 0);
       water.push(isWater(x, y) ? 1 : 0);
     }
