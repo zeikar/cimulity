@@ -234,7 +234,6 @@ describe('TileRenderer — streets', () => {
       return visual.updates.map(({ x, y }) => `${x},${y}`).sort();
     };
     building.level = 2;
-    for (const { x, y } of lot) map.setTile(x, y, { ...map.getTile(x, y)!, level: 2 });
     renderer.markTilesChanged(lot);
     expect(redrawn()).toEqual(['1,1', '1,2', '2,1', '2,2']);
     building.abandoned = true;

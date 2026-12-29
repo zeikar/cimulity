@@ -96,7 +96,7 @@ const lerpPoint = (a: ScreenCoord, b: ScreenCoord, t: number): ScreenCoord => ({
 function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const h = input.renderHeight ?? 0;
   const c = input.cornerHeights ?? { topH: h, rightH: h, bottomH: h, leftH: h };
-  const color = tileFillColor(input.type, input.level, input.tileElevation);
+  const color = tileFillColor(input.type, input.tileElevation);
   // A road tile's ground is ordinary grass, or pavement in town; the road is painted on it.
   const isRoad = input.type === TileType.ROAD;
   const zone = input.type === 'zone_residential' || input.type === 'zone_commercial' || input.type === 'zone_industrial';
@@ -133,9 +133,9 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   /** Between the deformed corners, so that what is painted follows ramps and never leaves its tile. */
   const onTile = ([u, v]: TilePoint): ScreenCoord => lerpPoint(lerpPoint(top.p, right.p, u), lerpPoint(left.p, bottom.p, u), v);
 
-  // Undeveloped zone tiles get a near-white plot texture tinted by the zone hue (level-aware, like
-  // the flat colour); every other texture carries its own colour. Placed buildings stand on the
-  // same paving as shop lots; the park has its own lawn.
+  // Undeveloped zone tiles get a near-white plot texture tinted by the zone hue; every other texture
+  // carries its own colour. Placed buildings stand on the same paving as shop lots; the park has its
+  // own lawn.
   const landFill: Texture | null =
     input.type === 'grass' || isRoad ? getGrassTexture()
     : input.type === 'park' ? getParkTexture()

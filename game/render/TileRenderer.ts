@@ -256,7 +256,7 @@ export class TileRenderer {
         const stale = new Set<number>(recut);
         for (const { x, y } of this.pendingTileChanges) {
           const index = y * mapWidth + x;
-          // Growth changes the level of its tiles, on which nothing beside them depends. Out of view nobody knows what was there.
+          // Growth changes only what stands on its tiles, on which nothing beside them depends. Out of view nobody knows what was there.
           if (this.tiles.has(index) && this.tiles.get(index)!.type === map.getTile(x, y)?.type) {
             stale.add(index);
             continue;
@@ -442,7 +442,7 @@ export class TileRenderer {
       if (isLate && (portion!.isHidden || !isInWindow({ x, y }, portion!.window))) continue;
       this.waitingTiles.delete(index);
       const tile = map.getTile(x, y);
-      if (tile) draw(() => this.syncTile(index, x, y, tile.type, tile.level, world));
+      if (tile) draw(() => this.syncTile(index, x, y, tile.type, world));
     }
     if (isLate) return;
     for (const id of this.waitingBuildings) {
@@ -530,7 +530,7 @@ export class TileRenderer {
       if (!this.tiles.has(index)) continue;
       const [x, y] = [index % map.getWidth(), Math.floor(index / map.getWidth())];
       const tile = map.getTile(x, y)!;
-      this.syncTile(index, x, y, tile.type, tile.level, world);
+      this.syncTile(index, x, y, tile.type, world);
     }
   }
 
@@ -539,7 +539,7 @@ export class TileRenderer {
    * Terrain visual is never unmounted when a building is created on that tile —
    * both layers coexist (see file-level comment).
    */
-  private syncTile(index: number, x: number, y: number, type: TileType, level: number, world: CityView): Container {
+  private syncTile(index: number, x: number, y: number, type: TileType, world: CityView): Container {
     const terrain = world.getTerrain();
     const map = world.getMap();
     const existing = this.tiles.get(index);
@@ -568,7 +568,7 @@ export class TileRenderer {
       ? (dx: number, dy: number) => map.getTile(x + dx, y + dy)?.type === type
       : undefined;
     const slopeMark = slopeMarkAt(coreOf(world), turn.coreTile({ x, y }));
-    const input = { x, y, type, level, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, amongPlants, fronts, sameZone, slopeMark, slimDeck: this.slimDecks.has(index) };
+    const input = { x, y, type, tileElevation, renderHeight, cornerHeights, vertexHeight, turn, roadNeighbors, developedNeighbors, amongPlants, fronts, sameZone, slopeMark, slimDeck: this.slimDecks.has(index) };
 
     if (!existing) {
       const displayObject = visual.mount(input, this.into.ground);

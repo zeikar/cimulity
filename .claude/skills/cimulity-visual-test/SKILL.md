@@ -67,7 +67,7 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 
 ```ts
 {
-  tiles?: Array<{ x, y, type: TileType, level?: number }>,
+  tiles?: Array<{ x, y, type: TileType }>,
   buildings?: Array<{
     id, type: 'residential' | 'commercial' | 'industrial',
     footprint: Array<{ x, y }>, anchor: { x, y },
@@ -119,24 +119,24 @@ await page.evaluate(`async () => {
   // Residential row (levels 0..3)
   for (let i = 0; i < 4; i++) {
     const x = 9 + i;
-    tiles.push({ x, y: 9, type: TT.ZONE_R, level: i });
+    tiles.push({ x, y: 9, type: TT.ZONE_R });
     buildings.push({ id: 100 + i, type: 'residential', footprint: [{x, y: 9}], anchor: {x, y: 9}, level: i, density: 0 });
   }
   // Commercial row (levels 1..4)
   for (let i = 0; i < 4; i++) {
     const x = 9 + i;
-    tiles.push({ x, y: 11, type: TT.ZONE_C, level: i + 1 });
+    tiles.push({ x, y: 11, type: TT.ZONE_C });
     buildings.push({ id: 200 + i, type: 'commercial', footprint: [{x, y: 11}], anchor: {x, y: 11}, level: i + 1, density: 0 });
   }
   // Industrial row (levels 2..5)
   for (let i = 0; i < 4; i++) {
     const x = 9 + i;
-    tiles.push({ x, y: 12, type: TT.ZONE_I, level: Math.min(i + 2, 5) });
+    tiles.push({ x, y: 12, type: TT.ZONE_I });
     buildings.push({ id: 300 + i, type: 'industrial', footprint: [{x, y: 12}], anchor: {x, y: 12}, level: Math.min(i + 2, 5), density: 0 });
   }
   // 2x2 commercial (level 4, density 1)
   const foot22 = [{x:14,y:11},{x:15,y:11},{x:14,y:12},{x:15,y:12}];
-  for (const c of foot22) tiles.push({ x: c.x, y: c.y, type: TT.ZONE_C, level: 4 });
+  for (const c of foot22) tiles.push({ x: c.x, y: c.y, type: TT.ZONE_C });
   buildings.push({ id: 400, type: 'commercial', footprint: foot22, anchor: {x:14, y:11}, level: 4, density: 1 });
 
   const r = api.dev.seedScene({ tiles, buildings });

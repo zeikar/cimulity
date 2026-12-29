@@ -33,7 +33,7 @@ export interface BuildingsView {
 
 export interface MapView extends Pick<GameMap, 'getWidth' | 'getHeight'> {
   /** Without its place, which would be the one in core. */
-  getTile(x: number, y: number): Pick<Tile, 'type' | 'level'> | null;
+  getTile(x: number, y: number): Pick<Tile, 'type'> | null;
   getBuildings(): BuildingsView;
 }
 

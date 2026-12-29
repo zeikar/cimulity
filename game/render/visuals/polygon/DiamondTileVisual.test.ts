@@ -46,7 +46,6 @@ const baseInput = {
   type: TileType.GRASS,
   tileElevation: SEA_LEVEL + 1, // land tile — one step above sea level
   renderHeight: 0,
-  level: 0,
   x: 0,
   y: 0,
   cornerHeights: { topH: 0, rightH: 0, bottomH: 0, leftH: 0 },
@@ -64,9 +63,8 @@ describe('DiamondTileVisual integration — tileFillColor receives tileElevation
     expect(tileFillColor).toHaveBeenCalled();
     const calls = vi.mocked(tileFillColor).mock.calls;
     // Every call must use tileElevation, not renderHeight
-    for (const [type, level, elevation] of calls) {
+    for (const [type, elevation] of calls) {
       expect(type).toBe(TileType.GRASS);
-      expect(level).toBe(0);
       expect(elevation).toBe(SEA_LEVEL + 1);
     }
   });
@@ -78,9 +76,8 @@ describe('DiamondTileVisual integration — tileFillColor receives tileElevation
 
     expect(tileFillColor).toHaveBeenCalled();
     const calls = vi.mocked(tileFillColor).mock.calls;
-    for (const [type, level, elevation] of calls) {
+    for (const [type, elevation] of calls) {
       expect(type).toBe(TileType.GRASS);
-      expect(level).toBe(0);
       // Must be tileElevation, NOT renderHeight (5)
       expect(elevation).toBe(SEA_LEVEL + 1);
       expect(elevation).not.toBe(5);
@@ -223,15 +220,15 @@ describe('DiamondTileVisual of a zone', () => {
     const yard = new Texture();
     vi.mocked(getYardTexture).mockImplementation((asked) => (asked === use ? yard : null));
     vi.mocked(getShadeTexture).mockReturnValue(new Texture());
-    expect(fills({ type, level: 3 })).toEqual([expect.objectContaining({ texture: yard, color: 0xffffff })]);
+    expect(fills({ type })).toEqual([expect.objectContaining({ texture: yard, color: 0xffffff })]);
     // Nor does the slope next to a lot shade it, as it does not shade the yard.
-    const besideSlope = fills({ type, level: 3, vertexHeight: (dx, dy) => (dx > 1 || dy > 1 ? 2 : 1) });
+    const besideSlope = fills({ type, vertexHeight: (dx, dy) => (dx > 1 || dy > 1 ? 2 : 1) });
     expect(besideSlope).toEqual([expect.objectContaining({ texture: yard, color: 0xffffff })]);
   });
 
   it.each(USES)('%s: has the plain colour of the yard without a texture', (type, _, plain) => {
     vi.mocked(getYardTexture).mockReturnValue(null);
-    expect(fills({ type, level: 3 })).toEqual([groundPaint(plain)]);
+    expect(fills({ type })).toEqual([groundPaint(plain)]);
   });
 
   it.each(USES)('%s: keeps colour, border and sign while it is empty', (type) => {

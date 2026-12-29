@@ -1,11 +1,9 @@
 /**
- * Shared tile color palette and level-lerp helper.
+ * Shared tile color palette.
  * Pure arithmetic — no Pixi imports.
  */
 
 import type { TileType } from '@/game/core/Tile';
-import { isZoneType } from '@/game/core/Tile';
-import { ZONE_MAX_LEVEL } from '@/game/core/World';
 import { SEA_LEVEL } from '@/game/core/Terrain';
 import { AIRPORT, FERRY, FIRE, FUSION, HARBOUR, HOSPITAL, NUCLEAR, POLICE, SOLAR, STATION, WATER_TOWER, WIND } from './style/buildingColors';
 import { BACKGROUND, DIRT, GRASS, ROAD, WATER, ZONES } from './style/groundColors';
@@ -57,26 +55,7 @@ export function cornersRenderAsWater(type: TileType, cornerHeights: readonly num
   return cornerHeights.length > 0;
 }
 
-/**
- * Compute fill color for a tile.
- * Elevation-derived water: GRASS tiles at or below SEA_LEVEL render as water.
- * Non-zone tiles return the exact base color.
- * Zone tiles interpolate toward white as level grows — brighter = more developed.
- * K=0.6 caps lightening so max level is clearly lighter but not pure white.
- */
-export function tileFillColor(type: TileType, level: number, tileElevation: number): number {
-  // Elevation-derived water: GRASS at or below sea level is visually water.
-  if (type === 'grass' && tileElevation <= SEA_LEVEL) return WATER_COLOR;
-  const base = TILE_COLORS[type];
-  if (!isZoneType(type)) return base;
-
-  const K = 0.6;
-  const t = Math.min(Math.max(level / ZONE_MAX_LEVEL, 0), 1);
-  const r = (base >> 16) & 0xff;
-  const g = (base >> 8) & 0xff;
-  const b = base & 0xff;
-  const r2 = Math.round(r + (255 - r) * t * K);
-  const g2 = Math.round(g + (255 - g) * t * K);
-  const b2 = Math.round(b + (255 - b) * t * K);
-  return (r2 << 16) | (g2 << 8) | b2;
+/** Fill colour of a tile: grass at or below sea level is water, whatever its own colour. */
+export function tileFillColor(type: TileType, tileElevation: number): number {
+  return type === 'grass' && tileElevation <= SEA_LEVEL ? WATER_COLOR : TILE_COLORS[type];
 }

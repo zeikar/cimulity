@@ -51,7 +51,7 @@ export interface SeedBuildingSpec {
 
 export interface SeedSceneSpec {
   /** Tiles to write via `map.setTile`. Existing tiles at the same coord are overwritten. Those of structures (`isStructureType`) are forbidden — place them via their respective placement tools. */
-  tiles?: ReadonlyArray<{ x: number; y: number; type: TileType; level?: number }>;
+  tiles?: ReadonlyArray<{ x: number; y: number; type: TileType }>;
   /** Buildings to hydrate via `buildings.addExistingBuilding`. */
   buildings?: ReadonlyArray<SeedBuildingSpec>;
   /** When true (default), `BuildingMap.clear()` runs before seeding. */
@@ -154,7 +154,7 @@ export function installDevApi(world: World, pixiApp: PixiApp, hooks: DevApiHooks
               x: t.x,
               y: t.y,
               type: t.type,
-              level: t.level ?? 0,
+              level: 0,
             });
             if (ok) tilesPlaced++;
           }

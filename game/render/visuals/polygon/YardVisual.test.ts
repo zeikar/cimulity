@@ -14,7 +14,7 @@ describe('yard draw order', () => {
     const mountTile = (x: number, y: number) => {
       const renderHeight = terrain.getRenderHeight(x, y);
       return DiamondTileVisual.mount(
-        { x, y, type: TileType.ZONE_INDUSTRIAL, level: 1, tileElevation: terrain.getTileElevation(x, y), renderHeight },
+        { x, y, type: TileType.ZONE_INDUSTRIAL, tileElevation: terrain.getTileElevation(x, y), renderHeight },
         parent,
       );
     };

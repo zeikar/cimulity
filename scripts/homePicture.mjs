@@ -141,8 +141,8 @@ function scene() {
   }
   const joined = JOINED.map(([type, x, y, w, h, frontage, level, density]) => ({ type, footprint: cells(x, y, w, h), built: { x, y, w, h }, frontage, level, density }));
   const buildings = [...joined, ...SMALL.flatMap(smallBuildings)].map(({ built, ...building }, i) => {
-    const { type, footprint, level } = building;
-    for (const cell of footprint) tiles.push({ ...cell, type: `zone_${type}`, level });
+    const { type, footprint } = building;
+    for (const cell of footprint) tiles.push({ ...cell, type: `zone_${type}` });
     const anchor = { x: Math.min(...footprint.map((cell) => cell.x)), y: Math.min(...footprint.map((cell) => cell.y)) };
     return { id: i + 1, ...building, anchor, structureRect: built };
   });

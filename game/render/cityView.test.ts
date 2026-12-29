@@ -103,7 +103,7 @@ function readAt(city: CityView, x: number, y: number): unknown {
   const building = map.getBuildings().getBuildingAt(x, y);
   const structure = city.getStructureMap().getStructureAt(x, y);
   return {
-    tile: [map.getTile(x, y)!.type, map.getTile(x, y)!.level, city.isWater(x, y), city.getRails().has(x, y), city.getBusStops().has(x, y), city.getEntrances().has(x, y)],
+    tile: [map.getTile(x, y)!.type, city.isWater(x, y), city.getRails().has(x, y), city.getBusStops().has(x, y), city.getEntrances().has(x, y)],
     corners: terrain.getTileCornerHeights(x, y),
     heights: [terrain.getVertexHeight(x, y), terrain.getTileElevation(x, y), terrain.getRenderHeight(x, y)],
     flat: [terrain.isFlatTile(x, y, isWater), terrain.isCoplanarTile(x, y, isWater)],
