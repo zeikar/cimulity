@@ -87,26 +87,26 @@ const block = (u0: number, v0: number, u1: number, v1: number): TilePoint[] => [
 
 /** Is something so on the tile `dx`, `dy` tiles from here in the picture? */
 type Probe = (dx: number, dy: number) => boolean;
-/** The tile of core that lies there. What is chosen by a place is chosen by this, so that it is the same from every side. */
-export type CoreAt = (dx: number, dy: number) => TileCoord;
+/** The place in core (see `Turn.place`) of the tile that lies there. What is chosen by a place is chosen by this, so that it is the same from every side. */
+export type PlaceAt = (dx: number, dy: number) => TileCoord;
 
 const none: Probe = () => false;
 
 /** Is there a crossing on this straight tile, just before the junction on its side `side`? Only asks about the tiles round it. */
-export function hasCrossing(coreAt: CoreAt, side: number, isRoad: Probe): boolean {
+export function hasCrossing(placeAt: PlaceAt, side: number, isRoad: Probe): boolean {
   const [dx, dy] = STEP[side];
   if (!isRoad(dx, dy) || !isRoad(dx + dy, dy + dx) || !isRoad(dx - dy, dy - dx)) return false;
   // Not on every arm: half of the junctions have them along one road only.
-  const junction = coreAt(dx, dy);
+  const junction = placeAt(dx, dy);
   const kind = decoHash(junction.x, junction.y, CROSSING_SALT) % 4;
-  return kind > 1 || (kind === 0) === (junction.x === coreAt(0, 0).x);
+  return kind > 1 || (kind === 0) === (junction.x === placeAt(0, 0).x);
 }
 
-function markings(coreAt: CoreAt, { kind, arms }: RoadDescriptor, paved: boolean, isRoad: Probe): TilePoint[][] {
+function markings(placeAt: PlaceAt, { kind, arms }: RoadDescriptor, paved: boolean, isRoad: Probe): TilePoint[][] {
   const sides = arms.map((arm) => SIDES.indexOf(arm));
   if (kind === 'straight') {
     return sides.flatMap((side) => {
-      if (!paved || !hasCrossing(coreAt, side, isRoad)) {
+      if (!paved || !hasCrossing(placeAt, side, isRoad)) {
         return [block(0.5 - DASH.half, 0.25 - DASH.length / 2, 0.5 + DASH.half, 0.25 + DASH.length / 2)].map((points) => points.map((point) => turned(point, side)));
       }
       const pitch = (2 * HALF) / CROSSING.stripes;
@@ -253,10 +253,10 @@ export interface StreetThing { prop: Extract<Prop, `${'hedge' | 'hedge-short' | 
  * A strip of lawn along the pavement in front of homes and public buildings, with a clipped hedge where that hides no door, and flower
  * boxes in front of every second shop. All of it is so low that it covers nothing.
  */
-export function streetGreen(coreAt: CoreAt, { kind, arms }: RoadDescriptor, isRoad: Probe, front: (dx: number, dy: number) => Front | null): { lawn: TilePoint[][]; things: StreetThing[] } {
+export function streetGreen(placeAt: PlaceAt, { kind, arms }: RoadDescriptor, isRoad: Probe, front: (dx: number, dy: number) => Front | null): { lawn: TilePoint[][]; things: StreetThing[] } {
   const lawn: TilePoint[][] = [];
   const things: StreetThing[] = [];
-  const here = coreAt(0, 0);
+  const here = placeAt(0, 0);
   STEP.forEach(([dx, dy]) => {
     const lies = isRoad(dx, dy) ? null : front(dx, dy);
     if (lies === null) return;
@@ -268,14 +268,14 @@ export function streetGreen(coreAt: CoreAt, { kind, arms }: RoadDescriptor, isRo
       if (kind === 'straight' && (here.x + here.y) % 2 === 0) things.push({ prop: `trough-${axis}`, ...at(0.5, 0.115) });
       return;
     }
-    const [beside, next] = [coreAt(dx, dy), axis === 'x' ? coreAt(1, 0) : coreAt(0, 1)];
+    const [beside, next] = [placeAt(dx, dy), axis === 'x' ? placeAt(1, 0) : placeAt(0, 1)];
     const strips = lies === 'door' ? [[0, WAY[0]], [WAY[1], 1]] : [[0, 1]];
     for (const [from, to] of strips) lawn.push([at(from, 0), at(to, 0), at(to, VERGE), at(from, VERGE)].map(({ u, v }): TilePoint => [u, v]));
     if (lies === 'open') return;
     for (const half of [0, 1] as const) {
       // The way over the crossing.
       const arm = SIDES[axis === 'x' ? (half ? 1 : 3) : half ? 2 : 0];
-      if (kind === 'straight' && arms.includes(arm) && hasCrossing(coreAt, SIDES.indexOf(arm), isRoad)) continue;
+      if (kind === 'straight' && arms.includes(arm) && hasCrossing(placeAt, SIDES.indexOf(arm), isRoad)) continue;
       // Which of the two it is in core.
       const end = (next.x - here.x + next.y - here.y) * (half ? 1 : -1);
       if (decoHash(here.x, here.y, beside.x - here.x, beside.y - here.y, end, VERGE_SALT) % 100 < GAPS) continue;
@@ -300,11 +300,11 @@ function squareShapes(): RoadShape[] {
 }
 
 /** `paved`: the land beside it is developed. */
-export function roadShapes(coreAt: CoreAt, road: RoadDescriptor, paved: boolean, isRoad: Probe, square = false): RoadShape[] {
+export function roadShapes(placeAt: PlaceAt, road: RoadDescriptor, paved: boolean, isRoad: Probe, square = false): RoadShape[] {
   return [
     { points: outline(road, HALF + KERB, CORNER - KERB), color: ROAD.kerb },
     { points: outline(road, HALF, CORNER), color: ROAD.asphalt },
     ...(square ? squareShapes() : []),
-    ...markings(coreAt, road, paved, isRoad).map((points) => ({ points, color: ROAD.mark })),
+    ...markings(placeAt, road, paved, isRoad).map((points) => ({ points, color: ROAD.mark })),
   ];
 }

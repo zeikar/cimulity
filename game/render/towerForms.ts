@@ -8,7 +8,8 @@ import { doorOf, isSkyscraper, type Building, type BuildingType } from '../core/
 import type { Rect } from '../core/buildingFootprint';
 import { isGiantSize } from '../core/growthConstants';
 import type { TileCoord } from '../types/coordinates';
-import { coreOf, type CityView } from './cityView';
+import { coreOf, turnOf, type CityView } from './cityView';
+import type { Turn } from './turn';
 import { hash01 } from './visuals/polygon/buildingKit';
 import { FORMS, formAt, GARDEN_TOWER, isHomeTower, LARGE_FORMS, quarterAt, SIGNATURE, skyscraperClass, TWINS } from './visuals/polygon/zoneLooks';
 
@@ -47,9 +48,9 @@ const distance = (a: Rect, b: Rect): number => (a.x + a.w / 2 - b.x - b.w / 2) *
 const known = new WeakMap<Building, Tower>();
 
 /** The form whose nearest like among `standing` is farthest away; of equal ones that which comes first for the place. */
-function choose(building: Building, standing: readonly Tower[]): Tower {
+function choose(building: Building, standing: readonly Tower[], turn: Turn): Tower {
   const { id, structureRect: rect } = building;
-  const door = doorOf(building);
+  const door = turn.place(doorOf(building));
   const quarter = quarterAt(door.x, door.y);
   const { forms, far } = choicesFor(building, door);
   const others = standing.filter(({ type }) => type === building.type);
@@ -85,7 +86,7 @@ export function towerForms(city: CityView): ReadonlyMap<number, number> {
   // Ids tell less: a tower can be an old house that got denser. An age counts from the last growth, and is saved.
   arrived.sort((a, b) => b.age - a.age || a.id - b.id);
   for (const building of arrived) {
-    const tower = choose(building, standing);
+    const tower = choose(building, standing, turnOf(city));
     known.set(building, tower);
     standing.push(tower);
   }

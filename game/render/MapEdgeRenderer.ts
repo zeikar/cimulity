@@ -3,7 +3,7 @@
  */
 
 import { BufferImageSource, Texture, type Container, type Mesh } from 'pixi.js';
-import type { TerrainView } from './cityView';
+import { turnOf, type CityView } from './cityView';
 import { screenToTileRaw } from './IsoTransform';
 import { EDGE_LAYERS, edgeFaces, edgeQuads, type EdgeLayer } from './mapEdge';
 import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
@@ -38,7 +38,8 @@ export class MapEdgeRenderer {
   }
 
   /** Both edges at once: apart from the tiles, so that culling a tile cannot take away a face still in view. */
-  render(terrain: TerrainView, rev: number): void {
+  render(city: CityView): void {
+    const [terrain, rev] = [city.getTerrain(), city.getTerrainRevision()];
     if (rev === this.lastRev) return;
     this.lastRev = rev;
     const faces = edgeFaces(terrain);
@@ -47,7 +48,10 @@ export class MapEdgeRenderer {
     if (drawnFor === this.drawnFor) return;
     this.drawnFor = drawnFor;
     this.clear();
-    const sides = edgeQuads(faces);
+    const { began } = turnOf(city);
+    // Along the south edge and up the east one, of which new land has left one or both where they were.
+    const start = Math.min(terrain.getWidth(), terrain.getHeight());
+    const sides = edgeQuads(faces, began.x + terrain.getHeight() - began.y - start);
     const [land, water] = (['land', 'water'] as const).map((ground) => {
       const parts = PARTS.map(({ side, layer, ground: of }, i) => ({ quads: of === ground ? sides[side][layer] : [], u: (i + 0.5) / PARTS.length }));
       const quads = parts.flatMap((part) => part.quads);

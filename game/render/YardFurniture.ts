@@ -104,17 +104,17 @@ export class YardFurniture {
     const { type, level, abandoned, structureRect, footprint, frontage } = building;
     const yard = footprint.filter((cell) => !contains(structureRect, cell));
     const isTower = hasLawn(building);
-    const isFlipped = isTower && isHomeFlipped(zoneLookOf({ ...building, form }));
+    const isFlipped = isTower && isHomeFlipped(zoneLookOf({ ...building, turn: turnOf(core), form }));
     const cells = isTower ? footprint : yard;
     const round = cells.flatMap(({ x, y }) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => beyondAt(x + dx, y + dy))));
     const planned = [type, level, abandoned, isTower, isFlipped, frontage, ...Object.values(structureRect), ...cells.map(({ x, y }) => `${x}:${y}`), ...round].join();
     let entry = this.entries.get(building.id);
     if (entry?.planned !== planned) {
       if (entry) destroyEntry(entry);
-      const plan = planYard({ type, level, abandoned }, yard, beyondAt);
+      const plan = planYard({ type, level, abandoned }, yard, beyondAt, core.getOrigin());
       const tiles = [...yard];
       if (isTower) {
-        const lawn = planTowerLawn(building, isFlipped, beyondAt);
+        const lawn = planTowerLawn(building, isFlipped, beyondAt, core.getOrigin());
         plan.flats.push(...lawn.flats);
         plan.things.push(...lawn.things.map((thing) => ({ ...thing, cell: thing.cell + yard.length })));
         tiles.push(...lawn.cells);

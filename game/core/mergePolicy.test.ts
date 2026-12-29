@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isGiantNear, isGrownToJoin, joinOn, mayJoin, plotsOf, whoseTurn } from './mergePolicy';
+import { isGiantNear, isGrownToJoin, joinOn, mayJoin, plotsOf, whoseTurn, type Joined } from './mergePolicy';
 import type { Building } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
 import { isStructureRectInLot } from './buildingFootprint';
@@ -238,6 +238,12 @@ describe('whoseTurn', () => {
     const first = whoseTurn(planned, 300);
     expect(new Set(whoseTurn([...planned].reverse(), 300))).toEqual(new Set(first));
     expect(new Set([...first, ...whoseTurn(planned.filter((one) => !first.includes(one)), 300)])).toEqual(new Set(whoseTurn(planned, 600)));
+  });
+
+  it('counts the place from where the city began', () => {
+    const moved = planned.map((one) => ({ ...one, shape: { ...one.shape, anchor: { x: one.shape.anchor.x + 32, y: one.shape.anchor.y } } }));
+    const chosen = (of: readonly Joined[], all: readonly Joined[]) => of.map((one) => all.indexOf(one));
+    expect(chosen(whoseTurn(moved, 300, { x: 32, y: 0 }), moved)).toEqual(chosen(whoseTurn(planned, 300), planned));
   });
 
   it('leaves the few of an ordinary pass in their order', () => {

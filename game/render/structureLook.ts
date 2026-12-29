@@ -52,7 +52,7 @@ export function parksOf(world: CityView, planned: readonly Structure['anchor'][]
   const structures = coreOf(world).getStructureMap();
   const parks = [...structures.iterStructures()].filter(({ type }) => type === 'park').map(({ id, anchor: { x, y } }) => ({ id, x, y }));
   const map = coreOf(world).getMap();
-  return parkPlans([...parks, ...planned.map(({ x, y }, i) => ({ id: structures.getNextId() + i, x, y }))], heightAt, (x, y) => map.getTile(x, y)?.type === TileType.ROAD);
+  return parkPlans([...parks, ...planned.map(({ x, y }, i) => ({ id: structures.getNextId() + i, x, y }))], heightAt, (x, y) => map.getTile(x, y)?.type === TileType.ROAD, coreOf(world).getOrigin());
 }
 
 const SAME_FROM_ALL_SIDES: ReadonlySet<StructureType> = new Set(['water_tower', 'wind_turbine', 'solar_farm', 'fusion_plant']);
@@ -68,7 +68,7 @@ export function placeOf(world: CityView, structure: Placed, parks?: ParkPlans): 
   const street = SAME_FROM_ALL_SIDES.has(structure.type) ? 'away' : streetOf(world, rect);
   const count = formCount(structure.type);
   if (count === 1) return { street };
-  const { x, y } = inCore(world, structure).anchor;
+  const { x, y } = turnOf(world).place(inCore(world, structure).anchor);
   // A water tower belongs to its streets, and its first form to the harbour, the last kind of neighbourhood.
   const form = structure.type === 'water_tower' ? (quarterAt(x, y) + 1) % count : formOf(inCore(world, structure), coreOf(world).getStructureMap().iterStructures(), count);
   return { street, form };
@@ -101,7 +101,7 @@ function parkGround(world: CityView, { x, y }: TileCoord, parks: ParkPlans): Par
 export const hasLight = (power: Pick<PowerMap, 'isPowered'>, { beside }: ParkPlan): boolean => beside.some(({ x, y }) => power.isPowered(x, y));
 
 /** The plan is in core, and this is how it lies in the picture. */
-export function turnedGround(turn: Turn, { x, y, look, part, joins, ways, spurs }: ParkPlan): ParkGround {
+export function turnedGround(turn: Turn, { x, y, place, look, part, joins, ways, spurs }: ParkPlan): ParkGround {
   const corner = turn.tile({ x, y });
   const seen = ([u, v]: Spot): Spot => {
     const point = turn.point({ x: x + u, y: y + v });
@@ -115,10 +115,10 @@ export function turnedGround(turn: Turn, { x, y, look, part, joins, ways, spurs 
   if (look === 'walk' && ways.length === 2 && ways[0][0] + ways[1][0] === 1 && ways[0][1] + ways[1][1] === 1) {
     // A path in the open winds a little, one way on this tile and the other way on the next. That of a narrow strip is straight.
     const [open, across] = ways[0][0] === ways[1][0] ? [joins[1] || joins[3], [1, 0]] : [joins[0] || joins[2], [0, 1]];
-    const out = (x + y) % 2 === 0 ? WINDING : -WINDING;
+    const out = (place.x + place.y) % 2 === 0 ? WINDING : -WINDING;
     if (open) ground.halfway = seen([0.5 + across[0] * out, 0.5 + across[1] * out]);
   }
-  if (look === 'walk' || look === 'lawn') return { ...ground, flowers: [0, 1, 0, 2, 3, 0][decoHash(x, y, FLOWERS_SALT) % 6] };
+  if (look === 'walk' || look === 'lawn') return { ...ground, flowers: [0, 1, 0, 2, 3, 0][decoHash(place.x, place.y, FLOWERS_SALT) % 6] };
   if (!part) return ground;
   // From the middle of the scene.
   const half = (part.size - 1) / 2;

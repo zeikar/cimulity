@@ -104,16 +104,17 @@ export class GroundDetails {
       if (world.isWater(x, y) || isShore(height) || rockParts(height).length > 0) continue;
       const core = turn.coreTile({ x, y });
       const stand = (shapes: Map<number, number[][]>, { at: [coreU, coreV], color, shape, scale }: MeadowPlant) => {
-        const place = turn.point({ x: core.x + coreU, y: core.y + coreV });
-        const [u, v] = [place.x - x, place.y - y];
-        const foot = tileToScreenWithHeight(place, (height(0, 0) * (1 - u) + height(1, 0) * u) * (1 - v) + (height(0, 1) * (1 - u) + height(1, 1) * u) * v);
+        const point = turn.point({ x: core.x + coreU, y: core.y + coreV });
+        const [u, v] = [point.x - x, point.y - y];
+        const foot = tileToScreenWithHeight(point, (height(0, 0) * (1 - u) + height(1, 0) * u) * (1 - v) + (height(0, 1) * (1 - u) + height(1, 1) * u) * v);
         const points = shape.flatMap(([dx, dy]) => [foot.x + dx * scale, foot.y + dy * scale]);
         const others = shapes.get(color);
         if (others) others.push(points);
         else shapes.set(color, [points]);
       };
-      for (const at of slopeTufts(core.x, core.y, (dx, dy) => coreHeightAt(core.x + dx, core.y + dy))) stand(tufts, { at, ...TUFT, scale: 1 });
-      for (const plant of meadowPlants(core.x, core.y)) stand(plants, plant);
+      const place = turn.place(core);
+      for (const at of slopeTufts(place.x, place.y, (dx, dy) => coreHeightAt(core.x + dx, core.y + dy))) stand(tufts, { at, ...TUFT, scale: 1 });
+      for (const plant of meadowPlants(place.x, place.y)) stand(plants, plant);
     }
     for (const [gfx, shapes] of [[patch.tufts, tufts], [patch.plants, plants]] as const) {
       gfx.clear();

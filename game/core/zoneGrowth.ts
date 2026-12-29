@@ -89,7 +89,8 @@ function streetAlongX(x: number, y: number, type: TileType, world: World): boole
   };
   const [w, e, n, s] = [run(-1, 0), run(1, 0), run(0, -1), run(0, 1)];
   if (w + e !== n + s) return w + e > n + s;
-  return (placeNumber(x - w, y - n) >>> 16) % 2 === 0;
+  const origin = world.getOrigin();
+  return (placeNumber(x - w - origin.x, y - n - origin.y) >>> 16) % 2 === 0;
 }
 
 /**

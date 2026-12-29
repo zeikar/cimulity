@@ -6,7 +6,7 @@
  */
 
 import type { TileCoord } from '../../../types/coordinates';
-import { decoHash, PARK_SALT, type DecoKind } from './decorationPlacement';
+import { decoHash, PARK_SALT, restOf, type DecoKind } from './decorationPlacement';
 import { shuffled } from './zoneLooks';
 
 /** What a park of one tile is, and the small places in a larger one. What it is built of is drawn in `parkDrawing.ts`. */
@@ -15,7 +15,7 @@ export type ParkLook = (typeof PARK_LOOKS)[number];
 const columnLook = shuffled(47, PARK_LOOKS.length);
 const rowLook = shuffled(51, PARK_LOOKS.length);
 
-/** By the place alone, so that a park keeps its look whatever comes beside it. Two up to six tiles apart along a street never have the same. */
+/** By the place alone (see `Turn.place`), so that a park keeps its look whatever comes beside it. Two up to six tiles apart along a street never have the same. */
 export const parkLookAt = (x: number, y: number): ParkLook => PARK_LOOKS[(columnLook(x) + rowLook(y)) % PARK_LOOKS.length];
 /** One has no middle that a path could lead to, and the other lets nobody through. */
 const NO_PLACES: ReadonlySet<ParkLook> = new Set(['grove', 'maze']);
@@ -28,7 +28,7 @@ const APART = 3;
 /** The same for great lakes. */
 const LAKES_APART = 13;
 /** So that scenes side by side on the grid of `spaced` are never alike. */
-const blockLookAt = (x: number, y: number): number => (Math.floor(x / APART) + 2 * Math.floor(y / APART)) % BLOCK_LOOKS.length;
+const blockLookAt = (x: number, y: number): number => restOf(Math.floor(x / APART) + 2 * Math.floor(y / APART), BLOCK_LOOKS.length);
 const PATHS_SALT = 14;
 const LAKES_SALT = 15;
 
@@ -40,6 +40,8 @@ export type ParkJoins = readonly [boolean, boolean, boolean, boolean];
 
 /** Of the park on a tile of core. */
 export interface ParkPlan extends TileCoord {
+  /** Whatever is chosen by the tile is chosen by this: see `Turn.place`. */
+  place: TileCoord;
   /** A `walk` has paths, a `lawn` only grass and trees. */
   look: ParkLook | BlockLook | 'walk' | 'lawn';
   /** Of a scene on several tiles: which of them this is, as the offset from the one with the lowest x and y in core. */
@@ -60,8 +62,8 @@ export type ParkPlans = ReadonlyMap<number, ParkPlan>;
 /** Also for tiles a little outside the map. No text: a drag asks for it some ten thousand times. */
 export const parkKey = (x: number, y: number): number => (x + 16) * 1024 + y + 16;
 
-type Tile = TileCoord & { readonly id: number };
-type Block = TileCoord & { readonly size: number; readonly look: BlockLook; /** The id of the tile that made it whole. */ readonly complete: number };
+type Tile = TileCoord & { readonly id: number; readonly place: TileCoord };
+type Block = TileCoord & { readonly place: TileCoord; readonly size: number; readonly look: BlockLook; /** The id of the tile that made it whole. */ readonly complete: number };
 type Is = (x: number, y: number) => boolean;
 /** By `parkKey`, a number that all tiles of one park share. */
 type Groups = ReadonlyMap<number, number>;
@@ -76,11 +78,11 @@ function everywhere(x: number, y: number, size: number, is: Is): boolean {
 /**
  * Whatever was complete first takes its tiles first, so a tile that comes later never breaks up a scene or changes its look, but for
  * the largest lakes: where one gets its room, it takes the place of what was there. And one that joins two parks can bring two
- * scenes too close to each other.
+ * scenes too close to each other. `origin`: that of the World.
  */
-export function parkPlans(parks: Iterable<Tile>, heightAt: (x: number, y: number) => number, isRoad: Is = () => false): ParkPlans {
+export function parkPlans(parks: Iterable<Omit<Tile, 'place'>>, heightAt: (x: number, y: number) => number, isRoad: Is = () => false, origin: TileCoord = { x: 0, y: 0 }): ParkPlans {
   const tiles = new Map<number, Tile>();
-  for (const tile of parks) tiles.set(parkKey(tile.x, tile.y), tile);
+  for (const { id, x, y } of parks) tiles.set(parkKey(x, y), { id, x, y, place: { x: x - origin.x, y: y - origin.y } });
   const byAge = [...tiles.values()].sort((a, b) => a.id - b.id);
   const heights = new Map(byAge.map(({ x, y }) => [parkKey(x, y), heightAt(x, y)]));
   const isJoined = (x: number, y: number, [dx, dy]: Spot) => heights.get(parkKey(x + dx, y + dy)) === heights.get(parkKey(x, y));
@@ -95,7 +97,7 @@ export function parkPlans(parks: Iterable<Tile>, heightAt: (x: number, y: number
   const touchesBlock = (tile: TileCoord) => !everywhere(tile.x - 1, tile.y - 1, 3, (x, y) => !blockAt.has(parkKey(x, y)) || !isInPark(tile, x, y));
 
   const free = byAge.filter((tile) => !isAlone(tile) && !blockAt.has(parkKey(tile.x, tile.y)));
-  const places = new Set(spaced(free.filter((tile) => !NO_PLACES.has(parkLookAt(tile.x, tile.y)) && !touchesBlock(tile)), groups).map(({ x, y }) => parkKey(x, y)));
+  const places = new Set(spaced(free.filter((tile) => !NO_PLACES.has(parkLookAt(tile.place.x, tile.place.y)) && !touchesBlock(tile)), groups).map(({ x, y }) => parkKey(x, y)));
   const walks = walksOf(free, places, blockAt, touchesBlock, groups);
   const isWalk: Is = (x, y) => walks.has(parkKey(x, y));
 
@@ -109,7 +111,7 @@ export function parkPlans(parks: Iterable<Tile>, heightAt: (x: number, y: number
     ways.set(parkKey(x, y), [...open, ...gates].map(([dx, dy]) => [0.5 + dx / 2, 0.5 + dy / 2]));
   }
   const walkGroups = groupsOf(free.filter(({ x, y }) => isWalk(x, y)), (x, y, side) => isJoined(x, y, side) && isWalk(x + side[0], y + side[1]));
-  for (const { x, y, size } of blocks) {
+  for (const { x, y, place, size } of blocks) {
     const middle: Spot = [x + size / 2, y + size / 2];
     /** The tiles at that side that are `is`: the one or two in its middle, or else any. */
     const beside = ([dx, dy]: Spot, is: Is): TileCoord[] => {
@@ -129,7 +131,7 @@ export function parkPlans(parks: Iterable<Tile>, heightAt: (x: number, y: number
       if (isPath && !isBetween) ways.get(parkKey(to[0].x, to[0].y))!.push([0.5 - dx / 2, 0.5 - dy / 2]);
     };
     // One goes in and out again on the other side. More paths than two only to those that no other way leads to.
-    const across = SIDES_OF_TILE.map((_, i) => SIDES_OF_TILE[(i * 2 + (i >> 1) + (decoHash(x, y, PATHS_SALT) & 1)) % 4]);
+    const across = SIDES_OF_TILE.map((_, i) => SIDES_OF_TILE[(i * 2 + (i >> 1) + (decoHash(place.x, place.y, PATHS_SALT) & 1)) % 4]);
     const paths = across.map((side) => ({ side, to: beside(side, (cx, cy) => isWalk(cx, cy) && isInPark({ x, y }, cx, cy)) })).filter(({ to }) => to.length > 0);
     const opposite = paths.filter(({ side }) => paths.some((other) => other.side[0] === -side[0] && other.side[1] === -side[1]));
     const linked = new Set<number>();
@@ -154,12 +156,12 @@ export function parkPlans(parks: Iterable<Tile>, heightAt: (x: number, y: number
     for (const side of SIDES_OF_TILE) if (!isJoined(x, y, side)) own.push({ x: x + side[0], y: y + side[1] });
   }
   const plans = byAge.map((tile): ParkPlan => {
-    const { x, y } = tile;
+    const { x, y, place } = tile;
     const key = parkKey(x, y);
     const block = blockAt.get(key);
-    const look = block?.look ?? (places.has(key) || isAlone(tile) ? parkLookAt(x, y) : isWalk(x, y) ? 'walk' : 'lawn');
+    const look = block?.look ?? (places.has(key) || isAlone(tile) ? parkLookAt(place.x, place.y) : isWalk(x, y) ? 'walk' : 'lawn');
     return {
-      x, y, look, joins: joins.get(key)!, ways: ways.get(key) ?? [], spurs: spurs.get(key) ?? [], beside: beside.get(groups.get(key)!)!, hasLamp: false,
+      x, y, place, look, joins: joins.get(key)!, ways: ways.get(key) ?? [], spurs: spurs.get(key) ?? [], beside: beside.get(groups.get(key)!)!, hasLamp: false,
       ...(block && { part: { x: x - block.x, y: y - block.y, size: block.size } }),
     };
   });
@@ -169,7 +171,7 @@ export function parkPlans(parks: Iterable<Tile>, heightAt: (x: number, y: number
 }
 
 /** How well a spot lies on a grid over the whole map: with its column and its row, with one of them, or not at all. */
-const fitOf = ({ x, y }: TileCoord): number => Number(x % APART === 0) + Number(y % APART === 0);
+const fitOf = ({ place: { x, y } }: Pick<Tile, 'place'>): number => Number(x % APART === 0) + Number(y % APART === 0);
 
 /**
  * Of `spots`, the oldest first, so many that no two in a park are less than `APART` tiles from each other. An older one keeps out a
@@ -177,7 +179,7 @@ const fitOf = ({ x, y }: TileCoord): number => Number(x % APART === 0) + Number(
  * tile that is taken away does not move everything after it, all through the park. For lamps that is no matter, and with a `fit` that
  * is the same everywhere there are more of them.
  */
-function spaced<T extends TileCoord>(spots: readonly T[], groups: Groups, fitAt = fitOf): T[] {
+function spaced<T extends Omit<Tile, 'id'>>(spots: readonly T[], groups: Groups, fitAt = fitOf): T[] {
   const older = new Map<number, { isTaken: boolean; fit: number }>();
   return spots.filter((spot) => {
     const { x, y } = spot;
@@ -194,7 +196,7 @@ function spaced<T extends TileCoord>(spots: readonly T[], groups: Groups, fitAt 
 /** Squares with a tile between one and the next. */
 function blocksOf(tiles: ReadonlyMap<number, Tile>, byAge: readonly Tile[], groups: Groups): Block[] {
   /** All of one size with so much more `room` round them, the oldest first. */
-  const squares = (from: readonly Tile[], size: number, room: number) => from.flatMap(({ x, y }) => {
+  const squares = (from: readonly Tile[], size: number, room: number) => from.flatMap(({ x, y, place }) => {
     const group = groups.get(parkKey(x, y));
     let complete = 0;
     const isWhole = everywhere(x - room, y - room, size + 2 * room, (cx, cy) => {
@@ -202,12 +204,12 @@ function blocksOf(tiles: ReadonlyMap<number, Tile>, byAge: readonly Tile[], grou
       complete = Math.max(complete, tiles.get(key)?.id ?? 0);
       return groups.get(key) === group;
     });
-    return isWhole ? [{ x, y, complete }] : [];
+    return isWhole ? [{ x, y, place, complete }] : [];
   }).sort((a, b) => a.complete - b.complete || fitOf(b) - fitOf(a) || a.y - b.y || a.x - b.x);
 
   const lakes: Block[] = [];
   // Only for a park with room for a way round it, and on one place in two: or every park that fills the ground between four streets would be the same.
-  for (const square of squares(byAge.filter(({ x, y }) => decoHash(x, y, LAKES_SALT) % 2 === 0), 3, 1)) {
+  for (const square of squares(byAge.filter(({ place }) => decoHash(place.x, place.y, LAKES_SALT) % 2 === 0), 3, 1)) {
     if (lakes.every(({ x, y }) => Math.max(Math.abs(x - square.x), Math.abs(y - square.y)) >= LAKES_APART)) lakes.push({ ...square, size: 3, look: 'lake' });
   }
   const inLake = new Set(lakes.flatMap(({ x, y, size }) => cells(x, y, size)).map(({ x, y }) => parkKey(x, y)));
@@ -217,7 +219,7 @@ function blocksOf(tiles: ReadonlyMap<number, Tile>, byAge: readonly Tile[], grou
     const beside = blocks.filter((block) => block.x - square.x < 4 && square.x - block.x < block.size + 2 && block.y - square.y < 4 && square.y - block.y < block.size + 2
       && (block.complete < square.complete || groups.get(parkKey(block.x, block.y)) === groups.get(parkKey(square.x, square.y))));
     const alike = (look: BlockLook) => beside.filter((block) => block.look === look).length;
-    const first = blockLookAt(square.x, square.y);
+    const first = blockLookAt(square.place.x, square.place.y);
     const look = BLOCK_LOOKS.map((_, i) => BLOCK_LOOKS[(first + i) % BLOCK_LOOKS.length]).reduce((best, other) => (alike(other) < alike(best) ? other : best));
     blocks.push({ ...square, size: 2, look });
   }
@@ -310,7 +312,7 @@ const AVENUE_SALT = 12;
 
 /** `id`: of the structure on that tile. */
 export function parkObjectsForCell(id: number, plan: ParkPlan): ParkSlot[] {
-  const { x, y, look, part, joins } = plan;
+  const { place: { x, y }, look, part, joins } = plan;
   const placed = (objects: readonly Placed[]): ParkSlot[] =>
     objects.map(([kind, u, v, scale, mirrored = false], i) => ({ key: `park:${id}:${i}`, kind, scale, ...fromMiddle(u, v), mirrored }));
   if (part) {
@@ -356,11 +358,11 @@ function sidesFree(plan: ParkPlan): Spot[] {
 
 /** Beside paths and on lawns: most trees at the outer edge of the park, and few in it, so that one sees across. */
 function greenery(plan: ParkPlan): Placed[] {
-  const { x, y, look, joins, ways, hasLamp } = plan;
+  const { place: { x, y }, look, joins, ways, hasLamp } = plan;
   const pick = (channel: number) => decoHash(x, y, channel, AVENUE_SALT) % 100;
   const avenue = PARK_TREES[decoHash(Math.floor(x / AVENUE_TILES), Math.floor(y / AVENUE_TILES), AVENUE_SALT) % PARK_TREES.length];
   const isStrip = (!joins[0] && !joins[2]) || (!joins[1] && !joins[3]);
-  const beat = (x + y) % 3;
+  const beat = restOf(x + y, 3);
   const corners = [[0.18, 0.18, 0, 3], [0.82, 0.18, 0, 1], [0.82, 0.82, 2, 1], [0.18, 0.82, 2, 3]].flatMap(([u, v, a, b], i): Placed[] => {
     const isEdge = !joins[a] || !joins[b];
     // A strip is an avenue: on every third tile two trees, one on each side.

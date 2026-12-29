@@ -5,7 +5,7 @@
 
 import { Graphics, GraphicsContext, Container, Matrix } from 'pixi.js';
 import type { Texture } from 'pixi.js';
-import { projectTileCornerScreen } from '@/game/render/IsoTransform';
+import { projectTileCornerScreen, tileToScreen } from '@/game/render/IsoTransform';
 import type { ScreenCoord } from '@/game/types/coordinates';
 import { tileFillColor, WATER_COLOR, cornersRenderAsWater, TILE_COLORS } from '../palette';
 import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
@@ -28,7 +28,7 @@ import { LAWN } from '../style/sharedColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
 import { NOT_TURNED } from '../../turn';
 import { groundPaint } from './lightPicture';
-import { bridgeSides, bridges, isSquare, pavementShapes, roadShapes, streetGreen, type BridgeSide, type CoreAt } from './roadDrawing';
+import { bridgeSides, bridges, isSquare, pavementShapes, roadShapes, streetGreen, type BridgeSide, type PlaceAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
 import { heightsAround, isShore, rockParts, shoreParts } from './shoreLine';
 
@@ -115,9 +115,10 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isNatural = input.type === 'grass' || isRoad;
   const shore = isNatural && isShore(heightAt);
   // Its place in the picture of the water, from its own place there.
-  const piece = isWater || shore ? waterPiece(turn.coreTile({ x, y })) : { x, y };
+  const piece = isWater || shore ? waterPiece(turn.place(turn.coreTile({ x, y }))) : { x, y };
   const [aside, along] = [piece.x - x, piece.y - y];
-  const [du, dv] = isWater && !shore ? [aside, along] : [0, 0];
+  // Any other picture begins where the first map did.
+  const [du, dv] = isWater && !shore ? [aside, along] : [-turn.began.x, -turn.began.y];
   const corner = (i: number, side: 'top' | 'right' | 'bottom' | 'left', height: number, vx: number, vy: number): Corner =>
     ({ p: projectTileCornerScreen({ x, y }, side, height), uv: terrainCornerUv(vx + du, vy + dv), light: light?.[i] ?? 1 });
   const top    = corner(0, 'top',    c.topH,    x,     y);
@@ -173,7 +174,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isOpen = input.type === 'grass' && !isWater && !shore;
   if (isWater && !shore) gfx.poly(around.flatMap(({ x, y }) => [x, y])).fill(DEPTH_FILL);
   const fillMeadow = (corners: Tri, shape?: ScreenCoord[]) =>
-    fillTextured(gfx, corners.map(({ p, uv }) => ({ p, uv: meadowUv(uv.u / TEXTURE_PX_PER_TILE, uv.v / TEXTURE_PX_PER_TILE) })), MEADOW_TEXTURE, 0xffffff, shape);
+    fillTextured(gfx, corners.map(({ p, uv }) => ({ p, uv: meadowUv(uv.u / TEXTURE_PX_PER_TILE - du, uv.v / TEXTURE_PX_PER_TILE - dv) })), MEADOW_TEXTURE, 0xffffff, shape);
   if (isOpen && isWhole) fillMeadow([top, right, left], around);
 
   if (!isCovered) for (const tri of halves) {
@@ -182,7 +183,9 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     if (isShaded) shadeTri(gfx, tri, strip);
   }
 
-  const fill = (loops: TilePoint[][], texture: Texture | null, plain: number, tint = 0xffffff, matrix = LEVEL) => {
+  const began = tileToScreen(turn.began);
+  const level = began.x === 0 && began.y === 0 ? LEVEL : LEVEL.clone().translate(began.x, began.y);
+  const fill = (loops: TilePoint[][], texture: Texture | null, plain: number, tint = 0xffffff, matrix = level) => {
     for (const loop of loops) {
       gfx.poly(loop.flatMap((point) => { const p = onTile(point); return [p.x, p.y]; }))
         .fill(texture ? { texture, matrix, color: tint, textureSpace: 'global' } : { color: plain });
@@ -212,10 +215,10 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     const brightness = 1 + (meanLight - 1) * ROAD_LIGHT;
     const tint = slopeTint(0xffffff, brightness, NEUTRAL_SHADE);
     const paved = ({ points, color: paint }: (typeof pavement)[number]): Paint => ({ points: points.map(onTile), color: paint, tint });
-    const coreAt: CoreAt = (dx, dy) => turn.coreTile({ x: x + dx, y: y + dy });
-    const { lawn, things } = pavement.length > 0 && input.fronts ? streetGreen(coreAt, road, isRoadAt, input.fronts) : { lawn: [], things: [] };
+    const placeAt: PlaceAt = (dx, dy) => turn.place(turn.coreTile({ x: x + dx, y: y + dy }));
+    const { lawn, things } = pavement.length > 0 && input.fronts ? streetGreen(placeAt, road, isRoadAt, input.fronts) : { lawn: [], things: [] };
     const square = input.fronts !== undefined && isSquare(road, input.fronts);
-    const painted = roadShapes(coreAt, road, pavement.length > 0, isRoadAt, square);
+    const painted = roadShapes(placeAt, road, pavement.length > 0, isRoadAt, square);
     const draw = (on: GraphicsContext) => {
       fillAll(on, [
         ...pavement.map(paved),

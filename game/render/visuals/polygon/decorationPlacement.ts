@@ -3,7 +3,7 @@
  *
  * Pure module: no Pixi, no DOM. Safe to import in vitest headless tests.
  *
- * All of it is in the tiles of core, so that everything stands at its place from every side. Whoever draws it turns it.
+ * All of it is by the place of a tile of core (see `Turn.place`), so that everything stands there from every side. Whoever draws it turns it.
  *
  * Offsets on the screen are those of a city that is not turned. They follow the iso basis of IsoTransform.ts:
  *   tile (+1, 0) → screen (+32, +16)
@@ -37,6 +37,9 @@ export function decoHash(...nums: number[]): number {
   h = (h ^ (h >>> 16)) >>> 0;
   return h;
 }
+
+/** The rest of a division, never below 0: places can be negative, see `Turn.place`. */
+export const restOf = (n: number, count: number): number => ((n % count) + count) % count;
 
 /** Smooth hills of 0..1 over the map, about `size` tiles wide. */
 export function noise(x: number, y: number, size: number, salt: number): number {
@@ -336,9 +339,9 @@ export function pavementObjects(x: number, y: number, { kind, arms }: RoadDescri
   const tubs = (x + y) % 2 === 0 ? [] : sides.filter(([dx, dy]) => isShop(dx, dy)).flatMap(([dx, dy]) => [-0.25, 0.25].map((at) => object('planter', dx, dy, at)));
   const rhythm = isBridge ? BRIDGE_RHYTHM : RHYTHM;
   if (place % rhythm === 0) {
-    const lamp = sides[Math.floor(place / rhythm) % 2];
+    const lamp = sides[restOf(Math.floor(place / rhythm), 2)];
     return [...tubs, ...(lamp === undefined || besideJunction ? [] : [object('lamp', ...lamp)])];
   }
-  if (isBridge || place % RHYTHM !== RHYTHM / 2 || (look >>> 4) % 100 >= PLANTED) return tubs;
+  if (isBridge || restOf(place, RHYTHM) !== RHYTHM / 2 || (look >>> 4) % 100 >= PLANTED) return tubs;
   return [...tubs, ...sides.filter(([dx, dy]) => canPlant(dx, dy)).map(([dx, dy]) => object('street-tree', dx, dy))];
 }

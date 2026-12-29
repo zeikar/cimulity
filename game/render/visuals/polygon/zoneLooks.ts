@@ -7,6 +7,7 @@ import { isSkyscraper, type BuildingType } from '@/game/core/Building';
 import { isGiantSize } from '@/game/core/growthConstants';
 import { LAMPLIGHTS } from '../style/daylight';
 import { hash01, type Axis, type Condition } from './buildingKit';
+import { restOf } from './decorationPlacement';
 
 /** Colours and lit windows within a form. */
 export const LOOK_VARIANTS = 16;
@@ -54,18 +55,22 @@ export function lamplightOf({ type, variant, form }: Pick<ZoneLook, 'type' | 'va
 /** Numbers below `count`, each unlike the `count - 2` before it, in an order that does not repeat: streets five tiles apart would all look the same with one that does. */
 export function shuffled(salt: number, count = FORMS): (i: number) => number {
   const numbers: number[] = [];
+  /** Those of -1, -2 and so on. */
+  const below: number[] = [];
+  const next = (n: number, last: readonly number[]) => {
+    const free = Array.from({ length: count }, (_, form) => form).filter((form) => !last.slice(2 - count).includes(form));
+    return free[Math.floor(hash01(n, salt) * free.length)];
+  };
   return (i) => {
-    for (let n = numbers.length; n <= i; n++) {
-      const free = Array.from({ length: count }, (_, form) => form).filter((form) => !numbers.slice(2 - count).includes(form));
-      numbers.push(free[Math.floor(hash01(n, salt) * free.length)]);
-    }
-    return numbers[i];
+    for (let n = numbers.length; n <= Math.max(i, count); n++) numbers.push(next(n, numbers));
+    for (let n = below.length; n < -i; n++) below.push(next(-1 - n, [...numbers.slice(0, count).reverse(), ...below]));
+    return i < 0 ? below[-1 - i] : numbers[i];
   };
 }
 const columnForm = shuffled(21);
 const rowForm = shuffled(22);
 
-/** Two buildings up to three tiles apart along a street never get the same form. Towers look round first: see towerForms.ts. */
+/** `x`, `y`: a place, see `Turn.place`, as of all here. Two buildings up to three tiles apart along a street never get the same form. Towers look round first: see towerForms.ts. */
 export function formAt(x: number, y: number): number {
   return (columnForm(x) + rowForm(y)) % FORMS;
 }
@@ -87,7 +92,7 @@ export function tradeAt(x: number, y: number): Trade | undefined {
   const [i, j] = [x >> 1, y >> 1];
   if (Math.floor(hash01(i, j, 51) * 4) !== (x & 1) + 2 * (y & 1)) return undefined;
   // Eleven cells do not fall in step with the usual blocks of streets, which would have nothing but banks.
-  return TRADES[(i + 3 * j) % TRADES.length];
+  return TRADES[restOf(i + 3 * j, TRADES.length)];
 }
 
 /** A kiosk is too small for one, and a skyscraper has a form of its own. */

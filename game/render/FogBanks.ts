@@ -73,7 +73,7 @@ export function banksOf(city: CityView, depth: Pick<DepthOrder, 'layerAt'>, { mi
   const wider = { minX: Math.max(0, minX - 1), maxX: Math.min(w, maxX + 1), minY: Math.max(0, minY - 1), maxY: Math.min(h, maxY + 1), minColumn: minColumn - 2, maxColumn: maxColumn + 2, ...rows };
   for (const { x, y } of iterateVisibleTiles(wider)) {
     if (!isOpen(x, y)) continue;
-    const at = turn.coreTile({ x, y });
+    const at = turn.place(turn.coreTile({ x, y }));
     if (hash01(at.x, at.y, 61) > (map.getTile(x, y)?.type === TileType.ROAD ? 0.85 : DENSE)) continue;
     const height = surface.getRenderHeight(x, y);
     // Over the open sea thick ones would be clouds.

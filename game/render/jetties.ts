@@ -6,6 +6,7 @@
 import { SEA_LEVEL } from '../core/Terrain';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
+import { turnOf } from './cityView';
 import { watersOf } from './life/boatTrips';
 import { endlessHeights } from './terrain/tileCornerHeights';
 import type { Shape } from './visuals/polygon/buildingKit';
@@ -41,9 +42,10 @@ export function landingsOf(world: World): Jetty[] {
     }));
     if (way === undefined) continue;
     // Never two side by side, and about every third place has one.
-    const pick = decoHash(x, y, SALT);
-    if ([-1, 1].some((side) => decoHash(x - side * way.y, y + side * way.x, SALT) >= pick)) continue;
-    if (beachObject(x, y, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL) !== null) continue;
+    const { x: px, y: py } = turnOf(world).place({ x, y });
+    const pick = decoHash(px, py, SALT);
+    if ([-1, 1].some((side) => decoHash(px - side * way.y, py + side * way.x, SALT) >= pick)) continue;
+    if (beachObject(px, py, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL) !== null) continue;
     landings.push({ x, y, way, boat: pick % BOATS.length });
   }
   return landings;

@@ -7,6 +7,7 @@
 import { BufferImageSource, Matrix, Texture } from 'pixi.js';
 import { MAP_SIZES } from '../core/mapSizes';
 import { SEA_LEVEL } from '../core/Terrain';
+import type { TileCoord } from '../types/coordinates';
 import { turnOf, type CityView } from './cityView';
 import { noise } from './visuals/polygon/decorationPlacement';
 import { mixColor, times, type Sheen } from './visuals/style/daylight';
@@ -45,8 +46,8 @@ export function waterDepth(world: CityView): Float32Array {
     for (let vy = Math.max(0, Math.ceil(y - reach)); vy <= Math.min(h, y + reach); vy++) least = Math.min(least, inRow[vy * across + i] + (vy - y) ** 2);
     const away = Math.sqrt(least) - 1;
     if (away <= 0) return 0;
-    const { x: coreX, y: coreY } = turn.corePoint({ x: (i + 0.5) / DENSE, y });
-    return Math.max(0, away + (noise(coreX, coreY, UNEVEN.size, UNEVEN.salt) - 0.5) * 2 * UNEVEN.by);
+    const place = turn.place(turn.corePoint({ x: (i + 0.5) / DENSE, y }));
+    return Math.max(0, away + (noise(place.x, place.y, UNEVEN.size, UNEVEN.salt) - 0.5) * 2 * UNEVEN.by);
   });
 }
 
@@ -99,10 +100,8 @@ export class WaterDepth {
   private paintedFor = '';
   private readonly shades = new Uint16Array(SIDE * SIDE);
   /** They stay where they are on the screen, whatever the land. */
-  private readonly streaks = Uint8Array.from({ length: SIDE * SIDE }, (_, n) => {
-    const [x, y] = [(n % SIDE) / DENSE, Math.floor(n / SIDE) / DENSE];
-    return Math.min(STREAKS - 1, noise((x - y) / STREAK.along + 100, (x + y) / STREAK.across, 1, STREAK.salt) * STREAKS);
-  });
+  private readonly streaks = new Uint8Array(SIDE * SIDE);
+  private streaksFor = '';
 
   /** `light`: the one on water, over that of the ground. `sheen`: the low sun on it. */
   render(world: CityView, light: number, sheen = CLEAR): void {
@@ -112,6 +111,7 @@ export class WaterDepth {
     this.paintedFor = paintedFor;
     if (revision !== this.revision) {
       this.revision = revision;
+      this.layStreaks(turnOf(world).began);
       const depth = waterDepth(world);
       const [across, down] = [world.getTerrain().getWidth() * DENSE, world.getTerrain().getHeight() * DENSE];
       const inside = (i: number, size: number) => Math.min(size - 1, Math.max(0, i - RIM));
@@ -134,5 +134,14 @@ export class WaterDepth {
     const whole = new Uint32Array(colors.buffer);
     this.shades.forEach((shade, n) => { pixels[n] = whole[shade]; });
     texture.source.update();
+  }
+
+  private layStreaks({ x: x0, y: y0 }: TileCoord): void {
+    if (this.streaksFor === `${x0} ${y0}`) return;
+    this.streaksFor = `${x0} ${y0}`;
+    for (let n = 0; n < SIDE * SIDE; n++) {
+      const [x, y] = [(n % SIDE) / DENSE - x0, Math.floor(n / SIDE) / DENSE - y0];
+      this.streaks[n] = Math.min(STREAKS - 1, noise((x - y) / STREAK.along + 100, (x + y) / STREAK.across, 1, STREAK.salt) * STREAKS);
+    }
   }
 }

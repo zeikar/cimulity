@@ -64,9 +64,10 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /**
  * The cut as it is drawn. The two edges are one line of tiles, from the left corner of the map to the right one, and all that is uneven
- * follows from the place on it, so nothing moves while the land stays as it is.
+ * follows from the place on it, so nothing moves while the land stays as it is. `first`: the tile of the line at which that of the
+ * map began that the city began on, see `Turn.began`.
  */
-export function edgeQuads(faces: readonly EdgeFace[]): Record<EdgeFace['side'], Record<EdgeLayer, Quad[]>> {
+export function edgeQuads(faces: readonly EdgeFace[], first = 0): Record<EdgeFace['side'], Record<EdgeLayer, Quad[]>> {
   const none = () => Object.fromEntries(EDGE_LAYERS.map((layer) => [layer, []])) as unknown as Record<EdgeLayer, Quad[]>;
   const sides = { south: none(), east: none() };
   const earth = faces.filter((face) => face.ground === 'earth');
@@ -81,9 +82,10 @@ export function edgeQuads(faces: readonly EdgeFace[]): Record<EdgeFace['side'], 
     return i + n * step in wet ? n : Infinity;
   };
   /** Where each tuft begins, in tiles, and how far it hangs down. */
-  const tufts = Array.from({ length: earth.length * GRASS.tufts + 2 }, (_, tuft) => ({ from: (tuft - 0.5 + 0.4 * (roll(tuft, 1) - 0.5)) / GRASS.tufts, px: (0.35 + 0.65 * roll(tuft, 5)) * GRASS.more }));
+  const tufts = Array.from({ length: earth.length * GRASS.tufts + 2 }, (_, tuft) => ({ from: (tuft - 0.5 + 0.4 * (roll(tuft - first * GRASS.tufts, 1) - 0.5)) / GRASS.tufts, px: (0.35 + 0.65 * roll(tuft - first * GRASS.tufts, 5)) * GRASS.more }));
 
-  earth.forEach(({ side, points: [a, b, c, d] }, i) => {
+  earth.forEach(({ side, points: [a, b, c, d] }, index) => {
+    const i = index - first;
     const quads = sides[side];
     const slope = (c.y - d.y) / (c.x - d.x);
     /** `y`: of the land. `high`: px above the sea. `low`: of the straight lower edge. */
@@ -116,8 +118,8 @@ export function edgeQuads(faces: readonly EdgeFace[]): Record<EdgeFace['side'], 
     const hangs = Array.from({ length: FINE + 1 }, (_, n) => {
       const share = grown(at(n / FINE));
       if (share === 0) return { grass: 0, soil: 0 };
-      const along = i + n / FINE;
-      let next = i * GRASS.tufts + 1;
+      const along = index + n / FINE;
+      let next = index * GRASS.tufts + 1;
       while (tufts[next].from <= along) next++;
       const [tuft, end] = [tufts[next - 1], tufts[next].from];
       const across = 2 * ((along - tuft.from) / (end - tuft.from)) - 1;
@@ -126,17 +128,17 @@ export function edgeQuads(faces: readonly EdgeFace[]): Record<EdgeFace['side'], 
     });
     for (const layer of ['soil', 'grass'] as const) band(layer, FINE, ({ y }) => y, ({ y }, u) => y + hangs[Math.round(u * FINE)][layer]);
 
-    const [before, after] = [run(i, -1), run(i, 1)];
+    const [before, after] = [run(index, -1), run(index, 1)];
     /** The bed rises to the beach at both ends. */
-    const bed = (u: number) => (wet[i] ? (WATER_DEPTH + 1.5 * wave(i + u, 1.2, 6)) * (1 - (1 - ramp(0, 1.1, Math.min(before - 1 + u, after - u))) ** 2) : 0);
-    if (wet[i] || Math.min(at(0).high, at(1).high) < SAND.to * ELEVATION_HEIGHT) band('sand', 2 * PIECES, ({ y }, u) => y + bed(u), ({ y, high }, u) => y + bed(u) + (SAND.thick + wave(i + u, 0.8, 7)) * (1 - ramp(0, SAND.to, high / ELEVATION_HEIGHT)));
-    if (wet[i]) band('water', 2 * PIECES, ({ y }) => y, ({ y }, u) => y + bed(u));
+    const bed = (u: number) => (wet[index] ? (WATER_DEPTH + 1.5 * wave(i + u, 1.2, 6)) * (1 - (1 - ramp(0, 1.1, Math.min(before - 1 + u, after - u))) ** 2) : 0);
+    if (wet[index] || Math.min(at(0).high, at(1).high) < SAND.to * ELEVATION_HEIGHT) band('sand', 2 * PIECES, ({ y }, u) => y + bed(u), ({ y, high }, u) => y + bed(u) + (SAND.thick + wave(i + u, 0.8, 7)) * (1 - ramp(0, SAND.to, high / ELEVATION_HEIGHT)));
+    if (wet[index]) band('water', 2 * PIECES, ({ y }) => y, ({ y }, u) => y + bed(u));
 
     const hasRoot = roll(i, 13) < ROOTS && grown(at(0.5)) === 1;
     if (!hasRoot && roll(i, 8) < STONES) {
       const u = 0.2 + 0.6 * roll(i, 9);
       const [{ x, y, low }, size] = [at(u), 2.4 + 2.6 * roll(i, 10)];
-      const [top, bottom] = [y + (wet[i] ? WATER_DEPTH + SAND.thick : GRASS.more + GRASS.shade) + size + 2, low - size - FLOOR.wave - 1];
+      const [top, bottom] = [y + (wet[index] ? WATER_DEPTH + SAND.thick : GRASS.more + GRASS.shade) + size + 2, low - size - FLOOR.wave - 1];
       if (bottom > top) {
         const middle = { x, y: mix(top, bottom, roll(i, 11)) };
         const stone = (layer: EdgeLayer, r: number, dx = 0, dy = 0) => {

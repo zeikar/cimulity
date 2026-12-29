@@ -127,6 +127,7 @@ export function mirrorsOf(city: CityView, { width, height, cells, lamps }: Stree
     return [from, to, asphalt];
   };
 
+  const { began } = turnOf(city);
   const found: Mirror[] = [];
   /** Below the line from `a` on its left to `b`. */
   const add = (a: ScreenCoord, b: ScreenCoord, gap: number, reach: number, look: number, color: number) => {
@@ -150,20 +151,21 @@ export function mirrorsOf(city: CityView, { width, height, cells, lamps }: Stree
   if (!low) for (const { rect: { x, y, w, h }, top, color, look } of litCity(city)) {
     const reach = Math.min(REACH.most, REACH.least + top / 45);
     for (const side of [1, 2]) for (let i = 0; i < (side === 1 ? h : w) / WIDE; i++) {
-      const roll = (salt: number) => hash01(x + i, y, side, salt);
+      const roll = (salt: number) => hash01(x - began.x + i, y - began.y, side, salt);
       if (roll(8) < GAPS) continue;
       const tone = look?.trade ? (roll(3) < 0.55 ? TRADE_SIGN[look.trade] : color) : look?.type === 'commercial' && look.density < 2 && roll(4) < 0.18 ? SIGNS[(look.variant >> 2) % 4] : color;
       const [a, b] = side === 1 ? [{ x: x + w, y: y + (i + 1) * WIDE }, { x: x + w, y: y + i * WIDE }] : [{ x: x + i * WIDE, y: y + h }, { x: x + (i + 1) * WIDE, y: y + h }];
       add(a, b, GAP.front, reach, Math.floor(roll(5) * LOOKS), tone);
     }
   }
-  for (const { x, y } of lamps) add({ x: x - LAMP_HALF, y: y + LAMP_HALF }, { x: x + LAMP_HALF, y: y - LAMP_HALF }, GAP.lamp, REACH.lamp, LOOKS + Math.floor(hash01(x, y, 6) * LOOKS), STREET_LAMP);
+  for (const { x, y } of lamps) add({ x: x - LAMP_HALF, y: y + LAMP_HALF }, { x: x + LAMP_HALF, y: y - LAMP_HALF }, GAP.lamp, REACH.lamp, LOOKS + Math.floor(hash01(x - began.x, y - began.y, 6) * LOOKS), STREET_LAMP);
   return found;
 }
 
-/** Every tile of a street, for the puddles on it. */
-function roadTiles(city: CityView): Patch[] {
+/** Every tile of a street, for the puddles on it. Pure. */
+export function roadTiles(city: CityView): Patch[] {
   const surface = surfaceOf(city);
+  const { began } = turnOf(city);
   const found: Patch[] = [];
   for (let y = 0; y < city.getMap().getHeight(); y++) for (let x = 0; x < city.getMap().getWidth(); x++) {
     if (!isRoad(city, x, y)) continue;
@@ -171,7 +173,7 @@ function roadTiles(city: CityView): Patch[] {
     const corners = [[x, y, topH], [x + 1, y, rightH], [x + 1, y + 1, bottomH], [x, y + 1, leftH]] as const;
     found.push({
       quad: corners.map(([px, py, height]) => tileToScreenWithHeight({ x: px, y: py }, height)) as unknown as Quad,
-      points: corners.map(([px, py]) => [px, py]), uvs: corners.map(([px, py]) => [px / POOLS.tiles, py / POOLS.tiles]),
+      points: corners.map(([px, py]) => [px, py]), uvs: corners.map(([px, py]) => [(px - began.x) / POOLS.tiles, (py - began.y) / POOLS.tiles]),
     });
   }
   return found;

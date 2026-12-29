@@ -9,6 +9,7 @@ import {
   EMPTY_SALT,
   beachObject,
   pavementObjects,
+  restOf,
 } from './decorationPlacement';
 import { World } from '@/game/core/World';
 import { roadAutoTile } from '../../roadAutoTile';
@@ -443,6 +444,12 @@ describe('decoHash', () => {
     for (let i = 0; i < 50; i++) values.add(decoHash(i, PARK_SALT));
     // Out of 50 inputs expect a good spread — at least 40 distinct values.
     expect(values.size).toBeGreaterThan(40);
+  });
+});
+
+describe('restOf', () => {
+  it('goes on below 0 as it does above', () => {
+    expect([-5, -4, -3, -2, -1, 0, 1, 2, 3].map((n) => restOf(n, 4))).toEqual([3, 0, 1, 2, 3, 0, 1, 2, 3]);
   });
 });
 

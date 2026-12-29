@@ -95,7 +95,7 @@ const groupsOf = (kind: string): readonly number[] => (BLOSSOM.includes(kind) ? 
 const [GREEN_GROUP, RED_GROUP] = [2, 3];
 /** The groups for open land and roadsides, where trees stand in groves and rows of one colour: without the two above that have another one. */
 const GROVE_GROUPS: Partial<Record<DecoKind, readonly number[]>> = { tree0: [0, 1], tree1: [0, 1, 3] };
-/** By the place in core, so that a tree turns at the same time from whichever side one looks. */
+/** By its key and so by its place, so that a tree turns at the same time from whichever side one looks. */
 function groupOf(key: string, kind: DecoKind): number {
   const groups = (!key.startsWith('park:') && GROVE_GROUPS[kind]) || groupsOf(kind);
   return groups[([...key].reduce((hash, c) => Math.imul(hash ^ c.charCodeAt(0), 0x45d9f3b), 7) >>> 16) % groups.length];
@@ -319,6 +319,9 @@ export class DecorationRenderer {
       return type !== undefined && isDevelopedLand(type);
     };
     const isBuilt = (x: number, y: number) => isRoad(x, y) || isDeveloped(x, y);
+    /** What grows is asked for by place (see `Turn.place`), and asks back by place. */
+    const origin = core.getOrigin();
+    const [roadAt, grassAt, waterAt, builtAt] = [isRoad, isPlainGrass, isNearWater, isBuilt].map((is) => (px: number, py: number) => is(px + origin.x, py + origin.y));
 
     const parksFor = [depth.revision, world.getTerrainRevision()].join();
     if (parksFor !== this.parksFor) [this.parksFor, this.parks] = [parksFor, parksOf(world)];
@@ -351,17 +354,18 @@ export class DecorationRenderer {
       }
       if (!isWild(x, y)) continue;
 
-      const beach = underQuays.has(`${x},${y}`) ? null : beachObject(x, y, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL);
+      const { x: px, y: py } = turn.place({ x, y });
+      const beach = underQuays.has(`${x},${y}`) ? null : beachObject(px, py, (dx, dy) => heightAt(x + dx, y + dy), SEA_LEVEL);
       if (beach !== null) {
-        standAt(`beach:${x}:${y}`, beach.kind, tile, { x: x + beach.u, y: y + beach.v }, beach.scale);
+        standAt(`beach:${px}:${py}`, beach.kind, tile, { x: x + beach.u, y: y + beach.v }, beach.scale);
         continue;
       }
-      const tree = streetTreeForCell(x, y, isRoad, isPlainGrass);
+      const tree = streetTreeForCell(px, py, roadAt, grassAt);
       if (tree !== null) {
         standBeside(tree.key, tree.kind, tile, tree.dx, tree.dy, STREET_TREE_SCALE);
         continue;
       }
-      for (const { key, kind, scale, dx, dy } of landTreesForCell(x, y, isRoad, isPlainGrass, isNearWater, isBuilt)) standBeside(key, kind, tile, dx, dy, scale);
+      for (const { key, kind, scale, dx, dy } of landTreesForCell(px, py, roadAt, grassAt, waterAt, builtAt)) standBeside(key, kind, tile, dx, dy, scale);
     }
 
     for (const [key, sprite] of this.byKey) {

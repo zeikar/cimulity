@@ -10,6 +10,7 @@ import { hasPowerBeside, isBuildingPowered } from '../core/PowerMap';
 import { structureFootprintSize, type StructureType } from '../core/StructureMap';
 import { ELEVATION_HEIGHT, SEA_LEVEL } from '../core/Terrain';
 import { TileType } from '../core/Tile';
+import type { ScreenCoord } from '../types/coordinates';
 import { turnOf, type CityView } from './cityView';
 import { ISO_CONFIG, tileToScreen } from './IsoTransform';
 import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
@@ -83,6 +84,9 @@ export function trailsOf(city: CityView): Trail[] {
     return true;
   };
 
+  // Which trails there are and what they look like, by the columns and rows of the map that the city began on.
+  const { began } = turnOf(city);
+  const firstColumn = (began.x - began.y) / APART;
   const found = new Map<string, Trail>();
   for (const { rect, top, color } of litCity(city)) {
     const [right, front] = [rect.x + rect.w, rect.y + rect.h];
@@ -95,17 +99,18 @@ export function trailsOf(city: CityView): Trail[] {
       while (start <= end && !isSeen(start, start - across)) start += STEP;
       if (start > end) continue;
       const strength = (end - start + 1) / (reach + 1);
-      const place = Math.round(start / STEP);
-      const roll = hash01(column, place, 7);
+      const place = Math.round((start - began.x) / STEP);
+      const own = column - firstColumn;
+      const roll = hash01(own, place, 7);
       const key = `${column} ${place}`;
-      if (column % 4 === 0 || roll < GAPS || (found.get(key)?.strength ?? 0) >= strength) continue;
+      if (own % 4 === 0 || roll < GAPS || (found.get(key)?.strength ?? 0) >= strength) continue;
 
       const wanted = Math.min(LONGEST, 36 + top * 0.45) * (0.5 + 0.5 * strength) * (0.55 + 0.6 * roll);
       let length = 0;
       for (let far = start + STEP; length < wanted && isSeen(far, far - across); far += STEP) length += STEP * ISO_CONFIG.TILE_HEIGHT;
       if (length < SHORTEST) continue;
       const at = tileToScreen({ x: start, y: start - across });
-      found.set(key, { x: at.x + (hash01(column, 5) - 0.5) * 14, y: at.y, length: Math.min(wanted, length), strength, color });
+      found.set(key, { x: at.x + (hash01(own, 5) - 0.5) * 14, y: at.y, length: Math.min(wanted, length), strength, color });
     }
   }
   return [...found.values()];
@@ -179,12 +184,12 @@ export class WaterLight {
     const drawnFor = `${revision} ${city.getTerrainRevision()}`;
     if (drawnFor !== this.drawnFor) {
       this.drawnFor = drawnFor;
-      this.lay(trailsOf(city));
+      this.lay(trailsOf(city), tileToScreen(turnOf(city).began));
     }
     if (this.mesh) this.mesh.alpha = strength;
   }
 
-  private lay(trails: readonly Trail[]): void {
+  private lay(trails: readonly Trail[], began: ScreenCoord): void {
     this.destroy();
     if (trails.length === 0) return;
     const quads = trails.map(({ x, y, length }): Quad => {
@@ -192,7 +197,7 @@ export class WaterLight {
       return [{ x: left, y }, { x: right, y }, { x: right, y: foot }, { x: left, y: foot }];
     });
     const uvs = new Float32Array(trails.flatMap(({ x, y, strength, color }) => {
-      const look = Math.min(LOOKS - 1, Math.floor((strength * 0.8 + 0.2 * hash01(x, y, 9)) * LOOKS));
+      const look = Math.min(LOOKS - 1, Math.floor((strength * 0.8 + 0.2 * hash01(x - began.x, y - began.y, 9)) * LOOKS));
       const [u0, u1] = [look, look + 1].map((i) => i / LOOKS);
       const [v0, v1] = [0, 1].map((i) => (TONES.indexOf(color) + i) / TONES.length);
       return [u0, v0, u1, v0, u1, v1, u0, v1];

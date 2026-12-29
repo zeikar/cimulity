@@ -17,7 +17,7 @@ import type { TileLayer } from '../core/TileLayer';
 import type { World } from '../core/World';
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
 import { screenToTileWithTerrain } from './IsoTransform';
-import { NOT_TURNED, type Turn } from './turn';
+import { NOT_TURNED, Turn } from './turn';
 
 export type TerrainView = Pick<Terrain,
   'getWidth' | 'getHeight' | 'getVertexHeight' | 'getTileCornerHeights' | 'getTileElevation' | 'getRenderHeight' | 'isFlatTile' | 'isCoplanarTile'>;
@@ -55,7 +55,16 @@ export interface CityView extends Pick<World, 'isWater' | 'getMilestone' | 'getL
 }
 
 export const coreOf = (city: CityView): World => city.turned?.core ?? (city as World);
-export const turnOf = (city: CityView): Turn => city.turned?.turn ?? NOT_TURNED;
+export const turnOf = (city: CityView): Turn => city.turned?.turn ?? unturned((city as World).getOrigin());
+
+/** By origin, because every frame asks again. */
+const unturnedBy = new WeakMap<Readonly<TileCoord>, Turn>();
+function unturned(origin: Readonly<TileCoord>): Turn {
+  if (origin.x === 0 && origin.y === 0) return NOT_TURNED;
+  let turn = unturnedBy.get(origin);
+  if (turn === undefined) unturnedBy.set(origin, (turn = new Turn(0, 0, 0, origin)));
+  return turn;
+}
 
 export function seenFrom(core: World, turn: Turn): CityView {
   return turn.direction === 0 ? core : new TurnedCity(core, turn);

@@ -9,6 +9,8 @@ export default defineConfig({
     environment: 'node',
     // The slowest whole-game tests (cardPlayer.test.ts) take 5 to 20 s, but passed 60 s in full runs beside other heavy work.
     testTimeout: 180_000,
+    // cityMoved.test.ts plays 700 days before its tests.
+    hookTimeout: 180_000,
     // app/**/*.test.ts discovers the pure UI sampling reducer; render glue stays excluded.
     include: ['game/**/*.test.ts', 'app/**/*.test.ts'],
     coverage: {

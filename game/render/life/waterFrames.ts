@@ -32,7 +32,7 @@ export const WATER_PIECES = 6;
 const SALT = 14;
 
 /**
- * The piece that lies on a tile of core. The whole picture side by side would be a lattice on the open sea. Most tiles are plain,
+ * The piece that lies on the tile at a place (see `Turn.place`). The whole picture side by side would be a lattice on the open sea. Most tiles are plain,
  * and the others lie closer here and there, as gusts leave them; but a small lake has some too.
  */
 export function waterPiece({ x, y }: TileCoord): TileCoord {

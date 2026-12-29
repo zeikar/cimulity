@@ -15,6 +15,7 @@ import type { Turn } from '@/game/render/turn';
 import { LAWN } from '../style/sharedColors';
 import { DECK, LAMP_STRING, PARKING, PLAYGROUND, PLAZA, TERRACE, WILD_GROUND, YARD_MARK } from '../style/yardColors';
 import { hash01 } from './buildingKit';
+import { restOf } from './decorationPlacement';
 import { PROP_FRAMES, PROP_SCALE, type Prop } from './yardPropFrames';
 import { formAt } from './zoneLooks';
 
@@ -53,10 +54,10 @@ const SHOP_YARDS: readonly (readonly [ShopYard, ShopYard])[] = [
 
 /**
  * One for each patch of 2 x 2 tiles, so that several lots have one place together, and the next lots another one: patches side by side
- * never have the same. It follows from the place, so it stays when a building joins its neighbour or a tile is cut off.
+ * never have the same. It follows from the place (see `Turn.place`), so it stays when a building joins its neighbour or a tile is cut off.
  */
 export function shopYardAt(x: number, y: number, level: number): ShopYard {
-  return SHOP_YARDS[((x >> 1) + 3 * (y >> 1)) % SHOP_YARDS.length][level < 3 ? 0 : 1];
+  return SHOP_YARDS[restOf((x >> 1) + 3 * (y >> 1), SHOP_YARDS.length)][level < 3 ? 0 : 1];
 }
 
 /** The picture of a thing seen from a side `quarters` turns away. */
@@ -65,7 +66,8 @@ export function frameOf(prop: YardThing['prop'], way: Way, quarters = 0): Prop {
   return ([prop, `${prop}-${'xy'[seen % 2]}`, `${prop}-${'eswn'[seen]}`] as Prop[]).find((name) => name in PROP_FRAMES)!;
 }
 
-export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x: number, y: number) => Beyond): YardPlan {
+/** `origin`: that of the World. */
+export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x: number, y: number) => Beyond, origin: TileCoord = { x: 0, y: 0 }): YardPlan {
   const flats: YardFlat[] = [];
   const things: YardThing[] = [];
   /** The tile that is planned now. */
@@ -100,14 +102,16 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
 
   for (const [i, cell] of cells.entries()) {
     index = i;
-    const chance = (salt: number) => hash01(cell.x, cell.y, salt, 300);
+    /** Whatever is chosen by the tile is chosen by these. */
+    const [px, py] = [cell.x - origin.x, cell.y - origin.y];
+    const chance = (salt: number) => hash01(px, py, salt, 300);
     const pick = (salt: number, count: number) => Math.floor(chance(salt) * count);
-    const form = formAt(cell.x, cell.y);
+    const form = formAt(px, py);
     /** The layout of a tile or one of its mirror images. */
     let [flipX, flipY, swap] = [1, 2, 3].map((salt) => chance(salt) < 0.5);
     if (own.type === 'commercial' && !own.abandoned) {
       // Of a patch of four tiles, each begins at its outer corner, so that together they are one place, and each alone is one too.
-      [flipX, flipY, swap] = [cell.x % 2 === 1, cell.y % 2 === 1, hash01(cell.x >> 1, cell.y >> 1, 3, 300) < 0.5];
+      [flipX, flipY, swap] = [(px & 1) === 1, (py & 1) === 1, hash01(px >> 1, py >> 1, 3, 300) < 0.5];
     }
     const at = (u: number, v: number): [number, number] => {
       const [a, b] = swap ? [v, u] : [u, v];
@@ -159,7 +163,7 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
     }
 
     function shopYard(): void {
-      const kind = shopYardAt(cell.x, cell.y, own.level);
+      const kind = shopYardAt(px, py, own.level);
       if (kind === 'cars' || kind === 'solar') carPark(kind === 'solar');
       else ({ pond, market, cafe, square, nursery })[kind]();
     }
@@ -171,7 +175,7 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
 
     /** A patch has two tiles of the one kind and two of the other, corner to corner. */
     function isEven(): boolean {
-      return (cell.x + cell.y) % 2 === 0;
+      return (px + py) % 2 === 0;
     }
 
     function market(): void {
@@ -210,8 +214,8 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
       round(0.47, PLAZA.ring);
       round(0.41, PLAZA.base);
       // Of a patch, one tile has the fountain and the one across from it a bed of flowers.
-      const place = (cell.x % 2) + 2 * (cell.y % 2);
-      const spout = Math.floor(hash01(cell.x >> 1, cell.y >> 1, 16, 300) * 4);
+      const place = (px & 1) + 2 * (py & 1);
+      const spout = Math.floor(hash01(px >> 1, py >> 1, 16, 300) * 4);
       if (place === spout) put('fountain', x, y, 0, 0.28, 0.28);
       else if (place === 3 - spout) put('flowerbed', x, y, 0, 0.24, 0.24);
       else {
@@ -355,7 +359,7 @@ export function planYard(own: YardLot, cells: readonly TileCoord[], beyondAt: (x
         const inset = isBuildingType(beyond) ? 0 : INSET;
         const prop = own.type === 'industrial' ? 'wire' : own.abandoned ? 'hedge-wild' : 'hedge';
         for (const half of [0.25, 0.75]) {
-          if (own.abandoned && hash01(x, y, half * 4, 301) < 0.35) continue;
+          if (own.abandoned && hash01(px + dx, py + dy, half * 4, 301) < 0.35) continue;
           const from = (d: number) => (d < 0 ? inset : 1 - inset);
           things.push({ prop, ...(way === 0 ? { x: cell.x + half, y: cell.y + from(dy) } : { x: cell.x + from(dx), y: cell.y + half }), way, cell: index, side: { x: dx, y: dy } });
         }

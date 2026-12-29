@@ -25,8 +25,14 @@ export class Turn {
   private readonly tileAt: TileCoord;
   private readonly corePointAt: ScreenCoord;
   private readonly coreTileAt: TileCoord;
+  /**
+   * The first tile in the picture of the map that the city began on: what is chosen by tiles of the picture, as the grass is, counts
+   * from here. New land opens on one side only, so the first map was a square as long as the shorter side is now.
+   */
+  readonly began: TileCoord;
 
-  constructor(readonly direction: Direction, coreWidth: number, coreHeight: number) {
+  /** `origin`: that of the World. */
+  constructor(readonly direction: Direction, coreWidth: number, coreHeight: number, private readonly origin: Readonly<TileCoord> = { x: 0, y: 0 }) {
     const cos = (this.cos = [1, 0, -1, 0][direction]);
     const sin = (this.sin = [0, 1, 0, -1][direction]);
     this.width = sin === 0 ? coreWidth : coreHeight;
@@ -37,6 +43,14 @@ export class Turn {
     // The corner of a turned tile that comes first is another one.
     this.tileAt = { x: this.pointAt.x + (cos - sin - 1) / 2, y: this.pointAt.y + (sin + cos - 1) / 2 };
     this.coreTileAt = back(this.tileAt);
+    const side = Math.min(coreWidth, coreHeight);
+    const [from, to] = [this.point(origin), this.point({ x: origin.x + side, y: origin.y + side })];
+    this.began = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y) };
+  }
+
+  /** Whatever is chosen by the place of a tile or point of core takes these numbers, which new land does not change. They can be negative. */
+  place({ x, y }: ScreenCoord): ScreenCoord {
+    return { x: x - this.origin.x, y: y - this.origin.y };
   }
 
   /** The tile of the picture that shows a tile of core. */

@@ -357,8 +357,9 @@ function contains(points: Point[], { x, y }: Point): boolean {
 }
 
 describe('where a look comes from', () => {
+  // New land can lie before the tile where the city began.
   it('up to three tiles apart along a street no two buildings have the same form', () => {
-    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) for (const d of [1, 2, 3]) {
+    for (let y = -32; y < 64; y++) for (let x = -32; x < 64; x++) for (const d of [1, 2, 3]) {
       expect(formAt(x + d, y)).not.toBe(formAt(x, y));
       expect(formAt(x, y + d)).not.toBe(formAt(x, y));
     }
@@ -377,7 +378,7 @@ describe('where a look comes from', () => {
   });
 
   it('about one shop in six can have a trade, each of the four occurs, and two of a kind are never close', () => {
-    const doors = numbers(4096).flatMap((i) => { const at = { x: i % 64, y: i >> 6 }; const trade = tradeAt(at.x, at.y); return trade ? [{ ...at, trade }] : []; });
+    const doors = numbers(4096).flatMap((i) => { const at = { x: (i % 64) - 32, y: (i >> 6) - 32 }; const trade = tradeAt(at.x, at.y); return trade ? [{ ...at, trade }] : []; });
     expect(doors.length / 4096).toBeGreaterThan(0.12);
     expect(doors.length / 4096).toBeLessThan(0.25);
     for (const trade of TRADES) expect(doors.filter((door) => door.trade === trade).length, trade).toBeGreaterThan(4096 * 0.015);

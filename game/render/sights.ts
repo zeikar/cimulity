@@ -5,6 +5,7 @@ import { isSkyscraper } from '../core/Building';
 import { structureFootprintSize } from '../core/StructureMap';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
+import { turnOf } from './cityView';
 import { parksOf } from './structureLook';
 import { towerForms } from './towerForms';
 import { parkKey } from './visuals/polygon/parkPlan';
@@ -41,7 +42,7 @@ export function sightsOf(world: World): ReadonlyMap<Sight, TileCoord> {
     // Boarded up, it is nothing to see.
     if (building.abandoned) continue;
     const { x, y } = building.structureRect;
-    const look = zoneLookOf({ ...building, form: forms.get(building.id) });
+    const look = zoneLookOf({ ...building, turn: turnOf(world), form: forms.get(building.id) });
     if (isSkyscraper(building)) add(towerSight(look), { x, y });
     else if (look.trade !== 'store' || building.density > 0 || building.level >= STORE_LEVEL) add(look.trade, { x, y });
   }

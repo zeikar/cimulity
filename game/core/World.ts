@@ -60,6 +60,7 @@ import { TAX, ageStep, buildingTax } from './taxes';
 import type { MapKind } from './mapKinds';
 import type { TaxRate } from './taxes';
 import { BLACKOUT_HAPPINESS } from './blackout';
+import type { TileCoord } from '../types/coordinates';
 export { GROWTH_COOLDOWN_INTERVALS, stagger, LEVEL_THRESHOLDS, ZONE_MAX_LEVEL, POPULATION_PER_LEVEL } from './growthConstants';
 
 export const DEFAULT_NEWCITY_SEED = terrainGenerator.DEFAULT_NEWCITY_SEED;
@@ -71,6 +72,7 @@ export const ZONE_GROWTH_INTERVAL = 8;
  * Unit: growth passes at the normal tax (same as GROWTH_COOLDOWN_INTERVALS); see `ageStep` in taxes.ts.
  */
 export const DENSITY_COOLDOWN_INTERVALS = 24;
+const CORNER: Readonly<TileCoord> = { x: 0, y: 0 };
 /** Initial city treasury balance. */
 export const STARTING_FUNDS = 10000;
 /** Land-value contribution weight for city happiness (W_LAND + W_JOBS + W_BUDGET = 1.0). */
@@ -448,6 +450,7 @@ export class World {
   private nextTaxRate: TaxRate = 'normal';
   /** 0-based elapsed days; incremented once per tick() (1 tick = 1 day). */
   private day: number = 0;
+  private origin: Readonly<TileCoord> = CORNER;
   /** Lazily allocated on first getLandValue() call. */
   private landValue: LandValueMap | null = null;
   /** True when the influence map inputs have changed since last recompute. */
@@ -682,6 +685,19 @@ export class World {
       this.markSchoolDirty();
     }
     return true;
+  }
+
+  /**
+   * The tile that was the first one when the city began: land that opened north or west of it since has moved it. Whatever the
+   * game chooses by place, a turn to grow or a look, counts from here, so that the city goes on as it was. Persisted. Another
+   * place is another object.
+   */
+  getOrigin(): Readonly<TileCoord> {
+    return this.origin;
+  }
+
+  setOrigin({ x, y }: TileCoord): void {
+    this.origin = { x, y };
   }
 
   getTaxRate(): TaxRate {
@@ -1313,6 +1329,7 @@ export class World {
     this.serviceFunding = FUNDING_FULL_PER_MILLE;
     this.milestone = 0;
     this.setTaxRates('normal', 'normal');
+    this.origin = CORNER;
     this.landValueDirty = false;
 
     if (!regenerate) {
@@ -1611,7 +1628,7 @@ export class World {
           // Spawn uses the seed tile directly — lot/footprint do not exist yet.
           if (!hasPower || !pw.isPowered(x, y)) continue;
           // Jobs come first: homes that all came at once would wait for work.
-          if (bType === 'residential' && !isHomeTurn(x, y, this.tickCount / ZONE_GROWTH_INTERVAL)) continue;
+          if (bType === 'residential' && !isHomeTurn(x - this.origin.x, y - this.origin.y, this.tickCount / ZONE_GROWTH_INTERVAL)) continue;
           const frontage = pickSeedFrontage({ x, y }, this);
           if (frontage === null) continue;
           const lot = greedyDepthLot({ x, y }, frontage, tile.type, this);
@@ -1793,7 +1810,7 @@ export class World {
           planned.push(joined);
         }
         // The others are planned anew in the next pass, on the same land.
-        for (const { group, shape } of whoseTurn(planned, buildings.getAllBuildings().length)) {
+        for (const { group, shape } of whoseTurn(planned, buildings.getAllBuildings().length, this.origin)) {
           for (const b of group) buildings.removeBuilding(b.id);
           const merged = buildings.addBuilding(shape);
           if (merged === null) {

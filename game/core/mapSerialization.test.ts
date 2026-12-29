@@ -460,6 +460,46 @@ describe('v21 serialization', () => {
     });
   });
 
+  describe('the tile where the city began', () => {
+    const at = (x: number, y: number) => {
+      const world = new World(6, 4, { regenerate: false });
+      world.setOrigin({ x, y });
+      return world;
+    };
+
+    it('is absent at 0, 0, and such a save is written back byte for byte', () => {
+      const text = serializeWorld(at(0, 0));
+      expect(JSON.parse(text)).not.toHaveProperty('o');
+      const loaded = at(2, 0);
+      expect(deserializeWorldInto(loaded, text)).toBe(true);
+      expect(loaded.getOrigin()).toEqual({ x: 0, y: 0 });
+      expect(serializeWorld(loaded)).toBe(text);
+    });
+
+    it.each([[2, 0], [0, 3], [5, 3]])('comes back as it was: %i, %i', (x, y) => {
+      const text = serializeWorld(at(x, y));
+      expect(JSON.parse(text).o).toEqual([x, y]);
+      const loaded = at(0, 0);
+      expect(deserializeWorldInto(loaded, text)).toBe(true);
+      expect(loaded.getOrigin()).toEqual({ x, y });
+      expect(serializeWorld(loaded)).toBe(text);
+    });
+
+    it.each([2, [2], [2, 0, 0], [6, 0], [0, 4], [-1, 0], [0.5, 0], ['2', '0'], null, {}])('is 0, 0 when damaged, and the city still loads: %j', (o) => {
+      const loaded = at(2, 0);
+      expect(deserializeWorldInto(loaded, JSON.stringify({ ...JSON.parse(serializeWorld(at(0, 0))), o }))).toBe(true);
+      expect(loaded.getOrigin()).toEqual({ x: 0, y: 0 });
+    });
+
+    it('belongs to one city: another save that is read leaves it, and a new city begins at 0, 0', () => {
+      const open = at(2, 0);
+      expect(deserializeWorldInto(at(0, 0), serializeWorld(at(0, 3)))).toBe(true);
+      expect(open.getOrigin()).toEqual({ x: 2, y: 0 });
+      open.reset({ regenerate: false });
+      expect(open.getOrigin()).toEqual({ x: 0, y: 0 });
+    });
+  });
+
   describe('the tracks', () => {
     const [W, H] = [8, 6];
     /** Row 0 is a road, 0,5 a zone, 7,5 a park and 4,4 water. */

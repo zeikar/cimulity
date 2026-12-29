@@ -22,7 +22,7 @@ export * from './zoneLooks';
  */
 export function zoneLookOf(b: { id: number; type: BuildingType; level: number; density: 0 | 1 | 2; structureRect: Rect; frontage: Frontage; turn?: Turn; form?: number }): Omit<ZoneLook, 'condition'> {
   const turn = b.turn ?? NOT_TURNED;
-  const corner = doorOf({ structureRect: turn.coreRect(b.structureRect), frontage: b.frontage });
+  const corner = turn.place(doorOf({ structureRect: turn.coreRect(b.structureRect), frontage: b.frontage }));
   const { w, h } = b.structureRect;
   const look: Omit<ZoneLook, 'condition'> = { type: b.type, level: b.level, density: b.density, w, h, form: b.form ?? formAt(corner.x, corner.y), quarter: quarterAt(corner.x, corner.y), variant: lookVariant(b.id), trade: canHaveTrade(b) ? tradeAt(corner.x, corner.y) : undefined };
   const alongX = (b.frontage === 'N' || b.frontage === 'S') === (turn.direction % 2 === 0);

@@ -65,7 +65,7 @@ export function stagger(id: number): number {
   return ((id ^ (id >>> 16)) * 2654435761 >>> 0) % 7;
 }
 
-/** A number from 0 to 2^32 for a tile, as good as random but always the same. */
+/** A number from 0 to 2^32 for a tile, as good as random but always the same. The tile counts from `World.getOrigin()`. */
 export function placeNumber(x: number, y: number): number {
   return Math.imul((x * 73856093) ^ (y * 19349663), 2654435761) >>> 0;
 }

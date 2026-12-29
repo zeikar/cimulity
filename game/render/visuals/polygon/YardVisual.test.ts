@@ -10,7 +10,7 @@ describe('yard draw order', () => {
     const terrain = new World(4, 4, { regenerate: false }).getTerrain();
     const parent = new Container({ sortableChildren: true });
     const cell = { x: 2, y: 1 };
-    const yard = mountYardCell(parent, cell, 'industrial', terrain);
+    const yard = mountYardCell(parent, cell, 'industrial', terrain, { x: 0, y: 0 });
     const mountTile = (x: number, y: number) => {
       const renderHeight = terrain.getRenderHeight(x, y);
       return DiamondTileVisual.mount(
@@ -23,7 +23,7 @@ describe('yard draw order', () => {
 
     parent.sortChildren();
     expect(parent.children.map((c) => c.uid)).toEqual([own.uid, yard.uid, next.uid]);
-    updateYardCell(yard, cell, 'industrial', terrain);
+    updateYardCell(yard, cell, 'industrial', terrain, { x: 0, y: 0 });
     parent.sortChildren();
     expect(parent.children.map((c) => c.uid)).toEqual([own.uid, yard.uid, next.uid]);
   });

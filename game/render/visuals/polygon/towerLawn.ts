@@ -57,8 +57,8 @@ const SIDES = [[0, -1, 'N'], [1, 0, 'E'], [0, 1, 'S'], [-1, 0, 'W']] as const;
 /** Between a side and the one after it. */
 const CORNERS = [[1, -1], [1, 1], [-1, 1], [-1, -1]] as const;
 
-/** `cells`: the tiles on which things stand, in the order of their `cell`. */
-export function planTowerLawn({ structureRect: { x, y, w, h }, frontage, abandoned }: Pick<Building, 'structureRect' | 'frontage' | 'abandoned'>, flip: boolean, beyondAt: (x: number, y: number) => Beyond): YardPlan & { cells: TileCoord[] } {
+/** `cells`: the tiles on which things stand, in the order of their `cell`. `origin`: that of the World. */
+export function planTowerLawn({ structureRect: { x, y, w, h }, frontage, abandoned }: Pick<Building, 'structureRect' | 'frontage' | 'abandoned'>, flip: boolean, beyondAt: (x: number, y: number) => Beyond, origin: TileCoord = { x: 0, y: 0 }): YardPlan & { cells: TileCoord[] } {
   const plan = { flats: [] as YardFlat[], things: [] as YardThing[], cells: [] as TileCoord[] };
   if (abandoned) return plan;
   const feet = feetFromEverySide(w, h, flip);
@@ -87,18 +87,20 @@ export function planTowerLawn({ structureRect: { x, y, w, h }, frontage, abandon
   const places = strips.some(Boolean) ? strips : corners;
   // Two that lie opposite: from every side one of them is before the tower.
   const pair = [0, 1].map((i) => [places[i], places[i + 2]]).find(([a, b]) => a && b) ?? places;
-  const swapped = hash01(x, y, 310) < 0.5 ? 1 : 0;
+  const [px, py] = [x - origin.x, y - origin.y];
+  const swapped = hash01(px, py, 310) < 0.5 ? 1 : 0;
   pair.filter((place) => place !== null).slice(0, 2).forEach((place, i) => {
     const area = { x0: x + place.x0, y0: y + place.y0, x1: x + place.x1, y1: y + place.y1 };
-    if ((i + swapped) % 2 === 0) pool(plan, area);
-    else playground(plan, area);
+    // Of a square the rounding of these sums decides, so they have to be those of the place.
+    const isAlongX = px + place.x1 - (px + place.x0) >= py + place.y1 - (py + place.y0);
+    if ((i + swapped) % 2 === 0) pool(plan, area, isAlongX);
+    else playground(plan, area, isAlongX);
   });
   return plan;
 }
 
 /** Points of `area` given along its longer side and across it. */
-function within({ x0, y0, x1, y1 }: FracRect) {
-  const isAlongX = x1 - x0 >= y1 - y0;
+function within({ x0, y0, x1, y1 }: FracRect, isAlongX: boolean) {
   const [length, depth] = isAlongX ? [x1 - x0, y1 - y0] : [y1 - y0, x1 - x0];
   const at = (a: number, b: number): [number, number] => (isAlongX ? [x0 + a, y0 + b] : [x0 + b, y0 + a]);
   const rect = (a0: number, b0: number, a1: number, b1: number, color: number): YardFlat => ({ points: [at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)], color, alpha: 1 });
@@ -106,16 +108,16 @@ function within({ x0, y0, x1, y1 }: FracRect) {
 }
 
 /** With two loungers on the deck at one end. */
-function pool({ flats }: YardPlan, area: FracRect): void {
-  const { length, depth, rect } = within(area);
+function pool({ flats }: YardPlan, area: FracRect, isAlongX: boolean): void {
+  const { length, depth, rect } = within(area, isAlongX);
   const rim = 0.06;
   flats.push(box(area, TERRACE.base), rect(rim, rim, length - 0.3, depth - rim, POOL));
   for (const [i, b] of [0.28, 0.72].entries()) flats.push(rect(length - 0.24, depth * b - 0.045, length - 0.06, depth * b + 0.045, PARASOLS[i * 2]));
 }
 
 /** Sand with a sandpit, and a swing where nothing cuts off its top, or two round mats. */
-function playground(plan: YardPlan & { cells: TileCoord[] }, area: FracRect): void {
-  const { length, depth, at, way } = within(area);
+function playground(plan: YardPlan & { cells: TileCoord[] }, area: FracRect, isAlongX: boolean): void {
+  const { length, depth, at, way } = within(area, isAlongX);
   const cut = 0.1;
   plan.flats.push({
     points: ([[cut, 0], [length - cut, 0], [length, cut], [length, depth - cut], [length - cut, depth], [cut, depth], [0, depth - cut], [0, cut]] as const).map(([a, b]) => at(a, b)),

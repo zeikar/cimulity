@@ -19,7 +19,7 @@ import { MEADOW } from './visuals/style/groundColors';
 const GREENS = { size: 7, salt: 31 } as const;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
-/** At a point of core: from -1 where the grass is dry to 1 where it is deep green. */
+/** At a place (see `Turn.place`), as all here: from -1 where the grass is dry to 1 where it is deep green. */
 const greenAt = (x: number, y: number): number => smooth(clamp01((noise(x, y, GREENS.size, GREENS.salt) - 0.5) * 1.4 + 0.5)) * 2 - 1;
 
 /** A drift of flowers, in tiles of core: most of it of one colour of MEADOW.flowers, and some of the next one. */
@@ -67,7 +67,7 @@ export interface MeadowPlant { at: TilePoint; color: number; shape: readonly (re
 
 const plants = new Map<string, MeadowPlant[]>();
 
-/** What grows on a tile of core, always the same: it is worked out once. */
+/** What grows on the tile at a place, always the same: it is worked out once. */
 export function meadowPlants(x: number, y: number): MeadowPlant[] {
   const key = `${x},${y}`;
   const known = plants.get(key);
@@ -95,7 +95,8 @@ export function meadowPlants(x: number, y: number): MeadowPlant[] {
 /** The colours at a point of core that no building changes, worked out once too. */
 const spots = new Map<number, { green: number; share: number }>();
 function spotAt(x: number, y: number) {
-  const key = Math.round(y * DENSE) * SIDE + Math.round(x * DENSE);
+  // Twice as wide as any map, because places can be negative.
+  const key = Math.round(y * DENSE) * 2 * SIDE + Math.round(x * DENSE);
   let spot = spots.get(key);
   if (spot === undefined) spots.set(key, (spot = { green: greenAt(x, y), share: flowersAt(driftsNear(x, y), x, y).share }));
   return spot;
@@ -157,7 +158,7 @@ export function layMeadows(world: CityView): void {
     const ends = [[Math.floor(u), Math.floor(v)], [Math.ceil(u), Math.floor(v)], [Math.floor(u), Math.ceil(v)], [Math.ceil(u), Math.ceil(v)]];
     const open = ends.reduce((sum, [vx, vy]) => sum + isOpen[vy * (w + 1) + vx], 0) / 4;
     if (open === 0) continue;
-    const { x, y } = turn.corePoint({ x: u, y: v });
+    const { x, y } = turn.place(turn.corePoint({ x: u, y: v }));
     const n = j * SIDE + i;
     const { green, share } = spotAt(x, y);
     greens[n] = green * open;

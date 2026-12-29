@@ -252,7 +252,7 @@ export class PixiApp {
 
   constructor(world: World, callbacks: PixiAppCallbacks) {
     this.world = world;
-    this.turn = new Turn(0, world.getMap().getWidth(), world.getMap().getHeight());
+    this.turn = new Turn(0, world.getMap().getWidth(), world.getMap().getHeight(), world.getOrigin());
     this.city = world;
     this.callbacks = callbacks;
   }
@@ -456,7 +456,7 @@ export class PixiApp {
         this.backdrop?.render(this.view(), this.turn.width, this.turn.height, this.app.screen, this.app.renderer.resolution, this.cloudsDrifted, Math.max(this.weather.cloud, snowfallOf(shown)));
         this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
       }
-      this.mapEdgeRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision());
+      this.mapEdgeRenderer?.render(this.city);
       if (this.camera) this.reachRenderer?.render(surfaceOf(this.city), this.city.getTerrainRevision() + depth.revision, 1 / Math.min(1, this.camera.getZoom()), this.turn, this.dataView);
       if (this.structureRenderer && this.world) {
         const turns = !viewing && !this.reducedMotion.matches && this.camera && this.camera.getZoom() > FADE_ZOOM[0];
@@ -708,7 +708,7 @@ export class PixiApp {
 
   private seeFrom(direction: Direction): void {
     const before = this.turn;
-    this.turn = new Turn(direction, this.world.getMap().getWidth(), this.world.getMap().getHeight());
+    this.turn = new Turn(direction, this.world.getMap().getWidth(), this.world.getMap().getHeight(), this.world.getOrigin());
     this.city = seenFrom(this.world, this.turn);
     // It was a place in the old picture.
     this.pointedAt = null;

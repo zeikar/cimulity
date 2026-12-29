@@ -38,7 +38,7 @@ import { canCarryTrack, wouldBranch } from './railway';
  * `tx` (the tax rates) came later without a bump, and that is no migration: there is no old format and no second
  * code path. A save without it means Normal, now and later, and a city on Normal is still written without it.
  * `rl` (the tracks), `bs` (the bus stops) and `se` (the subway entrances) came the same way: a save without one has none,
- * and a city without any is written without it.
+ * and a city without any is written without it. `o` (the tile where the city began) too: without it that is 0, 0.
  */
 export const WORLD_SAVE_VERSION = 21;
 
@@ -150,6 +150,8 @@ export function serializeWorld(world: World): string {
   // Both, because one value would let a reload bring a choice into force before the month ends.
   const tx = [world.getTaxRate(), world.getNextTaxRate()];
 
+  const { x, y } = world.getOrigin();
+
   const data = {
     v: WORLD_SAVE_VERSION,
     w,
@@ -160,6 +162,7 @@ export function serializeWorld(world: World): string {
     d: world.getElapsedDays(),
     sf: world.getServiceFundingPerMille(),
     ms: world.getMilestone(),
+    o: x > 0 || y > 0 ? [x, y] : undefined,
     tx: tx.some((rate) => rate !== 'normal') ? tx : undefined,
     rl: world.getRails().count() > 0 ? world.getRails().cells() : undefined,
     bs: world.getBusStops().count() > 0 ? world.getBusStops().cells() : undefined,
@@ -181,6 +184,7 @@ interface WorldSaveData {
   d: number;
   sf: number; // service-funding per-mille, integer 0..1000 (see serviceFunding.ts)
   ms: number; // highest milestone reached, index into MILESTONES (see milestones.ts)
+  o?: unknown; // the tile where the city began, [x, y]; absent at 0, 0
   tx?: unknown; // [tax rate in force, tax rate chosen for next month] (see taxes.ts); absent when both are normal
   rl?: unknown; // cell indices (y * w + x) of the tiles with a track, ascending; absent without any
   bs?: unknown; // the same of the tiles with a bus stop
@@ -578,6 +582,8 @@ function fillWorld(world: World, data: WorldSaveData): boolean {
   world.setServiceFundingPerMille(data.sf);
   // Exactly as stored, never raised from the loaded population: a tier is only earned in play.
   world.setMilestone(data.ms);
+  // Damaged, it changes only looks and whose turn it is, and is no reason to refuse a city either.
+  if (Array.isArray(data.o) && data.o.length === 2 && data.o.every(Number.isInteger) && map.getTile(data.o[0], data.o[1])) world.setOrigin({ x: data.o[0], y: data.o[1] });
   // Anything else stays Normal, as the reset above left it: no other data depends on it, so it is no reason to refuse a city.
   if (Array.isArray(data.tx) && data.tx.length === 2 && data.tx.every(isTaxRate)) world.setTaxRates(data.tx[0], data.tx[1]);
   // A cell that can carry no track is left out for the same reason. Last, because it is judged by the tiles set above.

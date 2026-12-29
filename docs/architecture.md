@@ -419,6 +419,13 @@ The map can be seen from four sides (`Direction` in `turn.ts`: 0 to 3 quarter tu
 | Jetties, and the side their boat lies on | `JettyRenderer` (`Turn.way`) |
 | Hover, selection, marks, previews, reach, the tile of the tool, lists of changed tiles | The renderer that draws them, or `PixiApp` |
 
+What is chosen by the place of a tile, by a hash or by counting, must not change when new land lies before the first one. So it counts from the tile where the city began, `World.getOrigin()`, which is 0,0 for every city without new land:
+
+- **The simulation and what stays in core** take `Turn.place` of a tile or point of core, or tile minus origin. These numbers can be negative, so a rest is taken with `restOf`.
+- **What is chosen by tiles of the picture**, as the textures of the ground, the puddles and the light on the water, counts from `Turn.began`, the first tile in the picture of the square map that the city began on.
+
+The origin belongs to one `World`, and a `CityView` hands it on (`turnOf`): the home screen reads other saves while a city is open. `cityMoved.test.ts` draws a town before and after new land has moved it and compares everything, from all sides, and it lists every file with dice, so a new one has to say by what it rolls them; `movedCity.integration.test.ts` plays both.
+
 A zone building has the same body from every side, and one that is not square gets its recipe with width and depth exchanged. Only its doors, awnings and signs go with the street: `streetOf` (`streetSides.ts`) says which of the two visible walls have a road beside them, none, one or, on a corner, both. The frontage in core counts as a street also when its road is gone. A structure has no frontage in core: its street is any road beside it, and the south of core when there is none. `cityView.test.ts` compares the view with a city that was really built turned.
 
 ### Camera System
@@ -587,7 +594,7 @@ Two derived, non-persisted data layers — added after zoning/land-value/coverag
 | `cimulity:cities:v21` | Index: `{ next, cities: { "2": { seed, kind, opened, deleted? } } }` |
 | `cimulity:picture:1`, `:2`, ... | The picture of each city: a JPEG of 480x320 as a `data:` URL, 50 to 70 KB |
 
-- **The tax rates are the one optional field** (`tx: [now, next]`), written only when one of them is not normal. A save without it, or with a damaged one, plays at the normal tax. So adding it needed no new version, and a tab with older code still opens every city.
+- **The tax rates and the tile where the city began are written only when they say something**, so adding them needed no new version. The rates (`tx: [now, next]`) are there when one of them is not normal: a save without them, or with damaged ones, plays at the normal tax. The tile where the city began (`o: [x, y]`, see [Coordinate System](#isometric-coordinate-system)) is there when it is not 0,0, which it is in every city without new land, and when damaged it counts as 0,0.
 - **Landmarks are saved like every structure, and bridges like every road**, without a new version. Older code refuses a city that has one as damaged and leaves the save alone, which is better than to open it and drop the landmark at the next save. So if either is ever taken back, only its rules may go: it must still load and be drawn, a landmark always 3x3, because loading refuses another footprint.
 - **The save keys are the truth.** `listCities` scans them and loads each save with the real `worldOfSave`, so "damaged" and the population shown are exact. The index holds only what no save does; losing it costs seeds, dates and the marks of deleted cities, never a city.
 - **City numbers are not reused**, or a forgotten tab could save a deleted city over a new one. A new city gets its number at its first save that works and is number 0 until then, so an unsaved city never holds a number another tab could be given.

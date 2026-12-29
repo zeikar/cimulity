@@ -3,6 +3,7 @@
 import { contains } from '../core/buildingFootprint';
 import { TileType, isZoneType } from '../core/Tile';
 import type { World } from '../core/World';
+import { turnOf } from './cityView';
 import { roadAutoTile } from './roadAutoTile';
 import { endlessHeights } from './terrain/tileCornerHeights';
 import { frontAt } from './TileRenderer';
@@ -37,7 +38,8 @@ export function streetFurniture(core: World): (x: number, y: number) => Pavement
     if (!isPaved(isRoadAt, (dx, dy) => isDeveloped(x + dx, y + dy), 0, 0, isBridge)) return null;
     // A shelter or an entrance of the subway takes their place.
     if (stops.some((layer) => layer.has(x, y))) return [];
-    return pavementObjects(x, y, roadAutoTile(isRoadAt), {
+    const place = turnOf(core).place({ x, y });
+    return pavementObjects(place.x, place.y, roadAutoTile(isRoadAt), {
       isRoad: isRoadAt,
       canPlant: (dx, dy) => isOpen(x + dx, y + dy),
       isShop: (dx, dy) => frontAt(map, { x: x + dx, y: y + dy }) === 'shop',

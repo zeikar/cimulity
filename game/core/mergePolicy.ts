@@ -1,3 +1,4 @@
+import type { TileCoord } from '../types/coordinates';
 import { isSkyscraper, type Building } from './Building';
 import type { Frontage, Rect } from './buildingFootprint';
 import { containsRect, lotBboxOf } from './buildingFootprint';
@@ -131,10 +132,10 @@ export function joinOn(plot: Rect, grown: ReadonlySet<Building>, world: World): 
  * Those of `planned` whose turn is in this pass: three, or one for every hundred buildings of the city if that is more. A
  * city where many could join at once would be all scaffolding otherwise. The largest land comes first, because who
  * waits can lose it, if demand falls or one of them gets denser. Among equals a number of the place decides, so that they
- * lie all over the map.
+ * lie all over the map. `origin`: that of the World.
  */
-export function whoseTurn(planned: readonly Joined[], buildings: number): Joined[] {
-  const turn = ({ shape: { anchor } }: Joined) => placeNumber(anchor.x, anchor.y);
+export function whoseTurn(planned: readonly Joined[], buildings: number, origin: TileCoord = { x: 0, y: 0 }): Joined[] {
+  const turn = ({ shape: { anchor } }: Joined) => placeNumber(anchor.x - origin.x, anchor.y - origin.y);
   const size = ({ shape: { footprint } }: Joined) => footprint.length;
   const first = new Set([...planned].sort((a, b) => size(b) - size(a) || turn(a) - turn(b)).slice(0, Math.max(3, Math.ceil(buildings / 100))));
   return planned.filter((joined) => first.has(joined));

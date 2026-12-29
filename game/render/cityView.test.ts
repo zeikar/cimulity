@@ -368,6 +368,31 @@ describe('Turn', () => {
   });
 });
 
+describe('the land that the city began on', () => {
+  const SIDE = 12;
+
+  it.each([[8, 0, 20, 12], [0, 8, 12, 20], [0, 0, 20, 12], [0, 0, 12, 20]].flatMap(([x, y, w, h]) => DIRECTIONS.map((direction) => ({ x, y, w, h, direction }))))('lies in the picture as it did alone: from $x, $y on a map of $w by $h, seen from side $direction', ({ x, y, w, h, direction }) => {
+    const [alone, now] = [new Turn(direction, SIDE, SIDE), new Turn(direction, w, h, { x, y })];
+    expect(alone.began).toEqual({ x: 0, y: 0 });
+    for (const tile of cellsOf(0, 0, SIDE, SIDE)) {
+      const [then, moved] = [alone.tile(tile), now.tile({ x: tile.x + x, y: tile.y + y })];
+      expect({ x: moved.x - now.began.x, y: moved.y - now.began.y }).toEqual(then);
+      expect(now.place({ x: tile.x + x, y: tile.y + y })).toEqual(tile);
+    }
+  });
+
+  it('is known to the view from every side, also after a new city', () => {
+    const world = new World(SIDE + 8, SIDE, { regenerate: false });
+    expect(turnOf(world)).toBe(turnOf(new World(3, 3, { regenerate: false })));
+    world.setOrigin({ x: 8, y: 0 });
+    expect(turnOf(world).place({ x: 9, y: 3 })).toEqual({ x: 1, y: 3 });
+    expect(turnOf(world)).toBe(turnOf(world));
+    expect(turnOf(seenFrom(world, new Turn(2, SIDE + 8, SIDE, world.getOrigin()))).place({ x: 9, y: 3 })).toEqual({ x: 1, y: 3 });
+    world.reset({ regenerate: false });
+    expect(turnOf(world).place({ x: 9, y: 3 })).toEqual({ x: 9, y: 3 });
+  });
+});
+
 describe('surfaceOf', () => {
   /** Water in the rows 4 to 6 and a street over it, from a bank that is one step higher. */
   const world = new World(12, 12, { regenerate: false });

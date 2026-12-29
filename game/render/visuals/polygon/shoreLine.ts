@@ -143,7 +143,7 @@ export function shoreParts(x: number, y: number, height: VertexHeight, turn = NO
   const size = CELLS + 1;
   const nodes = Array.from({ length: size * size }, (_, n) => {
     const [u, v] = [(n % size) / CELLS, Math.floor(n / size) / CELLS];
-    return { above: smoothHeight(height, u, v) - SEA_LEVEL - WATERLINE, wave: wave(turn.corePoint({ x: x + u, y: y + v })) };
+    return { above: smoothHeight(height, u, v) - SEA_LEVEL - WATERLINE, wave: wave(turn.place(turn.corePoint({ x: x + u, y: y + v }))) };
   });
   const region = (limit: (node: (typeof nodes)[number]) => number) => regionBelow((i, j) => {
     const node = nodes[j * size + i];

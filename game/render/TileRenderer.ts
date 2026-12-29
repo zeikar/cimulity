@@ -27,7 +27,7 @@ import { mountYardCell, updateYardCell } from './visuals/polygon/YardVisual';
 import { VisualRegistry } from './visuals/visualRegistry';
 import { DiamondTileVisual } from './visuals/polygon/DiamondTileVisual';
 import { ZoneBuildingVisual } from './visuals/polygon/ZoneBuildingVisual';
-import { coreOf, surfaceOf, turnOf, type BuildingView, type CityView, type TerrainView } from './cityView';
+import { coreOf, surfaceOf, turnOf, type BuildingView, type CityView } from './cityView';
 import type { DataView } from './dataView';
 import { DepthOrder } from './depthOrder';
 import type { Drawn } from './BuildingOutline';
@@ -71,7 +71,7 @@ export function slopeMarkAt(core: World, { x, y }: TileCoord): boolean {
   const [map, terrain] = [core.getMap(), core.getTerrain()];
   const type = map.getTile(x, y)?.type;
   return type !== undefined && isZoneType(type) && hasSlopeMark((dx, dy) => map.getTile(x + dx, y + dy)?.type === type
-    && !terrain.isFlatTile(x + dx, y + dy, (wx, wy) => core.isWater(wx, wy)), { x, y });
+    && !terrain.isFlatTile(x + dx, y + dy, (wx, wy) => core.isWater(wx, wy)), turnOf(core).place({ x, y }));
 }
 
 /** All of a building that the ground of its lot and the roads beside it depend on: hedges, doors and flower boxes. */
@@ -618,7 +618,7 @@ export class TileRenderer {
       visual.update(input, existing.displayObject);
       Object.assign(existing, state);
     }
-    this.syncYardCellsForBuilding(building, world.getTerrain());
+    this.syncYardCellsForBuilding(building, world);
     return this.buildingById.get(building.id)!.displayObject;
   }
 
@@ -633,7 +633,8 @@ export class TileRenderer {
 
   /** Mount or update yard polygons for all lot (footprint) cells of a building.
    * The building (in buildingContainer) draws on top, so its margin reveals the yard underneath. */
-  private syncYardCellsForBuilding(building: BuildingView, terrain: TerrainView): void {
+  private syncYardCellsForBuilding(building: BuildingView, world: CityView): void {
+    const [terrain, { began }] = [world.getTerrain(), turnOf(world)];
     // A lot can give up land while the building stands.
     if (building.footprint.length < this.countYards(building.id)) this.unmountYardsForBuilding(building.id);
     // Mount or update yards for all footprint cells.
@@ -642,10 +643,10 @@ export class TileRenderer {
       const existing = this.yardByKey.get(key);
       if (existing) {
         // Update — building may have changed type via merge etc.
-        updateYardCell(existing.gfx, cell, building.type, terrain);
+        updateYardCell(existing.gfx, cell, building.type, terrain, began);
         existing.type = building.type;
       } else {
-        const gfx = mountYardCell(this.into.ground, cell, building.type, terrain);
+        const gfx = mountYardCell(this.into.ground, cell, building.type, terrain, began);
         this.yardByKey.set(key, { gfx, type: building.type });
       }
     }
