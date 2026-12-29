@@ -7,7 +7,7 @@ import { BUS_FROM, METROPOLIS, MILESTONES, RAIL_FROM, SUBWAY_FROM, peopleToAimFo
 import { LAND_FROM, TRACT_DEPTH, offersLand } from '@/game/core/openLand';
 import { MAP_SIZES } from '@/game/core/mapSizes';
 import { isLandmark, isStructureType } from '@/game/core/StructureMap';
-import { POWER_PLANT_COST, leastToStart, structureCost } from '@/game/core/World';
+import { PARK_COST, POWER_PLANT_COST, ROAD_COST, leastToStart, structureCost } from '@/game/core/World';
 import type { Blackout } from '@/game/core/blackout';
 import type { BuildingType } from '@/game/core/Building';
 import type { Unserved } from '@/game/core/growthBlockers';
@@ -204,23 +204,44 @@ function blackoutText({ dark, total, lostTax, cause }: Blackout, money: number):
 }
 
 /**
+ * How many buildings emptied, and what fills them again; null while they are few. `cost` is the least that takes. Seven of eight buildings
+ * can go while the card speaks of the jobs that went with them. The loss of a plant or a water tower empties nothing.
+ */
+function emptiedText({ milestone, unserved: { empty, total }, missingForGrowth, offRoad }: MilestoneInput): { text: string; cost: number } | null {
+  if (empty < 10 || empty < 0.1 * total) return null;
+  const isService = (type: StructureType) => type !== 'power_plant' && type !== 'water_tower';
+  const [lost, unjoined] = [missingForGrowth.filter(isService), offRoad.filter(isService)];
+  const [cure, cost] = lost.length > 0 ? [`Build again: ${buildingList(lost)}.`, structureCost(lost[0], 0)]
+    : unjoined.length > 0 ? [`No road touches: ${buildingList(unjoined)}.`, ROAD_COST]
+    : milestone < requiredMilestone('park') ? ['Add services near them.', structureCost('police_station', 0)] : ['Add services and parks near them.', PARK_COST];
+  return { text: `${formatNumber(empty)} of ${formatNumber(total)} buildings are empty: low land value. ${cure}`, cost };
+}
+
+/**
  * A blackout comes first: cut roads often cause the other problems, which can also stay true for months.
+ * Emptied buildings take the place of the budget warning, which asks to bulldoze services, while the way out can be paid for.
+ * Without money trouble they come after a power shortage and a lost water tower, which stop all growth and take one building to end,
+ * but before the jobs, which went with them.
  * Jobs come before a lost service: without them homes stop at 35 people however many services stand,
  * and with them the same city reaches hundreds. But a building that stands only waits for a road, which costs next to
  * nothing, while its price is paid and its upkeep goes on.
  * That power runs low comes before them, since work for all takes more power, and one plant is all it needs. Only
  * a lost service is worse, because then nothing grows already.
  */
-function noticeOf({ milestone, money, missingForNext, missingForGrowth, offRoad, blackout, power, nextStep, budgetWarning, laborWarning, laborAt }: MilestoneInput): MilestoneStatus['notice'] {
+function noticeOf(input: MilestoneInput): MilestoneStatus['notice'] {
+  const { milestone, money, missingForNext, missingForGrowth, offRoad, blackout, power, nextStep, budgetWarning, laborWarning, laborAt } = input;
   if (blackout !== null) return { tone: 'bad', text: blackoutText(blackout, money), at: blackout.at, to: blackout.to };
-  if (budgetWarning !== null) return { tone: 'bad', text: budgetWarning };
+  const emptied = nextStep?.firstHome ? null : emptiedText(input);
+  if (budgetWarning !== null) return { tone: 'bad', text: emptied !== null && money >= emptied.cost ? emptied.text : budgetWarning };
   if (isShort(power)) return { tone: 'bad', text: `Short of power: ${formatNumber(power.need)} MW needed, ${formatNumber(power.supply)} made. Nothing grows until another plant stands beside a road.` };
   // The first home waits for one thing only, which the line below names.
   if (nextStep?.firstHome) return null;
-  const low = isNearlyShort(power);
-  if (laborWarning !== null && offRoad.length === 0 && !low) return { tone: 'warn', text: laborWarning, at: laborAt };
   // A Settlement cannot build most of them yet. The rest of the time the "also needs" line may already name them.
   const lost = milestone === 0 ? [] : missingForGrowth.filter((type) => !missingForNext.includes(type));
+  const onlyNoWater = [...lost, ...offRoad].join() === 'water_tower';
+  if (emptied !== null && !onlyNoWater) return { tone: 'bad', text: emptied.text };
+  const low = isNearlyShort(power);
+  if (laborWarning !== null && emptied === null && offRoad.length === 0 && !low) return { tone: 'warn', text: laborWarning, at: laborAt };
   if (low && lost.length === 0) return { tone: 'warn', text: `Power is running low: ${powerText(power)} in use. Build another plant by a road soon.` };
   if (offRoad.length === 0 && lost.length === 0) return null;
   if (offRoad.length === 0) return { tone: 'bad', text: `Buildings cannot grow without: ${buildingList(lost)}.` };
@@ -235,7 +256,7 @@ export function pastLastGoal(population: number, mapTiles: number, before: boole
 }
 
 /** Whether so many buildings lack a service that it holds the city back. `before`: they did a moment ago; a building more or less must not turn the advice about. */
-export function fewServices({ lacking, total }: Unserved, before: boolean): boolean {
+export function fewServices({ lacking, total }: Pick<Unserved, 'lacking' | 'total'>, before: boolean): boolean {
   return before ? lacking > 8 && lacking > 0.15 * total : lacking >= 10 && lacking >= 0.2 * total;
 }
 
@@ -373,8 +394,9 @@ export function milestoneStatus(input: MilestoneInput): MilestoneStatus {
   const notice = noticeOf(input);
   const missing = nextStep?.firstHome ? null : missingLine(milestone, missingForNext);
   const first = nextStep?.firstHome ? stepText(nextStep, false) : missing ?? missingHappiness(input);
-  // These are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides.
-  const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? nextWish(input);
+  // These are a goal for hours, so in an unhappy city they give way to the advice, which a notice hides. A wish has to wait while
+  // something is badly wrong; what the next tier needs stays, because it explains the bar.
+  const building = first !== null || (notice === null && isUnhappy(input)) ? null : missingBuilding(input) ?? (notice?.tone === 'bad' ? null : nextWish(input));
   const needs = first ?? building?.text ?? null;
   // The missing buildings are a goal for hours too. Beside them, land that waits for power or a road would seem to need them.
   const waiting = missing !== null && (nextStep?.what === 'join' || nextStep?.what === 'road') && !(nextStep.partly && isUnhappy(input)) ? stepText(nextStep, false) : null;

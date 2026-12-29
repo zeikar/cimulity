@@ -38,12 +38,12 @@ export function missingServices(world: World, building: Building): ('police' | '
   return (['police', 'fire', 'hospital', 'school'] as const).filter((service) => covers[service].getCoverage(x, y) < SERVICE_COVERAGE_THRESHOLD_RAW);
 }
 
-/** How many of all `total` zone buildings are `lacking` at least one service, as the Services view shows them. */
-export interface Unserved { readonly lacking: number; readonly total: number }
+/** How many of all `total` zone buildings are `lacking` at least one service, as the Services view shows them, and how many stand `empty` for want of land value. */
+export interface Unserved { readonly lacking: number; readonly total: number; readonly empty: number }
 
 export function unserved(world: World): Unserved {
   const buildings = [...world.getMap().getBuildings().iterBuildings()];
-  return { lacking: buildings.filter((building) => missingServices(world, building).length > 0).length, total: buildings.length };
+  return { lacking: buildings.filter((building) => missingServices(world, building).length > 0).length, total: buildings.length, empty: buildings.filter(({ abandoned }) => abandoned).length };
 }
 
 /** Empty when nothing is in the way: the building then grows once it has waited long enough. `short` spares a caller with many buildings to add up all plants for each. */

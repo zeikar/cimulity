@@ -550,8 +550,8 @@ describe('the advice from Village on, with every building in place', () => {
     expect(look({ monthlyIncome: 1e6, taxRate: 'high' }).homes).toBe('50% slower');
 
     const poor = { money: 5000, monthlyIncome: 0, monthlyUpkeep: 1000 };
-    for (const [change, start] of [[{}, 'The money runs out'], [{ money: 0 }, 'The next month goes unpaid'], [{ serviceFundingPerMille: 990 }, 'Upkeep only 99% paid']] as const) {
-      expect(look({ ...poor, ...change }).notice).toMatch(new RegExp(`^${start}.* Raise the tax or (cut|bulldoze) spare services\\.$`));
+    for (const [change, start] of [[{}, 'The money runs out'], [{ money: 0 }, 'Next month goes unpaid'], [{ serviceFundingPerMille: 990 }, 'Upkeep only 99% paid']] as const) {
+      expect(look({ ...poor, ...change }).notice).toMatch(new RegExp(`^${start}.* Raise the tax or (cut|bulldoze) spare roads and services\\.$`));
       // At High already chosen, or below City, there is no higher tax.
       for (const none of [{ nextTaxRate: 'high' }, { milestone: 2 }] as const) expect(look({ ...poor, ...change, ...none }).notice).not.toContain('tax');
     }
@@ -559,6 +559,36 @@ describe('the advice from Village on, with every building in place', () => {
     const almost = { monthlyIncome: 1e6, milestone: 4, missingForNext: [], population: 8000, happiness: 0.619 };
     expect(look(almost).needs).toBe('Megacity also needs 75% happiness (now 61%): cut taxes or add parks.');
     expect(look({ ...almost, nextTaxRate: 'low' }).needs).toBe('Megacity also needs 75% happiness (now 61%): add jobs and parks.');
+  });
+
+  it('asks a city without money for what it wants, and in no more lines whatever that is', () => {
+    const { world } = new City(1).build(...BUILT, ...FULL).grow(3);
+    const warning = (change: Partial<TickUpdate>) => {
+      const sim = { ...tickUpdate(world), monthlyIncome: 0, monthlyUpkeep: 400, employed: 100, unemployed: 0, ...change };
+      const text = cityStatus(sim, [sampleOf(sim)]).milestone.notice!.text;
+      expect(cardLines(text), text).toBeLessThanOrEqual(3);
+      return text;
+    };
+    const cut = 'or cut spare roads and services.';
+    for (const [money, lead] of [[4800, 'The money runs out in about 12 months.'], [100, 'Next month goes unpaid and stops growth.']] as const) {
+      expect(warning({ money, demand: { residential: 1, commercial: 0, industrial: 0 } })).toBe(`${lead} Zone homes ${cut}`);
+      expect(warning({ money, demand: { residential: 1, commercial: 0, industrial: 0 }, employed: 90, unemployed: 10, jobsCapacity: 90 })).toBe(`${lead} Zone shops and industry ${cut}`);
+      expect(warning({ money, demand: { residential: 1, commercial: 1, industrial: 1 } })).toBe(`${lead} Zone more land ${cut}`);
+      // Where nothing is wanted, more land stays empty.
+      expect(warning({ money, demand: { residential: 0, commercial: 0, industrial: 0 } })).toBe(`${lead} Cut spare roads and services.`);
+    }
+    expect(warning({ money: 4, demand: { residential: 1, commercial: 0, industrial: 0 } })).toBe('Next month goes unpaid and stops growth. Cut spare roads and services.');
+    expect(warning({ money: 4, serviceFundingPerMille: 550 })).toBe('Upkeep only 55% paid: no growth. Bulldoze spare roads and services.');
+  });
+
+  it('says of emptied buildings in no more than three lines how to fill them again', () => {
+    const { world } = new City(3).build(...BUILT, ...FULL).grow(3);
+    for (const missing of [missingForGrowth([]), []]) for (const milestone of [1, 5]) {
+      const sim = { ...tickUpdate(world), milestone, missingForNext: [], missingForGrowth: missing, unserved: { lacking: 0, total: 2345, empty: 1234 } };
+      const text = cityStatus(sim, [sampleOf(sim)]).milestone.notice!.text;
+      expect(text).toMatch(/^1,234 of 2,345 buildings are empty/);
+      expect(cardLines(text), text).toBeLessThanOrEqual(3);
+    }
   });
 
   it('names a plant that lost its last road, also while people have no jobs', () => {
@@ -759,7 +789,7 @@ describe('the unhappy advice', () => {
       world.tick();
       if (tick % step !== 0) continue;
       // Its far end lacks a service, and that line would hide all but the unhappy ones.
-      const sim = { ...tickUpdate(world), unserved: { lacking: 0, total: 0 } };
+      const sim = { ...tickUpdate(world), unserved: { lacking: 0, total: 0, empty: 0 } };
       samples = nextHistory(samples, sampleOf(sim));
       if (samples.length > 1 && samples[samples.length - 2].slowed !== samples[samples.length - 1].slowed) turns++;
       const text = cityStatus(sim, samples).milestone.advice;

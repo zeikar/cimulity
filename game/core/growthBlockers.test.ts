@@ -76,10 +76,12 @@ describe('growthBlockers', () => {
   it('counts a building once however many services it lacks', () => {
     const { world, home } = readyHome();
     world.getMap().getBuildings().addBuilding({ ...home, footprint: [{ x: 6, y: 5 }], anchor: { x: 6, y: 5 }, structureRect: { x: 6, y: 5, w: 1, h: 1 } });
-    expect(unserved(world)).toEqual({ lacking: 1, total: 2 });
+    expect(unserved(world)).toEqual({ lacking: 1, total: 2, empty: 0 });
     world.getSchoolCoverageMap().getRaw()[at] = 63;
-    expect(unserved(world)).toEqual({ lacking: 2, total: 2 });
-    expect(unserved(new World(SIZE, SIZE, { regenerate: false }))).toEqual({ lacking: 0, total: 0 });
+    expect(unserved(world)).toEqual({ lacking: 2, total: 2, empty: 0 });
+    [...world.getMap().getBuildings().iterBuildings()][0].abandoned = true;
+    expect(unserved(world)).toEqual({ lacking: 2, total: 2, empty: 1 });
+    expect(unserved(new World(SIZE, SIZE, { regenerate: false }))).toEqual({ lacking: 0, total: 0, empty: 0 });
   });
 
   it.each([['central_station', 2], ['sky_tower', 3]] as const)('asks for more demand before the last level gets denser, unless a %s is near', (type, side) => {

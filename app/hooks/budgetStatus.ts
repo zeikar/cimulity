@@ -21,6 +21,8 @@ export type BudgetInput = {
   serviceFundingPerMille: number;
   /** There is a higher tax rate to choose. */
   taxCanRise: boolean;
+  /** Names what the city wants more of; null when nothing is, or not even one tile can be paid. */
+  zone: string | null;
 };
 
 export type BudgetStatus = {
@@ -32,7 +34,7 @@ export type BudgetStatus = {
 };
 
 export function budgetStatus(input: BudgetInput): BudgetStatus {
-  const { population, money, monthlyIncome, monthlyFees, monthlyUpkeep, serviceFundingPerMille, taxCanRise } = input;
+  const { population, money, monthlyIncome, monthlyFees, monthlyUpkeep, serviceFundingPerMille, taxCanRise, zone } = input;
   const netFlow = monthlyIncome + monthlyFees - monthlyUpkeep;
   // WHY "funded N%", not a service level: this is the share of last month's
   // upkeep bill actually PAID (see fundingPerMille in game/core/serviceFunding.ts),
@@ -58,16 +60,15 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
     // WHY underfunded wins over the runway forecast: underfunded is a LIVE consequence
     // (growth is frozen right now, as of the last settlement), while runwayMonths is a
     // projection of what might happen later. A live consequence always outranks a forecast.
-    // It says how long the freeze lasts, since net flow may already be positive while last
-    // month's shortfall still holds growth. It does not say "add homes": a zone tile costs
-    // money, and an unpaid month leaves none, or at most the help of a blackout, which is there for
-    // repairs. Bulldozing and a higher tax work without any.
-    warning = `Upkeep only ${fundedPercent}% paid: no growth until a full month is paid.`;
-    // Otherwise the next month is paid in full without the player.
-    if (netFlow < 0) warning += ` ${taxCanRise ? 'Raise the tax or bulldoze' : 'Bulldoze'} spare services.`;
+    // Without a deficit it says how long the freeze lasts, because the next month is paid in full without the
+    // player. With one it does not say "zone": a zone tile costs money, and an unpaid month leaves none, or at
+    // most the help of a blackout, which is there for repairs. Bulldozing and a higher tax work without any.
+    // Roads too: a young city has no services to spare, and it was long streets that ruined it.
+    warning = `Upkeep only ${fundedPercent}% paid: no growth${netFlow < 0 ? `. ${taxCanRise ? 'Raise the tax or bulldoze' : 'Bulldoze'} spare roads and services.` : ' until a full month is paid.'}`;
   } else if (nextUnpaid || runsOut) {
-    const what = nextUnpaid ? 'The next month goes unpaid and stops growth.' : `The money runs out in about ${months}.`;
-    warning = `${what} ${taxCanRise ? 'Raise the tax' : 'Add homes'} or cut spare services.`;
+    const what = nextUnpaid ? 'Next month goes unpaid and stops growth.' : `The money runs out in about ${months}.`;
+    const earn = taxCanRise ? 'Raise the tax' : zone && `Zone ${zone}`;
+    warning = `${what} ${earn ? `${earn} or cut` : 'Cut'} spare roads and services.`;
   }
 
   return { netFlow, fundedPercent, underfunded, runwayMonths, warning };

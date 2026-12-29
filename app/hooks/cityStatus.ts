@@ -8,7 +8,7 @@ import { landHolds } from '@/game/core/landHeld';
 import { CITY } from '@/game/core/milestones';
 import { isShort } from '@/game/core/powerPlants';
 import { TAX } from '@/game/core/taxes';
-import { ZONE_GROWTH_INTERVAL } from '@/game/core/World';
+import { ZONE_COST, ZONE_GROWTH_INTERVAL } from '@/game/core/World';
 import type { TickUpdate } from '@/game/engine';
 import { budgetStatus } from './budgetStatus';
 import type { BudgetStatus } from './budgetStatus';
@@ -22,6 +22,7 @@ import { canLowerTax, fewServices, milestoneStatus, pastLastGoal } from './miles
 import type { MilestoneStatus } from './milestoneStatus';
 import { lastSpell } from './sampleStats';
 import type { StatsSample } from './sampleStats';
+import { DEMAND_NOUNS, listNames } from './toolInfo';
 
 /** Demand moves at every growth pass, and nobody could follow advice that changed with it. */
 const WANTED_TICKS = 2 * ZONE_GROWTH_INTERVAL;
@@ -58,12 +59,14 @@ function roadlessWorkplaces({ nextSteps }: TickUpdate): NextStep | null {
   return nextSteps.find(({ what, types: [type] }) => what === 'road' && WORKPLACES.includes(type)) ?? null;
 }
 
-function budgetOf(sim: TickUpdate): BudgetStatus {
-  return budgetStatus({ ...sim, taxCanRise: sim.milestone >= CITY && sim.nextTaxRate !== 'high' });
+function budgetOf(sim: TickUpdate, wanted: readonly BuildingType[]): BudgetStatus {
+  // All three names would take a line more than the card has.
+  const what = wanted.length === BUILDING_TYPES.length ? 'more land' : listNames(wanted.map((type) => DEMAND_NOUNS[type]));
+  return budgetStatus({ ...sim, taxCanRise: sim.milestone >= CITY && sim.nextTaxRate !== 'high', zone: what !== '' && sim.money >= ZONE_COST ? what : null });
 }
 
 function migrationOf(sim: TickUpdate): MigrationStatus {
-  const { netFlow, underfunded } = budgetOf(sim);
+  const { netFlow, underfunded } = budgetOf(sim, []);
   return migrationStatus({ happiness: sim.happiness, monthlyNet: netFlow, residentialDemand: sim.demand.residential, growthBuildingsStanding: sim.missingForGrowth.length === 0, underfunded, withoutPower: isShort(sim.power) || (sim.blackout?.homesDark ?? false), taxPace: TAX[sim.taxRate].pace });
 }
 
@@ -95,8 +98,8 @@ function lackLately(sim: TickUpdate, samples: readonly StatsSample[]): Happiness
 /** `samples` end with the present. */
 export function cityStatus(sim: TickUpdate, samples: readonly StatsSample[]): { labor: LaborStatus; budget: BudgetStatus; migration: MigrationStatus; milestone: MilestoneStatus } {
   const labor = laborStatus(sim);
-  const budget = budgetOf(sim);
   const wanted = wantedLately(samples);
+  const budget = budgetOf(sim, wanted);
   const slowed = slowedLately(samples);
   const lack = lackLately(sim, samples);
   const stepForJobs = stepOf(sim, wantedTypes(sim.demand)) ?? roadlessWorkplaces(sim);

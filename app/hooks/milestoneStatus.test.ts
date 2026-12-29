@@ -22,7 +22,7 @@ const EARNED = { skyscraperJobs: 400, parkResidents: 2000 };
 
 /** A rich city with everything built, nothing wrong and demand in balance. A Megacity has taken the hint about Low tax already. */
 const status = (population: number, milestone: number, rest: Partial<MilestoneInput> = {}) =>
-  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.mapTiles ?? NORMAL, false), mapTiles: NORMAL, fewServices: false, unserved: { lacking: 0, total: 100 }, landHolds: false, landHeld: NONE_HELD, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: milestone === MEGACITY ? 'low' : 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
+  milestoneStatus({ population, pastGoals: pastLastGoal(population, rest.mapTiles ?? NORMAL, false), mapTiles: NORMAL, fewServices: false, unserved: { lacking: 0, total: 100, empty: 0 }, landHolds: false, landHeld: NONE_HELD, milestone, money: 1_000_000, wanted: ALL_ZONES, happiness: 0.8, centralStations: 7, landmarks: LANDMARKS, landmarkProgress: EARNED, missingForNext: [], missingForGrowth: [], offRoad: [], blackout: null, power: { need: 100, supply: 400 }, taxRate: 'normal', nextTaxRate: milestone === MEGACITY ? 'low' : 'normal', monthlyIncome: 150_000, monthlyFees: 0, monthlyUpkeep: 50_000, nextStep: null, littleLand: false, employed: 100, unemployed: 0, jobsCapacity: 100, budgetWarning: null, laborWarning: null, slowed: false, lack: 'land', ...rest });
 
 describe('milestoneStatus', () => {
   it.each([
@@ -109,6 +109,52 @@ describe('milestoneStatus', () => {
     });
   });
 
+  describe('buildings that emptied', () => {
+    const LEAD = '324 of 351 buildings are empty: low land value.';
+    const ruin: Partial<MilestoneInput> = { unserved: { lacking: 351, total: 351, empty: 324 }, budgetWarning: 'money', laborWarning: 'jobs' };
+    const text = (rest: Partial<MilestoneInput>) => status(170, MEGACITY, { ...ruin, ...rest }).notice?.text;
+
+    it('are named with the way to fill them again, before the jobs and a lost building', () => {
+      const lost = ['power_plant', 'water_tower', 'police_station', 'fire_station', 'hospital', 'school'] as const;
+      expect(status(170, MEGACITY, { ...ruin, budgetWarning: null, missingForGrowth: lost })).toMatchObject({ notice: { tone: 'bad', text: `${LEAD} Build again: Police, Fire, Hospital, School.` }, advice: null });
+      // The loss of a plant or a tower empties nothing.
+      expect(text({ budgetWarning: null, missingForGrowth: ['power_plant', 'water_tower'] })).toBe(`${LEAD} Add services and parks near them.`);
+      expect(text({ budgetWarning: null, offRoad: ['water_tower', 'fire_station'] })).toBe(`${LEAD} No road touches: Fire.`);
+      expect(text({ budgetWarning: null, offRoad: ['fire_station'], missingForGrowth: ['school'] })).toBe(`${LEAD} Build again: School.`);
+      // A Village has no parks yet.
+      expect(status(100, 1, { ...ruin, budgetWarning: null }).notice?.text).toBe(`${LEAD} Add services near them.`);
+    });
+
+    it('come before the money while there is enough for the way out, because that warning asks to bulldoze services', () => {
+      expect(text({ missingForGrowth: ['school'], money: 800 })).toBe(`${LEAD} Build again: School.`);
+      expect(text({ missingForGrowth: ['school'], money: 799 })).toBe('money');
+      expect(text({ money: 100 })).toBe(`${LEAD} Add services and parks near them.`);
+      expect(text({ money: 99 })).toBe('money');
+      expect(text({ offRoad: ['school'], money: 10 })).toBe(`${LEAD} No road touches: School.`);
+      expect(text({ offRoad: ['school'], money: 9 })).toBe('money');
+    });
+
+    it('come after a power shortage and a lost water tower, without which nothing grows', () => {
+      const short = { power: { need: 984, supply: 400 } };
+      expect(text({ budgetWarning: null, ...short })).toMatch(/^Short of power: 984 MW needed/);
+      // Money comes before power, with or without emptied buildings.
+      expect([text({ ...short, money: 100 }), text({ ...short, money: 99 })]).toEqual([`${LEAD} Add services and parks near them.`, 'money']);
+      expect(text({ budgetWarning: null, missingForGrowth: ['water_tower'] })).toBe('Buildings cannot grow without: Water Tower.');
+      expect(text({ budgetWarning: null, offRoad: ['water_tower'] })).toBe('No road touches: Water Tower. It does nothing yet.');
+      // Lost services are why the buildings emptied.
+      expect(text({ budgetWarning: null, missingForGrowth: ['water_tower', 'school'] })).toBe(`${LEAD} Build again: School.`);
+      // A Village that never had a tower reads of it below the notice.
+      expect(status(100, 1, { ...ruin, budgetWarning: null, missingForGrowth: ['water_tower'], missingForNext: ['water_tower'] })).toMatchObject({ notice: { text: `${LEAD} Add services near them.` }, needs: 'Town also needs: Water Tower.' });
+    });
+
+    it('say nothing below 10 or a tenth of all, and leave it to a blackout and to the first home', () => {
+      const at = (empty: number, total: number) => text({ unserved: { lacking: 0, total, empty } });
+      expect([at(10, 100), at(9, 20), at(10, 101), at(35, 350)].map((line) => line === 'money')).toEqual([false, true, true, false]);
+      expect(text({ blackout: { dark: 6, total: 52, homesDark: false, lostTax: 900, cause: 'join', at: null, to: null } })).toMatch(/^No power/);
+      expect(status(0, MEGACITY, { ...ruin, budgetWarning: null, nextStep: { firstHome: true, what: 'zone', types: ['residential'], partly: false } }).notice).toBeNull();
+    });
+  });
+
   it('a homes-only Village hears about jobs first, and still what the next tier needs', () => {
     const labor = laborStatus({ employed: 0, unemployed: 35, jobsCapacity: 0 });
     const samples = Array.from({ length: 20 }, (_, tick) => ({ tick, population: 35, money: 0, happiness: 0, pastGoals: false, fewServices: false, landHolds: false, congestion: 0, unemploymentRate: labor.rate, slowed: false, lack: null, wanted: [] }));
@@ -186,7 +232,7 @@ describe('milestoneStatus', () => {
 
   describe('buildings that lack a service', () => {
     const LINE = '39 of 73 buildings lack a service: see Services in Data.';
-    const lacking = { fewServices: true, unserved: { lacking: 39, total: 73 } };
+    const lacking = { fewServices: true, unserved: { lacking: 39, total: 73, empty: 0 } };
     const leftover: NextStep = { firstHome: false, what: 'road', types: ['commercial'], partly: true, at: { x: 1, y: 2 } };
 
     it('are too many from 10 and a fifth of all on, and until 8 or 15%', () => {
@@ -202,7 +248,7 @@ describe('milestoneStatus', () => {
       }
       expect(status(100, 1, lacking).advice).toBe('Zone more blocks, and give them all four services.');
       expect(status(100, 2, { ...lacking, fewServices: false }).advice).toBe('Zone more blocks, and give them all four services.');
-      expect(status(100, 5, { ...lacking, unserved: { lacking: 1001, total: 1300 } }).advice).toBe('1,001 of 1,300 buildings lack a service: see Services in Data.');
+      expect(status(100, 5, { ...lacking, unserved: { lacking: 1001, total: 1300, empty: 0 } }).advice).toBe('1,001 of 1,300 buildings lack a service: see Services in Data.');
     });
 
     it('wait for a notice, a missing building, unhappiness, a high tax, and a whole zone that cannot fill', () => {
@@ -241,7 +287,7 @@ describe('milestoneStatus', () => {
       expect(over({ laborWarning: 'jobs' })).toMatchObject({ notice: { text: 'jobs' }, advice: null, parkAt: undefined });
       expect(over({ slowed: true })).toMatchObject({ advice: expect.stringMatching(/^Unhappy: land value/), parkAt: undefined });
       expect(over({ taxRate: 'high', nextTaxRate: 'high' }).advice).toMatch(/^High tax/);
-      expect(over({ fewServices: true, unserved: { lacking: 39, total: 73 } }).advice).toMatch(/lack a service/);
+      expect(over({ fewServices: true, unserved: { lacking: 39, total: 73, empty: 0 } }).advice).toMatch(/lack a service/);
       expect(over({ nextStep: leftover })).toMatchObject({ advice: 'Some Commercial land needs a road beside it.', place: leftover.at, parkAt: undefined });
       expect(over({ wanted: ['residential'] })).toMatchObject({ advice: 'Shops and industry need workers: zone homes by a road near services.', parkAt: undefined });
     });
@@ -302,6 +348,15 @@ describe('milestoneStatus', () => {
       const unhappy = (rest: Partial<MilestoneInput>) => status(8000, METROPOLIS, { centralStations: 5, landmarks: [], happiness: 0.6, ...rest }).needs;
       expect(unhappy({ money: 0 })).toMatch(/: add jobs and parks\.$/);
       expect(unhappy({})).toMatch(/: cut taxes or add parks\.$/);
+    });
+
+    it('are no wish of a Megacity under a red notice, but the next tier still names them', () => {
+      const wish = { landmarks: [], landmarkProgress: EARNED };
+      for (const bad of [{ budgetWarning: 'money' }, { missingForGrowth: ['school'] }, { power: { need: 900, supply: 400 } }] as const) {
+        expect(megacity({ ...wish, ...bad })).toMatchObject({ notice: { tone: 'bad' }, needs: null, advice: null });
+        expect(metropolis({ ...wish, ...bad }).needs).toMatch(/^Megacity needs a landmark/);
+      }
+      expect(megacity({ ...wish, laborWarning: 'jobs' })).toMatchObject({ notice: { tone: 'warn' }, needs: 'You can build the Garden or Sky Tower now.' });
     });
 
     it('are all that a Megacity is asked to save for, always with advice below, also when one can be built', () => {

@@ -335,7 +335,7 @@ function milestoneFields(world: World | null): Pick<TickUpdate, 'happinessParts'
     monthlyFees: monthlyFares + monthlyVisitorIncome,
     nextSteps: world ? nextStepsNow(world) : [],
     littleLand: world !== null && littleLandNow(world),
-    unserved: world ? unserved(world) : { lacking: 0, total: 0 },
+    unserved: world ? unserved(world) : { lacking: 0, total: 0, empty: 0 },
     landHeld: world && milestone >= CITY ? landHeldNow(world) : NONE_HELD,
   };
 }
