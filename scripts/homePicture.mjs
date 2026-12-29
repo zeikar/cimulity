@@ -6,7 +6,7 @@
  *
  * Needs Node 22 or later (for WebSocket), Google Chrome (or CHROME=<path>) and ImageMagick with AVIF. The city is laid out
  * here, not played, so a change of the balance cannot spoil the picture. It opens in a fresh browser profile, so no saved
- * city is touched. The pictures have to be taken in the first minute after the city opens: until then the weather is fair.
+ * city is touched. The pictures have to be taken in the first minute of play: until then the weather is fair.
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -20,6 +20,10 @@ const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/M
 const SIZE = { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false };
 /** The tile in the middle. */
 const CAMERA = { x: 30.25, y: 27.75 };
+/** Of play, until the cars have spread over the streets. */
+const PLAYED = 11;
+/** Minutes for that on the slowest machine. */
+const PATIENCE = 10;
 const PICTURES = [
   { file: 'city.avif', crop: '2200x1800+680+0', width: 2200, quality: 42 },
   // Downtown alone, for the band above the title on a phone, from the top of the view, where the tallest tower ends.
@@ -155,7 +159,7 @@ function scene() {
 }
 
 /** Runs in the page. */
-async function build({ spec, structures }, camera) {
+async function build({ spec, structures }, camera, seconds) {
   const { world, dev, pixiApp } = window.__cimulity;
   pixiApp.getYear().choose('summer', true); // A new city opens in spring,
   pixiApp.getClock().choose('day', true); // and in the light of the morning, which changes.
@@ -174,7 +178,9 @@ async function build({ spec, structures }, camera) {
   const style = document.createElement('style');
   style.textContent = 'body * { visibility: hidden !important } canvas { visibility: visible !important } nextjs-portal { display: none !important }';
   document.head.append(style);
-  await new Promise((done) => setTimeout(done, 12000)); // Until the cars have spread over the streets.
+  // By the clock that cars and smoke move by: of a second, a slow machine plays only a part.
+  const from = pixiApp.lifeRenderer.clock;
+  while (!(pixiApp.lifeRenderer.clock - from >= seconds)) await new Promise((done) => setTimeout(done, 100));
 }
 
 const [url] = process.argv.slice(2);
@@ -224,7 +230,10 @@ try {
     if (tries > 200) throw new Error('The game did not start. Is this a development server?');
     await new Promise((done) => setTimeout(done, 250));
   }
-  await run(build, scene(), CAMERA);
+  // The page may hang, so it cannot give up by itself.
+  await Promise.race([run(build, scene(), CAMERA, PLAYED), new Promise((_, fail) => {
+    setTimeout(() => fail(new Error(`The city did not play ${PLAYED} seconds in ${PATIENCE} minutes.`)), PATIENCE * 60_000).unref();
+  })]);
   const { data } = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(drawn, Buffer.from(data, 'base64'));
   socket.close();
