@@ -74,4 +74,10 @@ export const BUILDING_NAMES: Record<BuildingName, string> = {
   sawmill: 'Sawmill',
   grain_mill: 'Grain mill',
   assembly_plant: 'Assembly plant',
+  turret: 'House with a tower',
+  timber: 'Half-timbered house',
+  boat: 'House with a boat',
+  winterGarden: 'House with a winter garden',
+  ivy: 'House in ivy',
+  bakery: 'Bakery',
 };

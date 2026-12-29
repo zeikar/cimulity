@@ -6,7 +6,7 @@ import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
 import { SIGHTS, buildingNameAt, sightTiles, sightsOf, towerSight, type Sight } from './sights';
 import { towerForms } from './towerForms';
-import { FACTORIES, FORMS, GARDEN_TOWER, QUARTERS, drawZoneBuilding, tradeAt, zoneLookOf } from './visuals/polygon/zoneBuildings';
+import { FACTORIES, FORMS, GARDEN_TOWER, QUARTERS, charmAt, drawZoneBuilding, tradeAt, zoneLookOf } from './visuals/polygon/zoneBuildings';
 import { KETTLE, LOG, SOLAR, WHEAT } from './visuals/style/buildingColors';
 
 const SIZE = 48;
@@ -75,7 +75,16 @@ describe('buildingNameAt', () => {
     }
   });
 
-  it('names no ordinary shop, no home, no abandoned factory and no empty tile', () => {
+  it('names a small house by what it has of its own, from level 3 on until it is a block of flats', () => {
+    const type = 'residential';
+    for (const charm of ['turret', 'timber', 'boat', 'winterGarden', 'ivy', 'bakery'] as const) {
+      const rect = { ...cells({ x: 0, y: 0, w: SIZE, h: SIZE }).find(({ x, y }) => charmAt(x, y) === charm)!, w: 1, h: 1 };
+      expect([1, 2, 3, 4, 5].map((level) => nameOf({ type, level }, rect))).toEqual([undefined, undefined, charm, charm, undefined]);
+      expect(nameOf({ type, level: 4, abandoned: true }, rect)).toBeUndefined();
+    }
+  });
+
+  it('names no ordinary shop, no ordinary home, no abandoned factory and no empty tile', () => {
     const plain = cells({ x: 0, y: 0, w: SIZE, h: SIZE }).find(({ x, y }) => tradeAt(x, y) === undefined)!;
     expect(nameOf({ level: 4 }, { ...plain, w: 1, h: 1 })).toBeUndefined();
     for (const density of [0, 1, 2] as const) expect(nameOf({ type: 'residential', density }, { ...at, w: 2, h: 2 })).toBeUndefined();

@@ -9,7 +9,7 @@ import { turnOf } from './cityView';
 import { parksOf } from './structureLook';
 import { towerForms } from './towerForms';
 import { parkKey } from './visuals/polygon/parkPlan';
-import { FACTORIES, FACTORY_LEVEL, FORMS, GARDEN_TOWER, SIGNATURE, TWINS, zoneLookOf, type ZoneLook } from './visuals/polygon/zoneBuildings';
+import { FACTORIES, FACTORY_LEVEL, FORMS, GARDEN_TOWER, SIGNATURE, TWINS, zoneLookOf, type Charm, type ZoneLook } from './visuals/polygon/zoneBuildings';
 
 /** Of each quarter, in the order of the quarters. */
 export const SIGNATURE_TOWERS = ['gables', 'terraces', 'jar', 'liner'] as const;
@@ -24,7 +24,7 @@ export const SIGHTS = [
 export type Sight = (typeof SIGHTS)[number];
 
 /** What one can call a building by its look. Some are too common to be a sight. */
-export type BuildingName = Sight | 'market' | (typeof FACTORIES)[number];
+export type BuildingName = Sight | 'market' | (typeof FACTORIES)[number] | Charm;
 
 /** A department store before this level is a market hall. */
 export const STORE_LEVEL = 4;
@@ -41,6 +41,7 @@ function nameOf(world: World, building: Building, form: number | undefined): Bui
   const look = zoneLookOf({ ...building, turn: turnOf(world), form });
   if (isSkyscraper(look)) return towerSight(look);
   if (look.type === 'industrial') return look.level >= FACTORY_LEVEL ? FACTORIES[look.form] : undefined;
+  if (look.charm) return look.charm;
   return look.trade === 'store' && look.density === 0 && look.level < STORE_LEVEL ? 'market' : look.trade;
 }
 
