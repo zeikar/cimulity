@@ -1,4 +1,4 @@
-/** Towers one can see through, because they hide the tile that a tool is about to change. Pure but for the function that sets the opacity. */
+/** Towers one can see through, because they hide the tile that a tool is about to change, or a sight that is shown. Pure but for the function that sets the opacity. */
 
 import { TileType } from '../core/Tile';
 import { surfaceOf, type CityView } from './cityView';
@@ -34,8 +34,8 @@ export class SeeThrough {
   }
 
   /**
-   * `points`: what of the tile in hand must be seen, such as the middle of its ground; none without a tool. `own`: the tile
-   * that stands for the building on it, which stays solid. True if one sees through others than before.
+   * `points`: what of the tile in hand or of the sight must be seen, such as the middle of its ground; none without either.
+   * `own`: the tile that stands for the building on it, which stays solid. True if one sees through others than before.
    */
   render(targets: () => Iterable<FadeTarget>, points: readonly ScreenCoord[], own: TileCoord | null): boolean {
     if (points.length === 0 && this.faded.size === 0) return false;

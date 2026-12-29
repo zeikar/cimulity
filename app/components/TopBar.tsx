@@ -47,8 +47,8 @@ export interface TopBarProps {
   paused: boolean;
   speedMultiplier: Speed;
   muted: boolean;
-  /** The panel that is showing; tile info has no button here. */
-  panel: 'tile' | 'data' | 'stats' | null;
+  /** The panel that is showing; tile info and the sights have no button here. */
+  panel: 'tile' | 'data' | 'stats' | 'sights' | null;
   dataView: DataView;
   onPauseToggle: () => void;
   onSpeedChange: (speed: Speed) => void;

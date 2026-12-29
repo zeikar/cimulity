@@ -1,4 +1,4 @@
-/** How the map is looked at: a turn to either side, all buildings low, and the time of day. Once it is turned, a small map joins the buttons and leads back. */
+/** How the map is looked at: a turn to either side, all buildings low, the time of day, and the page of sights. Once it is turned, a small map joins the buttons and leads back. */
 
 import { useEffect, useState } from 'react';
 import type { Phase } from '@/game/render/dayClock';
@@ -34,14 +34,17 @@ export interface ViewButtonsProps {
   phase: Phase;
   /** A data view is on, which is drawn by day. */
   byDay: boolean;
+  /** The page of sights is open. */
+  sights: boolean;
   /** By quarters, clockwise on the screen. */
   onTurn: (quarters: number) => void;
   onTurnBack: () => void;
   onLowToggle: () => void;
   onDaytimeNext: () => void;
+  onSights: () => void;
 }
 
-export function ViewButtons({ besidePanel, direction, low, always, daytime, phase, byDay, onTurn, onTurnBack, onLowToggle, onDaytimeNext }: ViewButtonsProps) {
+export function ViewButtons({ besidePanel, direction, low, always, daytime, phase, byDay, sights, onTurn, onTurnBack, onLowToggle, onDaytimeNext, onSights }: ViewButtonsProps) {
   const [cx, cy] = FIRST_CORNER[direction];
   const pressed = low || always;
   const says = DAYTIME_LABELS[daytime];
@@ -87,6 +90,7 @@ export function ViewButtons({ besidePanel, direction, low, always, daytime, phas
       <button className={SQUARE} title="Turn the map right (> key)" aria-label="Turn the map right" aria-keyshortcuts="." onClick={() => onTurn(1)}><Glyph name="turnRight" className="size-6" /></button>
       <button className={`${SQUARE} ${pressed ? ON : ''}`} title={always ? VIEW_IS_LOW : 'Low buildings (X)'} aria-label="Low buildings" aria-keyshortcuts="X" aria-pressed={pressed} aria-disabled={always} onClick={always ? () => setLabel({ text: VIEW_IS_LOW }) : onLowToggle}><Glyph name="low" className="size-6" /></button>
       <button className={`${SQUARE} ${daytime !== 'passes' && !byDay ? ON : ''}`} title={byDay ? VIEW_IS_BY_DAY : `${says} (Z)`} aria-label={`Time of day: ${says}`} aria-keyshortcuts="Z" aria-disabled={byDay} onClick={byDay ? () => setLabel({ text: VIEW_IS_BY_DAY }) : onDaytimeNext}><Glyph name={shown === 'day' ? 'sun' : shown === 'night' ? 'moon' : 'lowSun'} className="size-6" /></button>
+      <button className={`${SQUARE} ${sights ? ON : ''}`} title="Sights: what there is to see" aria-label="Sights" aria-expanded={sights} onClick={onSights}><Glyph name="sights" className="size-6" /></button>
     </div>
   );
 }

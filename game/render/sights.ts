@@ -1,0 +1,66 @@
+/** What of a city is a sight, and where one of each stands. Nothing of it is kept: it follows from the city as it is now. Pure. */
+
+import { bridgeSpans } from '../core/bridgeSpans';
+import { isSkyscraper } from '../core/Building';
+import { structureFootprintSize } from '../core/StructureMap';
+import type { World } from '../core/World';
+import type { TileCoord } from '../types/coordinates';
+import { parksOf } from './structureLook';
+import { towerForms } from './towerForms';
+import { parkKey } from './visuals/polygon/parkPlan';
+import { FORMS, GARDEN_TOWER, SIGNATURE, TWINS, zoneLookOf, type ZoneLook } from './visuals/polygon/zoneBuildings';
+
+/** Of each quarter, in the order of the quarters. */
+export const SIGNATURE_TOWERS = ['gables', 'terraces', 'jar', 'liner'] as const;
+/** In the order of their forms, which begin at `FORMS`: see skyscrapersLarge.ts. */
+export const LARGE_TOWERS = ['pagoda', 'crown', 'cylinders', 'twist', 'boxes', 'hole', 'bud'] as const;
+const PLACED = ['harbour', 'ferry_terminal', 'airport', 'botanical_garden', 'sky_tower', 'fusion_plant'] as const;
+export const SIGHTS = [
+  'cinema', 'hotel', 'store', 'bank', 'fair', 'lake',
+  'truss', 'cable-stayed', 'suspension', ...PLACED,
+  ...SIGNATURE_TOWERS, ...LARGE_TOWERS, 'twins', 'garden_tower',
+] as const;
+export type Sight = (typeof SIGHTS)[number];
+
+/** A department store before this level is a market hall. */
+export const STORE_LEVEL = 4;
+
+export function towerSight({ form, quarter }: Pick<ZoneLook, 'form' | 'quarter'>): Sight | undefined {
+  if (form === TWINS) return 'twins';
+  if (form === GARDEN_TOWER) return 'garden_tower';
+  return form === SIGNATURE ? SIGNATURE_TOWERS[quarter] : LARGE_TOWERS[form - FORMS];
+}
+
+/** The place of the first of each that the city has. */
+export function sightsOf(world: World): ReadonlyMap<Sight, TileCoord> {
+  const found = new Map<Sight, TileCoord>();
+  const add = (sight: Sight | undefined, tile: TileCoord): void => { if (sight && !found.has(sight)) found.set(sight, tile); };
+
+  const forms = towerForms(world);
+  for (const building of world.getMap().getBuildings().iterBuildings()) {
+    // Boarded up, it is nothing to see.
+    if (building.abandoned) continue;
+    const { x, y } = building.structureRect;
+    const look = zoneLookOf({ ...building, form: forms.get(building.id) });
+    if (isSkyscraper(building)) add(towerSight(look), { x, y });
+    else if (look.trade !== 'store' || building.density > 0 || building.level >= STORE_LEVEL) add(look.trade, { x, y });
+  }
+  for (const { type, anchor } of world.getStructureMap().iterStructures()) {
+    const { w, h } = structureFootprintSize(type);
+    add(PLACED.find((placed) => placed === type), { x: anchor.x + (w >> 1), y: anchor.y + (h >> 1) });
+  }
+  for (const { x, y, look, part } of parksOf(world).values()) {
+    if (part?.size === 3 && part.x === 1 && part.y === 1) add('lake', { x, y });
+    if (part && look === 'fair') add('fair', { x, y });
+  }
+  for (const { kind, tiles } of bridgeSpans(world)) add(kind, tiles[tiles.length >> 1]);
+  return found;
+}
+
+/** All ground of the sight that stands on `tile`: a park scene and a bridge are larger than what was placed there. */
+export function sightTiles(world: World, tile: TileCoord): ReadonlyArray<TileCoord> {
+  const part = parksOf(world).get(parkKey(tile.x, tile.y))?.part;
+  if (part) return Array.from({ length: part.size ** 2 }, (_, i) => ({ x: tile.x - part.x + (i % part.size), y: tile.y - part.y + Math.floor(i / part.size) }));
+  const owner = world.getMap().getBuildings().getBuildingAt(tile.x, tile.y) ?? world.getStructureMap().getStructureAt(tile.x, tile.y);
+  return owner?.footprint ?? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === tile.x && y === tile.y))?.tiles ?? [tile];
+}

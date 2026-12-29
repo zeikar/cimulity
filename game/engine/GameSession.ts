@@ -15,6 +15,8 @@ import { DAYTIME, SEASON, type Daytime, type SeasonChoice } from '../storedChoic
 import { DayClock, START_HOUR, type Phase } from '../render/dayClock';
 import { SeasonClock } from '../render/seasonClock';
 import { feastFor } from '../render/life/feast';
+import { sightTiles } from '../render/sights';
+import { drawLandmark } from '../render/visuals/polygon/landmarks';
 import { topRange } from '../render/visuals/polygon/zoneLooks';
 import { SoundPlayer } from '../audio/SoundPlayer';
 import type { SoundName } from '../audio/sounds';
@@ -603,23 +605,40 @@ export class GameSession {
   showTile(tile: TileCoord, to: TileCoord | null = null): void {
     const building = to === null ? this.world?.getMap().getBuildings().getBuildingAt(tile.x, tile.y) : null;
     const tower = building != null && isSkyscraper(building);
-    if (tower) {
-      // Its foot in the middle would leave its top behind the goal card of a phone.
-      const { x, y, w, h } = building.structureRect;
-      this.pixiApp?.showPlace({ x, y }, { x: x + w - 1, y: y + h - 1 }, topRange({ ...building, w, h })[1]);
-    } else if (to) this.pixiApp?.showGap(tile, to);
-    else this.pixiApp?.showPlace(tile, tile);
     // The mark lies on the ground, but above everything built: for a tower behind other buildings it would seem to mean the one in front.
-    this.pixiApp?.setSelectedTile(tower ? tile : this.selected);
-    this.pixiApp?.getSelectionRenderer()?.setMarked(tower ? [] : to === null ? this.footprintAt(tile) ?? [tile] : to.x === tile.x && to.y === tile.y ? [tile] : [tile, to]);
+    if (tower) return this.showSight(tile);
+    this.endShow();
+    if (to) this.pixiApp?.showGap(tile, to);
+    else this.pixiApp?.showPlace(tile, tile);
+    this.pixiApp?.getSelectionRenderer()?.setMarked(to === null ? this.footprintAt(tile) ?? [tile] : to.x === tile.x && to.y === tile.y ? [tile] : [tile, to]);
     // Chosen by keyboard, the pointer can rest on the map.
     this.pointerHandler?.followMap();
   }
 
-  /** Do what the tool in hand does, for a click (`start` equals `end`) or a drag that ended at `screen`. True if it changed the city and the next plan has to wait for another tile. */
-  private act(start: TileCoord, end: TileCoord, screen: ScreenCoord, execute: (tool: Tool) => ToolResult): boolean {
+  /** Move the map to what stands on `tile`, with a line round it and no tower hiding it until the next click on the map. A park or a bridge has no such line, and fills the middle anyway. */
+  showSight(tile: TileCoord): void {
+    this.endShow();
+    const building = this.world?.getMap().getBuildings().getBuildingAt(tile.x, tile.y);
+    const structure = this.world?.getStructureMap().getStructureAt(tile.x, tile.y);
+    const { x, y, w, h } = building?.structureRect ?? { ...tile, w: 1, h: 1 };
+    // The foot of a tower in the middle would leave its top behind the goal card of a phone.
+    const top = building ? topRange({ ...building, w, h })[1] : structure?.type === 'sky_tower' ? drawLandmark('sky_tower').top : 0;
+    this.pixiApp?.showPlace({ x, y }, { x: x + w - 1, y: y + h - 1 }, top);
+    if (building || (structure && structure.type !== 'park')) this.pixiApp?.setSelectedTile(tile);
+    if (this.world) this.pixiApp?.setSightTiles(sightTiles(this.world, tile));
+    this.pointerHandler?.followMap();
+  }
+
+  /** Take back the marks of the last place shown. */
+  private endShow(): void {
     this.pixiApp?.getSelectionRenderer()?.setMarked([]);
     this.pixiApp?.setSelectedTile(this.selected);
+    this.pixiApp?.setSightTiles([]);
+  }
+
+  /** Do what the tool in hand does, for a click (`start` equals `end`) or a drag that ended at `screen`. True if it changed the city and the next plan has to wait for another tile. */
+  private act(start: TileCoord, end: TileCoord, screen: ScreenCoord, execute: (tool: Tool) => ToolResult): boolean {
+    this.endShow();
     const tool = this.toolManager.getCurrentTool();
     if (tool === Tool.SELECT) return false;
     const plan = planAction(tool, start, end, this.world!);
@@ -778,7 +797,7 @@ export class GameSession {
     // Step 6: clear selected/hover and the footprint.
     this.clearPlan();
     this.setSelectedTile(null);
-    this.pixiApp?.getSelectionRenderer()?.setMarked([]);
+    this.endShow();
     this.pixiApp?.setHoverTile(null);
     // Step 7: mark renderer dirty.
     this.pixiApp?.getTileRenderer()?.markDirty();
@@ -935,7 +954,8 @@ export class GameSession {
       onCameraUpdate: (x, y, zoom) => this.callbacks.onCameraUpdate(x, y, zoom),
       gameSpeed: () => (this.gameLoop === null || this.gameLoop.isPaused() ? 0 : this.gameLoop.getSpeedMultiplier()),
       onSeeThrough: () => {
-        if (!this.isPointing()) return;
+        // With Select, towers fade for a sight.
+        if (!this.isPointing() && this.toolManager.getCurrentTool() !== Tool.SELECT) return;
         this.pointerHandler?.refreshHover();
         this.pointerHandler?.refreshPress();
       },

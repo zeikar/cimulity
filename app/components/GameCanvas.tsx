@@ -80,6 +80,8 @@ export interface GameCanvasProps {
   commandSeasonRef?: React.RefObject<((season: SeasonChoice) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that moves the map to a tile after mount. */
   commandShowRef?: React.RefObject<((tile: TileCoord, to: TileCoord | null) => void) | null>;
+  /** The same for a sight. */
+  commandSightRef?: React.RefObject<((tile: TileCoord) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that chooses the tax rate after mount. */
   commandTaxRef?: React.RefObject<((rate: TaxRate) => void) | null>;
   /** Page-supplied ref; GameCanvas populates with a commander that takes the picture for the home screen after mount. */
@@ -126,6 +128,7 @@ export function GameCanvas({
   commandDaytimeRef,
   commandSeasonRef,
   commandShowRef,
+  commandSightRef,
   commandTaxRef,
   commandPictureRef,
   onCommandsReady,
@@ -290,6 +293,9 @@ export function GameCanvas({
     if (commandShowRef) {
       commandShowRef.current = (tile, to) => sessionRef.current?.showTile(tile, to);
     }
+    if (commandSightRef) {
+      commandSightRef.current = (tile) => sessionRef.current?.showSight(tile);
+    }
     if (commandTaxRef) {
       commandTaxRef.current = (rate) => sessionRef.current?.chooseTaxRate(rate);
     }
@@ -321,12 +327,13 @@ export function GameCanvas({
       if (commandDaytimeRef) commandDaytimeRef.current = null;
       if (commandSeasonRef) commandSeasonRef.current = null;
       if (commandShowRef) commandShowRef.current = null;
+      if (commandSightRef) commandSightRef.current = null;
       if (commandTaxRef) commandTaxRef.current = null;
       if (commandPictureRef) commandPictureRef.current = null;
       session.dispose();
       sessionRef.current = null;
     };
-  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandDaytimeRef, commandSeasonRef, commandShowRef, commandTaxRef, commandPictureRef, onCommandsReady]);
+  }, [commandSpeedRef, commandPauseRef, commandMuteRef, commandTurnRef, commandTurnBackRef, commandLowRef, commandDaytimeRef, commandSeasonRef, commandShowRef, commandSightRef, commandTaxRef, commandPictureRef, onCommandsReady]);
 
   return (
     <div

@@ -12,6 +12,7 @@ import { GoalCard } from './GoalCard';
 import { TileInfoPanel } from './TileInfoPanel';
 import { DataViewPanel } from './DataViewPanel';
 import { StatsPanel } from './StatsPanel';
+import { SightsPanel } from './SightsPanel';
 import { DebugPanel } from './DebugPanel';
 import { Toolbar } from './Toolbar';
 import { ToolStrip } from './ToolStrip';
@@ -52,8 +53,9 @@ const RIGHT_PANEL_ZONE = 300;
 /** How long the toolbar points out a new tool. */
 const FRESH_MS = 10_000;
 
-/** How long messages leave the map free after `Show` on a phone. */
+/** How long messages leave the map free after `Show` or a sight on a phone. */
 const CLEAR_MS = 10_000;
+const isPhone = () => window.matchMedia('(width < 40rem)').matches;
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 const paperIn = (light: number): string => hex(times(PAPER, light));
@@ -61,9 +63,9 @@ const paperIn = (light: number): string => hex(times(PAPER, light));
 export function CityScreen({ onMenu }: { onMenu: () => void }) {
   // Minimal React state: only UI display values
   const [selectedTile, setSelectedTile] = useState<TileCoord | null>(null);
-  /** Tile info, shown on top of Data or Stats. `right` and `low` say where the click was, so that its panel opens away from it. */
+  /** Tile info, shown on top of Data, Stats or Sights. `right` and `low` say where the click was, so that its panel opens away from it. */
   const [inspect, setInspect] = useState<{ info: TileInfo; right: boolean; low: boolean } | null>(null);
-  const [panel, setPanel] = useState<'data' | 'stats' | null>(null);
+  const [panel, setPanel] = useState<'data' | 'stats' | 'sights' | null>(null);
   const middleRef = useRef<HTMLDivElement>(null);
   const [fps, setFps] = useState<number>(0);
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
@@ -113,6 +115,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
   const daytimeCommandRef = useRef<(() => void) | null>(null);
   const seasonCommandRef = useRef<((season: SeasonChoice) => void) | null>(null);
   const showCommandRef = useRef<((tile: TileCoord, to: TileCoord | null) => void) | null>(null);
+  const sightCommandRef = useRef<((tile: TileCoord) => void) | null>(null);
   const taxCommandRef = useRef<((rate: TaxRate) => void) | null>(null);
   const pictureCommandRef = useRef<(() => void) | null>(null);
   /**
@@ -160,14 +163,14 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
     setInspect({ info, right: screen.x > middle.right - RIGHT_PANEL_ZONE, low: screen.y > middle.top + middle.height / 2 });
   }, []);
 
-  /** Closing tile info brings back the Data or Stats panel under it. */
+  /** Closing tile info brings back the panel under it. */
   const closePanel = () => {
     if (inspect) setInspect(null);
     else setPanel(null);
   };
 
   const showing = inspect ? 'tile' : panel;
-  const handlePanelButton = (which: 'data' | 'stats') => {
+  const handlePanelButton = (which: 'data' | 'stats' | 'sights') => {
     setInspect(null);
     setPanel(showing === which ? null : which);
   };
@@ -267,12 +270,18 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
 
   const handleShow = (tile: TileCoord, to: TileCoord | null) => {
     // On a phone a message reaches down to the middle of the map, where the place then is.
-    if (window.matchMedia('(width < 40rem)').matches) {
+    if (isPhone()) {
       // While messages are held back, none shows, and the next would go unread.
       if (!clearFor) dismissMessage();
       setClearFor({ ...tile });
     }
     showCommandRef.current?.(tile, to);
+  };
+  const handleSight = (tile: TileCoord) => {
+    setPanel(null);
+    // Messages wait here too, but none is over: this was not the button under one.
+    if (isPhone()) setClearFor({ ...tile });
+    sightCommandRef.current?.(tile);
   };
   useReadingTime(clearFor, CLEAR_MS, paused, () => setClearFor(null));
 
@@ -335,6 +344,7 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
         commandDaytimeRef={daytimeCommandRef}
         commandSeasonRef={seasonCommandRef}
         commandShowRef={showCommandRef}
+        commandSightRef={sightCommandRef}
         commandTaxRef={taxCommandRef}
         commandPictureRef={pictureCommandRef}
         onCommandsReady={handleCommandsReady}
@@ -382,10 +392,12 @@ export function CityScreen({ onMenu }: { onMenu: () => void }) {
             {inspect?.low && tileInfo}
           </div>
           {/* Before a sheet at the bottom, which pushes them up. */}
-          <ViewButtons besidePanel={besidePanel} direction={direction} low={low} always={LOW_VIEWS.has(shown)} daytime={daytime} phase={phase} byDay={shown !== 'none'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} />
+          <ViewButtons besidePanel={besidePanel} direction={direction} low={low} always={LOW_VIEWS.has(shown)} daytime={daytime} phase={phase} byDay={shown !== 'none'} sights={showing === 'sights'} onTurn={handleTurn} onTurnBack={handleTurnBack} onLowToggle={handleLow} onDaytimeNext={handleDaytime} onSights={() => handlePanelButton('sights')} />
           {!inspect?.low && tileInfo}
           {showing === 'data' && <DataViewPanel active={shown} milestone={sim.milestone} season={season} onSelect={handleDataView} onSeason={handleSeason} className={`${size} ${bottom} ${right}`} onClose={closePanel} />}
           {showing === 'stats' && <StatsPanel sim={sim} budget={budget} labor={labor} migration={migration} samples={statsSamples} className={`${size} ${bottom} ${right}`} onTax={handleTax} onClose={closePanel} />}
+          {/* Wide enough for three pictures side by side, over the free middle column too. */}
+          {showing === 'sights' && <SightsPanel world={getWorld()} className={`${bottom} sm:col-span-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:max-h-[calc(100%-64px)] sm:w-[384px] sm:max-w-full sm:self-start sm:justify-self-end low-beside:col-span-1 low-beside:col-start-3 low-beside:max-h-full`} onShow={handleSight} onClose={closePanel} />}
           {IS_DEV && (
             <DebugPanel
               selectedTile={selectedTile}

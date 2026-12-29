@@ -149,6 +149,7 @@ export class PixiApp {
   private hoverTile: TileCoord | null = null;
   private selectedTile: TileCoord | null = null;
   private toolTile: TileCoord | null = null;
+  private sightTiles: ReadonlyArray<TileCoord> = [];
   private marksStops = false;
   /** Where people can change to a bus. */
   private places: { key: string; at: readonly Rect[] } = { key: '', at: NO_PLACES };
@@ -805,8 +806,8 @@ export class PixiApp {
     if (this.oldPicture) return null;
     this.pointedAt = point;
     const buildings = this.pickTargets();
-    // With a tool, what one sees through one also points through. Select, which fades nothing, may come a frame before the towers are solid again.
-    const solid = this.toolTile === null ? buildings : buildings.filter((target) => !this.seeThrough.isFaded(target));
+    // What one sees through one also points through. Select, which fades nothing but for a sight, may come a frame before the towers are solid again.
+    const solid = this.tilesToSee().length === 0 ? buildings : buildings.filter((target) => !this.seeThrough.isFaded(target));
     const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => [...stops.pickTargets(this.city)])]);
     if (tile === null) return null;
     // One tile stands for a building from every side: its first one in core.
@@ -844,11 +845,21 @@ export class PixiApp {
     this.toolTile = tile;
   }
 
+  /** The ground of a sight that is shown, none when empty: towers in front of it let one see through too, unless a tool is at work somewhere. */
+  setSightTiles(tiles: ReadonlyArray<TileCoord>): void {
+    this.sightTiles = tiles;
+  }
+
+  private tilesToSee(): ReadonlyArray<TileCoord> {
+    return this.toolTile ? [this.toolTile] : this.sightTiles;
+  }
+
   /** True if one sees through others than in the last frame. */
-  private renderSeeThrough(toolTile = this.toolTile): boolean {
-    const tile = toolTile && this.turn.tile(toolTile);
-    const points = tile ? pointsToSee(tile, this.pointedAt, this.city) : [];
-    const own = tile && (this.city.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
+  private renderSeeThrough(toSee = this.tilesToSee()): boolean {
+    const tiles = toSee.map((tile) => this.turn.tile(tile));
+    const points = tiles.flatMap((each) => pointsToSee(each, this.pointedAt, this.city));
+    const tile = tiles.at(0);
+    const own = tile === undefined ? null : (this.city.getMap().getBuildings().getBuildingAt(tile.x, tile.y)?.structureRect
       ?? this.city.getStructureMap().getStructureAt(tile.x, tile.y)?.anchor ?? null);
     return this.seeThrough.render(() => this.pickTargets(), points, own);
   }
@@ -1049,7 +1060,7 @@ export class PixiApp {
     this.hoverOutline?.render(null, 1);
     this.selectedOutline?.render(null, 1);
     // The towers in front of the tool are faded.
-    this.renderSeeThrough(null);
+    this.renderSeeThrough([]);
     gridContainer.visible = selectionContainer.visible = false;
     // Drawn and copied at once: the browser empties the canvas as soon as it has shown it.
     app.render();
