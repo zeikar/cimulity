@@ -88,7 +88,7 @@ export interface DevApi {
      * Water is derived from elevation — no flat canvas contains water by default.
      */
     resetFlat(): void;
-    /** The feast for a new tier, for a number of people or for the last one: balloons by day, fireworks from dusk to dawn. */
+    /** The feast for a new tier, for a number of people, for the last one or for the new year: balloons by day, fireworks from dusk to dawn. */
     feast(kind?: Feast): void;
   };
 }

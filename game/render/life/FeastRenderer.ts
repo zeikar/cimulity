@@ -28,6 +28,11 @@ export class FeastRenderer {
     parent.addChild(this.layers.balloon.mesh, this.layers.rocket.mesh);
   }
 
+  /** Seconds of play since the last feast began, or since the city was opened. */
+  get rested(): number {
+    return this.clock - (this.feast?.began ?? 0);
+  }
+
   /** Takes the place of the one that runs, unless that would last longer. */
   start(world: World, kind: Feast): void {
     if (this.feast && this.feast.began + FEAST_SECONDS[this.feast.kind] > this.clock + FEAST_SECONDS[kind]) return;

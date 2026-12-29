@@ -1,22 +1,34 @@
 /**
- * A feast over the city for a new tier or a great number of people: balloons rise from its streets by day, and rockets burst above
+ * A feast over the city for a new tier, a great number of people or the new year: balloons rise from its streets by day, and rockets burst above
  * it from dusk to dawn. Where each one is follows from its number and its age. Pure.
  */
 
-import { peopleToAimFor } from '../../core/milestones';
+import { TOWN, peopleToAimFor } from '../../core/milestones';
 import { TileType } from '../../core/Tile';
-import type { World } from '../../core/World';
+import { DAYS_PER_MONTH, MONTHS_PER_YEAR, type World } from '../../core/World';
 import type { ScreenCoord, TileCoord } from '../../types/coordinates';
 import { hash01 } from '../visuals/polygon/buildingKit';
 import { WHITE } from '../visuals/style/sharedColors';
 import { DARK_INK, ink, inShade } from '../visuals/style/tone';
 import { clamp01, type QuadWriter } from './quadWriter';
 
-export type Feast = 'tier' | 'people' | 'last';
-export const FEAST_SECONDS: Record<Feast, number> = { tier: 12, people: 20, last: 40 };
+export type Feast = 'tier' | 'people' | 'last' | 'year';
+export const FEAST_SECONDS: Record<Feast, number> = { tier: 12, people: 20, last: 40, year: 12 };
 
 export const feastFor = (people: number | null, largeMap: boolean): Feast =>
   people === null ? 'tier' : people === peopleToAimFor(largeMap).at(-1) ? 'last' : 'people';
+
+/**
+ * Seconds of play from any feast, or from the opening of the city, to one for the new year. A year takes 360, 180 or 120 at the three
+ * speeds: so every year has its feast at the first two, and every second one at the last. Well below 180, because the clock of the
+ * frames falls behind that of the city when frames are slow or the map is turned.
+ */
+export const REST = 150;
+const yearOf = (day: number): number => Math.floor(day / (DAYS_PER_MONTH * MONTHS_PER_YEAR));
+
+/** `before` and `now`: days of the city. `rested`: seconds of play since the last feast, or since the city was opened. */
+export const isNewYearFeast = (before: number, now: number, milestone: number, rested: number): boolean =>
+  yearOf(now) > yearOf(before) && milestone >= TOWN && rested >= REST;
 
 export interface Launch {
   kind: 'balloon' | 'rocket';
@@ -31,9 +43,9 @@ const EVERY = { balloon: 0.35, rocket: 0.9 } as const;
 const [RISE, BURST] = [0.9, 1.7];
 export const LIFE = { balloon: 7, rocket: RISE + BURST } as const;
 
-/** By day balloons, else rockets, and for the last number of people both by day, each half as often. The last ones go up in time to be gone soon after its end. */
+/** By day balloons, else rockets, and for the last number of people and the new year both by day, each half as often. The last ones go up in time to be gone soon after its end. */
 export function launchesOf(feast: Feast, isDay: boolean): Launch[] {
-  const kinds: Launch['kind'][] = !isDay ? ['rocket'] : feast === 'last' ? ['balloon', 'rocket'] : ['balloon'];
+  const kinds: Launch['kind'][] = !isDay ? ['rocket'] : feast === 'last' || feast === 'year' ? ['balloon', 'rocket'] : ['balloon'];
   return kinds.flatMap((kind) => {
     const every = EVERY[kind] * kinds.length;
     const count = Math.floor((FEAST_SECONDS[feast] - 0.7 * LIFE[kind]) / every) + 1;

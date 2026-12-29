@@ -211,7 +211,7 @@ A pure HMR update without a reload often won't show the change because the exist
 | `.dev.seedScene(spec)` | Declarative scene seeding. Returns `{ tilesPlaced, buildingsAdded }`. |
 | `.dev.setCameraTile(x, y)` | Center camera on world tile `(x, y)`, from every side. |
 | `.dev.markDirty()` | Force full renderer redraw on next frame. |
-| `.dev.feast(kind?)` | The feast over a city with streets: `'tier'` (12 s), `'people'` (20 s) or `'last'` (40 s, balloons and fireworks by day). Balloons by day, fireworks at any other hour, so hold the hour first. A feast that would end before the running one does not start. |
+| `.dev.feast(kind?)` | The feast over a city with streets: `'tier'` (12 s), `'people'` (20 s), `'last'` (40 s, balloons and fireworks by day) or `'year'` (12 s, both by day too). Balloons by day, fireworks at any other hour, so hold the hour first. A feast that would end before the running one does not start. |
 | `.dev.resetFlat()` | Empty, flat, all-grass map at Settlement. |
 | `.dev.resetWorld()` | Empty the open city: default generated terrain, Settlement. |
 | `.world.setMilestone(n)` | Set the population tier, 0 (Settlement) to 5 (Megacity). Every building but the landmarks is unlocked from 3 (City) on. |

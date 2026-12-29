@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
-import { FEAST_SECONDS, FEAST_SWATCHES, HEIGHT, LIFE, drawBalloon, drawRocket, feastFor, launchesOf, placeOf, streetsOf, type Feast } from './feast';
+import { TOWN } from '../../core/milestones';
+import { FEAST_SECONDS, FEAST_SWATCHES, HEIGHT, LIFE, drawBalloon, drawRocket, feastFor, isNewYearFeast, launchesOf, placeOf, streetsOf, type Feast } from './feast';
 import { QuadWriter } from './quadWriter';
 
-const FEASTS: readonly Feast[] = ['tier', 'people', 'last'];
+const FEASTS: readonly Feast[] = ['tier', 'people', 'last', 'year'];
 type Draw = typeof drawBalloon;
 const drawnBy = (draw: (out: QuadWriter) => void) => {
   const out = new QuadWriter(FEAST_SWATCHES);
@@ -19,9 +20,9 @@ const middle = (values: readonly number[]) => (Math.min(...values) + Math.max(..
 describe('launchesOf', () => {
   const kindsOf = (feast: Feast, isDay: boolean) => [...new Set(launchesOf(feast, isDay).map(({ kind }) => kind))];
 
-  it('has balloons by day, fireworks at night, and for the last number of people both by day', () => {
-    expect(FEASTS.map((feast) => kindsOf(feast, true))).toEqual([['balloon'], ['balloon'], ['balloon', 'rocket']]);
-    expect(FEASTS.map((feast) => kindsOf(feast, false))).toEqual([['rocket'], ['rocket'], ['rocket']]);
+  it('has balloons by day, fireworks at night, and for the last number of people and the new year both by day', () => {
+    expect(FEASTS.map((feast) => kindsOf(feast, true))).toEqual([['balloon'], ['balloon'], ['balloon', 'rocket'], ['balloon', 'rocket']]);
+    expect(FEASTS.map((feast) => kindsOf(feast, false))).toEqual([['rocket'], ['rocket'], ['rocket'], ['rocket']]);
   });
 
   it('has 15 to 25 balloons or 8 to 12 rockets for a new tier, one after the other', () => {
@@ -42,6 +43,44 @@ describe('launchesOf', () => {
 
   it('takes a number of people above a tier, and knows the last one of each map', () => {
     expect([feastFor(null, false), feastFor(16_000, false), feastFor(40_000, false), feastFor(40_000, true), feastFor(75_000, true)]).toEqual(['tier', 'people', 'last', 'people', 'last']);
+  });
+});
+
+describe('isNewYearFeast', () => {
+  /** Seconds of play at which a city that is opened on `day` has one, in 40 minutes at `speed` days a second. `counted`: the share of them that the frames count. */
+  const feasts = (speed: number, day = 0, milestone = TOWN, counted = 1): number[] => {
+    const at: number[] = [];
+    for (let tick = 1; tick <= 40 * 60 * speed; tick++) {
+      const now = tick / speed;
+      if (isNewYearFeast(day + tick - 1, day + tick, milestone, (now - (at.at(-1) ?? 0)) * counted)) at.push(now);
+    }
+    return at;
+  };
+
+  it('comes at the turn of every year at the first two speeds, and of every second one at the last', () => {
+    expect(feasts(1)).toEqual([360, 720, 1080, 1440, 1800, 2160]);
+    expect(feasts(2).slice(0, 3)).toEqual([180, 360, 540]);
+    expect(feasts(3).slice(0, 3)).toEqual([240, 480, 720]);
+  });
+
+  it('misses no year for frames that count a tenth too little', () => {
+    for (const speed of [1, 2, 3]) expect(feasts(speed, 0, TOWN, 0.9)).toEqual(feasts(speed));
+  });
+
+  it('does not come up when a city is opened just before the new year, nor on opening one just after it', () => {
+    expect(feasts(1, 359)[0]).toBe(361);
+    expect(feasts(3, 359)[0]).toBeGreaterThan(180);
+    expect(feasts(1, 360)[0]).toBe(360);
+  });
+
+  it('is for towns only', () => {
+    expect(feasts(1, 0, TOWN - 1)).toEqual([]);
+    expect(feasts(1, 0, TOWN + 3)).toHaveLength(6);
+  });
+
+  it('needs only one tick that begins the year, also when a slow frame takes several days at once', () => {
+    expect(isNewYearFeast(358, 363, TOWN, 300)).toBe(true);
+    expect(isNewYearFeast(360, 363, TOWN, 300)).toBe(false);
   });
 });
 

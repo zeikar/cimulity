@@ -50,3 +50,13 @@ it('is not cut short by a feast that would end before it', () => {
   start('tier');
   expect(after(10, false)).toEqual([null, 0xffffff]);
 });
+
+it('knows how long it has rested from the last feast, or since the city was opened, while the game was not paused', () => {
+  after(30, true);
+  feast.render(world, view, 0, true, DAY, true);
+  expect(feast.rested).toBeCloseTo(30);
+  start('year');
+  expect(feast.rested).toBe(0);
+  expect(after(5, true)).toEqual([DAY.built, 0xffffff]);
+  expect(feast.rested).toBeCloseTo(5);
+});

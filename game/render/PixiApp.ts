@@ -923,6 +923,11 @@ export class PixiApp {
     this.feastRenderer?.start(this.world, feast);
   }
 
+  /** Seconds of play since the last one began, or since the city was opened. */
+  restedFromFeast(): number {
+    return this.feastRenderer?.rested ?? 0;
+  }
+
   getClock(): DayClock {
     return this.clock;
   }

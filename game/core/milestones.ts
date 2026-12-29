@@ -56,8 +56,11 @@ export const CITY = 3;
 /** Index of the tier from which tracks can be laid. Not in `unlocks`, or the next tier would ask for one. */
 export const RAIL_FROM = CITY;
 
+/** Index of the tier from which the city has a feast at New Year. */
+export const TOWN = 2;
+
 /** Index of the tier from which bus stops can be placed. Not in `unlocks` for the same reason. */
-export const BUS_FROM = 2;
+export const BUS_FROM = TOWN;
 
 /** Index of the tier from which services reach further; see World.serviceRange. */
 export const METROPOLIS = 4;

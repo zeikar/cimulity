@@ -14,7 +14,7 @@ import type { Direction } from '../render/turn';
 import { DAYTIME, SEASON, type Daytime, type SeasonChoice } from '../storedChoice';
 import { DayClock, START_HOUR, type Phase } from '../render/dayClock';
 import { SeasonClock } from '../render/seasonClock';
-import { feastFor } from '../render/life/feast';
+import { feastFor, isNewYearFeast } from '../render/life/feast';
 import { sightTiles } from '../render/sights';
 import { drawLandmark } from '../render/visuals/polygon/landmarks';
 import { topRange } from '../render/visuals/polygon/zoneLooks';
@@ -1101,6 +1101,7 @@ export class GameSession {
       }
       const update = tickUpdate(world);
       this.callbacks.onTickUpdate?.(update);
+      const dayBefore = this.lastSyncedElapsedDays ?? elapsedDays;
       this.lastSyncedMoney = money;
       this.lastSyncedElapsedDays = elapsedDays;
       const milestone = world.getMilestone();
@@ -1122,6 +1123,8 @@ export class GameSession {
         }
         this.hasSkyscraper = tile !== null;
       }
+      // Only to be seen, so it needs no turn among the messages and sounds; after a feast of this very tick it is not due.
+      if (this.pixiApp && isNewYearFeast(dayBefore, elapsedDays, milestone, this.pixiApp.restedFromFeast())) this.pixiApp.startFeast('year');
       this.lastSyncedMilestone = milestone;
       // One sound at a time: what is not told now is still news at the next tick.
       if (!celebrates) this.playCityNote(update);
