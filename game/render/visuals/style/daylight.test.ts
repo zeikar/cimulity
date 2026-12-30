@@ -12,7 +12,7 @@ const every = (step: number) => Array.from({ length: Math.floor(24 / step) }, (_
 describe('the light of a time of day', () => {
   it('is plain round noon, nearly so when a city opens, and another one at every other hour', () => {
     for (const hour of [10.5, 12, 14]) expect(daylightAt(hour)).toEqual(NOON);
-    expect(NOON).toMatchObject({ built: 0xffffff, shade: 0xffffff, ground: 0xffffff, water: 0xffffff, rock: 0xffffff, road: 0xffffff, paved: 0xffffff, plot: 0xffffff, pane: 0xffffff, glowing: 0, street: 0 });
+    expect(NOON).toMatchObject({ built: 0xffffff, shade: 0xffffff, ground: 0xffffff, water: 0xffffff, road: 0xffffff, paved: 0xffffff, plot: 0xffffff, pane: 0xffffff, stone: 0xffffff, glowing: 0, street: 0 });
     expect(NOON.lamps.every((on) => on === 0)).toBe(true);
     const morning = daylightAt(8);
     for (const c of [morning.built, morning.ground].flatMap(channels)) expect(c).toBeGreaterThanOrEqual(255 - 16);
@@ -32,7 +32,7 @@ describe('the light of a time of day', () => {
 
   it('has a night darker than any other hour', () => {
     const night = daylightAt(0);
-    for (const key of ['built', 'shade', 'ground', 'water', 'rock', 'sky'] as const) for (const hour of every(0.25)) expect(luma(daylightAt(hour)[key]), `${key} at ${hour}`).toBeGreaterThanOrEqual(luma(night[key]));
+    for (const key of ['built', 'shade', 'ground', 'water', 'stone', 'sky'] as const) for (const hour of every(0.25)) expect(luma(daylightAt(hour)[key]), `${key} at ${hour}`).toBeGreaterThanOrEqual(luma(night[key]));
   });
 
   it('never jumps: no channel of a light moves more than one step in a frame at the highest speed, also at midnight', () => {
@@ -40,7 +40,7 @@ describe('the light of a time of day', () => {
     const frame = 1.6 / 60 / 25;
     for (const hour of every(frame)) {
       const [a, b] = [daylightAt(hour), daylightAt((hour + frame) % 24)];
-      const largest = Math.max(...(['built', 'shade', 'ground', 'water', 'rock', 'sky', 'glow'] as const).flatMap((key) => channels(a[key]).map((c, i) => Math.abs(c - channels(b[key])[i]))));
+      const largest = Math.max(...(['built', 'shade', 'ground', 'water', 'sky', 'glow'] as const).flatMap((key) => channels(a[key]).map((c, i) => Math.abs(c - channels(b[key])[i]))));
       if (largest > 1) expect(largest, `at ${hour}`).toBe(1);
     }
   });

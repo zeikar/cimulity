@@ -8,7 +8,7 @@ import type { ScreenCoord } from '../types/coordinates';
 import { projectTileCornerScreen } from './IsoTransform';
 import type { Quad } from './quadMesh';
 import { decoHash, noise } from './visuals/polygon/decorationPlacement';
-import { ROCK_MIN_HEIGHT } from './visuals/polygon/shoreLine';
+import { HEATH_MIN_HEIGHT } from './visuals/polygon/shoreLine';
 
 /** World px from sea level down to the lower edge of the cut, and to the bed of water cut open. */
 export const EDGE_DEPTH = 40;
@@ -44,7 +44,7 @@ export function edgeFaces(terrain: TerrainView): EdgeFace[] {
 }
 
 /** What the cut is drawn with, from the first to the last. */
-export const EDGE_LAYERS = ['earth', 'lower', 'lowest', 'root', 'stoneLine', 'stone', 'stoneLight', 'line', 'rockLine', 'rock', 'soil', 'grass', 'sand', 'water'] as const;
+export const EDGE_LAYERS = ['earth', 'lower', 'lowest', 'root', 'stoneLine', 'stone', 'stoneLight', 'line', 'soil', 'grass', 'heath', 'sand', 'water'] as const;
 export type EdgeLayer = (typeof EDGE_LAYERS)[number];
 
 /** Of the upper edges of the two deeper layers: px above the lower edge, how much more for each px that the land is higher, and how far up and down they wave. */
@@ -52,8 +52,6 @@ const LAYERS = { lower: { up: 21, more: 0.3, wave: 4, size: 1.9 }, lowest: { up:
 const FLOOR = { wave: 2.4, size: 1.1, line: 1.5 } as const;
 /** Grass hangs over the edge in so many tufts a tile, by `least` px and up to `more`, and `shade` px of dark soil show below it. */
 const GRASS = { tufts: 2, least: 2, more: 6.5, shade: 2.2 } as const;
-/** Px of rock on top of the earth, as thick as a ledge is high, and of the line below it. */
-const ROCK = { thick: 9, line: 1.4 } as const;
 /** Thickness of the sand under water and at the foot of a beach, and how many steps of land it reaches up to. */
 const SAND = { thick: 4.5, to: 0.55 } as const;
 /** One in so many tiles has them. */
@@ -115,13 +113,8 @@ export function edgeQuads(faces: readonly EdgeFace[], first = 0): Record<EdgeFac
     });
     band('line', PIECES, (place, u) => floor(place, u) - FLOOR.line, floor);
 
-    const rock = ({ high }: Place, u: number) => (ROCK.thick + 1.5 * wave(i + u, 0.7, 16)) * ramp(ROCK_MIN_HEIGHT, ROCK_MIN_HEIGHT + 0.25, high / ELEVATION_HEIGHT);
-    if (Math.max(at(0).high, at(1).high) > ROCK_MIN_HEIGHT * ELEVATION_HEIGHT) for (const [layer, more] of [['rockLine', ROCK.line], ['rock', 0]] as const) {
-      band(layer, 2 * PIECES, ({ y }) => y, (place, u) => place.y + rock(place, u) + (rock(place, u) > 0 ? more : 0));
-    }
-
-    // Rock and sand have no turf.
-    const grown = ({ high }: Place) => ramp(0.45, 0.9, high / ELEVATION_HEIGHT) * (1 - ramp(ROCK_MIN_HEIGHT - 0.2, ROCK_MIN_HEIGHT + 0.3, high / ELEVATION_HEIGHT));
+    // Sand has no turf.
+    const grown = ({ high }: Place) => ramp(0.45, 0.9, high / ELEVATION_HEIGHT);
     const hangs = Array.from({ length: FINE + 1 }, (_, n) => {
       const share = grown(at(n / FINE));
       if (share === 0) return { grass: 0, soil: 0 };
@@ -133,7 +126,10 @@ export function edgeQuads(faces: readonly EdgeFace[], first = 0): Record<EdgeFac
       const grass = share * (GRASS.least + tuft.px * Math.sqrt(Math.max(0, 1 - across * across)));
       return { grass, soil: grass + GRASS.shade * share };
     });
-    for (const layer of ['soil', 'grass'] as const) band(layer, FINE, ({ y }) => y, ({ y }, u) => y + hangs[Math.round(u * FINE)][layer]);
+    band('soil', FINE, ({ y }) => y, ({ y }, u) => y + hangs[Math.round(u * FINE)].soil);
+    // The dry tufts lie over the green ones, and come as slowly as the heath on the land.
+    const dry = ({ high }: Place, u: number) => ramp(HEATH_MIN_HEIGHT - 0.4, HEATH_MIN_HEIGHT + 0.7, high / ELEVATION_HEIGHT + 0.5 * wave(i + u, 0.6, 16));
+    for (const layer of ['grass', 'heath'] as const) band(layer, FINE, ({ y }) => y, (place, u) => place.y + hangs[Math.round(u * FINE)].grass * (layer === 'heath' ? dry(place, u) : 1));
 
     const [before, after] = [run(index, -1), run(index, 1)];
     /** The bed rises to the beach at both ends. */

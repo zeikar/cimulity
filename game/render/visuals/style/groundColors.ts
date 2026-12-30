@@ -54,9 +54,14 @@ export const BIRCH_BARK = 0xeaddba;
 export const POPLAR = { light: 0x79ad55, shade: 0x4f8543, glow: 0x9bc873, line: 0x3a6a35 } as const;
 export const WILLOW = { light: 0xa2c650, shade: 0x6c9238, glow: 0xc9e07c, line: 0x48692a } as const;
 export const SAND = { base: 0xf2dfa9, light: 0xf9ebc8, dark: 0xe5cd98 } as const;
-export const ROCK = { base: 0xc2b9b8, light: 0xd3cbc8, dark: 0xaca2a4 } as const;
-/** The side of a ledge of rock in the shade and in the sun, the line round it and the edge that catches the light. */
-export const LEDGE = { shade: 0x877d86, sun: 0xa89ea0, line: 0x6b6269, lip: 0xe2dbd6 } as const;
+/** Of boulders and outcrops. */
+export const ROCK = { light: 0xd3cbc8, dark: 0xaca2a4 } as const;
+/** The heath of the heights: `straw` and `ochre` lie over the grass and cover so much of it, no more than a hint, `relief` is the light of its slopes, per step of brightness, and the others lie and grow on it. */
+export const HEATH = {
+  straw: 0xe0cf97, ochre: 0xd2b985, cover: 0.32, relief: 1.8,
+  gravel: 0xc9bd8d, stone: 0xddd3c9, stoneShade: 0x9d9390, stalk: 0xa8944f, tuft: 0xe6d88f,
+  cushion: 0xa3b358, cushionShade: 0x86994a, heath: 0x9aa35c, heather: 0xca8db4, gentian: 0x6f86cf,
+} as const;
 export const DIRT = { base: 0xcfa87e, light: 0xdbb890, dark: 0xbc9268 } as const;
 
 export const ROAD = { asphalt: 0xaa9585, mark: 0xfbf3e3, kerb: 0xd6bd9e } as const;
@@ -93,4 +98,6 @@ export const EDGE_STONE = { base: { light: 0xc6b49e, dark: 0xa39079 }, glow: { l
 export const SAND_CUT = { light: 0xecd49c, dark: 0xccb07c } as const;
 /** The grass that hangs over the edge. */
 export const TURF = { light: 0x93bc56, dark: 0x779f46 } as const;
+/** The same of the heath. */
+export const HEATH_TURF = { light: 0xa5b85d, dark: 0x88994b } as const;
 export const WATER_CUT = { light: 0x4f9fc0, dark: 0x3d87a9 } as const;

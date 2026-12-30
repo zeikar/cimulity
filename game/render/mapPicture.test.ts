@@ -6,6 +6,8 @@ import { MAP_SIZES } from '../core/mapSizes';
 import { landBeside, newLandIn, openLand } from '../core/openLand';
 import { cityPicture, landPicture, seedPicture } from './mapPicture';
 import { TILE_COLORS, WATER_COLOR } from './visuals/palette';
+import { mixColor } from './visuals/style/daylight';
+import { HEATH } from './visuals/style/groundColors';
 
 const pixel = (rgba: Uint8ClampedArray, x: number, y: number, width = 64) => {
   const i = (y * width + x) * 4;
@@ -46,6 +48,13 @@ describe('mapPicture', () => {
     expect(beside).toHaveLength(32 * 64 * 4);
     // Its first tiles touch the city: what is known of them alone gives another shade.
     for (let y = 1; y < 63; y++) for (let x = 1; x < 31; x++) expect(pixel(beside, x, y, 32)).toBe(pixel(opened, left + x, y, 96));
+  });
+
+  it('only hints at the heath of the heights, as the game does', () => {
+    const [low, high] = [4, 5].map((height) => landPicture([[height, height], [height, height]]));
+    // Each with the light that its height has.
+    [[low, TILE_COLORS.grass, 1.08], [high, mixColor(TILE_COLORS.grass, HEATH.ochre, HEATH.cover), 1.15]].forEach(([picture, color, light]) =>
+      expect([...(picture as Uint8ClampedArray)]).toEqual([...new Uint8ClampedArray([16, 8, 0].map((shift) => (((color as number) >> shift) & 255) * (light as number)).concat(255))]));
   });
 
   it('paints water where the game has water, and built tiles in their palette colour', () => {

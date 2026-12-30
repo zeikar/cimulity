@@ -7,13 +7,13 @@ import { turnOf, type CityView } from './cityView';
 import { screenToTileRaw } from './IsoTransform';
 import { EDGE_LAYERS, edgeFaces, edgeQuads, type EdgeLayer } from './mapEdge';
 import { destroyQuadMesh, quadMesh, type Quad } from './quadMesh';
-import { lightBetween, times, type Daylight } from './visuals/style/daylight';
-import { EARTH, EDGE_STONE, LEDGE, SAND_CUT, TURF, WATER_CUT } from './visuals/style/groundColors';
+import { lightBetween, type Daylight } from './visuals/style/daylight';
+import { EARTH, EDGE_STONE, HEATH_TURF, SAND_CUT, TURF, WATER_CUT } from './visuals/style/groundColors';
 import { DEPTH_FILL, depthUv } from './waterDepth';
 
 const COLORS: Record<EdgeLayer, { light: number; dark: number }> = {
   earth: EARTH, lower: EARTH.lower, lowest: EARTH.lowest, root: EARTH.root, stoneLine: EDGE_STONE.line, stone: EDGE_STONE.base, stoneLight: EDGE_STONE.glow,
-  line: EARTH.line, rockLine: { light: LEDGE.line, dark: LEDGE.line }, rock: { light: LEDGE.sun, dark: LEDGE.shade }, soil: EARTH.soil, grass: TURF, sand: SAND_CUT, water: WATER_CUT,
+  line: EARTH.line, soil: EARTH.soil, grass: TURF, heath: HEATH_TURF, sand: SAND_CUT, water: WATER_CUT,
 };
 /** The east side has the light, as slopes that fall to the east and the right walls of buildings do. Water comes last, and its light is one of its own. */
 const PARTS = (['land', 'water'] as const).flatMap((ground) => ([['south', 'dark'], ['east', 'light']] as const).flatMap(([side, light]) =>
@@ -30,9 +30,8 @@ export class MapEdgeRenderer {
   private lastRev = -1;
   /** The faces it shows, as text. */
   private drawnFor = '';
-  /** The light on water and on rock, over that of the ground. */
+  /** The light on water, over that of the ground. */
   private waterLight = 0xffffff;
-  private rockLight = 0xffffff;
   private colorOf = (color: number): number => color;
 
   constructor(private readonly container: Container) {
@@ -77,12 +76,9 @@ export class MapEdgeRenderer {
     this.container.addChild(...this.meshes);
   }
 
-  showLight({ water, rock }: Pick<Daylight, 'water' | 'rock'>): void {
+  showLight({ water }: Pick<Daylight, 'water'>): void {
     this.waterLight = water;
     if (this.water) this.water.tint = water;
-    if (rock === this.rockLight) return;
-    this.rockLight = rock;
-    this.paint();
   }
 
   /** What hangs over the edge is grass or snow. */
@@ -92,8 +88,8 @@ export class MapEdgeRenderer {
   }
 
   private paint(): void {
-    PARTS.forEach(({ layer, color }, i) => {
-      const now = times(this.colorOf(color), layer === 'rock' || layer === 'rockLine' ? this.rockLight : 0xffffff);
+    PARTS.forEach(({ color }, i) => {
+      const now = this.colorOf(color);
       this.pixels.set([now >> 16, (now >> 8) & 255, now & 255], i * 4);
     });
     this.paints.source.update();

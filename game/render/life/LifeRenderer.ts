@@ -52,17 +52,15 @@ const SMOKE_ON_SNOW = 0xc3cadb;
 /**
  * What the light makes of them, in the same order. Cars have their lamps on all day, trains and buses those behind their windows
  * while the streets have. Smoke has the light of its chimney: in that of the ground, white is a bright blue at night. A low sun
- * shines through it: with all of the red of the walls it would look like fire. A white goat has most of the light of the rock that
- * it stands on: with none of it, it is bright blue on a grey hill at night, and with all of it hard to see there. `snow`: how much of it lies, 0..1.
+ * shines through it: with all of the red of the walls it would look like fire. A white goat has that of stones. `snow`: how much of it lies, 0..1.
  */
 export const swatchesIn = (light: Daylight, snow = 0): number[] => {
-  const { ground, built, rock, street } = light;
-  const onGoat = times(ground, mixColor(rock, 0xffffff, 0.25));
+  const { ground, built, stone, street } = light;
   const onSmoke = times(mixColor(0xffffff, SMOKE_ON_SNOW, snow), mixColor(built, 0xffffff, 0.5 * lowSun(light)));
   return SWATCHES.map((color) => {
     if (CAR_LAMPS.includes(color)) return color;
     if ((color === TRAIN.window || color === BUS.window) && street > 0.5) return LAMPLIGHT;
-    if (PALE_GOAT.includes(color)) return times(color, onGoat);
+    if (PALE_GOAT.includes(color)) return times(color, times(ground, stone));
     return SMOKE_SWATCHES.includes(color) ? times(color, onSmoke) : times(color, ground);
   });
 };

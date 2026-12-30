@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NOON, daylightAt, mixColor, times } from './daylight';
-import { MEADOW, TURF } from './groundColors';
+import { NOON, daylightAt, times } from './daylight';
+import { HEATH, HEATH_TURF, MEADOW, TURF } from './groundColors';
 import { FLATS, LOOKS, LOT_FLATS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
 import { LAWN, LEAF, PARK_COLORS } from './sharedColors';
 
@@ -16,8 +16,8 @@ describe('looks of the seasons', () => {
   });
 
   it('has a pixel for every colour that a season changes', () => {
-    // The cut at the edge of the map takes its colours as tints, and the greens of the meadows are painted into their picture.
-    const all = [...FLATS, ...LOT_FLATS, ...Object.values(TURF), MEADOW.dry, MEADOW.lush, MEADOW.drift];
+    // The cut at the edge of the map takes its colours as tints, and the colours of the meadows and the heath are painted into their pictures.
+    const all = [...FLATS, ...LOT_FLATS, ...Object.values(TURF), ...Object.values(HEATH_TURF), MEADOW.dry, MEADOW.lush, MEADOW.drift, HEATH.straw, HEATH.ochre];
     for (const { flat } of Object.values(LOOKS)) for (const color of flat.keys()) expect(all).toContain(color);
   });
 
@@ -72,11 +72,6 @@ describe('looks of the seasons', () => {
     const channels = (color: number) => [color >> 16, (color >> 8) & 255, color & 255];
     const [before, after] = [night, snowy].map(({ ground, water }) => channels(times(ground, water)));
     after.forEach((c, i) => expect(Math.abs(c - before[i])).toBeLessThanOrEqual(1));
-    // The snow on rock takes most of the light of all snow at night, and from the middle of the dusk on, but by the low sun only a third.
-    expect(snowy.rock).toBe(mixColor(night.rock, 0xffffff, 1 / 3 + 0.5));
-    expect(onSnow(daylightAt(20.7), 1).rock).toBe(mixColor(daylightAt(20.7).rock, 0xffffff, 1 / 3 + 0.5));
-    expect(onSnow(daylightAt(19.3), 1).rock).toBe(mixColor(daylightAt(19.3).rock, 0xffffff, 1 / 3));
-    expect(snowy.rock).not.toBe(night.rock);
   });
 
   it('has warm snow by a low sun, and none of that at noon or in summer', () => {

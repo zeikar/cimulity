@@ -2,7 +2,7 @@
  * Where the deer, the sheep and the mountain goats are, and what they do. They only decorate: nothing of them is saved, and a city has the same each time it is opened.
  *
  * Open land is cut into squares by place (see `Turn.place`), and every second one has a herd on a block of 2x2 clear, flat tiles: deer
- * beside a wood, sheep on dry grass, and goats instead of either on bare rock. Whether a block will do depends on its own square alone, so land that opens beside a city moves none.
+ * beside a wood, sheep on dry grass, and goats instead of either on the heath of the heights. Whether a block will do depends on its own square alone, so land that opens beside a city moves none.
  */
 
 import { TileType } from '../../core/Tile';
@@ -12,7 +12,7 @@ import { tileToScreen } from '../IsoTransform';
 import { greenAt } from '../meadows';
 import { isEmptyLand, startTile } from '../startTile';
 import { decoHash, landTreesForCell } from '../visuals/polygon/decorationPlacement';
-import { ROCK_MIN_HEIGHT } from '../visuals/polygon/shoreLine';
+import { HEATH_MIN_HEIGHT } from '../visuals/polygon/shoreLine';
 import { HERD_STRIDE, type Animal, type Pose } from './herdShape';
 import { clamp01 } from './quadWriter';
 
@@ -69,7 +69,7 @@ function herdFor(world: World, { x, y }: TileCoord, anyone = false): Herd['kind'
   }
   const isWood = trees >= WOOD, isDry = greenAt(x + 1, y + 1) < DRY;
   if (!isWood && !isDry && !anyone) return null;
-  if (terrain.getVertexHeight(x + 1 + ox, y + 1 + oy) > ROCK_MIN_HEIGHT) return 'goats';
+  if (terrain.getVertexHeight(x + 1 + ox, y + 1 + oy) > HEATH_MIN_HEIGHT) return 'goats';
   return isDry && !isWood ? 'sheep' : 'deer';
 }
 
@@ -78,7 +78,7 @@ export class Herds {
   private first: string | null = null;
   private isNew = true;
 
-  /** The city has changed. A herd stays as long as its block is clear and as much rock or meadow as before, or fades away while another one appears in its square. */
+  /** The city has changed. A herd stays as long as its block is clear and as much heath or meadow as before, or fades away while another one appears in its square. */
   plan(world: World): void {
     for (const herd of this.herds) if (herdFor(world, herd.place, true) !== herd.kind) herd.leaving ||= 1e-3;
     const origin = world.getOrigin();

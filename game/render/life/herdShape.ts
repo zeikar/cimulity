@@ -7,7 +7,7 @@ import { QuadWriter, drawLimb, type Stamp } from './quadWriter';
 const COAT = 0xc98552, FAWN_COAT = 0xdb9c64, BELLY = 0xf3dcb8, HOOF = 0x5b4038, ANTLER = 0xb08a62;
 const WOOL = 0xfdf7ea, FLEECE_SHADE = 0xdcd3cf, FACE = 0x5f4d55;
 const GREY_COAT = 0xf1eeec, GREY_SHADE = 0xc4bfc4, BROWN_COAT = 0x9c6b4c, HORN = 0x75615c;
-/** Those of a goat that are bright blue in the light of the ground at night. */
+/** Those of a goat that would be bright blue in the light of the ground at night. */
 export const PALE_GOAT: readonly number[] = [GREY_COAT, GREY_SHADE];
 export const HERD_SWATCHES: readonly number[] = [COAT, FAWN_COAT, BELLY, HOOF, ANTLER, WOOL, FLEECE_SHADE, FACE, ...PALE_GOAT, BROWN_COAT, HORN, DARK_INK, SHADOW_COLOR];
 

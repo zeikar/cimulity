@@ -102,6 +102,7 @@ export default defineConfig({
         'game/render/IceMarks.ts',
         'game/render/districtPixels.ts',
         'game/render/meadows.ts',
+        'game/render/heath.ts',
         'game/render/WaterLight.ts',
         'game/render/busStopShapes.ts',
         'game/render/WetStreets.ts',

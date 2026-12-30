@@ -55,26 +55,26 @@ async function loadGround(colorOf: (src: string) => number[] | null) {
   const shown = (get: () => InstanceType<typeof Texture> | null) => (get()!.source.resource as { color: number[] }).color;
   return {
     ...faces, ...daylight,
-    rock: () => shown(faces.getRockTexture), grass: () => shown(faces.getGrassTexture), water: () => shown(faces.getWaterTexture),
+    plot: () => shown(faces.getPlotTexture), grass: () => shown(faces.getGrassTexture), water: () => shown(faces.getWaterTexture),
     newPainter: () => new SeasonPainter(other as unknown as DecorationRenderer, other as unknown as MapEdgeRenderer, other as unknown as GridRenderer),
   };
 }
 
 const [DAY, SPRING] = [[180, 180, 180], [170, 200, 90]];
-const isGround = (src: string) => /\/textures\/(rock|grass|water)\.png$/.test(src);
+const isGround = (src: string) => /\/textures\/(plot|grass|water)\.png$/.test(src);
 
-it.each([false, true])('leaves rock as it is by day after a night, also if the pictures of the opening season did not load: %s', async (isBlocked) => {
-  const { NOON, daylightAt, showOwnLights, rock, grass, newPainter } = await loadGround((src) => (isGround(src) ? DAY : src.includes('/spring/') && !isBlocked ? SPRING : null));
+it.each([false, true])('leaves an empty zone as it is by day after a night, also if the pictures of the opening season did not load: %s', async (isBlocked) => {
+  const { NOON, daylightAt, showOwnLights, plot, grass, newPainter } = await loadGround((src) => (isGround(src) ? DAY : src.includes('/spring/') && !isBlocked ? SPRING : null));
   const spring: SeasonNow = { from: 'spring', to: 'spring', t: 0 };
   for (let visit = 0; visit < 2; visit++) {
     const painter = newPainter();
     painter.show(spring, true);
     expect(grass()).toEqual(isBlocked ? DAY : SPRING);
     showOwnLights(daylightAt(23));
-    expect(rock()).not.toEqual(DAY);
+    expect(plot()).not.toEqual(DAY);
     painter.destroy();
     showOwnLights(NOON);
-    expect([rock(), grass()]).toEqual([DAY, DAY]);
+    expect([plot(), grass()]).toEqual([DAY, DAY]);
   }
 });
 
@@ -86,15 +86,15 @@ it('paints its pictures again after such a reset while the menu stands, where no
   expect(water()).not.toEqual([0, 0, 0]);
 });
 
-it('paints water, rock and the ground again after a reset of the graphics process, which empties every canvas', async () => {
-  const { daylightAt, showOwnLights, showWaterFrame, repaintPictures, rock, grass, water, newPainter } = await loadGround((src) => (isGround(src) ? DAY : src.includes('/spring/') ? SPRING : null));
+it('paints water, empty zones and the ground again after a reset of the graphics process, which empties every canvas', async () => {
+  const { daylightAt, showOwnLights, showWaterFrame, repaintPictures, plot, grass, water, newPainter } = await loadGround((src) => (isGround(src) ? DAY : src.includes('/spring/') ? SPRING : null));
   const painter = newPainter();
   const passage: SeasonNow = { from: 'spring', to: 'summer', t: 0.5 };
   for (const hour of [12, 23]) {
     painter.show(passage, true);
     showOwnLights(daylightAt(hour));
     showWaterFrame(1);
-    const before = [rock(), grass(), water()];
+    const before = [plot(), grass(), water()];
     for (const canvas of Canvas.all) canvas.color = [0, 0, 0];
     expect([grass(), water()]).toEqual([[0, 0, 0], [0, 0, 0]]);
     // As PixiApp does.
@@ -102,7 +102,7 @@ it('paints water, rock and the ground again after a reset of the graphics proces
     painter.repaint();
     painter.show(passage, true);
     showOwnLights(daylightAt(hour));
-    expect([rock(), grass(), water()]).toEqual(before);
+    expect([plot(), grass(), water()]).toEqual(before);
     // The other steps of the swell too.
     showWaterFrame(2);
     expect(water()).not.toEqual([0, 0, 0]);

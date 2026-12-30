@@ -12,7 +12,7 @@ import { SHADOW_COLOR, SHADOW_LAYERS, inShade, ink } from '../game/render/visual
 import { colors, fileOf, season } from './season.mjs';
 
 const {
-  BIRCH, BIRCH_BARK, CAP, DIRT, FIR_LAMP_GLINT, FIR_LIGHTS, FIR_STAR, FLOWERS, GRASS, HOME_YARD, LAMP_GLASS, LAMP_POST, LEAF, LEAF_2, LEAF_LINE_ALPHA, OAK, PARK, PINE, PINE_BARK, PLANT_YARD,
+  BIRCH, BIRCH_BARK, CAP, DIRT, FIR_LAMP_GLINT, FIR_LIGHTS, FIR_STAR, FLOWERS, GRASS, HEATH, HOME_YARD, LAMP_GLASS, LAMP_POST, LEAF, LEAF_2, LEAF_LINE_ALPHA, OAK, PARK, PINE, PINE_BARK, PLANT_YARD,
   PLOT, POPLAR, ROCK, SAND, SHOP_YARD, SNOW, SOIL, TEXTURE_PX_PER_TILE: TILE, TRUNK, WATER, WILLOW, WOOD, WOOD_DARK, CROWN = LEAF, TALL_CROWN = LEAF_2,
 } = colors;
 const hex = (color) => `#${color.toString(16).padStart(6, '0')}`;
@@ -127,15 +127,6 @@ const GROUNDS = {
   sand: ground(6, SAND.base, 15, ({ next, at }) => [
     ...many(9, (i) => patch(next, ...at(), 34 + next() * 50, i % 2 ? SAND.light : SAND.dark, i % 2 ? 0.5 : 0.25)),
     ...many(34, () => dot(...at(), 1.4 + next(), SAND.dark)),
-  ]),
-  rock: ground(6, ROCK.base, 16, ({ next, at }) => [
-    ...many(10, (i) => patch(next, ...at(), 34 + next() * 50, i % 2 ? ROCK.light : ROCK.dark, i % 2 ? 0.5 : 0.28)),
-    ...many(25, (i) => patch(next, ...at(), 3 + next() * 5, i % 2 ? ROCK.light : ROCK.dark, 0.8)),
-    // Thin snow, more of it in some places than in others.
-    ...(SNOW ? many(14, () => {
-      const [[x, y], r, seed] = [at(), 50 + next() * 60, Math.floor(next() * 1e6)];
-      return [1, 0.86].map((size) => patch(random(seed), x, y, r * size, SNOW.light, 0.24, 11, 0.55));
-    }) : []),
   ]),
   dirt: ground(6, DIRT.base, 17, ({ next, at }) => [
     ...many(9, (i) => patch(next, ...at(), 34 + next() * 50, i % 2 ? DIRT.light : DIRT.dark, i % 2 ? 0.45 : 0.22)),
@@ -345,6 +336,9 @@ const boulder = (x, y, r, h) => {
   ].join('');
 };
 
+/** Dry grass at the foot of a stone. */
+const stalks = (...feet) => feet.map(([x, y]) => `<path d="M${x} ${y}l-1.8 -3.6M${x} ${y}l0.1 -4.8M${x} ${y}l2 -3.4" fill="none" stroke="${hex(HEATH.stalk)}" stroke-width="1.2" stroke-linecap="round"/>`);
+
 /** On the grass round a tree a leaf here and there in autumn, and in spring a few petals of one that flowers. */
 const fallen = ({ light, shade }, flowers = false) => (season === 'autumn' ? [[14, 53.6], [18.5, 55.4], [31, 55.6], [35, 53], [39, 54.6], [22, 57], [27.5, 57.4], [11, 51.6]] : flowers && season === 'spring' ? [[16.6, 53], [19.4, 56], [30, 54.4], [36.4, 53.6], [32.8, 57]] : []).map(([x, y], i) =>
   `<ellipse cx="${x}" cy="${y}" rx="1.3" ry="0.8" fill="${hex(i % 3 ? light : shade)}"/>`);
@@ -413,6 +407,24 @@ const SPRITES = {
     groundShadow(26.4, 52.4, 10, 3.2),
     boulder(18.6, 52, 4.6, 5), boulder(27.6, 53, 6.4, 7.4), boulder(21.4, 54.4, 3, 3.2),
     drift(18.2, 48, 3.4, 1.6), drift(27, 46.6, 4.8, 2.2),
+  ]),
+  // Stone that breaks through the heath, worn round, with dry grass at its foot: a broad one and a tall one.
+  outcrop: sprite([
+    groundShadow(26.6, 52.6, 15, 4.4),
+    boulder(18.4, 51, 8.6, 11.5), boulder(32, 52.6, 8.2, 8.4), boulder(23.6, 55, 5, 4.6),
+    drift(17.4, 41.6, 5.6, 2.2), drift(31.4, 45.4, 5.4, 1.9),
+    ...stalks([11.4, 53.6], [36.8, 55.4], [29.6, 57]),
+  ]),
+  crag: sprite([
+    groundShadow(26.4, 52.8, 14, 4.2),
+    boulder(29, 51.4, 8.4, 16), boulder(18.6, 52.8, 7.2, 6.4), boulder(35.4, 54.8, 4, 3.6),
+    drift(28, 37.6, 5.2, 2.1), drift(18.2, 47.4, 4.6, 1.6),
+    ...stalks([12.6, 55], [25.8, 55.8]),
+  ]),
+  // Lies on the ground, as high as a bush.
+  'dwarf-pine': sprite([
+    groundShadow(26.6, 52, 13, 4), branch('M20 51.4Q22 48 19 44M25 51.8Q27 48 31 45.6', PINE_BARK, 1.8),
+    cushion(24.6, 42.6, 9.4, 5.6, PINE), cushion(16.2, 47, 7.8, 4.6, PINE), cushion(31.6, 48, 8.6, 4.8, PINE),
   ]),
   reeds: sprite([
     groundShadow(25.4, 52.2, 6, 2.2),

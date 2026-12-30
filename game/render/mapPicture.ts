@@ -3,8 +3,9 @@
  */
 
 import { TILE_COLORS, WATER_COLOR } from './visuals/palette';
-import { ROCK } from './visuals/style/groundColors';
-import { ROCK_MIN_HEIGHT } from './visuals/polygon/shoreLine';
+import { mixColor } from './visuals/style/daylight';
+import { HEATH } from './visuals/style/groundColors';
+import { HEATH_MIN_HEIGHT } from './visuals/polygon/shoreLine';
 import { SEA_LEVEL, projectTileHeightsToVertexHeights } from '../core/Terrain';
 import { generateTerrain } from '../core/terrainGenerator';
 import { TileType } from '../core/Tile';
@@ -12,7 +13,7 @@ import type { MapKind } from '../core/mapKinds';
 import { MAP_SIZES, type MapSize } from '../core/mapSizes';
 import type { World } from '../core/World';
 
-const ROCK_COLOR = ROCK.base;
+const HEATH_COLOR = mixColor(TILE_COLORS.grass, HEATH.ochre, HEATH.cover);
 
 function draw(
   width: number,
@@ -34,7 +35,7 @@ function draw(
           color = WATER_COLOR;
         } else {
           const land = (corners[0] + corners[1] + corners[2] + corners[3]) / 4;
-          if (land >= ROCK_MIN_HEIGHT) color = ROCK_COLOR;
+          if (land >= HEATH_MIN_HEIGHT) color = HEATH_COLOR;
           // Higher ground is lighter, and west-facing slopes lighter than east-facing ones.
           light = 0.8 + land * 0.07 + (corners[1] + corners[3] - corners[0] - corners[2]) * 0.06;
         }

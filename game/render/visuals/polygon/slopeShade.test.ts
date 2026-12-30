@@ -25,6 +25,12 @@ describe('cornerShade', () => {
     // The right side of one tile is the left side of the other.
     expect(Math.abs(flat[1] - slope[0])).toBeLessThan(0.06);
   });
+
+  it('has no fold at all between a steep slope and a steeper one', () => {
+    const hill: VertexHeight = (x) => [7, 7, 7, 7, 5, 2, 2, 2][Math.max(0, Math.min(7, x))];
+    const [steep, steeper] = [cornerShade(from(hill, 3, 3))!, cornerShade(from(hill, 4, 3))!];
+    expect([steep[1], steep[2]]).toEqual([expect.closeTo(steeper[0], 9), expect.closeTo(steeper[3], 9)]);
+  });
 });
 
 describe('slopeTufts', () => {

@@ -23,7 +23,7 @@ export const EMPTY_SALT = 3;
 const WOODS_SALT = 6;
 const PAVEMENT_SALT = 8;
 const GROVE_SALT = 10;
-const ROCK_SALT = 11;
+const HEATH_SALT = 11;
 
 /** Deterministic unsigned 32-bit hash of an integer tuple.
  *  View-independent: seed only from (x,y)/id + a category salt, never
@@ -53,7 +53,7 @@ export function noise(x: number, y: number, size: number, salt: number): number 
 
 /** Low and wide, tall (both with blossom in spring), fir and the others by name. A clump is three oaks in one picture. */
 export type TreeKind = 'tree0' | 'tree1' | 'tree2' | 'oak' | 'birch' | 'poplar' | 'pine' | 'willow' | 'clump' | 'bush';
-export type DecoKind = TreeKind | 'fir' | 'street-tree' | 'planter' | 'lamp' | 'boulders' | 'reeds' | 'bench';
+export type DecoKind = TreeKind | 'fir' | 'street-tree' | 'planter' | 'lamp' | 'boulders' | 'outcrop' | 'crag' | 'dwarf-pine' | 'reeds' | 'bench';
 
 // ── Trees on the grass beside a road ─────────────────────────────────────────
 
@@ -244,18 +244,15 @@ export function landTreesForCell(
   });
 }
 
-/** What stands on a ledge of rock in place of a tree: of 100 trees, so many are gone, so many boulders and so many pines. All others are firs. */
-const ON_ROCK = { none: 40, boulders: 20, pines: 14 } as const;
-/** Steps of height below a ledge that it still takes, and how far from the middle of two steps the top of one is level. On the way up one of the four sides would show a tree in the side of a ledge. */
-const LEDGE = { foot: 0.06, level: 0.04 } as const;
+/** What stands on the heath in place of a tree: of 100 trees, so many are gone, and so many are each of these. All others are firs. */
+const ON_HEATH = { none: 46, boulders: 6, 'dwarf-pine': 20, pine: 8 } as const;
 
-/** `above`: see `aboveRock` in shoreLine.ts. Only what needs little soil stands on rock, and nothing at its edge. */
+/** `above`: see `aboveHeath` in shoreLine.ts. Only what needs little soil stands on the heath. */
 export function kindOnGround(x: number, y: number, slot: number, kind: TreeKind, above: number): DecoKind | null {
-  if (above < -LEDGE.foot) return kind;
-  if (Math.abs(above - Math.floor(above) - 0.5) > LEDGE.level) return null;
-  const pick = decoHash(x, y, slot, ROCK_SALT) % 100;
-  const { none, boulders, pines } = ON_ROCK;
-  return pick < none ? null : pick < none + boulders ? 'boulders' : pick < none + boulders + pines ? 'pine' : 'tree2';
+  if (above < 0) return kind;
+  let pick = decoHash(x, y, slot, HEATH_SALT) % 100;
+  for (const [own, share] of Object.entries(ON_HEATH)) if ((pick -= share) < 0) return own === 'none' ? null : (own as DecoKind);
+  return 'tree2';
 }
 
 // ── Beaches ──────────────────────────────────────────────────────────────────

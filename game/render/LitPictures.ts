@@ -4,7 +4,7 @@
  */
 
 import { Container, Rectangle, RenderTexture, Sprite, Texture, type Renderer } from 'pixi.js';
-import { mixColor, type Daylight } from './visuals/style/daylight';
+import { mixColor, times, type Daylight } from './visuals/style/daylight';
 
 /** World px for each picture. In picture px it can be halved four times, so the smaller copies of the sheet are those of the files. */
 const PLACE = 80;
@@ -12,7 +12,7 @@ const COLUMNS = 7;
 /** Picture px per world px, as in the files. */
 const RESOLUTION = 3;
 
-type Light = 'ground' | 'crown' | 'lamp' | 'glow' | 'fir' | 'fir-glow';
+type Light = 'ground' | 'stone' | 'crown' | 'lamp' | 'glow' | 'fir' | 'fir-glow';
 
 export class LitPictures<Name extends string> {
   private readonly sheet: RenderTexture;
@@ -26,7 +26,7 @@ export class LitPictures<Name extends string> {
   private blossom = 0;
 
   /**
-   * `light`: that of the ground, that of the ground until the street lamps are on, or only there with them. `crown`: blossom has the
+   * `light`: that of the ground, that of stones, that of the ground until the street lamps are on, or only there with them. `crown`: blossom has the
    * light of what is built, or it would be blue at night. `fir`: only there in winter, and its glow only with the street lamps too.
    */
   constructor(private readonly renderer: Renderer, list: readonly { name: Name; texture: Texture; light: Light }[]) {
@@ -48,13 +48,13 @@ export class LitPictures<Name extends string> {
   }
 
   /** Call it only when one of the two or the season changes: it paints the sheet and all its smaller copies. */
-  show({ ground, built, street }: Pick<Daylight, 'ground' | 'built' | 'street'>): void {
+  show({ ground, built, stone, street }: Pick<Daylight, 'ground' | 'built' | 'stone' | 'street'>): void {
     const crowns = mixColor(ground, built, this.blossom);
     for (const { sprite, light } of this.sprites) {
       if (light === 'glow') sprite.alpha = street;
       else if (light === 'fir') sprite.alpha = this.firs;
       else if (light === 'fir-glow') sprite.alpha = street * this.firs;
-      else sprite.tint = light === 'crown' ? crowns : light === 'lamp' && street > 0.5 ? 0xffffff : ground;
+      else sprite.tint = light === 'crown' ? crowns : light === 'stone' ? times(ground, stone) : light === 'lamp' && street > 0.5 ? 0xffffff : ground;
     }
     this.renderer.render({ container: this.all, target: this.sheet, clear: true, clearColor: [0, 0, 0, 0] });
     this.sheet.source.updateMipmaps();

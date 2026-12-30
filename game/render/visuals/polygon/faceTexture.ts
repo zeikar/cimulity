@@ -24,7 +24,6 @@ const WATER_URL = `${BASE_PATH}/textures/water.png`;
 const PARK_URL = `${BASE_PATH}/textures/park.png`;
 const DIRT_URL = `${BASE_PATH}/textures/dirt.png`;
 const SAND_URL = `${BASE_PATH}/textures/sand.png`;
-const ROCK_URL = `${BASE_PATH}/textures/rock.png`;
 const PLOT_URL = `${BASE_PATH}/textures/plot.png`;
 const YARD_RESIDENTIAL_URL = `${BASE_PATH}/textures/yard-residential.png`;
 const YARD_COMMERCIAL_URL = `${BASE_PATH}/textures/yard-commercial.png`;
@@ -33,7 +32,7 @@ const TREE_0_URL = `${BASE_PATH}/textures/tree-0.png`;
 const TREE_1_URL = `${BASE_PATH}/textures/tree-1.png`;
 const BENCH_URL = `${BASE_PATH}/textures/bench.png`;
 /** Decorations of the ground without a getter of their own. */
-const GROUND_SPRITES = ['tree-2', 'tree-oak', 'tree-birch', 'tree-poplar', 'tree-pine', 'tree-willow', 'wood-clump', 'bush', 'tree-street', 'planter', 'boulders', 'reeds', 'lamp'] as const;
+const GROUND_SPRITES = ['tree-2', 'tree-oak', 'tree-birch', 'tree-poplar', 'tree-pine', 'tree-willow', 'wood-clump', 'bush', 'tree-street', 'planter', 'boulders', 'outcrop', 'crag', 'dwarf-pine', 'reeds', 'lamp'] as const;
 export type GroundSprite = (typeof GROUND_SPRITES)[number];
 const groundSprites = new Map<GroundSprite, Texture>();
 /** What stands on verges and in yards, all in one picture. */
@@ -45,7 +44,6 @@ let waterTexture: Texture | null = null;
 let parkTexture: Texture | null = null;
 let dirtTexture: Texture | null = null;
 let sandTexture: Texture | null = null;
-let rockTexture: Texture | null = null;
 let plotTexture: Texture | null = null;
 let yardResidentialTexture: Texture | null = null;
 let yardCommercialTexture: Texture | null = null;
@@ -66,7 +64,7 @@ const GLOW = { color: [255, 178, 84], cover: 0.4, size: 64 } as const;
 const grey = new Map<Texture, Texture>();
 /** The water in motion, one picture for each step of the swell. */
 let waterCanvases: HTMLCanvasElement[] = [];
-/** The picture that all water, all rock or all empty zones share, as it is by day; the light on it; and it drawn in that light. By day the picture itself is on the map. */
+/** The picture that all water or all empty zones share, as it is by day; the light on it; and it drawn in that light. By day the picture itself is on the map. */
 interface OwnLight {
   picture: CanvasImageSource | null;
   light: number;
@@ -74,7 +72,6 @@ interface OwnLight {
 }
 /** Its picture is the step of the swell on the map now. */
 const water: OwnLight = { picture: null, light: 0xffffff, lit: null };
-const rock: OwnLight = { picture: null, light: 0xffffff, lit: null };
 const plot: OwnLight = { picture: null, light: 0xffffff, lit: null };
 /** Shade and sun on grass in this season, and how much deeper the shade is at this hour. */
 let grassShade: { shade: number; sun: number } = SLOPE.grass;
@@ -128,7 +125,7 @@ function changedPicture({ source: { resource, pixelWidth: width, pixelHeight: he
 
 /**
  * Call it when the browser gives the graphics context back: a reset of its graphics process empties every canvas too, also one in
- * main memory. Water, rock and empty zones are then in the light of the day, until `showOwnLights` brings another one.
+ * main memory. Water and empty zones are then in the light of the day, until `showOwnLights` brings another one.
  */
 export function repaintPictures(): void {
   for (const draw of changes) draw();
@@ -221,8 +218,8 @@ export function showWaterFrame(frame: number): void {
   paintLit(waterTexture, water);
 }
 
-/** The same for a new light on water, rock and empty zones, for the shade of slopes and for lamps in drawings. */
-export function showOwnLights({ water: onWater, rock: onRock, plot: onPlot, street }: Pick<Daylight, 'water' | 'rock' | 'plot' | 'street'>): void {
+/** The same for a new light on water and empty zones, for the shade of slopes and for lamps in drawings. */
+export function showOwnLights({ water: onWater, plot: onPlot, street }: Pick<Daylight, 'water' | 'plot' | 'street'>): void {
   if (deeper !== deeperShade(street)) {
     deeper = deeperShade(street);
     showGrassShade(grassShade);
@@ -234,17 +231,11 @@ export function showOwnLights({ water: onWater, rock: onRock, plot: onPlot, stre
       lampGlowTexture.source.update();
     }
   }
-  for (const [texture, own, light] of [[waterTexture, water, onWater], [rockTexture, rock, onRock], [plotTexture, plot, onPlot]] as const) {
+  for (const [texture, own, light] of [[waterTexture, water, onWater], [plotTexture, plot, onPlot]] as const) {
     if (light === own.light) continue;
     own.light = light;
     paintLit(texture, own);
   }
-}
-
-/** The picture of a season on all rock. */
-export function showRock(picture: CanvasImageSource): void {
-  rock.picture = picture;
-  paintLit(rockTexture, rock);
 }
 
 function paintLit(texture: Texture | null, own: OwnLight): void {
@@ -276,7 +267,6 @@ export async function preloadFaceTextures(): Promise<void> {
   jobs.push(loadTexture(PARK_URL).then((t) => { parkTexture = t; }));
   jobs.push(loadTexture(DIRT_URL).then((t) => { dirtTexture = t; }));
   jobs.push(loadTexture(SAND_URL).then((t) => { sandTexture = t; }));
-  jobs.push(loadTexture(ROCK_URL).then((t) => { rockTexture = t; }));
   jobs.push(loadTexture(PLOT_URL).then((t) => { plotTexture = t; }));
   jobs.push(loadTexture(YARD_RESIDENTIAL_URL).then((t) => { yardResidentialTexture = t; }));
   jobs.push(loadTexture(YARD_COMMERCIAL_URL).then((t) => { yardCommercialTexture = t; }));
@@ -303,7 +293,6 @@ export async function preloadFaceTextures(): Promise<void> {
     waterCanvases = drawWaterFrames(waterTexture);
     water.picture = waterCanvases[0] ?? null;
   }
-  rock.picture ??= rockTexture?.source.resource ?? null;
   plot.picture ??= plotTexture?.source.resource ?? null;
 }
 
@@ -360,12 +349,6 @@ export function getDirtTexture(): Texture | null {
  *  falls through to the existing land/flat fill — there is no separate flat-sand fallback). */
 export function getSandTexture(): Texture | null {
   return sandTexture;
-}
-
-/** Highland rock terrain texture (COLOUR), or null until loaded / on failure
- *  (caller then falls through to the existing land/flat fill — no flat-rock fallback). */
-export function getRockTexture(): Texture | null {
-  return rockTexture;
 }
 
 /** Ground of an empty zone, near white for the tint of its type, or null until loaded (flat fallback). */

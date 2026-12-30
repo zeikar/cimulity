@@ -3,7 +3,7 @@ import {
   ASSEMBLY_WALL, CIVIC_WINDOWS, DUST, DUSTY_GLASS, FIRE, GLASSES, HALL_ROOFS, HOME_PAINT, HOME_ROOFS, HOME_SLATE, HOME_TOWER_WALLS, HOME_TOWER_WINDOWS, HOME_WALLS, HOME_WINDOWS, HOSPITAL, NO_POWER_GLASS, OFFICE_GLASSES, PLANT_ROOFS, PLANT_WALLS, PLANT_WINDOWS, POLICE, SCHOOL, SHOP_ROOFS, SHOP_WALLS, SHOP_WINDOWS, SKYLIGHT,
 } from './buildingColors';
 import { LAMPLIGHT, LAMPLIGHTS, blockLight, daylightAt, inWeather, isLeafy, plateLight, sheenOf, times, type Daylight } from './daylight';
-import { BRIDGE, DIRT, GRASS, LAKE_ICE, LEDGE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, ROCK, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
+import { BRIDGE, DIRT, GRASS, HEATH, LAKE_ICE, MEADOW, PARK, PAVEMENT, PLANT_PAVEMENT, PLOT, ROAD, SAND, SQUARE, WATER, ZONES, ZONE_MARK } from './groundColors';
 import { SEASON_GROUND } from './seasonGround';
 import { LOOKS, SEASONS, onSnow, type Season } from './seasons';
 import { WHITE } from './sharedColors';
@@ -70,11 +70,11 @@ const FOGS = [0.5, 1].map((fog) => ({ ...FAIR, fog }));
 const SHOWERS = [[0.25, 0, 0], [0.5, 0, 0.1], [0.75, 0, 0.5], [1, 0, 0.5], [1, 0, 1], [0.5, 0.5, 1], [0, 0, 1], [0, 0, 0.75], [0, 0, 0.5], [0, 0, 0.25], [0, 1, 1], [0, 1, 0.5]].map(([cloud, fog, wet]) => ({ cloud, fog, wet }));
 const WEATHERS = SEASONS.flatMap((season) => [FAIR, ...FOGS, ...(season === 'winter' ? [] : SHOWERS)].map((weather) => ({ season, ...weather })));
 
-const SUMMER_GROUND = { GRASS, PARK, SAND, ROCK, DIRT, HOME_YARD, SHOP_YARD, PLANT_YARD };
+const SUMMER_GROUND = { GRASS, PARK, SAND, DIRT, HOME_YARD, SHOP_YARD, PLANT_YARD };
 
 /** The ground of a season in a light of the day. */
 function groundIn(season: Season, daylight: Daylight) {
-  const { ground, water, rock } = season === 'winter' ? onSnow(daylight, 1) : daylight;
+  const { ground, water } = season === 'winter' ? onSnow(daylight, 1) : daylight;
   const pictures = { ...SUMMER_GROUND, ...(season === 'summer' ? {} : SEASON_GROUND[season]) };
   const { flat, slope } = LOOKS[season];
   const lit = (color: number) => times(color, ground);
@@ -92,8 +92,7 @@ function groundIn(season: Season, daylight: Daylight) {
     grass: lit(pictures.GRASS.base),
     meadows: ([[MEADOW.dry, MEADOW.dryCover], [MEADOW.lush, MEADOW.lushCover], [MEADOW.drift, MEADOW.driftCover]] as const).map(([color, cover]) => lit(over(flat.get(color) ?? color, cover, pictures.GRASS.base))),
     park: lit(pictures.PARK.base), sand: lit(pictures.SAND.base), dirt: lit(pictures.DIRT.base),
-    rock: times(lit(pictures.ROCK.base), rock), rocks: Object.values(pictures.ROCK).map((color) => times(lit(color), rock)),
-    ledge: [LEDGE.shade, LEDGE.sun].map((color) => times(paint(color), rock)),
+    heath: [HEATH.straw, HEATH.ochre].map((color) => lit(over(flat.get(color) ?? color, HEATH.cover, pictures.GRASS.base))),
     homeYard: lit(pictures.HOME_YARD.base), shopYard: lit(pictures.SHOP_YARD.base), plantYard: lit(pictures.PLANT_YARD.base),
     road: paint(ROAD.asphalt), mark: paint(ROAD.mark), pavement: paint(PAVEMENT.base), concrete: paint(PLANT_PAVEMENT.base), square: [SQUARE.stone, SQUARE.tile].map(paint), lakes,
     ice: [LAKE_ICE.clear, LAKE_ICE.snow].map(lit),
@@ -110,18 +109,17 @@ type Ground = ReturnType<typeof groundIn>;
 const GROUND_PAIRS: readonly (readonly [string, (g: Ground) => readonly [readonly number[], readonly number[]], number, number | null])[] = [
   ['road and pavement', (g) => [[g.road], [g.pavement]], 15, 13],
   ['road and its marks', (g) => [[g.road], [g.mark]], 20, 20],
-  ['road and open ground', (g) => [[g.road], [g.grass, g.dirt, g.sand, g.rock, g.plantYard]], 5, null],
+  ['road and open ground', (g) => [[g.road], [g.grass, g.dirt, g.sand, g.plantYard]], 5, null],
   ['road and the pavement among factories', (g) => [[g.road], [g.concrete]], 15, 12],
   ['road and a square', (g) => [[g.road], [g.square[0]]], 15, 11],
   ['the two stones of a square', (g) => [[g.square[0]], [g.square[1]]], 10, 10],
   ['the pavement among factories, and grass', (g) => [[g.concrete], [g.grass]], 9, null],
   ['pavement and grass', (g) => [[g.pavement], [g.grass]], 10, 9.9],
   ['water and land', (g) => [g.lakes, [g.grass, g.sand]], 10, 10],
-  ['grass and other ground', (g) => [[g.grass], [g.sand, g.rock, g.dirt]], 5, 5],
-  ['the sides of a ledge, and its top and grass', (g) => [g.ledge, [g.rock, g.grass]], 6, 3.3],
-  // Closer than plain grass, into which a meadow fades before it reaches a zone. The zone has its line and signs too.
-  ['a meadow and an empty zone', (g) => [g.meadows, [g.home, g.shop, g.plant]], 3, 2.9],
-  ['a meadow, and road or rock', (g) => [g.meadows, [g.road, g.rock]], 5, null],
+  ['grass and other ground', (g) => [[g.grass], [g.sand, g.dirt]], 5, 5],
+  // Closer than plain grass, into which meadows and heath fade before they reach a zone. The zone has its line and signs too.
+  ['a meadow or heath, and an empty zone', (g) => [[...g.meadows, ...g.heath], [g.home, g.shop, g.plant]], 3, 2.9],
+  ['a meadow or heath, and a road', (g) => [[...g.meadows, ...g.heath], [g.road]], 5, null],
   ['golden and deep green meadows', (g) => [[g.meadows[0]], [g.meadows[1]]], 4.5, null],
   ['a park and grass', (g) => [[g.park], [g.grass]], 2, 2],
   ['an empty zone and grass', (g) => [[g.home, g.shop, g.plant], [g.grass]], 5, 5],
@@ -139,7 +137,7 @@ const WINTER_PAIRS: typeof GROUND_PAIRS = [
   // No lake has both once the winter is there.
   ['ice and open water', (g) => [g.ice, g.lakes], 10, 5.7],
   // A beach and the white line of the shore lie between them.
-  ['ice that the wind has swept, and land', (g) => [g.ice.slice(0, 1), [g.grass, g.sand]], 7, 6],
+  ['ice that the wind has swept, and land', (g) => [g.ice.slice(0, 1), [g.grass, ...g.heath, g.sand]], 7, 6],
 ];
 /** What is closer in a season, and what tells it apart then. */
 const CLOSER: Partial<Record<Season, Record<string, readonly [number, number | null]>>> = {
@@ -188,27 +186,12 @@ describe.each(WEATHERS)('the ground in $season, cloud $cloud, fog $fog, wet $wet
     }
   });
 
-  it('a hilltop of rock and a lake: rock stays a warm grey, but in winter its snow is as blue at night as all snow', () => {
+  it('a hilltop of heath and a lake below it', () => {
     for (const hour of QUARTERS) {
-      const { rocks, lakes, ice, grass } = groundIn(season, lightAt(hour));
+      const { heath, lakes } = groundIn(season, lightAt(hour));
       const isNight = hour >= 22.4 || hour <= 5;
-      const blueness = (color: number) => { const [r, , b] = channels(color); return b / r; };
-      if (season === 'winter') {
-        expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(isNight ? 15 : DARK.includes(hour) ? 4 : 2.6);
-        // A lake has ice then. Even without its line and ledges rock is as far from it as by day.
-        expect(worst(rocks.slice(0, 1), ice), `at ${hour}`).toBeGreaterThan(4.1);
-        // From the first half of the dusk on. Any less, it is khaki among blue snow; any more, it is ice.
-        if (lightAt(hour).street >= 0.5) {
-          expect(blueness(rocks[0]), `at ${hour}`).toBeGreaterThan(1.1);
-          expect(blueness(rocks[0]), `at ${hour}`).toBeLessThan(blueness(grass));
-        }
-        continue;
-      }
-      // In the dusk both are as light as each other, so without red and green they are close.
-      expect(worst(rocks, lakes), `at ${hour}`).toBeGreaterThan(isNight ? 7.5 : 3.7);
-      if (DARK.includes(hour)) expect(blueness(rocks[0]), `at ${hour}`).toBeLessThan(1);
-      // Any warmer, it is olive brown among blue green meadows.
-      if (isNight) expect(blueness(rocks[0]), `at ${hour}`).toBeGreaterThan(0.9);
+      const least = season === 'winter' ? (isNight ? 15 : DARK.includes(hour) ? 4 : 2.6) : isNight ? 7.5 : 3.7;
+      expect(worst(heath, lakes), `at ${hour}`).toBeGreaterThan(least);
     }
   });
 

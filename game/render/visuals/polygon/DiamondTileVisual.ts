@@ -11,7 +11,7 @@ import { tileFillColor, WATER_COLOR, cornersRenderAsWater, TILE_COLORS } from '.
 import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
 import { DEPTH_FILL } from '../../waterDepth';
 import { waterPiece } from '../../life/waterFrames';
-import { MEADOW_TEXTURE, meadowUv } from '../../meadows';
+import { HEATH_TEXTURE, MEADOW_TEXTURE, hasHeath, meadowUv } from '../../meadows';
 import { roadAutoTile } from '../../roadAutoTile';
 import type { TilePoint } from '../../roadSurface';
 import { TileType } from '@/game/core/Tile';
@@ -19,12 +19,12 @@ import type { BuildingType } from '@/game/core/Building';
 import type { TerrainTileVisual, TileVisualInput } from '../TileVisual';
 import { planDiamondShading } from './diamondShading';
 import { ELEVATION_HEIGHT, SEA_LEVEL, roadHeight } from '@/game/core/Terrain';
-import { LIGHT, SHADOW_ALPHA, SHADOW_COLOR, inShade } from '../style/tone';
+import { LIGHT, inShade } from '../style/tone';
 import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
-import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getRockTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
-import { BRIDGE, FOAM, LEDGE, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, ROCK, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
+import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
+import { BRIDGE, FOAM, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
 import { YARD_GROUND } from '../style/yardColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
@@ -32,7 +32,7 @@ import { NOT_TURNED } from '../../turn';
 import { groundPaint } from './lightPicture';
 import { bridgeSides, bridges, isSquare, pavementShapes, roadShapes, streetGreen, type BridgeSide, type PlaceAt } from './roadDrawing';
 import { cornerShade, type CornerShade } from './slopeShade';
-import { heightsAround, isShore, ledgesOf, shoreParts } from './shoreLine';
+import { heightsAround, isShore, shoreParts } from './shoreLine';
 
 // UV of a corner from its shared integer grid-vertex coord. Neighbouring tiles
 // of land feed identical coords for a shared corner, so the texture is seamless
@@ -175,17 +175,19 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const isShaded = strip !== null && !isWater && !isStructureType(input.type) && !lotOf;
   const meanLight = light ? (light[0] + light[1] + light[2] + light[3]) / 4 : 1;
 
-  // At a shore the picture of the meadows is empty.
+  // At a shore the pictures of the meadows and the heath are empty.
   const isOpen = input.type === 'grass' && !isWater && !shore;
+  const isHeath = isOpen && hasHeath(heightAt);
   if (isWater && !shore) gfx.poly(around.flatMap(({ x, y }) => [x, y])).fill(DEPTH_FILL);
-  const fillMeadow = (corners: Tri, shape?: ScreenCoord[]) =>
-    fillTextured(gfx, corners.map(({ p, uv }) => ({ p, uv: meadowUv(uv.u / TEXTURE_PX_PER_TILE - du, uv.v / TEXTURE_PX_PER_TILE - dv) })), MEADOW_TEXTURE, 0xffffff, shape);
-  if (isOpen && isWhole) fillMeadow([top, right, left], around);
+  const fillPart = (picture: Texture, corners: Tri, shape?: ScreenCoord[]) =>
+    fillTextured(gfx, corners.map(({ p, uv }) => ({ p, uv: meadowUv(uv.u / TEXTURE_PX_PER_TILE - du, uv.v / TEXTURE_PX_PER_TILE - dv) })), picture, 0xffffff, shape);
+  if (isOpen && isWhole) fillPart(MEADOW_TEXTURE, [top, right, left], around);
 
   if (!isCovered) for (const tri of halves) {
     if (groundTexture && !isWhole) fillTextured(gfx, tri, groundTexture, landTint);
-    if (isOpen && !isWhole) fillMeadow(tri);
+    if (isOpen && !isWhole) fillPart(MEADOW_TEXTURE, tri);
     if (isShaded) shadeTri(gfx, tri, strip);
+    if (isHeath) fillPart(HEATH_TEXTURE, tri);
   }
 
   const began = tileToScreen(turn.began);
@@ -196,11 +198,6 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
         .fill(texture ? { texture, matrix, color: tint, textureSpace: 'global' } : { color: plain });
     }
   };
-  if (isNatural && !isWater && !isCovered) for (const { shadow, line, side, sunny, lip, top } of ledgesOf(heightAt)) {
-    for (const loop of shadow) gfx.poly(loop.map(onTile).flatMap(({ x, y }) => [x, y])).fill({ color: SHADOW_COLOR, alpha: SHADOW_ALPHA });
-    for (const [loops, paint] of [[line, LEDGE.line], [side, LEDGE.shade], [sunny, LEDGE.sun], [lip, LEDGE.lip]] as const) for (const loop of loops) fillPoly(gfx, loop.map(onTile), paint);
-    fill(top, getRockTexture(), ROCK.base);
-  }
 
   if (shore) {
     const { sand, foam, water } = shoreParts(x, y, heightAt, turn);

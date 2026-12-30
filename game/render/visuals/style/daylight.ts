@@ -20,8 +20,6 @@ export interface Daylight {
   ground: number;
   /** On water, over that of the ground, which leaves blue almost as it is: a lake would shine like noon in a dark land. */
   water: number;
-  /** On bare rock, over that of the ground: grey takes all of its blue, and a hilltop would look like a lake. At night it leaves an even grey: with less blue rock is olive. */
-  rock: number;
   /** Behind the map. */
   sky: number;
   /** The sun or the moon behind the horizon, and 0..1 for how strongly it glows. */
@@ -29,46 +27,48 @@ export interface Daylight {
   glowing: number;
   /**
    * On asphalt, on light paving, on empty zones and on panes without power, over that of the ground or of what is built: in a dark
-   * night one light for all would leave them too close to what is beside them.
+   * night one light for all would leave them too close to what is beside them. And on stones and white goats: pale grey takes all the
+   * blue of the ground, and a hill would be strewn with bright blue gems.
    */
   road: number;
   paved: number;
   plot: number;
   pane: number;
+  stone: number;
   /** Street lamps and their light on the ground, 0..1. */
   street: number;
   /** 0..1 for each group of windows. */
   lamps: readonly number[];
 }
 
-/** The four of them at night. */
-const BY_LAMPS = { road: 0xb8a0c0, paved: 0xfff4ff, plot: 0xe0d8e4, pane: 0x464658 } as const;
+/** The five of them at night. */
+const BY_LAMPS = { road: 0xb8a0c0, paved: 0xfff4ff, plot: 0xe0d8e4, pane: 0x464658, stone: 0xfff092 } as const;
 
-const NIGHT = [0x746eb6, 0x5852a4, 0x4c6ed4, 0xb4ac94, 0xffb85f, 0x1c2456, 0x6a78c0, 0.35, 1] as const;
-const DAY = [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xa9c3cc, 0xffe8b8, 0, 0] as const;
+const NIGHT = [0x746eb6, 0x5852a4, 0x4c6ed4, 0xb4ac94, 0x1c2456, 0x6a78c0, 0.35, 1] as const;
+const DAY = [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xa9c3cc, 0xffe8b8, 0, 0] as const;
 
 /**
- * [hour, built, shade, ground, water, rock, sky, glow, glowing, street]. From one line to the next the light runs evenly. Water
+ * [hour, built, shade, ground, water, sky, glow, glowing, street]. From one line to the next the light runs evenly. Water
  * loses its blue first and then its brightness, or on the way it would have the colour of a shop zone. The night is as dark as the
  * ground can be: with 8% less light on it `contrast.test.ts` finds grass in autumn too close to sand and dirt.
  */
-const HOURS: readonly (readonly [number, number, number, number, number, number, number, number, number, number])[] = [
+const HOURS: readonly (readonly [number, number, number, number, number, number, number, number, number])[] = [
   [0, ...NIGHT],
   [4.4, ...NIGHT],
   // First grey, then a pink sunrise and a cool, fresh morning.
-  [5.2, 0x9088c4, 0x7274b8, 0x7c94e4, 0xc4b8a4, 0xffcc84, 0x5a66a0, 0xd8a8cc, 0.5, 0.9],
-  [5.9, 0xf4c2c6, 0xa9a2d6, 0xbcc0ec, 0xffffd8, 0xffe8bc, 0xb09cc4, 0xffb0a8, 0.85, 0.3],
-  [6.4, 0xffe6d6, 0xcfcdea, 0xf0f7f6, 0xffffff, 0xfff4e0, 0xc4c4d8, 0xffd4c0, 0.7, 0],
-  [8, 0xfdfcfa, 0xe9f1ff, 0xf1f8fb, 0xffffff, 0xffffff, 0xa6cbdc, 0xfff0dc, 0.25, 0],
+  [5.2, 0x9088c4, 0x7274b8, 0x7c94e4, 0xc4b8a4, 0x5a66a0, 0xd8a8cc, 0.5, 0.9],
+  [5.9, 0xf4c2c6, 0xa9a2d6, 0xbcc0ec, 0xffffd8, 0xb09cc4, 0xffb0a8, 0.85, 0.3],
+  [6.4, 0xffe6d6, 0xcfcdea, 0xf0f7f6, 0xffffff, 0xc4c4d8, 0xffd4c0, 0.7, 0],
+  [8, 0xfdfcfa, 0xe9f1ff, 0xf1f8fb, 0xffffff, 0xa6cbdc, 0xfff0dc, 0.25, 0],
   [10.5, ...DAY],
   [14, ...DAY],
   // Honey, gold, orange, rose, violet, blue.
-  [16.5, 0xfff5dc, 0xf6ecf2, 0xfffaec, 0xfffaff, 0xffffff, 0xb8c6c2, 0xffe6a8, 0.4, 0],
-  [18.2, 0xffe2a8, 0xd4c0e4, 0xfff2d8, 0xfff0ff, 0xfff0d8, 0xd8c6ac, 0xffd070, 0.8, 0],
-  [19.3, 0xffc48a, 0xac90d4, 0xfae6d6, 0xffe8ff, 0xffecd0, 0xe2a69a, 0xffa040, 1, 0],
-  [20.1, 0xffae98, 0x8878c8, 0xd8d4e0, 0xffe0f4, 0xffe4b0, 0xbc80ac, 0xff7a58, 1, 0],
-  [20.8, 0xc484b8, 0x7268bc, 0x9ca8e8, 0xf0f0c8, 0xffe4a8, 0x6f5e9c, 0xe8708c, 0.9, 0.7],
-  [21.6, 0x867cc0, 0x625eb0, 0x6884dc, 0xccc0a8, 0xfccc78, 0x384484, 0x9a80c4, 0.6, 1],
+  [16.5, 0xfff5dc, 0xf6ecf2, 0xfffaec, 0xfffaff, 0xb8c6c2, 0xffe6a8, 0.4, 0],
+  [18.2, 0xffe2a8, 0xd4c0e4, 0xfff2d8, 0xfff0ff, 0xd8c6ac, 0xffd070, 0.8, 0],
+  [19.3, 0xffc48a, 0xac90d4, 0xfae6d6, 0xffe8ff, 0xe2a69a, 0xffa040, 1, 0],
+  [20.1, 0xffae98, 0x8878c8, 0xd8d4e0, 0xffe0f4, 0xbc80ac, 0xff7a58, 1, 0],
+  [20.8, 0xc484b8, 0x7268bc, 0x9ca8e8, 0xf0f0c8, 0x6f5e9c, 0xe8708c, 0.9, 0.7],
+  [21.6, 0x867cc0, 0x625eb0, 0x6884dc, 0xccc0a8, 0x384484, 0x9a80c4, 0.6, 1],
   [22.6, ...NIGHT],
   [24, ...NIGHT],
 ];
@@ -98,14 +98,14 @@ export function daylightAt(hour: number): Daylight {
   const [a, b] = [HOURS[next - 1], HOURS[next]];
   const t = (hour - a[0]) / (b[0] - a[0]);
   // In steps too small to be seen, or the sheet of the trees would be painted in almost every frame of a dusk.
-  const share = (i: 8 | 9) => Math.round((a[i] + (b[i] - a[i]) * t) * 100) / 100;
-  const [built, shade, ground, water, rock, sky, glow] = ([1, 2, 3, 4, 5, 6, 7] as const).map((i) => mixColor(a[i], b[i], t));
-  const street = share(9);
-  const glowing = share(8);
+  const share = (i: 7 | 8) => Math.round((a[i] + (b[i] - a[i]) * t) * 100) / 100;
+  const [built, shade, ground, water, sky, glow] = ([1, 2, 3, 4, 5, 6] as const).map((i) => mixColor(a[i], b[i], t));
+  const street = share(8);
+  const glowing = share(7);
   const byLamps = (light: number, much = street) => mixColor(0xffffff, light, much);
   return {
-    built, shade, ground, water, rock, sky, glow, glowing, street,
-    road: byLamps(BY_LAMPS.road), paved: byLamps(BY_LAMPS.paved), plot: byLamps(BY_LAMPS.plot),
+    built, shade, ground, water, sky, glow, glowing, street,
+    road: byLamps(BY_LAMPS.road), paved: byLamps(BY_LAMPS.paved), plot: byLamps(BY_LAMPS.plot), stone: byLamps(BY_LAMPS.stone),
     // In the low sun too, when the shade of a wall is as dark as they are.
     pane: byLamps(BY_LAMPS.pane, Math.min(1, 2 * Math.max(street, lowSun({ glowing, street })))),
     lamps: Array.from({ length: LAMP_GROUPS }, (_, group) => lampAt(group, hour)),
@@ -141,8 +141,8 @@ export function inWeather(light: Daylight, { cloud, fog, wet }: { cloud: number;
 /** Steps of a channel, of 255, that the fastest light goes in an hour, from each line of the table to the next. Not 0 where all stand still: windows go dark in the night, and a run has to come out of noon. */
 const PACES = HOURS.slice(1).map((b, i) => {
   const a = HOURS[i];
-  const steps = ([1, 2, 3, 4, 5, 6] as const).flatMap((k) => [16, 8, 0].map((shift) => Math.abs(((a[k] >> shift) & 255) - ((b[k] >> shift) & 255))));
-  return Math.max(a[9] === 1 ? 25 : 1, Math.max(...steps) / (b[0] - a[0]));
+  const steps = ([1, 2, 3, 4, 5] as const).flatMap((k) => [16, 8, 0].map((shift) => Math.abs(((a[k] >> shift) & 255) - ((b[k] >> shift) & 255))));
+  return Math.max(a[8] === 1 ? 25 : 1, Math.max(...steps) / (b[0] - a[0]));
 });
 /** How far the light has come since midnight, in such steps. A run at an even pace of it is quick by day and slow in a dusk. */
 export const wayTo = (hour: number): number => PACES.reduce((sum, pace, i) => sum + pace * Math.min(HOURS[i + 1][0] - HOURS[i][0], Math.max(0, hour - HOURS[i][0])), 0);
@@ -238,10 +238,10 @@ export interface Sheen {
   cover: number;
 }
 const [LILAC, ROSE] = [0xd49ae0, 0xff98d0];
-/** What water and snow give back of a low sun: rose with a little of its glow. More orange would be the grey of rock without red and green. */
+/** What water and snow give back of a low sun: rose with a little of its glow. More orange would be a stony grey without red and green. */
 export const sunOn = ({ glow }: Pick<Daylight, 'glow'>): number => mixColor(glow, ROSE, 0.8);
 
-/** Far out it has the colour of the sun, but only once the sun is low; before that and at the shore it is lilac, because between blue and rose lies the grey of rock. */
+/** Far out it has the colour of the sun, but only once the sun is low; before that and at the shore it is lilac, because between blue and rose lies a stony grey. */
 export function sheenOf(light: Daylight): Sheen {
   const low = lowSun(light);
   return { shore: LILAC, far: mixColor(LILAC, sunOn(light), ramp(0.6, 0.35, low)), cover: Math.round(80 * low) / 100 };

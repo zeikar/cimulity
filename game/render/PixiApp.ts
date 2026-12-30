@@ -1167,7 +1167,7 @@ export class PixiApp {
     this.iceMarks?.destroy();
     if (this.seasonPainter) {
       this.seasonPainter.destroy();
-      // Water, rock, empty zones and the shade of slopes go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
+      // Water, empty zones and the shade of slopes go back to their pictures of the day, or a hot reload of faceTexture at night would take the dark ones for them.
       showOwnLights(NOON);
     }
     this.feastRenderer?.destroy();

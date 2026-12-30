@@ -31,7 +31,7 @@ import { Construction } from './life/construction';
 import { Herds, grazers } from './life/herds';
 import { iceOf, rinksOf, skatersOn } from './life/skaters';
 import { MapEdgeRenderer } from './MapEdgeRenderer';
-import { MEADOW_TEXTURE } from './meadows';
+import { HEATH_TEXTURE, MEADOW_TEXTURE } from './meadows';
 import { RailRenderer } from './RailRenderer';
 import { sightsOf } from './sights';
 import { StopRenderer } from './StopRenderer';
@@ -134,7 +134,7 @@ const old = town();
 const DICE = {
   byPlace: [
     'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/IceMarks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/herds', 'render/life/skaters', 'render/life/waterFrames',
-    'render/mapEdge', 'render/meadows', 'render/structureLook', 'render/towerForms', 'render/waterDepth',
+    'render/heath', 'render/mapEdge', 'render/meadows', 'render/structureLook', 'render/towerForms', 'render/waterDepth',
     ...['decorationPlacement', 'parkPlan', 'roadDrawing', 'shoreLine', 'slopeShade', 'towerLawn', 'yardPlan', 'zoneBuildings', 'zoneLooks'].map((name) => `render/visuals/polygon/${name}`),
   ],
   byNumber: [
@@ -208,10 +208,11 @@ function pointsOf({ action, data }: { action: string; data: unknown[] }): Screen
 function inPicture(texture: Texture, matrix: Matrix | null, points: readonly ScreenCoord[], shift: TileCoord): string {
   if (matrix === null) return '';
   if (texture === DEPTH_FILL.texture) return 'depth';
-  const meadow = texture === MEADOW_TEXTURE ? shift : { x: 0, y: 0 };
+  // Pixels a tile in the pictures of the whole map.
+  const dense = texture === MEADOW_TEXTURE || texture === HEATH_TEXTURE ? 2 : 0;
   // A plain colour is one pixel of a picture, blown up so far that the points do not matter.
   if (matrix.a > 1e5) return [matrix.tx, matrix.ty].join();
-  return `${texture.label} ${points.slice(0, 3).map((point) => { const uv = matrix.applyInverse(point); return `${text(uv.x - 2 * meadow.x)},${text(uv.y - 2 * meadow.y)}`; })}`;
+  return `${texture.label} ${points.slice(0, 3).map((point) => { const uv = matrix.applyInverse(point); return `${text(uv.x - dense * shift.x)},${text(uv.y - dense * shift.y)}`; })}`;
 }
 
 function quadsOf(mesh: Mesh): { points: ScreenCoord[]; uvs: number[]; light: string }[] {

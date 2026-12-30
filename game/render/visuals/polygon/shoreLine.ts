@@ -27,7 +27,7 @@ const BEACH = 0.3;
 const FOAM_WIDTH = 0.062;
 const SALT = 41;
 
-/** The heights at the corners of a tile and of those round it, read once: light, rock and shore all ask for them many times. */
+/** The heights at the corners of a tile and of those round it, read once: light, heath and shore all ask for them many times. */
 export function heightsAround(height: VertexHeight): VertexHeight {
   const heights = Array.from({ length: 16 }, (_, n) => height((n % 4) - 1, Math.floor(n / 4) - 1));
   return (dx, dy) => heights[(dy + 1) * 4 + dx + 1];
@@ -127,76 +127,11 @@ function regionBelow(value: (i: number, j: number) => number): TilePoint[][] {
   return loops;
 }
 
-/** Land above this is rock. Most land lies at 1 to 3 steps, so this is the caps of the highest hills, and on a map of hills also whole ridges. */
-export const ROCK_MIN_HEIGHT = 4.5;
+/** What stands and grazes on land above this is that of the heath (heath.ts). Most land lies at 1 to 3 steps, so this is the caps of the highest hills, and on a map of hills also whole ridges. */
+export const HEATH_MIN_HEIGHT = 4.5;
 
-/** Steps of height by which the ground at a point is above the edge of rock. */
-export const aboveRock = (height: VertexHeight, u: number, v: number): number => smoothHeight(height, u, v) - ROCK_MIN_HEIGHT;
-
-/** In tiles along both axes, which is straight down on the screen: how high the side of a ledge looks, and the light line above it. */
-const LEDGE = { side: 0.28, lip: 0.05 } as const;
-/** In steps of height: how wide the dark line round a ledge is. */
-const LEDGE_LINE = 0.055;
-/** Tiles that its shadow falls to the left on the screen, a little towards the viewer. */
-const LEDGE_SHADOW = [-0.03, 0.2] as const;
-/** Tiles to each side where the ground tells which way a side faces. */
-const ASIDE = 0.2;
-
-/** What lies on a tile at the edge of a ledge, each on top of the one before. */
-export interface LedgeParts { shadow: TilePoint[][]; line: TilePoint[][]; side: TilePoint[][]; sunny: TilePoint[][]; lip: TilePoint[][]; top: TilePoint[][] }
-
-/**
- * The ledges of rock on this tile from the lowest up, one for each step of height, so that rock on a slope is a stair: at the edges that
- * face the viewer one sees the side of a ledge. The ground is not lifted. The side is a strip of the rock itself, along its edge, so all
- * of it stays where the land is, for the pointer, for roads and lots beside it and at the rim of the map.
- */
-export function ledgesOf(height: VertexHeight): readonly LedgeParts[] {
-  const heights = Array.from({ length: 16 }, (_, n) => height((n % 4) - 1, Math.floor(n / 4) - 1));
-  const [lowest, highest] = [Math.min(...heights), Math.max(...heights)];
-  if (highest <= ROCK_MIN_HEIGHT) return [];
-  const key = heights.join();
-  let ledges = LEDGES.get(key);
-  if (ledges === undefined) LEDGES.set(key, (ledges = makeLedges(height, lowest, highest)));
-  return ledges;
-}
-
-/** Is there rock on this tile, and not only a shadow of it or rock near by? */
-export const hasRock = (height: VertexHeight): boolean => ledgesOf(height).some(({ line, top }) => line.length + top.length > 0);
-
-/** By the heights round a tile, for as long as the page lives: a map has few patterns of them, and without this a turn of one with many rocks would take half as long again. */
-const LEDGES = new Map<string, readonly LedgeParts[]>();
-
-function makeLedges(height: VertexHeight, lowest: number, highest: number): LedgeParts[] {
-  const level = (top: TilePoint[][]): LedgeParts => ({ shadow: [], line: [], side: [], sunny: [], lip: [], top });
-  let ledges = lowest > ROCK_MIN_HEIGHT ? [level([ALL])] : [];
-  const field = (du: number, dv: number) => Array.from({ length: (CELLS + 1) ** 2 }, (_, n) => aboveRock(height, (n % (CELLS + 1)) / CELLS + du, Math.floor(n / (CELLS + 1)) / CELLS + dv));
-  let fields: Record<'here' | 'side' | 'lip' | 'shadow' | 'left' | 'right', number[]> | null = null;
-  for (let step = Math.max(0, Math.ceil(lowest - ROCK_MIN_HEIGHT)); ROCK_MIN_HEIGHT + step < highest; step++) {
-    const { side, lip } = LEDGE;
-    fields ??= {
-      here: field(0, 0), side: field(side, side), lip: field(side + lip, side + lip), shadow: field(-LEDGE_SHADOW[0], -LEDGE_SHADOW[1]),
-      left: field(side / 2 - ASIDE, side / 2 + ASIDE), right: field(side / 2 + ASIDE, side / 2 - ASIDE),
-    };
-    const at = fields;
-    const region = (value: (n: number) => number) => regionBelow((i, j) => -value(j * (CELLS + 1) + i));
-    const inside = (n: number) => at.here[n] - step - LEDGE_LINE;
-    const top = region((n) => Math.min(inside(n), at.lip[n] - step));
-    if (top[0] === ALL) {
-      ledges = [level(top)];
-      continue;
-    }
-    ledges.push({
-      shadow: region((n) => at.shadow[n] - step),
-      line: region((n) => at.here[n] - step),
-      side: region(inside),
-      // Where the ground falls to the right.
-      sunny: region((n) => Math.min(inside(n), at.left[n] - at.right[n])),
-      lip: region((n) => Math.min(inside(n), at.side[n] - step)),
-      top,
-    });
-  }
-  return ledges;
-}
+/** Steps of height by which the ground at a point is above that. */
+export const aboveHeath = (height: VertexHeight, u: number, v: number): number => smoothHeight(height, u, v) - HEATH_MIN_HEIGHT;
 
 /** What lies on a tile of the shore, each on top of the one before. */
 export interface ShoreParts { sand: TilePoint[][]; foam: TilePoint[][]; water: TilePoint[][] }

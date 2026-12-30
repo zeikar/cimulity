@@ -5,7 +5,7 @@
  */
 
 import { lightBetween, lowSun, mixColor, sunOn, times, type Daylight } from './daylight';
-import { FOAM, LEDGE, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, BRIDGE, ROAD, SLOPE, SQUARE, TUFT, TURF, WATER } from './groundColors';
+import { FOAM, HEATH, HEATH_TURF, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, BRIDGE, ROAD, SLOPE, SQUARE, TUFT, TURF, WATER } from './groundColors';
 import { LAWN, PARK_COLORS, POOL } from './sharedColors';
 import { inGroundShadow } from './tone';
 import { DECK, PARKING, PLAZA, TERRACE, WILD_GROUND } from './yardColors';
@@ -19,7 +19,7 @@ export const SUMMER: SeasonNow = { from: 'summer', to: 'summer', t: 0 };
 
 /** Flat paint on the ground that has a pixel of its own, so that a season changes it without drawing a tile again. */
 export const FLATS: readonly number[] = [
-  LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone, SQUARE.tile, FOAM, BRIDGE.cap, LONG_BRIDGE.cap, BRIDGE.under.color, ...Object.values(LEDGE),
+  LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone, SQUARE.tile, FOAM, BRIDGE.cap, LONG_BRIDGE.cap, BRIDGE.under.color, HEATH.gravel, HEATH.stone, HEATH.stoneShade, HEATH.stalk, HEATH.tuft, HEATH.cushion, HEATH.cushionShade, HEATH.heath, HEATH.heather, HEATH.gentian,
   TERRACE.base, TERRACE.joint, WILD_GROUND.lawn, PARKING.base, PARKING.bay, POOL, DECK.base, DECK.joint, PLAZA.base, PLAZA.ring,
   PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
 ];
@@ -51,11 +51,12 @@ const GRID = { color: 0xffffff, alpha: 0.45 };
 
 export const LOOKS: Record<Season, Look> = {
   spring: { flat: new Map([[LAWN, 0xafcf6b], [TURF.light, 0x97c45c], [TURF.dark, 0x7ba84a], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
-    [MEADOW.dry, 0xf6e66e], [MEADOW.lush, 0x48a352], [MEADOW.drift, 0xdcf58c], [MEADOW.tall, 0x8fbb4c], [MEADOW.gold, 0xdde070]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
+    [MEADOW.dry, 0xf6e66e], [MEADOW.lush, 0x48a352], [MEADOW.drift, 0xdcf58c], [MEADOW.tall, 0x8fbb4c], [MEADOW.gold, 0xdde070], [HEATH.straw, 0xdccd86], [HEATH.cushion, 0xafbf5c]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
   summer: { flat: new Map(), slope: SLOPE.grass, leaf: null, grid: GRID },
   autumn: {
     flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0xa9a648], [TURF.dark, 0x8b8a3c], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN,
       [MEADOW.dry, 0xf0b444], [MEADOW.lush, 0x549038], [MEADOW.drift, 0xe6dc82], [MEADOW.tall, 0x9a8f3c], [MEADOW.gold, 0xe3c052],
+      [HEATH.straw, 0xd0b264], [HEATH.ochre, 0xbd9f5a], [HEATH.gravel, 0xc7ae78], [HEATH.cushion, 0xaaa052], [HEATH.cushionShade, 0x8f8846], [HEATH.heath, 0xa08a50], [HEATH.heather, 0xb87c86], [HEATH_TURF.light, 0xaea54c], [HEATH_TURF.dark, 0x8f8840],
       [daisy, 0xf6e8cc], [buttercup, 0xe9ab3c], [poppy, 0xcb623c], [pink, 0xcf8fa6], [violet, 0xa58abf]]),
     slope: { shade: 0x6b7a34, sun: 0xeee08a }, leaf: [0x8f3d1a, 0xe9a63c], grid: GRID,
   },
@@ -63,8 +64,10 @@ export const LOOKS: Record<Season, Look> = {
     flat: new Map([
       [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
       [PLANT_PAVEMENT.base, 0xcfcbd0], [PLANT_PAVEMENT.joint, 0xb3adb5], [SQUARE.stone, 0xd9ccc8], [SQUARE.tile, 0xb39a94],
-      // Snow lies on a ledge and not on its side.
-      [LEDGE.lip, 0xfdfaf5],
+      // Thin snow, through which the ground, stalks and stones look out.
+      [HEATH.straw, 0xf6f1ea], [HEATH.ochre, 0xeee8e4],
+      [HEATH.gravel, 0xe6dfd8], [HEATH.stalk, 0xa08763], [HEATH.tuft, 0xc4aa7a], [HEATH.cushion, 0xf7f3ee], [HEATH.cushionShade, 0x9aa58c], [HEATH.heath, 0xcdc3bb], [HEATH.heather, 0xf4f0ee],
+      [HEATH_TURF.light, 0xe4e2e8], [HEATH_TURF.dark, 0xbcc3d6],
       [FOAM, 0xffffff], [BRIDGE.cap, 0xfbf8f4], [LONG_BRIDGE.cap, 0xfbf8f4], [BRIDGE.under.color, 0x263f5e], [TURF.light, 0xe4e8f2], [TURF.dark, 0xb9c6de], [TERRACE.base, SLABS_IN_SNOW], [SHADED.slabs, inGroundShadow(SLABS_IN_SNOW)], [TERRACE.joint, 0xd5cac2], [WILD_GROUND.lawn, 0xe6e4e2],
       [PARKING.base, 0xb9adab], [PARKING.bay, 0xada1a1], [DECK.base, 0xe6d6c6], [DECK.joint, 0xc9ad92], [PLAZA.base, 0xeaddd6], [PLAZA.ring, 0xd3b3a4], [POOL, ICE], [SHADED.pool, inGroundShadow(ICE)], [WATER.base, 0xb9cfe4],
       [mown, 0xd9dfec], [surround, 0xc6d0dc], [yew.light, 0xf6f5f4], [yew.shade, 0x7d9c84], [yew.dark, 0x6c8a78],
@@ -131,7 +134,7 @@ export function onSnow(light: Daylight, share: number): Daylight {
     ground,
     // No snow lies on water.
     water: times(light.water, lightBetween(ground, light.ground)),
-    // On ground that is less blue it takes less to keep rock grey. Under street lamps its snow is hardly less blue than all snow, or it would be khaki; with none of it, it would be the ice of a lake.
-    rock: mixColor(light.rock, 0xffffff, share * (1 / 3 + Math.min(0.5, light.street))),
+    // On snow the light is less blue already: with much less of it stones would be khaki.
+    stone: mixColor(light.stone, 0xffffff, 0.7 * share),
   };
 }

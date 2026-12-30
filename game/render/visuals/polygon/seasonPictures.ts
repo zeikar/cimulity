@@ -7,12 +7,12 @@ import { Assets, type Texture } from 'pixi.js';
 import { SEASON_FILES } from '../style/seasonGround';
 import type { Season } from '../style/seasons';
 import { decoHash } from './decorationPlacement';
-import { SPRITE_OPTIONS, getBenchTexture, getDirtTexture, getGrassTexture, getGroundSprite, getParkTexture, getRockTexture, getSandTexture, getTreeTexture, getYardPropsTexture, getYardTexture, showRock } from './faceTexture';
+import { SPRITE_OPTIONS, getBenchTexture, getDirtTexture, getGrassTexture, getGroundSprite, getParkTexture, getSandTexture, getTreeTexture, getYardPropsTexture, getYardTexture } from './faceTexture';
 
 /** Ground, yards and what stands in them. */
 const GROUNDS = {
   grass: getGrassTexture, park: getParkTexture, 'yard-residential': () => getYardTexture('residential'), 'yard-props': getYardPropsTexture,
-  sand: getSandTexture, rock: getRockTexture, dirt: getDirtTexture, 'yard-commercial': () => getYardTexture('commercial'), 'yard-industrial': () => getYardTexture('industrial'),
+  sand: getSandTexture, dirt: getDirtTexture, 'yard-commercial': () => getYardTexture('commercial'), 'yard-industrial': () => getYardTexture('industrial'),
 } as const;
 type Ground = keyof typeof GROUNDS;
 export const GROUND_FILES = Object.keys(GROUNDS) as readonly Ground[];
@@ -20,7 +20,7 @@ export const GROUND_FILES = Object.keys(GROUNDS) as readonly Ground[];
 const SPRITES = {
   'tree-0': () => getTreeTexture(0), 'tree-1': () => getTreeTexture(1), 'tree-2': () => getGroundSprite('tree-2'), 'tree-oak': () => getGroundSprite('tree-oak'), 'tree-birch': () => getGroundSprite('tree-birch'),
   'tree-poplar': () => getGroundSprite('tree-poplar'), 'tree-pine': () => getGroundSprite('tree-pine'), 'tree-willow': () => getGroundSprite('tree-willow'), 'wood-clump': () => getGroundSprite('wood-clump'), 'tree-street': () => getGroundSprite('tree-street'), bush: () => getGroundSprite('bush'),
-  planter: () => getGroundSprite('planter'), reeds: () => getGroundSprite('reeds'), boulders: () => getGroundSprite('boulders'), bench: getBenchTexture,
+  planter: () => getGroundSprite('planter'), reeds: () => getGroundSprite('reeds'), boulders: () => getGroundSprite('boulders'), outcrop: () => getGroundSprite('outcrop'), crag: () => getGroundSprite('crag'), 'dwarf-pine': () => getGroundSprite('dwarf-pine'), bench: getBenchTexture,
 } as const;
 export type SpriteFile = keyof typeof SPRITES;
 
@@ -84,7 +84,7 @@ function snowMask(share: number): HTMLCanvasElement {
   return mask.canvas;
 }
 
-/** Call it when the textures are loaded and before anything is painted into them: without the pictures of its season a city draws light on rock before the first `paintGround`. */
+/** Call it when the textures are loaded and before a season is painted into them. */
 export function keepSummer(): void {
   for (const file of GROUND_FILES) {
     const texture = GROUNDS[file]();
@@ -98,9 +98,7 @@ export function paintGround(file: Ground, from: Season, to: Season, t: number): 
   const summer = own.get(file);
   if (!source || !summer) return;
   const picture = (season: Season): CanvasImageSource => seasons.get(season)?.get(file)?.source.resource ?? summer;
-  // Rock has a light of its own, which has to be drawn into it.
   const show = (now: CanvasImageSource): void => {
-    if (file === 'rock') return showRock(now);
     source.resource = now;
     source.update();
   };

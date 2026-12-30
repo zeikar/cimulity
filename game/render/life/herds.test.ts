@@ -7,7 +7,7 @@ import { tileToScreen } from '../IsoTransform';
 import { startTile } from '../startTile';
 import { endlessHeights } from '../terrain/tileCornerHeights';
 import { landTreesForCell } from '../visuals/polygon/decorationPlacement';
-import { aboveRock } from '../visuals/polygon/shoreLine';
+import { aboveHeath } from '../visuals/polygon/shoreLine';
 import { Herds, grazers, herdOpacity, type Herd } from './herds';
 
 function landOf(seed: number, kind: MapKind = 'lakes', size = 64): World {
@@ -45,22 +45,22 @@ describe('Herds', () => {
     expect([...kinds].sort()).toEqual(['deer', 'goats', 'sheep']);
   });
 
-  it('are goats on bare rock, on one ledge each, and nowhere else', () => {
+  it('are goats on the heath, on level ground, and nowhere else', () => {
     let goats = 0, others = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const world = landOf(seed, 'hills', 96), heights = endlessHeights(world.getTerrain());
       for (const herd of herdsOn(world).herds) {
-        const ledges = [0, 10, 20, 30].flatMap((seconds) => grazers(herd, seconds)).map(({ at }) => {
+        const steps = [0, 10, 20, 30].flatMap((seconds) => grazers(herd, seconds)).map(({ at }) => {
           const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
-          return Math.max(-1, Math.floor(aboveRock((cx, cy) => heights(x + cx, y + cy), at.x - x, at.y - y)));
+          return Math.max(-1, Math.floor(aboveHeath((cx, cy) => heights(x + cx, y + cy), at.x - x, at.y - y)));
         });
-        expect(new Set(ledges).size).toBe(1);
-        expect(herd.kind === 'goats', `${seed}: ${herd.kind} at ${herd.place.x},${herd.place.y}`).toBe(ledges[0] >= 0);
+        expect(new Set(steps).size).toBe(1);
+        expect(herd.kind === 'goats', `${seed}: ${herd.kind} at ${herd.place.x},${herd.place.y}`).toBe(steps[0] >= 0);
         if (herd.kind === 'goats') goats++;
         else others++;
       }
     }
-    // As rare as rock is.
+    // As rare as heath is.
     expect(goats).toBeGreaterThan(4);
     expect(others).toBeGreaterThan(10 * goats);
   });
@@ -113,7 +113,7 @@ describe('Herds', () => {
     expect(others).toBeGreaterThan(3);
   });
 
-  it.each([[1, 6], [6, 1]])('makes room for its square\'s next one when its land goes from height %i to %i: goats only on rock, and no others there', (from, to) => {
+  it.each([[1, 6], [6, 1]])('makes room for its square\'s next one when its land goes from height %i to %i: goats only on heath, and no others there', (from, to) => {
     const world = landOf(3);
     const level = (height: number) => { for (let y = 0; y <= 64; y++) for (let x = 0; x <= 64; x++) world.getTerrain().unsafeSetVertexHeight(x, y, height); };
     level(from);

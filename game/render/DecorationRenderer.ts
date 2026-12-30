@@ -35,7 +35,8 @@ import { clamp01 } from './life/quadWriter';
 import {
   STREET_TREE_SCALE, beachObject, kindOnGround, landTreesForCell, streetTreeForCell, type DecoKind, type TreeKind,
 } from './visuals/polygon/decorationPlacement';
-import { aboveRock } from './visuals/polygon/shoreLine';
+import { heathObject } from './heath';
+import { aboveHeath } from './visuals/polygon/shoreLine';
 import { parkKey, parkObjectsForCell, type ParkPlan, type ParkPlans } from './visuals/polygon/parkPlan';
 import { SHADOW_Z } from './visuals/polygon/paintKit';
 import type { Daylight } from './visuals/style/daylight';
@@ -60,6 +61,9 @@ function resolveTexture(kind: DecoKind): Texture | null {
     case 'bush':
     case 'planter':
     case 'boulders':
+    case 'outcrop':
+    case 'crag':
+    case 'dwarf-pine':
     case 'reeds':
     case 'lamp': return getGroundSprite(kind);
     case 'bench': return getBenchTexture();
@@ -81,17 +85,19 @@ const HALO = { x: 0.6, y: 0.6 };
 const POOL = { x: 2, y: 1 };
 const POOL_Z = SHADOW_Z + 2;
 
-const KINDS = ['tree0', 'tree1', 'tree2', 'oak', 'birch', 'poplar', 'pine', 'willow', 'clump', 'bush', 'street-tree', 'planter', 'boulders', 'reeds', 'bench', 'lamp', 'fir'] as const satisfies readonly DecoKind[];
+const KINDS = ['tree0', 'tree1', 'tree2', 'oak', 'birch', 'poplar', 'pine', 'willow', 'clump', 'bush', 'street-tree', 'planter', 'boulders', 'outcrop', 'crag', 'dwarf-pine', 'reeds', 'bench', 'lamp', 'fir'] as const satisfies readonly DecoKind[];
 
 /** Trees turn in so many steps, one after the other. */
 const TREE_GROUPS = 4;
 const TURNING: Partial<Record<DecoKind, SpriteFile>> = { tree0: 'tree-0', tree1: 'tree-1', tree2: 'tree-2', oak: 'tree-oak', birch: 'tree-birch', poplar: 'tree-poplar', pine: 'tree-pine', willow: 'tree-willow', clump: 'wood-clump', bush: 'bush', 'street-tree': 'tree-street' };
 /** These change as one. */
-const OTHERS: Partial<Record<DecoKind, SpriteFile>> = { fir: 'tree-2', planter: 'planter', reeds: 'reeds', boulders: 'boulders', bench: 'bench' };
+const OTHERS: Partial<Record<DecoKind, SpriteFile>> = { fir: 'tree-2', planter: 'planter', reeds: 'reeds', boulders: 'boulders', outcrop: 'outcrop', crag: 'crag', 'dwarf-pine': 'dwarf-pine', bench: 'bench' };
 const GROUPS = Array.from({ length: TREE_GROUPS }, (_, group) => group);
 /** Those with blossom in spring. All others are in two groups, for the sheet of their pictures would be a third larger. */
 const BLOSSOM: readonly string[] = ['tree0', 'tree1', 'street-tree'] satisfies DecoKind[];
 const groupsOf = (kind: string): readonly number[] => (BLOSSOM.includes(kind) ? GROUPS : kind in TURNING ? [1, 3] : [0]);
+/** Those in the light of grey things. */
+const STONES: readonly DecoKind[] = ['boulders', 'outcrop', 'crag'];
 /** This one has no blossom in spring, and the low trees of the other are red in autumn. */
 const [GREEN_GROUP, RED_GROUP] = [2, 3];
 /** The groups for open land and roadsides, where trees stand in groves and rows of one colour: without the two above that have another one. */
@@ -141,12 +147,12 @@ export class DecorationRenderer {
   /** Call it when the pictures are loaded. Without a `renderer` everything has its colours of the day. */
   constructor(buildingContainer: Container, renderer?: Renderer) {
     this.buildingContainer = buildingContainer;
-    const picture = (name: string, kind: DecoKind, light: 'ground' | 'crown' | 'lamp') => {
+    const picture = (name: string, kind: DecoKind, light: 'ground' | 'stone' | 'crown' | 'lamp') => {
       const texture = resolveTexture(kind);
       return texture ? [{ name, texture, light }] : [];
     };
     // In the light of a blossom green would be brown.
-    const lightOf = (kind: DecoKind, group: number) => (BLOSSOM.includes(kind) && group !== GREEN_GROUP ? 'crown' : 'ground');
+    const lightOf = (kind: DecoKind, group: number) => (BLOSSOM.includes(kind) && group !== GREEN_GROUP ? 'crown' : STONES.includes(kind) ? 'stone' : 'ground');
     this.pictures = !renderer ? null : new LitPictures(renderer, [
       ...KINDS.flatMap((kind) => groupsOf(kind).flatMap((group) => picture(`${kind}${group}`, kind, lightOf(kind, group)))),
       ...picture('lit-lamp', 'lamp', 'lamp'), { name: 'glow', texture: getGlowTexture(), light: 'glow' },
@@ -370,7 +376,7 @@ export class DecorationRenderer {
       }
       const grow = (key: string, tree: TreeKind, dx: number, dy: number, scale: number, slot: number) => {
         const { x: u, y: v } = screenToTileRaw(dx, ISO_CONFIG.TILE_HEIGHT / 2 + dy);
-        const kind = kindOnGround(px, py, slot, tree, aboveRock((cx, cy) => heightAt(x + cx, y + cy), u, v));
+        const kind = kindOnGround(px, py, slot, tree, aboveHeath((cx, cy) => heightAt(x + cx, y + cy), u, v));
         // On a very steep slope that falls away it would stand in the water or the meadow behind it.
         if (kind === null || isHidden(u, v)) return;
         // And so it would on a steep one, if it stood as high as the highest corner.
@@ -383,7 +389,10 @@ export class DecorationRenderer {
         grow(tree.key, tree.kind, tree.dx, tree.dy, STREET_TREE_SCALE, 0);
         continue;
       }
-      for (const { key, kind, scale, dx, dy, slotIndex } of landTreesForCell(px, py, roadAt, grassAt, waterAt, builtAt)) grow(key, kind, dx, dy, scale, slotIndex);
+      const trees = landTreesForCell(px, py, roadAt, grassAt, waterAt, builtAt);
+      for (const { key, kind, scale, dx, dy, slotIndex } of trees) grow(key, kind, dx, dy, scale, slotIndex);
+      const low = trees.length > 0 ? null : heathObject(px, py, builtAt, (dx, dy) => heightAt(x + dx, y + dy));
+      if (low !== null && !isHidden(low.u, low.v)) standAt(`heath:${px}:${py}`, low.kind, tile, { x: x + low.u, y: y + low.v }, low.scale);
     }
 
     for (const [key, sprite] of this.byKey) {

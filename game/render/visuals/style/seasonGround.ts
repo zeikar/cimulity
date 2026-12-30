@@ -42,7 +42,7 @@ export const SEASON_GROUND = {
     PARK: { base: 0xe6e9f4, light: 0xfbf6ee, dark: 0xbccaec },
     HOME_YARD: { base: 0xe8eaf3, light: 0xfcf7ee, dark: 0xc9d5ee },
     SAND: { base: 0xe4dacd, light: 0xf6f3f0, dark: 0xcfc6c0 },
-    ROCK: { base: 0xc9c6c7, light: 0xf3f1f0, dark: 0xa2a0ae },
+    ROCK: { light: 0xf3f1f0, dark: 0xa2a0ae },
     DIRT: { base: 0xd6c2ae, light: 0xf1e9e0, dark: 0xbda28a },
     SHOP_YARD: { base: 0xe9dfd6, light: 0xf6f0e9, joint: 0xcfc4bb },
     PLANT_YARD: { base: 0xbbb1b0, light: 0xd9d2d0, joint: 0xa0969a },
@@ -72,6 +72,6 @@ const PLANTS = ['grass', 'park', 'yard-residential', 'yard-props', 'tree-0', 'tr
 /** Files in public/textures/<season>; anything else looks as in summer. */
 export const SEASON_FILES: Record<keyof typeof SEASON_GROUND, readonly string[]> = {
   spring: PLANTS,
-  autumn: [...PLANTS, 'tree-2', 'tree-pine'],
-  winter: [...PLANTS, 'tree-2', 'tree-pine', 'sand', 'rock', 'dirt', 'yard-commercial', 'yard-industrial', 'boulders', 'bench', 'fir-lights'],
+  autumn: [...PLANTS, 'tree-2', 'tree-pine', 'dwarf-pine'],
+  winter: [...PLANTS, 'tree-2', 'tree-pine', 'dwarf-pine', 'outcrop', 'crag', 'sand', 'dirt', 'yard-commercial', 'yard-industrial', 'boulders', 'bench', 'fir-lights'],
 };

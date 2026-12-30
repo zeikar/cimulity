@@ -170,7 +170,7 @@ describe('the grey map', () => {
     }
     const [r, , b] = channels(greyGround(water));
     expect(b - r).toBeGreaterThan(15);
-    for (const color of [land.grass, land.sand, land.rock, land.dirt]) expect(greyGround(color)).toBeGreaterThan(greyGround(water));
+    for (const color of [land.grass, land.sand, land.heath, land.dirt]) expect(greyGround(color)).toBeGreaterThan(greyGround(water));
   });
 });
 

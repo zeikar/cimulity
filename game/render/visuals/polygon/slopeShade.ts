@@ -10,6 +10,8 @@ export type CornerShade = readonly [number, number, number, number];
 
 /** Part of its own light that a tile keeps at its corners: just enough to tell which tile is the slope. More is a knife edge between two tiles. */
 const OWN = 0.12;
+/** From so many steps along a side on it keeps none, for between two such slopes even that is a fold. */
+const STEEP = 2;
 /** From the top corner of the tile, in the order of `CornerShade`. */
 const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 
@@ -28,11 +30,13 @@ export function cornerShade(height: VertexHeight): CornerShade | null {
   if (flat) return null;
   const tiles = [-1, 0, 1].map((y) => [-1, 0, 1].map((x) => ownShade(height, x, y)));
   const own = tiles[1][1];
+  const heights = CORNERS.map(([dx, dy]) => height(dx, dy));
+  const kept = heights.some((from, i) => Math.abs(from - heights[(i + 1) % 4]) >= STEEP) ? 0 : OWN;
   const shade = CORNERS.map(([cx, cy], i) => {
     // The four tiles that meet there; it is another corner of each.
     let sum = 0;
     CORNERS.forEach(([dx, dy], corner) => { sum += tiles[1 + cy - dy][1 + cx - dx][corner]; });
-    return own[i] * OWN + (sum / 4) * (1 - OWN);
+    return own[i] * kept + (sum / 4) * (1 - kept);
   });
   return shade as unknown as CornerShade;
 }

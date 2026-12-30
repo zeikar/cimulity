@@ -23,7 +23,7 @@ vi.mock('./visuals/polygon/faceTexture', () => {
   return {
     getTreeTexture: (variant: number) => named(`tree-${variant}`), getGroundSprite: named, getBenchTexture: () => named('bench'),
     getGreyTexture: (texture: Texture) => texture, getGlowTexture: () => named('glow'), getGrassTexture: () => named('grass'), getParkTexture: () => named('park'),
-    getDirtTexture: () => named('dirt'), getRockTexture: () => named('rock'), getSandTexture: () => named('sand'), getYardTexture: named, getYardPropsTexture: () => named('yard-props'), SPRITE_OPTIONS: {},
+    getDirtTexture: () => named('dirt'), getSandTexture: () => named('sand'), getYardTexture: named, getYardPropsTexture: () => named('yard-props'), SPRITE_OPTIONS: {},
   };
 });
 
@@ -273,6 +273,26 @@ describe('DecorationRenderer', () => {
         expect(feet.filter(({ on }) => isWater(on)), `from ${direction}`).toEqual([]);
       }
     }
+  });
+
+  it('has rock on the flanks of land that is raised, and none of it where the land is low again or a road leads up', () => {
+    const world = new World(SIZE, SIZE, { regenerate: false });
+    const flanks = () => drawn(world, 0).filter(({ kind }) => kind === 'outcrop' || kind === 'crag').map(({ sprite: { x, y } }) => `${x},${y}`);
+    const raise = (top: number) => {
+      for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) world.getTerrain().unsafeSetVertexHeight(x, y, Math.max(1, top - 2 * Math.abs(x - 12)));
+    };
+    raise(1);
+    expect(flanks()).toEqual([]);
+    raise(8);
+    const wild = flanks();
+    expect(wild.length).toBeGreaterThan(1);
+    // A road on every other tile leaves none without one beside it.
+    for (let y = 0; y < SIZE; y++) for (let x = 8 + (y % 2); x < 16; x += 2) world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
+    expect(flanks()).toEqual([]);
+    for (let y = 0; y < SIZE; y++) for (let x = 8; x < 16; x++) world.getMap().setTile(x, y, createTile(x, y, TileType.GRASS));
+    expect(flanks()).toEqual(wild);
+    raise(1);
+    expect(flanks()).toEqual([]);
   });
 
   it('stands on the ground of a steep slope at its own point, not as high as the highest corner', () => {

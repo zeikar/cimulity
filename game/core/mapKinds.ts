@@ -47,7 +47,7 @@ export function shapeLand(kind: MapKind, noise: number[][], rng: () => number): 
     case 'plains':
       return { shape: (value) => 0.3 + (value - 0.3) * 0.5, lakes: 0.05, isWet: DRY };
     case 'hills': {
-      // Around the mean of the map: a plain factor would turn half of a high map into rock. With more than 1.4 a few
+      // Around the mean of the map: a plain factor would turn half of a high map into mountains. With more than 1.4 a few
       // seeds get a slope that the terrain tools could not make.
       const mean = noise.flat().reduce((sum, value) => sum + value, 0) / (width * height);
       return { shape: (value) => Math.min(1, Math.max(0, 0.53 + (value - mean) * 1.4)), lakes: 0.05, isWet: DRY };

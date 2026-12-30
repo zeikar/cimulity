@@ -324,8 +324,8 @@ describe('planDiamondShading', () => {
       ['top corner up', ch(2, 1, 1, 1)], ['right corner up', ch(1, 2, 1, 1)], ['bottom corner up', ch(1, 1, 2, 1)], ['left corner up', ch(1, 1, 1, 2)],
       ['top corner down', ch(1, 2, 2, 2)], ['right corner down', ch(2, 1, 2, 2)], ['bottom corner down', ch(2, 2, 1, 2)], ['left corner down', ch(2, 2, 2, 1)],
     ];
-    const { grass, sand, rock, dirt, road, water } = GROUND;
-    const natural = { grass, sand, rock, dirt, road, ...ZONED };
+    const { grass, sand, heath, dirt, road, water } = GROUND;
+    const natural = { grass, sand, heath, dirt, road, ...ZONED };
     const luma = (color: number) => channels(color).reduce((sum, c, i) => sum + c * [0.299, 0.587, 0.114][i], 0);
     /** Of the triangle that says most about the shape. */
     const brightness = (c: CornerHeights) => {

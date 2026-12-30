@@ -11,18 +11,25 @@ import { tileToScreenWithHeight } from './IsoTransform';
 import { clamp01 } from './life/quadWriter';
 import { boundsKey, iterateVisibleTiles, type TileBounds } from './viewportCulling';
 import { groundPaint } from './visuals/polygon/lightPicture';
-import { layMeadows, meadowPlants, type MeadowPlant } from './meadows';
-import { hasRock, isShore, type VertexHeight } from './visuals/polygon/shoreLine';
+import { heathPlants } from './heath';
+import { hasHeath, heathAt, layMeadows, meadowPlants, type MeadowPlant } from './meadows';
+import { isShore, type VertexHeight } from './visuals/polygon/shoreLine';
 import { slopeTufts } from './visuals/polygon/slopeShade';
-import { MEADOW, TUFT } from './visuals/style/groundColors';
+import { HEATH, MEADOW, TUFT } from './visuals/style/groundColors';
 
 /** Tufts in rows on a small map look like contour lines. */
 const TUFT_FADE = [0.6, 0.75] as const;
 /** From afar the flowers are crumbs, and the light green under them says enough. */
 const PLANT_FADE = [0.45, 0.6] as const;
 
-/** From the back to the front: the flowers over the grass, and their hearts over all petals. */
-const COLORS = [TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart];
+/** With so much heath the flowers and the golden tufts of the meadows end. */
+const FLOWERS_TO = 0.5;
+
+/** From the back to the front: bare ground and what is low, the flowers over the grass, and their hearts over all petals. */
+const COLORS = [
+  HEATH.gravel, HEATH.cushionShade, HEATH.cushion, HEATH.heath, HEATH.heather, HEATH.stoneShade, HEATH.stone, HEATH.stalk, HEATH.tuft, HEATH.gentian,
+  TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart,
+];
 
 /** So many tiles along a side are drawn together, and again only when something in them changes: all in view would take longer than a frame. */
 const SQUARE = 8;
@@ -91,8 +98,8 @@ export class GroundDetails {
     const turn = turnOf(world);
     const heightAt = endlessHeights(world.getTerrain());
     const open = [...iterateVisibleTiles(tiles)].filter(({ x, y }) => map.getTile(x, y)?.type === TileType.GRASS && world.getStructureMap().getStructureAt(x, y) === null);
-    // A beach or a rock shows on tiles beside the corner that makes it.
-    const corners = [...iterateVisibleTiles({ minX: tiles.minX - 1, maxX: tiles.maxX + 2, minY: tiles.minY - 1, maxY: tiles.maxY + 2 })];
+    // A beach shows on tiles beside the corner that makes it, and heath one farther.
+    const corners = [...iterateVisibleTiles({ minX: tiles.minX - 2, maxX: tiles.maxX + 3, minY: tiles.minY - 2, maxY: tiles.maxY + 3 })];
     const ground = [turn.direction, ...open.map(({ x, y }) => `${x},${y}`), ...corners.map(({ x, y }) => heightAt(x, y))].join(' ');
     if (ground === patch.ground) return;
     patch.ground = ground;
@@ -101,20 +108,24 @@ export class GroundDetails {
     const [tufts, plants] = [new Map<number, number[][]>(), new Map<number, number[][]>()];
     for (const { x, y } of open) {
       const height: VertexHeight = (dx, dy) => heightAt(x + dx, y + dy);
-      if (world.isWater(x, y) || isShore(height) || hasRock(height)) continue;
+      if (world.isWater(x, y) || isShore(height)) continue;
       const core = turn.coreTile({ x, y });
-      const stand = (shapes: Map<number, number[][]>, { at: [coreU, coreV], color, shape, scale }: MeadowPlant) => {
+      const place = turn.place(core);
+      /** Where at least `from` and at most `to` of the ground is heath. */
+      const stand = (shapes: Map<number, number[][]>, { at: [coreU, coreV], color, shape, scale }: MeadowPlant, from = 0, to = 1) => {
         const point = turn.point({ x: core.x + coreU, y: core.y + coreV });
         const [u, v] = [point.x - x, point.y - y];
+        const heath = heathAt(point.x, point.y);
+        if (heath < from || heath > to) return;
         const foot = tileToScreenWithHeight(point, (height(0, 0) * (1 - u) + height(1, 0) * u) * (1 - v) + (height(0, 1) * (1 - u) + height(1, 1) * u) * v);
         const points = shape.flatMap(([dx, dy]) => [foot.x + dx * scale, foot.y + dy * scale]);
         const others = shapes.get(color);
         if (others) others.push(points);
         else shapes.set(color, [points]);
       };
-      const place = turn.place(core);
       for (const at of slopeTufts(place.x, place.y, (dx, dy) => coreHeightAt(core.x + dx, core.y + dy))) stand(tufts, { at, ...TUFT, scale: 1 });
-      for (const plant of meadowPlants(place.x, place.y)) stand(plants, plant);
+      for (const plant of meadowPlants(place.x, place.y)) stand(plants, plant, 0, FLOWERS_TO);
+      if (hasHeath(height)) for (const plant of heathPlants(place)) stand(plants, plant, plant.from);
     }
     for (const [gfx, shapes] of [[patch.tufts, tufts], [patch.plants, plants]] as const) {
       gfx.clear();

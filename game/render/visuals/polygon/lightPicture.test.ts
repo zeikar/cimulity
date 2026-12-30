@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Matrix, Rectangle, generateTextureMatrix, type Texture } from 'pixi.js';
 import { BINS, GLASSES, HOME_DOORS, HOME_WALLS, NO_POWER_GLASS } from '../style/buildingColors';
-import { LEDGE, MEADOW, PAVEMENT, ROAD, WATER } from '../style/groundColors';
+import { GRASS, HEATH, MEADOW, PAVEMENT, ROAD, WATER } from '../style/groundColors';
 import { LAWN, LEAF, LEAF_2, PARK_COLORS, POOL } from '../style/sharedColors';
 import { LAMP_GROUPS, NOON, blockLight, daylightAt, isLeafy, plateLight, times } from '../style/daylight';
-import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, type SeasonNow } from '../style/seasons';
+import { FLATS, LOOKS, SNOW_GROUPS, SUMMER, lookOf, onSnow, type SeasonNow } from '../style/seasons';
 import { LIGHT, glassInShade, ink, inShade } from '../style/tone';
 import type { Shape } from './buildingKit';
 import { drawCivicBuilding, formCount } from './civicBuildings';
@@ -80,14 +80,28 @@ it('turns glass towards a low sun to gold and leaves that in the shade, and has 
   expect(unlit(towards)).toEqual(towards);
 });
 
-it('gives panes without power, asphalt, paving and the sides of ledges the lights that keep them apart at night', () => {
+it('gives panes without power, asphalt and paving the lights that keep them apart at night', () => {
   const night = daylightAt(0);
   showDaylight(night);
   for (const shade of [1, LIGHT.left]) {
     const pane = glassInShade(NO_POWER_GLASS, shade);
     for (const away of [false, true]) expect(seen(inDaylight(pane, false, away))).toBe(times(pane, times(night.built, night.pane)));
   }
-  expect([ROAD.asphalt, PAVEMENT.base, LEDGE.shade, LAWN].map((color) => seen(groundPaint(color)))).toEqual([times(ROAD.asphalt, night.road), times(PAVEMENT.base, night.paved), times(LEDGE.shade, night.rock), LAWN]);
+  expect([ROAD.asphalt, PAVEMENT.base, LAWN].map((color) => seen(groundPaint(color)))).toEqual([times(ROAD.asphalt, night.road), times(PAVEMENT.base, night.paved), LAWN]);
+  showDaylight({ ...NOON, built: BUILT, ground: GROUND, shade: SHADE, lamps: LAMPS });
+});
+
+it('leaves pebbles on the heath a dim grey at night, a little paler than the ground and by far not as blue as its light', () => {
+  const night = daylightAt(0);
+  showDaylight(night);
+  const [r, g, b] = [16, 8, 0].map((shift) => (times(seen(groundPaint(HEATH.stone)), night.ground) >> shift) & 255);
+  expect(b - r).toBeGreaterThan(0);
+  expect(b - r).toBeLessThan(0.35 * ((night.ground & 255) - (night.ground >> 16)));
+  const grass = times(GRASS.base, night.ground);
+  expect(r + g + b).toBeGreaterThan((grass >> 16) + ((grass >> 8) & 255) + (grass & 255));
+  // On snow, whose light is less blue, they are no khaki.
+  const { ground, stone } = onSnow(night, 1);
+  expect(times(times(HEATH.stone, stone), ground) & 255).toBeGreaterThan(times(times(HEATH.stone, stone), ground) >> 16);
   showDaylight({ ...NOON, built: BUILT, ground: GROUND, shade: SHADE, lamps: LAMPS });
 });
 

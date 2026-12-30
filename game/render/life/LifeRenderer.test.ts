@@ -10,8 +10,8 @@ import { parksOf } from '../structureLook';
 import { Turn } from '../turn';
 import { BUS, TRAIN } from '../visuals/style/buildingColors';
 import { parkObjectsForCell } from '../visuals/polygon/parkPlan';
-import { ROCK } from '../visuals/style/groundColors';
-import { LAMPLIGHT, NOON, daylightAt, times } from '../visuals/style/daylight';
+import { GRASS, HEATH } from '../visuals/style/groundColors';
+import { LAMPLIGHT, NOON, daylightAt, mixColor, times } from '../visuals/style/daylight';
 import { SUMMER } from '../visuals/style/seasons';
 import { Birds } from './birds';
 import { BoatTrips } from './boatTrips';
@@ -202,14 +202,13 @@ it('gives smoke the light of its chimney, so that it is not blue at night', () =
   for (const smoke of SMOKE_SWATCHES) expect(swatchesIn(daylightAt(23))[day.indexOf(smoke)]).toBe(times(smoke, built));
 });
 
-it('takes most of the blue of the night from a white goat on grey rock, and leaves it paler than the rock', () => {
-  const day = swatchesIn(NOON), light = daylightAt(23), rock = times(times(ROCK.base, light.ground), light.rock);
+it('takes most of the blue of the night from a white goat, and leaves its coat paler than the heath it stands on', () => {
+  const day = swatchesIn(NOON), light = daylightAt(23);
   const blueness = (color: number) => (color & 255) - (color >> 16), green = (color: number) => (color >> 8) & 255;
-  for (const coat of PALE_GOAT) {
-    const goat = swatchesIn(light)[day.indexOf(coat)];
-    expect(blueness(goat)).toBeLessThan(0.35 * blueness(times(coat, light.ground)));
-    expect(green(goat)).toBeGreaterThan(1.1 * green(rock));
-  }
+  const [coat, shade] = PALE_GOAT.map((color) => swatchesIn(light)[day.indexOf(color)]);
+  expect(blueness(coat)).toBeLessThan(0.35 * blueness(times(PALE_GOAT[0], light.ground)));
+  expect(blueness(shade)).toBeLessThan(0.35 * blueness(times(PALE_GOAT[1], light.ground)));
+  for (const color of [HEATH.straw, HEATH.ochre]) expect(green(coat)).toBeGreaterThan(1.1 * green(times(mixColor(GRASS.base, color, HEATH.cover), light.ground)));
 });
 
 it('has paler smoke by a low sun than the walls, or it would look like fire', () => {

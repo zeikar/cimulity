@@ -3,7 +3,8 @@
  */
 
 import { TILE_COLORS } from './visuals/palette';
-import { DIRT, GRASS, PARK, PAVEMENT, PLOT, ROAD, ROCK, SAND, WATER } from './visuals/style/groundColors';
+import { mixColor } from './visuals/style/daylight';
+import { DIRT, GRASS, HEATH, PARK, PAVEMENT, PLOT, ROAD, SAND, WATER } from './visuals/style/groundColors';
 import { SEASON_GROUND } from './visuals/style/seasonGround';
 import { LOOKS } from './visuals/style/seasons';
 import { LEAF, LEAF_2 } from './visuals/style/sharedColors';
@@ -17,7 +18,7 @@ export const GROUND = {
   road: ROAD.asphalt,
   water: WATER.base,
   sand: SAND.base,
-  rock: ROCK.base,
+  heath: mixColor(GRASS.base, HEATH.ochre, HEATH.cover),
   dirt: DIRT.base,
   park: PARK.base,
   yardResidential: HOME_YARD.base,

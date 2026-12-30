@@ -40,7 +40,7 @@ export class SeasonPainter {
       const look = lookOf(now);
       showSeason(now);
       showGrassShade(look.slope);
-      showMeadows(look.flat);
+      showMeadows(look);
       this.decorations.showSeason(now);
       this.edge.showSeason(look.flat);
       this.grid.showSeason(look.grid);
@@ -69,7 +69,7 @@ export class SeasonPainter {
   destroy(): void {
     for (const file of GROUND_FILES) paintGround(file, 'summer', 'summer', 0);
     showGrassShade(lookOf(SUMMER).slope);
-    showMeadows(lookOf(SUMMER).flat);
+    showMeadows(lookOf(SUMMER));
     showSeason(SUMMER);
   }
 }

@@ -475,18 +475,15 @@ describe('beachObject', () => {
 describe('kindOnGround', () => {
   const cells = Array.from({ length: 2500 }, (_, i) => [i % 50, Math.floor(i / 50)] as const);
 
-  it('leaves a tree on grass as it is, and has none at the edge of a ledge or on the way up to the next one', () => {
-    for (const [x, y] of cells.slice(0, 200)) {
-      expect(kindOnGround(x, y, 0, 'oak', -0.5)).toBe('oak');
-      for (const above of [-0.04, 0, 0.2, 0.4, 0.8, 1, 1.3]) expect(kindOnGround(x, y, 0, 'oak', above)).toBeNull();
-    }
+  it('leaves a tree on grass as it is', () => {
+    for (const [x, y] of cells.slice(0, 200)) expect(kindOnGround(x, y, 0, 'oak', -0.1)).toBe('oak');
   });
 
-  it('has firs, pines and boulders on level rock of any height, with room between them, and the same from one time to the next', () => {
-    for (const above of [0.5, 1.5, 3.5]) {
+  it('has firs, pines and stones on the heath at any height, with room between them, and the same from one time to the next', () => {
+    for (const above of [0, 0.7, 3.5]) {
       const kinds = cells.map(([x, y]) => kindOnGround(x, y, 0, 'birch', above));
-      expect(new Set(kinds)).toEqual(new Set([null, 'tree2', 'pine', 'boulders']));
-      expect(kinds.filter((kind) => kind === null).length / kinds.length).toBeCloseTo(0.4, 1);
+      expect(new Set(kinds)).toEqual(new Set([null, 'tree2', 'pine', 'dwarf-pine', 'boulders']));
+      expect(kinds.filter((kind) => kind === null).length / kinds.length).toBeCloseTo(0.46, 1);
       expect(cells.map(([x, y]) => kindOnGround(x, y, 0, 'clump', above))).toEqual(kinds);
     }
   });
