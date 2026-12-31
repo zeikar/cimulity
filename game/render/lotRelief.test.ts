@@ -54,6 +54,15 @@ describe('a lot below its street', () => {
     expect(joins('SW')).toEqual([[false, false]]);
   });
 
+  it('goes on past the next lot only if both are homes or neither is: only the bank of a home stands out from its lot', () => {
+    const joinsOf = (types: readonly ('residential' | 'commercial' | 'industrial')[]) => {
+      const row = town(fallingSouth, types.map((type, i) => ({ ...BELOW, x: 3 + i, type })));
+      return reliefOf(row.world, row.ids[1]).edges.find(({ side }) => side.name === 'SW')!.joins;
+    };
+    expect(joinsOf(['residential', 'residential', 'commercial'])).toEqual([true, false]);
+    expect(joinsOf(['residential', 'commercial', 'industrial'])).toEqual([false, true]);
+  });
+
   it('is raised only from the two sides from which the lower land is behind it', () => {
     // Between two others of its height only its back is lower.
     const row = town(fallingSouth, [3, 4, 5].map((x) => ({ ...BELOW, x })));

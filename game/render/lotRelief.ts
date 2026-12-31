@@ -32,7 +32,7 @@ export interface LotEdge {
   /** Height beyond the left and the right end. */
   readonly outer: readonly [number, number];
   readonly beyond: BeyondEdge;
-  /** Whether the wall goes on past the left and the right end in the same line. */
+  /** Whether the wall goes on past the left and the right end in the same line. That of a home and that of a shop or plant never do: only a bank stands out from its lot. */
   readonly joins: readonly [boolean, boolean];
   /** Where on it the way from the street to the door comes in, from left to right. */
   readonly door: number | null;
@@ -75,6 +75,7 @@ export function lotRelief(city: CityView, building: Pick<BuildingView, 'id' | 'f
   const pad = padOf(core, core.getMap().getBuildings().getBuilding(building.id)!);
   const door = doorOf(city, building.frontage, lot);
 
+  const isHome = beyondAt(city, lot.x, lot.y) === 'residential';
   const edges: LotEdge[] = [];
   for (const side of LOT_SIDES) for (const tile of sideTiles(lot, side)) {
     const [x, y] = [tile.x + side.dx, tile.y + side.dy];
@@ -84,7 +85,7 @@ export function lotRelief(city: CityView, building: Pick<BuildingView, 'id' | 'f
     const along = { x: side.b[0] - side.a[0], y: side.b[1] - side.a[1] };
     const joins = ([-1, 1] as const).map((step) => {
       const next = { x: tile.x + along.x * step, y: tile.y + along.y * step };
-      return contains(lot, next) || (padAt(city, next.x, next.y) === pad && padAt(city, next.x + side.dx, next.y + side.dy) !== pad);
+      return contains(lot, next) || (padAt(city, next.x, next.y) === pad && (beyondAt(city, next.x, next.y) === 'residential') === isHome && padAt(city, next.x + side.dx, next.y + side.dy) !== pad);
     }) as [boolean, boolean];
     const isAtDoor = door.side.dx === side.dx && door.side.dy === side.dy;
     // From left to right the y of the sun side falls, and all others go up with theirs.

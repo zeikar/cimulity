@@ -5,6 +5,7 @@ import { horizonAt } from '@/game/render/horizon';
 import { ISO_CONFIG, polygonContains, tileToScreenWithHeight } from '@/game/render/IsoTransform';
 import { LOT_SIDES, type LotEdge, type LotSide } from '@/game/render/lotRelief';
 import { BANK, WALL_STONE } from '../style/sharedColors';
+import { LIGHT, inShade } from '../style/tone';
 import type { Point } from './massingGeometry';
 import { lotWalls, type LotWalls } from './retainingWall';
 
@@ -26,11 +27,24 @@ const GREENS: readonly number[] = [BANK.sun, BANK.shade];
 
 describe('the wall below a floor', () => {
   it.each(TYPES)('closes the whole gap down to the ground, sloping or not (%s)', (type) => {
-    const [gap] = shapesOf(walls(type, [edge('SW', [3, 4])], 3));
-    expect(gap.points).toEqual([corner(5, 6, 5), corner(6, 6, 5), corner(6, 6, 4), corner(5, 6, 3)].map(near));
+    for (const beyond of ['open', 'street'] as const) {
+      const faces = shapesOf(lotWalls({ pad: 5, edges: [edge('SW', [3, 4], { beyond })], horizon: null }, type, (vx) => vx - 2, () => true, (tile) => tile)).filter(({ line }) => line === undefined);
+      // In the bank of a home on open land the ends look out from its stones.
+      if (type !== 'residential' || beyond === 'street') expect(faces[0].points).toEqual([corner(5, 6, 5), corner(6, 6, 5), corner(6, 6, 4), corner(5, 6, 3)].map(near));
+      for (let t = 0.02; t < 1; t += 0.06) for (let up = 0.03; up < 1; up += 0.05) {
+        const place = corner(5 + t, 6, 3 + t + up * (2 - t));
+        expect(faces.some(({ points }) => polygonContains(points, place)), `${beyond} ${t} ${up}`).toBe(true);
+      }
+    }
   });
 
-  it('is a green bank below homes and light-topped stone below shops and plants', () => {
+  it('leaves the stones of the next bank in sight, over which it can be drawn', () => {
+    const joined = shapesOf(walls('residential', [edge('SW', [3, 3], { joins: [true, true] })])).filter(({ line }) => line === undefined);
+    // Its foot stands out 0.408 tiles, and its stones are 1.2 steps high.
+    for (const x of [6.05, 6.2, 6.35]) for (const height of [3.2, 3.7, 4.2]) expect(joined.some(({ points }) => polygonContains(points, corner(x, 6.408, height))), `${x} ${height}`).toBe(false);
+  });
+
+  it('has a green bank below homes, and only light-topped stone below shops and plants', () => {
     const colors = (type: BuildingType) => new Set(shapesOf(walls(type, [edge('SW', [3, 3])])).map(({ color }) => color));
     expect(GREENS.some((green) => colors('residential').has(green))).toBe(true);
     for (const type of ['commercial', 'industrial'] as const) {
@@ -41,20 +55,29 @@ describe('the wall below a floor', () => {
 
   it('has a line down a bank where it ends or turns, and none where it goes on', () => {
     const upright = (joins: LotEdge['joins']) => shapesOf(walls('residential', [edge('SW', [3, 3], { beyond: 'street', joins })]))
-      .filter(({ line, points: [a, b] }) => line !== undefined && Math.abs(a.x - b.x) < 10).map(({ points: [{ x }] }) => Math.round(x - corner(5, 6, 3).x));
+      .filter(({ line, points: [a, b] }) => line !== undefined && Math.abs(a.x - b.x) < 10).map(({ points: [a, b] }) => ({ x: Math.round(a.x - corner(5, 6, 3).x), long: Math.abs(a.y - b.y) }));
+    /** Px at each end: along the stone, and on along the grass up to the floor. */
+    const long = (joins: LotEdge['joins'], x: number) => upright(joins).filter((one) => one.x === x).reduce((sum, one) => sum + one.long, 0);
     expect(upright([true, true])).toEqual([]);
-    expect(upright([true, false])).toEqual([32]);
-    expect(upright([false, false])).toEqual([0, 32]);
+    expect(new Set(upright([true, false]).map(({ x }) => x))).toEqual(new Set([32]));
+    expect(new Set(upright([false, false]).map(({ x }) => x))).toEqual(new Set([0, 32]));
+    for (const x of [0, 32]) expect(Math.abs(long([false, false], x) - 2 * ELEVATION_HEIGHT)).toBeLessThan(2.5);
   });
 
-  it('is of stone at the foot of a bank on open land only where that is high', () => {
-    /** Px on the screen, of all stones. */
-    const stone = (ground: number) => {
-      const stones = shapesOf(walls('residential', [edge('SW', [ground, ground])], ground)).filter(({ color, line }) => line === undefined && !Object.values(BANK).includes(color as never));
+  it('is of stone up to 60 percent of a bank, at its end too, and of none where that is half a step high', () => {
+    const FACE = inShade(WALL_STONE.base, 0.82), END = inShade(WALL_STONE.base, LIGHT.right);
+    /** Px on the screen from the foot up, of the face and of the end that looks to the right. */
+    const stone = (ground: number, beyond: LotEdge['beyond']) => [FACE, END].map((tone) => {
+      const stones = shapesOf(walls('residential', [edge('SW', [ground, ground], { beyond })], ground)).filter(({ color, line }) => line === undefined && color === tone);
       return Math.max(0, ...stones.map(({ points: [a, , , b] }) => b.y - a.y));
-    };
-    expect(stone(4.5)).toBeCloseTo(0, 3);
-    expect(stone(3)).toBeGreaterThan(3);
+    });
+    for (const beyond of ['open', 'street'] as const) {
+      expect(stone(4.5, beyond)).toEqual([0, 0]);
+      const [face, end] = stone(3, beyond);
+      expect(Math.abs(face - 0.6 * 2 * ELEVATION_HEIGHT)).toBeLessThan(1);
+      // At a street it lies on the edge of the lot and has none.
+      expect(Math.abs(end - (beyond === 'open' ? 0.6 * 2 * ELEVATION_HEIGHT : 0))).toBeLessThan(1);
+    }
   });
 
   it('is never bare below shops and plants from a step and a half on', () => {
@@ -107,6 +130,27 @@ describe('the wall below a floor', () => {
       return shapesOf(drawn).some(({ points, line }) => line === undefined && polygonContains(points, corner(6.1, 6.1, 3)));
     };
     expect([covers(['SW'], true), covers(['SE'], true), covers(['SW', 'SE'], true), covers(['SW', 'SE'], false)]).toEqual([false, false, true, false]);
+  });
+});
+
+describe('the end of a bank', () => {
+  const CORNERS = [corner(5, 5, 5), corner(6, 5, 5), corner(6, 6, 5), corner(5, 6, 5)];
+  const at = (point: Point, end: Point) => Math.hypot(point.x - end.x, point.y - end.y) < 0.01;
+  /** Colours of the grass that goes out from each corner of the floor, and not along a side. */
+  const fans = (...names: LotSide['name'][]) => {
+    const grass = shapesOf(walls('residential', names.map((name) => edge(name, [3, 3])))).filter(({ color, line }) => line === undefined && GREENS.includes(color));
+    return CORNERS.map((end) => grass.filter(({ points }) => at(points[0], end) && CORNERS.filter((other) => points.some((point) => at(point, other))).length === 1).map(({ color }) => color));
+  };
+
+  it('is seen only where it looks to the front, in the light of the side to which it looks', () => {
+    expect(fans('SW')).toEqual([[], [], [BANK.sun], []]);
+    expect(fans('SE')).toEqual([[], [], [BANK.shade], []]);
+  });
+
+  it('is in the sun all round the right corner of the lot, and in the shade round the left one', () => {
+    expect(fans('SE', 'NE')[1]).toEqual([BANK.sun, BANK.sun]);
+    expect(fans('SW', 'NW')[3]).toEqual([BANK.shade, BANK.shade]);
+    expect(new Set(fans('SW', 'SE')[2])).toEqual(new Set([BANK.sun, BANK.shade]));
   });
 });
 
@@ -176,10 +220,14 @@ describe('a high wall', () => {
   });
 
   it('is of stone below the ledge where a shop is the lower one, and green above it for homes', () => {
-    const colors = shapesOf(between('residential', 'commercial', 4)).map(({ color }) => color);
-    expect(colors).toContain(BANK.shade);
-    const own = shapesOf(between('residential', 'residential', 4)).map(({ color }) => color);
-    expect(new Set(colors)).not.toEqual(new Set(own));
+    /** Px above the foot of the wall of the highest place of each face of grass, but for its leaves. */
+    const grass = (below: BuildingType) => shapesOf(between('residential', below, 4)).filter(({ points, color, line }) => points.length === 4 && color === BANK.shade && line === undefined).map(({ points }) =>
+      Math.max(...points.map(({ x, y }) => corner(5, 6, 1).y + (x - corner(5, 6, 1).x) / 2 - y)));
+    const [ledge, floor] = [2 * ELEVATION_HEIGHT, 4 * ELEVATION_HEIGHT];
+    const [lower, upper] = [(up: number) => up < ledge + 6, (up: number) => up > floor - 1];
+    for (const below of ['commercial', 'residential'] as const) expect(grass(below).filter(upper).length).toBeGreaterThan(0);
+    expect(grass('commercial').every(upper)).toBe(true);
+    expect(grass('residential').filter(lower)).toHaveLength(1);
   });
 });
 

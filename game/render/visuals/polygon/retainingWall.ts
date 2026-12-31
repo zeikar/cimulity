@@ -1,6 +1,6 @@
 /**
- * What closes the gap between the level floor of a lot and the ground round it. Homes have a green bank over a low foot of
- * stone, which ends on open land if there is some; shops and plants a wall of warm stone, never a bare one if it is high, or
+ * What closes the gap between the level floor of a lot and the ground round it. Homes have a wall of stone with a green
+ * bank above it, which ends on open land if there is some; shops and plants a wall of warm stone, never a bare one if it is high, or
  * their yards would look like parking decks. One that would be as high as a house
  * stops half way for a ledge with bushes, or a hillside of homes back to back would read as a castle. In world px. Pure.
  */
@@ -50,8 +50,8 @@ const LEDGE = 0.13;
 const HIGH = 1.5 * ELEVATION_HEIGHT;
 /** How far a bank runs out for each px that it is high, on land that is open and where it has only its own lot. */
 const SPREAD = 0.017, LEAN = 0.0062;
-/** Of the stone below a bank. */
-const FOOT_PX = 4;
+/** How much of a bank is stone, from its foot up: grass alone would not stand out from the lawns and meadows round it. None where there is only half a step. */
+const stoneOf = (high: number) => Math.max(0, Math.min(0.6 * high, 1.2 * (high - ELEVATION_HEIGHT / 2)));
 
 /** An edge with heights in px. `at`: a place `t` along it from left to right, `z` px high and `inn` tiles into the lot. */
 interface Edge {
@@ -140,21 +140,18 @@ function leaves(c: Point, r: number, isSun: boolean): WallShape[] {
   ];
 }
 
-/** Grass from `high` down to a low foot of stone. */
+/** Grass from `high` down to a wall of stone. */
 function bankFace(edge: Edge, range: Range, high: Height, highInn: number, low: Height, lowInn: number, { base, cap }: Masonry): WallShape[] {
   const [from, to] = range;
-  const tallest = Math.max(high(from) - low(from), high(to) - low(to));
-  // Without a foot where there is only a step, and none that ends in a needle.
-  const foot = tallest < ELEVATION_HEIGHT * 0.75 ? 0 : FOOT_PX + (tallest - ELEVATION_HEIGHT * 0.75) * 0.16;
-  const ground: Height = (t) => Math.min(high(t), low(t) + Math.min(foot, 0.4 * (high(t) - low(t))));
-  const shapes: WallShape[] = [];
-  if (foot > 0) {
-    shapes.push({ points: strip(edge, range, ground, lowInn, (t) => low(t) - 0.6, lowInn), color: inShade(base, edge.light) });
-    shapes.push({ points: strip(edge, range, (t) => ground(t) + 0.6, lowInn, (t) => ground(t) - 0.8, lowInn), color: inShade(cap, edge.isSun ? 0.96 : 0.86) });
-  }
+  const ends = [from, to].map((t) => low(t) + stoneOf(high(t) - low(t)));
+  const ground: Height = (t) => ends[0] + (ends[1] - ends[0]) * ((t - from) / (to - from));
+  const isStone = range.some((t) => ground(t) > low(t));
   const inn = (t: number, z: number) => lowInn + (highInn - lowInn) * ((z - ground(t)) / Math.max(0.01, high(t) - ground(t)));
-  shapes.push({ points: strip(edge, range, high, highInn, ground, lowInn), color: edge.isSun ? BANK.sun : BANK.shade });
-  shapes.push({ points: [edge.at(from, high(from), highInn), edge.at(to, high(to), highInn)], color: BANK.line, line: 1, alpha: 0.28 });
+  const shapes: WallShape[] = [
+    { points: strip(edge, range, high, highInn, ground, lowInn), color: edge.isSun ? BANK.sun : BANK.shade },
+    ...(isStone ? [...stoneFace(edge, range, ground, low, lowInn, base), ...coping(edge, range, ground, lowInn, cap)] : []),
+    { points: [edge.at(from, high(from), highInn), edge.at(to, high(to), highInn)], color: BANK.line, line: 1, alpha: 0.28 },
+  ];
   for (const t of endsOf(edge, range)) {
     shapes.push({ points: [edge.at(t, ground(t)), edge.at(t, high(t))], color: BANK.line, line: 1, alpha: 0.3 });
     const r = Math.min(3, (high(t) - ground(t)) * 0.25);
@@ -325,8 +322,8 @@ function footOf(x: number, y: number, dx: number, dy: number, floor: number, gro
   return { x: x + dx * out, y: y + dy * out, z: Math.min(floor, ground(x + dx * out, y + dy * out)) };
 }
 
-/** The upper edge of the stones there, which end where the bank is low: a line of them round a gentle one would look like a kerb in the meadow. */
-const raised = ({ x, y, z }: { x: number; y: number; z: number }, floor: number, up: number) => ({ x, y, z: z + Math.min(up, Math.max(0, floor - z - ELEVATION_HEIGHT * 0.6) * 0.3) });
+/** The upper edge of the stones there. */
+const raised = ({ x, y, z }: { x: number; y: number; z: number }, floor: number) => ({ x, y, z: z + stoneOf(floor - z) });
 
 const screenOf = ({ x, y, z }: { x: number; y: number; z: number }): Point => {
   const at = tileToScreen({ x, y });
@@ -338,23 +335,24 @@ function spreadBank({ tile, side }: LotEdge, edge: Edge, own: Masonry, heightAt:
   const plants: Plant[] = [];
   const [from, to] = above((t) => edge.floor - edge.outer(t));
   const ground = groundIn(heightAt);
-  const foot = (t: number, up = 0) =>
-    screenOf(raised(footOf(tile.x + side.a[0] + (side.b[0] - side.a[0]) * t, tile.y + side.a[1] + (side.b[1] - side.a[1]) * t, side.dx, side.dy, edge.floor, ground), edge.floor, up));
+  const footAt = (t: number) => footOf(tile.x + side.a[0] + (side.b[0] - side.a[0]) * t, tile.y + side.a[1] + (side.b[1] - side.a[1]) * t, side.dx, side.dy, edge.floor, ground);
+  const foot = (t: number, isTop = false) => screenOf(isTop ? raised(footAt(t), edge.floor) : footAt(t));
+  /** The line where it ends, in place of the edge of the lot. */
+  const front: Edge = { ...edge, at: (t, z, inn = 0) => { const { x, y } = footAt(t); return screenOf({ x: x - side.dx * inn, y: y - side.dy * inn, z }); } };
+  const [low, top] = [footAt, (t: number) => raised(footAt(t), edge.floor)].map((of): Height => { const [z0, z1] = [of(from).z, of(to).z]; return (t) => z0 + (z1 - z0) * ((t - from) / (to - from)); });
   const [a, b] = [edge.at(from, edge.floor), edge.at(to, edge.floor)];
   const shapes: WallShape[] = [
-    ...backingOf(edge, [from, to], own),
-    { points: [foot(from, FOOT_PX), foot(to, FOOT_PX), foot(to), foot(from)], color: inShade(base, edge.light) },
-    { points: [foot(from, FOOT_PX + 0.7), foot(to, FOOT_PX + 0.7), foot(to, FOOT_PX - 0.7), foot(from, FOOT_PX - 0.7)], color: inShade(cap, edge.isSun ? 0.96 : 0.86) },
-    { points: [a, b, foot(to, FOOT_PX), foot(from, FOOT_PX)], color: edge.isSun ? BANK.sun : BANK.shade },
+    { points: [a, b, foot(to, true), foot(from, true)], color: edge.isSun ? BANK.sun : BANK.shade },
+    ...(top(from) > low(from) || top(to) > low(to) ? [...stoneFace(front, [from, to], top, low, 0, base), ...coping(front, [from, to], top, 0, cap)] : []),
     { points: [foot(from), foot(to)], color: BANK.line, line: 1, alpha: 0.25 },
   ];
   for (let i = 0; i < 3; i++) {
     const t = from + (to - from) * (0.18 + 0.32 * i + 0.12 * (hash01(...edge.seed, i, 21) - 0.5));
-    const [top, low] = [edge.at(t, edge.floor), foot(t, FOOT_PX)];
-    const deep = low.y - top.y;
+    const [upper, lower] = [edge.at(t, edge.floor), foot(t, true)];
+    const deep = lower.y - upper.y;
     if (deep < 6 || hash01(...edge.seed, i, 24) < 0.3) continue;
     const share = 0.3 + 0.4 * hash01(...edge.seed, i, 22);
-    shapes.push(...leaves({ x: top.x + (low.x - top.x) * share, y: top.y + deep * share }, 1.9 + 1.1 * hash01(...edge.seed, i, 23), edge.isSun));
+    shapes.push(...leaves({ x: upper.x + (lower.x - upper.x) * share, y: upper.y + deep * share }, 1.9 + 1.1 * hash01(...edge.seed, i, 23), edge.isSun));
   }
   // Bushes at the foot, so that a house on a high floor does not stand like a statue.
   if (hash01(...edge.seed, 41) < 0.75) {
@@ -382,7 +380,7 @@ function corners(edges: readonly LotEdge[], spreads: (edge: LotEdge | undefined)
     const [x, y] = [edge.tile.x + cx, edge.tile.y + cy];
     const corner = found.get(`${x},${y}`) ?? { x, y, tile: edge.tile, ways: [] };
     corner.tile = edge.tile;
-    corner.ways.push({ dx: edge.side.dx, dy: edge.side.dy, isSun: edge.side.light === 'sun' });
+    corner.ways.push({ dx: edge.side.dx, dy: edge.side.dy, isSun: edge.side.dx - edge.side.dy > 0 });
     found.set(`${x},${y}`, corner);
   }
   return [...found.values()];
@@ -393,24 +391,42 @@ function bankCorner({ x, y, tile, ways }: Corner, own: Masonry, pad: number, hei
   const ground = groundIn(heightAt);
   if (ground(x, y) >= floor - 0.5) return [];
   const top = screenOf({ x, y, z: floor });
-  const footAt = (dx: number, dy: number, up: number) => screenOf(raised(footOf(x, y, dx, dy, floor, ground), floor, up));
   const grass = (isSun: boolean) => (isSun ? BANK.sun : BANK.shade);
-  const stone = (isSun: boolean) => inShade(own.base, isSun ? LIGHT.right : WALL_SHADE);
+  type Place = Parameters<typeof screenOf>[0];
+  /** Stones from `feet` up, with light ones on top that reach `inn` over the grass. */
+  const stones = (feet: Place[], inn: Point[], isSun: boolean): WallShape[] => {
+    if (feet.every(({ z }) => stoneOf(floor - z) === 0)) return [];
+    const top = (up: number, share = 0) => feet.map((foot, i) => { const { x, y, z } = raised(foot, floor); return screenOf({ x: x + inn[i].x * share, y: y + inn[i].y * share, z: z + up }); });
+    return [
+      { points: [...top(0), ...feet.map(screenOf).toReversed()], color: inShade(own.base, isSun ? LIGHT.right : WALL_SHADE) },
+      { points: [...top(CAP_UP), ...top(-1).toReversed()], color: inShade(own.cap, isSun ? 0.94 : 0.84) },
+      { points: [...top(CAP_UP), ...top(CAP_UP, CAP).toReversed()], color: own.cap },
+    ];
+  };
   if (ways.length < 2) {
-    // Beside a street or another lot the bank just ends.
-    const [{ dx, dy, isSun }] = ways;
-    return [{ points: [top, footAt(dx, dy, FOOT_PX), footAt(dx, dy, 0), screenOf({ x, y, z: ground(x, y) })], color: grass(isSun) }];
+    // Beside a street or another lot the bank just ends. One sees an end that looks to the front, and that is to the left where the bank itself is to the right.
+    const [{ dx, dy }] = ways;
+    const isSun = dy !== 0;
+    if (isSun ? x === tile.x : y === tile.y) return [];
+    const feet = [footOf(x, y, dx, dy, floor, ground), { x, y, z: ground(x, y) }];
+    const inn = isSun ? { x: -1, y: 0 } : { x: 0, y: -1 };
+    return [{ points: [top, ...feet.map((foot) => screenOf(raised(foot, floor)))], color: grass(isSun) }, ...stones(feet, [inn, inn], isSun)];
   }
   const [a, b] = ways;
   if (!isOpen(a.dx + b.dx > 0 ? x : x - 1, a.dy + b.dy > 0 ? y : y - 1)) return ways.flatMap((way) => bankCorner({ x, y, tile, ways: [way] }, own, pad, heightAt, isOpen));
   const around = [0, 0.25, 0.5, 0.75, 1].map((t) => {
     const [cos, sin] = [Math.cos((t * Math.PI) / 2), Math.sin((t * Math.PI) / 2)];
-    return (up: number) => footAt(a.dx * cos + b.dx * sin, a.dy * cos + b.dy * sin, up);
+    const [dx, dy] = [a.dx * cos + b.dx * sin, a.dy * cos + b.dy * sin];
+    return { foot: footOf(x, y, dx, dy, floor, ground), inn: { x: -dx, y: -dy } };
   });
-  return [{ steps: around.slice(0, 3), isSun: a.isSun }, { steps: around.slice(2), isSun: b.isSun }].flatMap(({ steps, isSun }) => [
-    { points: [...steps.map((at) => at(FOOT_PX)), ...steps.toReversed().map((at) => at(0))], color: stone(isSun) },
-    { points: [top, ...steps.map((at) => at(FOOT_PX))], color: grass(isSun) },
-  ]);
+  return [{ steps: around.slice(0, 3), way: a }, { steps: around.slice(2), way: b }].flatMap(({ steps, way }) => {
+    const feet = steps.map(({ foot }) => foot);
+    return [
+      { points: [top, ...feet.map((foot) => screenOf(raised(foot, floor)))], color: grass(way.isSun) },
+      // The half towards the back shows only its grass.
+      ...(way.dx + way.dy > 0 ? stones(feet, steps.map(({ inn }) => inn), way.isSun) : []),
+    ];
+  });
 }
 
 /** Of the wall below the floor, on the lower ground to its left. */
