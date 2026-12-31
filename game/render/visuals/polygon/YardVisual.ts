@@ -12,8 +12,8 @@ import { getYardTexture } from './faceTexture';
  * Half a step above its own tile, below the next one. With equal keys the later mount would win,
  * and culling can mount a tile again while its yard stays.
  */
-function yardZIndex({ x, y }: { x: number; y: number }, terrain: TerrainView): number {
-  return computeTerrainZIndex(terrain.getRenderHeight(x, y), x, y) + 0.5;
+function yardZIndex({ x, y }: { x: number; y: number }): number {
+  return computeTerrainZIndex(x, y) + 0.5;
 }
 
 /**
@@ -29,7 +29,7 @@ export function mountYardCell(
 ): Graphics {
   const gfx = new Graphics();
   drawYardDiamond(gfx, cell, type, terrain, began);
-  gfx.zIndex = yardZIndex(cell, terrain);
+  gfx.zIndex = yardZIndex(cell);
   parent.addChild(gfx);
   return gfx;
 }
@@ -43,7 +43,7 @@ export function updateYardCell(
 ): void {
   gfx.clear();
   drawYardDiamond(gfx, cell, type, terrain, began);
-  gfx.zIndex = yardZIndex(cell, terrain);
+  gfx.zIndex = yardZIndex(cell);
 }
 
 function drawYardDiamond(

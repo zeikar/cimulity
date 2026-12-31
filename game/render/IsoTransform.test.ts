@@ -437,7 +437,7 @@ describe('screenToTileWithTerrain (deformed-polygon picker)', () => {
     //   s=(5,6)=0, se=(6,6)=0, sw=(4,6)=0                          → bottomH=0, leftH=0
     // Tile B at (8,8) H=8 flat: all 8 neighbors=8 → all corners at 8.
     // Cursor at (0, 180) is interior to BOTH deformed polygons.
-    // computeTerrainZIndex(8,5,5)=8_010_005 < computeTerrainZIndex(8,8,8)=8_016_008.
+    // computeTerrainZIndex(5,5)=10_005 < computeTerrainZIndex(8,8)=16_008.
     // Picker must return B=(8,8).
     const terrain = new Terrain(12, 12);
 

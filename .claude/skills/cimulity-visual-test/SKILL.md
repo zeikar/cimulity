@@ -104,6 +104,28 @@ Use `window.__cimulity.dev.seedScene(spec)`. The spec is declarative:
 - Nor subway entrances: `world.getEntrances().set(x, y, true)` on road tiles without a bus stop, then `world.markTrafficDirty()` and `dev.markDirty()`. A click with `j` at Metropolis takes the price of the tunnel too. What stands there follows from the road, as at a bus stop: a stair on both pavements of a straight road, on the closed side of a tee, and only the sign elsewhere. Towers hide most of a dense city's: look at a street with free land or low homes in front of it.
 - **A scene on a slope** needs `vertexHeights: [{ vx, vy, height }]` in the spec (1 to 8, neighbours at most 3 apart) and a `frontage` ('N', 'E', 'S' or 'W', the side at the street) for every building, because the floor of a lot lies at the height of that side. Walls that one direction shows are hidden from another, so look from all four (`pixiApp.turnBy`).
 
+  Changes to walls, slopes, roads on slopes or bridges are judged on this crater lake, from all four sides: it has homes on a rim that falls both ways, streets that go down to a cross of bridges, and in every direction some of it is seen from behind.
+
+  ```js
+  const { dev, pixiApp } = window.__cimulity;
+  const spec = { tiles: [], buildings: [], vertexHeights: [] };
+  const far = (x, y) => Math.max(Math.abs(x - 24.5), Math.abs(y - 24.5));
+  for (let y = 12; y <= 37; y++) for (let x = 12; x <= 37; x++) spec.vertexHeights.push({ vx: x, vy: y, height: far(x, y) < 4 ? 0 : far(x, y) < 5 ? 3 : far(x, y) < 7 ? 5 : 3 });
+  for (let y = 17; y <= 31; y++) for (let x = 17; x <= 31; x++) {
+    const ring = Math.max(Math.abs(x - 24), Math.abs(y - 24));
+    if (ring === 6 || (ring < 6 && (x === 24 || y === 24))) spec.tiles.push({ x, y, type: 'road' });
+    else if (ring === 5 || ring === 7) spec.tiles.push({ x, y, type: ring === 5 ? 'zone_residential' : 'zone_commercial' });
+  }
+  const sides = [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]];
+  for (const [i, [frontage, dx, dy]] of sides.entries()) for (const along of [-4, -2, 2, 3]) for (const [type, ring] of [['residential', 5], ['commercial', 7]]) {
+    const at = { x: 24 + dx * ring + dy * along, y: 24 + dy * ring + dx * along };
+    // The street of the lots outside the ring lies on their other side.
+    spec.buildings.push({ id: spec.buildings.length + 1, type, footprint: [at], anchor: at, level: 1, density: 0, frontage: ring === 5 ? frontage : sides[(i + 2) % 4][0] });
+  }
+  dev.seedScene(spec);
+  pixiApp.showView({ x: 24, y: 24, zoom: 2.2, direction: 0 }); // and 1, 2, 3
+  ```
+
 **Standard "all zone types × multiple levels" scene** (use as template):
 
 ```js

@@ -25,7 +25,7 @@ vi.mock('./faceTexture', async (importOriginal) => {
 });
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { Container, Graphics, Texture, type GraphicsContext, type Matrix } from 'pixi.js';
+import { Container, Graphics, GraphicsContext, Texture, type Matrix } from 'pixi.js';
 import { roadAutoTile } from '@/game/render/roadAutoTile';
 import { decoHash } from './decorationPlacement';
 import { isSquare, roadShapes, streetGreen } from './roadDrawing';
@@ -202,6 +202,22 @@ describe('DiamondTileVisual on a slope', () => {
   });
 });
 
+describe('DiamondTileVisual of a road on a slope', () => {
+  it('has dashes, but none where one sees only a streak of it', () => {
+    /** Straight along x, `near` steps high where it is nearest to the viewer and 3 at the other end. */
+    const marks = (near: number) => {
+      const parent = new Container();
+      const poly = vi.spyOn(GraphicsContext.prototype, 'poly');
+      DiamondTileVisual.mount({ ...baseInput, type: TileType.ROAD, roadNeighbors: (_, dy) => dy === 0, developedNeighbors: () => false, cornerHeights: { topH: 3, leftH: 3, rightH: near, bottomH: near } }, parent);
+      const count = poly.mock.calls.length;
+      poly.mockRestore();
+      return count;
+    };
+    // Kerb, asphalt and two dashes on whatever lies below.
+    expect([marks(1), marks(4), marks(5), marks(6)].map((count) => count - marks(5))).toEqual([2, 2, 0, 0]);
+  });
+});
+
 describe('DiamondTileVisual of a zone', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -239,5 +255,14 @@ describe('DiamondTileVisual of a zone', () => {
     expect(ground).toMatchObject({ texture: plot, color: TILE_COLORS[type] });
     expect(marks.length).toBeGreaterThan(4);
     expect(new Set(marks.map(({ color }) => color))).toEqual(new Set([ZONE_MARK.color]));
+  });
+
+  it('has its sign on land that rises gently away from the viewer or falls, and none where one sees only a streak of it', () => {
+    vi.mocked(getPlotTexture).mockReturnValue(new Texture());
+    vi.mocked(getShadeTexture).mockReturnValue(new Texture());
+    /** `near`: height of the side towards the viewer; the far one is at 3. */
+    const marks = (near: number) => fills({ type: TileType.ZONE_RESIDENTIAL, sameZone: () => true, cornerHeights: { topH: 3, leftH: 3, rightH: near, bottomH: near } }).filter(({ color }) => color === ZONE_MARK.color).length;
+    expect([1, 3, 4].map((near) => marks(near) > 0)).toEqual([true, true, true]);
+    expect([5, 6].map(marks)).toEqual([0, 0]);
   });
 });

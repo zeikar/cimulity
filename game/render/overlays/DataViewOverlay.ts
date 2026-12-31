@@ -174,7 +174,7 @@ export class DataViewOverlay {
         const gfx = new Graphics(context);
         gfx.position.set(at.x, at.y);
         // A letter just above the land of its own tile.
-        gfx.zIndex = computeTerrainZIndex(terrain.getRenderHeight(x, y), x, y) + (isLetter ? 0.5 : 0);
+        gfx.zIndex = computeTerrainZIndex(x, y) + (isLetter ? 0.5 : 0);
         return { gfx, brightness };
       }),
     };

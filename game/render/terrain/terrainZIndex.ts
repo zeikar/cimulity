@@ -1,15 +1,8 @@
 /**
- * Z-index for terrain (DiamondTileVisual + slope-aware picker tie-break).
- *
- * Layered keys: renderHeight (primary — taller tiles always above shorter);
- * then x+y (secondary — back-to-front along the iso forward diagonal);
- * then y (tertiary — south wins among same renderHeight + x+y).
- *
- * Used by DiamondTileVisual.mount/update for draw order AND by
- * screenToTileWithTerrain to break ties when multiple same-elevation
- * polygons contain the cursor (shared-edge adjacency OR the verified
- * non-adjacent area-overlap case from the plan).
+ * Z-index of what lies on the ground: x+y (back-to-front along the iso forward diagonal), then y, so that it is one order. Height
+ * has no part in it: of two places that lie over each other on the screen the nearer one is seen, however low it is, and a bank
+ * that is higher than the bridge before it would cover that. `screenToTileWithTerrain` finds the ground in the same order.
  */
-export function computeTerrainZIndex(renderHeight: number, x: number, y: number): number {
-  return renderHeight * 1_000_000 + (x + y) * 1_000 + y;
+export function computeTerrainZIndex(x: number, y: number): number {
+  return (x + y) * 1_000 + y;
 }

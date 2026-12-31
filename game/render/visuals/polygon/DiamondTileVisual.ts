@@ -5,7 +5,7 @@
 
 import { Graphics, GraphicsContext, Container, Matrix } from 'pixi.js';
 import type { Texture } from 'pixi.js';
-import { projectTileCornerScreen, tileToScreen } from '@/game/render/IsoTransform';
+import { ISO_CONFIG, projectTileCornerScreen, tileToScreen } from '@/game/render/IsoTransform';
 import type { ScreenCoord } from '@/game/types/coordinates';
 import { tileFillColor, WATER_COLOR, cornersRenderAsWater, TILE_COLORS } from '../palette';
 import { computeTerrainZIndex } from '../../terrain/terrainZIndex';
@@ -24,7 +24,7 @@ import { NEUTRAL_SHADE, SAND_SHADE, slopeTint } from '../lighting';
 import { terrainTriFillMatrix, type Uv } from './terrainTriFillMatrix';
 import { isStructureType } from '@/game/core/StructureMap';
 import { getGrassTexture, getWaterTexture, getParkTexture, getDirtTexture, getSandTexture, getYardTexture, getPlotTexture, getShadeTexture, shadeAt, drawYardProp, SHADE } from './faceTexture';
-import { BRIDGE, FOAM, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
+import { BRIDGE, FOAM, LONG_BRIDGE, PAVEMENT, PLANT_PAVEMENT, ROAD, SAND, TEXTURE_PX_PER_TILE, ZONE_MARK } from '../style/groundColors';
 import { LAWN } from '../style/sharedColors';
 import { YARD_GROUND } from '../style/yardColors';
 import { SLOPE_MARK, ZONE_SIGNS, zoneBorder, type ZoneTileType } from './zoneMarks';
@@ -88,6 +88,8 @@ function shadeTri(gfx: Graphics, [a, b, c]: Tri, strip: Texture): void {
 
 /** Lays a ground texture on level ground in one piece, for shapes that have no regard for the two halves of a tile. */
 const LEVEL = new Matrix(32 / TEXTURE_PX_PER_TILE, 16 / TEXTURE_PX_PER_TILE, -32 / TEXTURE_PX_PER_TILE, 16 / TEXTURE_PX_PER_TILE);
+/** How much one sees of a tile, against level ground, for its signs and lines. Land that rises towards the viewer lies nearly on the line of sight, where they would be a tangle of streaks. */
+const LEAST_SEEN = 0.5;
 /** Asphalt and pavement differ less on slopes than grass: a dark ramp would look like a patch. */
 const ROAD_LIGHT = 0.55;
 
@@ -147,6 +149,8 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
   const landTint = zone && !lotOf ? fillColor : 0xffffff;
 
   const around = [top.p, right.p, bottom.p, left.p];
+  // Twice its area, below 0 if one looks at it from below. The bottom corner always lies straight below the top one.
+  const isReadable = (right.p.x - left.p.x) * (bottom.p.y - top.p.y) > LEAST_SEEN * ISO_CONFIG.TILE_WIDTH * ISO_CONFIG.TILE_HEIGHT;
   const isRoadAt = input.roadNeighbors ?? (() => false);
   const road = isRoad ? roadAutoTile(isRoadAt) : null;
   const isBridgeAt = bridges(isRoadAt, landAt);
@@ -209,7 +213,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
 
   if (zone && input.sameZone) {
     const middle = onTile([0.5, 0.5]);
-    for (const part of ZONE_SIGNS[input.type as ZoneTileType]) {
+    if (isReadable) for (const part of ZONE_SIGNS[input.type as ZoneTileType]) {
       gfx.poly(part.flatMap(([dx, dy]) => [middle.x + dx, middle.y + dy])).fill({ color: ZONE_MARK.color, alpha: ZONE_MARK.sign });
     }
     for (const part of zoneBorder(input.sameZone)) fillPoly(gfx, part.map(onTile), ZONE_MARK.color);
@@ -223,7 +227,7 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
     const placeAt: PlaceAt = (dx, dy) => turn.place(turn.coreTile({ x: x + dx, y: y + dy }));
     const { lawn, things } = pavement.length > 0 && input.fronts ? streetGreen(placeAt, road, isRoadAt, input.fronts) : { lawn: [], things: [] };
     const square = input.fronts !== undefined && isSquare(road, input.fronts);
-    const painted = roadShapes(placeAt, road, pavement.length > 0, isRoadAt, square);
+    const painted = roadShapes(placeAt, road, pavement.length > 0, isRoadAt, square).filter(({ color: paint }) => isReadable || paint !== ROAD.mark);
     const draw = (on: GraphicsContext) => {
       fillAll(on, [
         ...pavement.map(paved),
@@ -256,8 +260,6 @@ function drawDiamond(gfx: Graphics, input: TileVisualInput): void {
 const PARAPET = 3;
 /** Tiles from the outer edge of the light stones on it to the inner one. */
 const CAP = 0.07;
-/** Px between a wall and the shadow on the water below it. */
-const WET = 1.6;
 /** From where to where along a tile an arch opens, how high in px above the water, and the px of the stones round it. */
 const ARCH = { from: 0.2, to: 0.8, height: 8, stones: 1.3 } as const;
 
@@ -289,10 +291,6 @@ function drawBridgeSides(gfx: Graphics, sides: readonly BridgeSide[], hasPost: b
     const light = facing === 0 ? (LIGHT.left + LIGHT.right) / 2 : facing < 0 ? LIGHT.left : LIGHT.right;
     const [wall, joint] = [inShade(colors.wall, light), inShade(colors.joint, light)];
     if (dx + dy > 0) {
-      if (wet[0] && wet[1]) {
-        const shadow = [at(0, -deep[0]), at(1, -deep[1]), at(1, -deep[1] - WET), at(0, -deep[0] - WET)];
-        gfx.poly(shadow.flatMap(({ x, y }) => [x, y])).fill({ color: BRIDGE.under.color, alpha: 0.35 });
-      }
       // On the bank the deck lies on stone.
       const side = [at(0, 0), at(1, 0), at(1, -deep[1]), at(0, -deep[0])];
       if (slim && wet[0] && wet[1]) fillBelow(gfx, side);
@@ -347,12 +345,7 @@ export const DiamondTileVisual: TerrainTileVisual = {
     gfx.context.batchMode = 'batch';
     OWN.set(gfx, gfx.context);
     drawDiamond(gfx, input);
-    // Geometry lemma: deformed polygon's lower bound is the flat-unlifted-at-elevation-0
-    // diamond at this tile (every cornerH ≥ 0, so projected Y ≤ gridCornerY). NOT
-    // sufficient for z-order globally — same-height non-adjacent tiles CAN area-overlap
-    // when one tile's drops extend through another's lifted polygon. computeTerrainZIndex's
-    // secondary keys (x+y) then y resolve those cases; see slopeOcclusion.test.ts.
-    gfx.zIndex = computeTerrainZIndex(input.renderHeight ?? 0, input.x, input.y);
+    gfx.zIndex = computeTerrainZIndex(input.x, input.y);
     parent.addChild(gfx);
     return gfx;
   },
@@ -362,7 +355,7 @@ export const DiamondTileVisual: TerrainTileVisual = {
     takeOwn(gfx);
     gfx.clear();
     drawDiamond(gfx, input);
-    gfx.zIndex = computeTerrainZIndex(input.renderHeight ?? 0, input.x, input.y);
+    gfx.zIndex = computeTerrainZIndex(input.x, input.y);
   },
 
   unmount(displayObject: Container): void {

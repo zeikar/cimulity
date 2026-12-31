@@ -155,7 +155,7 @@ export class YardFurniture {
       entry.drawn = drawn;
       entry.seen = entry.tiles.map((tile) => turn.tile(tile));
       this.draw(entry, isTower ? waysOf(building, isFlipped, city, turn) : [], turn, height, horizon, smallAlpha, isLit);
-      entry.flats.zIndex = Math.max(...cells.map((cell) => { const { x, y } = turn.tile(cell); return computeTerrainZIndex(height, x, y); })) + 0.6;
+      entry.flats.zIndex = Math.max(...cells.map((cell) => { const { x, y } = turn.tile(cell); return computeTerrainZIndex(x, y); })) + 0.6;
       this.tint(entry);
     }
     if (lift === 'none') return;

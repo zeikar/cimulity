@@ -45,11 +45,11 @@ describe('slope occlusion — same-height non-adjacent area-overlap', () => {
     expect(polygonContains(B_poly, sample)).toBe(true);
   });
 
-  it('z-order: B wins via computeTerrainZIndex (8_016_008 > 8_010_005)', () => {
-    const zA = computeTerrainZIndex(8, 5, 5);
-    const zB = computeTerrainZIndex(8, 8, 8);
-    expect(zA).toBe(8_010_005);
-    expect(zB).toBe(8_016_008);
+  it('z-order: B wins via computeTerrainZIndex (16_008 > 10_005)', () => {
+    const zA = computeTerrainZIndex(5, 5);
+    const zB = computeTerrainZIndex(8, 8);
+    expect(zA).toBe(10_005);
+    expect(zB).toBe(16_008);
     expect(zB).toBeGreaterThan(zA);
   });
 

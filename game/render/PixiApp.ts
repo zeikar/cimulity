@@ -334,8 +334,7 @@ export class PixiApp {
     this.groundFilter.matrix = GROUND_MATRIX as ColorMatrix;
 
     this.terrainContainer = new Container();
-    // Elevation-aware iso depth sort: higher cells (and their south/east walls)
-    // must draw after lower neighbors. See DiamondTileVisual.computeTerrainZIndex.
+    // Back to front, see computeTerrainZIndex.
     this.terrainContainer.sortableChildren = true;
 
     this.gridContainer = new Container();
