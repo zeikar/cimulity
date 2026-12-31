@@ -46,6 +46,20 @@ describe('ZoneBuildingVisual', () => {
     visual.dispose();
   });
 
+  it('has no shadow on higher ground before it', () => {
+    const visual = new ZoneBuildingVisual();
+    const parent = new Container();
+    const lowest = (horizon?: BuildingVisualInput['horizon']) => {
+      visual.mount({ ...input, horizon }, parent);
+      const { context } = parent.children.at(-2) as Graphics;
+      expect(context.instructions.length).toBeGreaterThan(0);
+      return context.bounds.maxY;
+    };
+    expect(lowest()).toBeGreaterThan(22);
+    expect(lowest([{ x: -100, y: 20 }, { x: 100, y: 20 }])).toBeCloseTo(20, 1);
+    visual.dispose();
+  });
+
   it('paints nothing for a building that was prepared', () => {
     const visual = new ZoneBuildingVisual();
     const paint = vi.spyOn(paintKit, 'paintFaces');

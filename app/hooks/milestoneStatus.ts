@@ -196,9 +196,8 @@ export function stepText({ firstHome, what, types, partly }: NextStep, jobsStand
   switch (what) {
     case 'first-road': return 'Draw a road, then zone homes beside it.';
     case 'zone': return firstHome ? `People need homes: ${roadsFull ? 'draw a road, zone Residential beside it' : 'zone Residential beside a road'}.` : zoneMore(types, jobsStand, roadsFull);
-    // Only old saves have zones on slopes. Zoned anew, land takes the height of its road where it can.
-    // Partly, it can be one tile anywhere; the ground has a mark there (zoneMarks.ts).
-    case 'slope': return `${partly ? `Marked ${ZONE_NAMES[types[0]]} land` : zone} is on a slope. Bulldoze it, zone flat land.`;
+    // Zoned while another road was there, or in an old save. Partly, it can be one tile anywhere; the ground has a mark there (zoneMarks.ts).
+    case 'slope': return `${partly ? `Marked ${ZONE_NAMES[types[0]]} land` : zone} is too steep to build on. Zone other land.`;
     case 'road': return `${zone} needs a road beside it.`;
     case 'plant': return 'Homes need power: build a Power Plant beside the road.';
     case 'plant-road': return "No road touches the Power Plant. Join it to the zone's road.";

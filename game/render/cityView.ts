@@ -10,6 +10,7 @@
 
 import type { Building } from '../core/Building';
 import type { GameMap } from '../core/Map';
+import { padOfBuilding } from '../core/lotGround';
 import { structureFootprintSize, type Structure, type StructureMap } from '../core/StructureMap';
 import { roadHeight, type Terrain } from '../core/Terrain';
 import { TileType, type Tile } from '../core/Tile';
@@ -70,10 +71,31 @@ export function seenFrom(core: World, turn: Turn): CityView {
   return turn.direction === 0 ? core : new TurnedCity(core, turn);
 }
 
-/** The ground as one builds, drives, walks and points at it: where a road crosses water, its bridge. */
-export function surfaceOf(city: Pick<CityView, 'getMap' | 'getTerrain'>): TerrainView {
+/** By lot, because a frame asks hundreds of times. */
+const pads = new WeakMap<Building['footprint'], { revision: number; frontage: Building['frontage']; pad: number }>();
+
+/** Height of the level floor of a building of core. */
+export function padOf(core: World, building: Building): number {
+  const [revision, { footprint, frontage }] = [core.getTerrainRevision(), building];
+  const known = pads.get(footprint);
+  if (known?.revision === revision && known.frontage === frontage) return known.pad;
+  const pad = padOfBuilding(building, (vx, vy) => core.getTerrain().getVertexHeight(vx, vy));
+  pads.set(footprint, { revision, frontage, pad });
+  return pad;
+}
+
+/** Of the lot on a tile of the picture, null where none is. */
+export function padAt(city: CityView, x: number, y: number): number | null {
+  const core = coreOf(city);
+  const at = city.turned ? city.turned.turn.coreTile({ x, y }) : { x, y };
+  const building = core.getMap().getBuildings().getBuildingAt(at.x, at.y);
+  return building && padOf(core, building);
+}
+
+/** The ground as one builds, drives, walks and points at it: where a road crosses water, its bridge, and on a lot its level floor. */
+export function surfaceOf(city: CityView): TerrainView {
   const terrain = city.getTerrain();
-  const over = (x: number, y: number, height: number) => (city.getMap().getTile(x, y)?.type === TileType.ROAD ? roadHeight(height) : height);
+  const over = (x: number, y: number, height: number) => (city.getMap().getTile(x, y)?.type === TileType.ROAD ? roadHeight(height) : padAt(city, x, y) ?? height);
   return Object.assign(Object.create(terrain) as TerrainView, {
     getTileCornerHeights(x: number, y: number) {
       const { topH, rightH, bottomH, leftH } = terrain.getTileCornerHeights(x, y);
@@ -87,7 +109,7 @@ export function surfaceOf(city: Pick<CityView, 'getMap' | 'getTerrain'>): Terrai
 /** Tile of core whose ground is drawn at `point` in world px, or null beyond the edge of the map. */
 export function groundAt(point: ScreenCoord, city: CityView): TileCoord | null {
   const map = city.getMap();
-  const tile = screenToTileWithTerrain(point, surfaceOf(city), map.getWidth(), map.getHeight());
+  const tile = screenToTileWithTerrain(point, surfaceOf(city), map.getWidth(), map.getHeight(), (x, y) => map.getBuildings().getBuildingAt(x, y) !== null);
   return map.getTile(tile.x, tile.y) && turnOf(city).coreTile(tile);
 }
 

@@ -1,7 +1,8 @@
 /**
- * The ground that roads, zones, parks and buildings make for themselves. Pure: reads the world and returns corner heights.
+ * The ground that roads, parks and placed buildings make for themselves, and which ground a zone can take. Pure: reads the world.
  *
- * Corners of roads, zones and buildings that stand never move. A track holds no ground: it runs on a viaduct over any.
+ * Corners of roads, placed buildings and lots never move. Zoned land without a building may tilt, because a lot needs no level ground.
+ * A track holds no ground: it runs on a viaduct over any.
  * No tile changes between land and water: no corner sinks into the sea, and those in it stay where a road crosses on a bridge.
  * For all else callers pass only dry tiles.
  */
@@ -9,9 +10,10 @@
 import { MAX_ELEVATION, MAX_PLAYER_SLOPE_DELTA, MIN_LAND_ELEVATION, SEA_LEVEL, roadHeight, tileVertices, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import { TileType, isZoneType } from '../core/Tile';
-import type { Tile } from '../core/Tile';
+import type { Tile, ZoneTileType } from '../core/Tile';
 import { isStructureType } from '../core/StructureMap';
-import { LOT_MAX_DEPTH } from '../core/zoneGrowth';
+import { padOfBuilding, standsOnPad } from '../core/lotGround';
+import { DIRECTIONS, LOT_MAX_DEPTH, heightsOf, standsFromStreet } from '../core/zoneGrowth';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 
@@ -23,7 +25,7 @@ export interface Grading {
 }
 
 /**
- * Terrain work never moves the ground under these: roads, zones and placed buildings. The tile type is enough for the last,
+ * Raise, Lower and Level never move the ground under these: roads, zones and placed buildings. The tile type is enough for the last,
  * because a structure tile always has its StructureMap entry (save validation and the dispatcher see to it).
  */
 export function isStructuredCell(world: World, tile: Tile, x: number, y: number): boolean {
@@ -41,7 +43,6 @@ const TILT = [0, 1, 12, 30] as const;
 const SLOPED_END = 4;
 
 const HEIGHTS = MAX_ELEVATION - MIN_LAND_ELEVATION + 1;
-const SIDES = [[0, -1], [-1, 0], [1, 0], [0, 1]] as const;
 
 /** Corner heights as they will be: the terrain with what is planned on top. Corners are counted row by row. */
 class Draft {
@@ -84,7 +85,10 @@ class Draft {
     if (held === undefined) {
       const map = this.world.getMap();
       held = tilesTouchingVertex(corner % this.size, Math.floor(corner / this.size), map.getWidth(), map.getHeight())
-        .some(([x, y]) => isStructuredCell(this.world, map.getTile(x, y)!, x, y));
+        .some(([x, y]) => {
+          const tile = map.getTile(x, y)!;
+          return isZoneType(tile.type) ? map.getBuildings().getBuildingAt(x, y) !== null : isStructuredCell(this.world, tile, x, y);
+        });
       this.held.set(corner, held);
     }
     return held;
@@ -226,37 +230,68 @@ function layFlat(draft: Draft, cells: readonly TileCoord[], wanted?: number): bo
   return true;
 }
 
-/** The ground for one building, or for one click of a zone or park, on all of `cells`, at the height `wanted` if there is one. */
+/** The ground for one building, or for one click of a park, on all of `cells`, at the height `wanted` if there is one. */
 export function gradeBuilding(world: World, cells: readonly TileCoord[], wanted?: number): Grading {
   const draft = new Draft(world);
   return layFlat(draft, cells, wanted) ? { writes: draft.writes(), misfits: new Set() } : { writes: [], misfits: new Set(cells) };
 }
 
-/** How many tiles more of use one level tile must bring that a drag of zones or parks tilts. */
+/**
+ * Which of `tiles` can be zoned. Zones move no ground, because a lot stands on its pad (lotGround.ts). So a slope can be zoned where a
+ * lot from a street can reach it, over land of the same use and on one pad; level land anywhere, for a street that comes later.
+ * `zone` is the use they get, and `rezones` tells whether a zoned tile that is not one of them gets it too.
+ */
+export function zoneLand(world: World, tiles: readonly TileCoord[], zone: ZoneTileType, rezones: (tile: TileCoord) => boolean): { readonly slopes: ReadonlySet<TileCoord>; readonly misfits: ReadonlySet<TileCoord> } {
+  const map = world.getMap(), heightAt = heightsOf(world);
+  const slopes = new Set<TileCoord>(), misfits = new Set(tiles.filter(({ x, y }) => !world.canBuildAt(x, y, 1, 1)));
+  const id = ({ x, y }: TileCoord) => y * map.getWidth() + x;
+  const zoned = new Set(tiles.filter((tile) => !misfits.has(tile)).map(id));
+  // Row by row from the street, because each lies behind the one before.
+  for (let steps = 0; steps < LOT_MAX_DEPTH; steps++) {
+    for (const tile of misfits) {
+      const { x, y } = tile;
+      const isReached = DIRECTIONS.some(({ side, dx, dy }) => {
+        if (map.getTile(x + dx * (steps + 1), y + dy * (steps + 1))?.type !== TileType.ROAD) return false;
+        for (let i = 1; i <= steps; i++) {
+          const there = map.getTile(x + dx * i, y + dy * i)!;
+          if (!zoned.has(id(there)) && !(there.type === zone || (isZoneType(there.type) && rezones(there)))) return false;
+          // Who stands there has the only lot that could come this far, and its pad can be another one, because it may be wider.
+          // One of another use goes with this drag, or is met further on, where its house ends the way.
+          const building = map.getBuildings().getBuildingAt(there.x, there.y);
+          if (building === null || there.type !== zone) continue;
+          const pad = padOfBuilding(building, heightAt);
+          return building.frontage === side && Array.from({ length: i }).every((_, k) => standsOnPad(x + dx * k, y + dy * k, pad, heightAt));
+        }
+        return standsFromStreet(x, y, side, steps, world);
+      });
+      if (!isReached) continue;
+      misfits.delete(tile);
+      slopes.add(tile);
+      zoned.add(id(tile));
+    }
+  }
+  return { slopes, misfits };
+}
+
+/** How many level tiles more one level tile must bring that a drag of parks tilts. */
 const WORTH_A_LEVEL_TILE = 2;
 
 /**
- * The ground for a drag of zones or parks over `tiles`. `joins` tells whether a zoned tile that is not one of them can be land of the
- * same lot. A level tile is of use to a zone where a lot can reach it, and to a park (`needsRoad` false) anywhere.
- *
- * Shaping land tilts what is beside it, so a street that ends one step below a plain would lift or cut a strip and spoil level land on
- * both sides. Each piece of moved ground must therefore pay: no fewer level tiles in all, and WORTH_A_LEVEL_TILE. Where one does not,
- * the level tiles it would tilt keep their ground, and the drag is laid again round them. So it never ends with fewer tiles than
- * without shaping, and each round keeps at least one more.
+ * The ground for a drag of parks over `tiles`. Shaping land tilts what is beside it, so a street that ends one step below a plain would
+ * lift or cut a strip and spoil level land on both sides. Each piece of moved ground must therefore pay WORTH_A_LEVEL_TILE. Where one
+ * does not, the level tiles it would tilt keep their ground, and the drag is laid again round them. So it never ends with fewer tiles
+ * than without shaping, and each round keeps at least one more.
  */
-export function gradeLand(world: World, tiles: readonly TileCoord[], joins: (tile: Tile) => boolean = () => true, needsRoad = true): Grading {
+export function gradeParks(world: World, tiles: readonly TileCoord[]): Grading {
   const ground = new Draft(world);
   const level = new Set(tiles.filter((tile) => ground.isLevel(tile)));
-  const before = needsRoad ? layRows(world, [...level], joins, []).reached : level;
   const kept: TileCoord[] = [];
   for (;;) {
-    const { draft, misfits, reached } = layRows(world, tiles, joins, kept);
+    const { draft, misfits } = layRows(world, tiles, kept);
     const wasted = piecesOf(draft, tiles).flatMap((piece) => {
       const count = (has: (tile: TileCoord) => boolean) => piece.filter(has).length;
       const lost = piece.filter((tile) => level.has(tile) && misfits.has(tile));
-      const pays = count((tile) => !misfits.has(tile)) >= count((tile) => level.has(tile))
-        && count((tile) => (needsRoad ? reached.has(tile) : !misfits.has(tile))) - count((tile) => before.has(tile)) >= WORTH_A_LEVEL_TILE * lost.length;
-      return pays ? [] : lost;
+      return count((tile) => !misfits.has(tile)) - count((tile) => level.has(tile)) >= WORTH_A_LEVEL_TILE * lost.length ? [] : lost;
     });
     if (wasted.length === 0) return { writes: draft.writes(), misfits };
     kept.push(...wasted);
@@ -286,22 +321,21 @@ function piecesOf(draft: Draft, tiles: readonly TileCoord[]): TileCoord[][] {
 }
 
 /**
- * One way to lay the tiles; those in `kept` hold their ground. Only land that a lot can reach is shaped: a tile with a road straight
- * ahead within LOT_MAX_DEPTH and nothing but level land of the same lot on the way, of this drag or from before. It is taken row by row
- * from the street and so has the height of the street; where two heights meet a tile stays as it is, a bank between two terraces.
- * Everywhere else only level tiles fit: nothing is built there, so neither hills nor plains are dug away for it.
+ * One way to lay the tiles; those in `kept` hold their ground. Only land by a street is shaped: a tile with a road straight ahead
+ * within LOT_MAX_DEPTH and nothing but level parks of this drag or level zones on the way. It is taken row by row from the street and
+ * so has the height of the street; where two heights meet a tile stays as it is, a bank between two terraces. Everywhere else only
+ * level tiles fit, so neither hills nor plains are dug away for a drag.
  */
-function layRows(world: World, tiles: readonly TileCoord[], joins: (tile: Tile) => boolean, kept: readonly TileCoord[]) {
+function layRows(world: World, tiles: readonly TileCoord[], kept: readonly TileCoord[]) {
   const map = world.getMap(), draft = new Draft(world);
-  const misfits = new Set<TileCoord>(), reached = new Set<TileCoord>(), laid = new Set<number>();
+  const misfits = new Set<TileCoord>(), laid = new Set<number>();
   const id = ({ x, y }: TileCoord) => y * map.getWidth() + x;
   for (const corner of kept.flatMap((tile) => draft.corners(tile))) draft.hold(corner);
-  /** Whether a lot from a road `row` tiles away can reach the tile. */
-  const isReached = ({ x, y }: TileCoord, row: number) => SIDES.some(([dx, dy]) => {
+  const isReached = ({ x, y }: TileCoord, row: number) => DIRECTIONS.some(({ dx, dy }) => {
     if (map.getTile(x + dx * row, y + dy * row)?.type !== TileType.ROAD) return false;
     for (let i = 1; i < row; i++) {
       const between = map.getTile(x + dx * i, y + dy * i)!;
-      if (!laid.has(id(between)) && !(isZoneType(between.type) && joins(between) && draft.isLevel(between))) return false;
+      if (!laid.has(id(between)) && !(isZoneType(between.type) && draft.isLevel(between))) return false;
     }
     return true;
   });
@@ -310,17 +344,13 @@ function layRows(world: World, tiles: readonly TileCoord[], joins: (tile: Tile) 
     // One tile after the other: none of a row lies on the way of another one, so `laid` may grow meanwhile.
     rest = rest.filter((tile) => {
       if (!isReached(tile, row)) return true;
-      if (layFlat(draft, [tile])) {
-        laid.add(id(tile));
-        reached.add(tile);
-      } else {
-        misfits.add(tile);
-      }
+      if (layFlat(draft, [tile])) laid.add(id(tile));
+      else misfits.add(tile);
       return false;
     });
   }
   for (const tile of rest) {
     if (!draft.isLevel(tile)) misfits.add(tile);
   }
-  return { draft, misfits, reached };
+  return { draft, misfits };
 }

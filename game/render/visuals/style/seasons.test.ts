@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NOON, daylightAt, times } from './daylight';
 import { HEATH, HEATH_TURF, MEADOW, TURF } from './groundColors';
 import { FLATS, LOOKS, LOT_FLATS, SEASONS, SNOW_GROUPS, SUMMER, lookOf, onSnow, partOf, roofSnow, shareOf, snowIn, snowfallOf, type Season } from './seasons';
-import { LAWN, LEAF, PARK_COLORS } from './sharedColors';
+import { BANK, LAWN, LEAF, LEAF_2, PARK_COLORS, WALL_STONE } from './sharedColors';
 
 const only = (season: Season) => ({ from: season, to: season, t: 0 });
 const passages = SEASONS.map((from, i) => ({ from, to: SEASONS[(i + 1) % 4] }));
@@ -26,6 +26,18 @@ describe('looks of the seasons', () => {
     const [red, green] = [(color: number) => color >> 16, (color: number) => (color >> 8) & 255];
     for (const color of [PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew)]) expect(green(leaf(color))).toBeGreaterThan(red(leaf(color)));
     expect(green(leaf(PARK_COLORS.mown))).toBeLessThan(green(leaf(LAWN)));
+  });
+
+  it('changes banks and walls without changing a tree or a hedge of the same colour', () => {
+    const plants: number[] = [LEAF, LEAF_2].flatMap((leaf) => Object.values(leaf));
+    for (const color of [...Object.values(BANK), ...Object.values(WALL_STONE)]) expect(plants).not.toContain(color);
+  });
+
+  it.each(SEASONS)('has banks lighter than the lawn above them in the sun and darker in the shade (%s)', (season) => {
+    const { flat } = lookOf(only(season));
+    const luma = (color: number) => [0.3, 0.59, 0.11].reduce((sum, share, i) => sum + share * ((flat(color) >> (16 - 8 * i)) & 255), 0);
+    expect(luma(BANK.sun) - luma(LAWN)).toBeGreaterThan(10);
+    expect(luma(LAWN) - luma(BANK.shade)).toBeGreaterThan(25);
   });
 
   it('freezes pools in winter only, also those on buildings, and has pale slabs on its snow', () => {

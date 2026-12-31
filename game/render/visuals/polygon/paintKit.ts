@@ -108,15 +108,17 @@ export function greyContext(context: GraphicsContext, color?: number): GraphicsC
 /** Without lamps, beacons and shining signs, but with snow in winter. */
 export const unlitContext = (context: GraphicsContext): GraphicsContext => restyled(context, unlit);
 
-export function paintShadow(masses: ReadonlyArray<Mass>): GraphicsContext {
+/** `seenOf`: the part of each piece that is seen, where higher ground lies before it. */
+export function paintShadow(masses: ReadonlyArray<Mass>, seenOf: (piece: Point[]) => Point[] = (piece) => piece): GraphicsContext {
   const ctx = new GraphicsContext();
   ctx.batchMode = 'batch';
   if (masses.length === 0) return ctx;
-  for (const { grow, alpha } of SHADOW_LAYERS) {
-    for (const polygon of shadowPolygons(masses, grow)) ctx.poly(flat(polygon));
-    ctx.fill({ color: SHADOW_COLOR, alpha });
-  }
-  for (const polygon of footprints(masses, CONTACT.grow)) ctx.poly(flat(polygon));
-  ctx.fill({ color: SHADOW_COLOR, alpha: CONTACT.alpha });
+  const lay = (pieces: Point[][], alpha: number) => {
+    const seen = pieces.map(seenOf).filter((piece) => piece.length > 2);
+    for (const piece of seen) ctx.poly(flat(piece));
+    if (seen.length > 0) ctx.fill({ color: SHADOW_COLOR, alpha });
+  };
+  for (const { grow, alpha } of SHADOW_LAYERS) lay(shadowPolygons(masses, grow), alpha);
+  lay(footprints(masses, CONTACT.grow), CONTACT.alpha);
   return ctx;
 }

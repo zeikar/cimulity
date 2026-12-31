@@ -28,6 +28,11 @@ const refusals = (tool: Tool, tiles: TileCoord[]): (Refusal | null)[] => {
 const addHome = () => world.getMap().getBuildings().addBuilding({
   type: 'residential', footprint: [2, 3].map((y) => ({ x: 2, y })), anchor: { x: 2, y: 2 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { x: 2, y: 2, w: 1, h: 1 },
 });
+/** A park on the ground as it is; a click of one would make it flat. */
+const park = (x: number, y: number) => {
+  world.getMap().setTile(x, y, createTile(x, y, TileType.PARK));
+  world.getStructureMap().addStructure({ type: 'park', footprint: [{ x, y }], anchor: { x, y } });
+};
 const ground = (...writes: VertexWrite[]) => ({ kind: 'vertex-edit', direction: 'level', writes });
 
 describe('buildToolCommands - normal tile tools', () => {
@@ -108,10 +113,13 @@ describe('buildToolCommands - normal tile tools', () => {
     ]);
   });
 
-  it('ROAD rejects a wedge whose corners zones hold', () => {
+  it('ROAD rejects a wedge whose corners parks hold, but not one between empty zones', () => {
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-    // One zone at each of its four corners.
-    for (const [x, y] of [[1, 1], [3, 1], [3, 3], [1, 3]]) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
+    // One at each of its four corners.
+    const around = [[1, 1], [3, 1], [3, 3], [1, 3]];
+    for (const [x, y] of around) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
+    expect(refusals(Tool.ROAD, [{ x: 2, y: 2 }])).toEqual([null]);
+    for (const [x, y] of around) { executeClick(Tool.BULLDOZE, { x, y }, world); park(x, y); }
     expect(refusals(Tool.ROAD, [{ x: 2, y: 2 }])).toEqual(['slope']);
     expect(buildToolCommands(Tool.ROAD, [{ x: 2, y: 2 }], world, { x: 2, y: 2 })).toEqual([]);
   });
@@ -124,32 +132,57 @@ describe('buildToolCommands - normal tile tools', () => {
     expect(buildToolCommands(Tool.BULLDOZE, [at], world, at)).toEqual([{ kind: 'tile', ...at, tile: createTile(2, 2, TileType.GRASS) }]);
   });
 
-  it.each([Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL] as const)('%s makes a clicked slope flat, but an old zone on one keeps its ground while it changes its use and goes', (tool) => {
+  it.each([Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_INDUSTRIAL] as const)('%s takes a slope a lot from a street can stand on, and never moves its ground', (tool) => {
     const at = { x: 2, y: 2 };
     const other = tool === Tool.ZONE_INDUSTRIAL ? Tool.ZONE_COMMERCIAL : Tool.ZONE_INDUSTRIAL;
-    const zoned = { kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, tool as string as TileType) };
-    // One corner makes a wedge, two an even slope.
+    const zoned = { kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, tool as string as TileType), walls: true };
+    world.setMoney(10_000);
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-    expect(buildToolCommands(tool, [at], world, at)).toEqual([ground({ vx: 3, vy: 3, height: 1 }), zoned]);
-    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
-    expect(buildToolCommands(tool, [at], world, at)).toEqual([ground({ vx: 2, vy: 3, height: 1 }, { vx: 3, vy: 3, height: 1 }), zoned]);
-    expect(zoneSlopes(world, other, at)).toEqual([at]);
+    // Without a street none can.
+    expect(buildToolCommands(tool, [at], world, at)).toEqual([]);
+    expect(refusals(tool, [at])).toEqual(['slope']);
+    world.getMap().setTile(2, 1, createTile(2, 1, TileType.ROAD));
+    // One corner makes a wedge, two an even slope; both rise up to two steps above the street side, not three.
     expect(buildToolCommands(tool, [at], world, at)).toEqual([zoned]);
-    expect(executeClick(tool, at, world).changedTiles).toEqual([at]);
-    expect(world.getMap().getTile(2, 2)!.type).toBe(tool);
-    expect(refusals(tool, [at])).toEqual([null]);
+    world.getTerrain().unsafeSetVertexHeight(2, 3, 3);
+    expect(buildToolCommands(tool, [at], world, at)).toEqual([zoned]);
+    world.getTerrain().unsafeSetVertexHeight(2, 3, 4);
+    expect(refusals(tool, [at])).toEqual(['slope']);
+    world.getTerrain().unsafeSetVertexHeight(2, 3, 2);
+    // Another use keeps the ground as well, and so does taking the zone away.
+    const before = world.getTerrain().toJSON();
+    for (const next of [other, tool]) {
+      expect(executeClick(next, at, world).changedTiles).toEqual([at]);
+      expect(world.getMap().getTile(2, 2)!.type).toBe(next);
+      expect(refusals(next, [at])).toEqual([null]);
+    }
     expect(executeClick(Tool.BULLDOZE, at, world).changedTiles).toEqual([at]);
-    expect(world.canBuildAt(2, 2, 1, 1)).toBe(false);
+    expect(world.getTerrain().toJSON()).toEqual(before);
   });
 
-  it('a drag over an old zone on a slope changes its use and moves none of its corners', () => {
-    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 3, 2);
+  it.each([[Tool.TERRAIN_UP, 3], [Tool.TERRAIN_DOWN, 1], [Tool.TERRAIN_LEVEL, 3]] as const)('%s beside a zoned slope leaves its corners, also where one more would make it flat', (tool, height) => {
+    world.setMoney(10_000);
+    // Tile (2, 2) lies at `height` but for the corner that it shares with (3, 3).
+    for (const [vx, vy] of [[2, 2], [3, 2], [2, 3]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, height);
+    world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+    for (const [vx, vy] of [[4, 3], [3, 4], [4, 4], [5, 4], [4, 5], [5, 5]]) world.getTerrain().unsafeSetVertexHeight(vx, vy, height);
+    const moves = () => buildToolCommands(tool, [{ x: 3, y: 3 }], world, tool === Tool.TERRAIN_LEVEL ? { x: 4, y: 4 } : { x: 3, y: 3 })
+      .flatMap((command) => (command.kind === 'vertex-edit' ? command.writes : [])).filter(({ vx, vy }) => vx === 3 && vy === 3);
+    expect(moves()).toEqual([{ vx: 3, vy: 3, height }]);
+    world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
+    expect(moves()).toEqual([]);
+  });
+
+  it('a drag of zones takes the slopes a lot reaches, one deeper too, and an old zone that none reaches takes its new use', () => {
+    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 3, 4);
     zoneSlopes(world, Tool.ZONE_INDUSTRIAL, { x: 2, y: 2 });
     for (const x of [1, 2, 3]) world.getMap().setTile(x, 1, createTile(x, 1, TileType.ROAD));
     const tiles = [1, 2, 3].map((x) => ({ x, y: 2 }));
-    // Both neighbours are held at two heights.
+    // All three have a corner three steps above the street.
     expect(refusals(Tool.ZONE_RESIDENTIAL, tiles)).toEqual(['slope', null, 'slope']);
     expect(buildToolCommands(Tool.ZONE_RESIDENTIAL, tiles, world, tiles[0])).toEqual([{ kind: 'tile', x: 2, y: 2, tile: createTile(2, 2, TileType.ZONE_RESIDENTIAL) }]);
+    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 3, 3);
+    expect(refusals(Tool.ZONE_RESIDENTIAL, tiles)).toEqual([null, null, null]);
   });
 });
 

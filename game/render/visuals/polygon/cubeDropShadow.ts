@@ -34,7 +34,11 @@ export function cubeShadowPolygon(faces: CubeFaces): Point[] {
 
 /** The part of a convex polygon on one side of the line through a and b: `side` 1 is the inner side of a polygon with that edge, -1 the outer one. */
 function clip(points: Point[], a: Point, b: Point, side: 1 | -1): Point[] {
-  const distance = (p: Point) => side * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+  const distance = (p: Point) => {
+    const d = side * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    // On the line, whatever the sums that led there left over.
+    return Math.abs(d) < 1e-6 ? 0 : d;
+  };
   return points.flatMap((p, i) => {
     const q = points[(i + 1) % points.length];
     const [dp, dq] = [distance(p), distance(q)];
@@ -42,6 +46,10 @@ function clip(points: Point[], a: Point, b: Point, side: 1 | -1): Point[] {
     return dp >= 0 ? [p, ...crossing] : crossing;
   });
 }
+
+/** The part of a convex polygon inside another one, both clockwise on the screen. */
+export const clipToConvex = (points: Point[], convex: readonly Point[]): Point[] =>
+  convex.reduce((rest, a, i) => clip(rest, a, convex[(i + 1) % convex.length], 1), points);
 
 /** The shadows as pieces that do not overlap: a tower that steps in has one per step, and where two lay on each other the ground would be black. */
 export function apart(polygons: ReadonlyArray<Point[]>): Point[][] {

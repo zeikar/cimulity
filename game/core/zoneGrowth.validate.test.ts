@@ -241,20 +241,20 @@ describe('validateFootprintRect', () => {
     ).toBe(false);
   });
 
-  it('rejects when a cell is non-flat (sloped terrain)', () => {
+  it('rejects a cell with a corner more than two steps from the pad', () => {
     const world = new World(5, 5, { regenerate: false });
     const map = world.getMap();
-    // Put zone tile at (2,2) but with sloped terrain (corners at different heights)
     map.setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
     const terrain = world.getTerrain();
     terrain.unsafeSetVertexHeight(2, 2, 1);
-    terrain.unsafeSetVertexHeight(3, 2, 2); // different → not flat
     terrain.unsafeSetVertexHeight(3, 3, 1);
     terrain.unsafeSetVertexHeight(2, 3, 1);
     map.setTile(2, 3, createTile(2, 3, TileType.ROAD));
-    expect(
-      validateFootprintRect({ x: 2, y: 2, w: 1, h: 1 }, TileType.ZONE_RESIDENTIAL, world)
-    ).toBe(false);
+    const validAt = (height: number) => {
+      terrain.unsafeSetVertexHeight(3, 2, height);
+      return validateFootprintRect({ x: 2, y: 2, w: 1, h: 1 }, TileType.ZONE_RESIDENTIAL, world);
+    };
+    expect([1, 2, 3, 4].map(validAt)).toEqual([true, true, true, false]);
   });
 
   it('rejects when no perimeter cell touches a road', () => {

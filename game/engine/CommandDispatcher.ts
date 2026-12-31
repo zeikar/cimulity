@@ -99,6 +99,9 @@ const isZoned = (world: World, { x, y }: TileCoord): boolean => isZoneType(world
 
 const clearingCost = (tile: TileCoord, world: World): number => (isZoned(world, tile) ? BULLDOZE_COST : 0);
 
+/** For a zone on a slope: walls cost what shaping the tile would. */
+const wallCost = (cmd: ToolCommand, world: World): number => (cmd.kind === 'tile' && cmd.walls ? terrainPrice(world.getMilestone(), world.getPopulation()) : 0);
+
 /**
  * Cost for a single command, keyed on the tile type being written.
  * Only bulldoze writes DIRT, and GRASS where it takes away a bridge, so BULLDOZE_COST is charged
@@ -128,7 +131,7 @@ function commandCost(cmd: ToolCommand, world: World): number {
   }
   const t = cmd.tile.type;
   if (t === TileType.ROAD) return (world.isWater(cmd.x, cmd.y) ? BRIDGE_COST : ROAD_COST) + clearingCost(cmd, world);
-  if (isZoneType(t)) return ZONE_COST;
+  if (isZoneType(t)) return ZONE_COST + wallCost(cmd, world);
   return BULLDOZE_COST;
 }
 
@@ -502,7 +505,7 @@ export interface ActionPlan {
   readonly cost: number;
   /** The corners that move, with their new heights: for a terrain tool, or under what is built. */
   readonly ground: readonly VertexWrite[];
-  /** The part of `cost` for the ground under what is built. 0 for a terrain tool, where all of it is. */
+  /** The part of `cost` for the ground under what is built, or for the walls of zones. 0 for a terrain tool, where all of it is for the ground. */
   readonly groundCost: number;
   /** Treasury when planned, so a sentence with both numbers is consistent. */
   readonly money: number;
@@ -526,7 +529,7 @@ export interface ActionPlan {
   readonly subway: SubwayForecast | null;
   /** Null exactly when the action changes something. */
   readonly reason: Refusal | 'money' | 'reserve' | 'same' | 'nothing' | 'occupied' | 'ground' | null;
-  /** With 'building': only yards are in the way, which can go without their buildings. The use of the first one, else null. */
+  /** With 'building': only yards are in the way, which can go without their buildings. With 'slope': the building of this yard holds the ground. The use of the first one, else null. */
   readonly yard: BuildingType | null;
   /** The zoned land that a park takes: the yard of a building of this use, or 'empty' land without one. Null for all else. */
   readonly takes: BuildingType | 'empty' | null;
@@ -767,7 +770,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     changes: builds || reshaped.length,
     cost,
     ground,
-    groundCost: builds === 0 ? 0 : groundwork.reduce((sum, c) => sum + commandCost(c, world), 0),
+    groundCost: builds === 0 ? 0 : groundwork.reduce((sum, c) => sum + commandCost(c, world), 0) + commands.reduce((sum, c) => sum + wallCost(c, world), 0),
     money,
     removes: [
       ...[...preview.affectedBuildingIds].map((id) => world.getMap().getBuildings().getBuilding(id)!.type),
@@ -782,7 +785,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     bus: reason === null && tool === Tool.BUS_STOP ? busForecast(world, tiles[0].x, tiles[0].y) : null,
     subway: reason === null && tool === Tool.SUBWAY ? subwayForecast(world, tiles[0].x, tiles[0].y) : null,
     reason,
-    yard: reason === 'building' ? yardInTheWay(preview.rejected, world) : null,
+    yard: reason === 'building' || reason === 'slope' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
     zonesTaken: reason === null ? paved.filter((c) => isZoned(world, c)).length : 0,
     offRoad,

@@ -42,3 +42,11 @@ export const CAR_GLASS = 0x5f7f98;
 
 /** Glass that a lamp is on behind; the round head of a street lamp by day. */
 export const LAMP_GLASS = 0xfff0b8;
+
+/**
+ * Where the garden of a home falls away from its floor, and the bushes on it. In the sun it is lighter than the lawn above it,
+ * or it would look like a lawn cut off with scissors. No colour is that of another plant, because the seasons go by the colour.
+ */
+export const BANK = { sun: 0xc0d66e, shade: 0x86aa48, line: 0x4f7825, leafLight: 0x95bb4b, leaf: 0x82ab43, leafShade: 0x5f8a33 } as const;
+/** Of walls that hold up a lot: warm, `plain` below plants, and the light stones along the top. */
+export const WALL_STONE = { base: 0xdcc6a6, plain: 0xd4c1a8, cap: 0xf4e8d0 } as const;

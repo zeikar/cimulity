@@ -270,7 +270,7 @@ function emptyZoneLine(state: NonNullable<TileInfo['emptyZone']>, type: Building
   switch (state) {
     case 'road': return { tone: 'warn', text: 'No road reaches this zone.' };
     case 'power': return { tone: 'warn', text: 'No power. Its road must lead to a power plant.' };
-    case 'slope': return { tone: 'warn', text: 'Buildings need flat ground, so this tile stays empty. Bulldoze it, zone flat land.' };
+    case 'slope': return { tone: 'warn', text: 'Too steep to build on from this road. A road closer to its height can help.' };
     case 'shortage': return { tone: 'warn', text: 'The city is short of power. It needs another plant beside a road.' };
     case 'demand': return { tone: 'plain', text: `There is no demand for more ${DEMAND_NOUNS[type]} now.` };
     case 'soon': return { tone: 'plain', text: 'A building will start here soon.' };
@@ -377,7 +377,7 @@ function groundText(info: TileInfo, milestone: number): Omit<TileText, 'note'> {
   }
   return {
     title: info.type === TileType.DIRT ? 'Cleared ground' : 'Open land',
-    lines: info.ground === 'slope' ? [{ tone: 'plain', text: 'A slope. Roads, zones and buildings flatten it where the ground beside it allows, for a price.' }] : [],
+    lines: info.ground === 'slope' ? [{ tone: 'plain', text: 'A slope. Zones stand on walls here, from a road of about its height. Roads, parks and other buildings flatten it where the ground beside it allows. All of them cost extra.' }] : [],
     checks: null,
     facts,
   };

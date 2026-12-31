@@ -68,7 +68,7 @@ const BY = 32;
 const MARGIN = 9;
 const SIDES = [0, 1, 2, 3] as const;
 
-/** Streets, yards, towers, parks, a railway, a hill, a lake with a long bridge, and zones that nobody can use. */
+/** Streets, yards, towers, parks, a railway, a hill, a lake with a long bridge, lots on a slope, and a zone on a rock too steep for them. */
 export function town(): World {
   const world = new World(SIZE, SIZE, { regenerate: false });
   const terrain = world.getTerrain();
@@ -76,7 +76,8 @@ export function town(): World {
     // The land rises to a hill in one corner, and falls into the lake in another.
     const hill = Math.max(0, 7 - Math.floor(Math.hypot(x - 18, y - 45) / 1.5));
     const lake = Math.hypot(x - 46, y - 44) < 9;
-    terrain.unsafeSetVertexHeight(x, y, lake ? 0 : 1 + hill);
+    const rock = Math.hypot(x - 32, y - 50) < 2 ? 4 : 0;
+    terrain.unsafeSetVertexHeight(x, y, lake ? 0 : 1 + hill + rock);
   }
   world.earn(90_000_000);
   world.setMilestone(METROPOLIS);
@@ -85,6 +86,7 @@ export function town(): World {
   for (const y of [12, 18, 23, 28, 33]) build(Tool.ROAD, 12, y, 49, y);
   build(Tool.ROAD, 43, 33, 43, 55);
   build(Tool.ROAD, 34, 33, 34, 52);
+  build(Tool.ROAD, 13, 33, 13, 48);
   build(Tool.POWER_PLANT, 50, 13);
   build(Tool.POWER_PLANT, 50, 15);
   build(Tool.POWER_PLANT, 50, 21);
@@ -104,8 +106,12 @@ export function town(): World {
   const blocks = [[13, 13], [18, 13], [23, 13], [28, 13], [35, 13], [40, 13], [44, 13], [13, 19], [18, 19], [28, 20], [35, 20], [40, 20], [13, 24], [18, 24], [35, 24], [40, 24], [44, 24], [13, 29], [18, 29], [23, 29], [28, 29], [35, 29], [40, 29], [44, 29], [31, 35], [35, 35], [31, 43], [35, 43]];
   const zones = [Tool.ZONE_RESIDENTIAL, Tool.ZONE_COMMERCIAL, Tool.ZONE_RESIDENTIAL, Tool.ZONE_INDUSTRIAL, Tool.ZONE_RESIDENTIAL];
   blocks.forEach(([x, y], i) => build(i > 23 ? Tool.ZONE_RESIDENTIAL : zones[i % 5], x, y, x + 5, y + 4));
+  // A street up to the hill, too low for a part of the zones on it.
+  build(Tool.ROAD, 17, 34, 17, 39);
+  for (let i = 0; i < 3; i++) build(Tool.TERRAIN_UP, 16, 42, 18, 42);
   zoneSlopes(world, Tool.ZONE_COMMERCIAL, { x: 14, y: 40 }, { x: 22, y: 48 });
   build(Tool.ZONE_COMMERCIAL, 14, 40, 22, 48);
+  for (const { x, y } of footprintCells({ x: 30, y: 48, w: 4, h: 4 })) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_COMMERCIAL));
   const tower = (type: BuildingType, x: number, y: number, w: number, h: number, frontage: Frontage) => {
     const rect = { x, y, w, h };
     for (const cell of footprintCells(rect)) world.getMap().setTile(cell.x, cell.y, createTile(cell.x, cell.y, type === 'commercial' ? TileType.ZONE_COMMERCIAL : TileType.ZONE_RESIDENTIAL));
@@ -135,7 +141,7 @@ const DICE = {
   byPlace: [
     'core/growthConstants', 'core/mergePolicy', 'core/zoneGrowth', 'render/FogBanks', 'render/IceMarks', 'render/WaterLight', 'render/WetStreets', 'render/jetties', 'render/life/herds', 'render/life/skaters', 'render/life/waterFrames',
     'render/heath', 'render/mapEdge', 'render/meadows', 'render/structureLook', 'render/towerForms', 'render/waterDepth',
-    ...['decorationPlacement', 'parkPlan', 'roadDrawing', 'shoreLine', 'slopeShade', 'towerLawn', 'yardPlan', 'zoneBuildings', 'zoneLooks'].map((name) => `render/visuals/polygon/${name}`),
+    ...['decorationPlacement', 'parkPlan', 'retainingWall', 'roadDrawing', 'shoreLine', 'slopeShade', 'towerLawn', 'yardPlan', 'zoneBuildings', 'zoneLooks'].map((name) => `render/visuals/polygon/${name}`),
   ],
   byNumber: [
     'core/prng', 'render/StructureRenderer',
@@ -251,7 +257,7 @@ function drawn(world: World, direction: Direction, shift: TileCoord): Record<str
   for (const [summer, winter] of [[1, 0], [0, 1]]) new BeachRenderer(beach).render(city, depth, false, { hour: 12, summer, winter, rain: 0 }, []);
   new BridgeRenderer(bridges).render(tiles.getSpans(), turn, depth, false);
   for (const [layer, shapes] of [['getBusStops', busStopShapes], ['getEntrances', entranceShapes]] as const) new StopRenderer(stops, layer, shapes).render(city, depth, false);
-  new UtilityStatusOverlay(badges, buildings, registry, structureRenderer).render(city, depth, bounds, construction, 1);
+  new UtilityStatusOverlay(badges, buildings, registry, structureRenderer, tiles).render(city, depth, bounds, construction, 1);
   new WaterLight(water).render(city, 1, 1);
   const items = Object.fromEntries(Object.entries({ ground, buildings, structures, plants, rails, jetties, beach, stops, badges, water, bridges }).map(([name, container]) => [name, itemsIn(container, shift)]));
   items.fog = banksOf(city, depth, { minX: 0, maxX: turn.width - 1, minY: 0, maxY: turn.height - 1 }).map(({ x, y, size, strength, at }) => ({ at: { x, y }, what: [size, strength, at.x, at.y].map((n) => text(n)).join(' ') }));

@@ -124,7 +124,10 @@ describe('lotOf', () => {
     expect(lotAt(otherZone, 0, 4, 'S')).toEqual({ x: 0, y: 2, w: 1, h: 3 });
 
     const slope = column('#rrrr#');
-    slope.getTerrain().unsafeSetVertexHeight(0, 1, 2);
+    // The pad of the street to the north is halfway up its side, so from there a wall holds two steps and not three.
+    slope.getTerrain().unsafeSetVertexHeight(0, 1, 3);
+    expect(lotAt(slope, 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
+    slope.getTerrain().unsafeSetVertexHeight(0, 1, 6);
     expect(lotAt(slope, 0, 4, 'S')).toEqual({ x: 0, y: 2, w: 1, h: 3 });
 
     // A building there takes it only if it faces that street.
@@ -172,10 +175,17 @@ describe('lotOf', () => {
     expect(lotAt(world, 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
   });
 
-  it('ends where the ground is not flat or not as high, at another zone and at another building', () => {
+  it('ends where the ground is too far above or below its street side, at another zone and at another building', () => {
     const step = column('.rrrr#');
-    for (const [x, y] of [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3]]) step.getTerrain().unsafeSetVertexHeight(x, y, 2);
+    const back = (height: number) => { for (const [x, y] of [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3]]) step.getTerrain().unsafeSetVertexHeight(x, y, height); };
+    back(3);
+    expect(lotAt(step, 0, 4, 'S')).toEqual({ x: 0, y: 1, w: 1, h: 4 });
+    back(4);
     expect(lotAt(step, 0, 4, 'S')).toEqual({ x: 0, y: 4, w: 1, h: 1 });
+    // Only the last corner is one step too high.
+    back(3);
+    step.getTerrain().unsafeSetVertexHeight(1, 2, 4);
+    expect(lotAt(step, 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
     expect(lotAt(column('.rcrr#'), 0, 4, 'S')).toEqual({ x: 0, y: 3, w: 1, h: 2 });
     const taken = column('.rrrr#');
     putBuilding(taken, { x: 0, y: 2, w: 1, h: 1 }, 'S');

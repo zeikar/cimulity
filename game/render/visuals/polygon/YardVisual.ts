@@ -4,7 +4,7 @@ import { computeTerrainZIndex } from '@/game/render/terrain/terrainZIndex';
 import { YARD_GROUND } from '../style/yardColors';
 import type { BuildingType } from '@/game/core/Building';
 import type { TerrainView } from '@/game/render/cityView';
-import type { TileCoord } from '@/game/types/coordinates';
+import type { ScreenCoord, TileCoord } from '@/game/types/coordinates';
 import { fillTextured, terrainCornerUv } from './DiamondTileVisual';
 import { getYardTexture } from './faceTexture';
 
@@ -46,7 +46,6 @@ export function updateYardCell(
   gfx.zIndex = yardZIndex(cell, terrain);
 }
 
-/** In one piece: every tile of a lot is level. */
 function drawYardDiamond(
   gfx: Graphics,
   cell: { x: number; y: number },
@@ -54,11 +53,15 @@ function drawYardDiamond(
   terrain: TerrainView,
   began: TileCoord,
 ): void {
+  fillYard(gfx, cell, type, terrain.getRenderHeight(cell.x, cell.y), began);
+}
+
+/** In one piece: every lot is level. `shape`: the part of the tile that is seen, all of it by default. */
+export function fillYard(gfx: Graphics, cell: TileCoord, type: BuildingType, height: number, began: TileCoord, shape?: readonly ScreenCoord[]): void {
   const { x, y } = cell;
-  const height = terrain.getRenderHeight(x, y);
   const [top, right, bottom, left] = (['top', 'right', 'bottom', 'left'] as const).map((side) => projectTileCornerScreen(cell, side, height));
+  shape ??= [top, right, bottom, left];
   const texture = getYardTexture(type);
-  const shape = [top, right, bottom, left];
   if (texture === null) {
     gfx.poly(shape.flatMap((p) => [p.x, p.y])).fill({ color: YARD_GROUND[type] });
   } else {

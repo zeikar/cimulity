@@ -17,6 +17,7 @@ import { isImpossible } from './landAllowance';
 import type { Frontage, Rect } from './buildingFootprint';
 import type { Building } from './Building';
 import { Terrain, SEA_LEVEL } from './Terrain';
+import { padHeight, standsOnPad } from './lotGround';
 import { WAYS, quayOf, wayOf } from './harbour';
 import { isHarbour, isStructureType, structureFootprintSize } from './StructureMap';
 import type { Structure, StructureType } from './StructureMap';
@@ -496,9 +497,8 @@ function fillWorld(world: World, data: WorldSaveData): boolean {
   }
   if (candidateTerrain.getWidth() !== w || candidateTerrain.getHeight() !== h) return false;
 
-  // Coherence: water cells must be GRASS and uncovered; ROAD/zone cells must be
-  // coplanar (single plane) above sea level; building-footprint cells must additionally
-  // be strict-flat (mirrors World.tick spawn — building visuals are not tilted-ready).
+  // Coherence: water cells must be GRASS and uncovered; ROAD cells must be coplanar. Zones can lie on any
+  // dry ground; the lot of a building must stand on its pad, as in World.tick, and a structure on flat ground.
   const footprintIndices = new Set<number>();
   for (const building of stagingBuildings) {
     for (const c of building.footprint) {
@@ -521,19 +521,13 @@ function fillWorld(world: World, data: WorldSaveData): boolean {
         if (footprintIndices.has(i)) return false;
       }
       if (data.t[i] === TileType.ROAD && !candidateTerrain.canBuildRoadAt(x, y)) return false;
-      if (isZoneType(data.t[i]) && !candidateTerrain.isCoplanarTile(x, y, isWater)) return false;
-      if (footprintIndices.has(i) && !candidateTerrain.isFlatTile(x, y, isWater)) {
-        return false;
-      }
     }
   }
 
-  // Defensive: for canonical rectangles (validated separately), per-cell isFlatTile already implies same renderHeight in vertex-smooth mode. This check guards (1) legacy non-canonical footprints in the existing arm, and (2) future terrain modes that may decouple per-cell flatness from cross-cell height equality.
+  const heightAt = (vx: number, vy: number) => candidateTerrain.getVertexHeight(vx, vy);
   for (const b of stagingBuildings) {
-    const expectedH = candidateTerrain.getRenderHeight(b.anchor.x, b.anchor.y);
-    for (const c of b.footprint) {
-      if (candidateTerrain.getRenderHeight(c.x, c.y) !== expectedH) return false;
-    }
+    const pad = padHeight(lotBboxOf(b.footprint), b.frontage, heightAt);
+    if (!b.footprint.every((c) => standsOnPad(c.x, c.y, pad, heightAt))) return false;
   }
 
   // Per-structure terrain check: use isFlatArea (not per-cell isFlatTile) so that

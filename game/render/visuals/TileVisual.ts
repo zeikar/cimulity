@@ -5,6 +5,7 @@
  * In Pixi 8, Container is the base scene-graph node (DisplayObject was removed).
  */
 
+import type { Horizon } from '../horizon';
 import type { Container, GraphicsContext } from 'pixi.js';
 import type { TileType } from '@/game/core/Tile';
 import type { BuildingType } from '@/game/core/Building';
@@ -53,7 +54,7 @@ export interface TileVisualInput {
   sameZone?: (dx: number, dy: number) => boolean;
   /** Part of a long bridge: a slim deck, on the piers and cables that BridgeRenderer draws. */
   slimDeck?: boolean;
-  /** Of a zone: the mark for ground too uneven to build on lies here. */
+  /** Of a zone: the mark for ground too steep to build on lies here. */
   slopeMark?: boolean;
 }
 
@@ -74,6 +75,8 @@ export interface BuildingVisualInput {
   form?: number;
   /** The walls that look at a street. */
   street: Street;
+  /** Ground before it that hides its foot, in world px. */
+  horizon?: Horizon | null;
   /** Render reads core state; muted derelict variant when true. */
   abandoned: boolean;
   /** Windows are dark when false. */

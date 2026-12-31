@@ -7,7 +7,7 @@ import { isBuildingPowered } from '../../core/PowerMap';
 import type { CommuteFlow } from '../../core/laborMarket';
 import type { World } from '../../core/World';
 import type { TileCoord } from '../../types/coordinates';
-import { coreOf, turnOf, type CityView } from '../cityView';
+import { coreOf, surfaceOf, turnOf, type CityView } from '../cityView';
 import { covers, silhouetteOf, type PickTarget } from '../buildingPick';
 import { buildingEmploymentShares } from '../dataViewColors';
 import type { DepthOrder } from '../depthOrder';
@@ -72,7 +72,7 @@ function employmentOf(world: World): ReturnType<typeof buildingEmploymentShares>
 export function smokingChimneys(world: CityView, depth: DepthOrder, view: View): SmokingChimney[] {
   const found: SmokingChimney[] = [];
   const add = (tile: TileCoord, id: number, chimneys: readonly Chimney[]) => {
-    const origin = tileToScreenWithHeight(tile, world.getTerrain().getRenderHeight(tile.x, tile.y));
+    const origin = tileToScreenWithHeight(tile, surfaceOf(world).getRenderHeight(tile.x, tile.y));
     chimneys.forEach(({ x, y, radius }, i) => {
       const at = { x: origin.x + x, y: origin.y + y };
       const inView = at.x > view.left - MARGIN && at.x < view.right + MARGIN && at.y > view.top - MARGIN && at.y < view.bottom + MARGIN;

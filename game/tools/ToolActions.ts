@@ -8,6 +8,7 @@
 import { Tool } from './Tool';
 import { contains } from '../core/buildingFootprint';
 import { TileType, createTile, isZoneType } from '../core/Tile';
+import type { ZoneTileType } from '../core/Tile';
 import { SEA_LEVEL, MAX_ELEVATION, MIN_LAND_ELEVATION, tileVertices, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import type { TileCoord } from '../types/coordinates';
@@ -21,36 +22,17 @@ import { BUS_FROM, SUBWAY_FROM, requiredMilestone, worksThroughRoad } from '../c
 import { touchesRoad } from '../core/roadGraph';
 import { canCarryStop } from '../core/buses';
 import { harbourPlaces, harbourWay, quays, seaLanes } from '../core/harbour';
-import { gradeBuilding, gradeRoad, gradeLand, isStructuredCell } from './grading';
+import { gradeBuilding, gradeRoad, gradeParks, isStructuredCell, zoneLand } from './grading';
 
-function wouldBreakStructuredTile(
-  world: World,
-  vx: number,
-  vy: number,
-  newHeight: number
-): boolean {
-  const terrain = world.getTerrain();
+/** Whether a road, a zone, a building or a quay has this corner, which Raise, Lower and Level then leave as it is. */
+function isTaken(world: World, vx: number, vy: number): boolean {
   const map = world.getMap();
-  for (const [tx, ty] of tilesTouchingVertex(vx, vy, terrain.getWidth(), terrain.getHeight())) {
-    const tile = map.getTile(tx, ty);
-    if (isQuay(world, tx, ty)) return true;
-    if (!tile || !isStructuredCell(world, tile, tx, ty)) continue;
-    // One corner more could lift a bridge out of the water.
-    if (world.isBridge(tx, ty)) return true;
-    const heights = tileVertices(tx, ty).map(([cx, cy]) =>
-      cx === vx && cy === vy ? newHeight : terrain.getVertexHeight(cx, cy)
-    );
-    const flat = heights.every((h) => h === heights[0]);
-    if (!flat || heights[0] <= SEA_LEVEL) return true;
-  }
-  return false;
+  return tilesTouchingVertex(vx, vy, map.getWidth(), map.getHeight())
+    .some(([x, y]) => isQuay(world, x, y) || isStructuredCell(world, map.getTile(x, y)!, x, y));
 }
 
 /** The shore under the quay of a harbour. */
 const isQuay = (world: World, x: number, y: number) => world.isWater(x, y) && quays(world).some((cell) => cell.x === x && cell.y === y);
-
-/** Narrow union of the three placeable zone tile types. */
-type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
 
 /** Why a tile cannot take what the tool would put there. 'same': a park stands on it already. */
 export type Refusal = 'locked' | 'same' | 'off-map' | 'building' | 'zone' | 'road' | 'track' | 'water' | 'slope' | 'shore' | 'no-road' | 'stop' | TrackRefusal;
@@ -114,6 +96,8 @@ function classifyTile(tool: Tool, world: World, x: number, y: number, alone: boo
 export interface Layout {
   readonly refused: ReadonlyMap<TileCoord, Refusal>;
   readonly ground: readonly VertexWrite[];
+  /** Tiles to zone that are slopes. Their ground stays, and what the walls there cost is paid with the zone. */
+  readonly slopes?: ReadonlySet<TileCoord>;
 }
 
 export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): Layout {
@@ -122,20 +106,26 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
   for (const tile of tiles) {
     const c = classifyTile(tool, world, tile.x, tile.y, tiles.length === 1);
     if (isRefusal(c)) refused.set(tile, c);
-    // Land zoned already stays as it is for another zone, also where an old save has it on a slope.
+    // Zoned land can always take another use, whatever its ground.
     else if (c === 'emit' && !(tool in ZONE_TILE && isZoneType(world.getMap().getTile(tile.x, tile.y)!.type))) open.push(tile);
   }
   if (open.length === 0 || (tool === Tool.ROAD && refused.size > 0)) return { refused, ground: [] };
-  // Tools that neither pave, zone nor build shape no ground of their own here.
-  if (tool !== Tool.ROAD && !(tool in ZONE_TILE) && !isStructureType(tool)) return { refused, ground: [] };
+  const zone = ZONE_TILE[tool];
+  if (zone) {
+    // Land of another use ends a lot, unless this drag gives it the new one.
+    const dragged = new Set(tiles.filter((tile) => !refused.has(tile)).map(({ x, y }) => `${x},${y}`));
+    const { slopes, misfits } = zoneLand(world, open, zone, ({ x, y }) => dragged.has(`${x},${y}`));
+    for (const tile of misfits) refused.set(tile, 'slope');
+    return { refused, ground: [], slopes };
+  }
+  // Tools that neither pave nor build shape no ground of their own here.
+  if (tool !== Tool.ROAD && !isStructureType(tool)) return { refused, ground: [] };
   if (tiles.length > 1 && tool !== Tool.ROAD) {
-    // Land of another use ends a lot, unless this drag gives it the new one. A park may lie behind any.
-    const zone = ZONE_TILE[tool], dragged = new Set(tiles.filter((tile) => !refused.has(tile)).map(({ x, y }) => `${x},${y}`));
-    const { writes, misfits } = gradeLand(world, open, ({ type, x, y }) => !zone || type === zone || dragged.has(`${x},${y}`), zone !== undefined);
+    const { writes, misfits } = gradeParks(world, open);
     for (const tile of misfits) refused.set(tile, 'slope');
     return { refused, ground: writes };
   }
-  // A whole that fits or does not: a street, or one building, zone tile or park.
+  // A whole that fits or does not: a street, or one building or park.
   const { writes, misfits: [misfit] } = tool === Tool.ROAD ? gradeRoad(world, tiles) : gradeBuilding(world, isStructureType(tool) ? structureFootprint(open[0], tool) : open, isHarbour(tool) ? MIN_LAND_ELEVATION : undefined);
   if (misfit) refused.set(tool === Tool.ROAD ? misfit : open[0], 'slope');
   return { refused, ground: writes };
@@ -249,13 +239,14 @@ export function buildToolCommands(
 }
 
 /** Ground first, then what stands on it, in one batch: applyCommands does all of it or nothing. */
-function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], world: World, { refused, ground }: Layout): ToolCommand[] {
+function buildConstructionCommands(tool: Tool, tiles: readonly TileCoord[], world: World, { refused, ground, slopes }: Layout): ToolCommand[] {
   if (tool === Tool.ROAD && refused.size > 0) return [];
   const type = tool === Tool.ROAD ? TileType.ROAD : ZONE_TILE[tool];
   const builds = tiles
     .filter((tile) => !refused.has(tile) && classifyTile(tool, world, tile.x, tile.y, tiles.length === 1) === 'emit')
-    .map(({ x, y }): ToolCommand => {
-      if (type) return { kind: 'tile', x, y, tile: createTile(x, y, type) };
+    .map((tile): ToolCommand => {
+      const { x, y } = tile;
+      if (type) return { kind: 'tile', x, y, tile: createTile(x, y, type), ...(slopes?.has(tile) && { walls: true }) };
       const way = (isHarbour(tool) && harbourWay(world, { x, y }, seaLanes(world))) || undefined;
       return { kind: 'place-structure', x, y, structureType: tool as StructureType, ...(way && { way }) };
     });
@@ -484,7 +475,7 @@ function buildTerrainLevelCommands(
       }
 
       if (h_new === h) return [];
-      if (wouldBreakStructuredTile(world, vx, vy, h_new)) return [];
+      if (isTaken(world, vx, vy)) return [];
       return [{ vx, vy, height: h_new }];
     });
 
@@ -517,7 +508,7 @@ function buildTerrainVertexEditCommand(
       const height = direction === 'up' ? current + 1 : current - 1;
       if (height < SEA_LEVEL || height > MAX_ELEVATION) return [];
       if (!terrain.canPlayerSetVertexHeight(vx, vy, height)) return [];
-      if (wouldBreakStructuredTile(world, vx, vy, height)) return [];
+      if (isTaken(world, vx, vy)) return [];
       return [{ vx, vy, height }];
     });
 

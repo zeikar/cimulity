@@ -47,17 +47,22 @@ const zonesTakenText = (n: number): string => `Takes ${count(n, 'zoned tile')}.`
 /** A drag goes round zoned land. */
 const PARK_ONE_BY_ONE = 'This land is zoned. A click on a single tile puts a park there.';
 
+const isZone = (tool: Tool) => TOOL_INFO[tool].group === 'Zones';
+/** What ActionPlan.groundCost is for. */
+const groundName = (tool: Tool) => (isZone(tool) ? 'walls' : 'the ground');
+
 /** Follows a price that is in part for the ground. */
-function earthText(groundCost: number): string {
-  return groundCost === 0 ? '' : ` (${formatNumber(groundCost)} for the ground)`;
+function earthText({ tool, groundCost }: ActionPlan): string {
+  return groundCost === 0 ? '' : ` (${formatNumber(groundCost)} for ${groundName(tool)})`;
 }
 
 /** Why an action changes nothing, or null when it does change something. `lockedText` is from lockedToolMessage. */
-export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money, sloped }: ActionPlan, lockedText: string | null): string | null {
+export function refusalText(plan: ActionPlan, lockedText: string | null): string | null {
+  const { tool, reason, yard, tiles, cost, money, sloped } = plan;
   switch (reason) {
     case null: return null;
     case 'locked': return lockedText;
-    case 'money': return `Not enough money: this costs ${formatNumber(cost)}${earthText(groundCost)}, you have ${formatNumber(money)}.`;
+    case 'money': return `Not enough money: this costs ${formatNumber(cost)}${earthText(plan)}, you have ${formatNumber(money)}.`;
     case 'reserve': return `Until this is a ${MILESTONES[1].name}, keep ${formatNumber(SETTLEMENT_RESERVE)} for its first homes. This costs ${formatNumber(cost)}, you have ${formatNumber(money)}.`;
     case 'off-map': return 'That goes past the edge of the map.';
     // A track goes round what lies between its ends.
@@ -78,9 +83,11 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
     case 'shore': return `A ${TOOL_INFO[tool].name.toLowerCase()} needs a straight shore, and open water from there to the edge of the map for its ships.`;
     case 'water': return 'There is water here. Use Raise first.';
     case 'slope':
+      if (isZone(tool)) return 'A slope can only be zoned from a road of about its height. Draw one there first.';
+      if (tool === Tool.PARK && yard !== null) return `This ${yard === 'residential' ? 'garden' : 'yard'} is on a slope, and its building holds the ground. A park needs flat ground.`;
       // Level is no help to a single tile: it could not make flat what the click itself could not.
-      if ((TOOL_INFO[tool].group === 'Zones' || tool === Tool.PARK) && tiles === 1) return 'What stands beside this slope holds it, so it stays empty.';
-      if (TOOL_INFO[tool].group === 'Zones' || tool === Tool.PARK) return `${sloped === 1 ? 'This slope stays' : 'These slopes stay'} empty. Level can flatten open ground.`;
+      if (tool === Tool.PARK && tiles === 1) return 'What stands beside this slope holds it, so it stays empty.';
+      if (tool === Tool.PARK) return `${sloped === 1 ? 'This slope stays' : 'These slopes stay'} empty. Level can flatten open ground.`;
       // No reason, and no other way out for a road: ending it earlier is none for its first tile.
       return `The ground cannot be made flat here${tool === Tool.ROAD ? '' : ': what stands beside it holds it, or it is too steep'}. Try a tile or two further on.`;
     case 'same':
@@ -97,7 +104,7 @@ export function refusalText({ tool, reason, yard, tiles, cost, groundCost, money
 const OFF_ROAD = 'No road touches it here.';
 
 /** What to say after an action that worked, or null. */
-export function afterText({ reason, takes, zonesTaken, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand, bus, subway }: ActionPlan): string | null {
+export function afterText({ tool, reason, takes, zonesTaken, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand, bus, subway }: ActionPlan): string | null {
   if (reason !== null) return null;
   // A drag had its strip for longer.
   const tap = tiles === 1;
@@ -110,7 +117,7 @@ export function afterText({ reason, takes, zonesTaken, offRoad, tiles, groundCos
     // It costs its upkeep all the same.
     ...(bus?.more === 0 ? [busEffect(bus)] : []),
     ...(subway?.more === 0 ? [subwayEffect(subway)] : []),
-    ...(tap && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for the ground.`] : []),
+    ...(tap && groundCost > 0 ? [`${formatNumber(groundCost)} of the price was for ${groundName(tool)}.`] : []),
     ...(tap && subway?.tunnel ? [`${formatNumber(subway.tunnel.tiles * TUNNEL_COST)} of the price was for ${count(subway.tunnel.tiles, 'tile')} of tunnel.`] : []),
     ...(tap && bridges > 0 ? [`A road over water is a bridge, for ${formatNumber(BRIDGE_COST)} a tile.`] : []),
     ...(tap && toWater.length > 0 ? [`${toWater.length} became water.`] : []),
@@ -239,7 +246,7 @@ function gainText(tool: Tool, { buildings: { size }, served }: Reach, room = tru
 function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Reach | null): string | null {
   const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, busStopsRemoved, entrancesRemoved, bridges, rail, bus, subway, station, sloped, offRoad, leaves, zonesTaken } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
-  const earth = earthText(groundCost);
+  const earth = earthText(plan);
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
   // Two lines at 390 px have no room for both, and the trains can wait.
   if (rail !== null && left === '') {
@@ -305,11 +312,12 @@ function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Re
     return `${name}, ${count(changes, 'tile')}, ${priceText(cost, (changes - bridges) * upkeep + bridges * BRIDGE_UPKEEP, earth)}.${over}${zonesTaken === 0 ? '' : ` ${zonesTakenText(zonesTaken)}`}${left}`;
   }
   // The description has the price of a building or of one tile, but not that of the ground.
-  if (groundCost === 0 && left === '' && ((group !== 'Zones' && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
+  if (groundCost === 0 && left === '' && ((!isZone(tool) && tool !== Tool.PARK) || (tiles === 1 && removes.length === 0))) return null;
   if (isPlaced(tool)) return `${name} ${priceText(cost, upkeep, earth)}.${left}${gain}${offRoad ? ` ${OFF_ROAD}` : ''}${isLandmark(tool) ? ` ${TOOL_INFO[tool].effect!(city)}` : ''}`;
   if (sloped > 0) {
     // Two lines at 390 px have no room for the size of the box. The red on the map says where the slopes are.
-    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left} ${count(sloped, 'slope')} ${sloped === 1 ? 'stays' : 'stay'} empty.`;
+    const one = sloped === 1, why = isZone(tool) ? `${one ? 'needs a road at its' : 'need a road at their'} height` : `${one ? 'stays' : 'stay'} empty`;
+    return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}.${removed}${left} ${count(sloped, 'slope')} ${why}.`;
   }
   const tintsNothing = reach !== null && reach.buildings.size + reach.served.size + reach.gains.length + reach.shared.length === 0;
   const colors = tintsNothing || (removed !== '' && groundCost > 0) ? '' : HOME_COLORS[tool] ?? '';

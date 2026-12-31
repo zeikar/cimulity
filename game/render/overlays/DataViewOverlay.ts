@@ -8,7 +8,7 @@
  */
 
 import { Graphics, GraphicsContext, type Container } from 'pixi.js';
-import { surfaceOf, type BuildingView, type CityView, type TerrainView } from '../cityView';
+import { padAt, surfaceOf, type BuildingView, type CityView, type TerrainView } from '../cityView';
 import { TileType } from '@/game/core/Tile';
 import { ISO_CONFIG, projectTileCornerScreen } from '../IsoTransform';
 import { tileCornerHeights } from '../terrain/tileCornerHeights';
@@ -25,7 +25,7 @@ import { shadeColor } from '../visuals/polygon/cubePalette';
 /** The lot is paler than its building, and its yard shows through. */
 export const LOT_ALPHA = 0.5;
 /** The texture of the ground shows through. */
-const LAND_ALPHA = 0.85;
+export const LAND_ALPHA = 0.85;
 /** Part of the light on slopes that a colour of the data takes: with all of it, a slope would look like another value. */
 const LIGHT_PART = 0.72;
 
@@ -101,7 +101,7 @@ export class DataViewOverlay {
         if (color === null) continue;
         const key = y * width + x;
         needed.add(key);
-        this.paint(this.patches.get(key) ?? this.add(key, 0, x, y, world.getTerrain(), WHOLE_TILE, LAND_ALPHA), color);
+        this.paint(this.onLot(key, x, y, world, LAND_ALPHA), color);
       }
     } else {
       for (const building of map.getBuildings().iterBuildings()) {
@@ -110,7 +110,7 @@ export class DataViewOverlay {
         for (const { x, y } of building.footprint) {
           const key = y * width + x;
           needed.add(key);
-          this.paint(this.patches.get(key) ?? this.add(key, 0, x, y, world.getTerrain(), WHOLE_TILE, LOT_ALPHA), color);
+          this.paint(this.onLot(key, x, y, world, LOT_ALPHA), color);
         }
       }
     }
@@ -124,6 +124,13 @@ export class DataViewOverlay {
     }
 
     for (const [key, patch] of this.patches) if (!needed.has(key)) this.remove(key, patch);
+  }
+
+  /** All of a tile, again where a lot came to lie or went. */
+  private onLot(key: number, x: number, y: number, world: CityView, alpha: number): Patch {
+    const pad = padAt(world, x, y) ?? 0;
+    const patch = this.patches.get(key);
+    return patch?.variant === pad ? patch : this.add(key, pad, x, y, surfaceOf(world), WHOLE_TILE, alpha);
   }
 
   /** Takes the place of the patch that `key` had. */

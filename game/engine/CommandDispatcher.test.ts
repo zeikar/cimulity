@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { executeClick, executeDrag, planAction, applyCommands } from './CommandDispatcher';
+import type { ActionPlan } from './CommandDispatcher';
 import { earnLandmarks } from './happinessTestTown';
 import { plannedReach } from './reach';
 import { Tool } from '../tools/Tool';
 import { World } from '../core/World';
 import { coast } from '../core/testCoast';
-import { BRIDGE_COST, BUS_STOP_COST, ROAD_COST, POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, SUBWAY_COST, TUNNEL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, ZONE_COST, terrainPrice } from '../core/World';
+import { BRIDGE_COST, BUS_STOP_COST, ROAD_COST, POWER_PLANT_COST, WATER_TOWER_COST, BULLDOZE_COST, RAIL_COST, SUBWAY_COST, TUNNEL_COST, POLICE_STATION_COST, FIRE_STATION_COST, HOSPITAL_COST, SCHOOL_COST, PARK_COST, CENTRAL_STATION_COST, CENTRAL_STATION_COST_GROWTH, POWER_PLANT_UPKEEP, ROAD_UPKEEP, STARTING_FUNDS, HAPPINESS_W_JOBS, HAPPINESS_W_BUDGET, BUDGET_W_STOCK, BUDGET_W_FLOW, BUDGET_DEFICIT_SPAN, SETTLEMENT_RESERVE, TERRAIN_COST, ZONE_COST, ZONE_GROWTH_INTERVAL, terrainPrice } from '../core/World';
 import { TAX } from '../core/taxes';
 import { TileType, createTile, isZoneType } from '../core/Tile';
 import type { BuildingType } from '../core/Building';
@@ -225,17 +226,21 @@ describe('the price of shaping land', () => {
     expect(planAction(Tool.TERRAIN_UP, at, at, world).reason).toBe('money');
   });
 
-  it('leaves the reserve open to the ground under a road, a zone or a building', () => {
+  it('leaves the reserve open to the ground under a road or a building, and to the walls of a zone', () => {
     const world = new World(8, 8, { regenerate: false });
-    const uneven = () => world.getTerrain().unsafeSetVertexHeight(4, 4, 2);
-    for (const [tool, price] of [[Tool.ROAD, 10], [Tool.ZONE_RESIDENTIAL, ZONE_COST], [Tool.POWER_PLANT, POWER_PLANT_COST]] as const) {
+    const uneven = () => {
+      world.getTerrain().unsafeSetVertexHeight(4, 4, 2);
+      world.getMap().setTile(3, 2, createTile(3, 2, TileType.ROAD));
+    };
+    for (const [tool, price, shaped] of [[Tool.ROAD, 10, 4], [Tool.ZONE_RESIDENTIAL, ZONE_COST, 1], [Tool.POWER_PLANT, POWER_PLANT_COST, 4]] as const) {
       world.reset({ regenerate: false });
       uneven();
-      const cost = price + 4 * TERRAIN_COST[0];
-      world.setMoney(cost);
+      const groundCost = shaped * TERRAIN_COST[0], cost = price + groundCost;
+      world.setMoney(price + 4 * TERRAIN_COST[0]);
       expect(planAction(Tool.TERRAIN_LEVEL, at, at, world).reason, tool).toBe('reserve');
       expect(executeClick(Tool.TERRAIN_LEVEL, at, world).changedTiles, tool).toEqual([]);
-      expect(planAction(tool, at, at, world), tool).toMatchObject({ reason: null, cost, groundCost: 4 * TERRAIN_COST[0] });
+      world.setMoney(cost);
+      expect(planAction(tool, at, at, world), tool).toMatchObject({ reason: null, cost, groundCost });
       expect(executeClick(tool, at, world).changedTiles.length, tool).toBeGreaterThan(0);
       expect(world.getMoney(), tool).toBe(0);
 
@@ -244,7 +249,7 @@ describe('the price of shaping land', () => {
       uneven();
       world.setMoney(cost - 1);
       const before = serializeWorld(world);
-      expect(planAction(tool, at, at, world), tool).toMatchObject({ reason: 'money', cost, groundCost: 4 * TERRAIN_COST[0] });
+      expect(planAction(tool, at, at, world), tool).toMatchObject({ reason: 'money', cost, groundCost });
       expect(executeClick(tool, at, world).changedTiles, tool).toEqual([]);
       expect(serializeWorld(world), tool).toBe(before);
     }
@@ -2061,10 +2066,18 @@ describe('planAction reasons', () => {
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
   };
   const wedge = (world: World) => world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-  /** `shape`, with a zone at each of its four corners, so that none of them can move. */
+  /** `shape`, with a park at each of its four corners, so that none of them can move. */
   const held = (shape: (world: World) => void) => (world: World) => {
     shape(world);
-    for (const [x, y] of [[1, 1], [3, 1], [1, 3], [3, 3]]) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_INDUSTRIAL));
+    for (const [x, y] of [[1, 1], [3, 1], [1, 3], [3, 3]]) {
+      world.getMap().setTile(x, y, createTile(x, y, TileType.PARK));
+      world.getStructureMap().addStructure({ type: 'park', footprint: [{ x, y }], anchor: { x, y } });
+    }
+  };
+  /** Ground three steps above its street, one more than a wall holds. */
+  const cliff = (world: World) => {
+    world.getMap().setTile(2, 1, createTile(2, 1, TileType.ROAD));
+    world.getTerrain().unsafeSetVertexHeight(3, 3, 4);
   };
   const flood = (world: World) => world.getTerrain().unsafeSetVertexHeight(3, 3, SEA_LEVEL);
   const zone = (world: World) => void executeClick(Tool.ZONE_RESIDENTIAL, at, world);
@@ -2092,8 +2105,9 @@ describe('planAction reasons', () => {
     ['building', Tool.ZONE_COMMERCIAL, park],
     ['road', Tool.ZONE_COMMERCIAL, road],
     ['water', Tool.ZONE_COMMERCIAL, flood],
-    ['slope', Tool.ZONE_COMMERCIAL, held(wedge)],
-    ['slope', Tool.ZONE_COMMERCIAL, held(ramp)],
+    ['slope', Tool.ZONE_COMMERCIAL, wedge],
+    ['slope', Tool.ZONE_COMMERCIAL, ramp],
+    ['slope', Tool.ZONE_COMMERCIAL, cliff],
     ['same', Tool.ZONE_RESIDENTIAL, home],
     ['nothing', Tool.BULLDOZE, () => {}],
     ['occupied', Tool.TERRAIN_UP, road],
@@ -2116,8 +2130,6 @@ describe('planAction reasons', () => {
     [Tool.ROAD, wedge, 4, 10],
     // A road climbs an even slope.
     [Tool.ROAD, ramp, 0, 10],
-    [Tool.ZONE_COMMERCIAL, wedge, 4, ZONE_COST],
-    [Tool.ZONE_COMMERCIAL, ramp, 6, ZONE_COST],
   ] as const)('%s shapes the free ground under it', (tool, prepare, reshaped, price) => {
     const world = makeWorld(8);
     prepare(world);
@@ -2132,12 +2144,39 @@ describe('planAction reasons', () => {
     expect(before - world.getMoney()).toBe(planned.cost);
   });
 
-  it('a zone drag from a road counts what it builds, and its ground apart', () => {
+  it.each([['wedge', wedge], ['ramp', ramp]] as const)('a zone on a %s beside a street costs what shaping one tile costs on top, and moves no ground', (_, prepare) => {
+    const world = makeWorld(8);
+    executeClick(Tool.ROAD, { x: 2, y: 1 }, world);
+    prepare(world);
+    const terrain = world.getTerrain().toJSON();
+    const planned = plan(Tool.ZONE_COMMERCIAL, world);
+    expect(planned).toMatchObject({ reason: null, tiles: 1, changes: 1, sloped: 0, ground: [], groundCost: landPrice, cost: ZONE_COST + landPrice, preview: { pathTiles: [at], rejected: [] } });
+    let before = world.getMoney();
+    executeClick(Tool.ZONE_COMMERCIAL, at, world);
+    expect(before - world.getMoney()).toBe(planned.cost);
+    expect(world.getTerrain().toJSON()).toEqual(terrain);
+    // The walls are paid once: another use costs the zone alone.
+    before = world.getMoney();
+    expect(plan(Tool.ZONE_INDUSTRIAL, world)).toMatchObject({ reason: null, groundCost: 0, cost: ZONE_COST });
+    executeClick(Tool.ZONE_INDUSTRIAL, at, world);
+    expect(before - world.getMoney()).toBe(ZONE_COST);
+  });
+
+  it.each(TERRAIN_COST.map((price, milestone) => [milestone, price]))('at milestone %i the walls of a sloped tile cost %i', (milestone, price) => {
+    const world = makeWorld(8);
+    executeClick(Tool.ROAD, { x: 2, y: 1 }, world);
+    ramp(world);
+    world.setMilestone(milestone);
+    expect(plan(Tool.ZONE_RESIDENTIAL, world)).toMatchObject({ reason: null, groundCost: price, cost: ZONE_COST + price });
+  });
+
+  it('a zone drag from a road counts what it builds, and its walls apart', () => {
     const world = makeWorld(8);
     executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 6, y: 1 }, world);
     ramp(world);
     const planned = planAction(Tool.ZONE_COMMERCIAL, { x: 0, y: 1 }, { x: 6, y: 2 }, world);
-    expect(planned).toMatchObject({ reason: null, tiles: 14, changes: 7, groundCost: 6 * landPrice, cost: 7 * ZONE_COST + 6 * landPrice, sloped: 0 });
+    // The two raised corners belong to three tiles of the drag.
+    expect(planned).toMatchObject({ reason: null, tiles: 14, changes: 7, groundCost: 3 * landPrice, cost: 7 * ZONE_COST + 3 * landPrice, sloped: 0, ground: [] });
     expect(planned.preview.pathTiles).toHaveLength(14);
     const flat = makeWorld(8);
     executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 6, y: 1 }, flat);
@@ -2145,14 +2184,13 @@ describe('planAction reasons', () => {
     // Digging alone shows and counts the tiles that change.
     const level = planAction(Tool.TERRAIN_LEVEL, { x: 0, y: 2 }, { x: 6, y: 2 }, world);
     expect(level).toMatchObject({ tiles: 7, changes: 6, cost: 6 * landPrice, groundCost: 0 });
-    expect(level.ground).toEqual(planned.ground);
     expect(level.preview.pathTiles).toHaveLength(6);
   });
 
   it('a zone drag with no road leaves slopes out, free of charge, and counts them apart from what else is in the way', () => {
     const world = makeWorld(8);
     ramp(world);
-    // A track is in the way like a road, but land does not take its height from one.
+    // A track is in the way like a road, but no lot opens on one.
     world.getRails().set(5, 2, true);
     const before = world.getMoney();
     // The two raised corners make tile 2 even and the tiles on both sides of it uneven.
@@ -2173,7 +2211,7 @@ describe('planAction reasons', () => {
     expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 3, y: 2 }, { x: 4, y: 4 }, world).reason).toBe('same');
     // Nothing on these paths has the zone, so what stands there is in the way.
     expect(planAction(Tool.ZONE_RESIDENTIAL, at, { x: 3, y: 2 }, world).reason).toBe('road');
-    // Hilly or wet ground can still be zoned once it is reshaped, and a road needs its whole path.
+    // A slope can still be zoned once a road is near, wet ground once it is raised, and a road needs its whole path.
     world.getTerrain().unsafeSetVertexHeight(6, 5, 2);
     expect(planAction(Tool.ZONE_RESIDENTIAL, { x: 4, y: 4 }, { x: 5, y: 4 }, world).reason).toBe('slope');
     // Also when a road and a park come before it on the path.
@@ -2184,16 +2222,18 @@ describe('planAction reasons', () => {
     expect(planAction(Tool.ROAD, at, { x: 4, y: 2 }, world).reason).toBe('building');
   });
 
-  it.each([Tool.ZONE_RESIDENTIAL, Tool.PARK])('a drag of %s from a road names the free ground that keeps it out, not the road', (tool) => {
+  it.each([[Tool.ZONE_RESIDENTIAL, 1, 6], [Tool.PARK, 6, 2]] as const)('a drag of %s from a road names the free ground that keeps it out, not the road', (tool, paid, tooHigh) => {
     const world = makeWorld(8);
     executeClick(Tool.ROAD, at, world);
     const next = { x: 2, y: 3 };
-    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 4, 2);
-    // Free ground takes the height of the road. A road on the other side holds it at a second one.
-    expect(planAction(tool, at, next, world)).toMatchObject({ reason: null, changes: 1, groundCost: 6 * landPrice });
+    const far = (height: number) => { for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 4, height); };
+    far(2);
+    // A zone stands on a wall. A park takes the height of the road, unless one on the other side holds it at a second one.
+    expect(planAction(tool, at, next, world)).toMatchObject({ reason: null, changes: 1, groundCost: paid * landPrice });
     world.getMap().setTile(2, 4, createTile(2, 4, TileType.ROAD));
+    far(tooHigh);
     expect(planAction(tool, at, next, world).reason).toBe('slope');
-    for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 4, SEA_LEVEL);
+    far(SEA_LEVEL);
     expect(planAction(tool, at, next, world).reason).toBe('water');
   });
 
@@ -2340,11 +2380,24 @@ describe('planAction reasons', () => {
       expect(planAction(Tool.WATER_TOWER, garden, garden, world).reason).toBe('building');
     });
 
-    it('keeps off a zoned slope of an old save that what stands beside it holds', () => {
+    it('flattens a zoned slope and tilts the empty zones round it, but keeps off one that what stands beside it holds', () => {
       const world = makeWorld(8);
-      held(wedge)(world);
-      world.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
-      expect(plan(Tool.PARK, world).reason).toBe('slope');
+      wedge(world);
+      for (const y of [2, 3]) for (const x of [2, 3]) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
+      expect(plan(Tool.PARK, world)).toMatchObject({ reason: null, ground: [{ vx: 3, vy: 3, height: 1 }], groundCost: 4 * landPrice });
+      const beside = makeWorld(8);
+      held(wedge)(beside);
+      beside.getMap().setTile(2, 2, createTile(2, 2, TileType.ZONE_RESIDENTIAL));
+      expect(plan(Tool.PARK, beside).reason).toBe('slope');
+    });
+
+    it('is refused in a garden on a slope, whose building holds the ground', () => {
+      const world = makeWorld(8);
+      executeClick(Tool.ROAD, { x: 2, y: 1 }, world);
+      executeDrag(Tool.ZONE_RESIDENTIAL, at, { x: 2, y: 3 }, world);
+      for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, 4, 2);
+      world.getMap().getBuildings().addBuilding({ type: 'residential', footprint: [at, { x: 2, y: 3 }], anchor: at, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { ...at, w: 1, h: 1 } });
+      expect(planAction(Tool.PARK, { x: 2, y: 3 }, { x: 2, y: 3 }, world)).toMatchObject({ reason: 'slope', yard: 'residential' });
     });
   });
 
@@ -2887,7 +2940,10 @@ describe('the ground under what is built', () => {
         const label = `map ${seed}, ${i}: ${tool}`;
         const plan = planAction(tool, start, end, world);
         const expected = heights();
-        const held = new Set(tiles.filter(isBuilt).flatMap(cornersOf));
+        // Empty zones may tilt.
+        const held = new Set(tiles.filter((tile) => isBuilt(tile) && !isZoneType(typeAt(tile))).flatMap(cornersOf));
+        const isZoning = isZoneType(tool as string as TileType);
+        const slopes = isZoning ? tiles.filter((tile) => !isBuilt(tile) && !world.isWater(tile.x, tile.y) && !world.canBuildAt(tile.x, tile.y, 1, 1)) : [];
         const revision = world.getTerrainRevision();
         const tracks = world.getRails().cells();
         const stood = tiles.filter(isBuilt).map((tile) => ({ tile, type: typeAt(tile) }));
@@ -2903,7 +2959,11 @@ describe('the ground under what is built', () => {
         }
         expect(heights(), label).toEqual(expected);
         const reshaped = tilesTouching(plan.ground, size, size);
-        expect(plan.groundCost, label).toBe(reshaped.length * terrainPrice(world.getMilestone(), world.getPopulation()));
+        const walled = slopes.filter(isBuilt);
+        if (isZoning) expect(plan.ground, label).toEqual([]);
+        expect(plan.groundCost, label).toBe((isZoning ? walled : reshaped).length * terrainPrice(world.getMilestone(), world.getPopulation()));
+        // What was paid for can be built on.
+        for (const tile of walled) expect(classifyEmptyZoneSpawnBlock(tile, world, () => true), label).toBeNull();
         if (plan.reason === null && tool !== Tool.RAIL) {
           const refused = new Set(plan.preview.rejected);
           for (const tile of plan.preview.pathTiles) if (!refused.has(tile)) expect(String(typeAt(tile)), label).toBe(tool);
@@ -2911,7 +2971,8 @@ describe('the ground under what is built', () => {
         expect(water(), label).toEqual(sea);
         for (const { tile, type } of stood) if (!isZoneType(type)) expect(typeAt(tile), label).toBe(type);
         for (const tile of tiles.filter(isBuilt)) {
-          expect(typeAt(tile) === TileType.ROAD ? world.canBuildRoadAt(tile.x, tile.y) : world.canBuildAt(tile.x, tile.y, 1, 1), label).toBe(true);
+          const fits = typeAt(tile) === TileType.ROAD ? world.canBuildRoadAt(tile.x, tile.y) : isZoneType(typeAt(tile)) ? !world.isWater(tile.x, tile.y) : world.canBuildAt(tile.x, tile.y, 1, 1);
+          expect(fits, label).toBe(true);
         }
         if (tool !== Tool.RAIL) {
           expect(world.getRails().cells(), label).toEqual(tracks);
@@ -2922,14 +2983,14 @@ describe('the ground under what is built', () => {
       }
       expect(deserializeWorldInto(new World(size, size, { regenerate: false }), serializeWorld(world)), `map ${seed}`).toBe(true);
     }
-    // Every tool but Rail did shape ground, also under tracks.
+    // Every tool but Rail did shape ground or paid for walls, the first also under tracks.
     expect([...shaped.keys()].sort()).toEqual([...new Set(tools)].filter((tool) => tool !== Tool.RAIL).sort());
     expect(overTracks).toBeGreaterThan(10);
   });
 
-  it.each([Tool.ZONE_RESIDENTIAL, Tool.PARK] as const)('on 20 generated maps leaves a drag of %s no fewer tiles than were level, and tilts one only for two more that are of use', (tool) => {
+  /** 12 boxes, each beside or over one of 12 streets, on each of 20 generated maps. Some of them stay, so later ones meet what was built before. `settle` comes after the streets. */
+  function boxes(tool: Tool, check: (box: { plan: ActionPlan; free: TileCoord[]; before: World; after: World; label: string }) => void, settle: (world: World, pick: (n: number) => number) => void = () => {}): void {
     const size = 40;
-    let shaped = 0, tilted = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const world = new World(size, size, { regenerate: false });
       world.reset({ seed });
@@ -2938,12 +2999,12 @@ describe('the ground under what is built', () => {
       const pick = (n: number) => Math.floor(next() * n);
       const map = world.getMap();
       const isFree = ({ x, y }: TileCoord) => [TileType.GRASS, TileType.DIRT].includes(map.getTile(x, y)!.type) && !world.isWater(x, y);
-      const isLevel = ({ x, y }: TileCoord) => world.canBuildAt(x, y, 1, 1);
       for (let i = 0; i < 12; i++) {
         world.setMoney(1_000_000);
         const [x, y] = [pick(size - 12), pick(size - 12)];
         executeDrag(Tool.ROAD, { x, y }, i % 2 ? { x: x + 11, y } : { x, y: y + 11 }, world);
       }
+      settle(world, pick);
       for (let i = 0; i < 12; i++) {
         world.setMoney(1_000_000);
         const roads = [...map.iterateTiles()].filter(({ type }) => type === TileType.ROAD);
@@ -2952,44 +3013,76 @@ describe('the ground under what is built', () => {
         const end = { x: Math.min(size - 1, start.x + 3 + pick(8)), y: Math.min(size - 1, start.y + 3 + pick(8)) };
         const plan = planAction(tool, start, end, world);
         const free = [...map.iterateTiles()].filter((tile) => tile.x >= start.x && tile.x <= end.x && tile.y >= start.y && tile.y <= end.y && isFree(tile));
-        const level = free.filter(isLevel);
-        /** The same drag without the ground, and with it. */
-        const [bare, done] = [false, true].map((digs) => {
-          const copy = new World(size, size, { regenerate: false });
-          deserializeWorldInto(copy, serializeWorld(world));
-          const type = tool === Tool.PARK ? TileType.PARK : TileType.ZONE_RESIDENTIAL;
-          if (digs) executeDrag(tool, start, end, copy);
-          else for (const tile of level) copy.getMap().setTile(tile.x, tile.y, createTile(tile.x, tile.y, type));
-          const zoned = free.filter((tile) => copy.getMap().getTile(tile.x, tile.y)!.type === type);
-          // A park needs no road.
-          return { zoned: zoned.length, usable: zoned.filter((tile) => tool === Tool.PARK || classifyEmptyZoneSpawnBlock(tile, copy, () => true) === null).length, tilted: level.filter((tile) => !copy.canBuildAt(tile.x, tile.y, 1, 1)).length };
-        });
-        const label = `map ${seed}, ${start.x},${start.y} to ${end.x},${end.y}`;
-        expect(done.zoned, label).toBeGreaterThanOrEqual(bare.zoned);
-        expect(done.usable - bare.usable, label).toBeGreaterThanOrEqual(Math.max(plan.groundCost > 0 ? 1 : 0, 2 * done.tilted));
-        if (plan.groundCost > 0) shaped++;
-        tilted += done.tilted;
-        // Some of it stays, so later boxes meet land zoned before.
+        const after = new World(size, size, { regenerate: false });
+        deserializeWorldInto(after, serializeWorld(world));
+        executeDrag(tool, start, end, after);
+        check({ plan, free, before: world, after, label: `map ${seed}, ${start.x},${start.y} to ${end.x},${end.y}` });
         if (i % 3 === 0) executeDrag(tool, start, end, world);
       }
     }
+  }
+
+  it('on 20 generated maps leaves a drag of parks no fewer tiles than were level, and tilts one only for two more', () => {
+    let shaped = 0, tilted = 0;
+    boxes(Tool.PARK, ({ plan, free, before, after, label }) => {
+      const level = free.filter(({ x, y }) => before.canBuildAt(x, y, 1, 1));
+      const parks = free.filter(({ x, y }) => after.getMap().getTile(x, y)!.type === TileType.PARK);
+      const lost = level.filter(({ x, y }) => !after.canBuildAt(x, y, 1, 1)).length;
+      expect(parks.length - level.length, label).toBeGreaterThanOrEqual(Math.max(plan.groundCost > 0 ? 1 : 0, 2 * lost));
+      if (plan.groundCost > 0) shaped++;
+      tilted += lost;
+    });
     expect(shaped).toBeGreaterThan(50);
     expect(tilted).toBeGreaterThan(20);
   });
 
-  it('is dug for a zone only where a lot of its own can reach, for a park behind any', () => {
+  it.each(['on open land', 'over shops and their yards'])('on 20 generated maps a drag of zones takes all level land and just the slopes on which a lot can stand, %s', (where) => {
+    let walled = 0, left = 0, cut = 0;
+    const settle = (world: World, pick: (n: number) => number) => {
+      if (where === 'on open land') return;
+      for (let i = 0; i < 12; i++) {
+        const [x, y] = [pick(32), pick(32)];
+        executeDrag(Tool.ZONE_COMMERCIAL, { x, y }, { x: x + 7, y: y + 7 }, world);
+      }
+      vi.spyOn(world.getPowerMap(), 'isPowered').mockReturnValue(true);
+      vi.spyOn(world, 'getDemand').mockReturnValue({ residential: 0, commercial: 1, industrial: 0 });
+      for (let i = 0; i < ZONE_GROWTH_INTERVAL; i++) world.tick();
+    };
+    boxes(Tool.ZONE_RESIDENTIAL, ({ plan, free, before, after, label }) => {
+      expect(after.getTerrain().toJSON(), label).toEqual(before.getTerrain().toJSON());
+      const isZoned = ({ x, y }: TileCoord) => after.getMap().getTile(x, y)!.type === TileType.ZONE_RESIDENTIAL;
+      const isLevel = ({ x, y }: TileCoord) => before.canBuildAt(x, y, 1, 1);
+      const block = (tile: TileCoord) => classifyEmptyZoneSpawnBlock(tile, after, () => true);
+      const slopes = free.filter((tile) => !isLevel(tile)), taken = slopes.filter(isZoned), refused = slopes.filter((tile) => !isZoned(tile));
+      expect(free.filter(isLevel).every(isZoned), label).toBe(true);
+      expect(plan.preview.rejected.filter(({ x, y }) => refused.some((tile) => tile.x === x && tile.y === y)), label).toHaveLength(refused.length);
+      expect(taken.map(block), label).toEqual(taken.map(() => null));
+      // Even all of the others together would stay empty.
+      for (const { x, y } of refused) after.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
+      for (const tile of refused) expect(block(tile), `${label}: ${tile.x},${tile.y}`).not.toBeNull();
+      walled += taken.length;
+      left += refused.length;
+      for (const { id, footprint } of before.getMap().getBuildings().iterBuildings()) if ((after.getMap().getBuildings().getBuilding(id)?.footprint.length ?? 0) < footprint.length) cut++;
+    }, settle);
+    expect(walled).toBeGreaterThan(500);
+    expect(left).toBeGreaterThan(100);
+    if (where !== 'on open land') expect(cut).toBeGreaterThan(200);
+  });
+
+  it('is dug for a park behind any zone, and walled for a zone only where a lot of its own can reach', () => {
     const drag = (tool: Tool, from: number) => {
       const world = makeWorld(8);
       executeDrag(Tool.ROAD, { x: 0, y: 0 }, { x: 6, y: 0 }, world);
       executeDrag(Tool.ZONE_INDUSTRIAL, { x: 0, y: 1 }, { x: 6, y: 1 }, world);
       world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
-      return planAction(tool, { x: 0, y: from }, { x: 6, y: 2 }, world).ground.length;
+      const { ground, sloped } = planAction(tool, { x: 0, y: from }, { x: 6, y: 2 }, world);
+      return { moved: ground.length, sloped };
     };
-    expect(drag(Tool.ZONE_INDUSTRIAL, 2)).toBe(1);
-    expect(drag(Tool.PARK, 2)).toBe(1);
-    expect(drag(Tool.ZONE_RESIDENTIAL, 2)).toBe(0);
+    expect(drag(Tool.PARK, 2)).toEqual({ moved: 1, sloped: 0 });
+    expect(drag(Tool.ZONE_INDUSTRIAL, 2)).toEqual({ moved: 0, sloped: 0 });
+    expect(drag(Tool.ZONE_RESIDENTIAL, 2)).toEqual({ moved: 0, sloped: 2 });
     // This one gives the first row the same use.
-    expect(drag(Tool.ZONE_RESIDENTIAL, 1)).toBe(1);
+    expect(drag(Tool.ZONE_RESIDENTIAL, 1)).toEqual({ moved: 0, sloped: 0 });
   });
 });
 

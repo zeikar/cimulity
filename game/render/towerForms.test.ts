@@ -196,7 +196,7 @@ describe('towerForms', () => {
       ask('badges', () => {
         const depth = new DepthOrder();
         depth.update(city);
-        new UtilityStatusOverlay(new Container(), new Container(), registry, { drawn: () => null }).render(city, depth, undefined, new Construction());
+        new UtilityStatusOverlay(new Container(), new Container(), registry, { drawn: () => null }, { horizonOf: () => null }).render(city, depth, undefined, new Construction());
       });
       expect(Math.min(...asked.values()), [...asked].join()).toBeGreaterThan(5);
     }

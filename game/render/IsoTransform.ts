@@ -10,7 +10,6 @@ import type { TileCoord, ScreenCoord } from '../types/coordinates';
 import { ELEVATION_HEIGHT, MAX_ELEVATION } from '@/game/core';
 import type { TerrainView } from './cityView';
 import { tileCornerHeights } from './terrain/tileCornerHeights';
-import { computeTerrainZIndex } from './terrain/terrainZIndex';
 
 export const ISO_CONFIG = {
   TILE_WIDTH: 64,
@@ -74,73 +73,59 @@ export function screenToTile(screen: ScreenCoord): TileCoord {
   return { x: Math.floor(r.x), y: Math.floor(r.y) };
 }
 
+/** Heights of the ends of two sides of a tile, and those of the same places on the next tile: its two sides towards the viewer. */
+const FRONT_SIDES = [
+  { dx: 1, dy: 0, ends: [['right', 'rightH', 'topH'], ['bottom', 'bottomH', 'leftH']] },
+  { dx: 0, dy: 1, ends: [['left', 'leftH', 'topH'], ['bottom', 'bottomH', 'rightH']] },
+] as const;
+
 /**
- * Elevation-aware screen-to-tile picking, deformed-polygon hit-test.
+ * The tile whose ground is seen at a point of the screen, of all that lie there the nearest to the viewer. Where the level floor
+ * of a lot ends higher or lower than the ground beside it (`isLot`), a wall closes the gap, and it belongs to its lot: of two to the
+ * higher one, which it holds up.
  *
- * Scans candidate tiles from MAX_ELEVATION down to 0 (topmost-wins). Per band:
- * 1. Inverse-project the cursor as if it were at elevation h.
- * 2. Scan a (2 * MAX_ELEVATION + 1)^2 neighborhood around the inverse-projected
- *    tile — the lateral radius bounds the worst case where a tall wedge tile's
- *    bottom corner sits up to MAX_ELEVATION iso-rows away from the cursor's
- *    flat-projection tile.
- * 3. For each in-bounds candidate at elevation h, build its deformed polygon
- *    via projectTileCornerScreen + tileCornerHeights and test polygonContains
- *    (inclusive boundary, general polygon — handles concave deformed quads).
- * 4. Collect all hits in this band; return the one with max computeTerrainZIndex.
- *    The tie-break is required because the inclusive boundary admits multiple
- *    same-band hits at shared-edge cursors AND because the MIN-of-4 corner rule
- *    permits same-height non-adjacent area-overlap (e.g. a same-h tall wedge
- *    drapes over a same-h flat tile non-adjacent in tile coords).
+ * A point of the screen is a line through the land, which goes on by the same way in x and y the higher the ground is. So the
+ * only tiles that can lie there are those on this way, from sea level to the highest land, and their neighbours for a point on
+ * an edge. Such a point is the nearest tile's, and of two as near the one with the higher y, as in `computeTerrainZIndex`.
  *
- * Flat fallback when no band has any hit: returns screenToTile(screen) (may be OOB).
+ * Beside the land it is the tile at sea level, which may lie beyond the map.
  */
 export function screenToTileWithTerrain(
   screen: ScreenCoord,
   terrain: TerrainView,
   mapWidth: number,
   mapHeight: number,
+  isLot: (x: number, y: number) => boolean = () => false,
 ): TileCoord {
-  const R = MAX_ELEVATION; // worst-case lateral radius
-
-  for (let h = MAX_ELEVATION; h >= 0; h--) {
-    // Inverse-project the cursor as if it were at elevation h (undo the lift)
-    const lifted = { x: screen.x, y: screen.y + h * ELEVATION_HEIGHT };
-    const rawTile = screenToTileRaw(lifted.x, lifted.y);
-    const center = { x: Math.floor(rawTile.x), y: Math.floor(rawTile.y) };
-
-    let bestHit: TileCoord | null = null;
-    let bestZ = -Infinity;
-
-    for (let dy = -R; dy <= R; dy++) {
-      for (let dx = -R; dx <= R; dx++) {
-        const cand = { x: center.x + dx, y: center.y + dy };
-
-        if (cand.x < 0 || cand.x >= mapWidth || cand.y < 0 || cand.y >= mapHeight) continue;
-        if (terrain.getTileElevation(cand.x, cand.y) !== h) continue;
-
-        const c = tileCornerHeights(terrain, cand.x, cand.y);
-        const poly = [
-          projectTileCornerScreen(cand, 'top',    c.topH),
-          projectTileCornerScreen(cand, 'right',  c.rightH),
-          projectTileCornerScreen(cand, 'bottom', c.bottomH),
-          projectTileCornerScreen(cand, 'left',   c.leftH),
+  const flat = screenToTile(screen);
+  const isOnMap = (x: number, y: number) => x >= 0 && x < mapWidth && y >= 0 && y < mapHeight;
+  const difference = flat.x - flat.y;
+  const last = flat.x + flat.y + 2 * Math.ceil((MAX_ELEVATION * ELEVATION_HEIGHT) / ISO_CONFIG.TILE_HEIGHT) + 2;
+  for (let sum = last; sum >= flat.x + flat.y - 2; sum--) {
+    for (let y = Math.floor((sum - difference) / 2) + 1; sum - 2 * y <= difference + 2; y--) {
+      const tile = { x: sum - y, y };
+      if (!isOnMap(tile.x, y)) continue;
+      const corners = tileCornerHeights(terrain, tile.x, y);
+      for (const { dx, dy, ends: [a, b] } of FRONT_SIDES) {
+        const next = { x: tile.x + dx, y: y + dy };
+        const isOwn = isLot(tile.x, y);
+        if (!isOnMap(next.x, next.y) || (!isOwn && !isLot(next.x, next.y))) continue;
+        const beyond = tileCornerHeights(terrain, next.x, next.y);
+        const face = [
+          projectTileCornerScreen(tile, a[0], corners[a[1]]), projectTileCornerScreen(tile, b[0], corners[b[1]]),
+          projectTileCornerScreen(tile, b[0], beyond[b[2]]), projectTileCornerScreen(tile, a[0], beyond[a[2]]),
         ];
-
-        if (!polygonContains(poly, screen)) continue;
-
-        const z = computeTerrainZIndex(h, cand.x, cand.y);
-        if (z > bestZ) {
-          bestZ = z;
-          bestHit = cand;
-        }
+        if ((corners[a[1]] > beyond[a[2]] || corners[b[1]] > beyond[b[2]]) && polygonContains(face, screen)) return isOwn ? tile : next;
       }
+      const { topH, rightH, bottomH, leftH } = corners;
+      const ground = [
+        projectTileCornerScreen(tile, 'top', topH), projectTileCornerScreen(tile, 'right', rightH),
+        projectTileCornerScreen(tile, 'bottom', bottomH), projectTileCornerScreen(tile, 'left', leftH),
+      ];
+      if (polygonContains(ground, screen)) return tile;
     }
-
-    if (bestHit !== null) return bestHit;
   }
-
-  // Flat fallback — preserves current contract (may be OOB)
-  return screenToTile(screen);
+  return flat;
 }
 
 /**

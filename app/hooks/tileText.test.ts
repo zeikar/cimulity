@@ -374,7 +374,7 @@ describe('tileText on everything else', () => {
   it.each<[string, Partial<TileInfo>, Partial<TileText>]>([
     ['open land', {}, { title: 'Open land', lines: [], facts: [{ label: 'Land value for homes', value: '31%' }] }],
     ['open land by the water', { waterGain: 0.2 }, { facts: [{ label: 'Land value for homes', value: '31%' }, { label: 'Gained from the shore', value: '20%' }] }],
-    ['cleared ground on a slope', { type: TileType.DIRT, ground: 'slope' }, { title: 'Cleared ground', lines: [{ tone: 'plain', text: 'A slope. Roads, zones and buildings flatten it where the ground beside it allows, for a price.' }] }],
+    ['cleared ground on a slope', { type: TileType.DIRT, ground: 'slope' }, { title: 'Cleared ground', lines: [{ tone: 'plain', text: 'A slope. Zones stand on walls here, from a road of about its height. Roads, parks and other buildings flatten it where the ground beside it allows. All of them cost extra.' }] }],
     ['water', { ground: 'water' }, { title: 'Water', lines: [{ tone: 'plain', text: 'Raises land value within 4 tiles, like a park. Roads and tracks cross it; for all else, raise the ground first.' }], facts: [] }],
     ['a quiet road', { type: TileType.ROAD, traffic: 0.499, powered: true }, { title: 'Road', lines: [], facts: [{ label: 'Traffic', value: '49%' }, { label: 'Power', value: 'yes' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '2 a month' }] }],
     ['a bridge', { type: TileType.ROAD, ground: 'water' }, { title: 'Bridge', lines: [], facts: [{ label: 'Traffic', value: '0%' }, { label: 'Power', value: 'no' }, { label: 'Water', value: 'no' }, { label: 'Upkeep', value: '10 a month' }] }],
@@ -399,7 +399,7 @@ describe('tileText on everything else', () => {
     ['a track without trains over water', { ground: 'water', rail: { trains: false } }, { title: 'Rail', lines: [{ tone: 'warn', text: 'No train yet. The track must join two Central Stations.' }], facts: [{ label: 'Upkeep', value: '15 a month' }] }],
     ['a zone without a road', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'road' }, { title: 'Commercial zone', lines: [{ tone: 'warn', text: 'No road reaches this zone.' }, RAISES], facts: [{ label: 'Land value', value: '31%' }] }],
     ['a zone without power', { type: TileType.ZONE_INDUSTRIAL, emptyZone: 'power' }, { title: 'Industrial zone', lines: [{ tone: 'warn', text: 'No power. Its road must lead to a power plant.' }, LOWERS] }],
-    ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Buildings need flat ground, so this tile stays empty. Bulldoze it, zone flat land.' }] }],
+    ['a zone on a slope', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'slope' }, { lines: [{ tone: 'warn', text: 'Too steep to build on from this road. A road closer to its height can help.' }] }],
     ['a zone without demand', { type: TileType.ZONE_COMMERCIAL, emptyZone: 'demand' }, { lines: [{ tone: 'plain', text: 'There is no demand for more shops now.' }, RAISES] }],
     ['a zone that fills soon', { type: TileType.ZONE_RESIDENTIAL, emptyZone: 'soon' }, { title: 'Residential zone', lines: [{ tone: 'plain', text: 'A building will start here soon.' }], facts: [{ label: 'Land value for homes', value: '31%' }] }],
   ])('%s', (_, tile, expected) => {

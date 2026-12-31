@@ -8,6 +8,8 @@ import { TileRenderer } from './TileRenderer';
 import { Turn, type Direction } from './turn';
 import { getLampGlowTexture, showOwnLights } from './visuals/polygon/faceTexture';
 import { NOON, daylightAt } from './visuals/style/daylight';
+import { DepthOrder } from './depthOrder';
+import { LotGround } from './LotGround';
 import { YardFurniture } from './YardFurniture';
 
 // Without a browser there are no pictures: a dot marks where the foot of a thing is.
@@ -52,8 +54,11 @@ describe('the lamps of a cafe', () => {
     const isPowered = vi.spyOn(world.getPowerMap(), 'isPowered').mockReturnValue(true);
     const lights = (hidden: boolean, direction: Direction = 0, action = 'texture') => {
       const buildings = new Container();
-      const furniture = new YardFurniture(new Container(), buildings);
-      furniture.render(seenFrom(world, new Turn(direction, SIZE, SIZE)), 0, undefined, 1, hidden);
+      const lots = new LotGround(() => null), depth = new DepthOrder();
+      const city = seenFrom(world, new Turn(direction, SIZE, SIZE));
+      const furniture = new YardFurniture(new Container(), buildings, lots);
+      depth.update(city);
+      furniture.render(city, 0, undefined, 1, hidden, depth);
       const parts = buildings.children.map((child) => (child as Graphics).context.instructions.filter((part) => part.action === action).length);
       furniture.destroy();
       expect(buildings.children).toEqual([]);

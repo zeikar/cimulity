@@ -31,7 +31,7 @@ function cardLines(text: string): number {
   return lines;
 }
 
-/** What a click or a drag does, but zones first take even slopes as they are, as they did in the cities of old saves. */
+/** What a click or a drag does, but zones first take every even slope, as they did in the cities of old saves. */
 function drag(world: World, tool: Tool, start: TileCoord, end: TileCoord): readonly TileCoord[] {
   const slopes = tool === HOMES || tool === SHOPS || tool === INDUSTRY ? zoneSlopes(world, tool, start, end) : [];
   return [...slopes, ...executeDrag(tool, start, end, world).changedTiles];
@@ -92,12 +92,14 @@ const NO_ROAD = 'The Residential zone needs a road beside it.';
 const NO_PLANT = 'Homes need power: build a Power Plant beside the road.';
 const LONELY_PLANT = "No road touches the Power Plant. Join it to the zone's road.";
 const APART = "The Residential zone has no power: join its road to the Power Plant's.";
-const SLOPE = 'The Residential zone is on a slope. Bulldoze it, zone flat land.';
+const SLOPE = 'The Residential zone is too steep to build on. Zone other land.';
 const SOON = 'People are about to move in.';
 const ALL_DARK = 'No power in any building: half tax, less happiness, no growth.';
 
 const STREET: Action = [ROAD, 10, 10, 30, 10];
 const PLANT: Action = [POWER_PLANT, 10, 8];
+/** Three steps up from the ground beside it, one more than a wall holds. */
+const cliff = (x: number, y: number, toX = x, toY = y): Action[] => Array<Action>(3).fill([TERRAIN_UP, x, y, toX, toY]);
 
 describe('the card of a city without homes', () => {
   it.each<[string, [Action, string][]]>([
@@ -107,8 +109,9 @@ describe('the card of a city without homes', () => {
     ['the only road is gone', [[STREET, NO_HOMES], [[BULLDOZE, 10, 10, 30, 10], NO_STREET]]],
     ['road first', [[STREET, NO_HOMES], [[HOMES, 10, 11, 20, 14], NO_PLANT], [[POWER_PLANT, 30, 30], LONELY_PLANT], [[ROAD, 29, 30, 29, 33], APART], [PLANT, SOON]]],
     ['only shops first', [[STREET, NO_HOMES], [PLANT, NO_HOMES], [[SHOPS, 14, 11, 16, 14], NO_HOMES], [[HOMES, 10, 11, 12, 14], SOON]]],
-    ['homes on a slope', [[STREET, NO_HOMES], [PLANT, NO_HOMES], [[TERRAIN_UP, 14, 12, 18, 12], NO_HOMES], [[HOMES, 14, 11, 18, 11], SLOPE], [[HOMES, 20, 11], SOON]]],
-    ['a slope at the road, flat ground behind', [[[TERRAIN_UP, 14, 12, 18, 12], NO_STREET], [[HOMES, 14, 11, 18, 16], NO_ROAD], [STREET, SLOPE]]],
+    ['homes on a cliff', [[STREET, NO_HOMES], [PLANT, NO_HOMES], ...cliff(14, 12, 18, 12).map((up): [Action, string] => [up, NO_HOMES]), [[HOMES, 14, 11, 18, 11], SLOPE], [[HOMES, 20, 11], SOON]]],
+    ['homes on a slope', [[STREET, NO_HOMES], [PLANT, NO_HOMES], [[TERRAIN_UP, 14, 12, 18, 12], NO_HOMES], [[HOMES, 14, 11, 18, 11], SOON]]],
+    ['a cliff at the road, flat ground behind', [...cliff(14, 12, 18, 12).map((up): [Action, string] => [up, NO_STREET]), [[HOMES, 14, 11, 18, 16], NO_ROAD], [STREET, SLOPE]]],
   ])('%s: each step is the one that is missing, and only the last one brings people', (_, steps) => {
     const city = new City();
     expect(city.card.needs).toBe(NO_STREET);
@@ -133,15 +136,16 @@ describe('the card of a city without homes', () => {
   it('promises people exactly when the simulation brings them, on random maps', () => {
     const tools = [ROAD, ROAD, HOMES, HOMES, SHOPS, POWER_PLANT, BULLDOZE, TERRAIN_UP, TERRAIN_UP];
     const seen = new Set<string | null>();
-    // These 25 meet a zone that lies on a slope from end to end, which few do.
-    for (let seed = 40; seed < 65; seed++) {
+    // These 25 meet a zone that is too steep from end to end, which few do.
+    for (let seed = 91; seed < 116; seed++) {
       const random = createRng(seed);
       const at = (size: number) => Math.floor(random() * size);
       const city = new City(1);
       for (let i = 0; i < 25; i++) {
         const [x, y] = [at(16), at(16)];
         const along = at(2);
-        drag(city.world, tools[at(tools.length)], { x, y }, { x: x + along * at(8), y: y + (1 - along) * at(8) });
+        const tool = tools[at(tools.length)], end = { x: x + along * at(8), y: y + (1 - along) * at(8) };
+        for (let times = tool === TERRAIN_UP ? 3 : 1; times > 0; times--) drag(city.world, tool, { x, y }, end);
         const before = tickUpdate(city.world);
         const { needs } = cityStatus(before, [sampleOf(before)]).milestone;
         if (!before.nextSteps[0].firstHome) break;
@@ -174,7 +178,7 @@ describe('a city that spent its money before the first home', () => {
     ['nothing is zoned', [PLANT], NO_STREET],
     ['the zone has no road', [PLANT, [HOMES, 10, 11, 12, 12]], NO_ROAD],
     ['no road touches the plant', [[HOMES, 10, 11, 12, 12], STREET, [POWER_PLANT, 30, 30]], LONELY_PLANT],
-    ['the zone is on a slope', [STREET, PLANT, [TERRAIN_UP, 14, 12, 18, 12], [HOMES, 14, 11, 18, 11]], SLOPE],
+    ['the zone is too steep', [STREET, PLANT, ...cliff(14, 12, 18, 12), [HOMES, 14, 11, 18, 11]], SLOPE],
     ['the roads do not meet', [[HOMES, 10, 11, 12, 12], STREET, [POWER_PLANT, 30, 30], [ROAD, 29, 30, 29, 33]], APART],
   ])('says the same with the plant standing when %s', (_, actions, sentence) => {
     const city = new City().build(...actions);
@@ -253,7 +257,7 @@ describe('the advice to a Settlement with people', () => {
   it.each<[string, Action[], string]>([
     ['without a road', [[SHOPS, 14, 20, 15, 22]], 'The Commercial zone needs a road beside it.'],
     ['on a road of its own', [[SHOPS, 14, 20, 15, 22], [ROAD, 14, 19, 15, 19]], "The Commercial zone has no power: join its road to the Power Plant's."],
-    ['on a slope', [[TERRAIN_UP, 20, 12, 24, 12], [INDUSTRY, 20, 11, 24, 11]], 'The Industrial zone is on a slope. Bulldoze it, zone flat land.'],
+    ['on a cliff', [...cliff(20, 12, 24, 12), [INDUSTRY, 20, 11, 24, 11]], 'The Industrial zone is too steep to build on. Zone other land.'],
   ])('names the workplaces that stay empty %s', (_, zones, sentence) => {
     const city = new City().build(STREET, PLANT, [HOMES, 10, 11, 12, 14], ...zones).grow(1);
     expect(city.card.advice).toBe(sentence);
@@ -288,8 +292,8 @@ describe('the advice to a Settlement with people', () => {
     expect(city.build([ROAD, 25, 11, 25, 19]).card.advice).toBe(WAIT);
     expect(city.grow(1).population).toBeGreaterThan(population);
 
-    const hill = new City().build([TERRAIN_UP, 20, 12, 24, 12], STREET, PLANT, [HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]).grow(4);
-    expect(hill.build([HOMES, 20, 11, 24, 11]).card.advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
+    const hill = new City().build(...cliff(20, 12, 24, 12), STREET, PLANT, [HOMES, 10, 11, 11, 14], [SHOPS, 13, 11, 15, 14], [INDUSTRY, 16, 11, 18, 14]).grow(4);
+    expect(hill.build([HOMES, 20, 11, 24, 11]).card.advice).toBe('Marked Residential land is too steep to build on. Zone other land.');
     expect(hill.build([BULLDOZE, 20, 11, 24, 11]).card.advice).toBe(MORE_HOMES);
   });
 
@@ -306,7 +310,7 @@ describe('the advice to a Settlement with people', () => {
     ['nothing else is zoned', [], 'Zone commercial or industrial land beside a road.'],
     ['no road is beside the workplaces', FAR_JOBS, 'The Commercial zone needs a road beside it.'],
     ['their road has no power', [[ROAD, 10, 29, 30, 29], ...FAR_JOBS], "The Commercial zone has no power: join its road to the Power Plant's."],
-    ['they are on a slope', [[TERRAIN_UP, 20, 12, 28, 12], [SHOPS, 20, 11, 23, 11], [INDUSTRY, 24, 11, 28, 11]], 'The Commercial zone is on a slope. Bulldoze it, zone flat land.'],
+    ['they are on a cliff', [...cliff(20, 12, 28, 12), [SHOPS, 20, 11, 23, 11], [INDUSTRY, 24, 11, 28, 11]], 'The Commercial zone is too steep to build on. Zone other land.'],
   ])('keeps the true step in the warning about jobs when %s', (_, zones, sentence) => {
     // Four of these homes come together, in the first pass. After that no home comes to a city without jobs.
     const city = new City().build(STREET, PLANT, ...zones, [HOMES, 12, 8, 20, 9]).grow(6);
@@ -362,8 +366,8 @@ describe('the advice from Village on, with every building in place', () => {
     city.grow(1);
     expect(isBuilt()).toBe(true);
 
-    const hill = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, ...FULL).grow(3);
-    expect(hill.build([HOMES, 22, 11, 28, 11]).card.advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
+    const hill = new City(1).build(...cliff(22, 12, 28, 12), ...BUILT, ...FULL).grow(3);
+    expect(hill.build([HOMES, 22, 11, 28, 11]).card.advice).toBe('Marked Residential land is too steep to build on. Zone other land.');
     expect(hill.build([BULLDOZE, 22, 11, 28, 11]).card.advice).toBe(MORE_HOMES);
   });
 
@@ -416,28 +420,32 @@ describe('the advice from Village on, with every building in place', () => {
     expect(advice(false)).toBe(BLOCKS);
     executeDrag(BULLDOZE, { x: 10, y: 10 }, { x: 11, y: 10 }, world);
     expect(littleLand()).toBe(false);
-    // A track, a slope and water take it away again.
+    // A track or a cliff takes it away again, a slope does not.
     world.getRails().set(10, 9, true);
     world.getRails().set(11, 11, true);
     expect(littleLand()).toBe(true);
     world.getRails().set(10, 9, false);
     world.getRails().set(11, 11, false);
-    world.getTerrain().unsafeSetVertexHeight(11, 10, 2);
-    world.getTerrain().unsafeSetVertexHeight(11, 11, 2);
+    const middle = (height: number) => { for (const vy of [10, 11]) world.getTerrain().unsafeSetVertexHeight(11, vy, height); };
+    middle(3);
+    expect(littleLand()).toBe(false);
+    middle(6);
     expect(littleLand()).toBe(true);
   });
 
-  it('asks for another road once no free, flat tile lies beside the one there is, and to zone again beside the next', () => {
+  it('asks for another road once no free tile that a lot can stand on lies beside the one there is, and to zone again beside the next', () => {
     const city = new City(5), { world } = city;
     const full = () => tickUpdate(world).roadsFull;
     executeDrag(ROAD, { x: 5, y: 5 }, { x: 16, y: 5 }, world);
     expect(full()).toBe(false);
     executeDrag(HOMES, { x: 4, y: 4 }, { x: 17, y: 6 }, world);
     expect(full()).toBe(true);
-    // The free tile that is left lies on a slope, then under a track.
+    // The free tile that is left lies on a slope, then on a cliff, then under a track.
     executeClick(BULLDOZE, { x: 8, y: 6 }, world);
     expect(full()).toBe(false);
-    world.getTerrain().unsafeSetVertexHeight(8, 7, 2);
+    world.getTerrain().unsafeSetVertexHeight(8, 7, 3);
+    expect(full()).toBe(false);
+    world.getTerrain().unsafeSetVertexHeight(8, 7, 4);
     expect(full()).toBe(true);
     world.getTerrain().unsafeSetVertexHeight(8, 7, 1);
     expect(full()).toBe(false);
@@ -470,18 +478,19 @@ describe('the advice from Village on, with every building in place', () => {
     expect(tickUpdate(world).littleLand).toBe(false);
   });
 
-  it('leads to flat land without a road, not to the slope before it, where a road would not help', () => {
+  it('leads to land without a road also where it is a slope, because a road helps there too', () => {
     const city = new City(1).build(...BUILT, ...FULL, [TERRAIN_UP, 10, 29, 14, 29], [HOMES, 10, 30, 13, 32]).grow(3);
     expect(city.world.getMap().getTile(10, 30)?.type).toBe('zone_residential');
-    expect(city.card).toMatchObject({ advice: 'Some Residential land needs a road beside it.', place: { x: 10, y: 31 } });
+    expect(city.card).toMatchObject({ advice: 'Some Residential land needs a road beside it.', place: { x: 10, y: 30 } });
+    expect(city.build([ROAD, 8, 11, 8, 29], [ROAD, 9, 29, 13, 29]).card.advice).toMatch(/has no power: join/);
   });
 
   it.each<[string, number, Action[], Tool, string, string]>([
     ['homes of a Settlement', 0, FULL, HOMES, 'Some Residential land needs a road beside it.', 'Shops and industry need workers: zone more homes beside a road.'],
     ['homes', 1, FULL, HOMES, 'Some Residential land needs a road beside it.', MORE_HOMES],
     ['workplaces', 1, FEW_JOBS, INDUSTRY, 'Some Industrial land needs a road beside it.', MORE_JOBS],
-  ])('names %s zoned away from every road, also beside a slope, but not the back land of a row', (_, milestone, zones, tool, sentence, more) => {
-    const city = new City(milestone).build([TERRAIN_UP, 27, 12], ...(milestone === 0 ? [STREET, PLANT] : BUILT), ...zones).grow(3);
+  ])('names %s zoned away from every road, also beside a cliff, but not the back land of a row', (_, milestone, zones, tool, sentence, more) => {
+    const city = new City(milestone).build(...cliff(27, 12), ...(milestone === 0 ? [STREET, PLANT] : BUILT), ...zones).grow(3);
     expect(city.card.advice).toBe(more);
     // Behind what stands, further from the road than a lot is deep, and beyond a gap such as a refused tile leaves.
     const [, x, y, right, bottom] = zones.find(([zone]) => zone === tool)!;
@@ -490,8 +499,9 @@ describe('the advice from Village on, with every building in place', () => {
     expect(city.build([tool, 27, 11]).card.advice).toBe(sentence);
     expect(city.build([BULLDOZE, 27, 11], [ROAD, 10, 29, 14, 29]).card.advice).toMatch(/has no power: join/);
     expect(city.build([BULLDOZE, 10, 30, 13, 31]).card.advice).toBe(more);
-    // A road would not help land that lies on a slope from end to end.
-    expect(city.build([TERRAIN_UP, 10, 32, 14, 32], [tool, 10, 31, 14, 31]).card.advice).toBe(sentence.replace('Some', 'Marked').replace('needs a road beside it.', 'is on a slope. Bulldoze it, zone flat land.'));
+    // A road helps land on a slope as well.
+    expect(city.build([TERRAIN_UP, 10, 32, 14, 32], [tool, 10, 31, 14, 31]).card.advice).toBe(sentence);
+    expect(city.build([ROAD, 10, 30, 14, 30]).card.advice).toMatch(/has no power: join/);
   });
 
   it('asks to join open jobs by road, not for more of them', () => {
@@ -666,7 +676,7 @@ describe('the advice from Village on, with every building in place', () => {
   });
 
   it('names land left over only while its type is wanted, held like the rest, but drops it as soon as it is gone', () => {
-    const city = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12], [HOMES, 22, 11, 28, 11]).grow(2);
+    const city = new City(1).build(...cliff(22, 12, 28, 12), ...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12], [HOMES, 22, 11, 28, 11]).grow(2);
     const [homes, jobs] = [{ residential: 1, commercial: 0, industrial: 0 }, { residential: 0.1, commercial: 0.5, industrial: 0.5 }];
     let samples: StatsSample[] = [];
     let tick = 0;
@@ -679,7 +689,7 @@ describe('the advice from Village on, with every building in place', () => {
       }
       return [...seen];
     };
-    const slope = 'Marked Residential land is on a slope. Bulldoze it, zone flat land.';
+    const slope = 'Marked Residential land is too steep to build on. Zone other land.';
     expect(adviceAfter(homes, 20)).toEqual([slope]);
     for (let i = 0; i < 3; i++) expect([...adviceAfter(jobs, 8), ...adviceAfter(homes, 8)]).toEqual([slope, slope]);
     expect(adviceAfter(jobs, 20)).toEqual([slope, MORE_JOBS]);
@@ -689,24 +699,24 @@ describe('the advice from Village on, with every building in place', () => {
     expect(adviceAfter(homes, 1)).toEqual([MORE_HOMES]);
   });
 
-  it('leaves land left over on a slope to its marks from City on, and names what else waits', () => {
+  it('leaves land left over that is too steep to its marks from City on, and names what else waits', () => {
     const adviceAt = (milestone: number, ...more: Action[]) => {
-      const { world } = new City(milestone).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, ...FULL, [HOMES, 22, 11, 28, 11], ...more).grow(3);
+      const { world } = new City(milestone).build(...cliff(22, 12, 28, 12), ...BUILT, ...FULL, [HOMES, 22, 11, 28, 11], ...more).grow(3);
       const sim = { ...tickUpdate(world), missingForNext: [], missingForGrowth: [], demand: { residential: 1, commercial: 1, industrial: 0 } };
       return cityStatus(sim, [sampleOf(sim)]).milestone.advice;
     };
-    const slope = 'Marked Residential land is on a slope. Bulldoze it, zone flat land.';
+    const slope = 'Marked Residential land is too steep to build on. Zone other land.';
     const farShops: Action = [SHOPS, 10, 30, 13, 31];
     for (const more of [[], [farShops]]) expect(adviceAt(CITY - 1, ...more)).toBe(slope);
     expect(adviceAt(CITY)).toBe('To grow, zone homes and shops by a road near services.');
-    // The homes come first, so their slope hid what the shops wait for.
+    // The homes come first, so their cliff hid what the shops wait for.
     expect(adviceAt(CITY, farShops)).toBe('Some Commercial land needs a road beside it.');
-    // A whole zone on a slope is still what a city without homes waits for.
-    expect(new City(CITY).build(STREET, PLANT, [TERRAIN_UP, 14, 12, 18, 12], [HOMES, 14, 11, 18, 11]).card.needs).toBe(SLOPE);
+    // A whole zone that is too steep is still what a city without homes waits for.
+    expect(new City(CITY).build(STREET, PLANT, ...cliff(14, 12, 18, 12), [HOMES, 14, 11, 18, 11]).card.needs).toBe(SLOPE);
   });
 
   it('asks for workplaces while jobs are short, though demand still asks for homes', () => {
-    const city = new City(1).build([TERRAIN_UP, 22, 12, 28, 12], ...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12], [HOMES, 22, 11, 28, 11]).grow(2);
+    const city = new City(1).build(...cliff(22, 12, 28, 12), ...BUILT, [HOMES, 10, 11, 13, 12], [SHOPS, 14, 11, 15, 12], [INDUSTRY, 16, 11, 17, 12], [HOMES, 22, 11, 28, 11]).grow(2);
     let samples: StatsSample[] = [];
     let tick = 0;
     /** The last advice after 20 ticks in which this many of 100 workers have no job. */
@@ -722,7 +732,7 @@ describe('the advice from Village on, with every building in place', () => {
       }
       return advice;
     };
-    const slope = 'Marked Residential land is on a slope. Bulldoze it, zone flat land.';
+    const slope = 'Marked Residential land is too steep to build on. Zone other land.';
     expect(adviceAt(4)).toBe(slope);
     expect(adviceAt(5)).toBe(MORE_JOBS);
     expect(adviceAt(19)).toBe(MORE_JOBS);
@@ -822,7 +832,7 @@ describe('the unhappy advice', () => {
   const MORE_HOMES = 'Shops and industry need workers: zone homes by a road near services.';
   const LOW_LAND = 'Unhappy: land value is low. Add services and parks near homes.';
   const TOO_FEW_JOBS = 'Unhappy: too many have no job. Zone shops and industry.';
-  /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`, with or without one zoned tile on a slope. */
+  /** A city in which happiness slows homes on and off, watched for 600 ticks with one look every `step`, with or without one zoned tile that is too steep. */
   const adviceOver600Ticks = (step: number, leftover = false) => {
     const world = new World(64, 64, { regenerate: false });
     world.setMoney(60_000);
@@ -832,7 +842,7 @@ describe('the unhappy advice', () => {
     for (const [tool, x, y] of [[POWER_PLANT, 21, 18], [Tool.WATER_TOWER, 23, 19], [Tool.POLICE_STATION, 25, 18], [Tool.FIRE_STATION, 27, 18], [Tool.HOSPITAL, 29, 18], [Tool.SCHOOL, 31, 18], [Tool.CENTRAL_STATION, 45, 25]] as const) executeClick(tool, { x, y }, world);
     for (const [tool, x, y] of [[HOMES, 21, 21], [HOMES, 21, 26], [SHOPS, 33, 21], [INDUSTRY, 33, 31]] as const) executeDrag(tool, { x, y }, { x: x + 10, y: y + 3 }, world);
     if (leftover) {
-      executeClick(TERRAIN_UP, { x: 15, y: 22 }, world);
+      for (let i = 0; i < 3; i++) executeClick(TERRAIN_UP, { x: 15, y: 22 }, world);
       executeDrag(ROAD, { x: 19, y: 20 }, { x: 12, y: 20 }, world);
       expect(zoneSlopes(world, HOMES, { x: 15, y: 21 })).toHaveLength(1);
     }
@@ -853,8 +863,8 @@ describe('the unhappy advice', () => {
     return advice;
   };
 
-  // From City on, zoned land left over on a slope changes nothing here.
-  it.each([[1, false], [3, false], [1, true], [3, true]])('stays while the slowdown comes and goes, with a look every %i ticks, a zoned slope left over: %s', (step, leftover) => {
+  // From City on, zoned land left over that is too steep changes nothing here.
+  it.each([[1, false], [3, false], [1, true], [3, true]])('stays while the slowdown comes and goes, with a look every %i ticks, a zoned cliff left over: %s', (step, leftover) => {
     expect(adviceOver600Ticks(step, leftover)).toEqual([MORE_JOBS, MORE_HOMES, 'Zone more blocks, on the hills and at the water too.', MORE_JOBS, LOW_LAND, TOO_FEW_JOBS]);
   });
 

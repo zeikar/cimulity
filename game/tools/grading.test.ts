@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TileType, createTile } from '../core/Tile';
 import { World } from '../core/World';
+import type { Frontage } from '../core/buildingFootprint';
 import type { TileCoord } from '../types/coordinates';
-import { gradeBuilding, gradeLand, gradeRoad } from './grading';
+import { gradeBuilding, gradeParks, gradeRoad, zoneLand } from './grading';
 import type { Grading } from './grading';
 import { snapRoadDragPath } from './RoadTool';
 
@@ -13,6 +14,18 @@ function worldOf(rows: string[]): World {
   return world;
 }
 const pave = (world: World, x: number, y: number, type: TileType = TileType.ROAD) => world.getMap().setTile(x, y, createTile(x, y, type));
+/** A building of one tile at (0, 1) with a yard at (0, 2). */
+function shop(world: World, frontage: Frontage): void {
+  const footprint = box(0, 1, 0, 2), [anchor] = footprint;
+  for (const cell of footprint) pave(world, cell.x, cell.y, TileType.ZONE_COMMERCIAL);
+  expect(world.getMap().getBuildings().addBuilding({ type: 'commercial', footprint, anchor, level: 1, density: 0, age: 0, abandoned: false, frontage, structureRect: { ...anchor, w: 1, h: frontage === 'N' ? 1 : 2 } })).not.toBeNull();
+}
+/** A house that takes its whole lot. */
+function house(world: World, x: number, y: number, w: number, h: number, frontage: Frontage): void {
+  const footprint = box(x, y, x + w - 1, y + h - 1);
+  for (const cell of footprint) pave(world, cell.x, cell.y, TileType.ZONE_RESIDENTIAL);
+  expect(world.getMap().getBuildings().addBuilding({ type: 'residential', footprint, anchor: { x, y }, level: 1, density: 0, age: 0, abandoned: false, frontage, structureRect: { x, y, w, h } })).not.toBeNull();
+}
 const box = (x0: number, y0: number, x1: number, y1: number): TileCoord[] =>
   Array.from({ length: (x1 - x0 + 1) * (y1 - y0 + 1) }, (_, i) => ({ x: x0 + (i % (x1 - x0 + 1)), y: y0 + Math.floor(i / (x1 - x0 + 1)) }));
 const names = (tiles: Iterable<TileCoord>) => [...tiles].map(({ x, y }) => `${x},${y}`).sort();
@@ -95,11 +108,18 @@ describe('gradeRoad', () => {
     expect(drag(world, { x: 0, y: 0 }, { x: 3, y: 0 })).toEqual({ x: 2, y: 0 });
   });
 
-  it('never moves the corners of zones and never leaves the shore', () => {
+  it('never moves the corners of a lot and never leaves the shore', () => {
     const world = worldOf(['2222', '1221', '1222', '0111']);
-    pave(world, 1, 0, TileType.ZONE_RESIDENTIAL);
+    house(world, 1, 0, 1, 1, 'N');
     const ground = gradeRoad(world, [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }]);
     expect(after(world, ground)).toEqual(['2222', '2222', '2222', '0111']);
+  });
+
+  it('tilts zoned land where nothing stands', () => {
+    const world = worldOf(['2222', '1221', '1111', '1111']);
+    pave(world, 1, 0, TileType.ZONE_RESIDENTIAL);
+    const ground = gradeRoad(world, [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }]);
+    expect(after(world, ground)).toEqual(['2222', '1111', '1111', '1111']);
   });
 
   it('keeps a road that hangs to its side between two that hang alike', () => {
@@ -203,22 +223,22 @@ describe('gradeRoad', () => {
   });
 });
 
-describe('gradeLand', () => {
+describe('gradeParks', () => {
   it('takes the height of the street and leaves a bank where the street climbs', () => {
     const world = worldOf(['1111222', '1111222', '1121222', '1111322']);
     for (let x = 0; x < 6; x++) pave(world, x, 0);
-    const ground = gradeLand(world, box(0, 1, 5, 2));
+    const ground = gradeParks(world, box(0, 1, 5, 2));
     expect(names(ground.misfits)).toEqual(['3,1', '3,2']);
     expect(after(world, ground)).toEqual(['1111222', '1111222', '1111222', '1111222']);
   });
 
-  it('shapes four rows from the street, and beyond them and with no street zones only what is level', () => {
+  it('shapes four rows from the street, and beyond them and with no street takes only what is level', () => {
     const rows = ['111', '111', '121', '121', '121', '121', '121', '111', '111'];
     const world = worldOf(rows);
-    expect(names(gradeLand(world, box(0, 0, 1, 7)).misfits)).toEqual(names(box(0, 1, 1, 6)));
-    expect(gradeLand(world, box(0, 0, 1, 7)).writes).toEqual([]);
+    expect(names(gradeParks(world, box(0, 0, 1, 7)).misfits)).toEqual(names(box(0, 1, 1, 6)));
+    expect(gradeParks(world, box(0, 0, 1, 7)).writes).toEqual([]);
     for (let x = 0; x < 2; x++) pave(world, x, 0);
-    const ground = gradeLand(world, box(0, 1, 1, 7));
+    const ground = gradeParks(world, box(0, 1, 1, 7));
     expect(names(ground.misfits)).toEqual(names(box(0, 5, 1, 6)));
     expect(after(world, ground)).toEqual(['111', '111', '111', '111', '111', '111', '121', '111', '111']);
   });
@@ -229,26 +249,26 @@ describe('gradeLand', () => {
       pave(world, x, 0);
       pave(world, x, 1, TileType.ZONE_RESIDENTIAL);
     }
-    expect(gradeLand(world, box(0, 2, 1, 2))).toEqual({ writes: [{ vx: 1, vy: 3, height: 1 }], misfits: new Set() });
+    expect(gradeParks(world, box(0, 2, 1, 2))).toEqual({ writes: [{ vx: 1, vy: 3, height: 1 }], misfits: new Set() });
   });
 
   it('digs nothing where a gap or a bank lies between the land and its street', () => {
     const gap = worldOf(['111', '111', '111', '121', '111']);
     for (let x = 0; x < 2; x++) pave(gap, x, 0);
-    expect(gradeLand(gap, box(0, 2, 1, 2)).writes).toEqual([]);
+    expect(gradeParks(gap, box(0, 2, 1, 2)).writes).toEqual([]);
     const bank = worldOf(['12', '12', '11', '12']);
     pave(bank, 0, 0);
-    const ground = gradeLand(bank, box(0, 1, 0, 2));
+    const ground = gradeParks(bank, box(0, 1, 0, 2));
     expect(ground.writes).toEqual([]);
     expect(ground.misfits.size).toBe(2);
   });
 
-  it('digs nothing behind land that an old save has zoned on a slope', () => {
+  it('digs nothing behind land that is zoned on a slope', () => {
     const world = worldOf(['11', '11', '22', '23', '33']);
     pave(world, 0, 0);
     pave(world, 0, 1, TileType.ZONE_RESIDENTIAL);
     const slope = { x: 0, y: 2 };
-    expect(gradeLand(world, [slope])).toEqual({ writes: [], misfits: new Set([slope]) });
+    expect(gradeParks(world, [slope])).toEqual({ writes: [], misfits: new Set([slope]) });
   });
 
   // One bump at the end of a level plain once raised the whole plain, tile by tile, for 5,040.
@@ -256,7 +276,7 @@ describe('gradeLand', () => {
     const world = worldOf(['11', '11', '22', '22', '22', '22'].map((h) => h + '1'.repeat(19)));
     for (let x = 0; x < 20; x++) pave(world, x, 0);
     for (const from of [2, 3]) {
-      const { writes, misfits } = gradeLand(world, box(0, from, 19, 4));
+      const { writes, misfits } = gradeParks(world, box(0, from, 19, 4));
       expect(writes).toEqual([]);
       expect([...misfits].every(({ x }) => x === 1)).toBe(true);
     }
@@ -267,55 +287,114 @@ describe('gradeLand', () => {
     pave(world, 0, 0);
     pave(world, 2, 2);
     const [slope, level] = [{ x: 0, y: 1 }, { x: 1, y: 2 }];
-    expect(gradeLand(world, [slope, level])).toEqual({ writes: [], misfits: new Set([slope]) });
+    expect(gradeParks(world, [slope, level])).toEqual({ writes: [], misfits: new Set([slope]) });
   });
 
   // Three streets that end one step below a plain once lifted a strip each: 12 of 32 tiles for 6,510, where 22 were level.
-  it('spoils no plain for the strip ahead of a street that ends below it, but lowers it for a street along it', () => {
+  it('spoils no plain for a street that ends below it or runs along it, because parks need none', () => {
     const rows = ['1111111', '1111111', ...Array<string>(7).fill('2222222')];
-    const ends = worldOf(rows);
-    for (const x of [1, 4]) pave(ends, x, 0);
-    expect(gradeLand(ends, box(0, 1, 5, 7))).toEqual({ writes: [], misfits: new Set(box(0, 1, 5, 1)) });
-    const along = worldOf(rows);
-    for (let x = 0; x < 6; x++) pave(along, x, 0);
-    const ground = gradeLand(along, box(0, 1, 5, 7));
-    expect(names(ground.misfits)).toEqual(names(box(0, 5, 5, 5)));
-    expect(after(along, ground)).toEqual([...Array<string>(6).fill('1111111'), ...rows.slice(6)]);
+    for (const street of [[1, 4], [0, 1, 2, 3, 4, 5]]) {
+      const world = worldOf(rows);
+      for (const x of street) pave(world, x, 0);
+      expect(gradeParks(world, box(0, 1, 5, 7))).toEqual({ writes: [], misfits: new Set(box(0, 1, 5, 1)) });
+    }
   });
 
   it('gives up only the piece of ground that does not pay', () => {
-    const world = worldOf(['1'.repeat(17), '1'.repeat(17), ...Array<string>(7).fill('2'.repeat(17))]);
+    const plain = (vx: number) => (vx < 8 ? '1' : '2');
+    const row = (at: (vx: number) => string) => Array.from({ length: 17 }, (_, vx) => at(vx)).join('');
+    const world = worldOf(['1'.repeat(17), '1'.repeat(17), row(plain), row((vx) => (vx === 2 ? '2' : plain(vx))), row(plain), row(plain)]);
     pave(world, 13, 0);
     for (let x = 0; x < 6; x++) pave(world, x, 0);
-    const { writes, misfits } = gradeLand(world, box(0, 1, 15, 4));
-    expect(Math.max(...writes.map(({ vx }) => vx))).toBe(6);
-    expect(names(misfits)).toEqual(names([...box(6, 1, 15, 1), ...box(6, 2, 6, 4)]));
+    const { writes, misfits } = gradeParks(world, box(0, 1, 15, 4));
+    expect(writes).toEqual([{ vx: 2, vy: 3, height: 1 }]);
+    expect(names(misfits)).toEqual(names([...box(7, 1, 15, 1), ...box(7, 2, 7, 4)]));
   });
 
-  it('spoils no level tile for less than two that a building can take', () => {
+  it('spoils no level tile for less than two parks more', () => {
     const world = worldOf(['111', '111', '122', '122', '122']);
     pave(world, 0, 0);
-    const [first, second, level] = [{ x: 0, y: 1 }, { x: 0, y: 2 }, { x: 1, y: 2 }];
-    expect(gradeLand(world, [first, level])).toEqual({ writes: [], misfits: new Set([first]) });
-    expect(gradeLand(world, [first, second, level])).toEqual({ writes: [2, 3].map((vy) => ({ vx: 1, vy, height: 1 })), misfits: new Set([level]) });
+    const [first, second, third, level] = [{ x: 0, y: 1 }, { x: 0, y: 2 }, { x: 0, y: 3 }, { x: 1, y: 2 }];
+    expect(gradeParks(world, [first, second, level])).toEqual({ writes: [], misfits: new Set([first, second]) });
+    expect(gradeParks(world, [first, second, third, level])).toEqual({ writes: [2, 3, 4].map((vy) => ({ vx: 1, vy, height: 1 })), misfits: new Set([level]) });
+  });
+});
+
+describe('zoneLand', () => {
+  /** The tiles that become a slope with walls, and those left out, when Residential is dragged over `tiles` and, on land that is zoned already, over `rezoned`. */
+  const zones = (world: World, tiles: TileCoord[], rezoned: TileCoord[] = []) => {
+    const { slopes, misfits } = zoneLand(world, tiles, TileType.ZONE_RESIDENTIAL, ({ x, y }) => rezoned.some((tile) => tile.x === x && tile.y === y));
+    return { slopes: names(slopes), misfits: names(misfits) };
+  };
+
+  it('takes a slope as deep as a lot goes and as far as its pad carries it, and level land anywhere', () => {
+    const steep = worldOf(['11', '11', '22', '33', '44', '55']);
+    pave(steep, 0, 0);
+    expect(zones(steep, box(0, 1, 0, 4))).toEqual({ slopes: ['0,1', '0,2'], misfits: ['0,3', '0,4'] });
+    const long = worldOf(['11', '11', '12', '12', '12', '12', '12', '11', '11']);
+    expect(zones(long, box(0, 0, 0, 7))).toEqual({ slopes: [], misfits: names(box(0, 1, 0, 6)) });
+    pave(long, 0, 0);
+    expect(zones(long, box(0, 1, 0, 7))).toEqual({ slopes: names(box(0, 1, 0, 4)), misfits: ['0,5', '0,6'] });
   });
 
-  it('counts no land behind a zone that is not of the same lot', () => {
-    const world = worldOf(['111', '111', '111', '121', '111']);
-    for (let x = 0; x < 2; x++) {
-      pave(world, x, 0);
-      pave(world, x, 1, TileType.ZONE_INDUSTRIAL);
-    }
-    expect(gradeLand(world, box(0, 2, 1, 2), () => false).writes).toEqual([]);
+  it('takes a twisted tile, and at a corner any street of the two that carries it', () => {
+    const twisted = worldOf(['11', '12', '21']);
+    pave(twisted, 0, 0);
+    expect(zones(twisted, [{ x: 0, y: 1 }])).toEqual({ slopes: ['0,1'], misfits: [] });
+    // From the south the two corners in the north are 3 steps up; from the west the pad lies between.
+    const corner = worldOf(['144', '144', '111', '111']);
+    pave(corner, 1, 2);
+    expect(zones(corner, [{ x: 1, y: 1 }])).toEqual({ slopes: [], misfits: ['1,1'] });
+    pave(corner, 0, 1);
+    expect(zones(corner, [{ x: 1, y: 1 }])).toEqual({ slopes: ['1,1'], misfits: [] });
   });
 
-  it('takes a level tile behind such a zone for useless also before the drag', () => {
-    const world = worldOf(['11111', '11111', '12222', '12222', '12222']);
-    pave(world, 0, 0);
-    pave(world, 3, 2);
-    pave(world, 2, 2, TileType.ZONE_INDUSTRIAL);
-    const level = { x: 1, y: 2 };
-    expect(gradeLand(world, [...box(0, 1, 0, 2), level], () => false)).toEqual({ writes: [2, 3].map((vy) => ({ vx: 1, vy, height: 1 })), misfits: new Set([level]) });
+  it('takes none behind a gap, a tile that is too steep, or a zone that is not of the same lot', () => {
+    const rows = ['11', '11', '11', '12', '11'];
+    const gap = worldOf(rows);
+    pave(gap, 0, 0);
+    expect(zones(gap, [{ x: 0, y: 2 }])).toEqual({ slopes: [], misfits: ['0,2'] });
+    const behind = worldOf(rows);
+    pave(behind, 0, 0);
+    pave(behind, 0, 1, TileType.ZONE_INDUSTRIAL);
+    expect(zones(behind, [{ x: 0, y: 2 }])).toEqual({ slopes: [], misfits: ['0,2'] });
+    expect(zones(behind, [{ x: 0, y: 2 }], [{ x: 0, y: 1 }])).toEqual({ slopes: ['0,2'], misfits: [] });
+    const bump = worldOf(['11', '11', '44', '12', '11']);
+    pave(bump, 0, 0);
+    expect(zones(bump, box(0, 1, 0, 3))).toEqual({ slopes: [], misfits: names(box(0, 1, 0, 3)) });
+  });
+
+  it('goes by the pad of who stands on the way, and only behind who faces that street', () => {
+    // The street climbs beside the house, so that its pad is 2; a lot of its own in the west would lie at 1.
+    const rows = ['113', '113', '113', '114', '444'];
+    const free = worldOf(rows);
+    for (const x of [0, 1]) pave(free, x, 0);
+    pave(free, 0, 1, TileType.ZONE_RESIDENTIAL);
+    pave(free, 0, 2, TileType.ZONE_RESIDENTIAL);
+    expect(zones(free, [{ x: 0, y: 3 }])).toEqual({ slopes: [], misfits: ['0,3'] });
+    const wide = worldOf(rows);
+    for (const x of [0, 1]) pave(wide, x, 0);
+    house(wide, 0, 1, 2, 2, 'N');
+    expect(zones(wide, [{ x: 0, y: 3 }])).toEqual({ slopes: ['0,3'], misfits: [] });
+    const turned = worldOf(rows);
+    for (const x of [0, 1]) pave(turned, x, 0);
+    house(turned, 0, 1, 2, 2, 'E');
+    expect(zones(turned, [{ x: 0, y: 3 }])).toEqual({ slopes: [], misfits: ['0,3'] });
+  });
+
+  it('sees no way through a building of another use, unless the drag replaces it', () => {
+    // A shop with a yard stands between the street and a slope.
+    const shopAt = (frontage: Frontage) => {
+      const world = worldOf(['111', '111', '111', '111', '222']);
+      for (const x of [0, 1]) pave(world, x, 0);
+      shop(world, frontage);
+      return world;
+    };
+    const slope = { x: 0, y: 3 }, front = { x: 0, y: 1 }, yard = { x: 0, y: 2 };
+    // It stays and loses its yard, so nothing can come over that from the street.
+    expect(zones(shopAt('N'), [slope], [yard])).toEqual({ slopes: [], misfits: ['0,3'] });
+    // It goes, whatever street it faced.
+    for (const frontage of ['N', 'E'] as const) expect(zones(shopAt(frontage), [slope], [front, yard])).toEqual({ slopes: ['0,3'], misfits: [] });
   });
 });
 

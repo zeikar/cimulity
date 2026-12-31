@@ -14,6 +14,12 @@ beforeEach(() => {
   world = new World(8, 8, { regenerate: false });
 });
 
+/** A park on the ground as it is; a click of one would make it flat. */
+const park = (x: number, y: number) => {
+  world.getMap().setTile(x, y, createTile(x, y, TileType.PARK));
+  world.getStructureMap().addStructure({ type: 'park', footprint: [{ x, y }], anchor: { x, y } });
+};
+
 describe('buildToolPreview - ROAD', () => {
   it('valid 3-tile horizontal road drag on flat grass → pathTiles=input, rejected=[], allOrNothingBlocked=false', () => {
     const tiles = [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }];
@@ -33,25 +39,31 @@ describe('buildToolPreview - ROAD', () => {
     expect(preview.allOrNothingBlocked).toBe(false);
   });
 
-  it('road drag over one uneven tile that zones hold → only that tile rejected', () => {
+  it('road drag over one uneven tile that parks hold, and zones do not → only that tile rejected', () => {
     // Two raised corners make (4,1) an even ramp, which takes a road; (3,1) has only one of them.
     world.getTerrain().unsafeSetVertexHeight(4, 2, 2);
     world.getTerrain().unsafeSetVertexHeight(5, 2, 2);
     const tiles = [1, 2, 3, 4].map((x) => ({ x, y: 1 }));
     expect(buildToolPreview(Tool.ROAD, tiles, world).rejected).toEqual([]);
     for (const y of [0, 2]) world.getMap().setTile(3, y, createTile(3, y, TileType.ZONE_RESIDENTIAL));
+    expect(buildToolPreview(Tool.ROAD, tiles, world).rejected).toEqual([]);
+    for (const y of [0, 2]) executeClick(Tool.BULLDOZE, { x: 3, y }, world);
+    for (const y of [0, 2]) park(3, y);
     const preview = buildToolPreview(Tool.ROAD, tiles, world);
     expect(preview.pathTiles).toEqual(tiles);
     expect(preview.rejected).toEqual([{ x: 3, y: 1 }]);
     expect(preview.allOrNothingBlocked).toBe(true);
   });
 
-  it('single-tile road preview on triangle wedge that zones hold → pathTiles=[tile], rejected=[tile], allOrNothingBlocked=true', () => {
+  it('single-tile road preview on triangle wedge that parks hold, and zones do not → pathTiles=[tile], rejected=[tile], allOrNothingBlocked=true', () => {
     // Vertex (3,3)=2: tile (2,2) corners topH=1, rightH=1, bottomH=2, leftH=1 → not coplanar
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
     const tiles = [{ x: 2, y: 2 }];
     expect(buildToolPreview(Tool.ROAD, tiles, world).rejected).toEqual([]);
     for (const y of [1, 3]) world.getMap().setTile(2, y, createTile(2, y, TileType.ZONE_RESIDENTIAL));
+    expect(buildToolPreview(Tool.ROAD, tiles, world).rejected).toEqual([]);
+    for (const y of [1, 3]) executeClick(Tool.BULLDOZE, { x: 2, y }, world);
+    for (const y of [1, 3]) park(2, y);
     const preview = buildToolPreview(Tool.ROAD, tiles, world);
     expect(preview.pathTiles).toEqual(tiles);
     expect(preview.rejected).toEqual([{ x: 2, y: 2 }]);

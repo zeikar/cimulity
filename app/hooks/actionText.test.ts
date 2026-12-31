@@ -162,8 +162,8 @@ describe('stripText', () => {
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 16, changes: 9, cost: 45, ...without(...Array<Refusal>(7).fill('water')) }), 'Residential, 9 tiles, 45. 7 tiles are water.'],
     [plan(Tool.ZONE_RESIDENTIAL, { tiles: 16, changes: 9, cost: 45, ...without('building', 'road', 'track') }), 'Residential, 9 tiles, 45. 3 tiles are taken.'],
     [plan(Tool.ZONE_COMMERCIAL, { tiles: 1000, changes: 700, cost: 3500, removes: ['residential'], ...without(...Array<Refusal>(300).fill('road')) }), 'Commercial, 700 tiles, 3,500. Removes 1 residential building. 300 tiles are taken. Blue: homes gain land value.'],
-    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 tiles, 45. 1 slope stays empty.'],
-    [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 tiles, 40. Removes 1 residential building. 3 slopes stay empty.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 12, changes: 9, cost: 45, sloped: 1 }), 'Residential, 9 tiles, 45. 1 slope needs a road at its height.'],
+    [plan(Tool.ZONE_COMMERCIAL, { tiles: 12, changes: 8, cost: 40, removes: ['residential'], sloped: 3 }), 'Commercial, 8 tiles, 40. Removes 1 residential building. 3 slopes need a road at their height.'],
     [plan(Tool.ROAD, { tiles: 120, changes: 120, cost: 1200 }), 'Road, 120 tiles, 1,200, then 240 a month.'],
     [plan(Tool.ROAD, { tiles: 12, changes: 10, cost: 460, bridges: 4 }), 'Road, 10 tiles, 460, then 52 a month. 4 over water.'],
     [plan(Tool.ROAD, { cost: 100, bridges: 1 }), 'Road, 1 tile, 100, then 10 a month. A bridge.'],
@@ -173,8 +173,8 @@ describe('stripText', () => {
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 29, cost: 580 }), 'Level, 29 tiles change, 580.'],
     [plan(Tool.TERRAIN_LEVEL, { tiles: 12, changes: 1, cost: 20 }), 'Level, 1 tile changes, 20.'],
     [plan(Tool.ZONE_COMMERCIAL, { cost: 5, removes: ['residential'] }), 'Commercial, 1 tile, 5. Removes 1 residential building. Blue: homes gain land value.'],
-    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, ...without(...Array<Refusal>(12).fill('road'), 'water') }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Violet: homes lose land value.'],
-    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, removes: ['residential'], ...without(...Array<Refusal>(12).fill('road'), 'water') }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for the ground). Removes 1 residential building.'],
+    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, ...without(...Array<Refusal>(12).fill('road'), 'water') }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for walls). Violet: homes lose land value.'],
+    [plan(Tool.ZONE_INDUSTRIAL, { tiles: 24, changes: 11, cost: 1255, groundCost: 1200, money: 20_000, removes: ['residential'], ...without(...Array<Refusal>(12).fill('road'), 'water') }), 'Industrial, 11 of 24 tiles, 1,255 (1,200 for walls). Removes 1 residential building.'],
     [plan(Tool.BULLDOZE, { cost: 2, removes: ['police_station'] }), 'Bulldoze costs 2. Removes Police.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, removes: ['residential', 'park'] }), 'Bulldoze costs 12. Removes 2 buildings.'],
     [plan(Tool.BULLDOZE, { tiles: 9, changes: 6, cost: 12, money: 3, removes: ['school', 'school'] }), 'Bulldoze costs 3. Removes 2 buildings.'],
@@ -190,7 +190,7 @@ describe('stripText', () => {
     [plan(Tool.CENTRAL_STATION, { cost: 9000, rail: { more: 0, joins: true } }), 'Central Station 9,000, then 600 a month. Joined by rail, no more people would take the train.'],
     [plan(Tool.ROAD, { tiles: 14, changes: 14, cost: 620, groundCost: 480, money: 20_000 }), 'Road, 14 tiles, 620 (480 for the ground), then 28 a month.'],
     [plan(Tool.ROAD, { cost: 90, groundCost: 80, money: 20_000 }), 'Road, 1 tile, 90 (80 for the ground), then 2 a month.'],
-    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 tiles, 1,160 (1,020 for the ground). 11 slopes stay empty.'],
+    [plan(Tool.ZONE_RESIDENTIAL, { tiles: 39, changes: 28, cost: 1160, groundCost: 1020, money: 20_000, sloped: 11 }), 'Residential, 28 tiles, 1,160 (1,020 for walls). 11 slopes need a road at their height.'],
     [plan(Tool.PARK, { cost: 180, groundCost: 80, money: 20_000 }), 'Park, 1 tile, 180 (80 for the ground).'],
     [plan(Tool.POWER_PLANT, { cost: 1120, groundCost: 120, money: 20_000, output: 400 }), 'Coal Plant 1,120 (120 for the ground), then 200 a month. Makes 400 MW; the city uses 120 of 400 MW.'],
     [plan(Tool.CENTRAL_STATION, { cost: 9120, groundCost: 120, money: 20_000, rail: { more: 640, joins: true } }), 'Central Station 9,120 (120 for the ground), then 600 a month. Joined by rail, 640 more people would take the train.'],
@@ -441,6 +441,7 @@ describe('stripText', () => {
 
   it('says after a tap what the ground cost, but not after a drag, whose price stood on the strip', () => {
     expect(afterText(plan(Tool.PARK, { groundCost: 120 }))).toBe('120 of the price was for the ground.');
+    expect(afterText(plan(Tool.ZONE_RESIDENTIAL, { groundCost: 20 }))).toBe('20 of the price was for walls.');
     expect(afterText(plan(Tool.PARK, { groundCost: 120, tiles: 2 }))).toBeNull();
     expect(afterText(plan(Tool.PARK, { groundCost: 120, reason: 'money' }))).toBeNull();
     expect(afterText(plan(Tool.SCHOOL, { groundCost: 120, offRoad: true }))).toBe('No road touches it here. It does nothing until one does. 120 of the price was for the ground.');
@@ -650,6 +651,7 @@ describe('touch hint', () => {
 describe('refusalText', () => {
   const EVEN = 'The ground cannot be made flat here. Try a tile or two further on.';
   const EMPTY = 'What stands beside this slope holds it, so it stays empty.';
+  const ROAD_FIRST = 'A slope can only be zoned from a road of about its height. Draw one there first.';
   const FLAT = 'The ground cannot be made flat here: what stands beside it holds it, or it is too steep. Try a tile or two further on.';
 
   /** An 8x8 city with a road at y 0, homes land at y 1, a park at 0,3, water at 6,6, and a street at x 5 that climbs a step at 5,3 and holds the ground at 6,3 with the park at 7,4. */
@@ -679,7 +681,7 @@ describe('refusalText', () => {
     [Tool.ROAD, 0, 0, 'There is a road here already.'],
     [Tool.ZONE_RESIDENTIAL, 0, 1, 'This land is already residential.'],
     [Tool.ZONE_COMMERCIAL, 0, 0, 'A road is in the way. Bulldoze it first.'],
-    [Tool.ZONE_COMMERCIAL, 6, 3, EMPTY],
+    [Tool.ZONE_COMMERCIAL, 4, 5, ROAD_FIRST],
     [Tool.BULLDOZE, 3, 5,'There is nothing to bulldoze here.'],
     [Tool.TERRAIN_UP, 0, 3, 'Ground under roads, zones and buildings cannot be reshaped.'],
     [Tool.TERRAIN_DOWN, 6, 6, 'The ground cannot go lower here.'],
@@ -695,28 +697,51 @@ describe('refusalText', () => {
     expect(refused.preview.rejected).toHaveLength(1);
   });
 
-  it('says of a drag of zones or parks that fits nowhere how many slopes stay, and names a tool that helps', () => {
+  it('says of a drag that fits nowhere what helps: Level for parks, a road for zones', () => {
     const world = new World(8, 8, { regenerate: false });
     world.setMilestone(3);
     world.getTerrain().unsafeSetVertexHeight(3, 3, 2);
     const [start, end] = [{ x: 2, y: 2 }, { x: 3, y: 3 }];
-    for (const tool of [Tool.ZONE_RESIDENTIAL, Tool.PARK]) {
+    for (const [tool, text] of [[Tool.ZONE_RESIDENTIAL, ROAD_FIRST], [Tool.PARK, 'These slopes stay empty. Level can flatten open ground.']] as const) {
       const refused = planAction(tool, start, end, world);
       expect(refused).toMatchObject({ reason: 'slope', sloped: 4 });
-      expect(refusalText(refused, null)).toBe('These slopes stay empty. Level can flatten open ground.');
+      expect(refusalText(refused, null)).toBe(text);
     }
+    // What the sentence promises.
+    const beside = new World(8, 8, { regenerate: false });
+    beside.getTerrain().unsafeSetVertexHeight(3, 3, 2);
+    executeDrag(Tool.ROAD, { x: 2, y: 1 }, { x: 3, y: 1 }, beside);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, start, end, beside)).toMatchObject({ reason: null, changes: 4, sloped: 0 });
     executeDrag(Tool.TERRAIN_LEVEL, { x: 5, y: 5 }, start, world);
     expect(planAction(Tool.PARK, start, end, world)).toMatchObject({ reason: null, changes: 4, sloped: 0 });
     // Of a drag also where a single slope is what it leaves; the sentence without Level is for a click.
     expect(refusalText(plan(Tool.PARK, { reason: 'slope', tiles: 2, sloped: 1 }), null)).toBe('This slope stays empty. Level can flatten open ground.');
   });
 
-  it('does not send a click on a slope to Level, which cannot flatten it either', () => {
+  it('does not send a click of a park on a slope to Level, which cannot flatten it either', () => {
     const world = city();
     const at = { x: 6, y: 3 };
-    expect(refusalText(planAction(Tool.ZONE_RESIDENTIAL, at, at, world), null)).toBe(EMPTY);
+    expect(refusalText(planAction(Tool.PARK, at, at, world), null)).toBe(EMPTY);
     executeClick(Tool.TERRAIN_LEVEL, at, world);
-    expect(planAction(Tool.ZONE_RESIDENTIAL, at, at, world).reason).toBe('slope');
+    expect(planAction(Tool.PARK, at, at, world).reason).toBe('slope');
+  });
+
+  it('says of a park in a garden on a slope that the building holds the ground', () => {
+    const world = new World(8, 8, { regenerate: false });
+    world.setMilestone(3);
+    world.setMoney(100_000);
+    for (let vx = 0; vx <= 8; vx++) for (let vy = 3; vy <= 8; vy++) world.getTerrain().unsafeSetVertexHeight(vx, vy, 2);
+    executeDrag(Tool.ROAD, { x: 0, y: 0 }, { x: 7, y: 0 }, world);
+    for (const [x, tool, type] of [[1, Tool.ZONE_RESIDENTIAL, 'residential'], [2, Tool.ZONE_COMMERCIAL, 'commercial']] as const) {
+      executeDrag(tool, { x, y: 1 }, { x, y: 2 }, world);
+      world.getMap().getBuildings().addBuilding({
+        type, footprint: [1, 2].map((y) => ({ x, y })), anchor: { x, y: 1 }, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { x, y: 1, w: 1, h: 1 },
+      });
+    }
+    const says = (x: number) => refusalText(planAction(Tool.PARK, { x, y: 2 }, { x, y: 2 }, world), null);
+    expect(says(1)).toBe('This garden is on a slope, and its building holds the ground. A park needs flat ground.');
+    expect(says(2)).toBe('This yard is on a slope, and its building holds the ground. A park needs flat ground.');
+    expect(says(4)).toBeNull();
   });
 
   it('says how much of a price that is too high is for the ground', () => {

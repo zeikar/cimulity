@@ -66,7 +66,7 @@ import { ISO_CONFIG, screenToTileRaw, tileToScreen, tileToScreenWithHeight } fro
 import { groundAt, seenFrom, surfaceOf, type BuildingView, type CityView } from './cityView';
 import { addTurns, Turn, type Direction } from './turn';
 import { startTile } from './startTile';
-import { frontmostAt, type DrawnDeck } from './buildingPick';
+import { covers, frontmostAt, type DrawnDeck } from './buildingPick';
 import { SeeThrough, pointsToSee, type FadeTarget } from './seeThrough';
 import type { DepthOrder } from './depthOrder';
 import { visibleTileBounds, type VisibleTileBounds } from './viewportCulling';
@@ -212,6 +212,8 @@ export class PixiApp {
   private phase: Phase | null = null;
   private backdrop: Backdrop | null = null;
   private streetGlow: StreetGlow | null = null;
+  /** All that the light on raised lots follows, as it was shown. */
+  private lotLight = '';
   private districtLight: DistrictLight | null = null;
   private waterLight: WaterLight | null = null;
   private readonly waterDepth = new WaterDepth();
@@ -399,7 +401,7 @@ export class PixiApp {
     this.fogBanks = new FogBanks(this.buildingContainer);
     this.scaffoldRenderer = new ScaffoldRenderer(this.buildingContainer);
     this.dataViewOverlay = new DataViewOverlay(this.dataViewContainer);
-    this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry, this.structureRenderer);
+    this.utilityOverlay = new UtilityStatusOverlay(this.overlayContainer, this.buildingContainer, registry, this.structureRenderer, this.tileRenderer);
     this.selectionRenderer = new SelectionRenderer(this.selectionContainer);
     this.hoverOutline = new BuildingOutline(this.buildingContainer, HOVER_COLOR);
     this.selectedOutline = new BuildingOutline(this.buildingContainer, SELECTED_COLOR);
@@ -471,7 +473,7 @@ export class PixiApp {
         if (!viewing && !this.reducedMotion.matches && this.callbacks.gameSpeed() > 0) this.cloudsDrifted += cloudDrift(this.app.ticker.deltaMS / 1000, this.app.screen);
         const shown = this.seasonPainter?.shown ?? SUMMER;
         this.backdrop?.render(this.view(), this.turn.width, this.turn.height, this.app.screen, this.app.renderer.resolution, this.cloudsDrifted, Math.max(this.weather.cloud, snowfallOf(shown)));
-        this.gridRenderer?.render(this.city.getTerrain(), this.city.getTerrainRevision(), this.camera.getZoom() * this.app.renderer.resolution);
+        this.gridRenderer?.render(this.city, depth.revision, this.camera.getZoom() * this.app.renderer.resolution);
       }
       this.mapEdgeRenderer?.render(this.city);
       this.iceMarks?.render(this.city, depth.revision, winter);
@@ -507,6 +509,11 @@ export class PixiApp {
         const near = Math.min(1, Math.max(0, (this.camera.getZoom() - 0.5) / 0.25));
         // And on wet asphalt, which mirrors more than it scatters.
         this.streetGlow?.render(this.city, depth.revision, this.light.street * (1 - near / 2) * (1 - 0.45 * this.drawnWeather.wet));
+        const lotLight = `${this.drawnLight} ${depth.revision} ${near}`;
+        if (lotLight !== this.lotLight) {
+          this.lotLight = lotLight;
+          this.tileRenderer?.showGroundLight(({ x, y }) => this.streetGlow!.tintOf(this.light.ground, y * this.turn.width + x));
+        }
         // The colours of a data view and of low blocks are answers.
         const far = viewing || low ? 0 : farAt(this.camera.getZoom());
         this.districtLight?.render(this.city, depth.revision, far, this.light, winter, (this.app?.ticker.deltaMS ?? 0) / 1000);
@@ -859,7 +866,9 @@ export class PixiApp {
     const buildings = this.pickTargets();
     // What one sees through one also points through. Select, which fades nothing but for a sight, may come a frame before the towers are solid again.
     const solid = this.tilesToSee().length === 0 ? buildings : buildings.filter((target) => !this.seeThrough.isFaded(target));
-    const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? []), ...(this.beachRenderer?.pickTargets(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => [...stops.pickTargets(this.city)])]);
+    // Where the raised floor of a lot or its wall is in front, one points at the ground.
+    const floor = Math.max(-Infinity, ...[...(this.tileRenderer?.floorTargets() ?? [])].filter((target) => covers(target, point)).map(({ z }) => z));
+    const tile = frontmostAt(point, [...solid, ...(this.railRenderer?.pickTargets(this.city) ?? []), ...(this.beachRenderer?.pickTargets(this.city) ?? []), ...this.stopRenderers.flatMap((stops) => [...stops.pickTargets(this.city)])].filter(({ z }) => z > floor));
     if (tile === null) return null;
     // One tile stands for a building from every side: its first one in core.
     const { x, y } = this.turn.coreTile(tile);

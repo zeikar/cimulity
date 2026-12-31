@@ -255,7 +255,7 @@ describe('milestoneStatus', () => {
     expect(status(41_230, MEGACITY)).toEqual(past);
     expect(status(41_230, MEGACITY, { missingForGrowth: ['water_tower'] })).toEqual({ ...past, notice: { tone: 'bad', text: 'Buildings cannot grow without: Water Tower.' }, advice: null });
     expect(status(41_230, MEGACITY, { slowed: true }).advice).toMatch(/^Unhappy/);
-    expect(status(41_230, MEGACITY, { nextStep: { firstHome: false, what: 'slope', types: ['residential'], partly: true } }).advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
+    expect(status(41_230, MEGACITY, { nextStep: { firstHome: false, what: 'slope', types: ['residential'], partly: true } }).advice).toBe('Marked Residential land is too steep to build on. Zone other land.');
     // Its conditions are met for good, whatever happens to them later.
     expect(status(9000, MEGACITY, { happiness: 0.2, centralStations: 0, landmarks: [], money: 0 }).needs).toBe('Save 400,000 for the Garden or Sky Tower.');
   });
@@ -485,7 +485,7 @@ describe('milestoneStatus', () => {
     // Land left over beside buildings waits, a whole zone that cannot grow does not.
     const step = (partly: boolean): NextStep => ({ firstHome: false, what: 'slope', types: ['residential'], partly });
     expect(advice('high', { nextStep: step(true) })).toMatch(/^High tax halves growth/);
-    expect(advice('high', { nextStep: step(false) })).toMatch(/^The Residential zone is on a slope/);
+    expect(advice('high', { nextStep: step(false) })).toMatch(/^The Residential zone is too steep/);
   });
 
   it('never asks for a rate that another sentence would take back', () => {
@@ -565,7 +565,7 @@ describe('milestoneStatus', () => {
     const slope: NextStep = { firstHome: false, what: 'slope', types: ['residential'], partly: true };
     for (const milestone of [2, CITY, METROPOLIS, MEGACITY]) {
       const at = (rest: Partial<MilestoneInput>) => status(700, milestone, { centralStations: milestone === MEGACITY ? 7 : 2, money: 0, ...rest });
-      expect(at({ nextStep: slope }).advice).toBe('Marked Residential land is on a slope. Bulldoze it, zone flat land.');
+      expect(at({ nextStep: slope }).advice).toBe('Marked Residential land is too steep to build on. Zone other land.');
       expect(at({ nextStep: slope, slowed: true })).toMatchObject({ needs: null, advice: 'Unhappy: land value is low. Add services and parks near homes.' });
       expect(at({ nextStep: { ...slope, what: 'join', partly: false }, slowed: true }).advice).toBe("The Residential zone has no power: join its road to the Power Plant's.");
     }

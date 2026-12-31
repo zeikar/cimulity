@@ -67,6 +67,8 @@ function randomCity(seed: number): World {
   return world;
 }
 
+const NEXT = { N: 'E', E: 'S', S: 'W', W: 'N' } as const;
+
 /** The same city, built a quarter turn further: tile (x, y) becomes (height - 1 - y, x). Knows nothing of `Turn`. */
 function builtTurned(world: World): World {
   const [w, h] = [world.getMap().getWidth(), world.getMap().getHeight()];
@@ -88,7 +90,7 @@ function builtTurned(world: World): World {
   }
   for (const building of world.getMap().getBuildings().iterBuildings()) {
     const { x, y, w: rw, h: rh } = building.structureRect;
-    turned.getMap().getBuildings().addExistingBuilding({ ...building, ...lots(building.footprint), structureRect: { x: h - y - rh, y: x, w: rh, h: rw } } as Building);
+    turned.getMap().getBuildings().addExistingBuilding({ ...building, ...lots(building.footprint), frontage: NEXT[building.frontage], structureRect: { x: h - y - rh, y: x, w: rh, h: rw } } as Building);
   }
   for (const { id, type, footprint } of world.getStructureMap().iterStructures()) turned.getStructureMap().addExistingStructure({ id, type, ...lots(footprint) });
   return turned;
@@ -230,6 +232,49 @@ describe('picking the ground', () => {
         expect(groundAt(point, city)).toEqual(tile && turnOf(city).coreTile(tile));
       }
     });
+  });
+
+  it('gives a lot for its floor and for the walls that hold it up or hold the hill back, from every side from which one sees them', () => {
+    const world = new World(12, 12, { regenerate: false });
+    const lots = [{ x: 3, y: 5, frontage: 'N' }, { x: 7, y: 5, frontage: 'S' }] as const;
+    // Two steps below its street the land lies behind the one, and two above it behind the other.
+    for (let y = 0; y <= 12; y++) for (let x = 0; x <= 12; x++) world.getTerrain().unsafeSetVertexHeight(x, y, x < 6 ? (y > 5 ? 2 : 4) : (y > 5 ? 4 : 6));
+    for (const { frontage, ...at } of lots) {
+      world.getMap().setTile(at.x, at.y, createTile(at.x, at.y, TileType.ZONE_COMMERCIAL));
+      world.getMap().getBuildings().addBuilding({ type: 'commercial', footprint: [at], anchor: at, level: 1, density: 0, age: 0, abandoned: false, frontage, structureRect: { ...at, w: 1, h: 1 } });
+    }
+    const seen = { low: 0, high: 0 };
+    for (const direction of DIRECTIONS) {
+      const turn = new Turn(direction, 12, 12), city = seenFrom(world, turn);
+      const at = (x: number, y: number, height: number) => groundAt(tileToScreenWithHeight(turn.point({ x, y }), height), city);
+      const isBefore = (way: TileCoord) => { const { x, y } = turn.way(way); return x + y > 0; };
+      if (isBefore({ x: 0, y: 1 })) {
+        seen.low++;
+        for (const { x, y } of lots) expect(at(x + 0.5, y + 0.5, 4)).toEqual({ x, y });
+        for (const height of [2.3, 3, 3.7]) expect(at(3.5, 6, height)).toEqual({ x: 3, y: 5 });
+        expect(at(3.5, 6.2, 2)).toEqual({ x: 3, y: 6 });
+        for (const height of [4.3, 5, 5.7]) expect(at(7.5, 5, height)).toEqual({ x: 7, y: 5 });
+        expect(at(7.5, 4.8, 6)).toEqual({ x: 7, y: 4 });
+      } else {
+        seen.high++;
+        for (const [u, v] of [[0.5, 0.5], [0.2, 0.7], [0.8, 0.3]]) expect(at(3 + u, 5 + v, 4)).toEqual({ x: 3, y: 5 });
+        // Its wall looks away, and the hill hides that of the other: there is the land before it.
+        expect(at(3.5, 6, 3)).not.toEqual({ x: 3, y: 6 });
+        expect(at(7.5, 4.8, 6)).toEqual({ x: 7, y: 4 });
+      }
+    }
+    expect(seen).toEqual({ low: 2, high: 2 });
+  });
+
+  it('gives a lot for the wall that ends half way along its edge, where the ground beyond rises past the floor', () => {
+    const world = new World(12, 12, { regenerate: false });
+    for (let y = 0; y <= 12; y++) for (let x = 0; x <= 12; x++) world.getTerrain().unsafeSetVertexHeight(x, y, x <= 5 ? 3 : 4);
+    const at = { x: 5, y: 5 };
+    world.getMap().setTile(5, 5, createTile(5, 5, TileType.ZONE_COMMERCIAL));
+    world.getMap().getBuildings().addBuilding({ type: 'commercial', footprint: [at], anchor: at, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: 1 } });
+    // Its floor is 3.5 high, the land before it 3 at the left end and 4 at the right one.
+    for (const [x, height] of [[5.1, 3.3], [5.2, 3.35], [5.3, 3.4]]) expect(groundAt(tileToScreenWithHeight({ x, y: 6 }, height), world)).toEqual(at);
+    expect(groundAt(tileToScreenWithHeight({ x: 5.1, y: 6.1 }, 3.1), world)).toEqual({ x: 5, y: 6 });
   });
 });
 

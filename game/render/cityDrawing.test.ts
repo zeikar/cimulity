@@ -3,11 +3,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Container, Graphics, Sprite, Texture, type GraphicsContext } from 'pixi.js';
 import { TileType, createTile } from '../core/Tile';
+import { WALL_MAX_STEPS } from '../core/lotGround';
 import { METROPOLIS } from '../core/milestones';
 import { World } from '../core/World';
 import { createRng } from '../core/prng';
 import { executeDrag } from '../engine/CommandDispatcher';
-import { zoneSlopes } from '../engine/zonedSlopes';
 import { Tool } from '../tools';
 import type { TileCoord } from '../types/coordinates';
 import { busStopShapes } from './busStopShapes';
@@ -16,6 +16,7 @@ import { LOW_VIEWS, type DataView } from './dataView';
 import { DecorationRenderer } from './DecorationRenderer';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { Construction } from './life/construction';
+import { lotRelief } from './lotRelief';
 import { UtilityStatusOverlay } from './overlays/UtilityStatusOverlay';
 import { StopRenderer } from './StopRenderer';
 import { StructureRenderer } from './StructureRenderer';
@@ -54,7 +55,8 @@ class Town {
   private changedTiles: TileCoord[] = [];
   private changedBuildings: number[] = [];
 
-  constructor() {
+  constructor(isHilly = false) {
+    if (isHilly) for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) this.world.getTerrain().unsafeSetVertexHeight(x, y, 1 + Math.floor(y / 4) + (x > 13 && y > 5 ? 1 : 0) + (y > 14 && x < 6 ? 1 : 0));
     this.world.earn(9_000_000);
     this.world.setMilestone(METROPOLIS);
     for (const line of [3, 8, 13]) {
@@ -123,7 +125,7 @@ class Picture {
   private readonly decorations = new DecorationRenderer(this.buildings);
   private readonly stops = [new StopRenderer(this.buildings, 'getBusStops', busStopShapes), new StopRenderer(this.buildings, 'getEntrances', entranceShapes)];
   private readonly tunnels = new TunnelRenderer(this.map.addChild(new Container()));
-  private readonly overlay = new UtilityStatusOverlay(this.badges, this.buildings, this.registry, this.structures);
+  private readonly overlay = new UtilityStatusOverlay(this.badges, this.buildings, this.registry, this.structures, this.tiles);
   private turn = new Turn(0, SIZE, SIZE);
 
   constructor(private readonly world: World) {}
@@ -189,8 +191,8 @@ function expectSame(old: Picture, world: World, look: Look, step: string): void 
 }
 
 describe('a city drawn piece by piece', () => {
-  it.each([1, 2])('looks like one drawn anew after every change, turn, zoom, view and move (seed %i)', (seed) => {
-    const town = new Town();
+  it.each([[1, false], [2, false], [3, true], [4, true]])('looks like one drawn anew after every change, turn, zoom, view and move (seed %i, on hills: %s)', (seed, isHilly) => {
+    const town = new Town(isHilly);
     const picture = new Picture(town.world);
     const random = createRng(seed);
     const below = (n: number) => Math.floor(random() * n);
@@ -219,7 +221,9 @@ describe('a city drawn piece by piece', () => {
       picture.draw(look, town.takeChanges());
       expectSame(picture, town.world, look, name);
     }
-    expect([...town.world.getMap().getBuildings().iterBuildings()].length).toBeGreaterThan(3);
+    const standing = [...seenFrom(town.world, new Turn(0, SIZE, SIZE)).getMap().getBuildings().iterBuildings()];
+    expect(standing.length).toBeGreaterThan(3);
+    if (isHilly) expect(standing.filter((building) => lotRelief(seenFrom(town.world, new Turn(0, SIZE, SIZE)), building).edges.length > 0).length).toBeGreaterThan(3);
     picture.destroy();
   });
 
@@ -254,6 +258,40 @@ describe('a city drawn piece by piece', () => {
       picture.draw(look, { tiles: [tile], buildings: [] });
       expectSame(picture, world, look, `${step} ${type} ${tile.x},${tile.y}`);
     }
+    picture.destroy();
+  });
+
+  it('has the marks of steep zones where they belong as streets and buildings come and go up to four tiles away', () => {
+    // A bank between two streets. Zones on it stand by the upper one, and the lower one is too far below them.
+    const world = new World(SIZE, SIZE, { regenerate: false }), map = world.getMap(), buildings = map.getBuildings();
+    for (let y = 0; y <= SIZE; y++) for (let x = 0; x <= SIZE; x++) world.getTerrain().unsafeSetVertexHeight(x, y, y <= 5 ? 5 : 2);
+    const row = (y: number, type: TileType) => Array.from({ length: 10 }, (_, i) => {
+      map.setTile(i + 4, y, createTile(i + 4, y, type));
+      return { x: i + 4, y };
+    });
+    for (const y of [2, 3, 4, 5]) row(y, TileType.ZONE_RESIDENTIAL);
+    for (const y of [1, 6]) row(y, TileType.ROAD);
+    const picture = new Picture(world);
+    const marks = () => Array.from({ length: SIZE * SIZE }, (_, i) => ({ x: i % SIZE, y: Math.floor(i / SIZE) })).filter((tile) => slopeMarkAt(world, tile)).length;
+    const look: Look = { direction: 0, zoom: 1, view: 'none', from: 0, to: SIZE };
+    picture.draw(look);
+    const counts = [marks()];
+    const check = (tiles: TileCoord[], changed: number[], step: string) => {
+      picture.draw(look, { tiles, buildings: changed });
+      expectSame(picture, world, look, step);
+      counts.push(marks());
+    };
+    check(row(1, TileType.GRASS), [], 'the upper street goes');
+    check(row(1, TileType.ROAD), [], 'the upper street comes');
+    // One that faces the lower street ends the way from the upper one.
+    const at = { x: 8, y: 3 };
+    const { id } = buildings.addBuilding({ type: 'residential', footprint: [at], anchor: at, level: 1, density: 0, age: 0, abandoned: false, frontage: 'S', structureRect: { ...at, w: 1, h: 1 } })!;
+    check([], [id], 'a building comes');
+    buildings.removeBuilding(id);
+    check([], [id], 'a building goes');
+    expect(counts[1]).toBeGreaterThan(counts[0]);
+    expect(counts[3]).toBeGreaterThan(counts[2]);
+    expect([counts[2], counts[4]]).toEqual([counts[0], counts[0]]);
     picture.destroy();
   });
 
@@ -304,10 +342,10 @@ describe('what stands on the ground', () => {
   it.each(SIDES)('belongs to its tile in core, seen from side %i: greens of streets, crossings and slope marks', (direction) => {
     const town = new Town();
     town.tick(60);
-    town.use(Tool.TERRAIN_UP, 16, 16);
     const { world } = town;
-    zoneSlopes(world, Tool.ZONE_RESIDENTIAL, { x: 14, y: 14 }, { x: 19, y: 19 });
-    town.use(Tool.ZONE_RESIDENTIAL, 14, 14, 19, 19);
+    // Away from its streets the zone rises too steeply for their lots.
+    for (let y = 15; y <= SIZE; y++) for (let x = 15; x <= SIZE; x++) world.getTerrain().unsafeSetVertexHeight(x, y, 1 + 3 * Math.min(2, Math.min(x, y) - 15));
+    for (let y = 14; y < SIZE; y++) for (let x = 14; x < SIZE; x++) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_RESIDENTIAL));
     const registry = buildPixiAppRegistry();
     const inputs: TileVisualInput[] = [];
     for (const type of [TileType.ROAD, TileType.ZONE_RESIDENTIAL]) {
@@ -365,15 +403,17 @@ describe('an empty zone', () => {
     const hills = [7, 8, 9].flatMap((x) => [7, 8, 9].map((y) => ({ x, y })));
     for (const hill of hills) for (const direction of SIDES) {
       const world = new World(SIZE, SIZE, { regenerate: false });
-      executeDrag(Tool.TERRAIN_UP, hill, hill, world);
-      for (let y = 5; y < 12; y++) for (let x = 5; x < 12; x++) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_COMMERCIAL));
+      // A step more than the highest wall, and a street that is near enough on each side of it.
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) world.getTerrain().unsafeSetVertexHeight(hill.x + dx, hill.y + dy, 1 + WALL_MAX_STEPS + 1);
+      for (const [x, y] of [[hill.x, 4], [hill.x, 12], [4, hill.y], [12, hill.y]]) world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
+      for (let y = 2; y < 15; y++) for (let x = 2; x < 15; x++) if (world.getMap().getTile(x, y)!.type === TileType.GRASS) world.getMap().setTile(x, y, createTile(x, y, TileType.ZONE_COMMERCIAL));
       // The hilltop is level: a lone tile with marks all round.
       world.getMap().setTile(hill.x, hill.y, createTile(hill.x, hill.y, TileType.GRASS));
       const picture = new Picture(world);
       picture.draw({ direction, zoom: 0.4, view: 'none', from: 0, to: SIZE });
       expect(picture.badges.children.filter(({ visible }) => visible).length).toBeGreaterThan(0);
       picture.draw({ direction, zoom: 1, view: 'none', from: 0, to: SIZE });
-      // Every tile here that is not at the edge of the map is flat outside the zone, so all signs among the buildings lack a road.
+      // Every tile here that is not at the edge of the map is flat outside the zone, so all signs among the buildings lack a road or power.
       const turn = new Turn(direction, SIZE, SIZE);
       const marks = Array.from({ length: SIZE * SIZE }, (_, i) => ({ x: i % SIZE, y: Math.floor(i / SIZE) })).filter((tile) => slopeMarkAt(world, tile))
         .map((tile) => {

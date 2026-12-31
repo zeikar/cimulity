@@ -7,7 +7,8 @@ import { GROWTH_DEMAND_THRESHOLD } from './Demand';
 import { GIANT, GIANT_RADIUS, GROWTH_COOLDOWN_INTERVALS, isGiantSize, JOINED_MAX_TILES, placeNumber, stagger, ZONE_MAX_LEVEL } from './growthConstants';
 import { isImpossible, maxDensityForLot } from './landAllowance';
 import type { World } from './World';
-import { LOT_MAX_DEPTH, canExtendStructure, footprintCells, pickFrontage } from './zoneGrowth';
+import { padHeight, standsOnPad } from './lotGround';
+import { LOT_MAX_DEPTH, canExtendStructure, footprintCells, heightsOf, pickFrontage } from './zoneGrowth';
 
 /** Whether a building has the level and the size to join its neighbours; the tile panel asks for this alone. */
 export function isGrownToJoin({ level, density, structureRect, footprint, frontage }: Building): boolean {
@@ -114,6 +115,9 @@ export function joinOn(plot: Rect, grown: ReadonlySet<Building>, world: World): 
   const [first] = group;
   // Each has a road in front, so that the plot has one too.
   const frontage = group.every((one) => one.frontage === first.frontage) ? first.frontage : pickFrontage(plot, world)!;
+  // On a slope the pad of the whole lies between those of its parts, and may be too far from some of the land.
+  const heightAt = heightsOf(world), pad = padHeight(plot, frontage, heightAt);
+  if (!footprintCells(plot).every(({ x, y }) => standsOnPad(x, y, pad, heightAt))) return null;
   const structureRect = builtOn(plot, frontage, group.map((one) => one.structureRect));
   // The highest of the group, so that nobody is lost.
   const density = Math.max(...group.map((one) => one.density)) as Building['density'];

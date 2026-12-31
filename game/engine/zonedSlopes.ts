@@ -1,4 +1,4 @@
-/** For tests: zoned land on slopes, which the tools no longer make and which old saves still have. */
+/** For tests: zoned land on slopes without a street in reach. The tools do not make it, but old saves have it, and so has a city that took a street away. */
 
 import { TileType, createTile } from '../core/Tile';
 import type { World } from '../core/World';

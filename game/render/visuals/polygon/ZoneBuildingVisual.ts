@@ -2,6 +2,7 @@ import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { tileToScreenWithHeight } from '@/game/render/IsoTransform';
 import { TILE_COLORS } from '@/game/render/visuals/palette';
 import { silhouetteOf, type Silhouette } from '@/game/render/buildingPick';
+import { cutPolygon, cutShapes, type Horizon } from '@/game/render/horizon';
 import { groundMiddle } from '@/game/render/life/construction';
 import type { BuildingVisual, BuildingVisualInput } from '../TileVisual';
 import type { BuildingKit, Condition, Mass, Shape } from './buildingKit';
@@ -64,9 +65,9 @@ interface Mounted {
   tint: number | null;
 }
 
-function paint(kit: BuildingKit, body = kit.shapes, whole?: LowBlock): Drawing {
+function paint(kit: Pick<BuildingKit, 'shapes' | 'masses' | 'badge'>, body = kit.shapes, whole?: LowBlock, horizon?: Horizon): Drawing {
   const silhouette = silhouetteOf(kit.shapes.filter(({ front, lamp, snow }) => front === undefined && lamp === undefined && snow === undefined));
-  return { faces: paintFaces({ shapes: body }, whole), shadow: paintShadow(kit.masses), silhouette, badge: kit.badge, masses: kit.masses };
+  return { faces: paintFaces({ shapes: body }, whole), shadow: paintShadow(kit.masses, horizon && ((piece) => cutPolygon(piece, horizon))), silhouette, badge: kit.badge, masses: kit.masses };
 }
 
 /** Drawings kept at least, for buildings out of view that come back. */
@@ -107,6 +108,8 @@ function conditionOf(input: Pick<BuildingVisualInput, 'abandoned' | 'powered'>):
   return input.powered ? 'normal' : 'unpowered';
 }
 
+const placeOf = ({ structureRect, renderHeight = 0 }: Pick<BuildingVisualInput, 'structureRect' | 'renderHeight'>): Point => tileToScreenWithHeight(structureRect, renderHeight);
+
 /**
  * Draws zone buildings. Buildings in the same state with the same look share one drawing, but most have one of their own,
  * so of the drawings that no building shows any more only the last are kept.
@@ -127,12 +130,15 @@ export class ZoneBuildingVisual implements BuildingVisual {
   private look(input: Omit<BuildingVisualInput, 'street'>): Look {
     const condition = conditionOf(input);
     const zoneLook = zoneLookOf({ ...input, id: input.buildingId });
-    const key = `${lookKey(zoneLook)}:${condition}`;
+    const at = placeOf(input);
+    const horizon = input.horizon?.map(({ x, y }) => ({ x: x - at.x, y: y - at.y }));
+    const key = `${lookKey(zoneLook)}:${condition}${horizon ? `:${horizon.map(({ x, y }) => `${x},${y}`).join()}` : ''}`;
     let found = this.looks.get(key);
     if (found === undefined) {
       const kit = drawZoneBuilding({ ...zoneLook, condition });
-      const { body, frontOf } = splitFronts(kit.shapes);
-      found = { key, body: paint(kit, body), frontOf, fronts: new Map(), users: 0 };
+      const shapes = horizon ? cutShapes(kit.shapes, horizon) : kit.shapes;
+      const { body, frontOf } = splitFronts(shapes);
+      found = { key, body: paint({ ...kit, shapes }, body, undefined, horizon), frontOf, fronts: new Map(), users: 0 };
       this.looks.set(key, found);
       this.unused.add(found);
     }
@@ -228,7 +234,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
       this.show(drawn);
     }
     if (before !== look) this.release(before);
-    const { x, y } = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
+    const { x, y } = placeOf(input);
     building.position.set(x, y);
     drawn.shadow.position.set(x, y);
     building.origin = drawn.shadow.origin = groundMiddle(input.structureRect);
@@ -260,7 +266,7 @@ export class ZoneBuildingVisual implements BuildingVisual {
   }
 
   getBadgePoint(input: Omit<BuildingVisualInput, 'street'>): Point {
-    const origin = tileToScreenWithHeight(input.structureRect, input.renderHeight ?? 0);
+    const origin = placeOf(input);
     const { badge } = this.low ? this.block(input) : this.look(input).body;
     return { x: origin.x + badge.x, y: origin.y + badge.y };
   }

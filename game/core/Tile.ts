@@ -50,6 +50,9 @@ export function createTile(x: number, y: number, type: TileType = TileType.GRASS
   return { x, y, type, level };
 }
 
+/** The use of a zone. */
+export type ZoneTileType = TileType.ZONE_RESIDENTIAL | TileType.ZONE_COMMERCIAL | TileType.ZONE_INDUSTRIAL;
+
 /** Zone tile types — single source of truth for zone membership checks. */
 export const ZONE_TYPES: ReadonlySet<TileType> = new Set([
   TileType.ZONE_RESIDENTIAL,

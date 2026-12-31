@@ -11,8 +11,11 @@ import { isBuildingPowered } from '../core/PowerMap';
 import { TileType } from '../core/Tile';
 import type { World } from '../core/World';
 import type { ScreenCoord, TileCoord } from '../types/coordinates';
-import { coreOf, turnOf, type CityView } from './cityView';
+import { coreOf, turnOf, type BuildingView, type CityView } from './cityView';
+import type { DepthOrder } from './depthOrder';
 import { tileToScreenWithHeight } from './IsoTransform';
+import type { LotGround } from './LotGround';
+import { cutPolygon, horizonAt, type Horizon } from './horizon';
 import { clamp01 } from './life/quadWriter';
 import { computeTerrainZIndex } from './terrain/terrainZIndex';
 import { streetOf } from './streetSides';
@@ -20,6 +23,7 @@ import { towerForms } from './towerForms';
 import type { Turn } from './turn';
 import { boundsKey, isBuildingVisible, type VisibleTileBounds } from './viewportCulling';
 import { circle } from './visuals/polygon/buildingKit';
+import { clipToConvex } from './visuals/polygon/cubeDropShadow';
 import { drawYardProp, getLampGlowTexture } from './visuals/polygon/faceTexture';
 import { isHomeFlipped } from './visuals/polygon/homes';
 import { byLamp, groundPaint } from './visuals/polygon/lightPicture';
@@ -39,10 +43,15 @@ const SMALL_FADE = { from: 0.5, to: 0.75, steps: 3 } as const;
 const POOL = { w: 92, h: 46, up: 0, share: 0.5 } as const;
 const HALO = { w: 36, h: 18, up: 7, share: 0.45 } as const;
 
+/** From the rank of a tile among the buildings: over its floor, behind the house on it or before all behind it. */
+const LAWN_DEPTH = -0.25, THINGS_DEPTH = 0.05;
+
 type Thing = SeenYard['things'][number];
 
 /** `standing`: the things of each of the `tiles`, which are those of the yard and what a tower of homes has on its lawn. `lights`: for lamps among them. */
-interface Entry { flats: Graphics; standing: Graphics[]; lights: Graphics | null; tiles: TileCoord[]; plan: YardPlan; planned: string; drawn: string }
+interface Entry { flats: Graphics; standing: Graphics[]; lights: Graphics | null; tiles: TileCoord[]; /** The same in the picture. */ seen: TileCoord[]; plan: YardPlan; planned: string; drawn: string; lift: Lift }
+/** What lies among the buildings: nothing, the things that a raised floor behind the lot would cut off, or the paving too because the lot is raised itself. */
+type Lift = 'none' | 'things' | 'all';
 
 /** A tower of homes stands in a garden, on the tiles that count as built. */
 const hasLawn = ({ type, density, structureRect }: Pick<Building, 'type' | 'density' | 'structureRect'>): boolean => isHomeTower({ type, density, ...structureRect });
@@ -67,14 +76,15 @@ export class YardFurniture {
   private readonly entries = new Map<number, Entry>();
   private readonly things = new Container({ sortableChildren: true, zIndex: Infinity });
   private last = '';
+  private tintAt: (tile: TileCoord) => number = () => 0xffffff;
 
   /** `buildings`: the light of lamps lies there, below all else, because the ground turns blue at night. */
-  constructor(private readonly ground: Container, private readonly buildings: Container) {
+  constructor(private readonly ground: Container, private readonly buildings: Container, private readonly lots: LotGround) {
     ground.addChild(this.things);
   }
 
   /** `revision` counts the changes of the city. `hidden`: a data view colours the ground. */
-  render(city: CityView, revision: number, bounds: VisibleTileBounds | undefined, zoom: number, hidden: boolean): void {
+  render(city: CityView, revision: number, bounds: VisibleTileBounds | undefined, zoom: number, hidden: boolean, depth: DepthOrder): void {
     const { from, to, steps } = SMALL_FADE;
     const smallAlpha = Math.round(clamp01((zoom - from) / (to - from)) * steps) / steps;
     const area = bounds?.terrain;
@@ -91,7 +101,7 @@ export class YardFurniture {
       const { id, footprint, structureRect } = building;
       if (hidden || (footprint.length === structureRect.w * structureRect.h && !hasLawn(building)) || (area && !isBuildingVisible(footprint, area))) continue;
       seen.add(id);
-      this.sync(core.getMap().getBuildings().getBuilding(id)!, forms.get(id), city, core, turn, beyondAt, smallAlpha);
+      this.sync(core.getMap().getBuildings().getBuilding(id)!, building, forms.get(id), city, core, turn, beyondAt, smallAlpha, depth);
     }
     for (const [id, entry] of this.entries) {
       if (seen.has(id)) continue;
@@ -100,14 +110,27 @@ export class YardFurniture {
     }
   }
 
-  private sync(building: Building, form: number | undefined, city: CityView, core: World, turn: Turn, beyondAt: ReturnType<typeof beyondIn>, smallAlpha: number): void {
+  /** For what lies among the buildings: the ground has a light of its own. */
+  showLight(tintAt: (tile: TileCoord) => number): void {
+    this.tintAt = tintAt;
+    for (const entry of this.entries.values()) this.tint(entry);
+  }
+
+  private tint({ lift, standing, seen }: Entry): void {
+    if (lift === 'none') return;
+    standing.forEach((gfx, i) => { gfx.tint = this.tintAt(seen[i]); });
+  }
+
+  private sync(building: Building, view: BuildingView, form: number | undefined, city: CityView, core: World, turn: Turn, beyondAt: ReturnType<typeof beyondIn>, smallAlpha: number, depth: DepthOrder): void {
     const { type, level, abandoned, structureRect, footprint, frontage } = building;
     const yard = footprint.filter((cell) => !contains(structureRect, cell));
     const isTower = hasLawn(building);
     const isFlipped = isTower && isHomeFlipped(zoneLookOf({ ...building, turn: turnOf(core), form }));
     const cells = isTower ? footprint : yard;
     const round = cells.flatMap(({ x, y }) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => beyondAt(x + dx, y + dy))));
-    const planned = [type, level, abandoned, isTower, isFlipped, frontage, ...Object.values(structureRect), ...cells.map(({ x, y }) => `${x}:${y}`), ...round].join();
+    const { pad: height, isRaised, horizon } = this.lots.reliefOf(view, city);
+    const lift: Lift = isRaised ? 'all' : this.lots.isBeforeRaised(view, city) ? 'things' : 'none';
+    const planned = [lift, type, level, abandoned, isTower, isFlipped, frontage, ...Object.values(structureRect), ...cells.map(({ x, y }) => `${x}:${y}`), ...round].join();
     let entry = this.entries.get(building.id);
     if (entry?.planned !== planned) {
       if (entry) destroyEntry(entry);
@@ -119,20 +142,30 @@ export class YardFurniture {
         plan.things.push(...lawn.things.map((thing) => ({ ...thing, cell: thing.cell + yard.length })));
         tiles.push(...lawn.cells);
       }
-      entry = { flats: this.ground.addChild(new Graphics()), standing: tiles.map(() => this.things.addChild(new Graphics())), lights: plan.things.some(hasBulbs) ? this.buildings.addChild(new Graphics({ zIndex: SHADOW_Z + 2 })) : null, tiles, plan, planned, drawn: '' };
+      entry = {
+        flats: this.ground.addChild(new Graphics()),
+        standing: tiles.map(() => (lift === 'none' ? this.things : this.buildings).addChild(new Graphics())),
+        lights: plan.things.some(hasBulbs) ? this.buildings.addChild(new Graphics({ zIndex: SHADOW_Z + 2 })) : null, tiles, seen: [], plan, planned, drawn: '', lift,
+      };
       this.entries.set(building.id, entry);
     }
-    const height = core.getTerrain().getRenderHeight(cells[0].x, cells[0].y);
     const isLit = entry.lights !== null && isBuildingPowered(building, core.getPowerMap());
-    const drawn = [turn.direction, height, smallAlpha, isLit].join();
-    if (entry.drawn === drawn) return;
-    entry.drawn = drawn;
-    this.draw(entry, isTower ? waysOf(building, isFlipped, city, turn) : [], turn, height, smallAlpha, isLit);
-    entry.flats.zIndex = Math.max(...cells.map((cell) => { const { x, y } = turn.tile(cell); return computeTerrainZIndex(height, x, y); })) + 0.6;
+    const drawn = [turn.direction, height, smallAlpha, isLit, ...(horizon ?? []).flatMap(({ x, y }) => [x, y])].join();
+    if (entry.drawn !== drawn) {
+      entry.drawn = drawn;
+      entry.seen = entry.tiles.map((tile) => turn.tile(tile));
+      this.draw(entry, isTower ? waysOf(building, isFlipped, city, turn) : [], turn, height, horizon, smallAlpha, isLit);
+      entry.flats.zIndex = Math.max(...cells.map((cell) => { const { x, y } = turn.tile(cell); return computeTerrainZIndex(height, x, y); })) + 0.6;
+      this.tint(entry);
+    }
+    if (lift === 'none') return;
+    // The ranks change with every building of the city.
+    const { standing, seen, tiles } = entry;
+    standing.forEach((gfx, i) => { gfx.zIndex = depth.zIndexAt(seen[i].x, seen[i].y) + (contains(structureRect, tiles[i]) ? LAWN_DEPTH : THINGS_DEPTH); });
   }
 
   /** `ways` are in tiles of the picture already. */
-  private draw({ flats: ground, standing, lights, tiles, plan }: Entry, ways: readonly YardFlat[], turn: Turn, height: number, smallAlpha: number, isLit: boolean): void {
+  private draw({ flats: ground, standing, lights, seen: places, plan, lift }: Entry, ways: readonly YardFlat[], turn: Turn, height: number, horizon: Horizon | null, smallAlpha: number, isLit: boolean): void {
     const { flats, things } = yardSeen(plan, turn);
     const at = (x: number, y: number) => tileToScreenWithHeight({ x, y }, height);
     for (const gfx of [ground, ...(lights ? [lights] : []), ...standing]) {
@@ -140,20 +173,27 @@ export class YardFurniture {
       // Pixi stops batching a context at 200 points.
       gfx.context.batchMode = 'batch';
     }
-    for (const { points, color, alpha } of [...flats, ...ways]) ground.poly(points.flatMap(([x, y]) => { const p = at(x, y); return [p.x, p.y]; })).fill({ ...groundPaint(color), alpha });
+    for (const { points, color, alpha } of [...flats, ...ways]) {
+      const whole = points.map(([x, y]) => at(x, y));
+      const lay = (gfx: Graphics, shape: ScreenCoord[]) => {
+        const part = horizon ? cutPolygon(shape, horizon) : shape;
+        if (part.length > 2) gfx.poly(part.flatMap((p) => [p.x, p.y])).fill({ ...groundPaint(color), alpha });
+      };
+      // The floors of a raised lot have a rank each, between those of its things.
+      if (lift === 'all') places.forEach(({ x, y }, i) => lay(standing[i], clipToConvex(whole, [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)])));
+      else lay(ground, whole);
+    }
     for (const [i, thing] of things.entries()) {
       const { prop, x, y, cell } = thing;
       const alpha = STAYS.test(prop) ? 1 : smallAlpha;
+      const foot = at(x, y);
       if (alpha === 0) continue;
       const { context } = standing[cell];
       context.setFillStyle({ alpha });
-      drawYardProp(context, prop, at(x, y));
-      if (lights && isLit && hasBulbs({ prop })) shine(lights.context, at, thing, things.slice(i + 1), alpha);
+      drawYardProp(context, prop, foot, horizon ? (shape) => cutPolygon(shape, horizon) : undefined);
+      if (lights && isLit && hasBulbs({ prop }) && (horizon === null || foot.y <= horizonAt(horizon, foot.x))) shine(lights.context, at, thing, things.slice(i + 1), alpha);
     }
-    for (const [i, tile] of tiles.entries()) {
-      const { x, y } = turn.tile(tile);
-      standing[i].zIndex = x + y;
-    }
+    places.forEach(({ x, y }, i) => { standing[i].zIndex = x + y; });
   }
 
   destroy(): void {

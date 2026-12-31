@@ -4,6 +4,22 @@ import { TileType } from './Tile';
 import type { Frontage, Rect } from './buildingFootprint';
 import { contains, exactUnion, lotBboxOf } from './buildingFootprint';
 import { isGiantSize, landValueNeeded, placeNumber } from './growthConstants';
+import { padHeight, padOfBuilding, standsOnPad } from './lotGround';
+
+/** The heights of the ground, as lotGround asks for them. */
+export const heightsOf = (world: World) => (vx: number, vy: number): number => world.getTerrain().getVertexHeight(vx, vy);
+
+/**
+ * Whether a new lot that begins at the street on `side`, `steps` tiles on from (x, y), would find ground for its pad there and on
+ * all tiles up to (x, y). It asks for the ground alone, not for what is zoned or stands there.
+ */
+export function standsFromStreet(x: number, y: number, side: Frontage, steps: number, world: World): boolean {
+  const heightAt = heightsOf(world);
+  const { dx, dy } = DIRECTIONS.find((one) => one.side === side)!;
+  const pad = padHeight({ x: x + dx * steps, y: y + dy * steps, w: 1, h: 1 }, side, heightAt);
+  for (let i = 0; i <= steps; i++) if (!standsOnPad(x + dx * i, y + dy * i, pad, heightAt)) return false;
+  return true;
+}
 
 export function depthAxisFromFrontage(frontage: Frontage): { dx: number; dy: number } {
   switch (frontage) {
@@ -14,25 +30,25 @@ export function depthAxisFromFrontage(frontage: Frontage): { dx: number; dy: num
   }
 }
 
-export function pickSeedFrontage(seed: { x: number; y: number }, world: World): Frontage | null {
-  const map = world.getMap();
-  // Check distances 1..4, tie-break order S > E > W > N at each distance.
-  const directions: Array<{ dir: Frontage; dx: number; dy: number }> = [
-    { dir: 'S', dx: 0, dy: 1 },
-    { dir: 'E', dx: 1, dy: 0 },
-    { dir: 'W', dx: -1, dy: 0 },
-    { dir: 'N', dx: 0, dy: -1 },
-  ];
-  for (let k = 1; k <= 4; k++) {
-    for (const { dir, dx, dy } of directions) {
-      const nx = seed.x + dx * k;
-      const ny = seed.y + dy * k;
-      const tile = map.getTile(nx, ny);
-      if (tile !== null && tile.type === TileType.ROAD) return dir;
-    }
+/**
+ * The side of the nearest street within `within` tiles, in the order of DIRECTIONS at each distance. Of two right beside it the
+ * higher one counts, or the pavement of that one would run past the eaves of a house that stands by the lower.
+ */
+export function pickSeedFrontage({ x, y }: { x: number; y: number }, world: World, within = LOT_MAX_DEPTH): Frontage | null {
+  const map = world.getMap(), heightAt = heightsOf(world);
+  const streetsAt = (k: number) => DIRECTIONS.filter(({ dx, dy }) => map.getTile(x + dx * k, y + dy * k)?.type === TileType.ROAD).map(({ side }) => side);
+  const padFrom = (side: Frontage) => padHeight({ x, y, w: 1, h: 1 }, side, heightAt);
+  const [beside] = streetsAt(1).filter((side) => standsFromStreet(x, y, side, 0, world)).sort((a, b) => padFrom(b) - padFrom(a));
+  if (beside !== undefined) return beside;
+  for (let k = 2; k <= within; k++) {
+    const [street] = streetsAt(k);
+    if (street !== undefined) return street;
   }
   return null;
 }
+
+/** Whether a lot can begin on this tile: it lies beside a street, and its ground is near enough to the height of that street. */
+export const canStartLot = (at: { x: number; y: number }, world: World): boolean => pickSeedFrontage(at, world, 1) !== null;
 
 export function countRoadsOnFace(rect: Rect, frontage: Frontage, world: World): number {
   const map = world.getMap();
@@ -69,7 +85,7 @@ export function countRoadsOnFace(rect: Rect, frontage: Frontage, world: World): 
 /** Tiles from the street to the end of the deepest lot. */
 export const LOT_MAX_DEPTH = 4;
 
-const DIRECTIONS = [
+export const DIRECTIONS = [
   { side: 'S', dx: 0, dy: 1 },
   { side: 'E', dx: 1, dy: 0 },
   { side: 'W', dx: -1, dy: 0 },
@@ -100,28 +116,29 @@ function streetAlongX(x: number, y: number, type: TileType, world: World): boole
  */
 function belongsToAnotherStreet(x: number, y: number, steps: number, own: Frontage, type: TileType, world: World): boolean {
   const map = world.getMap();
-  const terrain = world.getTerrain();
-  const isWater = (cx: number, cy: number) => world.isWater(cx, cy);
-  const height = terrain.getRenderHeight(x, y);
-  const isGround = (cx: number, cy: number) =>
-    map.getTile(cx, cy)?.type === type && terrain.getRenderHeight(cx, cy) === height && terrain.isFlatTile(cx, cy, isWater);
+  const heightAt = heightsOf(world);
+  const isGround = (cx: number, cy: number, pad: number) => map.getTile(cx, cy)?.type === type && standsOnPad(cx, cy, pad, heightAt);
   // Its lot takes only whole rows. Yards of others do not stop it here, or who has this land would depend on who has it now.
-  const canTake = (building: Building) =>
-    footprintCells(lotBboxOf([{ x, y }, ...footprintCells(building.structureRect)])).every((cell) => {
+  const canTake = (building: Building) => {
+    const pad = padOfBuilding(building, heightAt);
+    return footprintCells(lotBboxOf([{ x, y }, ...footprintCells(building.structureRect)])).every((cell) => {
       const there = map.getBuildings().getBuildingAt(cell.x, cell.y);
-      return there === building || (isGround(cell.x, cell.y) && (there === null || !contains(there.structureRect, cell)));
+      return there === building || (isGround(cell.x, cell.y, pad) && (there === null || !contains(there.structureRect, cell)));
     });
+  };
   const isAlongX = (side: Frontage) => side === 'N' || side === 'S';
   return DIRECTIONS.some(({ side, dx, dy }) => {
     if (side === own) return false;
     for (let step = 1; step <= steps + 1; step++) {
       const [cx, cy] = [x + dx * step, y + dy * step];
-      if (map.getTile(cx, cy)?.type === TileType.ROAD) {
+      const there = map.getTile(cx, cy)?.type;
+      if (there === TileType.ROAD) {
+        if (!standsFromStreet(x, y, side, step - 1, world)) return false;
         return step <= steps || (isAlongX(side) !== isAlongX(own) && streetAlongX(x, y, type, world) === isAlongX(side));
       }
-      if (!isGround(cx, cy)) return false;
-      const there = map.getBuildings().getBuildingAt(cx, cy);
-      if (there !== null && (there.frontage !== side || !canTake(there))) return false; // it will never take this land
+      if (there !== type) return false;
+      const building = map.getBuildings().getBuildingAt(cx, cy);
+      if (building !== null && (building.frontage !== side || !canTake(building))) return false; // it will never take this land
     }
     return false;
   });
@@ -129,21 +146,19 @@ function belongsToAnotherStreet(x: number, y: number, steps: number, own: Fronta
 
 /**
  * The lot of a building: the ground it stands on (`built`) and the land straight behind it, up to LOT_MAX_DEPTH tiles
- * from the street, as far as it is free or its own already, flat, of the same zone and not the land of another street.
+ * from the street, as far as it is free or its own already, stands on its pad, is of the same zone and not the land of another street.
  * A giant takes no free land: 4 tiles wide, it would grow to 4 by 4.
  */
 export function lotOf(built: Rect, frontage: Frontage, type: TileType, world: World, ownId: number | null = null): Rect {
   const map = world.getMap();
-  const terrain = world.getTerrain();
-  const isWater = (x: number, y: number) => world.isWater(x, y);
+  const heightAt = heightsOf(world);
   const { dx, dy } = depthAxisFromFrontage(frontage);
-  const height = terrain.getRenderHeight(built.x, built.y);
+  const pad = padHeight(built, frontage, heightAt);
   const unowned = isGiantSize(built) ? null : ownId;
   const free = (x: number, y: number, steps: number) =>
     map.getTile(x, y)?.type === type &&
     (map.getBuildings().getBuildingAt(x, y)?.id ?? unowned) === ownId &&
-    terrain.getRenderHeight(x, y) === height &&
-    terrain.isFlatTile(x, y, isWater) &&
+    standsOnPad(x, y, pad, heightAt) &&
     !belongsToAnotherStreet(x, y, steps, frontage, type, world);
   let lot = built;
   for (let depth = structureDepth(built, frontage); depth < LOT_MAX_DEPTH; depth++) {
@@ -167,7 +182,7 @@ export function greedyDepthLot(
   world: World,
 ): Rect | null {
   const built: Rect = { ...seed, w: 1, h: 1 };
-  if (!validateFootprintRect(built, seedTileType, world)) return null;
+  if (!validateFootprintRect(built, seedTileType, world, frontage)) return null;
   // Chosen-frontage validation: the chosen frontage face must actually touch a road.
   if (countRoadsOnFace(built, frontage, world) === 0) return null;
   return lotOf(built, frontage, seedTileType, world);
@@ -183,10 +198,10 @@ export function greedyDepthLot(
  * cells, so an interior cell needs no power of its own. Returns:
  *   'road'  — no road-fronting lot can reach the tile (build/extend a road),
  *   'power' — a lot reaches it but NO covering frontage seed is powered (connect power),
- *   null    — a powered frontage seed will spawn a covering lot (or only terrain/demand blocks it,
- *             which roads/power can't fix) → no cue.
- * Priority is road > power: a tile with no road access reports 'road' even when unpowered, since
- * power can't reach a cell with no adjacent road anyway.
+ *   'slope' — a street is near, but the ground here or on the way is too far above or below the pad of its lot,
+ *   null    — a powered frontage seed will spawn a covering lot (or only demand blocks it) → no cue.
+ * A tile with no road access reports 'road' even when unpowered, since power can't reach a cell with no adjacent road anyway.
+ * Of several streets the one that a lot could come from counts most.
  *
  * Why coverage, not a per-tile test: a road-on-own-face test is too STRICT (interior cells of a
  * deep lot have no road/power on their own face yet are covered by the frontage seed), while a
@@ -198,7 +213,7 @@ export function classifyEmptyZoneSpawnBlock(
   seed: { x: number; y: number },
   world: World,
   isPowered: (x: number, y: number) => boolean,
-): 'road' | 'power' | null {
+): 'road' | 'power' | 'slope' | null {
   const map = world.getMap();
   const buildings = map.getBuildings();
   const seedTile = map.getTile(seed.x, seed.y);
@@ -206,7 +221,8 @@ export function classifyEmptyZoneSpawnBlock(
   const seedType = seedTile.type;
   if (buildings.getBuildingAt(seed.x, seed.y) !== null) return null; // occupied — not an empty zone
 
-  let roadReachable = false;
+  const heightAt = heightsOf(world);
+  let roadReachable = false, tooSteep = false;
   // `seed` sits at depth `step` behind a frontage cell; the road is one cell beyond that cell.
   for (const { side, dx, dy } of DIRECTIONS) {
     for (let step = 0; step < LOT_MAX_DEPTH; step++) {
@@ -217,12 +233,19 @@ export function classifyEmptyZoneSpawnBlock(
         if (t === null || t.type !== seedType) break; // contiguity broken before any road frontage
         const there = buildings.getBuildingAt(cx, cy);
         if (there !== null) {
-          if (there.frontage === side && contains(lotOf(there.structureRect, side, seedType, world, there.id), seed)) return null;
+          if (there.frontage === side) {
+            if (contains(lotOf(there.structureRect, side, seedType, world, there.id), seed)) return null;
+            tooSteep ||= !standsOnPad(seed.x, seed.y, padOfBuilding(there, heightAt), heightAt);
+          }
           break;
         }
       }
       const road = map.getTile(cx + dx, cy + dy);
       if (road !== null && road.type === TileType.ROAD) {
+        if (!standsFromStreet(seed.x, seed.y, side, step, world)) {
+          tooSteep = true;
+          break;
+        }
         if (belongsToAnotherStreet(seed.x, seed.y, step, side, seedType, world)) break; // that street's lots take it
         // (cx,cy) is a frontage seed whose lot covers `seed`. If it's powered, a building spawns
         // there and covers `seed` → no cue. Otherwise this approach is power-blocked; another
@@ -233,7 +256,7 @@ export function classifyEmptyZoneSpawnBlock(
       }
     }
   }
-  return roadReachable ? 'power' : 'road';
+  return roadReachable ? 'power' : tooSteep ? 'slope' : 'road';
 }
 
 export function initialStructureRect(lot: Rect, frontage: Frontage): Rect {
@@ -352,22 +375,21 @@ export function pickFrontage(rect: Rect, world: World): Frontage | null {
  * - every cell in-bounds
  * - every cell's tile type matches seedTileType
  * - every cell unowned (no building)
- * - every cell is flat (terrain.isFlatTile)
- * - every cell shares the same getRenderHeight as rect.x, rect.y
+ * - every cell stands on the pad of the rect (standsOnPad)
  * - at least one road-adjacent perimeter cell (pickFrontage non-null)
  */
 export function validateFootprintRect(
   rect: Rect,
   seedTileType: TileType,
   world: World,
+  frontage: Frontage | null = pickFrontage(rect, world),
 ): boolean {
+  if (frontage === null) return false;
   if (rect.w < 1 || rect.w > 4 || rect.h < 1 || rect.h > 4) return false;
 
   const map = world.getMap();
-  const terrain = world.getTerrain();
-  const isWater = (x: number, y: number) => world.isWater(x, y);
-
-  const anchorHeight = terrain.getRenderHeight(rect.x, rect.y);
+  const heightAt = heightsOf(world);
+  const pad = padHeight(rect, frontage, heightAt);
 
   for (let y = rect.y; y < rect.y + rect.h; y++) {
     for (let x = rect.x; x < rect.x + rect.w; x++) {
@@ -375,12 +397,11 @@ export function validateFootprintRect(
       if (tile === null) return false;
       if (tile.type !== seedTileType) return false;
       if (map.getBuildings().getBuildingAt(x, y) !== null) return false;
-      if (!terrain.isFlatTile(x, y, isWater)) return false;
-      if (terrain.getRenderHeight(x, y) !== anchorHeight) return false;
+      if (!standsOnPad(x, y, pad, heightAt)) return false;
     }
   }
 
-  return pickFrontage(rect, world) !== null;
+  return true;
 }
 
 /**

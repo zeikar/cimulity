@@ -5,13 +5,16 @@
  */
 
 import { BufferImageSource, Mesh, MeshGeometry, Texture, type Container } from 'pixi.js';
+import { roadHeight } from '../core/Terrain';
 import { TileType } from '../core/Tile';
-import { surfaceOf, type CityView } from './cityView';
+import { type CityView } from './cityView';
 import { tileToScreenWithHeight } from './IsoTransform';
 import { destroyQuadMesh } from './quadMesh';
 
 /** As the light of a lamp: it covers less than it shines, so it brightens without a blend mode of its own. */
 export const GLOW = { color: [178, 104, 34], cover: 0.18 } as const;
+/** Of the ground of a lot: a tint multiplies, and the mesh adds. */
+const YARD_BRIGHTNESS = 0.75;
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 /** 0..1 for each tile of the turned map: streets that have power and something built beside them, blurred into their surroundings. Pure. */
@@ -33,10 +36,13 @@ export function streetLight(world: CityView): Float32Array {
 
 /** A mesh over the land as it is now, with its size as uvs. Pure. */
 export function landMesh(world: CityView, w: number, h: number) {
-  const surface = surfaceOf(world);
-  /** The highest of what meets there: by a bridge, that and not the water. */
-  const heightAt = (x: number, y: number) => Math.max(...([[0, 0, 'topH'], [-1, 0, 'rightH'], [-1, -1, 'bottomH'], [0, -1, 'leftH']] as const)
-    .map(([dx, dy, corner]) => (x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h ? surface.getTileCornerHeights(x + dx, y + dy)[corner] : 0)));
+  const [map, terrain] = [world.getMap(), world.getTerrain()];
+  const isRoad = (x: number, y: number) => map.getTile(x, y)?.type === TileType.ROAD;
+  /** By a bridge its height and not that of the water. Not the floors of lots, which would pull the light off the street beside them. */
+  const heightAt = (x: number, y: number) => {
+    const height = terrain.getVertexHeight(x, y);
+    return isRoad(x, y) || isRoad(x - 1, y) || isRoad(x - 1, y - 1) || isRoad(x, y - 1) ? roadHeight(height) : height;
+  };
   const positions = new Float32Array((w + 1) * (h + 1) * 2);
   const uvs = new Float32Array(positions.length);
   const indices = new Uint32Array(w * h * 6);
@@ -57,11 +63,15 @@ export class StreetGlow {
   private texture: Texture | null = null;
   private pixels = new Uint8Array(0);
   private drawnFor = '';
+  /** By tile of the picture, and how strong all of it is. */
+  private light: Float32Array = new Float32Array(0);
+  private strength = 0;
 
   constructor(private readonly container: Container) {}
 
   /** `revision` of the city, and the `strength` of the light in 0..1. By day nothing is worked out. */
   render(world: CityView, revision: number, strength: number): void {
+    this.strength = strength;
     if (this.mesh) this.mesh.alpha = strength;
     if (strength === 0) return;
     const [w, h] = [world.getMap().getWidth(), world.getMap().getHeight()];
@@ -70,13 +80,23 @@ export class StreetGlow {
       this.drawnFor = drawnFor;
       // Not only when the terrain changes: a new bridge lies above its water.
       this.lay(world, w, h);
-      streetLight(world).forEach((light, i) => {
+      this.light = streetLight(world);
+      this.light.forEach((light, i) => {
         GLOW.color.forEach((c, k) => { this.pixels[i * 4 + k] = c * light; });
         this.pixels[i * 4 + 3] = 255 * GLOW.cover * light;
       });
       this.texture!.source.update();
     }
     this.mesh!.alpha = strength;
+  }
+
+  /** The tint of ground that is drawn above the mesh, `ground` being that of all other ground. */
+  tintOf(ground: number, tile: number): number {
+    const light = this.strength === 0 ? 0 : (this.light[tile] ?? 0) * this.strength;
+    return GLOW.color.reduce((tint, add, i) => {
+      const own = (ground >> (16 - 8 * i)) & 255;
+      return tint * 256 + Math.min(255, Math.round(own * (1 - GLOW.cover * light) + (add * light) / YARD_BRIGHTNESS));
+    }, 0);
   }
 
   /** The mesh over the land as it is now. */

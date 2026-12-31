@@ -66,6 +66,26 @@ describe('pickSeedFrontage', () => {
     expect(pickSeedFrontage({ x: 2, y: 2 }, world)).toBe('S');
   });
 
+  it('takes the higher of two streets beside it, from wherever it lies, and one that carries no lot not at all', () => {
+    // The street in the south lies at 1; the one in the east climbs from there.
+    const frontage = (top: number) => {
+      const world = new World(6, 6, { regenerate: false });
+      for (const vy of [0, 1, 2]) for (let vx = 0; vx <= 6; vx++) world.getTerrain().unsafeSetVertexHeight(vx, vy, top);
+      world.getMap().setTile(2, 3, createTile(2, 3, TileType.ROAD));
+      world.getMap().setTile(3, 2, createTile(3, 2, TileType.ROAD));
+      return pickSeedFrontage({ x: 2, y: 2 }, world);
+    };
+    expect([1, 2, 3].map(frontage)).toEqual(['S', 'E', 'E']);
+    const world = new World(6, 6, { regenerate: false });
+    for (const [vx, height] of [[2, 1], [3, 3]]) for (const vy of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, vy, height);
+    world.getMap().setTile(1, 2, createTile(1, 2, TileType.ROAD));
+    world.getMap().setTile(3, 2, createTile(3, 2, TileType.ROAD));
+    expect(pickSeedFrontage({ x: 2, y: 2 }, world)).toBe('E');
+    world.getTerrain().unsafeSetVertexHeight(3, 2, 5);
+    // From the east the pad would lie at 4, three steps above the corners in the west.
+    expect(pickSeedFrontage({ x: 2, y: 2 }, world)).toBeNull();
+  });
+
   it('no road within distance 4 → returns null', () => {
     const world = new World(10, 10, { regenerate: false });
     // Road at distance 5 south — outside the 4-cell radius
@@ -251,25 +271,22 @@ describe('greedyDepthLot', () => {
     expect(lot).toEqual({ x: 0, y: 3, w: 1, h: 1 });
   });
 
-  it('greedy stops at non-flat terrain', () => {
+  it('greedy stops at ground more than two steps above the street side', () => {
     const world = new World(6, 6, { regenerate: false });
     const map = world.getMap();
     const terrain = world.getTerrain();
     // Seed at (0,3): flat at h=1.
     seedZone(world, 0, 3, TileType.ZONE_RESIDENTIAL); // sets all 4 corners of tile (0,3) to h=1
-    // Tile (0,2): zone tile but with sloped terrain — make it non-flat by setting
-    // the top-row vertices (0,2) and (1,2) (which are NOT shared with tile (0,3)) to h=2,
-    // while keeping shared vertices (0,3) and (1,3) at h=1.
+    // Tile (0,2): zone tile whose top-row vertices (0,2) and (1,2) (which are NOT shared
+    // with tile (0,3)) lie above, while the shared vertices (0,3) and (1,3) stay at h=1.
     map.setTile(0, 2, createTile(0, 2, TileType.ZONE_RESIDENTIAL));
-    terrain.unsafeSetVertexHeight(0, 2, 2); // top-left of tile (0,2) — unique to this tile
-    terrain.unsafeSetVertexHeight(1, 2, 2); // top-right of tile (0,2) — unique to this tile
-    // Shared bottom vertices (0,3) and (1,3) remain at h=1 from seedZone call.
-    // → tile (0,2): corners [h=2, h=2, h=1, h=1] → non-flat; renderHeight = max = 2 ≠ 1
+    const back = (height: number) => { terrain.unsafeSetVertexHeight(0, 2, height); terrain.unsafeSetVertexHeight(1, 2, height); };
     map.setTile(0, 4, createTile(0, 4, TileType.ROAD));
-    // Greedy from (0,3) S: next cell (0,2) has renderHeight=2 ≠ anchorHeight=1 → stops.
-    const lot = greedyDepthLot({ x: 0, y: 3 }, 'S', TileType.ZONE_RESIDENTIAL, world);
-    expect(lot).not.toBeNull();
-    expect(lot).toEqual({ x: 0, y: 3, w: 1, h: 1 });
+    // The street side of (0,3) lies at 1, so a wall holds the back up to 3.
+    back(3);
+    expect(greedyDepthLot({ x: 0, y: 3 }, 'S', TileType.ZONE_RESIDENTIAL, world)).toEqual({ x: 0, y: 2, w: 1, h: 2 });
+    back(4);
+    expect(greedyDepthLot({ x: 0, y: 3 }, 'S', TileType.ZONE_RESIDENTIAL, world)).toEqual({ x: 0, y: 3, w: 1, h: 1 });
   });
 
   it('CRITICAL: chosen-frontage validation — rejects when chosen face has no road', () => {
@@ -384,18 +401,29 @@ describe('classifyEmptyZoneSpawnBlock', () => {
     }
   });
 
-  it('decoupled from terrain: road-adjacent slope tile is NOT road-blocked', () => {
-    // A zone on a coplanar ramp (allowed by the zone tool) with a road directly south. The strict-
-    // flat spawn check rejects it (greedyDepthLot/validateFootprintRect → null), but the BLOCKER is
-    // terrain, not road. The classifier must NOT report 'road' (a road can't fix it): with the
-    // frontage seed powered it reports null (left unbadged), and unpowered it reports 'power'.
+  it('a tile beside a road and too steep for it is blocked by the slope, with or without power, and not by the road', () => {
     const world = new World(8, 8, { regenerate: false });
     seedZone(world, 2, 2, TileType.ZONE_RESIDENTIAL); // flats tile (2,2) at h=1
-    world.getTerrain().unsafeSetVertexHeight(2, 2, 2); // tilt one corner → tile (2,2) non-flat
     world.getMap().setTile(2, 3, createTile(2, 3, TileType.ROAD)); // adjacent south
-    expect(greedyDepthLot({ x: 2, y: 2 }, 'S', TileType.ZONE_RESIDENTIAL, world)).toBeNull(); // terrain-blocked
-    expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, onlyPowered(2, 2))).toBeNull(); // not 'road'
-    expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, NONE_POWERED)).toBe('power');   // not 'road'
+    world.getTerrain().unsafeSetVertexHeight(2, 2, 3); // two steps above the street side: walls hold it
+    expect(greedyDepthLot({ x: 2, y: 2 }, 'S', TileType.ZONE_RESIDENTIAL, world)).toEqual({ x: 2, y: 2, w: 1, h: 1 });
+    expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, onlyPowered(2, 2))).toBeNull();
+    expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, NONE_POWERED)).toBe('power');
+    world.getTerrain().unsafeSetVertexHeight(2, 2, 4); // three steps
+    expect(greedyDepthLot({ x: 2, y: 2 }, 'S', TileType.ZONE_RESIDENTIAL, world)).toBeNull();
+    expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, onlyPowered(2, 2))).toBe('slope');
+    expect(classifyEmptyZoneSpawnBlock({ x: 2, y: 2 }, world, NONE_POWERED)).toBe('slope');
+  });
+
+  it('land behind the front row is blocked by a slope between it and the road, but by the road beyond the reach of a lot', () => {
+    const world = new World(8, 8, { regenerate: false });
+    for (let y = 1; y <= 5; y++) seedZone(world, 2, y, TileType.ZONE_RESIDENTIAL);
+    world.getMap().setTile(2, 6, createTile(2, 6, TileType.ROAD));
+    const blocks = () => [5, 4, 3, 2, 1].map((y) => classifyEmptyZoneSpawnBlock({ x: 2, y }, world, () => true));
+    expect(blocks()).toEqual([null, null, null, null, 'road']);
+    for (let vy = 1; vy <= 3; vy++) for (const vx of [2, 3]) world.getTerrain().unsafeSetVertexHeight(vx, vy, 4);
+    // The tiles at y 3 and y 2 lie flat or climb, but both have a corner three steps above the street.
+    expect(blocks()).toEqual([null, null, 'slope', 'slope', 'road']);
   });
 });
 

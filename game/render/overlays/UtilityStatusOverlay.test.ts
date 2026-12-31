@@ -37,7 +37,7 @@ describe('the sign over a building that no road touches', () => {
     const construction = new Construction();
     const tiles = new TileRenderer(new Container(), buildings, registry, construction);
     const drawn = new StructureRenderer(buildings, construction);
-    const overlay = new UtilityStatusOverlay(above, buildings, registry, drawn);
+    const overlay = new UtilityStatusOverlay(above, buildings, registry, drawn, tiles);
     const city = seenFrom(world, new Turn(direction, SIZE, SIZE));
     const render = (zoom = 1) => {
       tiles.markDirty();
@@ -119,7 +119,7 @@ describe('UtilityStatusOverlay', () => {
     const roofs = new Container();
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);
-    const overlay = new UtilityStatusOverlay(roofs, buildings, registry, NO_STRUCTURES);
+    const overlay = new UtilityStatusOverlay(roofs, buildings, registry, NO_STRUCTURES, tiles);
     const render = () => {
       tiles.markDirty();
       tiles.render(world);
@@ -155,7 +155,7 @@ describe('UtilityStatusOverlay', () => {
     const registry = buildPixiAppRegistry();
     const construction = new Construction();
     const tiles = new TileRenderer(new Container(), buildings, registry, construction);
-    const overlay = new UtilityStatusOverlay(roofs, buildings, registry, NO_STRUCTURES);
+    const overlay = new UtilityStatusOverlay(roofs, buildings, registry, NO_STRUCTURES, tiles);
     const badge = (seconds: number) => {
       construction.step(seconds, true);
       tiles.render(world);
@@ -186,7 +186,7 @@ describe('UtilityStatusOverlay', () => {
     const [mount, badge] = [vi.spyOn(visual, 'mount'), vi.spyOn(visual, 'getBadgePoint')];
     const buildings = new Container();
     const tiles = new TileRenderer(new Container(), buildings, registry);
-    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry, NO_STRUCTURES);
+    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry, NO_STRUCTURES, tiles);
     tiles.render(world);
     overlay.render(world, tiles.getDepthOrder(), undefined, new Construction());
     // The street has no say in it.
@@ -212,7 +212,7 @@ describe('UtilityStatusOverlay', () => {
     const buildings = new Container();
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);
-    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry, NO_STRUCTURES);
+    const overlay = new UtilityStatusOverlay(new Container(), buildings, registry, NO_STRUCTURES, tiles);
     tiles.render(city);
     overlay.render(city, tiles.getDepthOrder(), undefined, new Construction());
     const height = world.getTerrain().getRenderHeight(0, 0);
@@ -227,32 +227,37 @@ describe('UtilityStatusOverlay', () => {
     tiles.destroy();
   });
 
-  it('has one icon for an area without a road, and for tiles on a slope one above everything built, at every zoom', () => {
+  it('has one icon for an area without a road, and for tiles too steep for theirs one above everything built, at every zoom', () => {
     const world = new World(8, 8, { regenerate: false });
     executeDrag(Tool.ROAD, { x: 0, y: 3 }, { x: 7, y: 3 }, world);
     executeClick(Tool.POWER_PLANT, { x: 0, y: 1 }, world);
-    executeClick(Tool.TERRAIN_UP, { x: 5, y: 5 }, world);
+    for (let i = 0; i < 3; i++) executeClick(Tool.TERRAIN_UP, { x: 5, y: 5 }, world);
     zoneSlopes(world, Tool.ZONE_RESIDENTIAL, { x: 3, y: 4 }, { x: 5, y: 4 });
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 3, y: 4 }, { x: 5, y: 4 }, world);
     const buildings = new Container();
     const registry = buildPixiAppRegistry();
     const tiles = new TileRenderer(new Container(), buildings, registry);
     const above = new Container();
-    const overlay = new UtilityStatusOverlay(above, buildings, registry, NO_STRUCTURES);
+    const overlay = new UtilityStatusOverlay(above, buildings, registry, NO_STRUCTURES, tiles);
     const icons = (zoom?: number) => {
       tiles.markDirty();
       tiles.render(world);
       overlay.render(world, tiles.getDepthOrder(), undefined, new Construction(), zoom);
-      expect(above.children.map(({ visible }) => visible)).toEqual([true]);
-      return buildings.children.filter(({ visible }) => visible).length;
+      return [above, buildings].map(({ children }) => children.filter(({ visible }) => visible).length);
     };
-    // Tile 3 is flat and powered, 5 is a ramp, and the uneven ground between takes no zone.
-    expect(icons()).toBe(0);
+    // Tile 3 is flat and powered, 5 climbs three steps, and the uneven ground between takes no zone.
+    expect(icons()).toEqual([1, 0]);
+    expect(icons(0.4)).toEqual([1, 0]);
+    // Two steps get walls.
+    world.getTerrain().unsafeSetVertexHeight(5, 5, 3);
+    world.getTerrain().unsafeSetVertexHeight(6, 5, 3);
+    expect(icons()).toEqual([0, 0]);
+    // Without a road no slope is too steep for it.
     executeDrag(Tool.BULLDOZE, { x: 0, y: 3 }, { x: 7, y: 3 }, world);
-    expect(icons()).toBe(1);
+    expect(icons()).toEqual([0, 2]);
     executeDrag(Tool.ZONE_RESIDENTIAL, { x: 1, y: 5 }, { x: 3, y: 5 }, world);
-    expect(icons()).toBe(1);
-    expect(icons(0.4)).toBe(0);
+    expect(icons()).toEqual([0, 2]);
+    expect(icons(0.4)).toEqual([0, 0]);
     overlay.destroy();
     tiles.destroy();
   });

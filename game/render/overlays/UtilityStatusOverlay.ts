@@ -7,23 +7,23 @@
  * drains (save/reset/regenerate). No drop is drawn before the water tower unlocks.
  *
  * Empty zones (zoned, no building yet) get one sign per area explaining why nothing is growing
- * there (signPlaces.ts), priority SLOPE > ROAD > POWER. A tile on a slope never holds a building,
- * whatever reaches it. The ground itself has a mark for that too (SLOPE_MARK in zoneMarks.ts).
+ * there (signPlaces.ts), priority SLOPE > ROAD > POWER. SLOPE is land beside a road that is too steep for a lot
+ * from it (lotGround.ts), powered or not. The ground itself has a mark for that too (SLOPE_MARK in zoneMarks.ts).
  * Road is the more fundamental gate: power only ever reaches a cell orthogonally adjacent
  * to a road (see roadNetworkPropagation), so a roadless zone can never be powered AND can never
  * spawn (the spawn frontage gate). Conversely a powered empty zone is ALWAYS road-adjacent, so
  * "powered but roadless" cannot happen. Both gates follow lot COVERAGE via
  * classifyEmptyZoneSpawnBlock: it finds the frontage seed whose road-fronting lot (grown along
- * contiguous same-type empty cells that no other street takes) would cover this tile, and takes the
+ * contiguous same-type empty cells on one pad that no other street takes) would cover this tile, and takes the
  * road AND power verdicts on that seed — because the spawner checks power on the seed and the lot then
  * absorbs deeper cells. Land that the lot of a standing building will take has no icon.
  * So interior cells of a deep lot are NOT mislabeled (neither a road glyph nor a false bolt); a
- * road across unzoned land does not count (contiguity required); terrain is ignored. Thus on flat ground:
+ * road across unzoned land does not count (contiguity required). Thus on ground that is not too steep:
  *   - no road-fronting lot reaches the tile → road glyph (build/extend a road; also unblocks power),
  *   - a lot reaches it but no covering frontage seed is powered → bolt (common early-game: zoned by
  *     a road, no power plant connected yet),
- *   - a powered frontage seed will spawn a covering lot → no icon (and a slope in between or missing
- *     demand stays unbadged, since a road/power can't fix them).
+ *   - a powered frontage seed will spawn a covering lot → no icon (and missing demand stays
+ *     unbadged, since a road/power can't fix it).
  * Water is NEVER shown on empty zones: water gates only level-up/density, not spawn, so an
  * unwatered-but-powered zone still spawns a level-1 building — that building then carries a drop
  * badge until a tower reaches it.
@@ -38,14 +38,16 @@
  */
 
 import { Graphics, Container } from 'pixi.js';
-import { coreOf, turnOf, type BuildingView, type CityView } from '../cityView';
+import { coreOf, surfaceOf, turnOf, type BuildingView, type CityView } from '../cityView';
 import type { Turn } from '../turn';
 import { isBuildingPowered } from '@/game/core/PowerMap';
 import { isBuildingWatered } from '@/game/core/WaterMap';
 import { NEEDED_TO_GROW, requiredMilestone } from '@/game/core/milestones';
 import { touchesRoad } from '@/game/core/roadGraph';
 import type { Silhouette } from '../buildingPick';
+import type { Horizon } from '../horizon';
 import type { StructureRenderer } from '../StructureRenderer';
+import type { TileRenderer } from '../TileRenderer';
 import type { DepthOrder } from '../depthOrder';
 import type { Construction } from '../life/construction';
 import { clamp01 } from '../life/quadWriter';
@@ -108,7 +110,7 @@ const ZONE_SIGN_ZOOM = 0.5;
 const GLYPH_OUTLINE = { color: 0x24323a, width: 3 } as const;
 
 type GlyphKind = 'bolt' | 'drop';
-/** What an empty zone lacks, or that its ground is too uneven. */
+/** What an empty zone lacks, or that its ground is too steep. */
 type ZoneSignKind = 'slope' | 'road' | 'power';
 
 function drawBolt(gfx: Graphics): void {
@@ -157,7 +159,7 @@ function drawGlyph(gfx: Graphics, kind: GlyphKind): void {
   else drawDrop(gfx);
 }
 
-function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn, form: number | undefined): Omit<BuildingVisualInput, 'street'> {
+function buildingToVisualInput(building: BuildingView, renderHeight: number, powered: boolean, turn: Turn, form: number | undefined, horizon: Horizon | null): Omit<BuildingVisualInput, 'street'> {
   return {
     buildingId: building.id,
     type: building.type,
@@ -168,6 +170,7 @@ function buildingToVisualInput(building: BuildingView, renderHeight: number, pow
     turn,
     form,
     renderHeight,
+    horizon,
     abandoned: building.abandoned,
     powered,
   };
@@ -188,7 +191,7 @@ export class UtilityStatusOverlay {
   private zoneRevision = -1;
   private light = 0xffffff;
 
-  constructor(container: Container, buildingContainer: Container, registry: VisualRegistry, private readonly structures: Pick<StructureRenderer, 'drawn'>) {
+  constructor(container: Container, buildingContainer: Container, registry: VisualRegistry, private readonly structures: Pick<StructureRenderer, 'drawn'>, private readonly tiles: Pick<TileRenderer, 'horizonOf'>) {
     this.container = container;
     this.buildingContainer = buildingContainer;
     this.registry = registry;
@@ -205,7 +208,6 @@ export class UtilityStatusOverlay {
     const pw = world.getPowerMap();
     const wm = world.getWaterMap();
     const map = world.getMap();
-    const terrain = world.getTerrain();
     // Until water towers unlock, a drop is a complaint the player cannot act on.
     const showDrops = world.getMilestone() >= requiredMilestone('water_tower');
 
@@ -249,9 +251,9 @@ export class UtilityStatusOverlay {
 
       // Stand the icon on the roof.
       const buildingVisual = this.registry.getBuilding(building.type);
-      const renderHeight = terrain.getRenderHeight(building.structureRect.x, building.structureRect.y);
+      const renderHeight = surfaceOf(world).getRenderHeight(building.structureRect.x, building.structureRect.y);
       forms ??= towerForms(world);
-      const input = buildingToVisualInput(building, renderHeight, powered, turnOf(world), forms.get(building.id));
+      const input = buildingToVisualInput(building, renderHeight, powered, turnOf(world), forms.get(building.id), this.tiles.horizonOf(building, world));
       const { x, y } = buildingVisual.getBadgePoint(input);
       gfx.position.set(x, y - 6);
       // Not before the roof is up. By its opacity: adding it only then would make Pixi collect the whole stage again.
@@ -302,7 +304,7 @@ export class UtilityStatusOverlay {
   /**
    * One sign for every area of empty zones that lack the same thing, a road or power: the player-facing "why nothing is growing
    * here" cue. Both follow lot COVERAGE (the verdict is taken on the frontage seed that would spawn a lot covering a tile), so
-   * deep interior cells aren't mislabeled. And one for every area too uneven to build on. The areas are those of the whole city in core, so no sign moves with the view or a turn.
+   * deep interior cells aren't mislabeled. And one for every area too steep to build on from its road. The areas are those of the whole city in core, so no sign moves with the view or a turn.
    */
   private renderZoneSigns(world: CityView, depth: DepthOrder, visibleBounds: VisibleTileBounds | undefined, zoom: number): void {
     if (depth.revision !== this.zoneRevision) {
@@ -314,9 +316,7 @@ export class UtilityStatusOverlay {
       for (let y = 0; y < map.getHeight(); y++) for (let x = 0; x < width; x++) {
         const tile = map.getTile(x, y);
         if (!tile || !isZoneType(tile.type) || map.getBuildings().getBuildingAt(x, y) !== null) continue;
-        const block = terrain.isFlatTile(x, y, (px, py) => core.isWater(px, py))
-          ? classifyEmptyZoneSpawnBlock({ x, y }, core, (px, py) => pw.isPowered(px, py))
-          : 'slope';
+        const block = classifyEmptyZoneSpawnBlock({ x, y }, core, (px, py) => pw.isPowered(px, py));
         if (block !== null) lacking[block].push({ x, y });
       }
       const needed = new Map<number, ZoneSignKind>();

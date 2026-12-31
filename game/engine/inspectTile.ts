@@ -47,7 +47,7 @@ import { buildingCapacity } from '../core/buildingCapacity';
 import { contains, lotBboxOf } from '../core/buildingFootprint';
 import { ORTHOGONAL, touchesRoad } from '../core/roadGraph';
 import { landAllowance, type LandAllowance } from '../core/landAllowance';
-import { classifyEmptyZoneSpawnBlock, lotWidthAlongFrontage } from '../core/zoneGrowth';
+import { canStartLot, classifyEmptyZoneSpawnBlock, lotWidthAlongFrontage } from '../core/zoneGrowth';
 import { canStand, structureFootprint } from '../tools/ToolActions';
 
 export interface TileBuildingInfo {
@@ -204,19 +204,10 @@ export interface TileInfo {
   } | null;
 }
 
-/** Whether all ground in the box with these two corners is flat, dry and equally high, as a lot must be. */
-function isFlat(world: World, a: TileCoord, b: TileCoord): boolean {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return world.getTerrain().isFlatArea(x, y, Math.abs(a.x - b.x) + 1, Math.abs(a.y - b.y) + 1, (cx, cy) => world.isWater(cx, cy));
-}
-
 function emptyZoneState(world: World, coord: TileCoord, type: BuildingType): EmptyZoneState {
   const power = world.getPowerMap();
   const block = classifyEmptyZoneSpawnBlock(coord, world, (x, y) => power.isPowered(x, y));
   if (block !== null) return block;
-  // A lot starts at a road and stops at the first slope, so one in between keeps this tile empty as well.
-  if (classifyEmptyZoneSpawnBlock(coord, world, (x, y) => power.isPowered(x, y) && isFlat(world, coord, { x, y })) !== null) return 'slope';
   if (isShort(powerUse(world))) return 'shortage';
   return world.getDemand()[type] <= GROWTH_DEMAND_THRESHOLD ? 'demand' : 'soon';
 }
@@ -225,7 +216,7 @@ function hasRoomForShop(world: World, building: Building): boolean {
   const map = world.getMap(), door = doorOf(building);
   return [-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) => {
     const at = { x: door.x + dx, y: door.y + dy };
-    if (!touchesRoad(map, [at]) || map.getTile(at.x, at.y)?.type === TileType.ROAD || !world.canBuildAt(at.x, at.y, 1, 1)) return false;
+    if (map.getTile(at.x, at.y)?.type === TileType.ROAD || !canStartLot(at, world)) return false;
     if (world.getRails().has(at.x, at.y) || world.getStructureMap().getStructureAt(at.x, at.y) !== null) return false;
     const there = map.getBuildings().getBuildingAt(at.x, at.y);
     return there === null || (there.id !== building.id && !contains(there.structureRect, at));
@@ -421,7 +412,7 @@ export function inspectTile(world: World, coord: TileCoord): TileInfo | null {
     parkRadius: parkRadius(world.getStructureMap().iterStructures()),
     serviceRange: world.serviceRange(),
     traffic: world.getTrafficMap().getCongestionNormalized(coord.x, coord.y),
-    ground: world.isWater(coord.x, coord.y) ? 'water' : isFlat(world, coord, coord) ? 'flat' : 'slope',
+    ground: world.isWater(coord.x, coord.y) ? 'water' : world.canBuildAt(coord.x, coord.y, 1, 1) ? 'flat' : 'slope',
     bridge: world.isBridge(coord.x, coord.y) ? bridgeSpans(world).find(({ tiles }) => tiles.some(({ x, y }) => x === coord.x && y === coord.y))?.kind ?? null : null,
     emptyZone: isZoneType(tile.type) && !building ? emptyZoneState(world, coord, tile.type.replace('zone_', '') as BuildingType) : null,
     building: building ? buildingInfo(world, building, powered) : null,

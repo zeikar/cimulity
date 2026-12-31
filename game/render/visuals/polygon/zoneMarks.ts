@@ -41,8 +41,8 @@ export const ZONE_SIGNS: Record<ZoneTileType, readonly (readonly (readonly [numb
 };
 
 /**
- * Does the mark for uneven ground lie on this tile? On every second one, because rows of them are busy, but each uneven tile has it
- * or lies beside one that does. `isSteep`: the tile at that offset belongs to the area and is too uneven to build on. `place`: see `Turn.place`.
+ * Does the mark for steep ground lie on this tile? On every second one, because rows of them are busy, but each steep tile has it
+ * or lies beside one that does. `isSteep`: the tile at that offset belongs to the area and is too steep to build on. `place`: see `Turn.place`.
  */
 export function hasSlopeMark(isSteep: (dx: number, dy: number) => boolean, place: TileCoord): boolean {
   return isSteep(0, 0) && ((place.x + place.y) % 2 === 0 || !SIDES.some(([dx, dy]) => isSteep(dx, dy)));

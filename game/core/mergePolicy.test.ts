@@ -99,6 +99,16 @@ describe('joinOn', () => {
     expect(joined.addsFloor).toBe(false);
   });
 
+  it('refuses land that is too far above or below the pad of the whole, halfway between those of its parts', () => {
+    const { world, ready } = town(['###'], [[rect(0, 1, 1, 2), 'N'], [rect(1, 1, 1, 2), 'N']]);
+    const rise = (steps: number) => {
+      for (let vy = 1; vy <= 3; vy++) world.getTerrain().unsafeSetVertexHeight(2, vy, 1 + steps);
+      return joinOn(rect(0, 1, 2, 2), ready, world);
+    };
+    expect(rise(4)).not.toBeNull();
+    expect(rise(5)).toBeNull();
+  });
+
   it('asks for lots of one use that fill the land exactly, two or more, all of them ready', () => {
     const lots: Lot[] = [[rect(0, 1, 1, 2), 'N'], [rect(1, 1, 1, 2), 'N'], [rect(2, 1, 1, 1), 'N']];
     const at = (plot: Rect, over: readonly Lot[] = lots) => join(['####'], over, plot);

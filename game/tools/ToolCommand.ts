@@ -26,6 +26,8 @@ export interface TileWriteCommand {
   readonly x: number;
   readonly y: number;
   readonly tile: Tile;
+  /** The zone is on a slope, and the walls there are paid for with it. */
+  readonly walls?: true;
 }
 
 export interface VertexEditCommand {

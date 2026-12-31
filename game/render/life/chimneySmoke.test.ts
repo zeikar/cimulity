@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { padOfBuilding } from '../../core/lotGround';
 import { World } from '../../core/World';
 import { TileType, createTile } from '../../core/Tile';
 import { silhouetteOf, type PickTarget } from '../buildingPick';
@@ -81,13 +82,15 @@ describe('smokingChimneys', () => {
     const own = drawCivicBuilding('power_plant', 0, 'away').chimneys;
     expect(stacks.length).toBeGreaterThan(0);
     expect(own).toHaveLength(2);
-    const at = (tile: { x: number; y: number }, { x, y }: { x: number; y: number }) => {
-      const origin = tileToScreenWithHeight(tile, world.getTerrain().getRenderHeight(tile.x, tile.y));
+    const from = (tile: { x: number; y: number }, height: number) => ({ x, y }: { x: number; y: number }) => {
+      const origin = tileToScreenWithHeight(tile, height);
       return { x: origin.x + x, y: origin.y + y };
     };
+    const terrain = world.getTerrain();
     expect(smokeOf(world).map(({ x, y }) => ({ x, y }))).toEqual([
-      ...own.map((stack) => at(PLANT, stack)),
-      ...stacks.map((stack) => at({ x: 6, y: 3 }, stack)),
+      ...own.map(from(PLANT, terrain.getRenderHeight(PLANT.x, PLANT.y))),
+      // The factory stands on the floor of its lot.
+      ...stacks.map(from({ x: 6, y: 3 }, padOfBuilding(plant, (x, y) => terrain.getVertexHeight(x, y)))),
     ]);
   });
 

@@ -574,8 +574,8 @@ export class World {
   }
 
   /**
-   * True iff the w×h footprint at (x,y) can hold a building, or a zone for one: flat, at one height and dry.
-   * mapSerialization rejects a save with a building on anything else.
+   * True iff the w×h footprint at (x,y) can hold a placed building without work on the ground: flat, at one height and dry.
+   * mapSerialization rejects a save with a placed building on anything else. Lots have their own rule, see lotGround.ts.
    */
   canBuildAt(x: number, y: number, w: number, h: number): boolean {
     return this.terrain.isFlatArea(x, y, w, h, (xx, yy) => this.isWater(xx, yy));

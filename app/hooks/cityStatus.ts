@@ -48,7 +48,7 @@ function wantedLately(samples: readonly StatsSample[]): readonly BuildingType[] 
 /** The first step that matters while `wanted` is what the city asks for. Land of a type of which nothing stands matters also as soon as demand asks for it. */
 function stepOf({ milestone, nextSteps, demand }: TickUpdate, wanted: readonly BuildingType[]): NextStep | null {
   const now = wantedTypes(demand);
-  // A few tiles left over on a slope do not hold a City back, and the marks on the map name them.
+  // A few tiles left over that are too steep do not hold a City back, and the marks on the map name them.
   const steps = milestone < CITY ? nextSteps : nextSteps.filter(({ what, partly }) => what !== 'slope' || !partly);
   // About homes a step without `partly` is what the whole city waits for.
   return steps.find(({ types: [type], partly }) => milestone === 0 || wanted.includes(type) || (!partly && (type === 'residential' || now.includes(type)))) ?? null;

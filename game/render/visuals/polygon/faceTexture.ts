@@ -2,7 +2,7 @@
  * Loads the ground, yard and decoration textures. Buildings are flat vector drawings and use none.
  */
 
-import { Assets, BufferImageSource, CanvasSource, Rectangle, Texture, type GraphicsContext } from 'pixi.js';
+import { Assets, BufferImageSource, CanvasSource, Matrix, Rectangle, Texture, type GraphicsContext } from 'pixi.js';
 import type { BuildingType } from '@/game/core/Building';
 import type { ScreenCoord } from '@/game/types/coordinates';
 import { greyOf } from '@/game/render/dataViewColors';
@@ -296,12 +296,14 @@ export async function preloadFaceTextures(): Promise<void> {
   plot.picture ??= plotTexture?.source.resource ?? null;
 }
 
-/** Draws a thing of yard-props.png with its place on the ground at `at`: four points. */
-export function drawYardProp(gfx: GraphicsContext, prop: Prop, at: ScreenCoord): void {
+/** Draws a thing of yard-props.png with its place on the ground at `at`: four points. `cut`: what is seen of a shape, where a rise before it hides some. */
+export function drawYardProp(gfx: GraphicsContext, prop: Prop, at: ScreenCoord, cut?: (shape: ScreenCoord[]) => ScreenCoord[]): void {
   const texture = yardProps.get(prop);
   if (!texture) return;
-  const [, , w, h, left, top] = PROP_FRAMES[prop];
-  gfx.texture(texture, 0xffffff, at.x + left / PROP_SCALE, at.y + top / PROP_SCALE, w / PROP_SCALE, h / PROP_SCALE);
+  const [x, y, w, h] = [at.x + PROP_FRAMES[prop][4] / PROP_SCALE, at.y + PROP_FRAMES[prop][5] / PROP_SCALE, PROP_FRAMES[prop][2] / PROP_SCALE, PROP_FRAMES[prop][3] / PROP_SCALE];
+  const seen = cut?.([{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]);
+  if (seen === undefined || (seen.length === 4 && seen[2].y === y + h && seen[3].y === y + h)) gfx.texture(texture, 0xffffff, x, y, w, h);
+  else if (seen.length > 2) gfx.poly(seen.flatMap((p) => [p.x, p.y])).fill({ texture, matrix: new Matrix(1 / PROP_SCALE, 0, 0, 1 / PROP_SCALE, x, y), textureSpace: 'global', alpha: gfx.fillStyle.alpha });
 }
 
 /** The texture without its colours, or as it is if it has no such copy. */

@@ -6,7 +6,7 @@
 
 import { lightBetween, lowSun, mixColor, sunOn, times, type Daylight } from './daylight';
 import { FOAM, HEATH, HEATH_TURF, LONG_BRIDGE, MEADOW, PAVEMENT, PLANT_PAVEMENT, BRIDGE, ROAD, SLOPE, SQUARE, TUFT, TURF, WATER } from './groundColors';
-import { LAWN, PARK_COLORS, POOL } from './sharedColors';
+import { BANK, LAWN, PARK_COLORS, POOL, WALL_STONE } from './sharedColors';
 import { inGroundShadow } from './tone';
 import { DECK, PARKING, PLAZA, TERRACE, WILD_GROUND } from './yardColors';
 
@@ -21,7 +21,7 @@ export const SUMMER: SeasonNow = { from: 'summer', to: 'summer', t: 0 };
 export const FLATS: readonly number[] = [
   LAWN, TUFT.color, MEADOW.tall, MEADOW.gold, ...MEADOW.flowers, MEADOW.heart, MEADOW.darkHeart, ROAD.asphalt, ROAD.mark, ROAD.kerb, PAVEMENT.base, PAVEMENT.joint, PLANT_PAVEMENT.base, PLANT_PAVEMENT.joint, SQUARE.stone, SQUARE.tile, FOAM, BRIDGE.cap, LONG_BRIDGE.cap, BRIDGE.under.color, HEATH.gravel, HEATH.stone, HEATH.stoneShade, HEATH.stalk, HEATH.tuft, HEATH.cushion, HEATH.cushionShade, HEATH.heath, HEATH.heather, HEATH.gentian,
   TERRACE.base, TERRACE.joint, WILD_GROUND.lawn, PARKING.base, PARKING.bay, POOL, DECK.base, DECK.joint, PLAZA.base, PLAZA.ring,
-  PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew),
+  PARK_COLORS.mown, PARK_COLORS.surround, ...Object.values(PARK_COLORS.yew), ...Object.values(BANK), WALL_STONE.cap,
 ];
 
 /** What lies in the shadow of its own home has colours of its own, which the seasons have to know too. */
@@ -50,11 +50,11 @@ const [ICE, SLABS_IN_SNOW] = [0xcfe4ef, 0xe9e0d8];
 const GRID = { color: 0xffffff, alpha: 0.45 };
 
 export const LOOKS: Record<Season, Look> = {
-  spring: { flat: new Map([[LAWN, 0xafcf6b], [TURF.light, 0x97c45c], [TURF.dark, 0x7ba84a], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
+  spring: { flat: new Map([[BANK.sun, 0xc4db80], [BANK.shade, 0x8bb353], [BANK.line, 0x55802a], [BANK.leafLight, 0xb6dc68], [BANK.leaf, 0x9fcb58], [BANK.leafShade, 0x6fa03e], [LAWN, 0xafcf6b], [TURF.light, 0x97c45c], [TURF.dark, 0x7ba84a], [TUFT.color, 0x8fb54a], [mown, 0x95c253], [surround, 0x669a42], ...EVERGREEN,
     [MEADOW.dry, 0xf6e66e], [MEADOW.lush, 0x48a352], [MEADOW.drift, 0xdcf58c], [MEADOW.tall, 0x8fbb4c], [MEADOW.gold, 0xdde070], [HEATH.straw, 0xdccd86], [HEATH.cushion, 0xafbf5c]]), slope: SLOPE.grass, leaf: [0x5d9438, 0xb6dc68], grid: GRID },
   summer: { flat: new Map(), slope: SLOPE.grass, leaf: null, grid: GRID },
   autumn: {
-    flat: new Map([[LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0xa9a648], [TURF.dark, 0x8b8a3c], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN,
+    flat: new Map([[BANK.sun, 0xccca72], [BANK.shade, 0x98a049], [BANK.line, 0x6b6a2a], [BANK.leafLight, 0xe0a944], [BANK.leaf, 0xc98a3a], [BANK.leafShade, 0x99602c], [LAWN, 0xb5bf5c], [TUFT.color, 0x9a8f3c], [TURF.light, 0xa9a648], [TURF.dark, 0x8b8a3c], [mown, 0xa0ad4b], [surround, 0x7d8a40], ...EVERGREEN,
       [MEADOW.dry, 0xf0b444], [MEADOW.lush, 0x549038], [MEADOW.drift, 0xe6dc82], [MEADOW.tall, 0x9a8f3c], [MEADOW.gold, 0xe3c052],
       [HEATH.straw, 0xd0b264], [HEATH.ochre, 0xbd9f5a], [HEATH.gravel, 0xc7ae78], [HEATH.cushion, 0xaaa052], [HEATH.cushionShade, 0x8f8846], [HEATH.heath, 0xa08a50], [HEATH.heather, 0xb87c86], [HEATH_TURF.light, 0xaea54c], [HEATH_TURF.dark, 0x8f8840],
       [daisy, 0xf6e8cc], [buttercup, 0xe9ab3c], [poppy, 0xcb623c], [pink, 0xcf8fa6], [violet, 0xa58abf]]),
@@ -62,7 +62,7 @@ export const LOOKS: Record<Season, Look> = {
   },
   winter: {
     flat: new Map([
-      [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
+      [BANK.sun, 0xfcf8f2], [BANK.shade, 0xc6cfe4], [BANK.line, 0x8fa0b8], [BANK.leafLight, 0xf4f5fa], [BANK.leaf, 0xdfe5f1], [BANK.leafShade, 0x9a9384], [WALL_STONE.cap, 0xf5f6fb], [LAWN, 0xe9ebf5], [TUFT.color, 0xb7a793], [ROAD.asphalt, 0x877c80], [ROAD.mark, 0xf6efe4], [ROAD.kerb, 0xb9aaa4], [PAVEMENT.base, 0xe6dcd8], [PAVEMENT.joint, 0xcfc3c1],
       [PLANT_PAVEMENT.base, 0xcfcbd0], [PLANT_PAVEMENT.joint, 0xb3adb5], [SQUARE.stone, 0xd9ccc8], [SQUARE.tile, 0xb39a94],
       // Thin snow, through which the ground, stalks and stones look out.
       [HEATH.straw, 0xf6f1ea], [HEATH.ochre, 0xeee8e4],

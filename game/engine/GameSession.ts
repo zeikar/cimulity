@@ -114,11 +114,12 @@ function findSkyscraper(world: World): TileCoord | null {
   return null;
 }
 
-/** The worst ground whose tiles the grid outlines with `tool` in hand: where it fits without work on the ground. Roads also go on even slopes, where Bulldoze has to follow them, and a track on any ground; a bus stop or a subway entrance goes on none but a road. */
+/** The worst ground whose tiles the grid outlines with `tool` in hand: where it fits without work on the ground. Roads also go on even slopes, and zones on all dry land, where Bulldoze has to follow them; a track goes on any ground, a bus stop or a subway entrance on none but a road. */
 function gridFor(tool: Tool): GridGround | null {
   if (tool === Tool.SELECT || tool === Tool.RAIL || tool === Tool.BUS_STOP || tool === Tool.SUBWAY) return null;
-  if (tool === Tool.ROAD || tool === Tool.BULLDOZE) return 'slope';
-  return shapesLand(tool) ? 'rest' : 'flat';
+  if (tool === Tool.ROAD) return 'slope';
+  if (shapesLand(tool)) return 'water';
+  return isStructureType(tool) ? 'flat' : 'dry';
 }
 
 /**

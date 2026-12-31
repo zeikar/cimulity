@@ -419,7 +419,7 @@ describe('inspectTile', () => {
     executeClick(Tool.ROAD, { x: 4, y: 2 }, world);
     expect(hasRoom(5)).toBe(true);
 
-    // What takes no zone is no room: a park, a track, a slope, water, and the road itself.
+    // What takes no shop is no room: a park, a track, a slope too steep for walls, water, and the road itself.
     executeDrag(Tool.BULLDOZE, { x: 4, y: 2 }, { x: 5, y: 2 }, world);
     executeClick(Tool.PARK, { x: 7, y: 4 }, world);
     expect(hasRoom(6)).toBe(false);
@@ -428,7 +428,9 @@ describe('inspectTile', () => {
     world.getRails().set(7, 4, true);
     expect(hasRoom(6)).toBe(false);
     world.getRails().set(7, 4, false);
-    world.getTerrain().unsafeSetVertexHeight(8, 4, 2);
+    world.getTerrain().unsafeSetVertexHeight(8, 4, 3);
+    expect(hasRoom(6)).toBe(true);
+    world.getTerrain().unsafeSetVertexHeight(8, 4, 4);
     expect(hasRoom(6)).toBe(false);
   });
 
@@ -916,17 +918,30 @@ describe('inspectTile', () => {
       expect(state(world, 5, 4)).toBe('demand');
     });
 
-    it('names a slope on the tile, and one between it and the road, and the tick agrees', () => {
+    /** The zones with a rise along the row beside the road, so that the two rows behind lie flat but higher. */
+    function risen(steps: number): World {
       const world = zoned(true);
-      // A step along the row beside the road, so that the two rows behind lie flat but one step higher.
       const terrain = world.getTerrain();
       const base = terrain.getVertexHeight(0, 0);
-      for (let y = 3; y <= 10; y++) for (let x = 0; x <= 10; x++) terrain.unsafeSetVertexHeight(x, y, base + 1);
+      for (let y = 3; y <= 10; y++) for (let x = 0; x <= 10; x++) terrain.unsafeSetVertexHeight(x, y, base + steps);
+      return world;
+    }
+
+    it('names ground too steep for walls on the tile, and between it and the road, and the tick agrees', () => {
+      const world = risen(3);
       expect(inspectTile(world, { x: 5, y: 4 })!.ground).toBe('flat');
       expect(state(world, 5, 2)).toBe('slope');
       expect(state(world, 5, 4)).toBe('slope');
       for (let i = 0; i < 80; i++) world.tick();
       expect(inspectTile(world, { x: 5, y: 4 })!.building).toBeNull();
+    });
+
+    it('names no slope that walls hold, and the tick agrees', () => {
+      const world = risen(2);
+      expect(inspectTile(world, { x: 5, y: 2 })!.ground).toBe('slope');
+      for (const y of [2, 3, 4]) expect(state(world, 5, y)).toBe('soon');
+      for (let i = 0; i < 80; i++) world.tick();
+      expect(inspectTile(world, { x: 4, y: 2 })!.building).not.toBeNull();
     });
 
     it('is null once a building stands, and off zones', () => {
