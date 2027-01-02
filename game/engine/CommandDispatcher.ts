@@ -27,7 +27,7 @@ import { plantHarmRadius, plantOutput } from '../core/powerPlants';
 import { blackout } from '../core/blackout';
 import { touchesRoad } from '../core/roadGraph';
 import type { BuildingType } from '../core/Building';
-import { contains } from '../core/buildingFootprint';
+import { contains, lotBboxOf, lotInFrontOf } from '../core/buildingFootprint';
 import { isLandmark, isPowerPlant, isStructureType, landmarksIn } from '../core/StructureMap';
 import { workingHarbours } from '../core/harbour';
 import { visitorSpending } from '../core/visitors';
@@ -38,6 +38,7 @@ import { TileLayer } from '../core/TileLayer';
 import { SEA_LEVEL, tileVertices, tilesTouching, tilesTouchingVertex } from '../core/Terrain';
 import type { VertexWrite } from '../core/Terrain';
 import type { World } from '../core/World';
+import { LOT_MAX_DEPTH, classifyEmptyZoneSpawnBlock, plannedLand, type GrowthLand } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
 import type { Refusal, ToolCommand, ToolResult, ToolPreview } from '../tools';
 
@@ -535,6 +536,8 @@ export interface ActionPlan {
   readonly takes: BuildingType | 'empty' | null;
   /** Zoned tiles that a road takes. */
   readonly zonesTaken: number;
+  /** Zoned tiles that could get a building, or are the garden or yard of one, and would stay empty once a road, a park or a building stands here: its ground tilts theirs, or it cuts them off from their street. */
+  readonly spoils: number;
   /** The building works only through a road, and none touches its footprint. No refusal: the road can follow. */
   readonly offRoad: boolean;
   /** Of a power plant: what it makes here, in MW. Null for all else. */
@@ -601,6 +604,38 @@ function takenZone(tool: Tool, tiles: readonly TileCoord[], world: World): Actio
   if (tool !== Tool.PARK || tiles.length !== 1) return null;
   const [{ x, y }] = tiles;
   return isZoned(world, { x, y }) ? world.getMap().getBuildings().getBuildingAt(x, y)?.type ?? 'empty' : null;
+}
+
+/** See ActionPlan.spoils. */
+function spoiledZones(tool: Tool, footprint: readonly TileCoord[], ground: readonly VertexWrite[], world: World): number {
+  if (tool !== Tool.ROAD && !isStructureType(tool)) return 0;
+  const map = world.getMap(), width = map.getWidth(), height = map.getHeight();
+  const taken = new Map(footprint.map(({ x, y }) => [y * width + x, tool === Tool.ROAD ? TileType.ROAD : structureTileType(tool)]));
+  const uses = new Map(taken);
+  // A park in a garden or yard leaves the building the rows in front of it (Map.setTileAndReconcile).
+  for (const cut of footprint) {
+    const building = map.getBuildings().getBuildingAt(cut.x, cut.y);
+    if (building === null) continue;
+    const kept = lotInFrontOf(lotBboxOf(building.footprint), building.frontage, cut);
+    for (const tile of building.footprint) if (!contains(kept, tile) && !taken.has(tile.y * width + tile.x)) uses.set(tile.y * width + tile.x, map.getTile(tile.x, tile.y)!.type);
+  }
+  const planned = plannedLand(world, uses, ground);
+  const isOpen = (tile: TileCoord, land: GrowthLand) => classifyEmptyZoneSpawnBlock(tile, land, () => true) === null;
+  // The way of a lot can lie over a changed tile, or over land that a lot from a changed one takes. In large fields a street can lose
+  // land further off than that, but to look at all of them on every move of the mouse takes too long.
+  const far = 2 * LOT_MAX_DEPTH, seen = new Uint8Array(width * height);
+  let spoiled = 0;
+  for (const at of [...footprint, ...tilesTouching(ground, width, height)]) {
+    for (let y = Math.max(0, at.y - far); y <= Math.min(height - 1, at.y + far); y++) for (let x = Math.max(0, at.x - far); x <= Math.min(width - 1, at.x + far); x++) {
+      const index = y * width + x;
+      if (seen[index] === 1) continue;
+      seen[index] = 1;
+      const tile = map.getTile(x, y)!;
+      if (!isZoneType(tile.type) || taken.has(index) || planned.getMap().getBuildings().getBuildingAt(x, y) !== null) continue;
+      if (isOpen(tile, world) && !isOpen(tile, planned)) spoiled++;
+    }
+  }
+  return spoiled;
 }
 
 /** What the action would do for the trains, by the rules of the simulation. */
@@ -788,6 +823,7 @@ export function planAction(tool: Tool, start: TileCoord, end: TileCoord, world: 
     yard: reason === 'building' || reason === 'slope' ? yardInTheWay(preview.rejected, world) : null,
     takes: reason === null ? takenZone(tool, tiles, world) : null,
     zonesTaken: reason === null ? paved.filter((c) => isZoned(world, c)).length : 0,
+    spoils: reason === null ? spoiledZones(tool, footprint ?? commands.flatMap((c) => ('x' in c ? [c] : [])), ground, world) : 0,
     offRoad,
     visitors,
     output: isPowerPlant(tool) && tiles.length > 0 ? plantOutput(tool, heightAfter(ground, tiles[0], world)) : null,

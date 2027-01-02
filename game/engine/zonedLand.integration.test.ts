@@ -5,6 +5,7 @@ import { HOME_TURNS } from '../core/growthConstants';
 import { createRng } from '../core/prng';
 import { TileType, isZoneType } from '../core/Tile';
 import { World, ZONE_GROWTH_INTERVAL } from '../core/World';
+import { classifyEmptyZoneSpawnBlock } from '../core/zoneGrowth';
 import type { TileCoord } from '../types/coordinates';
 import { Tool } from '../tools';
 import { executeDrag, planAction } from './CommandDispatcher';
@@ -34,7 +35,7 @@ function hills(seed: number) {
     const road = roads[pick(roads.length)], start = { x: near(road.x, 4), y: near(road.y, 4) };
     return [start, { x: near(start.x, by), y: near(start.y, by) }];
   };
-  return { world, tiles, box, does };
+  return { world, pick, tiles, box, does };
 }
 
 /** Until homes stand wherever one can. */
@@ -61,5 +62,30 @@ describe('zoned land on hills', () => {
     }
     expect(paid).toBeGreaterThan(100);
     expect(left).toBeGreaterThan(100);
+  });
+
+  it('is spoiled by a road, a park or a building just where the plan says so', () => {
+    let spoiling = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const { world, pick, tiles, box, does } = hills(seed);
+      // In every second city homes with gardens stand already.
+      if (seed % 2 === 0) {
+        for (let i = 0; i < 5; i++) does(Tool.ZONE_RESIDENTIAL, ...box(6));
+        grow(world);
+      }
+      const open = () => new Set(tiles().filter((tile) => isZoneType(tile.type) && classifyEmptyZoneSpawnBlock(tile, world, () => true) === null));
+      for (let i = 0; i < 30; i++) {
+        const tool = [Tool.ZONE_RESIDENTIAL, Tool.PARK, Tool.PARK, Tool.ROAD, Tool.SCHOOL][i % 5];
+        const [start, far] = box(5), end = tool === Tool.SCHOOL || (tool === Tool.PARK && pick(2) === 0) ? start : far;
+        const { spoils } = planAction(tool, start, end, world), was = open();
+        does(tool, start, end);
+        if (tool === Tool.ZONE_RESIDENTIAL) continue;
+        const now = open(), keyOf = ({ x, y }: TileCoord) => y * SIZE + x, kept = new Set([...now].map(keyOf));
+        const lost = [...was].filter((tile) => !kept.has(keyOf(tile)) && isZoneType(world.getMap().getTile(tile.x, tile.y)!.type));
+        expect(spoils, `map ${seed}, step ${i}: ${tool}`).toBe(lost.length);
+        if (spoils > 0) spoiling++;
+      }
+    }
+    expect(spoiling).toBeGreaterThan(15);
   });
 });

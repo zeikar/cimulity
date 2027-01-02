@@ -18,7 +18,7 @@ function plan(tool: Tool, fields: Partial<ActionPlan> = {}): ActionPlan {
   return {
     tool,
     preview: { pathTiles: [], rejected: [], refused: new Map(), allOrNothingBlocked: false, affectedBuildingIds: new Set() },
-    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, busStopsRemoved: 0, entrancesRemoved: 0, bridges: 0, rail: null, bus: null, subway: null, station: null, reason: null, yard: null, takes: null, zonesTaken: 0, offRoad: false, output: null, visitors: null, leaves: null, sloped: 0, toWater: [], toLand: [],
+    tiles: 1, changes: 1, cost: 0, ground: [], groundCost: 0, money: 640, removes: [], tracksRemoved: 0, busStopsRemoved: 0, entrancesRemoved: 0, bridges: 0, rail: null, bus: null, subway: null, station: null, reason: null, yard: null, takes: null, zonesTaken: 0, spoils: 0, offRoad: false, output: null, visitors: null, leaves: null, sloped: 0, toWater: [], toLand: [],
     ...fields,
   };
 }
@@ -357,6 +357,38 @@ describe('stripText', () => {
     // What stops the click comes first.
     world.setMoney(10);
     expect(look(Tool.SCHOOL, 7)?.tone).toBe('bad');
+  });
+
+  it.each([
+    [Tool.PARK, { cost: 120, groundCost: 20, spoils: 1 }, 'Park 120 (20 for the ground). 1 zoned tile nearby can then get no building.', '1 zoned tile nearby can get no building now. 20 of the price was for the ground.'],
+    [Tool.PARK, { cost: 560, groundCost: 360, tiles: 7, changes: 2, sloped: 5, spoils: 2 }, 'Park, 2 tiles, 560 (360 for the ground). 2 zoned tiles nearby can then get no building.', null],
+    [Tool.POLICE_STATION, { cost: 820, groundCost: 20, spoils: 2 }, 'Police 820 (20 for the ground). 2 zoned tiles nearby can then get no building.', '2 zoned tiles nearby can get no building now. 20 of the price was for the ground.'],
+    [Tool.ROAD, { cost: 66, tiles: 6, changes: 6, zonesTaken: 3, spoils: 2 }, 'Road, 6 tiles, 66. Takes 3 zoned tiles, and 2 nearby can then get no building.', null],
+    [Tool.ROAD, { cost: 60, tiles: 6, changes: 6, spoils: 2 }, 'Road, 6 tiles, 60. 2 zoned tiles nearby can then get no building.', null],
+    [Tool.WIND_TURBINE, { cost: 1020, groundCost: 20, output: 12, spoils: 1 }, 'Wind Turbine 1,020 (20 for the ground). Makes 12 MW. 1 zoned tile nearby can then get no building.', '1 zoned tile nearby can get no building now. 20 of the price was for the ground.'],
+    [Tool.CENTRAL_STATION, { cost: 12_000, rail: { more: 0, joins: true }, station: { traffic: 'halves' as const, buildingsGain: false }, spoils: 2 }, 'Central Station 12,000. 2 zoned tiles nearby can then get no building.', '2 zoned tiles nearby can get no building now.'],
+    [Tool.CENTRAL_STATION, { cost: 12_000, rail: { more: 640, joins: true }, spoils: 2 }, 'Central Station 12,000. 2 zoned tiles nearby can then get no building.', '2 zoned tiles nearby can get no building now.'],
+  ])('says in amber, and after a tap, what zoned land %s spoils: %j', (tool, fields, text, after) => {
+    const spoiling = plan(tool, { ...fields, money: 1_000_000 });
+    expect(strip(spoiling)).toEqual({ tone: 'warn', text });
+    expect(afterText(spoiling)).toBe(after);
+    expect(strip({ ...spoiling, spoils: 0 })?.text).not.toContain('no building');
+    // What stops the building itself counts more.
+    for (const worse of [{ offRoad: true }, { leaves: 200 }]) expect(strip({ ...spoiling, ...worse })?.text).not.toContain('no building');
+  });
+
+  it('keeps to what a building would be good for where that is nothing, without a colour it does not explain', () => {
+    const allHave = { harms: false, gains: [], shared: [], buildings: new Set<number>(), served: new Set([1]) };
+    for (const [spoiling, reach, text] of [
+      [plan(Tool.SCHOOL, { cost: 800, spoils: 2, money: 1_000_000 }), allHave, 'All in reach have it.'],
+      [plan(Tool.AIRPORT, { cost: 80_000, spoils: 2, money: 1_000_000 }), allHave, 'The shops of the city have one already.'],
+      [plan(Tool.CENTRAL_STATION, { cost: 12_000, rail: { more: 0, joins: true }, spoils: 2, money: 1_000_000 }), null, 'no more people would take the train.'],
+      [plan(Tool.HARBOUR, { cost: 5000, visitors: 0, spoils: 2, money: 1_000_000 }), null, 'No more shops'],
+    ] as const) {
+      const said = stripText(spoiling.tool, NEW, spoiling, null, 'none', reach);
+      expect(said).toMatchObject({ tone: 'plain', text: expect.stringContaining(text) });
+      expect(afterText(spoiling)).toContain('2 zoned tiles nearby can get no building now.');
+    }
   });
 
   it.each([
@@ -800,9 +832,14 @@ describe('refusalText', () => {
     const plan = (x: number, y: number, toY = y) => planAction(Tool.PARK, { x, y }, { x, y: toY }, world);
     const says = (x: number, y: number) => [strip(plan(x, y))!.text, afterText(plan(x, y))];
     const grows = 'stays, but may grow less.';
+    expect(says(1, 3)).toEqual(['Park 102. Takes a garden. 1 zoned tile nearby can then get no building.', `Takes a garden: the house ${grows} 1 zoned tile nearby can get no building now.`]);
+    expect(says(2, 2)).toEqual(['Park 102. Takes a yard. 2 zoned tiles nearby can then get no building.', `Takes a yard: the building ${grows} 2 zoned tiles nearby can get no building now.`]);
+    // Without land behind, each says what becomes of its building.
+    executeDrag(Tool.BULLDOZE, { x: 1, y: 4 }, { x: 3, y: 4 }, world);
     expect(says(1, 3)).toEqual([`Park 102. Takes a garden: the house ${grows}`, `Takes a garden: the house ${grows}`]);
-    expect(says(2, 2)).toEqual([`Park 102. Takes a yard: the building ${grows}`, `Takes a yard: the building ${grows}`]);
+    expect(says(2, 3)).toEqual([`Park 102. Takes a yard: the building ${grows}`, `Takes a yard: the building ${grows}`]);
     expect(says(3, 3)).toEqual([`Park 102. Takes a yard: the building ${grows}`, `Takes a yard: the building ${grows}`]);
+    executeDrag(Tool.ZONE_RESIDENTIAL, { x: 1, y: 4 }, { x: 1, y: 4 }, world);
     expect(says(1, 4)).toEqual(['Park 102. Takes zoned land.', 'Takes zoned land.']);
     expect(says(1, 5)[0]).toMatch(/^Park 100, then/);
     expect(refusalText(plan(1, 1), null)).toBe('A building is in the way. Bulldoze it first.');

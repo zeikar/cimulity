@@ -2188,6 +2188,51 @@ describe('planAction reasons', () => {
     expect(classifyEmptyZoneSpawnBlock(behind, world, () => true) === null).toBe(reason === null);
   });
 
+  describe('spoils', () => {
+    const isOpen = (world: World, x: number, y: number) => classifyEmptyZoneSpawnBlock({ x, y }, world, () => true) === null;
+
+    it('counts zoned land that the ground of a park makes too steep for its street', () => {
+      const world = makeWorld(8);
+      // Homes on a slope under a street; the park stands on a height behind them and pulls their far corners down.
+      executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 6, y: 1 }, world);
+      const terrain = world.getTerrain();
+      for (let vx = 0; vx <= 8; vx++) { for (const vy of [0, 1, 2]) terrain.unsafeSetVertexHeight(vx, vy, 5); terrain.unsafeSetVertexHeight(vx, 3, 4); for (let vy = 4; vy <= 8; vy++) terrain.unsafeSetVertexHeight(vx, vy, 2); }
+      terrain.unsafeSetVertexHeight(3, 3, 3);
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 2 }, { x: 4, y: 2 }, world);
+      expect([2, 3, 4].map((x) => isOpen(world, x, 2))).toEqual([true, true, true]);
+      const planned = planAction(Tool.PARK, { x: 3, y: 3 }, { x: 3, y: 3 }, world);
+      executeClick(Tool.PARK, { x: 3, y: 3 }, world);
+      expect([2, 3, 4].map((x) => isOpen(world, x, 2))).toEqual([false, false, false]);
+      expect(planned).toMatchObject({ reason: null, spoils: 3 });
+    });
+
+    it('counts the garden that a park cuts off from its house', () => {
+      const world = makeWorld(8);
+      executeDrag(Tool.ROAD, { x: 0, y: 0 }, { x: 6, y: 0 }, world);
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 1 }, { x: 2, y: 4 }, world);
+      const house = { x: 2, y: 1 };
+      world.getMap().getBuildings().addBuilding({ type: 'residential', footprint: [1, 2, 3, 4].map((y) => ({ x: 2, y })), anchor: house, level: 1, density: 0, age: 0, abandoned: false, frontage: 'N', structureRect: { ...house, w: 1, h: 1 } });
+      const at = { x: 2, y: 2 };
+      expect(planAction(Tool.PARK, at, at, world)).toMatchObject({ reason: null, takes: 'residential', spoils: 2 });
+      expect(planAction(Tool.PARK, { x: 2, y: 4 }, { x: 2, y: 4 }, world).spoils).toBe(0);
+      executeClick(Tool.PARK, at, world);
+      expect([3, 4].map((y) => [world.getMap().getBuildings().getBuildingAt(2, y), isOpen(world, 2, y)])).toEqual([[null, false], [null, false]]);
+    });
+
+    it('counts zoned land behind a park or a road that takes its way to the street, but not what has a building or had no street', () => {
+      const world = makeWorld(8);
+      executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 6, y: 1 }, world);
+      executeDrag(Tool.ZONE_RESIDENTIAL, { x: 2, y: 2 }, { x: 2, y: 7 }, world);
+      const first = { x: 2, y: 2 };
+      // Two of the six tiles lie too deep for any lot.
+      expect(planAction(Tool.PARK, first, first, world)).toMatchObject({ reason: null, takes: 'empty', spoils: 3 });
+      // All of it gets another street.
+      expect(planAction(Tool.ROAD, first, { x: 2, y: 5 }, world)).toMatchObject({ reason: null, zonesTaken: 4, spoils: 0 });
+      expect(planAction(Tool.ZONE_COMMERCIAL, first, first, world).spoils).toBe(0);
+      expect(planAction(Tool.PARK, { x: 4, y: 2 }, { x: 4, y: 2 }, world).spoils).toBe(0);
+    });
+  });
+
   it('a zone drag from a road counts what it builds, and its walls apart', () => {
     const world = makeWorld(8);
     executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 6, y: 1 }, world);

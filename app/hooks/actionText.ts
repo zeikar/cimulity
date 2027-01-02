@@ -44,6 +44,7 @@ const PARK_TAKES: Record<NonNullable<ActionPlan['takes']>, string> = {
   empty: 'Takes zoned land.',
 };
 const zonesTakenText = (n: number): string => `Takes ${count(n, 'zoned tile')}.`;
+const spoilsText = (n: number): string => `${count(n, 'zoned tile')} nearby can then get no building.`;
 /** A drag goes round zoned land. */
 const PARK_ONE_BY_ONE = 'This land is zoned. A click on a single tile puts a park there.';
 
@@ -104,7 +105,7 @@ export function refusalText(plan: ActionPlan, lockedText: string | null): string
 const OFF_ROAD = 'No road touches it here.';
 
 /** What to say after an action that worked, or null. */
-export function afterText({ tool, reason, takes, zonesTaken, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand, bus, subway }: ActionPlan): string | null {
+export function afterText({ tool, reason, takes, zonesTaken, spoils, offRoad, tiles, groundCost, bridges, leaves, toWater, toLand, bus, subway }: ActionPlan): string | null {
   if (reason !== null) return null;
   // A drag had its strip for longer.
   const tap = tiles === 1;
@@ -113,6 +114,7 @@ export function afterText({ tool, reason, takes, zonesTaken, offRoad, tiles, gro
     ...(tap && leaves !== null ? [`You have ${formatNumber(leaves)} left, and no month adds to it yet.`] : []),
     ...(takes !== null ? [PARK_TAKES[takes]] : []),
     ...(tap && zonesTaken > 0 ? [zonesTakenText(zonesTaken)] : []),
+    ...(tap && spoils > 0 ? [`${count(spoils, 'zoned tile')} nearby can get no building now.`] : []),
     ...(offRoad ? [`${OFF_ROAD} It does nothing until one does.`] : []),
     // It costs its upkeep all the same.
     ...(bus?.more === 0 ? [busEffect(bus)] : []),
@@ -242,12 +244,26 @@ function gainText(tool: Tool, { buildings: { size }, served }: Reach, room = tru
   return `All in reach have it.${room ? ' Nearer is better for land value.' : ''}`;
 }
 
+/** Does the strip name the zoned land that the action spoils? Not where the building itself does nothing, or takes the last money: that counts more. */
+function warnsOfSpoils({ tool, spoils, leaves, offRoad, visitors, rail, station }: ActionPlan, reach: Reach | null): boolean {
+  const allHaveIt = (tool === Tool.AIRPORT || ALL_OR_NOTHING.has(tool)) && reach !== null && reach.buildings.size === 0 && reach.served.size > 0;
+  const noStation = rail?.more === 0 && station?.traffic !== 'halves' && !station?.buildingsGain;
+  const isUseless = offRoad || visitors === 0 || noStation || allHaveIt;
+  return spoils > 0 && leaves === null && !isUseless;
+}
+
 /** What the action will cost and take away, where that is more than the price in the description. */
 function effectText(plan: ActionPlan, city: StripCity, view: DataView, reach: Reach | null): string | null {
-  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, busStopsRemoved, entrancesRemoved, bridges, rail, bus, subway, station, sloped, offRoad, leaves, zonesTaken } = plan;
+  const { tool, tiles, changes, cost, groundCost, money, removes, tracksRemoved, busStopsRemoved, entrancesRemoved, bridges, rail, bus, subway, station, sloped, offRoad, leaves, zonesTaken, spoils } = plan;
   const { name, group, upkeep, description } = TOOL_INFO[tool];
   const earth = earthText(plan);
   const left = leaves === null ? '' : ` This leaves ${formatNumber(leaves)}.`;
+  // Two lines at 390 px have no room for what it is good for, and this is rare.
+  if (warnsOfSpoils(plan, reach)) {
+    if (zonesTaken > 0) return `${name}, ${count(changes, 'tile')}, ${formatNumber(cost)}${earth}. Takes ${count(zonesTaken, 'zoned tile')}, and ${formatNumber(spoils)} nearby can then get no building.`;
+    const { takes, output } = plan, taken = takes === null ? '' : ` Takes ${takes === 'empty' ? 'zoned land' : takes === 'residential' ? 'a garden' : 'a yard'}.`;
+    return `${name}${tiles === 1 ? '' : `, ${count(changes, 'tile')},`} ${formatNumber(cost)}${earth}.${taken}${output === null ? '' : ` Makes ${formatNumber(output)} MW.`} ${spoilsText(spoils)}`;
+  }
   // Two lines at 390 px have no room for both, and the trains can wait.
   if (rail !== null && left === '') {
     // Two lines at 390 px have no room for both the monthly cost and the price of the ground, which counts where it turns the strip amber.
@@ -351,7 +367,7 @@ export function stripText(tool: Tool, city: StripCity, plan: ActionPlan | null, 
   // A plan can be a moment older than the tool.
   if (plan !== null && plan.tool === tool) {
     const effect = plan.reason === null ? effectText(plan, city, view, reach) : null;
-    const warns = plan.offRoad || plan.leaves !== null || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0 || plan.entrancesRemoved > 0;
+    const warns = plan.offRoad || plan.leaves !== null || warnsOfSpoils(plan, reach) || plan.toWater.length > 0 || isDearGround(plan.groundCost, plan.money) || dearNames(plan.removes).length > 0 || plan.entrancesRemoved > 0;
     if (effect !== null) return { tone: warns ? 'warn' : 'plain', text: effect };
     // Holding a drag of Level over land that stays as it is, one asks why nothing shows. Amber, because its footprint is not red.
     // Stops are few and stand where a sign is easily missed, so one tells of itself.
