@@ -112,9 +112,9 @@ export function layOut(tool: Tool, tiles: readonly TileCoord[], world: World): L
   if (open.length === 0 || (tool === Tool.ROAD && refused.size > 0)) return { refused, ground: [] };
   const zone = ZONE_TILE[tool];
   if (zone) {
-    // Land of another use ends a lot, unless this drag gives it the new one.
-    const dragged = new Set(tiles.filter((tile) => !refused.has(tile)).map(({ x, y }) => `${x},${y}`));
-    const { slopes, misfits } = zoneLand(world, open, zone, ({ x, y }) => dragged.has(`${x},${y}`));
+    // Land of another use ends a lot, unless this drag gives it the new one. What has the use already keeps its building.
+    const isOther = (type: TileType) => isZoneType(type) && type !== zone;
+    const { slopes, misfits } = zoneLand(world, open, zone, tiles.filter((tile) => !refused.has(tile) && isOther(world.getMap().getTile(tile.x, tile.y)!.type)));
     for (const tile of misfits) refused.set(tile, 'slope');
     return { refused, ground: [], slopes };
   }

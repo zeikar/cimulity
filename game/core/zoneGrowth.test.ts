@@ -401,6 +401,14 @@ describe('classifyEmptyZoneSpawnBlock', () => {
     }
   });
 
+  it('land behind a row that the lots of another street will take has no road, also before anything stands there', () => {
+    // Strip (2,0)..(2,3) with a road at (2,4), and a street in the east that passes the two tiles nearest to it.
+    const world = new World(8, 8, { regenerate: false });
+    seedStrip(world, 2, 0, 4);
+    for (const [x, y] of [[2, 4], [3, 4], [3, 3], [3, 2]]) world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
+    expect([0, 1, 2, 3].map((y) => classifyEmptyZoneSpawnBlock({ x: 2, y }, world, ALL_POWERED))).toEqual(['road', 'road', null, null]);
+  });
+
   it('a tile beside a road and too steep for it is blocked by the slope, with or without power, and not by the road', () => {
     const world = new World(8, 8, { regenerate: false });
     seedZone(world, 2, 2, TileType.ZONE_RESIDENTIAL); // flats tile (2,2) at h=1

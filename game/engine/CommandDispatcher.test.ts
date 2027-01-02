@@ -2170,6 +2170,24 @@ describe('planAction reasons', () => {
     expect(plan(Tool.ZONE_RESIDENTIAL, world)).toMatchObject({ reason: null, groundCost: price, cost: ZONE_COST + price });
   });
 
+  it.each([
+    // Its garden takes the slope, whatever street came later.
+    ['N', [3, 3, 3, 2], [[0, 0], [1, 0], [2, 0]], [[2, 1]], null],
+    // The land is the garden of nobody: the house faces the other street.
+    ['E', [4, 4, 3, 2], [[2, 1]], [[0, 0], [1, 0], [2, 0]], 'slope'],
+  ] as const)('a zone drag over a house that faces %s and the slope behind it reckons with that house', (frontage, rows, first, later, reason) => {
+    const world = makeWorld(8);
+    for (let vy = 0; vy <= 8; vy++) for (let vx = 0; vx <= 8; vx++) world.getTerrain().unsafeSetVertexHeight(vx, vy, vy === 1 && vx > 1 && frontage === 'E' ? 3 : rows[Math.min(vy, 3)]);
+    for (const [x, y] of [...first, ...later]) world.getMap().setTile(x, y, createTile(x, y, TileType.ROAD));
+    const [house, behind] = [{ x: 1, y: 1 }, { x: 1, y: 2 }];
+    world.getMap().setTile(1, 1, createTile(1, 1, TileType.ZONE_RESIDENTIAL));
+    expect(world.getMap().getBuildings().addBuilding({ type: 'residential', footprint: [house], anchor: house, level: 1, density: 0, age: 0, abandoned: false, frontage, structureRect: { ...house, w: 1, h: 1 } })).not.toBeNull();
+    expect(planAction(Tool.ZONE_RESIDENTIAL, house, behind, world).reason).toBe(reason);
+    expect(planAction(Tool.ZONE_RESIDENTIAL, behind, behind, world).reason).toBe(reason);
+    world.getMap().setTile(1, 2, createTile(1, 2, TileType.ZONE_RESIDENTIAL));
+    expect(classifyEmptyZoneSpawnBlock(behind, world, () => true) === null).toBe(reason === null);
+  });
+
   it('a zone drag from a road counts what it builds, and its walls apart', () => {
     const world = makeWorld(8);
     executeDrag(Tool.ROAD, { x: 0, y: 1 }, { x: 6, y: 1 }, world);

@@ -323,7 +323,7 @@ describe('gradeParks', () => {
 describe('zoneLand', () => {
   /** The tiles that become a slope with walls, and those left out, when Residential is dragged over `tiles` and, on land that is zoned already, over `rezoned`. */
   const zones = (world: World, tiles: TileCoord[], rezoned: TileCoord[] = []) => {
-    const { slopes, misfits } = zoneLand(world, tiles, TileType.ZONE_RESIDENTIAL, ({ x, y }) => rezoned.some((tile) => tile.x === x && tile.y === y));
+    const { slopes, misfits } = zoneLand(world, tiles, TileType.ZONE_RESIDENTIAL, rezoned);
     return { slopes: names(slopes), misfits: names(misfits) };
   };
 
@@ -375,11 +375,23 @@ describe('zoneLand', () => {
     const wide = worldOf(rows);
     for (const x of [0, 1]) pave(wide, x, 0);
     house(wide, 0, 1, 2, 2, 'N');
-    expect(zones(wide, [{ x: 0, y: 3 }])).toEqual({ slopes: ['0,3'], misfits: [] });
+    expect(zones(wide, box(0, 3, 1, 3))).toEqual({ slopes: ['0,3', '1,3'], misfits: [] });
+    // Its lot takes whole rows only.
+    expect(zones(wide, [{ x: 0, y: 3 }])).toEqual({ slopes: [], misfits: ['0,3'] });
     const turned = worldOf(rows);
     for (const x of [0, 1]) pave(turned, x, 0);
     house(turned, 0, 1, 2, 2, 'E');
-    expect(zones(turned, [{ x: 0, y: 3 }])).toEqual({ slopes: [], misfits: ['0,3'] });
+    expect(zones(turned, box(0, 3, 1, 3))).toEqual({ slopes: [], misfits: ['0,3', '1,3'] });
+  });
+
+  it('leaves out a slope behind land that the lots of a nearer street will take', () => {
+    // One street in the north. Another in the east ends beside the second row, so nothing behind that row has a street but the one in the north.
+    const world = worldOf(['111', '111', '111', '111', '121']);
+    for (const x of [0, 1]) pave(world, x, 0);
+    expect(zones(world, box(0, 1, 0, 3))).toEqual({ slopes: ['0,3'], misfits: [] });
+    pave(world, 1, 1);
+    pave(world, 1, 2);
+    expect(zones(world, box(0, 1, 0, 3))).toEqual({ slopes: [], misfits: ['0,3'] });
   });
 
   it('sees no way through a building of another use, unless the drag replaces it', () => {

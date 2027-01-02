@@ -12,8 +12,7 @@ import type { VertexWrite } from '../core/Terrain';
 import { TileType, isZoneType } from '../core/Tile';
 import type { Tile, ZoneTileType } from '../core/Tile';
 import { isStructureType } from '../core/StructureMap';
-import { padOfBuilding, standsOnPad } from '../core/lotGround';
-import { DIRECTIONS, LOT_MAX_DEPTH, heightsOf, standsFromStreet } from '../core/zoneGrowth';
+import { DIRECTIONS, LOT_MAX_DEPTH, classifyEmptyZoneSpawnBlock, plannedLand } from '../core/zoneGrowth';
 import type { World } from '../core/World';
 import type { TileCoord } from '../types/coordinates';
 
@@ -238,39 +237,24 @@ export function gradeBuilding(world: World, cells: readonly TileCoord[], wanted?
 
 /**
  * Which of `tiles` can be zoned. Zones move no ground, because a lot stands on its pad (lotGround.ts). So a slope can be zoned where a
- * lot from a street can reach it, over land of the same use and on one pad; level land anywhere, for a street that comes later.
- * `zone` is the use they get, and `rezones` tells whether a zoned tile that is not one of them gets it too.
+ * lot will come over it, or the walls would be paid for land that stays empty; level land anywhere, for a street that comes later.
+ * `zone` is the use they get, and so do the `rezoned` tiles, which have another one.
  */
-export function zoneLand(world: World, tiles: readonly TileCoord[], zone: ZoneTileType, rezones: (tile: TileCoord) => boolean): { readonly slopes: ReadonlySet<TileCoord>; readonly misfits: ReadonlySet<TileCoord> } {
-  const map = world.getMap(), heightAt = heightsOf(world);
-  const slopes = new Set<TileCoord>(), misfits = new Set(tiles.filter(({ x, y }) => !world.canBuildAt(x, y, 1, 1)));
-  const id = ({ x, y }: TileCoord) => y * map.getWidth() + x;
-  const zoned = new Set(tiles.filter((tile) => !misfits.has(tile)).map(id));
-  // Row by row from the street, because each lies behind the one before.
-  for (let steps = 0; steps < LOT_MAX_DEPTH; steps++) {
-    for (const tile of misfits) {
-      const { x, y } = tile;
-      const isReached = DIRECTIONS.some(({ side, dx, dy }) => {
-        if (map.getTile(x + dx * (steps + 1), y + dy * (steps + 1))?.type !== TileType.ROAD) return false;
-        for (let i = 1; i <= steps; i++) {
-          const there = map.getTile(x + dx * i, y + dy * i)!;
-          if (!zoned.has(id(there)) && !(there.type === zone || (isZoneType(there.type) && rezones(there)))) return false;
-          // Who stands there has the only lot that could come this far, and its pad can be another one, because it may be wider.
-          // One of another use goes with this drag, or is met further on, where its house ends the way.
-          const building = map.getBuildings().getBuildingAt(there.x, there.y);
-          if (building === null || there.type !== zone) continue;
-          const pad = padOfBuilding(building, heightAt);
-          return building.frontage === side && Array.from({ length: i }).every((_, k) => standsOnPad(x + dx * k, y + dy * k, pad, heightAt));
-        }
-        return standsFromStreet(x, y, side, steps, world);
-      });
-      if (!isReached) continue;
-      misfits.delete(tile);
-      slopes.add(tile);
-      zoned.add(id(tile));
+export function zoneLand(world: World, tiles: readonly TileCoord[], zone: ZoneTileType, rezoned: readonly TileCoord[]): { readonly slopes: ReadonlySet<TileCoord>; readonly misfits: ReadonlySet<TileCoord> } {
+  const width = world.getMap().getWidth();
+  const slopes = new Set(tiles.filter(({ x, y }) => !world.canBuildAt(x, y, 1, 1))), misfits = new Set<TileCoord>();
+  const uses = new Map([...tiles, ...rezoned].map(({ x, y }) => [y * width + x, zone]));
+  const land = plannedLand(world, uses);
+  // Each one left out can end the way to others.
+  for (;;) {
+    const empty = [...slopes].filter((tile) => classifyEmptyZoneSpawnBlock(tile, land, () => true) !== null);
+    if (empty.length === 0) return { slopes, misfits };
+    for (const tile of empty) {
+      slopes.delete(tile);
+      misfits.add(tile);
+      uses.delete(tile.y * width + tile.x);
     }
   }
-  return { slopes, misfits };
 }
 
 /** How many level tiles more one level tile must bring that a drag of parks tilts. */
