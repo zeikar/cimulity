@@ -47,7 +47,7 @@ const GA_SNIPPET = `
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://zeikar.dev"),
-  title: "Cimulity",
+  title: "Cimulity: City Builder Game in Your Browser",
   description: DESCRIPTION,
   alternates: { canonical: SITE_URL },
   openGraph: {
